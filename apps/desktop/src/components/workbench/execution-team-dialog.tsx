@@ -510,12 +510,14 @@ function ExecutionTeamDialogBody({
             }}
             onSaved={saved => {
               setSavedCrewDraft(undefined);
+              const nextMix: CrewMixSelection = {
+                baseCrewId: saved.id,
+                selectedPresetIds: [...saved.presetIds],
+              };
               if (subview === "crew-save-as" || localMix.baseCrewId === saved.id) {
-                const nextMix: CrewMixSelection = {
-                  baseCrewId: saved.id,
-                  selectedPresetIds: [...saved.presetIds],
-                };
                 setLocalMix(nextMix);
+              }
+              if (crewMix.baseCrewId === saved.id && referencedCrewIds.includes(saved.id)) {
                 onCrewMixChange(nextMix);
               }
               setSubview("list");

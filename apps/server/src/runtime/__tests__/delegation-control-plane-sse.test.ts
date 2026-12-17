@@ -928,3 +928,126 @@ it("serves unified preset catalog and resolves preset targets from Host DB with 
         rmSync(roBase, { recursive: true, force: true });
       }
     }));
+
+it("enforces Crew CRUD invariants (min 1 preset, 403 scope, 404 not found, DELETE isolation)", () =>
+  withHost(async ({ url, repo, provider }) => {
+    const otherRepo = mkdtempSync(join(tmpdir(), "workloom-crew-other-"));
+    try {
+      const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+        method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+      });
+      const { body: other } = await httpJson<{ id: string }>(url, "/api/projects", {
+        method: "POST", body: JSON.stringify({ name: "Other", workspaceRoot: otherRepo }),
+      });
+      const target = { instanceId: "codex", model: "test" };
+      const p1 = await httpJson<{ id: string }>(url, "/api/presets", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Arch", description: "Arch", selection: target, projectId: project.id }),
+      });
+      const p2 = await httpJson<{ id: string }>(url, "/api/presets", {
+        method: "PUT",
+        body: JSON.stringify({ name: "QA", description: "QA", selection: target, projectId: null }),
+      });
+      const otherPreset = await httpJson<{ id: string }>(url, "/api/presets", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Private", description: "Other", selection: target, projectId: other.id }),
+      });
+      expect(p1.status).toBe(200);
+      expect(p2.status).toBe(200);
+      expect(otherPreset.status).toBe(200);
+
+      // Empty presetIds rejected by contract (.min(1)).
+      const emptyCrew = await httpJson(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Empty", description: "", presetIds: [], projectId: project.id }),
+      });
+      expect(emptyCrew.status).toBe(400);
+
+      // Cross-project preset scope rejected with 403 Crew:ForbiddenPresetScope.
+      const forbiddenCrew = await httpJson<{ error: { code: string } }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Forbidden", description: "", presetIds: [otherPreset.body.id], projectId: project.id }),
+      });
+      expect(forbiddenCrew.status).toBe(403);
+      expect(forbiddenCrew.body.error.code).toBe("Crew:ForbiddenPresetScope");
+
+      // Updating a non-existent crew rejected with 404 Crew:NotFound.
+      const missingUpdate = await httpJson<{ error: { code: string } }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ id: "crew-does-not-exist", name: "Ghost", description: "", presetIds: [p1.body.id], projectId: project.id }),
+      });
+      expect(missingUpdate.status).toBe(404);
+      expect(missingUpdate.body.error.code).toBe("Crew:NotFound");
+
+      // Create & update Crew preserving createdAt.
+      const created = await httpJson<{ id: string; name: string; presetIds: string[]; createdAt: string }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Release v1", description: "Initial", presetIds: [p1.body.id], projectId: project.id }),
+      });
+      expect(created.status).toBe(200);
+      const updated = await httpJson<{ id: string; name: string; presetIds: string[]; createdAt: string }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ id: created.body.id, name: "Release v2", description: "Updated", presetIds: [p1.body.id, p2.body.id], projectId: project.id }),
+      });
+      expect(updated.status).toBe(200);
+      expect(updated.body.name).toBe("Release v2");
+      expect(updated.body.presetIds).toEqual([p1.body.id, p2.body.id]);
+      expect(updated.body.createdAt).toBe(created.body.createdAt);
+
+      // Launch a thread referencing this Crew so an in-flight Run / accepted input exists.
+      const launch = await httpJson(url, "/api/threads/launch", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "crew-delete-parent",
+          commandId: "launch-crew",
+          prompt: "@Release v2 check",
+          promptFragments: [{ kind: "crew", crewId: created.body.id, label: "Release v2" }, { kind: "text", text: " check" }],
+          executionMentions: [{ kind: "crew", crewId: created.body.id }],
+          binding: { projectId: project.id, worktreeId: null },
+          selection: target,
+          policy: { runtimeMode: "auto" },
+        }),
+      });
+      expect(launch.status).toBe(200);
+      await Effect.runPromise(Queue.take(provider.started));
+
+      // DELETE Crew succeeds and removes it from catalog/getCrew, while repeat DELETE returns 404 Crew:NotFound.
+      const deleted = await httpJson<{ crewId: string }>(url, `/api/crews/${created.body.id}`, { method: "DELETE" });
+      expect(deleted.status).toBe(200);
+      expect(deleted.body.crewId).toBe(created.body.id);
+
+      const deletedAgain = await httpJson<{ error: { code: string } }>(url, `/api/crews/${created.body.id}`, { method: "DELETE" });
+      expect(deletedAgain.status).toBe(404);
+      expect(deletedAgain.body.error.code).toBe("Crew:NotFound");
+
+      const getDeleted = await httpJson<{ error: { code: string } }>(url, `/api/crews/${created.body.id}?projectId=${encodeURIComponent(project.id)}`);
+      expect(getDeleted.status).toBe(404);
+      expect(getDeleted.body.error.code).toBe("Crew:NotFound");
+
+      const catalogAfterDelete = await httpJson<{ crews: { id: string }[] }>(url, `/api/presets/catalog?projectId=${encodeURIComponent(project.id)}`);
+      expect(catalogAfterDelete.status).toBe(200);
+      expect(catalogAfterDelete.body.crews.map(c => c.id)).not.toContain(created.body.id);
+
+      // Already-launched Run & accepted input stay intact; new sends referencing deleted Crew are rejected cleanly.
+      const snap = await httpJson<{ thread: { activeRun: { status: string } | null }; inputs: { id: string }[] }>(url, "/api/threads/crew-delete-parent");
+      expect(snap.status).toBe(200);
+      expect(snap.body.thread.activeRun?.status).toBe("running");
+      expect(snap.body.inputs).toHaveLength(1);
+
+      const sendAfterDelete = await httpJson<{ error: { code: string } }>(url, "/api/threads/crew-delete-parent/send", {
+        method: "POST",
+        body: JSON.stringify({
+          commandId: "send-after-delete",
+          prompt: "@Release v2 again",
+          promptFragments: [{ kind: "crew", crewId: created.body.id, label: "Release v2" }, { kind: "text", text: " again" }],
+          executionMentions: [{ kind: "crew", crewId: created.body.id }],
+          selection: target,
+          policy: { runtimeMode: "auto" },
+        }),
+      });
+      expect(sendAfterDelete.status).toBe(404);
+      expect(sendAfterDelete.body.error.code).toBe("Crew:NotFound");
+    } finally {
+      rmSync(otherRepo, { recursive: true, force: true });
+    }
+  }));

@@ -8,6 +8,7 @@ import {
   type DelegationMemberSummary,
   type DelegationSummary,
   type ModelSelection,
+  type PresetCatalogSnapshot,
   type ResolveTargetBody,
   type RuntimeMode,
   type SaveAgentPresetBody,
@@ -19,6 +20,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { presetsApi, threads, wireSelection } from "@/features/thread/api";
 import { readyModels, resolveOptions } from "@/features/thread/composer-options";
+import { clearDeletedCrewMix } from "@/features/thread/draft-store";
 import type {
   ComposerCrewMentionCandidate,
   ComposerMemberMentionCandidate,
@@ -158,6 +160,27 @@ export function useExecutionPresetsCatalog({
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["execution-presets"] }),
   });
 
+  const deleteCrewMutation = useMutation({
+    mutationFn: (crewId: string) => presetsApi.deleteCrew(crewId),
+    onSuccess: (_result, crewId) => {
+      setRequestedState(prev =>
+        prev.ids.includes(crewId) ? { ...prev, ids: prev.ids.filter(id => id !== crewId) } : prev,
+      );
+      queryClient.setQueriesData<PresetCatalogSnapshot>(
+        { queryKey: ["execution-presets", "catalog"] },
+        old => (old ? { ...old, crews: old.crews.filter(crew => crew.id !== crewId) } : old),
+      );
+      queryClient.removeQueries({
+        predicate: query =>
+          query.queryKey[0] === "execution-presets" &&
+          query.queryKey[1] === "crew" &&
+          query.queryKey[3] === crewId,
+      });
+      clearDeletedCrewMix(crewId);
+      return queryClient.invalidateQueries({ queryKey: ["execution-presets"] });
+    },
+  });
+
   const presetMentions = useMemo<ComposerPresetMentionCandidate[]>(() => presets.map(preset => {
     const summary = presetSummaries.find(item => item.id === preset.id);
     const prov = providers.find(item => item.instanceId === preset.selection.instanceId);
@@ -266,6 +289,7 @@ export function useExecutionPresetsCatalog({
     savePreset: (body: SaveAgentPresetBody) => savePresetMutation.mutateAsync(body),
     deletePreset: async (presetId: string) => { await deletePresetMutation.mutateAsync(presetId); },
     saveCrew: (body: SaveCrewBody) => saveCrewMutation.mutateAsync(body),
+    deleteCrew: async (crewId: string) => { await deleteCrewMutation.mutateAsync(crewId); },
   };
 }
 
