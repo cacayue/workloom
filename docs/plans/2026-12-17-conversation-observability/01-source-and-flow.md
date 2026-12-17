@@ -33,27 +33,65 @@
 
 不直接扫描驱动私有日志：格式、鉴权和保留期限各不相同。也不增设模型代理或常驻收集服务。若本机数据无法回答跨设备问题，再评估标准导出。
 
-## 从发送到屏幕
+## 六项职责与依赖方向
 
-左列链接到当前实现。右列区分已有事实和需补充的测量。行号固定于 `5a11ba57`，代码移动后按函数和事件名查找。
+五处采集边界回答“在哪里能看见”，下面六个逻辑模块回答“谁解释、谁保存、谁展示”。按职责组织代码，不拆成六个服务。
 
-| 源码入口 | 已有事实与建议补点 |
-|---|---|
-| [draft-store.ts:402](../../../apps/desktop/src/features/thread/draft-store.ts#L402) · promoteDraft | 首发调用 launch。先记本次发送动作，按原命令记录回执或回执未知。 |
-| [routers.ts:198](../../../apps/server/src/transport/http/routers.ts#L198) → [launch-thread.ts:6](../../../apps/server/src/runtime/launch-thread.ts#L6) | 先查原回执，再按需建隔离工作树、准备环境、领取附件、提交受理。分开记准备耗时与受理结果。 |
-| [runtime-store.ts:17,62](../../../apps/server/src/persistence/runtime/runtime-store.ts#L17) | scope + commandId 查回执，接到 threadId、inputId 与可空 runId。命令重放不算新运行。 |
-| [runtime-host.ts:419](../../../apps/server/src/runtime/runtime-host.ts#L419) → [queue-store.ts:133](../../../apps/server/src/persistence/runtime/queue-store.ts#L133) | 已建运行可直接领取；纯排队输入需再次预检。预检失败显示暂停原因，不能归为模型故障。 |
-| [run-dispatch.ts:44,118,168](../../../apps/server/src/runtime/run-dispatch.ts#L44) | 准备会话、持久化派发意图、调用 startTurn。分别计时，保留 attemptId 和可用的原生回合标识。 |
-| [attempt-events.ts:36,63,87](../../../apps/server/src/runtime/attempt-events.ts#L36) → [attempt-state.ts:93,114](../../../apps/server/src/runtime/attempt-state.ts#L93) | 标记首个活动、首段正文、工具与审批边界。结算会补齐未结束的时间线项，须在补齐前记录真实来源。 |
-| [execution-store.ts:48,159,163](../../../apps/server/src/persistence/runtime/execution-store.ts#L48) | 运行结算、用量更新和时间线条目是不同事实。用量按尝试更新，不能把每次快照都相加。 |
-| [live-stream-hub.ts:86](../../../apps/server/src/runtime/live-stream-hub.ts#L86) 与 [http-server.ts:109](../../../apps/server/src/transport/http/http-server.ts#L109) | 流式内容和可补发的持久事件分开走。记录连接代次、缺口、补发量与重读原因。 |
-| [use-thread-stream.ts:116,150](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L116) → [conversation-stream.tsx:266](../../../apps/desktop/src/features/thread/conversation-stream.tsx#L266) | 合并快照与增量，再选出回答行。区分收到、提交渲染、前台进入可视区。不能据此断言用户已读。 |
+| 模块 | 唯一职责 | 依赖限制 |
+|---|---|---|
+| Collector · 采集 | 接收公共边界提供的起止、结果和关联标识，形成受控测量 | 不读业务私有状态，不接收任意正文，不执行存储 I/O |
+| Projector · 投影 | 将已确认事实与测量按版本映射为阶段、关联和证据来源 | 不访问数据库、界面或时钟；同样输入产生同样结果 |
+| Recorder · 记录 | 有界缓冲、批量写入、保留及删除；分别管理 A 和获准的 C | 不裁决业务结果，不自行扩大内容权限 |
+| Capture Policy · 录制策略 | 核验对象、类别、代次、撤权与敏感字段，决定哪些内容可以暂存及查看 | 不参与调度；默认关闭，不能证明授权时拒绝 |
+| Query · 查询 | 按权限读取业务事实与限期测量，借助同一投影合并、分页和标注缺口 | 只依赖读接口，不发业务命令，不以诊断库替代账本 |
+| Viewer · 展示 | 展示实时和历史时间轴、筛选异常、跳回原记录 | 消费查询结果；不直接读库，不自己推断状态 |
 
-### 另外三条入口不能漏
+**接线方式。** Host 装配时注入可选的单向测量接口。调用方只交出阶段、操作 ID、可验证的业务键、时间和受控结果，不传执行器对象、事务、异常对象或任意字典。调用不等待写盘，接收端缺失、繁忙或异常都不改变原返回值。已提交的业务事实由查询端读取，不为监控再写一份。Collector 的新增测量由 Recorder 保存，Query 通过 Projector 解释，Viewer 只读 Query。正文另走[录制策略](02-recording.md#所有驱动共用一条录制路径)，不混入 A。
 
-- **续聊**：[use-conversation-controller.ts:370](../../../apps/desktop/src/features/thread/use-conversation-controller.ts#L370) → [routers.ts:218](../../../apps/server/src/transport/http/routers.ts#L218) → [send-message.ts:44](../../../apps/server/src/runtime/send-message.ts#L44)。插话关联目标运行，排队先保留输入。
-- **重试**：[use-turn-retry.ts:32–61](../../../apps/desktop/src/features/thread/use-turn-retry.ts#L32)。主动重试生成新命令。上次重试丢了回执时，复用冻结命令。两次网络请求不一定是两次执行。
-- **成员追问**：[managed-conversation.tsx:482](../../../apps/desktop/src/components/workbench/managed-conversation.tsx#L482) → [routers.ts:231](../../../apps/server/src/transport/http/routers.ts#L231) → sendFollowUp。成员插话可能共用一次原生执行，结算后又有独立运行记录。
+## 五处公共采集边界
+
+以下链接按 `milestone/m1.9@70d3889c` 核对。源码已有命令、事件与记录；表中的观测是拟议设计。每类事实只认一个来源，业务入口不再各自上报同一阶段。
+
+| 公共边界 | 复用什么，在哪里补测量 | 不能据此判断什么 |
+|---|---|---|
+| Desktop 发出请求 | [oRPC 客户端](../../../apps/desktop/src/api/orpc-client.ts#L41)按过程名白名单记录发送序号、耗时、响应校验与网络错误。由[类型化调用层](../../../apps/desktop/src/features/thread/api.ts#L26)传递已有命令标识，不解析请求正文取 ID。 | 一次请求不一定是新命令。请求开始不等于用户点击；发送前准备只在有动作时间时另计。 |
+| Host 接收与返回 | [HTTP 分流](../../../apps/server/src/transport/http/http-server.ts#L67)区分 oRPC、MCP、SSE。记录传输结果，交给对应协议入口解释业务拒绝；SSE 单列连接代次、游标、补发量和重读原因。 | HTTP 成功不能证明工具成功；连接已建立不能证明桌面已收到内容。 |
+| 业务事务提交 | 事务内 [appendThreadEvent](../../../apps/server/src/persistence/runtime/thread-events.ts#L9) 写变化；[onWriteCommit](../../../apps/server/src/persistence/sqlite.ts#L10) 后由 [createThreadEventSource](../../../apps/server/src/persistence/runtime/thread-event-source.ts#L9) 通知。[提交通知是同步的](../../../apps/server/src/persistence/sqlite.ts#L32)，诊断侧只取必要标识，查询时再读账本。禁止在通知里写库、重扫历史或过滤正文。 | 回滚不产生已受理记录。订阅只提供增量，不能覆盖受理前拒绝，也不替代历史查询。 |
+| 调度与执行器 | [领取与预检](../../../apps/server/src/runtime/runtime-host.ts#L422) → [准备会话、记录意图、调用 startTurn](../../../apps/server/src/runtime/run-dispatch.ts#L44) → [处理尝试事件](../../../apps/server/src/runtime/attempt-events.ts#L65)。出站包装只测调用，入站由 Runtime 校验后标出首活动、首段非空正文、工具和[审批答复](../../../apps/server/src/runtime/attempt-control.ts#L140)。 | [结算补齐](../../../apps/server/src/runtime/attempt-state.ts#L114)前须区分真实结束与仍未闭合的条目。不能用补齐时间推算等待，也不能用首活动代替模型首 token。 |
+| Desktop 同步与呈现 | [实时流](../../../apps/server/src/runtime/live-stream-hub.ts#L86)与持久事件分开。由[线程订阅](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L116)标注实时、补发或快照；在[公共回答行](../../../apps/desktop/src/features/thread/conversation-stream.tsx#L266)分别测量渲染提交和首次在前台可见。 | 收到不等于显示，显示不等于已读。恢复时不能补造原始首屏时间。 |
+
+### 在哪一步才可以把事件归给用户？
+
+- **请求和响应。** 现有客户端 fetch 接收过程路径，尚未显式传入观测上下文。拟由类型化调用层传入请求 ID 和已有命令键，Host 只按已验证的身份与业务结果补齐关联。oRPC 在过程返回处、MCP 在协议返回处分离业务结果与 HTTP 状态。不要靠截取请求体或响应正文解析错误。桌面观测批次沿用写保护并排除自身。
+- **出站调用。** [prepare](../../../apps/server/src/runtime/runtime-host.ts#L293)、[执行前检查点](../../../apps/server/src/runtime/run-dispatch.ts#L52)和[结算检查点](../../../apps/server/src/runtime/attempt-state.ts#L119)各自计时。会话获取单列；[ProviderSessionRuntime](../../../packages/provider-core/src/session/session-runtime.ts#L20) 包装只测调用耗时与结果。不把工作区准备算作模型等待，也不在包装层复制活动尝试状态。
+- **入站事件。** [handleSessionEvent](../../../apps/server/src/runtime/attempt-events.ts#L114) 在没有匹配尝试时也可能通知订阅者，且对回合事件先通知、后调用 [applyTurn](../../../apps/server/src/runtime/attempt-events.ts#L86)。原始回调不能证明归属。只有 Runtime 在相应分支校验会话、尝试、终态和原生回合后，才可把[标准事件](../../../packages/provider-core/src/session/events.ts#L12)计入该轮或交给 C 判断。锁内只确定归属与必要标识，不等写入。迟到、错回合事件不改首响应，不能进入 C。
+- **共享尝试。** [ProviderTurnRef](../../../packages/provider-core/src/session/session-types.ts#L53) 没有 inputId。若[插话](../../../apps/server/src/runtime/attempt-control.ts#L118)将使授权输入和其他输入不可区分，在发出插话前停止该段录制并使旧代次失效，不等驱动回执。A 仍按尝试计量，不能把其余输出归给某条输入。录制不得阻止插话。
+- **桌面恢复。** 连接代次与线程游标一起标记来源，按稳定的运行和消息身份归并。流式终态到达、原生历史经快照补齐、前台真正可见分开记录。回答行折叠或位置变化不重置第一次可见时间。
+
+### 四条用户旅程，共用上面的采集点
+
+下列入口用来核对覆盖，不是四套埋点清单。排队操作、恢复、审批答复等已有命令也应复用同一请求边界。
+
+- **首发**：[promoteDraft](../../../apps/desktop/src/features/thread/draft-store.ts#L410) → [launch](../../../apps/server/src/transport/http/routers.ts#L198) → [launch-thread](../../../apps/server/src/runtime/launch-thread.ts#L6)。先查[原回执](../../../apps/server/src/persistence/runtime/runtime-store.ts#L17)，再按需隔离工作树、准备环境、领取附件、提交受理。受理前失败可只有命令或请求标识。
+- **续聊**：[发送命令](../../../apps/desktop/src/features/thread/use-conversation-controller.ts#L380) → [send](../../../apps/server/src/transport/http/routers.ts#L217) → [send-message](../../../apps/server/src/runtime/send-message.ts#L44)。插话关联目标运行；[排队输入](../../../apps/server/src/persistence/runtime/queue-store.ts#L133)可先无运行，预检暂停不算模型故障。
+- **重试**：[重试入口](../../../apps/desktop/src/features/thread/use-turn-retry.ts#L32)。主动重试生成新命令。上次重试丢了回执时，复用冻结命令。两次网络请求不一定是两次执行。
+- **成员追问**：[followUp](../../../apps/desktop/src/components/workbench/managed-conversation.tsx#L482) → [sendFollowUp](../../../apps/server/src/transport/http/routers.ts#L231)。成员插话可能共用一次原生执行，结算后又有独立运行记录。[用量和时间线](../../../apps/server/src/persistence/runtime/execution-store.ts#L169)分别按尝试与条目读取。
+
+### 只看 Run 会漏掉什么？
+
+**MCP 工具可能在创建子运行之前就失败。** `MCP_PATH` 不经过 Desktop 或 oRPC 路由。[MCP 服务](../../../apps/server/src/mcp/orchestration-mcp-server.ts#L14)先校验来源、身份、协议，再交给[编排处理器](../../../apps/server/src/mcp/orchestration-handlers.ts#L108)处理 `agent_spawn`、`agent_follow_up`、`agent_read_result` 和看板操作。用同一个 Host 请求标识串起三层结果：
+
+1. 传输层：未鉴权返回 401，只记类别和耗时，不用未验证的请求参数认领线程。
+2. 协议和工具层：HTTP 200 仍可能有 JSON-RPC `error` 或 [result.isError](../../../apps/server/src/mcp/orchestration-mcp-server.ts#L74)。从相应返回分支取受控错误码，参数错误和工具拒绝分列；不采集令牌、参数或原始错误。
+3. 业务层：有真实委派或运行时才建立关联。[一次看板写入](../../../apps/server/src/persistence/runtime/board-store.ts#L193)可能向多个线程发出 `boardChanged`。这些是刷新通知，不是多次调用。工具调用数以 Host 请求为准，驱动工具事件只作关联；无法配对时分开展示。
+
+**还有不经派发器的操作。** [providers.command](../../../apps/server/src/transport/http/routers.ts#L101) 直调 executeCommand；[forkFromRun](../../../apps/server/src/runtime/runtime-host.ts#L623) 经 [createFork](../../../apps/server/src/runtime/runtime-host.ts#L519) 直接打开会话并分叉。需要下钻时，在调用边界保留操作 ID、起止和结果，不造 Attempt。[checkoutGate](../../../apps/server/src/runtime/runtime-host.ts#L126) 等锁和[隔离工作树](../../../apps/server/src/runtime/launch-thread.ts#L24)也可能发生在受理或领取之前。只由锁和工作区模块分别测量，拿不到边界时标为未细分。
+
+### 新语义只在投影里解释一次
+
+例如，[恢复队列的回执](../../../apps/server/src/persistence/runtime/execution-store.ts#L135)只指向队首，但同一事务可为多个挂起的插话分别写入 [steer_released](../../../packages/contracts/src/runtime/thread-read.ts#L151)。[桌面](../../../apps/desktop/src/features/thread/draft-store.ts#L258)按命令匹配待处理项。监控也按 `inputId`、`commandId` 关联每条标记，显示“已解除挂起，原投递结果仍未知”。即使正文相同，也不能用队首替代其他输入，或增加送达数、执行次数。
+
+拟在投影层分别穷尽 [ThreadChange.kind](../../../packages/contracts/src/runtime/thread-read.ts#L268)、其 `systemMarkerRecorded` 内的 `markerKind` 和 `ProviderSessionEvent.type`。每个变体明确复用、映射或忽略，用 TypeScript `never` 暴露遗漏。类型检查发现不了未经过这里的新通道，也发现不了字段含义悄悄改变，仍需按[变更类型核对](03-delivery.md)。
 
 ## 关联与回放
 
@@ -67,7 +105,19 @@
 
 **现有事件有一个关键限制。** [thread-events.ts:20–35](../../../apps/server/src/persistence/runtime/thread-events.ts#L20) 的时间线条目有 runId，但只有 attemptUpdated 直接填写顶层 attemptId。若同一运行有多个候选尝试，不能按最后一次尝试推定归属。新测量在 Host 仍持有活动尝试时绑定 ID，旧数据只显示能证明的粒度。
 
-**成员回流。** 看 [delegation-store.ts:163,275,303,568](../../../apps/server/src/persistence/runtime/delegation-store.ts#L163) 与 [execution-store.ts:48–58](../../../apps/server/src/persistence/runtime/execution-store.ts#L48)。成员交付后，通知入队、父级读取和父级消费分别有证据。父运行读完后失败仍未消费。采用成果要另有明确决定。异步回流可用 [Span Link](https://opentelemetry.io/docs/concepts/signals/traces/#span-links) 表达，无需把跨轮工作强塞进同一棵树。
+### 委派历史由编排模块保存
+
+**现状。** [通知合批](../../../apps/server/src/persistence/runtime/delegation-store.ts#L163)可复用一个输入，不能用该输入的创建时间替代每个成员加入的时间。[读取结果](../../../apps/server/src/persistence/runtime/delegation-store.ts#L568)保留第一次 readAt，却会更新 readByRunId。[父运行结算](../../../apps/server/src/persistence/runtime/execution-store.ts#L49)仅在成功时[确认消费](../../../apps/server/src/persistence/runtime/delegation-store.ts#L303)。因此当前状态能回答“是否已消费”，不能单独证明“哪些运行何时读过”。
+
+**P0-A 提案。** 编排模块在改变业务事实的同一事务中，复用[委派审计记录](../../../apps/server/src/persistence/runtime/delegation-store.ts#L140)追加下表中的最小关联，不保存正文。保留现有当前值供业务使用；读回的历史不参与重新调度。监控停用时这些业务记录仍然成立。
+
+| 事实 | 需要保留的证据 | 重放规则 |
+|---|---|---|
+| 成员结果加入通知 | 委派及结果批次、通知输入 ID、本成员实际加入时刻 | 合批只复用通知输入，不合并不同成员的加入时间 |
+| 父运行读取结果 | 委派及结果批次、读取运行 ID、读取时刻，尝试明确时附其 ID | 同一运行重放同一次读取不重复计；另一运行重读另留一条 |
+| 父运行成功消费 | 同一结果对应的消费运行 ID 和消费时刻 | 以成功状态转换为准；失败沿用该运行的失败事实，不生成消费 |
+
+结果批次由原委派及其绑定的子运行、尝试等已有身份限定，避免追问后串轮。验收时按同一委派还原“甲读后失败，乙重读并消费”；采用成果另需明确决定。跨轮关系可借鉴 [Span Link](https://opentelemetry.io/docs/concepts/signals/traces/#span-links)，不强制组成一棵调用树。
 
 **实时和历史共用一种读法。** [thread-read-store.ts:167,218](../../../apps/server/src/persistence/runtime/thread-read-store.ts#L167) 取时间线和同一快照游标。每个线程分别从 throughSeq 补读；倒挂、缺口或超过 500 条时按现有协议重读。原生历史按当前权限取回。恢复时只重建视图，不触发工具或派发。
 
