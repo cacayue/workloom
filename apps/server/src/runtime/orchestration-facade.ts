@@ -11,6 +11,7 @@ import {
   type CancelDelegationResult,
   type CancelRunResult,
   type DelegationListResponse,
+  type DelegationResultDispositionRecord,
   type DelegationResultView,
   type DelegationTarget,
   type FirstExecutionContext,
@@ -24,6 +25,7 @@ import {
   type OrchestrationErrorCode,
   type PresetRepairPath,
   type ProviderCapabilities,
+  type RecordDelegationDispositionBody,
   type RefVerification,
   type SkillVerification,
   type TargetResolutionIssue,
@@ -230,7 +232,7 @@ interface OrchestrationFacadeDeps {
   readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
   readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
-  readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt"> & MemberStorePort;
+  readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout">;
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
@@ -806,6 +808,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         refs: effective.resultRefJson ? [JSON.parse(effective.resultRefJson)] : [],
         ...(effective.presetSource && { presetSource: effective.presetSource }),
         ...(effective.adoption && { adoption: effective.adoption }),
+        ...(effective.resultDisposition && { resultDisposition: effective.resultDisposition }),
         ...(error !== undefined && { error }),
       };
     },
@@ -895,6 +898,21 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         }
         throw error;
       }
+    },
+
+    async recordDisposition(
+      parent: string | ParentCaller,
+      key: CancelDelegationKey,
+      body: RecordDelegationDispositionBody,
+    ): Promise<DelegationResultDispositionRecord> {
+      const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+      const row = resolveOwned(parentThreadId, key);
+      if (!row) reject("not_found");
+      await authorizeTarget(parent, row.childThreadId, false);
+      const recordedByRunId = typeof parent === "string" ? undefined : parent.parentRunId;
+      const saved = store?.recordResultDisposition?.(row.id, body, now(), recordedByRunId);
+      if (!saved) reject("not_found");
+      return saved;
     },
 
     async cancel(parentThreadId: string, key: CancelDelegationKey): Promise<CancelDelegationResult> {

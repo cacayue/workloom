@@ -3,7 +3,7 @@ import { agentRequests } from "../runtime/child-decisions.ts";
 import { classifyDelegationRecoveryPhase } from "../runtime/context-continuity.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
-import { boardReadSchema, boardWriteSchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
+import { boardReadSchema, boardWriteSchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import {
   isMcpReachable,
@@ -79,6 +79,9 @@ const interruptArgsSchema = z.strictObject({
   expectedRunId: text,
   requestKey: text.exactOptional(),
   reason: z.string().exactOptional(),
+});
+const dispositionArgsSchema = recordDelegationDispositionBodySchema.extend({
+  handle: text,
 });
 const psArgsSchema = z.strictObject({
   requestKey: text.exactOptional(),
@@ -249,6 +252,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
             recoveryPhase: classifyDelegationRecoveryPhase(row),
             readAt: row.readAt,
             consumedAt: row.consumedAt,
+            ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
             handle: row.handle, role: row.role, title: row.title,
             status: row.status,
             requestedTarget: row.requestedTarget,
@@ -287,6 +291,12 @@ export function createOrchestrationHandler(deps: Dependencies) {
           ...(requestKey !== undefined && { requestKey }),
           ...(reason !== undefined && { reason }),
         });
+      }
+      if (name === "agent_record_disposition") {
+        const parsed = dispositionArgsSchema.safeParse(args);
+        if (!parsed.success) reject("invalid_arguments");
+        const { handle, ...body } = parsed.data;
+        return await facade.recordDisposition(parent, { handle }, body);
       }
       if (name === "agent_presets") {
         const parsed = presetCatalogQuerySchema.safeParse(args);

@@ -4,7 +4,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type Run } from "@workloom/contracts";
+import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type Run } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
   buildRunAdoptionAndReceipt,
@@ -94,16 +94,45 @@ function toRecord(row: typeof delegations.$inferSelect): DelegationRecord {
   return toDelegationRecord(row);
 }
 
+function readLatestDispositions(db: SqliteDb, delegationIds: readonly string[]): Map<string, DelegationResultDispositionRecord> {
+  const result = new Map<string, DelegationResultDispositionRecord>();
+  if (!delegationIds.length) return result;
+  const rows = db.select({
+    delegationId: delegationAuditEvents.delegationId,
+    payloadJson: delegationAuditEvents.payloadJson,
+  }).from(delegationAuditEvents)
+    .where(and(
+      inArray(delegationAuditEvents.delegationId, [...delegationIds]),
+      eq(delegationAuditEvents.eventKind, "result_disposition"),
+    ))
+    .orderBy(delegationAuditEvents.createdAt, delegationAuditEvents.id)
+    .all();
+  for (const row of rows) {
+    try {
+      const parsed = JSON.parse(row.payloadJson) as DelegationResultDispositionRecord;
+      if (parsed && typeof parsed.disposition === "string" && typeof parsed.recordedAt === "string") {
+        result.set(row.delegationId, parsed);
+      }
+    } catch {
+      // Ignore malformed audit entries.
+    }
+  }
+  return result;
+}
+
 export function enrichDelegationRecords(db: SqliteDb, rows: readonly Row[]): DelegationRecord[] {
   if (!rows.length) return [];
   const adoptions = readDelegationAdoptions(db, rows);
+  const dispositions = readLatestDispositions(db, rows.map(row => row.id));
   return rows.map(row => {
     const meta = adoptions.get(row.id);
+    const resultDisposition = dispositions.get(row.id);
     return {
       ...toDelegationRecord(row),
       ...(meta?.presetId && { presetId: meta.presetId }),
       ...(meta?.presetSource && { presetSource: meta.presetSource }),
       ...(meta?.adoption && { adoption: meta.adoption }),
+      ...(resultDisposition && { resultDisposition }),
     };
   });
 }
@@ -890,6 +919,38 @@ export function createDelegationStore(db: SqliteDb) {
           }),
           createdAt: at,
         }).run();
+      });
+    },
+
+    recordResultDisposition(
+      delegationId: string,
+      input: RecordDelegationDispositionBody,
+      at: string,
+      recordedByRunId?: string,
+    ): DelegationResultDispositionRecord | null {
+      return withWriteTx(db, tx => {
+        const row = tx.select().from(delegations).where(eq(delegations.id, delegationId)).get();
+        if (!row) return null;
+        const record: DelegationResultDispositionRecord = {
+          disposition: input.disposition,
+          ...(input.basisInputId && { basisInputId: input.basisInputId }),
+          ...(input.boardBlockId && { boardBlockId: input.boardBlockId }),
+          ...(input.candidateRef && { candidateRef: input.candidateRef }),
+          ...(input.note && { note: input.note }),
+          recordedAt: at,
+          ...(recordedByRunId && { recordedByRunId }),
+        };
+        tx.insert(delegationAuditEvents).values({
+          id: randomUUID(),
+          delegationId: row.id,
+          eventKind: "result_disposition",
+          runId: recordedByRunId ?? row.boundRunId,
+          attemptId: row.boundAttemptId,
+          payloadJson: JSON.stringify(record),
+          createdAt: at,
+        }).run();
+        publishDelegationEvent(tx, row, at);
+        return record;
       });
     },
   };

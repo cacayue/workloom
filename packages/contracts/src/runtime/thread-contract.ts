@@ -2,11 +2,14 @@ import { boardQuoteSchema, boardSourceQuerySchema, type BoardQuote, boardViewSch
 import {
   cancelDelegationResultSchema,
   delegationListResponseSchema,
+  delegationResultDispositionRecordSchema,
   delegationResultViewSchema,
   interruptDelegationBodySchema,
   interruptDelegationResultSchema,
+  recordDelegationDispositionBodySchema,
   type CancelDelegationResult,
   type DelegationListResponse,
+  type DelegationResultDispositionRecord,
   type DelegationResultView,
   type InterruptDelegationResult,
 } from "./delegation.ts";
@@ -219,6 +222,7 @@ const delegationParams = params.extend({ delegationId: nonBlank });
 const readDelegationResultInput = z.object({ params: delegationParams, query: z.object({ boundRunId: nonBlank.exactOptional() }).exactOptional() });
 const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
 const interruptDelegationInput = z.object({ params: delegationParams, body: interruptDelegationBodySchema });
+const recordDelegationDispositionInput = z.object({ params: delegationParams, body: recordDelegationDispositionBodySchema });
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 
@@ -255,6 +259,7 @@ export const threadsContract: {
   readonly readDelegationResult: ThreadProcedure<z.infer<typeof readDelegationResultInput>, DelegationResultView>;
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
   readonly interruptDelegation: ThreadProcedure<z.infer<typeof interruptDelegationInput>, InterruptDelegationResult, ConflictErrors>;
+  readonly recordDelegationDisposition: ThreadProcedure<z.infer<typeof recordDelegationDispositionInput>, DelegationResultDispositionRecord, ConflictErrors>;
   readonly resolveTarget: ThreadProcedure<z.infer<typeof resolveTargetInput>, TargetResolutionResult, ConflictErrors>;
 } = {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
@@ -288,5 +293,6 @@ export const threadsContract: {
   readDelegationResult: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations/{delegationId}/result" }).input(readDelegationResultInput).output(delegationResultViewSchema),
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
   interruptDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/interrupt" }).input(interruptDelegationInput).output(interruptDelegationResultSchema),
+  recordDelegationDisposition: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/disposition" }).input(recordDelegationDispositionInput).output(delegationResultDispositionRecordSchema),
   resolveTarget: conflictProcedure.route({ method: "POST", path: "/api/presets/resolve-target" }).input(resolveTargetInput).output(targetResolutionResultSchema),
 };

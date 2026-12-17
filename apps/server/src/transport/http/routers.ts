@@ -257,6 +257,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         })),
       interruptDelegation: threads.interruptDelegation.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.interrupt(params.threadId, { delegationId: params.delegationId }, body))),
+      recordDelegationDisposition: threads.recordDelegationDisposition.handler(({ input: { params, body } }) =>
+        facadeResponse(() => host.orchestration.facade.recordDisposition(params.threadId, { delegationId: params.delegationId }, body))),
       resolveTarget: threads.resolveTarget.handler(({ input: { body } }) =>
         runtimeResponse(() => host.resolvePresetTarget(body))),
     },

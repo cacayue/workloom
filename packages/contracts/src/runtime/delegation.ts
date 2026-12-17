@@ -38,6 +38,33 @@ export const DELEGATION_CONSUMPTION_STATES = [
 export const delegationConsumptionStateSchema = z.enum(DELEGATION_CONSUMPTION_STATES);
 export type DelegationConsumptionState = (typeof DELEGATION_CONSUMPTION_STATES)[number];
 
+export const DELEGATION_RESULT_DISPOSITIONS = [
+  "pending_review",
+  "adopted",
+  "rejected",
+] as const;
+export type DelegationResultDisposition = (typeof DELEGATION_RESULT_DISPOSITIONS)[number];
+
+export const delegationResultDispositionRecordSchema = z.object({
+  disposition: z.enum(DELEGATION_RESULT_DISPOSITIONS),
+  basisInputId: z.string().min(1).exactOptional(),
+  boardBlockId: z.string().min(1).exactOptional(),
+  candidateRef: z.string().min(1).exactOptional(),
+  note: z.string().max(1000).exactOptional(),
+  recordedAt: timestamp,
+  recordedByRunId: z.string().min(1).exactOptional(),
+});
+export type DelegationResultDispositionRecord = DeepReadonly<z.infer<typeof delegationResultDispositionRecordSchema>>;
+
+export const recordDelegationDispositionBodySchema = z.object({
+  disposition: z.enum(DELEGATION_RESULT_DISPOSITIONS),
+  basisInputId: z.string().min(1).exactOptional(),
+  boardBlockId: z.string().min(1).exactOptional(),
+  candidateRef: z.string().min(1).exactOptional(),
+  note: z.string().max(1000).exactOptional(),
+});
+export type RecordDelegationDispositionBody = DeepReadonly<z.infer<typeof recordDelegationDispositionBodySchema>>;
+
 export const delegationTargetSchema = modelSelectionSchema;
 export type DelegationTarget = DeepReadonly<z.infer<typeof delegationTargetSchema>>;
 
@@ -74,6 +101,7 @@ export const delegationSummarySchema = z.object({
   blockedReason: z.string().nullable(),
   resultReady: z.boolean(),
   consumptionState: delegationConsumptionStateSchema.nullable(),
+  resultDisposition: delegationResultDispositionRecordSchema.exactOptional(),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   createdAt: timestamp,
@@ -112,6 +140,7 @@ export const delegationResultViewSchema = z.object({
   refs: z.array(z.unknown()),
   presetSource: presetSourceVersionSchema.exactOptional(),
   adoption: executionAdoptionRecordSchema.exactOptional(),
+  resultDisposition: delegationResultDispositionRecordSchema.exactOptional(),
   error: z.string().exactOptional(),
 });
 export type DelegationResultView = DeepReadonly<z.infer<typeof delegationResultViewSchema>>;

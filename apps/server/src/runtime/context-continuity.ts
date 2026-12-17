@@ -84,6 +84,8 @@ export function buildCollaborationRecoverySummary(
         consumedAt: row.consumedAt,
         consumedByRunId: row.consumedByRunId,
         technicalConsumptionOnly: true,
+        businessDisposition: row.resultDisposition?.disposition ?? "pending_review",
+        ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
       });
     } else {
       terminalOther.push({
