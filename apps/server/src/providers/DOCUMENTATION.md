@@ -1,6 +1,6 @@
 ---
 owner: apps/server/src/providers
-last_verified_at: 2026-12-16
+last_verified_at: 2026-12-18
 recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts、pi/driver.ts 或 ADR 0010 变更
 ---
 
@@ -51,3 +51,7 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 [会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。仅在原生 default 模式下使用单次审批。[回合](acp/turn.ts)负责审批、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
 
 [协议客户端](acp/protocol/client.ts)取自 T3 66cc44d75b 的 packages/effect-acp，保留 [MIT 许可](acp/protocol/LICENSE)。生成文件来自同版本，按客户端依赖裁去未使用的导出和声明。升级时按[迁移清单](../../../../docs/plans/2026-12-12-m1.6-antigravity-acp-driver/analysis.md)重新对照 v1/v2 解码、进程退出和审批响应。
+
+## 上下文压缩观测能力
+
+各驱动通过 `ProviderCapabilities.compactionObservation` 诚实声明压缩观测层级并通过 `compaction.updated` 事件上报，由运行时落盘为 `context_compaction` 系统标记：Codex（`post_notification`，解析 `contextCompaction` 条目与 `thread/compacted`）、Pi（`post_notification`，区分 `auto_compaction_start` 与 `auto_compaction_end` 的完成/失败/取消）、Antigravity ACP（`unknown`，握手声明 `clientCapabilities.session.compaction` 并按实接收 `compaction_update`/`compaction_summary_chunk`，协议无信号时不伪造压缩完成）。

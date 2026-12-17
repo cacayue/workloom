@@ -1,7 +1,7 @@
 ---
 owner: apps/server/src/runtime
-last_verified_at: 2026-12-17
-recheck_when: board-source.ts、mcp-session-registry.ts、orchestration-tools.ts、board-access.ts、board-cursor.ts、board-store.ts、thread-events.ts、runtime-store.ts、queue-store.ts、execution-store.ts、runtime-host.ts、run-executor.ts、policy-resolver.ts、target-resolution.ts、provider-availability.ts、permission-policy.ts、workspace-skills-refs.ts、../shared/host-context-blocks.ts、../persistence/sqlite.ts、../persistence/runtime/schema.ts、orchestration-handlers.ts、orchestration-mcp-server.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
+last_verified_at: 2026-12-18
+recheck_when: context-continuity.ts、responsibility-store.ts、board-source.ts、mcp-session-registry.ts、orchestration-tools.ts、board-access.ts、board-cursor.ts、board-store.ts、thread-events.ts、runtime-store.ts、queue-store.ts、execution-store.ts、runtime-host.ts、run-executor.ts、policy-resolver.ts、target-resolution.ts、provider-availability.ts、permission-policy.ts、workspace-skills-refs.ts、../shared/host-context-blocks.ts、../persistence/sqlite.ts、../persistence/runtime/schema.ts、orchestration-handlers.ts、orchestration-mcp-server.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
 ---
 
 ## 职责与非职责
@@ -109,3 +109,9 @@ acceptedSeq 是输入事件序号。deliverySeq 只给确认送达的输入：�
 每个 Thread 以 thread_events.seq 为唯一增量游标。输入行变更由同事务 SQLite 触发器记录状态；其余因果事实经 appendThreadEvent 写入。Run 内节点仅记录首现和终结的引用及时间，正文从原生会话读取。快照在同一读事务内投影节点、系统标记及 throughSeq；下一页使用 afterSeq = throughSeq。
 
 从 Host 库 v3 起，[SQLite 连接](../persistence/sqlite.ts)为 `thread_inputs` 输入触发器注册 `input_updated_payload`：触发器用共享 `threadChangeSchema` 校验后才写入账本，校验失败会回滚该语句；写入 `thread_inputs` 须使用已注册该函数的连接，普通 SQLite 客户端仍可只读检查。v15 基线（见 [schema.ts](../persistence/runtime/schema.ts)）在 `thread_inputs` / `delegations` 落地 6 个结构化列，并由 `sqlite.ts` 注册 `validate_prompt_fragments_json` 供 v14→v15 Drizzle 迁移回填旧片段（不合法旧片段安全回落 `NULL`；运行期写路径一致性由应用与契约层 `validatePromptFragmentsConsistency` 强制校验）。旧库由 Drizzle 原地升级，保留数据和事件序号。
+
+## M1.9 连续性、精确中断与责任台账
+
+- **连续性边界与增量恢复**：[context-continuity.ts](context-continuity.ts) 为每次运行计算 `continue` / `delta` / `rebuild` 连续性计划，按本线程连续可证送达边界构造 `context_continuity` 指令块（绝不用 Board `checkedThrough` 替代送达边界；目标会话发生 `context_compaction(completed)` 时使原覆盖边界失效）；[thread-read.ts](thread-read.ts) 合并 `attempts` 与 `bindings` 的历史会话谱系，避免换回旧驱动后原生历史断层。`delegation_result` 唤醒取线程当前有效执行者选型，同时保留原 `parentRunId` 归属。未确认退出的写者按目录登记，阻断后续写入队列与手动恢复，不静默双写。
+- **成员原位切换、精确中断与成果处置**：托管子成员追问与排队编辑允许在 `validateManagedSelection` 校验既有权限上限后原位更换模型/驱动（不放宽 `runtimeMode` / `interactionMode`）。[编排接口](orchestration-facade.ts) 提供按 `(handle/delegationId, expectedRunId, requestKey)` 幂等精确中断（不把委派打成终态取消，保留 `canFollowUp` 并诚实回报 `writerExitConfirmed`）与追加式 `resultDisposition`（`pending_review`/`adopted`/`rejected` 及实际候选引用，与技术消费 `consumed` 分离）。
+- **自然交接补读、正式接管台账与迟到结果分流**：已引用来源线程在离线/归档状态下可通过 `agent_read_thread` 在同项目/工作树范围内做最小授权补读（不暴露对方子成员或 Board）。[responsibility-store.ts](../persistence/runtime/responsibility-store.ts) 维护 `deliverable_responsibilities`、`responsibility_handoffs` 与 `deliverable_associations`（当前于 `user_version >= 15` 幂等建表，待 4B 测试授权后再升正式 v16 迁移目录），以 SQLite CAS 版本号与 `requestKey` 幂等落账，并在 [workspace-store.ts](../persistence/runtime/workspace-store.ts) 阻止删除仍持有 `active` 交付责任的线程；已移交交付物的迟到委派回调仅记审计并通知新责任方（不唤醒旧责任方写入、不改写 `parentThreadId`），过期责任的 `queue_preflight` / `manual_resume` / `restart_auto` 均被拦截而不冻结同线程未移交工作。
