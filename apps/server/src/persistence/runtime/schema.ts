@@ -2,11 +2,11 @@ import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
 } from "@workloom/contracts";
-import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, ExecutionAdoptionRecord, ExecutionMentionMarkerEntry, MainPresetInput, PresetSourceVersion, PromptFragment, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES } from "../../shared/ports/delegations.ts";
+import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES, type FrozenDelegationAdoptionSnapshot } from "../../shared/ports/delegations.ts";
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),
@@ -77,6 +77,9 @@ export const threadInputs = sqliteTable("thread_inputs", {
   selectionJson: text("selection_json", { mode: "json" }).$type<ThreadInput["selection"]>(),
   policyJson: text("policy_json", { mode: "json" }).$type<ThreadInput["policy"]>(),
   referencesJson: text("references_json", { mode: "json" }).$type<NonNullable<ThreadInput["references"]>>(),
+  promptFragmentsJson: text("prompt_fragments_json", { mode: "json" }).$type<readonly PromptFragment[]>(),
+  executionMentionsJson: text("execution_mentions_json", { mode: "json" }).$type<readonly ExecutionMentionMarkerEntry[]>(),
+  mainPresetJson: text("main_preset_json", { mode: "json" }).$type<MainPresetInput>(),
   attachmentsJson: text("attachments_json", { mode: "json" }).$type<ThreadInput["attachments"]>().notNull(),
   targetRunId: text("target_run_id").references((): AnySQLiteColumn => runs.id),
   expectedBindingJson: text("expected_binding_json", { mode: "json" }).$type<ThreadBinding | null>(),
@@ -191,6 +194,9 @@ export const delegations = sqliteTable("delegations", {
   title: text("title"),
   requestedTargetJson: text("requested_target_json").notNull(),
   actualTargetJson: text("actual_target_json"),
+  presetSourceJson: text("preset_source_json", { mode: "json" }).$type<PresetSourceVersion>(),
+  adoptionSnapshotJson: text("adoption_snapshot_json", { mode: "json" }).$type<FrozenDelegationAdoptionSnapshot>(),
+  adoptionSettledJson: text("adoption_settled_json", { mode: "json" }).$type<ExecutionAdoptionRecord>(),
   followUpInputId: text("follow_up_input_id").references(() => threadInputs.id),
   runtimeMode: text("runtime_mode", { enum: RUNTIME_MODES }).notNull().default("read-only"),
   childThreadId: text("child_thread_id").notNull().references(() => threads.id),

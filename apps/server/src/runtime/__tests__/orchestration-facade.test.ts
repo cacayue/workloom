@@ -993,12 +993,13 @@ it("rechecks named recipients on a new input but replays an accepted retry after
     await httpJson(url, "/api/presets/" + a, { method: "DELETE" });
     expect(await create("presets", preset)).not.toBe(a);
     expect(await send("replaced", [b])).toMatchObject({ status: 404, body: { error: { code: "Preset:NotFound" } } });
-    const { body } = await httpJson<{ inputs: unknown[]; systemMarkers: unknown[] }>(url, path);
+    const { body } = await httpJson<{ inputs: unknown[]; systemMarkers: { marker: { markerKind: string } }[] }>(url, path);
     expect(body.inputs).toHaveLength(3);
-    expect(body.inputs).toContainEqual(expect.objectContaining({ id: retry.body.receipt.inputId, promptFragments }));
-    expect(body.systemMarkers).toContainEqual(expect.objectContaining({
-      marker: { markerKind: "execution_mentions_attached", inputId: retry.body.receipt.inputId,
-        mentions: [{ ...member, label: expect.any(String) }, { ...named, label: "Reviewer" }, { ...team, label: "Team", presetIds: [a] }] },
+    expect(body.inputs).toContainEqual(expect.objectContaining({
+      id: retry.body.receipt.inputId,
+      promptFragments,
+      executionMentions: [{ ...member, label: expect.any(String) }, { ...named, label: "Reviewer" }, { ...team, label: "Team", presetIds: [a] }],
     }));
+    expect(body.systemMarkers.some(entry => entry.marker.markerKind === "execution_mentions_attached")).toBe(false);
   });
 });

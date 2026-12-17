@@ -41,6 +41,19 @@ function makeFirstContext(runtimeMode: FirstExecutionContext["policy"]["runtimeM
   };
 }
 
+function seedLegacyParentThreadAndRun(db: SqliteDb, at: string) {
+  const parentThreadId = "thread-parent";
+  const parentRunId = "run-parent";
+  const firstContext = makeFirstContext("full-access");
+  db.$client.prepare(`INSERT INTO threads (id, title, collaboration_enabled, read_only, queue_state, created_at, updated_at)
+    VALUES (?, '主线程任务', 0, 0, 'active', ?, ?)`).run(parentThreadId, at, at);
+  db.$client.prepare(`INSERT INTO thread_inputs (id, thread_id, source_kind, delivery_mode, status, created_at, updated_at, position, prompt, attachments_json)
+    VALUES ('inp-parent', ?, 'user', 'auto', 'queued', ?, ?, 0, '主线程任务', '[]')`).run(parentThreadId, at, at);
+  db.$client.prepare(`INSERT INTO runs (id, input_id, thread_id, status, first_context_json, created_at)
+    VALUES (?, 'inp-parent', ?, 'queued', ?, ?)`).run(parentRunId, parentThreadId, JSON.stringify(firstContext), at);
+  return { parentThreadId, parentRunId };
+}
+
 function seedParentThreadAndRun(db: SqliteDb, at: string) {
   const commands = createSendCommandStore(db);
   const launched = commands.acceptLaunch({
@@ -71,7 +84,7 @@ describe("delegation-store and result notification schema", () => {
     const key = { delegationId: "d1", boundRunId: "child-run", boundAttemptId: "attempt" };
     await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
       const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: old });
-      const { parentThreadId } = seedParentThreadAndRun(db, at);
+      const { parentThreadId } = seedLegacyParentThreadAndRun(db, at);
       db.$client.prepare(`INSERT INTO thread_inputs(id,thread_id,source_kind,delivery_mode,status,created_at,updated_at,
         position,prompt,attachments_json,delegation_id,delegation_meta_json)
         VALUES ('notice',?,'delegation_result','queue','queued',?,?,1,'result','[]','d1',?)`)
@@ -94,7 +107,7 @@ describe("delegation-store and result notification schema", () => {
     const at = "2026-12-16T01:00:00.000Z";
     const row = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
       const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: old });
-      const { parentThreadId: rootId, parentRunId: authorRunId } = seedParentThreadAndRun(db, at);
+      const { parentThreadId: rootId, parentRunId: authorRunId } = seedLegacyParentThreadAndRun(db, at);
       const request = { requestKey: "save", kind: "note", title: "Review", markdown: "Pending" } as const;
       const block = { blockId: "first", revision: 1, kind: request.kind, title: request.title, markdown: request.markdown,
         visibility: "parent", ownerThreadId: rootId, authorThreadId: rootId, authorRunId, updatedAt: at,
@@ -111,14 +124,14 @@ describe("delegation-store and result notification schema", () => {
     }
   });
 
-  it("applies v14 migration cleanly with triggers and delegation_result constraints", async () => {
+  it("applies v15 migration cleanly with triggers and delegation_result constraints", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(14);
+          expect(version).toBe(15);
           expect(db.$client.prepare("SELECT count(*) AS n FROM board_revisions").get()?.n).toBe(0);
           expect(db.$client.prepare("PRAGMA index_list(board_revisions)").all()).toEqual(expect.arrayContaining([
             expect.objectContaining({ name: "board_request", unique: 1 }),

@@ -270,25 +270,21 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
         { kind: "text", text: "普通 @Amber；真正 " },
         { kind: "preset", presetId: presetB.id, label: "Amber" },
       ];
-      // Verify SSE stream delivers consistent hydrated inputUpdated + prompt_fragments_recorded for the swap.
+      // Verify SSE stream delivers consistent hydrated inputUpdated with promptFragments & executionMentions (no retired marker).
       let sawHydratedSwap = false;
-      let sawSwappedMarker = false;
       for (let i = 0; i < 20; i++) {
         const frame = await nextFrame();
         if (frame.type === "sync.event" && frame.entry.change.kind === "inputUpdated" && frame.entry.change.input.id === inputId) {
-          if (JSON.stringify(frame.entry.change.input.promptFragments) === JSON.stringify(expectedSwapped)) {
+          if (JSON.stringify(frame.entry.change.input.promptFragments) === JSON.stringify(expectedSwapped) &&
+            frame.entry.change.input.executionMentions?.length === 1 &&
+            frame.entry.change.input.executionMentions[0]?.kind === "preset" &&
+            frame.entry.change.input.executionMentions[0].presetId === presetB.id) {
             sawHydratedSwap = true;
+            break;
           }
         }
-        if (frame.type === "sync.event" && frame.entry.change.kind === "systemMarkerRecorded" &&
-          frame.entry.change.marker.markerKind === "prompt_fragments_recorded" && frame.entry.change.marker.inputId === inputId &&
-          JSON.stringify(frame.entry.change.marker.fragments) === JSON.stringify(expectedSwapped)) {
-          sawSwappedMarker = true;
-        }
-        if (sawHydratedSwap && sawSwappedMarker) break;
       }
       expect(sawHydratedSwap).toBe(true);
-      expect(sawSwappedMarker).toBe(true);
 
       const snapAfterSwap = await fetch(url + "/api/threads/t").then(r => r.json());
       expect(snapAfterSwap.inputs.find((i: { id: string }) => i.id === inputId)?.promptFragments).toEqual(expectedSwapped);

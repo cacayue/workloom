@@ -1,4 +1,4 @@
-import { runExecutionResultSchema, toExecutionMentionRef, validatePromptFragmentsConsistency, type Attempt, type ExecutionAdoptionRecord, type ExecutionMentionRef, type HistoryRound, type PromptFragment, type ThreadChange, type ThreadInput } from "@workloom/contracts";
+import { runExecutionResultSchema, toExecutionMentionRef, type Attempt, type ExecutionAdoptionRecord, type HistoryRound, type ThreadInput } from "@workloom/contracts";
 import { and, desc, eq, getColumns, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { ThreadHistory } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
@@ -49,18 +49,6 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     .where(and(eq(events.threadId, threadId), eq(events.eventType, "attemptUpdated"), inArray(events.runId, runIds)))
     .groupBy(events.attemptId).all();
   const dispatchSeq = new Map(dispatched.map(row => [row.id, row.seq]));
-  const mentionsByInput = new Map<string, ExecutionMentionRef[]>();
-  const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
-  for (const row of db.select({ payloadJson: events.payloadJson }).from(events)
-    .where(and(eq(events.threadId, threadId), eq(events.eventType, "systemMarkerRecorded")))
-    .orderBy(events.seq).all()) {
-    const parsed = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>;
-    if (parsed.marker.markerKind === "execution_mentions_attached" && byId.has(parsed.marker.inputId)) {
-      mentionsByInput.set(parsed.marker.inputId, parsed.marker.mentions.map(toExecutionMentionRef));
-    } else if (parsed.marker.markerKind === "prompt_fragments_recorded" && byId.has(parsed.marker.inputId)) {
-      fragmentsByInput.set(parsed.marker.inputId, parsed.marker.fragments);
-    }
-  }
   return ids.map(id => {
     const run = runRows.find(row => row.inputId === id);
     const history = run ? attemptRows.filter(a => a.runId === run.id) : [];
@@ -73,17 +61,11 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
       const first = input.id === id;
       const delivery = outcome(input, first, active);
       const seq = anchor.get(input.id);
-      const mentions = mentionsByInput.get(input.id);
-      const rawFragments = fragmentsByInput.get(input.id);
-      const promptFragments = view === "expand" && rawFragments?.length && validatePromptFragmentsConsistency({
-        prompt: input.prompt,
-        promptFragments: rawFragments,
-        references: input.references ?? [],
-        executionMentions: mentions ?? [],
-        checkReferences: true,
-        checkExecutionMentions: true,
-      }) === null
-        ? rawFragments
+      const mentions = input.executionMentions?.length
+        ? input.executionMentions.map(toExecutionMentionRef)
+        : undefined;
+      const promptFragments = view === "expand" && input.promptFragments?.length
+        ? input.promptFragments
         : undefined;
       const fields = {
         inputId: input.id, task: input.prompt.match(/^.{0,160}/su)![0],

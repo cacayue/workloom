@@ -9,53 +9,44 @@ import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
-import { type SqliteDb, type WriteTxDb, withReadTx, withWriteTx } from "../sqlite.ts";
+import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
 
-function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy">, firstContext: FirstExecutionContext, payloadHash: string, at: string) {
+function executionInputColumns(
+  command: Pick<SendCommandInput, "executionMentions" | "promptFragments">,
+  resolvedExecution: ResolvedExecutionMetadata | undefined,
+) {
+  const mentions: readonly ExecutionMentionMarkerEntry[] =
+    resolvedExecution?.executionMentions ?? command.executionMentions ?? [];
+  return {
+    promptFragmentsJson: command.promptFragments?.length ? command.promptFragments : null,
+    executionMentionsJson: mentions.length > 0 ? mentions : null,
+    mainPresetJson: resolvedExecution?.mainPreset ?? null,
+  };
+}
+
+function queueRun(
+  db: SqliteDb,
+  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments">,
+  firstContext: FirstExecutionContext,
+  payloadHash: string,
+  resolvedExecution: ResolvedExecutionMetadata | undefined,
+  at: string,
+) {
   const { scope, commandId, threadId, prompt } = command;
   const inputId = randomUUID();
   db.insert(threadInputs).values({ id: inputId, threadId, prompt, sourceKind: "user",
     continuationJson: null, deliveryMode: normalizeDeliveryMode(command.deliveryMode),
-    referencesJson: command.references, attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
+    referencesJson: command.references, ...executionInputColumns(command, resolvedExecution),
+    attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
     expectedBindingJson: normalizeThreadBinding(firstContext), createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
   const receipt = { scope, commandId, threadId, inputId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
   db.insert(runs).values({ inputId, id: run.id, status: run.status, threadId, firstContextJson: firstContext, createdAt: at }).run();
   db.insert(commandReceipts).values({ scope, commandId, threadId, inputId, runId: run.id, payloadHash, createdAt: at }).run();
   return { run, receipt };
-}
-
-function recordExecutionMarkers(
-  db: WriteTxDb,
-  threadId: string,
-  inputId: string,
-  command: Pick<SendCommandInput, "executionMentions" | "promptFragments">,
-  resolvedExecution: ResolvedExecutionMetadata | undefined,
-  at: string,
-) {
-  const mentions: readonly ExecutionMentionMarkerEntry[] =
-    resolvedExecution?.executionMentions ?? command.executionMentions ?? [];
-  if (mentions.length > 0) {
-    appendThreadEvent(db, threadId, {
-      kind: "systemMarkerRecorded",
-      marker: { markerKind: "execution_mentions_attached", inputId, mentions },
-    }, at);
-  }
-  if (command.promptFragments?.length) {
-    appendThreadEvent(db, threadId, {
-      kind: "systemMarkerRecorded",
-      marker: { markerKind: "prompt_fragments_recorded", inputId, fragments: command.promptFragments },
-    }, at);
-  }
-  if (resolvedExecution?.mainPreset) {
-    appendThreadEvent(db, threadId, {
-      kind: "systemMarkerRecorded",
-      marker: { markerKind: "main_preset_applied", inputId, ...resolvedExecution.mainPreset },
-    }, at);
-  }
 }
 
 export function createSendCommandStore(db: SqliteDb): SendCommandStore {
@@ -91,14 +82,13 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
         collaborationEnabled: command.collaborationEnabled ?? (!!command.delegationTarget || !!command.executionMentions?.length), title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
-      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
+      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       const thread = threadSummary(db, row);
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       if (command.delegationTarget) {
         appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
       }
-      recordExecutionMarkers(db, threadId, receipt.inputId, command, resolvedExecution, at);
       return { kind: "accepted", receipt, thread } as const;
     }),
     accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => withWriteTx(db, db => {
@@ -141,25 +131,25 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, sourceKind: "user",
           deliveryMode: target ? normalizeDeliveryMode(command.deliveryMode) : "queue", status: "queued", targetRunId: target ?? null,
           position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
-          selectionJson: command.selection, policyJson: command.policy, referencesJson: command.references, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
+          selectionJson: command.selection, policyJson: command.policy, referencesJson: command.references,
+          ...executionInputColumns(command, resolvedExecution),
+          attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (changed || thread.settledAt !== null) publishThreadState(db, threadId, at);
         if (command.delegationTarget) {
           appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId, target: command.delegationTarget } }, at);
         }
-        recordExecutionMarkers(db, threadId, inputId, command, resolvedExecution, at);
         bind(inputId, null);
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
       if (command.deliveryMode === "steer") throw new RuntimeError("Runtime:SteerUnavailable");
-      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
+      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       bind(run.inputId, run.id);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       if (command.delegationTarget) {
         appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
       }
-      recordExecutionMarkers(db, threadId, receipt.inputId, command, resolvedExecution, at);
       const updated = db.update(threads).set({ collaborationEnabled, settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
       if (changed || thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);
       return { kind: "accepted", receipt } as const;

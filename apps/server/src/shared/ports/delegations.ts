@@ -6,12 +6,32 @@ import {
   type DelegationTarget,
   type ExecutionAdoptionRecord,
   type FirstExecutionContext,
+  type ModelSelection,
   type PresetSourceVersion,
+  type RuntimeMode,
 } from "@workloom/contracts";
 
 export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES };
 export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
 type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
+
+interface FrozenSelectedSkill {
+  readonly name: string;
+  readonly source: "explicit" | "preset" | "prompt";
+  readonly scope?: string;
+  readonly path?: string;
+}
+
+export interface FrozenDelegationAdoptionSnapshot {
+  readonly requestedTarget: ModelSelection;
+  readonly requestedRuntimeMode: RuntimeMode;
+  readonly presetSource?: PresetSourceVersion;
+  readonly presetPrompt?: string;
+  readonly selectedSkills?: readonly FrozenSelectedSkill[];
+  readonly refs?: readonly string[];
+  readonly cwd: string;
+  readonly reselectionReason?: string;
+}
 
 export interface DelegationRecord {
   readonly role?: string;
@@ -111,5 +131,6 @@ export interface DelegationStore {
   readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
   activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
+  getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string, request?: { requestKey: string; presetId?: string }): void;
 }

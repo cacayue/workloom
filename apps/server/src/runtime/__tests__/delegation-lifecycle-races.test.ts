@@ -555,9 +555,11 @@ it.effect("keeps actualTarget null for notSent/unobserved attempts, ignores hist
   });
   const childSnap = readStore.snapshot(notSentChild.childThreadId)!;
   expect(childSnap.runs[0]).toMatchObject({ status: "failed" });
-  expect(childSnap.systemMarkers?.findLast(m => m.marker.markerKind === "delegation_adoption_settled")?.marker).toMatchObject({
-    markerKind: "delegation_adoption_settled",
-    adoption: { requestedTarget: context.selection, actualTarget: null, requestedRuntimeMode: "read-only" },
+  expect(childSnap.systemMarkers?.some(m => m.marker.markerKind === "delegation_adoption_settled")).toBe(false);
+  expect(store.getById(notSentChild.id)?.adoption).toMatchObject({
+    requestedTarget: context.selection,
+    actualTarget: null,
+    requestedRuntimeMode: "read-only",
   });
   const childRound = history.expand(notSentChild.childThreadId, childSnap.inputs![0]!.id)!;
   expect(childRound.first.delivery).toBe("notSent");
