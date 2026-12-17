@@ -18,11 +18,10 @@ interface Props {
   scene: DelegationScene;
   selected?: string;
   initialText?: string;
-  initialAgent?: number;
   load?: "loading" | "error";
 }
 
-function DelegationStory({ scene, selected, initialText, initialAgent, load }: Props) {
+function DelegationStory({ scene, selected, initialText, load }: Props) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { enabled: false } } }));
   const [scenario] = useState(() => delegationScenario(scene));
   const [tasks, setTasks] = useState(scenario.tasks);
@@ -58,16 +57,16 @@ function DelegationStory({ scene, selected, initialText, initialAgent, load }: P
       <DelegationWorkbench title="订单导出 · 文件命名" providers={providers} model={STORY_AGENTS[1]!.selection}
         project={{ id: "orders", name: "Orders", workspaceRoot: "/workspace/exports", status: "active", repositoryIdentity: null }}
         agents={STORY_AGENTS} fileState={{ status: "ready", items: STORY_FILES }}
-        initialText={initialText} initialAgent={initialAgent === undefined ? undefined : STORY_AGENTS[initialAgent]}
+        initialText={initialText}
         requests={tasks.flatMap(task => snapshots[task.childThreadId]!.pendingRequests
           .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
           .map(request => ({ task, request })))}
         initialTask={selected}
         events={events} tasks={tasks} conversations={conversations} results={scenario.results} cancellingIds={busy}
         onRetry={() => setFailure(undefined)}
-        onSend={(prompt, delegationTarget, selection) => {
+        onSend={(prompt, promptFragments, selection) => {
           const { body } = threadsContract.send["~orpc"].inputSchema!.parse({
-            params: { threadId: "export" }, body: { commandId: crypto.randomUUID(), prompt, selection, ...(delegationTarget && { delegationTarget }) },
+            params: { threadId: "export" }, body: { commandId: crypto.randomUUID(), prompt, selection, ...(promptFragments?.length && { promptFragments }) },
           });
           setEvents(previous => [...previous, parentMessage("user", body.prompt)]);
         }}
@@ -160,5 +159,5 @@ export const RetryMember: Story = { args: { scene: "default", selected: "date", 
 export const LoadingAndEmptyStates: Story = { args: { scene: "empty" } };
 export const NarrowViewport: Story = {
   globals: { viewport: { value: "panel" } },
-  args: { scene: "default", selected: "date", initialAgent: 0 },
+  args: { scene: "default", selected: "date" },
 };

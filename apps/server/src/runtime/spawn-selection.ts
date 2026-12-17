@@ -23,7 +23,7 @@ export function runSelection(
   let currentRunId: string | undefined = runId;
   let inputId = runsById.get(runId)?.inputId;
   let latest: readonly ExecutionMentionMarkerEntry[] | undefined;
-  let requested: ModelSelection | undefined;
+  let legacyRequested: ModelSelection | undefined;
 
   while (inputId) {
     const input = inputsById.get(inputId);
@@ -53,7 +53,7 @@ export function runSelection(
     const { marker } = markers[i]!;
     if (marker.markerKind === "delegation_rejected" && marker.parentRunId === runId &&
         requestKey && marker.requestKey === requestKey) previous ??= marker;
-    if (marker.markerKind === "delegation_requested" && marker.inputId === inputId) requested ??= marker.target;
+    if (marker.markerKind === "delegation_requested" && marker.inputId === inputId) legacyRequested ??= marker.target;
   }
 
   const mentions = latest ?? [];
@@ -63,10 +63,14 @@ export function runSelection(
     return [];
   }));
   const children = mentions.flatMap(entry => entry.kind === "child_thread" ? [entry.childThreadId] : []);
-  const named = mentions.length > 0 || !!requested;
+  const namedTargets: ModelSelection[] = [
+    ...mentions.flatMap(entry => entry.kind === "target" ? [entry.target] : []),
+    ...(legacyRequested ? [legacyRequested] : []),
+  ];
+  const named = mentions.length > 0 || namedTargets.length > 0;
   return {
     mentions,
-    requested,
+    requested: legacyRequested,
     callerKind: named ? "user_mention" as const : "autonomous" as const,
     permitsFollowUp(childThreadId: string) {
       if (!named) return true;
@@ -76,12 +80,12 @@ export function runSelection(
         row.followUpInputId === null && sourceRuns.has(row.parentRunId));
     },
     permitsPreset(id: string | undefined) {
-      return !named || (id === undefined ? !!requested : allowed.has(id));
+      return !named || (id === undefined ? namedTargets.length > 0 : allowed.has(id));
     },
     permitsTarget(presetId: string | undefined, target: ModelSelection | undefined, preset: ModelSelection | undefined) {
       if (!named) return true;
       if (presetId === undefined) {
-        return !!requested && !!target && sameModel(target, requested) && includesOptions(target, requested);
+        return !!target && namedTargets.some(req => sameModel(target, req) && includesOptions(target, req));
       }
       // A separate explicit target never overrides the named preset.
       return !target || !preset || (sameModel(target, preset) && includesOptions(preset, target));

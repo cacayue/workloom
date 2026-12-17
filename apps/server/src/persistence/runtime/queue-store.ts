@@ -2,7 +2,7 @@ import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, 
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { ACTIVE_RUN_STATUSES, canSteerPrompt, reconcilePromptFragmentsForPartialEdit, toExecutionMentionRef, validatePromptFragmentsConsistency } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -57,14 +57,6 @@ function hasSteerBlockingTarget(db: WriteTxDb, threadId: string, row: typeof inp
   return !!row.executionMentionsJson?.length || hasLegacyDelegationRequest(db, threadId, row.id);
 }
 
-function mentionEntryKey(entry: ExecutionMentionMarkerEntry): string {
-  return entry.kind === "preset"
-    ? `preset:${entry.presetId}`
-    : entry.kind === "crew"
-      ? `crew:${entry.crewId}`
-      : `child_thread:${entry.childThreadId}`;
-}
-
 function resolveMentionEntries(
   db: WriteTxDb,
   rawMentions: readonly ExecutionMentionMarkerEntry[],
@@ -76,14 +68,15 @@ function resolveMentionEntries(
     if (frag.kind === "preset" && frag.label) knownLabels.set(`preset:${frag.presetId}`, frag.label);
     else if (frag.kind === "crew" && frag.label) knownLabels.set(`crew:${frag.crewId}`, frag.label);
     else if (frag.kind === "child_thread" && frag.label) knownLabels.set(`child_thread:${frag.childThreadId}`, frag.label);
+    else if (frag.kind === "target" && frag.label) knownLabels.set(executionMentionKey({ kind: "target", target: frag.target }), frag.label);
   }
   for (const entry of fallbackMentions) {
-    if (entry.label) knownLabels.set(mentionEntryKey(entry), entry.label);
+    if (entry.label) knownLabels.set(executionMentionKey(entry), entry.label);
   }
   const seen = new Set<string>();
   const resolved: ExecutionMentionMarkerEntry[] = [];
   for (const entry of rawMentions) {
-    const key = mentionEntryKey(entry);
+    const key = executionMentionKey(entry);
     if (seen.has(key)) continue;
     seen.add(key);
     if (entry.label) {
@@ -96,8 +89,10 @@ function resolveMentionEntries(
         label = db.select({ name: agentPresets.name }).from(agentPresets).where(eq(agentPresets.id, entry.presetId)).get()?.name;
       } else if (entry.kind === "crew") {
         label = db.select({ name: crews.name }).from(crews).where(eq(crews.id, entry.crewId)).get()?.name;
-      } else {
+      } else if (entry.kind === "child_thread") {
         label = db.select({ title: threads.title }).from(threads).where(eq(threads.id, entry.childThreadId)).get()?.title;
+      } else {
+        label = `${entry.target.instanceId}/${entry.target.model}`;
       }
     }
     resolved.push(label ? { ...entry, label } : entry);
@@ -186,7 +181,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (managed && row.sourceKind !== "user") throw new RuntimeError("Thread:ReadOnly");
       if (managed && action.kind === "edit" && (
         action.policy || action.selection || action.references || action.executionMentions ||
-        action.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread")
+        action.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target")
       ))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       if (row.sourceKind === "delegation_result" && (action.kind === "promote_to_steer" || action.kind === "edit"))
@@ -195,50 +190,54 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const nextPrompt = action.prompt ?? row.prompt;
         if (!nextPrompt.trim() && !(action.attachments ?? row.attachmentsJson).length) throw new RuntimeError("Runtime:QueueConflict");
         const oldReferences = row.referencesJson ?? [];
-        const nextReferences = action.references ?? oldReferences;
         const oldFragments = row.promptFragmentsJson ?? undefined;
         const oldMentions = resolveMentionEntries(db, row.executionMentionsJson ?? [], [], oldFragments);
-        const nextMentionEntries = action.executionMentions !== undefined
-          ? resolveMentionEntries(db, resolvedMentions ?? action.executionMentions, oldMentions, oldFragments)
-          : oldMentions;
-        const nextMentions = nextMentionEntries.map(toExecutionMentionRef);
+        const contentOrChipChange = action.prompt !== undefined || action.references !== undefined || action.executionMentions !== undefined;
+        let nextReferences = action.references ?? oldReferences;
+        let nextMentionEntries = oldMentions;
+        let mentionsUpdated = false;
         let nextFragments: readonly PromptFragment[] | null | undefined;
+
         if (action.promptFragments !== undefined) {
+          const derivedReferences = action.references ?? extractThreadRefsFromFragments(action.promptFragments);
+          const derivedMentions = action.executionMentions ?? extractExecutionRefsFromFragments(action.promptFragments);
           const issue = validatePromptFragmentsConsistency({
             prompt: nextPrompt,
             promptFragments: action.promptFragments,
-            references: nextReferences,
-            executionMentions: nextMentions,
+            references: derivedReferences,
+            executionMentions: derivedMentions,
             checkReferences: true,
             checkExecutionMentions: true,
           });
           if (issue) throw new RuntimeError("Runtime:QueueConflict");
+          nextReferences = derivedReferences;
+          nextMentionEntries = resolveMentionEntries(db, resolvedMentions ?? derivedMentions, oldMentions, action.promptFragments);
+          mentionsUpdated = true;
           nextFragments = action.promptFragments.length ? action.promptFragments : null;
-        } else {
-          const reconciled = reconcilePromptFragmentsForPartialEdit({
-            oldPrompt: row.prompt,
-            oldReferences,
-            oldMentions,
-            oldFragments,
-            nextPrompt,
-            nextReferences,
-            nextMentions: nextMentionEntries,
-          });
-          if (reconciled.kind === "conflict") throw new RuntimeError("Runtime:QueueConflict");
-          if (reconciled.kind === "update") {
-            nextFragments = reconciled.fragments.length ? reconciled.fragments : null;
-          }
+        } else if (oldFragments?.length && contentOrChipChange) {
+          // Whole-package promptFragments is the single source of truth for chip-bearing queued inputs.
+          throw new RuntimeError("Runtime:QueueConflict");
+        } else if (action.executionMentions !== undefined) {
+          nextMentionEntries = resolveMentionEntries(db, resolvedMentions ?? action.executionMentions, oldMentions, oldFragments);
+          mentionsUpdated = true;
         }
+
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
         const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
         if (expectedBindingJson) checkReferences(db, { threadId, references: nextReferences }, expectedBindingJson);
-        db.update(inputs).set({ referencesJson: action.references, prompt: action.prompt, attachmentsJson: action.attachments,
-          ...(action.executionMentions !== undefined && { executionMentionsJson: nextMentionEntries.length > 0 ? nextMentionEntries : null }),
+        db.update(inputs).set({
+          referencesJson: action.promptFragments !== undefined ? (nextReferences.length ? [...nextReferences] : null) : action.references,
+          prompt: action.prompt,
+          attachmentsJson: action.attachments,
+          ...(mentionsUpdated && { executionMentionsJson: nextMentionEntries.length > 0 ? nextMentionEntries : null }),
           ...(nextFragments !== undefined && { promptFragmentsJson: nextFragments }),
           ...(action.selection !== undefined && { selectionJson: action.selection }),
-          ...(action.policy !== undefined && { policyJson: action.policy }), expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
-        if (action.executionMentions !== undefined && nextMentionEntries.length > 0) {
+          ...(action.policy !== undefined && { policyJson: action.policy }),
+          expectedBindingJson,
+          updatedAt: at,
+        }).where(eq(inputs.id, id)).run();
+        if (mentionsUpdated && nextMentionEntries.length > 0) {
           db.update(threads).set({ collaborationEnabled: true, updatedAt: at }).where(eq(threads.id, threadId)).run();
           if (!targetThread?.collaborationEnabled) {
             invalidateBoard(db, threadId, at);

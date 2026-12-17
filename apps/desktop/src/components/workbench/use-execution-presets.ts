@@ -1,17 +1,18 @@
 import { optionEffort } from "./preset-selection";
-import type {
-  AgentPreset,
-  AgentPresetSummary,
-  CrewDetail,
-  CrewSummary,
-  DelegationMemberSummary,
-  DelegationSummary,
-  ModelSelection,
-  RuntimeMode,
-  SaveAgentPresetBody,
-  SaveCrewBody,
-  ServerProvider,
-  TargetResolutionInput,
+import {
+  executionTargetKey,
+  type AgentPreset,
+  type AgentPresetSummary,
+  type CrewDetail,
+  type CrewSummary,
+  type DelegationMemberSummary,
+  type DelegationSummary,
+  type ModelSelection,
+  type RuntimeMode,
+  type SaveAgentPresetBody,
+  type SaveCrewBody,
+  type ServerProvider,
+  type TargetResolutionInput,
 } from "@workloom/contracts";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -193,6 +194,17 @@ export function useExecutionPresetsCatalog({
         : { status: "unavailable", reason: memberReuseStatusMessage(member.reuse, t) };
     }
     for (const ref of extractExecutionMentionRefs(doc)) {
+      if (ref.kind === "target") {
+        const key = `target:${executionTargetKey(ref.target)}`;
+        const provider = providers.find(item => item.instanceId === ref.target.instanceId);
+        const ready = !!provider && provider.enabled && provider.installed
+          && provider.availability !== "unavailable" && provider.status === "ready"
+          && provider.models.some(model => model.slug === ref.target.model);
+        map[key] = ready
+          ? { status: "active" }
+          : { status: "unavailable", reason: t("delegationAgentUnavailableProvider") };
+        continue;
+      }
       const id = ref.kind === "preset" ? ref.presetId : ref.kind === "crew" ? ref.crewId : ref.childThreadId;
       const key = `${ref.kind}:${id}`;
       if (!map[key]) {

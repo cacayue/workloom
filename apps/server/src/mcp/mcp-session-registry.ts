@@ -1,4 +1,3 @@
-import type { DelegationResultMeta, ModelSelection } from "@workloom/contracts";
 import { createHash, randomBytes } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
 import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
@@ -66,14 +65,4 @@ export class McpSessionRegistry {
       revoke: () => this.revoke(bearerToken),
     };
   }
-}
-
-export interface OrchestrationInput {
-  readonly target?: ModelSelection;
-  readonly refs?: readonly string[];
-  readonly result?: DelegationResultMeta;
-}
-
-export function appendOrchestrationInput(prompt: string, input?: OrchestrationInput) {
-  return input ? prompt + "\n\n@Agent " + JSON.stringify(input) : prompt;
 }

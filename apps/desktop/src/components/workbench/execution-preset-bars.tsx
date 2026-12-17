@@ -170,7 +170,7 @@ export function BrokenMentionRepairBar({
                   @{chip.label}{chip.reason ? ` · ${chip.reason}` : ""}
                 </span>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {chip.kind !== "child_thread" && (
+                  {(chip.kind === "preset" || chip.kind === "crew") && (
                     <Button size="xs" variant="outline" onClick={() => onRepair(chip)}>
                       <Wrench className="size-3" aria-hidden="true" />
                       {t("executionMentionRepairAction")}

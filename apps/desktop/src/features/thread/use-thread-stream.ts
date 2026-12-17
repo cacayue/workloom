@@ -213,8 +213,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
             accept(snapshot);
             if (change.kind === "delegationUpdated" && change.delegation.status === "blocked" ||
               change.kind === "systemMarkerRecorded" && change.marker.markerKind === "delegation_rejected" ||
-              change.kind === "runUpdated" && "finishedAt" in change.run && snapshot.systemMarkers?.some(({ marker }) =>
-                marker.markerKind === "delegation_requested" && marker.inputId === change.run.inputId)) {
+              change.kind === "runUpdated" && "finishedAt" in change.run && (
+                snapshot.inputs?.some(input => input.id === change.run.inputId && input.executionMentions?.some(entry => entry.kind === "target")) ||
+                snapshot.systemMarkers?.some(({ marker }) => marker.markerKind === "delegation_requested" && marker.inputId === change.run.inputId)
+              )) {
               void refreshDelegations(id!, signal).catch(() => { if (!signal.aborted) void read(true); });
             }
           }

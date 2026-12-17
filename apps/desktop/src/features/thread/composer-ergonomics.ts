@@ -1,6 +1,13 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
-import { executionMentionRefSchema, serializePromptFragments, type ExecutionMentionRef, type PromptFragment, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import {
+  delegationTargetSchema,
+  extractExecutionRefsFromFragments,
+  serializePromptFragments,
+  type ExecutionMentionRef,
+  type PromptFragment,
+  type ThreadSnapshotWithHistory,
+} from "@workloom/contracts";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type {
   ComposerAgentCandidate,
@@ -42,9 +49,10 @@ export interface ComposerKeydownBridge {
 
 export function insertComposerChip(editor: Editor, trigger: ComposerTriggerMatch,
   attrs: {
-    kind: "file" | "skill" | "preset" | "crew" | "child_thread";
+    kind: "file" | "skill" | "preset" | "crew" | "child_thread" | "target";
     label: string;
     value: string;
+    target?: string | undefined;
     meta?: string | undefined;
     skillPath?: string | undefined;
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
@@ -91,6 +99,24 @@ export function extractPromptFragments(doc?: JSONContent): PromptFragment[] {
         fragments.push({ kind: "crew", crewId: value, label: label || value });
       } else if (kind === "child_thread" && value) {
         fragments.push({ kind: "child_thread", childThreadId: value, label: label || value, ...(meta && { meta }) });
+      } else if (kind === "target" && typeof node.attrs.target === "string" && node.attrs.target) {
+        let parsedTarget: unknown;
+        try {
+          parsedTarget = JSON.parse(node.attrs.target);
+        } catch {
+          parsedTarget = undefined;
+        }
+        const selection = delegationTargetSchema.safeParse(parsedTarget);
+        if (selection.success) {
+          fragments.push({
+            kind: "target",
+            target: selection.data,
+            label: label || `${selection.data.instanceId}/${selection.data.model}`,
+            ...(meta && { meta }),
+          });
+        } else {
+          pushText(`@${label || value || "target"}`);
+        }
       } else if (kind === "thread" && value) {
         fragments.push({ kind: "thread", threadId: value, label: label || value });
       } else if (kind === "file" && value) {
@@ -149,14 +175,14 @@ export function appendExecutionMentionChips(
 }
 
 export interface BrokenExecutionChipInfo {
-  readonly kind: "preset" | "crew" | "child_thread";
+  readonly kind: "preset" | "crew" | "child_thread" | "target";
   readonly id: string;
   readonly label: string;
   readonly status: "missing" | "forbidden" | "unavailable";
   readonly reason?: string | undefined;
 }
 
-const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread"]);
+const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
 
 function collectChipAttrs(doc?: JSONContent) {
   return (doc?.content ?? [])
@@ -186,30 +212,7 @@ export function syncCrewMixWithDoc<T extends { readonly baseCrewId: string | nul
 }
 
 export function extractExecutionMentionRefs(doc?: JSONContent): ExecutionMentionRef[] {
-  const refs: ExecutionMentionRef[] = [];
-  const seen = new Set<string>();
-  for (const attrs of collectChipAttrs(doc)) {
-    const kind = attrs.kind;
-    const value = typeof attrs.value === "string" ? attrs.value : "";
-    if (!value) continue;
-    const candidate =
-      kind === "preset"
-        ? { kind: "preset" as const, presetId: value }
-        : kind === "crew"
-          ? { kind: "crew" as const, crewId: value }
-          : kind === "child_thread"
-            ? { kind: "child_thread" as const, childThreadId: value }
-            : null;
-    if (!candidate) continue;
-    const parsed = executionMentionRefSchema.safeParse(candidate);
-    if (!parsed.success) continue;
-    const key = `${parsed.data.kind}:${value}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      refs.push(parsed.data);
-    }
-  }
-  return refs;
+  return extractExecutionRefsFromFragments(extractPromptFragments(doc));
 }
 
 export function findBrokenExecutionChips(
@@ -283,7 +286,7 @@ export function replaceCrewExecutionChips(
 
 export function removeExecutionMentionChip(
   doc: JSONContent | undefined,
-  kind: "preset" | "crew" | "child_thread",
+  kind: "preset" | "crew" | "child_thread" | "target",
   value: string,
 ): { text: string; doc: JSONContent | undefined } {
   if (!doc?.content?.length) return { text: "", doc: undefined };

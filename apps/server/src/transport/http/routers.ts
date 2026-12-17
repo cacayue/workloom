@@ -232,15 +232,6 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
-      listDelegationTargets: threads.listDelegationTargets.handler(({ input }) => runtimeResponse(async () =>
-        (await host.orchestration.facade.listTargets(true, input.query?.parentMode)).map(target => ({
-          instanceId: target.instanceId, driver: target.driver, displayName: target.displayName,
-          supportedRuntimeModes: [...target.supportedRuntimeModes],
-          canEnforceReadOnly: target.canEnforceReadOnly,
-          available: target.available, mcpReachable: target.mcpReachable === true,
-          ...(target.unavailableReason && { unavailableReason: target.unavailableReason }),
-          models: target.models.map(({ slug }) => ({ slug })),
-        })))),
       boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),
       board: threads.board.handler(({ input: { params } }) => runtimeResponse(() => host.readBoard(params.threadId))),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>

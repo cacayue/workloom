@@ -256,21 +256,36 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
         ],
         deliveryMode: "queue",
         selection,
-        executionMentions: [{ kind: "preset", presetId: presetA.id }],
       });
       const inputId = queuedA.receipt.inputId as string;
 
-      // Partial edit swapping executionMentions A -> B (same name) without prompt or promptFragments.
-      await post(url, `/api/threads/t/inputs/${inputId}`, {
-        kind: "edit",
-        executionMentions: [{ kind: "preset", presetId: presetB.id }],
+      // Partial content or mention edits without whole-package promptFragments must reject 409.
+      const partialMentionRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "edit", executionMentions: [{ kind: "preset", presetId: presetBob.id }] }),
       });
+      expect(partialMentionRes.status).toBe(409);
 
+      const partialPromptRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "edit", prompt: "普通 @Amber；真正 @Amber!" }),
+      });
+      expect(partialPromptRes.status).toBe(409);
+
+      // Whole-package promptFragments edit swaps A -> B cleanly and derives executionMentions on the server.
       const expectedSwapped = [
         { kind: "text", text: "普通 @Amber；真正 " },
         { kind: "preset", presetId: presetB.id, label: "Amber" },
       ];
-      // Verify SSE stream delivers consistent hydrated inputUpdated with promptFragments & executionMentions (no retired marker).
+      await post(url, `/api/threads/t/inputs/${inputId}`, {
+        kind: "edit",
+        prompt: "普通 @Amber；真正 @Amber",
+        promptFragments: expectedSwapped,
+      });
+
+      // Verify SSE stream delivers consistent hydrated inputUpdated with promptFragments & executionMentions.
       let sawHydratedSwap = false;
       for (let i = 0; i < 20; i++) {
         const frame = await nextFrame();
@@ -292,36 +307,19 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
       expect(expandAfterSwap.first.promptFragments).toEqual(expectedSwapped);
       expect(expandAfterSwap.first.executionMentions).toEqual([{ kind: "preset", presetId: presetB.id }]);
 
-      // Unsafe partial edits must reject 409 without mutating prompt or fragments.
-      const wrongNameRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "edit", executionMentions: [{ kind: "preset", presetId: presetBob.id }] }),
-      });
-      expect(wrongNameRes.status).toBe(409);
-
-      const ambiguousPromptRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "edit", prompt: "普通 @Amber；真正 @Amber!" }),
-      });
-      expect(ambiguousPromptRes.status).toBe(409);
-
       // Metadata-only edit preserves swapped fragments.
       await post(url, `/api/threads/t/inputs/${inputId}`, { kind: "edit", policy: { runtimeMode: "read-only" } });
       expect((await fetch(url + "/api/threads/t").then(r => r.json())).inputs.find((i: { id: string }) => i.id === inputId)?.promptFragments).toEqual(expectedSwapped);
 
-      // Reopen-style second edit appending `!` keeps presetB cleanly in place and dispatches ONLY presetB.
+      // Reopen-style second edit appending `!` using single-truth promptFragments dispatches ONLY presetB.
       const appendedFragments = [...expectedSwapped, { kind: "text", text: "!" }];
       await post(url, `/api/threads/t/inputs/${inputId}`, {
         kind: "edit",
         prompt: "普通 @Amber；真正 @Amber!",
         promptFragments: appendedFragments,
-        executionMentions: [{ kind: "preset", presetId: presetB.id }],
-        references: [],
       });
 
-      // 2. Mixed file + thread references: partial clearing of references preserves file chip, second save keeps both.
+      // 2. Mixed file + thread references: single-truth promptFragments derives references, clearing thread chip keeps file chip.
       const srcMd = threadMarkdown({ threadId: "t-src", title: "source thread" });
       const mixedFragments = [
         { kind: "text" as const, text: "看 " },
@@ -335,36 +333,36 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
         promptFragments: mixedFragments,
         deliveryMode: "queue",
         selection,
-        references: [{ kind: "thread", threadId: "t-src" }],
       });
       const mixedId = mixedAccepted.receipt.inputId as string;
 
-      // Clear thread references without promptFragments: file chip must remain, thread link demotes to plain text.
-      await post(url, `/api/threads/t/inputs/${mixedId}`, { kind: "edit", references: [] });
+      // Whole-package edit removing thread chip keeps file chip and derives references: [].
+      const fileOnlyFragments = [
+        { kind: "text" as const, text: "看 " },
+        { kind: "file" as const, path: "src/demo.ts", label: "demo.ts" },
+        { kind: "text" as const, text: ` 和 ${srcMd}` },
+      ];
+      await post(url, `/api/threads/t/inputs/${mixedId}`, {
+        kind: "edit",
+        prompt: `看 @src/demo.ts 和 ${srcMd}`,
+        promptFragments: fileOnlyFragments,
+      });
       const snapAfterClearRef = await fetch(url + "/api/threads/t").then(r => r.json());
       const clearedMixed = snapAfterClearRef.inputs.find((i: { id: string }) => i.id === mixedId);
-      expect(clearedMixed.references).toEqual([]);
+      expect(clearedMixed.references).toBeUndefined();
       expect(clearedMixed.prompt).toBe(`看 @src/demo.ts 和 ${srcMd}`);
-      expect(clearedMixed.promptFragments).toEqual([
-        { kind: "text", text: "看 " },
-        { kind: "file", path: "src/demo.ts", label: "demo.ts" },
-        { kind: "text", text: ` 和 ${srcMd}` },
-      ]);
+      expect(clearedMixed.promptFragments).toEqual(fileOnlyFragments);
 
       // Restore mixed file + thread and save twice (`!` then `?`) as full reopen saves.
       await post(url, `/api/threads/t/inputs/${mixedId}`, {
         kind: "edit",
         prompt: `看 @src/demo.ts 和 ${srcMd}!`,
         promptFragments: [...mixedFragments, { kind: "text", text: "!" }],
-        references: [{ kind: "thread", threadId: "t-src" }],
-        executionMentions: [],
       });
       await post(url, `/api/threads/t/inputs/${mixedId}`, {
         kind: "edit",
         prompt: `看 @src/demo.ts 和 ${srcMd}!?`,
         promptFragments: [...mixedFragments, { kind: "text", text: "!?" }],
-        references: [{ kind: "thread", threadId: "t-src" }],
-        executionMentions: [],
       });
       const expandMixed = await post(url, "/api/threads/t/segment", { threadId: "t", view: "input", inputId: mixedId });
       expect(expandMixed.first.promptFragments).toEqual([...mixedFragments, { kind: "text", text: "!?" }]);

@@ -80,15 +80,12 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
 
       checkReferences(db, command, binding);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
-        collaborationEnabled: command.collaborationEnabled ?? (!!command.delegationTarget || !!command.executionMentions?.length), title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
+        collaborationEnabled: command.collaborationEnabled ?? !!command.executionMentions?.length, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       const thread = threadSummary(db, row);
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
-      if (command.delegationTarget) {
-        appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
-      }
       return { kind: "accepted", receipt, thread } as const;
     }),
     accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => withWriteTx(db, db => {
@@ -102,7 +99,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (thread.readOnly && (!child || !followUp || child.parentThreadId !== followUp.parentThreadId))
         throw new RuntimeError("Thread:ReadOnly");
       if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy) ||
-          !isDeepStrictEqual(child.context.selection, firstContext.selection) || command.delegationTarget))
+          !isDeepStrictEqual(child.context.selection, firstContext.selection)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
@@ -115,7 +112,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       }
 
       checkReferences(db, command, normalizeThreadBinding(thread));
-      const collaborationEnabled = command.collaborationEnabled ?? (command.delegationTarget || command.executionMentions?.length ? true : undefined);
+      const collaborationEnabled = command.collaborationEnabled ?? (command.executionMentions?.length ? true : undefined);
       const changed = collaborationEnabled !== undefined && collaborationEnabled !== thread.collaborationEnabled;
       if (changed) invalidateBoard(db, threadId, at);
       const tail = db.select({ position: max(threadInputs.position) }).from(threadInputs)
@@ -137,9 +134,6 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (changed || thread.settledAt !== null) publishThreadState(db, threadId, at);
-        if (command.delegationTarget) {
-          appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId, target: command.delegationTarget } }, at);
-        }
         bind(inputId, null);
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
@@ -147,9 +141,6 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       bind(run.inputId, run.id);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
-      if (command.delegationTarget) {
-        appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
-      }
       const updated = db.update(threads).set({ collaborationEnabled, settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
       if (changed || thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);
       return { kind: "accepted", receipt } as const;

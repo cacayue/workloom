@@ -12,11 +12,11 @@ import {
   type DelegationMemberSummary,
   type DelegationResultView,
   type DelegationSummary,
-  type DelegationTarget,
   type ExecutionMentionRef,
   type ModelSelection,
   type PresetRepairPath,
   type Project,
+  type PromptFragment,
   type RuntimeMode,
   type SaveAgentPresetBody,
   type SaveCrewBody,
@@ -35,6 +35,7 @@ import { UnifiedComposer } from "@/features/thread/composer";
 import {
   appendExecutionMentionChips,
   extractExecutionMentionRefs,
+  extractPromptFragments,
   findBrokenExecutionChips,
   removeExecutionMentionChip,
   serializeComposerDocText,
@@ -50,7 +51,6 @@ import type {
   ComposerSkillCandidate,
 } from "@/features/thread/composer-trigger";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
-import { DelegationTargetChip } from "@/features/thread/delegation-target-chip";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedMember } from "@/features/thread/member-projection";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
@@ -97,7 +97,7 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
     runtimeMode: RuntimeMode;
     mainPresetId?: string | undefined;
     mentions: readonly ExecutionMentionRef[];
-    delegationTarget?: DelegationTarget | undefined;
+    promptFragments?: readonly PromptFragment[] | undefined;
     overrideSummary?: string | undefined;
   }) => void;
   readonly initialDraft?: boolean | undefined;
@@ -157,7 +157,6 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(props.initialRuntimeMode ?? baseMode);
   const [modelOpen, setModelOpen] = useState(false);
   const [mode, setMode] = useState<"queue" | "steer">("queue");
-  const [agent, setAgent] = useState<ComposerAgentCandidate | undefined>();
   const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>(() => ({
     root: {
       text: props.initialChipDoc ? serializeComposerDocText(props.initialChipDoc) : (props.initialText ?? ""),
@@ -319,17 +318,17 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     }
     if (!canSendMain) return;
     const mentions = extractExecutionMentionRefs(draft.doc);
+    const promptFragments = draft.doc ? extractPromptFragments(draft.doc) : undefined;
     props.onSendMessage({
       prompt: promptText,
       selection,
       runtimeMode,
       ...(mainPresetId && { mainPresetId }),
       mentions,
-      ...(agent && { delegationTarget: agent.selection }),
+      ...(promptFragments?.length && { promptFragments }),
       ...(overrideSummary && { overrideSummary }),
     });
     setIsDraft(false);
-    setAgent(undefined);
     setMainPresetId(null);
     setSelection(props.defaultSelection);
     setRuntimeMode(baseMode);
@@ -488,7 +487,6 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                     projectName: props.project?.name, fileState: props.fileState,
                     presetMentions, crewMentions, memberMentions, invalidExecutionRefs,
                     agents: props.agents, skills: props.availableSkills,
-                    onSelectAgent: setAgent,
                     onAddAttachment: () => setAttachments(prev => [...prev, `spec-${prev.length + 1}.md`]),
                     attachmentTray: attachments.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
@@ -511,12 +509,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                       </div>
                     ) : undefined,
                     onChange: (text, doc) => setDrafts(prev => ({ ...prev, root: { text, doc } })),
-                    onSubmit: (text, invert) => handleSubmit(!!invert, text),
-                    delegationBanner: agent && (
-                      <DelegationTargetChip target={agent.selection} driver={agent.driver}
-                        displayLabel={[agent.instanceLabel, agent.modelLabel, agent.optionLabel].filter(Boolean).join(" · ")}
-                        onClear={() => setAgent(undefined)} />
-                    ),
+                    onSubmit: (_, invert) => handleSubmit(!!invert),
                   }}
                   picker={{
                     providers: props.providers, selection, open: modelOpen, setOpen: setModelOpen,

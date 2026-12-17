@@ -1,7 +1,7 @@
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
-import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
+import { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
 import { runSelection } from "./spawn-selection.ts";
@@ -15,8 +15,14 @@ import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
-import { DELEGATION_ACTIVE_STATUSES, LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
-import { canSteerPrompt } from "@workloom/contracts";
+import {
+  DELEGATION_ACTIVE_STATUSES,
+  LOCAL_COMMAND_SCOPE,
+  canSteerPrompt,
+  executionTargetKey,
+  extractExecutionRefsFromFragments,
+  extractThreadRefsFromFragments,
+} from "@workloom/contracts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { FrozenDelegationAdoptionSnapshot } from "../shared/ports/delegations.ts";
@@ -31,15 +37,21 @@ import { resolveExecutionPolicy } from "./policy-resolver.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
-function withCollaboration<T extends SendCommandInput>(command: T, collaboration?: OrchestrationInput): T {
-  const input = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
-  if (command.executionMentions?.length && command.collaborationEnabled === false) {
+function normalizeCommandFragments<T extends SendCommandInput>(command: T): T {
+  let next = command;
+  if (command.promptFragments?.length) {
+    const references = command.references ?? extractThreadRefsFromFragments(command.promptFragments);
+    const executionMentions = command.executionMentions ?? extractExecutionRefsFromFragments(command.promptFragments);
+    next = {
+      ...command,
+      ...(references.length && { references }),
+      ...(executionMentions.length && { executionMentions }),
+    };
+  }
+  if (next.executionMentions?.length && next.collaborationEnabled === false) {
     throw new RuntimeError("Runtime:PolicyNotAllowed");
   }
-  if (!input) return command;
-  if (command.collaborationEnabled === false) throw new RuntimeError("Runtime:PolicyNotAllowed");
-  return { ...command, ...(!command.delegationTarget && { collaborationEnabled: true }),
-    prompt: appendOrchestrationInput(command.prompt, input) };
+  return next;
 }
 
 function executionContextBlocks(
@@ -264,7 +276,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”包含已失效的预设引用，请先修复或改选有效预设。`);
           }
           resolved.push({ kind: "crew", crewId: crew.id, label: crew.name, presetIds: [...crew.presetIds] });
-        } else {
+        } else if (ref.kind === "child_thread") {
           if (!parentThreadId) {
             throw new ExecutionPresetError("bad_request", "Runtime:PolicyNotAllowed", "新建主线程不能引用已有子成员。");
           }
@@ -284,6 +296,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             );
           }
           resolved.push({ kind: "child_thread", childThreadId: member.childThreadId, label: member.displayName });
+        } else {
+          const key = `target:${executionTargetKey(ref.target)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const { selection: resolvedTarget } = await resolveModel(ref.target);
+          const snapshots = await Effect.runPromise(listSnapshots);
+          const providerName = snapshots.find(item => item.instanceId === resolvedTarget.instanceId)?.displayName ?? resolvedTarget.instanceId;
+          resolved.push({ kind: "target", target: ref.target, label: `${providerName} / ${resolvedTarget.model}` });
         }
       }
       return resolved;
@@ -402,7 +422,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = !command.delegationTarget && !command.executionMentions?.length && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
+        const target = !command.executionMentions?.length && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
           ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId, command.expectedRunId) : undefined;
         followUp?.recheck?.();
         return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
@@ -528,8 +548,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await authorizeThreadAccess(command.scope, command.threadId);
       const child = delegations.managedChild(command.threadId);
       if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
-      if (command.collaborationEnabled !== undefined || command.delegationTarget || command.references?.length || command.executionMentions?.length ||
-          command.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread") ||
+      if (command.collaborationEnabled !== undefined || command.references?.length || command.executionMentions?.length ||
+          command.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target") ||
           (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
           (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode) ||
           (command.selection && (command.selection.instanceId !== child.context.selection.instanceId ||
@@ -700,11 +720,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (thread?.readOnly && !thread.canFollowUp) throw new RuntimeError("Thread:ReadOnly");
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
-        if (action.kind === "edit" && action.references?.length) await authorizeReferences({ scope: LOCAL_COMMAND_SCOPE, references: action.references }, authorizeThreadAccess);
+        if (action.kind === "edit") {
+          const effectiveRefs = action.references ?? (action.promptFragments !== undefined ? extractThreadRefsFromFragments(action.promptFragments) : undefined);
+          if (effectiveRefs?.length) await authorizeReferences({ scope: LOCAL_COMMAND_SCOPE, references: effectiveRefs }, authorizeThreadAccess);
+        }
         let resolvedMentions: ExecutionMentionMarkerEntry[] | undefined;
-        if (action.kind === "edit" && action.executionMentions !== undefined) {
-          const snap = readStore.snapshot(threadId);
-          resolvedMentions = await validateExecutionMentions(action.executionMentions, snap?.thread.projectId ?? null, threadId);
+        if (action.kind === "edit") {
+          const effectiveMentions = action.executionMentions ?? (action.promptFragments !== undefined ? extractExecutionRefsFromFragments(action.promptFragments) : undefined);
+          if (effectiveMentions !== undefined) {
+            const snap = readStore.snapshot(threadId);
+            resolvedMentions = await validateExecutionMentions(effectiveMentions, snap?.thread.projectId ?? null, threadId);
+          }
         }
         if (action.kind === "edit" && action.attachments?.length) action = { ...action, attachments: await attachments.claim(threadId, action.attachments) };
         const prompt = store.mutateInput(threadId, inputId, action, target, now(), resolvedMentions);
@@ -724,16 +750,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
       usageSummary: readStore.usageSummary,
-      async launchThread(command: Parameters<typeof launch>[0], collaboration?: OrchestrationInput) {
+      async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
-        command = withCollaboration(command, collaboration);
+        command = normalizeCommandFragments(command);
         const result = await guarded(1, () => launch(command));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },
-      async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal, collaboration?: OrchestrationInput) {
+      async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal) {
         requireOpen();
-        command = withCollaboration(command, collaboration);
+        command = normalizeCommandFragments(command);
         if (delegations.managedChild(command.threadId)) {
           return sendManaged(command, signal);
         }

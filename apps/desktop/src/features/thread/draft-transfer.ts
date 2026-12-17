@@ -3,7 +3,6 @@ import {
   delegationTargetSchema, attachmentRefSchema, MAX_MESSAGE_ATTACHMENTS, type Project, type ThreadBinding, type ThreadSummary,
 } from "@workloom/contracts";
 import { api } from "@/api/orpc-client";
-import { wireSelection } from "./api";
 import { mergeSidebarPreferences, useUiStore } from "@/stores/ui-store";
 import { usableSlot } from "./composer-options";
 import { useDraftStore, type DraftSession, type ThreadInput } from "./draft-store";
@@ -28,7 +27,7 @@ const archive = z.strictObject({
 type RecordEntry = z.infer<typeof archive>["drafts"][number];
 
 function content(input: ThreadInput) {
-  return { prompt: input.prompt, ...(input.delegationTarget && { delegationTarget: wireSelection(input.delegationTarget) }),
+  return { prompt: input.prompt,
     attachments: input.attachments ?? [], references: chipReferences(input.chipDoc).map(ref => ref.threadId) };
 }
 
@@ -41,12 +40,12 @@ export function downloadDrafts({ rows }: TransferTargets) {
   const drafts: RecordEntry[] = [];
   const threads = new Map(rows.map(row => [row.id, row]));
   for (const input of Object.values(local.drafts)) {
-    if (input.phase !== "editing" || input.pending || !(input.prompt.trim() || input.attachments?.length || input.delegationTarget)) continue;
+    if (input.phase !== "editing" || input.pending || !(input.prompt.trim() || input.attachments?.length)) continue;
     drafts.push({ target: "draft", id: input.id, binding: bindingOf(input.binding), ...content(input) });
   }
   for (const [id, input] of Object.entries(local.threadInputs)) {
     const thread = threads.get(id);
-    if (!thread || input.pendingCommand || input.commandId || !(input.prompt.trim() || input.attachments?.length || input.delegationTarget)) continue;
+    if (!thread || input.pendingCommand || input.commandId || !(input.prompt.trim() || input.attachments?.length)) continue;
     drafts.push({ target: "thread", id, binding: bindingOf(thread), ...content(input) });
   }
   const { pinnedThreadIds, pinnedProjectIds, collapsedProjectIds } = useUiStore.getState();
@@ -104,7 +103,7 @@ export async function previewDrafts(file: File, { projects, rows }: TransferTarg
   for (const entry of data.drafts) {
     if (!await valid(entry)) { summary.skipped++; continue; }
     const { id, target, prompt, attachments, references } = entry;
-    const input = { prompt, delegationTarget: entry.delegationTarget, attachments, chipDoc: queuedDocument(prompt, references.map(threadId => ({ threadId }))) };
+    const input = { prompt, attachments, chipDoc: queuedDocument(prompt, references.map(threadId => ({ threadId }))) };
     const existing: ThreadInput | undefined = target === "draft" ? drafts[id] : threadInputs[id];
     const matches = (saved: ThreadInput) => JSON.stringify(content(saved)) === JSON.stringify(content(input));
     const sameDraft = (saved: DraftSession) => !saved.pending && saved.phase === "editing"

@@ -1,6 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
-import { modelSelectionSchema } from "../provider/model-selection.ts";
+import { modelSelectionSchema, type ModelSelection } from "../provider/model-selection.ts";
 import { errorEnvelopeSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 
@@ -148,6 +148,16 @@ export const presetCatalogResponseSchema = z.union([
 ]);
 export type PresetCatalogResponse = DeepReadonly<z.infer<typeof presetCatalogResponseSchema>>;
 
+export function executionTargetKey(target: ModelSelection): string {
+  const options = target.options?.length
+    ? [...target.options]
+      .sort((a, b) => a.id.localeCompare(b.id) || String(a.value).localeCompare(String(b.value)))
+      .map(option => `${option.id}=${String(option.value)}`)
+      .join(",")
+    : "";
+  return options ? `${target.instanceId}/${target.model}?${options}` : `${target.instanceId}/${target.model}`;
+}
+
 export const executionMentionRefSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("preset"), presetId: nonBlank }),
   z.strictObject({
@@ -156,6 +166,7 @@ export const executionMentionRefSchema = z.discriminatedUnion("kind", [
     expectedPresetIds: z.array(nonBlank).exactOptional(),
   }),
   z.strictObject({ kind: z.literal("child_thread"), childThreadId: nonBlank }),
+  z.strictObject({ kind: z.literal("target"), target: modelSelectionSchema }),
 ]);
 export type ExecutionMentionRef = DeepReadonly<z.infer<typeof executionMentionRefSchema>>;
 export const executionMentionsSchema = z.array(executionMentionRefSchema).max(64);
@@ -164,6 +175,7 @@ export const executionMentionMarkerEntrySchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("preset"), presetId: nonBlank, label: z.string().exactOptional() }),
   z.strictObject({ kind: z.literal("crew"), crewId: nonBlank, label: z.string().exactOptional(), presetIds: z.array(nonBlank).exactOptional() }),
   z.strictObject({ kind: z.literal("child_thread"), childThreadId: nonBlank, label: z.string().exactOptional() }),
+  z.strictObject({ kind: z.literal("target"), target: modelSelectionSchema, label: z.string().exactOptional() }),
 ]);
 export type ExecutionMentionMarkerEntry = DeepReadonly<z.infer<typeof executionMentionMarkerEntrySchema>>;
 

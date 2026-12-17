@@ -1,11 +1,11 @@
 import type { RetryInput } from "./use-turn-retry";
-import { type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
+import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { threads } from "./api";
 import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
-import { Brain, ChevronRight, CornerDownRight, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DelegationContext } from "./delegation-context";
 import { matchTask } from "./delegation-match";
@@ -44,14 +44,22 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
         </Badge>
       )}
       {executionMentions?.map(entry => {
-        const id = entry.kind === "preset" ? entry.presetId : entry.kind === "crew" ? entry.crewId : entry.childThreadId;
-        const label = entry.label || id;
-        const Icon = entry.kind === "preset" ? Sparkles : entry.kind === "crew" ? Users : CornerDownRight;
+        const id = entry.kind === "preset"
+          ? entry.presetId
+          : entry.kind === "crew"
+            ? entry.crewId
+            : entry.kind === "target"
+              ? executionTargetKey(entry.target)
+              : entry.childThreadId;
+        const label = entry.label || (entry.kind === "target" ? `${entry.target.instanceId} / ${entry.target.model}` : id);
+        const Icon = entry.kind === "preset" ? Sparkles : entry.kind === "crew" ? Users : entry.kind === "target" ? Cpu : CornerDownRight;
         const roleText = entry.kind === "preset"
           ? t("executionMentionRolePreset")
           : entry.kind === "crew"
             ? t("executionMentionRoleCrew")
-            : t("executionMentionRoleMember");
+            : entry.kind === "target"
+              ? t("executionMentionRoleTarget")
+              : t("executionMentionRoleMember");
         const full = `@${label} · ${roleText}`;
         return (
           <Badge key={`${entry.kind}:${id}`} tone="blue">
@@ -275,10 +283,25 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
         onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
         forkReason={"finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
         details={<RunDetails run={run} attempts={attemptGroup} />}
-        onRetry={input && onRetry && "finishedAt" in run ? () => onRetry({
-          ...input, prompt: visiblePrompt(input.prompt), delegationTarget: turn.target,
-          ...(turn.executionMentions && { executionMentions: turn.executionMentions }), ...(turn.fragments && { promptFragments: turn.fragments }),
-        }) : undefined} />}
+        onRetry={input && onRetry && "finishedAt" in run ? () => {
+          const retryMentions: ExecutionMentionMarkerEntry[] = [...(turn.executionMentions ?? [])];
+          let legacyTargetAdded = false;
+          if (turn.target) {
+            const targetKey = executionTargetKey(turn.target);
+            if (!retryMentions.some(entry => entry.kind === "target" && executionTargetKey(entry.target) === targetKey)) {
+              retryMentions.push({ kind: "target", target: turn.target });
+              legacyTargetAdded = true;
+            }
+          }
+          const keepFragments = !legacyTargetAdded && Boolean(turn.fragments?.length);
+          const { promptFragments: _droppedFragments, ...retryBase } = input;
+          onRetry({
+            ...retryBase,
+            prompt: visiblePrompt(input.prompt),
+            ...(retryMentions.length > 0 && { executionMentions: retryMentions }),
+            ...(keepFragments && turn.fragments && { promptFragments: turn.fragments }),
+          });
+        } : undefined} />}
     </Fragment>];
   });
   const created = new Date(run.createdAt);

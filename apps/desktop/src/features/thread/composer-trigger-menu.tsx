@@ -187,7 +187,7 @@ export function ComposerTriggerMenu({
               aria-label={t("delegationAgentsHeading")}
               className={hasExecutionMentions ? "border-t border-hairline pt-1" : undefined}
             >
-              <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationAgentsHeading")}</p>
+              <p className="px-2.5 py-1 text-[11px] font-medium text-muted">{t("delegationAgentsHeading")}</p>
               <ul className="space-y-0.5">
                 {agents.map(agent => {
                   const ready = agent.availability === "ready";
@@ -195,7 +195,7 @@ export function ComposerTriggerMenu({
                   const readyIdx = localIdx >= 0 ? agentOffset + localIdx : -1;
                   const selected = ready && readyIdx >= 0 && activeIndex === readyIdx;
                   const reasonText = ready
-                    ? t("delegationAgentReady")
+                    ? t("executionMentionRoleTarget")
                     : agentUnavailableLabel(agent.unavailableReason, agent.unavailableMessage, t);
                   return (
                     <li key={agent.id}>
@@ -204,11 +204,11 @@ export function ComposerTriggerMenu({
                         type="button"
                         disabled={!ready}
                         aria-pressed={selected}
-                        title={`${agent.instanceLabel} / ${agent.modelLabel} · ${reasonText}`}
+                        title={`${agent.instanceLabel} / ${agent.modelLabel} · ${ready ? t("delegationAgentReady") : reasonText}`}
                         onMouseDown={event => event.preventDefault()}
                         onMouseEnter={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
                         onClick={() => { if (ready) onSelectAgent?.(agent); }}
-                        className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
+                        className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
                         <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
@@ -218,7 +218,9 @@ export function ComposerTriggerMenu({
                             {agent.modelLabel}{agent.optionLabel ? ` · ${agent.optionLabel}` : ""}
                           </span>
                         </span>
-                        {!ready && <span className="relative z-10 max-w-[50%] shrink-0 truncate text-right text-xs text-secondary">{reasonText}</span>}
+                        <span className={`relative z-10 max-w-[50%] shrink-0 truncate text-right text-[11px] ${ready ? "text-muted" : "text-danger"}`}>
+                          {reasonText}
+                        </span>
                       </button>
                     </li>
                   );
@@ -231,9 +233,7 @@ export function ComposerTriggerMenu({
             aria-label={t("delegationFilesHeading")}
             className={agents.length > 0 || hasExecutionMentions ? "border-t border-hairline pt-1" : undefined}
           >
-            {(agents.length > 0 || hasExecutionMentions) && (
-              <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationFilesHeading")}</p>
-            )}
+            <p className="px-2.5 py-1 text-[11px] font-medium text-muted">{t("delegationFilesHeading")}</p>
             {fileState.status === "unbound" && (
               <div className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
                 <FolderOpen className="size-3.5 shrink-0 text-muted" aria-hidden="true" />

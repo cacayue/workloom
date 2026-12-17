@@ -3,6 +3,7 @@ import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
 import {
+  allowedRuntimeModes,
   mergeModelOptionSelection,
   type AttachmentRef,
   type ModelSelection,
@@ -24,7 +25,6 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { useComposerCommands } from "./composer-command-dispatch";
 import { useComposerTarget } from "./composer-target-validation";
-import { DelegationTargetChip } from "./delegation-target-chip";
 import type {
   ComposerAgentCandidate,
   ComposerCrewMentionCandidate,
@@ -33,7 +33,7 @@ import type {
   ComposerPresetMentionCandidate,
   ComposerSkillCandidate,
 } from "./composer-trigger";
-import { threads, filesQuery } from "./api";
+import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl } from "./composer-control";
 import { resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
@@ -257,10 +257,9 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ delegationTarget, onDelegationTarget, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
+export function ConnectedComposer({ allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
-  delegationTarget: ModelSelection | undefined;
-  onDelegationTarget: ((target: ModelSelection | undefined) => void) | undefined;
+  allowTargetMentions?: boolean | undefined;
   execution?: ConnectedComposerExecution | undefined;
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
@@ -310,19 +309,24 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, execut
     ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""),
     enabled: !!project && (query !== null || !!execution?.forceFileQuery),
   });
-  const catalog = useQuery({
-    queryKey: ["delegation-targets", mode], queryFn: ({ signal }) => threads.targets(mode, signal),
-    enabled: !!onDelegationTarget && query !== null, staleTime: 30_000, retry: false,
-  });
-  const canDispatch = catalog.data?.find(item => item.instanceId === selection?.instanceId)?.mcpReachable;
-  const agents = onDelegationTarget ? catalog.data?.flatMap(instance => {
+  const canDispatch = providers.find(item => item.instanceId === selection?.instanceId)?.mcpReachable === true;
+  const agents = allowTargetMentions ? providers.flatMap(instance => {
+    const providerReady = instance.enabled && instance.installed && instance.availability !== "unavailable"
+      && instance.status === "ready" && instance.models.length > 0;
+    const delegationModes = allowedRuntimeModes(instance.supportedRuntimeModes ?? [], mode)
+      .filter(candidate => candidate !== "read-only" || instance.canEnforceReadOnly === true);
     const reason = !canDispatch ? "mcp_unavailable"
-      : instance.available ? undefined
-      : instance.unavailableReason === "scope_not_enforceable" ? "scope_not_enforceable" : "provider_unready";
+      : !providerReady ? "provider_unready"
+      : delegationModes.length === 0 ? "scope_not_enforceable"
+      : undefined;
     return instance.models.map(({ slug }): ComposerAgentCandidate => ({
-      id: JSON.stringify([instance.instanceId, slug]), driver: instance.driver, instanceLabel: instance.displayName,
-      modelLabel: slug, selection: { instanceId: instance.instanceId, model: slug },
-      availability: reason ? "unavailable" : "ready", unavailableReason: reason,
+      id: JSON.stringify([instance.instanceId, slug]),
+      driver: instance.driver,
+      instanceLabel: instance.displayName ?? instance.instanceId,
+      modelLabel: slug,
+      selection: { instanceId: instance.instanceId, model: slug },
+      availability: reason ? "unavailable" : "ready",
+      unavailableReason: reason,
     }));
   }) : undefined;
   const issueId = useId();
@@ -381,14 +385,11 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, execut
       <UnifiedComposer
         team={execution?.team}
         editor={{
-          ...(agents && onDelegationTarget && { agents, onSelectAgent: agent => onDelegationTarget(agent.selection) }),
+          ...(agents && { agents }),
           ...(execution?.presetMentions && { presetMentions: execution.presetMentions }),
           ...(execution?.crewMentions && { crewMentions: execution.crewMentions }),
           ...(execution?.memberMentions && { memberMentions: execution.memberMentions }),
           ...(execution?.invalidExecutionRefs && { invalidExecutionRefs: execution.invalidExecutionRefs }),
-          delegationBanner: delegationTarget && onDelegationTarget && <DelegationTargetChip target={delegationTarget}
-            driver={providers.find(item => item.instanceId === delegationTarget.instanceId)?.driver}
-            disabled={sending || inputLocked} onClear={() => onDelegationTarget(undefined)} />,
           ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt, onNativeEdit,
           placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
           queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,

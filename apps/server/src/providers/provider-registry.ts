@@ -58,6 +58,17 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
     const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const readyForExecution = (snapshot: ServerProvider) => snapshot.installed && snapshot.status === "ready";
+    const withCapabilities = (instance: ProviderInstance, snapshot: ServerProvider) =>
+      instance.adapter.getCapabilities().pipe(
+        Effect.catch(() => Effect.succeed(undefined)),
+        Effect.map((capabilities): ServerProvider => capabilities === undefined ? snapshot : {
+          ...snapshot,
+          canEnforceReadOnly: capabilities.canEnforceReadOnly === true,
+          mcpReachable: capabilities.supportsMcpConfig === true && capabilities.mcpToolsReachable === true,
+        }),
+      );
+    const snapshotWithCapabilities = (instance: ProviderInstance) =>
+      instance.snapshot.getSnapshot.pipe(Effect.flatMap(snapshot => withCapabilities(instance, snapshot)));
     const initialSnapshot = (instance: ProviderInstance) => Effect.gen(function* () {
       const check = firstChecks.get(instance.instanceId);
       if (check) yield* Fiber.join(check);
@@ -88,12 +99,12 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
         if (snapshot.status !== "ready") throw new RuntimeError("Runtime:ModelUnavailable");
         return { instance, snapshot };
       },
-      listSnapshots: Effect.forEach(instances, i => i.snapshot.getSnapshot, { concurrency: "unbounded" }),
-      refreshAll: Effect.forEach(instances, i => refreshInstance(i, owner), { concurrency: "unbounded" }),
+      listSnapshots: Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" }),
+      refreshAll: Effect.forEach(instances, i => refreshInstance(i, owner).pipe(Effect.flatMap(snapshot => withCapabilities(i, snapshot))), { concurrency: "unbounded" }),
       refreshOne(id: ProviderInstanceId) {
         const target = instances.find(i => i.instanceId === id);
         if (!target) return Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
-        return refreshInstance(target, owner).pipe(Effect.andThen(Effect.forEach(instances, i => i.snapshot.getSnapshot, { concurrency: "unbounded" })));
+        return refreshInstance(target, owner).pipe(Effect.andThen(Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" })));
       },
       resolveAdapter(id: ProviderInstanceId) {
         const instance = findEnabled(id);

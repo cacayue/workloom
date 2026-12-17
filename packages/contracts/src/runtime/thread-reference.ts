@@ -41,7 +41,7 @@ export function threadMarkdown({ title, threadId }: { title: string; threadId: s
 
 type Fragment = { kind: "text"; text: string } | { kind: "thread"; title: string; threadId: string };
 
-export interface ThreadLinkMatch {
+interface ThreadLinkMatch {
   readonly start: number;
   readonly end: number;
   readonly raw: string;
@@ -49,7 +49,7 @@ export interface ThreadLinkMatch {
   readonly title: string;
 }
 
-export function scanThreadLinks(text: string): ThreadLinkMatch[] {
+function scanThreadLinks(text: string): ThreadLinkMatch[] {
   const links = /\[((?:\\.|[^[\]\\\r\n])*)\]\((workloom-thread:\/\/v1\/[^\s)]*)\)|(?<![\w:/])(workloom-thread:\/\/v1\/[^\s]+)/gu;
   const matches: ThreadLinkMatch[] = [];
   for (const match of text.matchAll(links)) {

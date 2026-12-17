@@ -1,5 +1,5 @@
 import type {
-  BoardSourceQuery, RuntimeMode, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
+  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, SaveAgentPresetBody, SaveCrewBody, TargetResolutionInput,
 } from "@workloom/contracts";
@@ -14,7 +14,6 @@ export interface FollowUpCommand {
   prompt: string;
   selection: ModelSelection;
   policy: RequestedPolicy;
-  delegationTarget?: ModelSelection;
   deliveryMode?: DeliveryMode;
   references?: NonNullable<LaunchThreadBody["references"]>;
   executionMentions?: readonly ExecutionMentionRef[];
@@ -33,7 +32,6 @@ export const threads = {
     }
   },
   board: (threadId: string, signal: AbortSignal) => api.threads.board({ params: { threadId } }, { signal }),
-  targets: (parentMode: RuntimeMode, signal: AbortSignal) => api.threads.listDelegationTargets({ query: { parentMode } }, { signal }),
   delegations: (threadId: string, signal: AbortSignal) =>
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
   members: (threadId: string, signal: AbortSignal) =>
@@ -47,15 +45,15 @@ export const threads = {
   followUp: (threadId: string, body: FollowUpBody) => api.threads.sendFollowUp({ params: { threadId }, body }),
   reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
-  launch: ({ selection, delegationTarget, ...body }: LaunchThreadBody) => api.threads.launch({
-    body: { ...body, ...(delegationTarget && { delegationTarget: wireSelection(delegationTarget) }), ...(selection && { selection: wireSelection(selection) }) },
+  launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
+    body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
   }),
   snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) =>
     api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (threadId: string, { selection, delegationTarget, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry") =>
-    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: { ...body, ...(promptFragments?.length && { promptFragments: [...promptFragments] }), ...(executionMentions?.length && { executionMentions: [...executionMentions] }), ...(delegationTarget && { delegationTarget: wireSelection(delegationTarget) }), selection: wireSelection(selection) } }),
+  send: (threadId: string, { selection, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry") =>
+    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: { ...body, ...(promptFragments?.length && { promptFragments: [...promptFragments] }), ...(executionMentions?.length && { executionMentions: [...executionMentions] }), selection: wireSelection(selection) } }),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
   resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),

@@ -30,21 +30,20 @@ export const sendCommandBodySchema = z.object({
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
-  delegationTarget: modelSelectionSchema.exactOptional(),
 }).refine(hasMessageContent).superRefine((body, ctx) => {
   const issue = validatePromptFragmentsConsistency({
     prompt: body.prompt,
     promptFragments: body.promptFragments,
     references: body.references,
     executionMentions: body.executionMentions,
-    checkReferences: true,
-    checkExecutionMentions: true,
+    checkReferences: body.references !== undefined,
+    checkExecutionMentions: body.executionMentions !== undefined,
   });
   if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
 });
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "delegationTarget" | "collaborationEnabled"> & {
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "collaborationEnabled"> & {
   threadId: string;
   /** Only the managed follow-up route accepts a pinned steer target. */
   expectedRunId?: string;
