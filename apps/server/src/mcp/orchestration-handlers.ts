@@ -161,7 +161,10 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
       const parsed = threadSegmentQuerySchema.safeParse(args);
       if (!parsed.success) reject("invalid_arguments");
-      if (parsed.data.threadId !== parentThreadId) reject("caller_not_authorized");
+      const targetThreadId = parsed.data.threadId;
+      if (targetThreadId !== parentThreadId && !facade.isAuthorizedReference(parentThreadId, targetThreadId)) {
+        reject("caller_not_authorized");
+      }
       const selfCaller = {
         parentThreadId,
         parentRunId: caller.runId,
@@ -222,7 +225,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         const parsed = threadSegmentQuerySchema.safeParse(args);
         if (!parsed.success) reject("invalid_arguments");
         const segment = await facade.readThreadSegment(parent, parsed.data);
-        if (parsed.data.threadId !== parentThreadId && !parsed.data.view) {
+        if (parsed.data.threadId !== parentThreadId && !parsed.data.view && facade.ownsChild(parentThreadId, parsed.data.threadId)) {
           const detail = await facade.readMemberDetail(parent, parsed.data.threadId);
           if (!detail.readable) reject("caller_not_authorized");
           return { ...segment, member: detail.member, memberRuns: detail.runs };

@@ -98,6 +98,7 @@ export interface ThreadReadStore {
   readonly history: ThreadHistory;
   readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
   readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
+  readonly hasAuthorizedReference?: (targetId: string, sourceId: string, target: ThreadBinding) => boolean;
   readonly threadIds: () => readonly string[];
   /** Undefined for a missing thread, null when the thread is idle. */
   readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;

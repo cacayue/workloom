@@ -686,6 +686,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       store: delegations,
       kernel: delegationKernel,
       authorize: authorizeMutation,
+      isAuthorizedReference(targetThreadId, sourceThreadId) {
+        try {
+          if (delegations.managedChild(targetThreadId)) return false;
+          const target = workspaceStore.readBinding(targetThreadId);
+          return readStore.hasAuthorizedReference?.(targetThreadId, sourceThreadId, target.binding) === true;
+        } catch {
+          return false;
+        }
+      },
       send: ({ childThreadId, ...body }, caller, checkAdmission) =>
         sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission),
       interruptRun: cancelRunInternal,

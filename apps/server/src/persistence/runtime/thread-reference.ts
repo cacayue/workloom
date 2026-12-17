@@ -27,3 +27,20 @@ export function hasReference(db: SqliteDb, targetId: string, inputId: string, so
   return row?.status !== "cancelled" && row?.binding?.projectId === target.projectId &&
     row.binding.worktreeId === target.worktreeId && !!row.refs?.some(ref => ref.threadId === sourceId);
 }
+
+/**
+ * Natural handoff authorization check: true only when targetId has at least one non-cancelled
+ * input under the same project/worktree binding that explicitly references sourceId, and sourceId
+ * still exists in the same project/worktree scope (even if offline, settled, or archived).
+ */
+export function hasAuthorizedReference(db: SqliteDb, targetId: string, sourceId: string, target: ThreadBinding): boolean {
+  if (targetId === sourceId) return false;
+  if (!referenceSource(db, sourceId, target)) return false;
+  const rows = db.select({ refs: threadInputs.referencesJson, binding: threadInputs.expectedBindingJson, status: threadInputs.status })
+    .from(threadInputs).where(eq(threadInputs.threadId, targetId)).all();
+  return rows.some(row =>
+    row.status !== "cancelled" &&
+    row.binding?.projectId === target.projectId &&
+    row.binding.worktreeId === target.worktreeId &&
+    !!row.refs?.some(ref => ref.threadId === sourceId));
+}

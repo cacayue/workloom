@@ -229,6 +229,7 @@ interface OrchestrationFacadeDeps {
   readonly isolate?: ReturnType<typeof workspaceGit>["isolateDelegation"];
   readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
   readonly authorize?: (id: string) => Promise<void>;
+  readonly isAuthorizedReference?: (targetThreadId: string, sourceThreadId: string) => boolean;
   readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
   readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
@@ -241,7 +242,7 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, send, interruptRun, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, isAuthorizedReference, send, interruptRun, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -282,6 +283,34 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
       await authorizeThread(target, httpCaller);
       if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
+    }
+    if (typeof parent !== "string") parent.recheck();
+  }
+
+  /**
+   * Read-only segment authorization: permits self, owned children, OR explicitly referenced peer
+   * threads under the same project/worktree scope (natural handoff material read; never grants
+   * mutation, Board access, or control over the referenced thread's children).
+   */
+  async function authorizeReadTarget(parent: string | ParentCaller, target: string) {
+    const id = typeof parent === "string" ? parent : parent.parentThreadId;
+    const httpCaller = typeof parent === "string";
+    await authorizeThread(id, httpCaller);
+    if (id !== target) {
+      const ownsTarget = () => kernel.listByParent(id).some(row => row.childThreadId === target);
+      const referenced = () => isAuthorizedReference?.(id, target) === true;
+      if (ownsTarget()) {
+        await authorizeThread(target, httpCaller);
+        if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
+      } else if (referenced()) {
+        await authorizeThread(target, httpCaller);
+        if (!referenced()) {
+          if (httpCaller) throw new RuntimeError("Thread:NotFound");
+          reject("caller_not_authorized");
+        }
+      } else {
+        throw new RuntimeError("Thread:NotFound");
+      }
     }
     if (typeof parent !== "string") parent.recheck();
   }
@@ -328,6 +357,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
 
   return {
     checkout,
+    ownsChild: (parentThreadId: string, childThreadId: string) => kernel.ownsChild(parentThreadId, childThreadId),
+    isAuthorizedReference: (targetThreadId: string, sourceThreadId: string) => isAuthorizedReference?.(targetThreadId, sourceThreadId) === true,
     async answer(parent: ParentCaller, input: {
       handle: string; boundRunId: string; attemptId: string; requestId: string;
       answers: Readonly<Record<string, string | readonly string[]>>;
@@ -503,10 +534,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
     },
 
     async readThreadSegment(parent: string | ParentCaller, query: ThreadSegmentQuery) {
-      await authorizeTarget(parent, query.threadId, true);
+      await authorizeReadTarget(parent, query.threadId);
       if (!segment) reject("caller_not_authorized");
       const page = await segment(query);
-      await authorizeTarget(parent, query.threadId, true);
+      await authorizeReadTarget(parent, query.threadId);
       return page;
     },
 
