@@ -15,6 +15,7 @@ import {
   Loader2,
   MoreHorizontal,
   Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
@@ -50,6 +51,7 @@ export interface CrewModalViewProps {
   readonly initialOpenMenuCrewId?: string | undefined;
   readonly onChange: (next: CrewMixSelection) => void;
   readonly onOpenSaveAs: () => void;
+  readonly onCreateCrew?: (() => void) | undefined;
   readonly onEditCrew?: ((crewId: string) => void) | undefined;
   readonly onDeleteCrewRequest?: ((crewId: string) => void) | undefined;
   readonly onApplyToMessage: (
@@ -77,6 +79,7 @@ export function CrewModalView({
   initialOpenMenuCrewId,
   onChange,
   onOpenSaveAs,
+  onCreateCrew,
   onEditCrew,
   onDeleteCrewRequest,
   onApplyToMessage,
@@ -295,38 +298,22 @@ export function CrewModalView({
                   className="h-8 w-full rounded-md border border-hairline bg-canvas pr-3 pl-8 text-xs text-primary placeholder:text-muted focus:border-strong"
                 />
               </div>
-              {value.selectedPresetIds.length > 0 && (
+              {onCreateCrew && (
                 <Button
-                  id="crew-continue-adjust-btn"
+                  id="crew-create-btn"
                   size="sm"
-                  variant="secondary"
+                  variant="ink"
                   className="shrink-0"
                   onClick={() => {
                     selectSeqRef.current += 1;
                     setPendingCrewId(null);
-                    setAdjusting(true);
+                    onCreateCrew();
                   }}
                 >
-                  <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-                  {t("crewContinueAdjustButton", { selected: value.selectedPresetIds.length })}
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  {t("crewCreateButton")}
                 </Button>
               )}
-              <Button
-                id="crew-custom-mix-btn"
-                size="sm"
-                variant="outline"
-                className="shrink-0"
-                onClick={() => {
-                  selectSeqRef.current += 1;
-                  setPendingCrewId(null);
-                  awaitingInitCrewRef.current = null;
-                  onChange({ baseCrewId: null, selectedPresetIds: [] });
-                  setAdjusting(true);
-                }}
-              >
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                {t("crewCustomMixButton")}
-              </Button>
             </div>
 
             {crews.length === 0 ? (
@@ -337,9 +324,11 @@ export function CrewModalView({
               <ul className="space-y-1.5">
                 {filteredCrews.map(crew => {
                   const crewDetail = crewDetails[crew.id];
+                  const invalidCount = crew.invalidPresetIds?.length ?? 0;
+                  const hasInvalidMembers = invalidCount > 0;
                   const validCount = crewDetail
                     ? crewDetail.members.filter(m => m.status === "available").length
-                    : Math.max(0, crew.presetCount - (crew.invalidPresetIds?.length ?? 0));
+                    : Math.max(0, crew.presetCount - invalidCount);
                   const isCurrent = activeCrew?.id === crew.id && value.selectedPresetIds.length > 0;
                   const loadingThis = pendingCrewId === crew.id;
                   const scopeProject = crew.projectId ? projects.find(p => p.id === crew.projectId)?.name : null;
@@ -357,8 +346,8 @@ export function CrewModalView({
                             {crew.name}
                           </span>
                           <Badge tone="neutral">{t("crewMembersCount", { count: crew.presetCount })}</Badge>
-                          {crew.invalidPresetIds?.length ? (
-                            <Badge tone="amber">{t("crewInvalidMembers", { count: crew.invalidPresetIds.length })}</Badge>
+                          {hasInvalidMembers ? (
+                            <Badge tone="amber">{t("crewInvalidMembers", { count: invalidCount })}</Badge>
                           ) : null}
                           {scopeProject && <Badge tone="neutral">{scopeProject}</Badge>}
                         </div>
@@ -368,21 +357,36 @@ export function CrewModalView({
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1">
+                        {hasInvalidMembers && onEditCrew ? (
+                          <Button
+                            size="xs"
+                            variant="secondary"
+                            onClick={() => {
+                              selectSeqRef.current += 1;
+                              setPendingCrewId(null);
+                              onEditCrew(crew.id);
+                            }}
+                          >
+                            <Wrench className="size-3" aria-hidden="true" />
+                            {t("crewInspectRepairButton")}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="xs"
+                            variant="ink"
+                            disabled={validCount === 0 || pendingCrewId !== null || (!crewDetail && !onLoadCrew)}
+                            onClick={() => void handleSelectWholeCrew(crew)}
+                          >
+                            {loadingThis && <Loader2 className="size-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
+                            {t("crewUseWholeButton")}
+                          </Button>
+                        )}
                         <Button
                           size="xs"
                           variant="ghost"
                           onClick={() => openCrewAdjust(crew)}
                         >
                           {t("crewAdjustMembersButton")}
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="ink"
-                          disabled={validCount === 0 || pendingCrewId !== null || (!crewDetail && !onLoadCrew)}
-                          onClick={() => void handleSelectWholeCrew(crew)}
-                        >
-                          {loadingThis && <Loader2 className="size-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
-                          {t("crewUseWholeButton")}
                         </Button>
                         {showRowMenu && (
                           <Menu.Root
@@ -580,7 +584,7 @@ export function CrewModalView({
             </section>
 
             {isModifiedMix && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber/30 bg-amber-soft px-3 py-2 text-[11px] text-amber">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-canvas px-3 py-2 text-[11px] text-secondary">
                 <span>{t("crewTempMixStatus")}</span>
                 {activeCrew && (
                   <Button
@@ -642,7 +646,39 @@ export function CrewModalView({
           </div>
         </footer>
       ) : (
-        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {value.selectedPresetIds.length > 0 && (
+              <Button
+                id="crew-continue-adjust-btn"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  selectSeqRef.current += 1;
+                  setPendingCrewId(null);
+                  setAdjusting(true);
+                }}
+              >
+                <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                {t("crewContinueAdjustButton", { selected: value.selectedPresetIds.length })}
+              </Button>
+            )}
+            <Button
+              id="crew-custom-mix-btn"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                selectSeqRef.current += 1;
+                setPendingCrewId(null);
+                awaitingInitCrewRef.current = null;
+                onChange({ baseCrewId: null, selectedPresetIds: [] });
+                setAdjusting(true);
+              }}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              {t("crewCustomMixButton")}
+            </Button>
+          </div>
           <Button size="sm" variant="ghost" onClick={handleCancel}>
             {t("teamModalCancel")}
           </Button>

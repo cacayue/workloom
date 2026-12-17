@@ -349,6 +349,26 @@ export const CrewEditRepairAndDeleteConfirm: Story = {
     initialTeamModalTab: "crew",
     initialTeamModalSubview: "crew-editor",
     initialEditorCrewId: "crew-with-missing",
+  },
+  play: async () => {
+    const ui = within(document.body);
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("crewEditorReplaceAction") }));
+    await ui.findByText(i18n.t("crewEditorReplaceHeading"));
+  },
+};
+
+export const CrewDeleteConfirmFocused: Story = {
+  args: {
+    initialDraft: false,
+    initialChipDoc: CREW_MENTION_DRAFT_DOC,
+    initialCrewMix: {
+      baseCrewId: "crew-release-check",
+      selectedPresetIds: ["preset-arch-review", "preset-root-cause", "preset-ui-audit"],
+    },
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "crew-editor",
+    initialEditorCrewId: "crew-release-check",
     initialCrewConfirmDelete: true,
   },
 };
@@ -384,7 +404,6 @@ export const CrewEditorNarrowPanel: Story = {
     initialTeamModalTab: "crew",
     initialTeamModalSubview: "crew-editor",
     initialEditorCrewId: "crew-with-missing",
-    initialCrewConfirmDelete: true,
   },
 };
 

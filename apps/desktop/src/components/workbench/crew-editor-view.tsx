@@ -4,19 +4,18 @@ import {
   type Crew,
   type CrewDetail,
   type CrewSummary,
-  type PresetRepairPath,
   type Project,
   type SaveCrewBody,
 } from "@workloom/contracts";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeftRight,
   Loader2,
   Plus,
   RefreshCw,
   Sparkles,
   Trash2,
-  Wrench,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,19 +27,32 @@ import { FormField } from "@/components/ui/form-field";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { formatApiFailure } from "@/features/thread/thread-failure";
 
+export interface CrewEditorDraftSnapshot {
+  readonly mode: "create" | "edit";
+  readonly crewId?: string | undefined;
+  readonly name: string;
+  readonly description: string;
+  readonly projectId: string | null;
+  readonly selectedIds: readonly string[];
+}
+
 export interface CrewEditorViewProps {
   readonly mode: "create" | "edit";
   readonly editingCrew?: CrewSummary | undefined;
   readonly crewDetail?: CrewDetail | undefined;
+  readonly restoredDraft?: CrewEditorDraftSnapshot | undefined;
   readonly onLoadCrew?: ((crewId: string) => Promise<CrewDetail | undefined>) | undefined;
   readonly presets: readonly AgentPresetSummary[];
   readonly initialPresetIds: readonly string[];
   readonly projects: readonly Project[];
   readonly activeProjectId: string | null;
-  readonly initialConfirmDelete?: boolean | undefined;
+  readonly confirmDelete?: boolean | undefined;
+  readonly deleteEntryOrigin?: "list" | "editor" | undefined;
+  readonly isReferencedInDraft?: boolean | undefined;
   readonly onSaveCrew: (body: SaveCrewBody) => Promise<Crew>;
   readonly onDeleteCrew?: ((crewId: string) => Promise<void>) | undefined;
-  readonly onRepairPreset?: ((repair?: PresetRepairPath) => void) | undefined;
+  readonly onCreatePresetForMissing?: ((draft: CrewEditorDraftSnapshot, missingId: string) => void) | undefined;
+  readonly onConfirmDeleteChange?: ((confirming: boolean) => void) | undefined;
   readonly onSaved: (saved: Crew) => void;
   readonly onDeleted?: ((crewId: string) => void) | undefined;
   readonly onCancel: () => void;
@@ -50,15 +62,19 @@ export function CrewEditorView({
   mode,
   editingCrew,
   crewDetail,
+  restoredDraft,
   onLoadCrew,
   presets,
   initialPresetIds,
   projects,
   activeProjectId,
-  initialConfirmDelete = false,
+  confirmDelete: controlledConfirmDelete,
+  deleteEntryOrigin = "editor",
+  isReferencedInDraft = false,
   onSaveCrew,
   onDeleteCrew,
-  onRepairPreset,
+  onCreatePresetForMissing,
+  onConfirmDeleteChange,
   onSaved,
   onDeleted,
   onCancel,
@@ -66,10 +82,14 @@ export function CrewEditorView({
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
 
-  const [name, setName] = useState(() => (mode === "edit" ? editingCrew?.name ?? "" : ""));
-  const [description, setDescription] = useState(() => (mode === "edit" ? editingCrew?.description ?? "" : ""));
-  const [editedIds, setEditedIds] = useState<readonly string[] | null>(() => (mode === "edit" ? null : [...initialPresetIds]));
+  const [name, setName] = useState(() => restoredDraft?.name ?? (mode === "edit" ? editingCrew?.name ?? "" : ""));
+  const [description, setDescription] = useState(() => restoredDraft?.description ?? (mode === "edit" ? editingCrew?.description ?? "" : ""));
+  const [editedIds, setEditedIds] = useState<readonly string[] | null>(() => {
+    if (restoredDraft) return [...restoredDraft.selectedIds];
+    return mode === "edit" ? null : [...initialPresetIds];
+  });
   const [projectId, setProjectId] = useState<string | null>(() => {
+    if (restoredDraft) return restoredDraft.projectId;
     if (mode === "edit") return editingCrew?.projectId ?? null;
     const initialPresets = initialPresetIds
       .map(id => presets.find(p => p.id === id))
@@ -79,20 +99,27 @@ export function CrewEditorView({
   const [loadError, setLoadError] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(mode === "edit" && initialConfirmDelete);
+  const [uncontrolledConfirmDelete, setUncontrolledConfirmDelete] = useState(false);
+  const confirmDelete = mode === "edit" && (controlledConfirmDelete ?? uncontrolledConfirmDelete);
+  const [replacingId, setReplacingId] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
 
   const editingCrewId = mode === "edit" ? editingCrew?.id : undefined;
-  const needsDetail = mode === "edit" && !!editingCrewId && !crewDetail && !loadError && Boolean(onLoadCrew);
+  const needsDetail = mode === "edit" && !!editingCrewId && !crewDetail && !restoredDraft && !loadError && Boolean(onLoadCrew);
   const selectedIds = useMemo(
     () => editedIds ?? (mode === "edit" && crewDetail ? crewDetail.presetIds : initialPresetIds),
     [crewDetail, editedIds, initialPresetIds, mode],
   );
 
   useEffect(() => {
+    if (confirmDelete) {
+      cancelDeleteRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const input = bodyRef.current?.querySelector<HTMLElement>("input");
     input?.focus({ preventScroll: true });
-  }, []);
+  }, [confirmDelete]);
 
   useEffect(() => {
     if (!editingCrewId || crewDetail || loadError || !onLoadCrew) return;
@@ -105,14 +132,6 @@ export function CrewEditorView({
   }, [crewDetail, editingCrewId, loadError, onLoadCrew, tErr]);
 
   const presetById = useMemo(() => new Map(presets.map(p => [p.id, p])), [presets]);
-  const missingRepairById = useMemo(() => {
-    const map = new Map<string, PresetRepairPath>();
-    for (const member of crewDetail?.members ?? []) {
-      if (member.status === "missing") map.set(member.presetId, member.repairPath);
-    }
-    return map;
-  }, [crewDetail]);
-
   const missingIds = useMemo(
     () => selectedIds.filter(id => !presetById.has(id)),
     [presetById, selectedIds],
@@ -125,6 +144,10 @@ export function CrewEditorView({
     const chosen = new Set(selectedIds);
     return presets.filter(p => !chosen.has(p.id));
   }, [presets, selectedIds]);
+  const replacementCandidates = useMemo(
+    () => availableToAdd.filter(p => p.available),
+    [availableToAdd],
+  );
 
   const forcedProjectId = useMemo(
     () => validPresets.find(p => p.projectId != null)?.projectId ?? null,
@@ -150,7 +173,14 @@ export function CrewEditorView({
     return opts;
   }, [activeProjectId, editingCrew?.projectId, forcedProjectId, projects, t]);
 
+  function setDeleteConfirmation(next: boolean) {
+    setSaveError(undefined);
+    if (controlledConfirmDelete === undefined) setUncontrolledConfirmDelete(next);
+    onConfirmDeleteChange?.(next);
+  }
+
   function removeMember(presetId: string) {
+    if (replacingId === presetId) setReplacingId(null);
     setEditedIds(selectedIds.filter(id => id !== presetId));
   }
 
@@ -158,8 +188,25 @@ export function CrewEditorView({
     setEditedIds(selectedIds.includes(presetId) ? selectedIds : [...selectedIds, presetId]);
   }
 
+  function replaceMissingMember(missingId: string, replacementPresetId: string) {
+    setEditedIds(selectedIds.map(id => (id === missingId ? replacementPresetId : id)));
+    setReplacingId(null);
+  }
+
   function removeAllMissing() {
+    setReplacingId(null);
     setEditedIds(selectedIds.filter(id => presetById.has(id)));
+  }
+
+  function captureDraft(): CrewEditorDraftSnapshot {
+    return {
+      mode,
+      crewId: editingCrewId,
+      name,
+      description,
+      projectId: effectiveProjectId,
+      selectedIds,
+    };
   }
 
   async function submitSave() {
@@ -194,13 +241,71 @@ export function CrewEditorView({
     setSaving(true);
     try {
       await onDeleteCrew(editingCrewId);
-      setConfirmDelete(false);
+      setDeleteConfirmation(false);
       onDeleted?.(editingCrewId);
     } catch (error) {
       setSaveError(error instanceof Error ? formatApiFailure(error, tErr) : tErr("reconnect"));
     } finally {
       setSaving(false);
     }
+  }
+
+  // Focused, mutually exclusive delete confirmation state: keeps consequences visible above the fold even at 400px.
+  if (confirmDelete && mode === "edit" && editingCrew && onDeleteCrew) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 text-xs">
+          <div className="space-y-2 rounded-lg border border-danger/30 bg-danger-soft p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden="true" />
+              <h3 data-i18n-preserve className="min-w-0 flex-1 text-sm font-semibold text-primary break-words">
+                {t("crewEditorDeleteTitle", { name: editingCrew.name })}
+              </h3>
+              <Badge tone="neutral">{t("crewMembersCount", { count: editingCrew.presetCount })}</Badge>
+            </div>
+            <p className="text-xs leading-relaxed text-primary break-words">
+              {isReferencedInDraft
+                ? t("crewEditorDeleteConfirmHint", { name: editingCrew.name })
+                : t("crewEditorDeleteGeneralHint", { name: editingCrew.name })}
+            </p>
+          </div>
+
+          {saveError && (
+            <Banner tone="danger" role="alert">
+              <span className="text-xs break-words">{saveError}</span>
+            </Banner>
+          )}
+        </div>
+
+        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
+          <Button
+            ref={cancelDeleteRef}
+            id="crew-delete-cancel-btn"
+            size="sm"
+            variant="ghost"
+            disabled={saving}
+            onClick={() => {
+              if (deleteEntryOrigin === "list") {
+                onCancel();
+              } else {
+                setDeleteConfirmation(false);
+              }
+            }}
+          >
+            {t("presetDeleteCancel")}
+          </Button>
+          <Button
+            id="crew-delete-confirm-btn"
+            size="sm"
+            variant="danger"
+            disabled={saving}
+            onClick={() => void submitDelete()}
+          >
+            {t("crewEditorDeleteConfirm")}
+          </Button>
+        </footer>
+      </div>
+    );
   }
 
   const canSubmit = !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
@@ -240,17 +345,19 @@ export function CrewEditorView({
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 break-words">{t("crewEditorMissingBanner", { count: missingIds.length })}</span>
               </span>
-              <Button
-                id="crew-remove-missing-btn"
-                size="xs"
-                variant="outline"
-                className="shrink-0"
-                disabled={saving}
-                onClick={removeAllMissing}
-              >
-                <X className="size-3" aria-hidden="true" />
-                {t("crewEditorRemoveMissing")}
-              </Button>
+              {missingIds.length > 1 && (
+                <Button
+                  id="crew-remove-missing-btn"
+                  size="xs"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={saving}
+                  onClick={removeAllMissing}
+                >
+                  <X className="size-3" aria-hidden="true" />
+                  {t("crewEditorRemoveMissing")}
+                </Button>
+              )}
             </div>
           </Banner>
         )}
@@ -298,45 +405,80 @@ export function CrewEditorView({
           </div>
 
           {missingIds.length > 0 && (
-            <div className="space-y-1">
-              {missingIds.map(id => (
-                <div
-                  key={id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-danger/30 bg-danger-soft px-2.5 py-1.5 text-danger"
-                >
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5" title={t("crewMissingPresetLabel", { id })}>
-                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 truncate">{t("crewMissingPresetLabel", { id })}</span>
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {onRepairPreset && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={saving}
-                        onClick={() => onRepairPreset(missingRepairById.get(id) ?? {
-                          kind: "open_settings_presets",
-                          presetId: id,
-                          ...(editingCrewId ? { crewId: editingCrewId } : {}),
-                          reason: t("crewMissingPresetLabel", { id }),
-                        })}
-                      >
-                        <Wrench className="size-3" aria-hidden="true" />
-                        {t("executionMentionRepairAction")}
-                      </Button>
+            <div className="space-y-1.5">
+              {missingIds.map(id => {
+                const isReplacing = replacingId === id;
+                return (
+                  <div key={id} className="space-y-2 rounded-md border border-danger/30 bg-danger-soft px-2.5 py-2 text-danger">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5" title={t("crewMissingPresetLabel", { id })}>
+                        <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 truncate">{t("crewMissingPresetLabel", { id })}</span>
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          aria-expanded={isReplacing}
+                          disabled={saving}
+                          onClick={() => setReplacingId(isReplacing ? null : id)}
+                        >
+                          <ArrowLeftRight className="size-3" aria-hidden="true" />
+                          {isReplacing ? t("crewEditorReplaceCancel") : t("crewEditorReplaceAction")}
+                        </Button>
+                        <Button
+                          size="iconSm"
+                          variant="ghost"
+                          aria-label={t("crewEditorRemoveMember", { name: id })}
+                          disabled={saving}
+                          onClick={() => removeMember(id)}
+                        >
+                          <X className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    {isReplacing && (
+                      <div className="space-y-2 rounded-md border border-hairline bg-surface p-2.5 text-primary">
+                        <p className="text-[11px] text-secondary">{t("crewEditorReplaceHeading")}</p>
+                        {replacementCandidates.length === 0 ? (
+                          <p className="text-[11px] text-secondary">{t("crewEditorReplaceEmpty")}</p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {replacementCandidates.map(candidate => (
+                              <Button
+                                key={candidate.id}
+                                size="xs"
+                                variant="secondary"
+                                disabled={saving}
+                                title={candidate.name}
+                                onClick={() => replaceMissingMember(id, candidate.id)}
+                                className="max-w-full"
+                              >
+                                <Sparkles className="size-3 shrink-0" aria-hidden="true" />
+                                <span data-i18n-preserve className="max-w-44 truncate">{candidate.name}</span>
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                        {onCreatePresetForMissing && (
+                          <div className="pt-0.5">
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={saving}
+                              onClick={() => onCreatePresetForMissing(captureDraft(), id)}
+                            >
+                              <Plus className="size-3" aria-hidden="true" />
+                              {t("crewEditorCreatePresetAction")}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     )}
-                    <Button
-                      size="iconSm"
-                      variant="ghost"
-                      aria-label={t("crewEditorRemoveMember", { name: id })}
-                      disabled={saving}
-                      onClick={() => removeMember(id)}
-                    >
-                      <X className="size-3.5" aria-hidden="true" />
-                    </Button>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -396,47 +538,22 @@ export function CrewEditorView({
           )}
         </section>
 
-        {confirmDelete && editingCrew && (
-          <Banner tone="danger" role="alert">
-            <span className="text-xs break-words">
-              {t("crewEditorDeleteConfirmHint", { name: editingCrew.name })}
-            </span>
-          </Banner>
-        )}
-
         <p className="text-[11px] text-muted">{t("crewEditorSaveNote")}</p>
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           {mode === "edit" && editingCrewId && onDeleteCrew && (
-            confirmDelete ? (
-              <>
-                <Button
-                  id="crew-delete-confirm-btn"
-                  size="sm"
-                  variant="danger"
-                  disabled={saving}
-                  onClick={() => void submitDelete()}
-                >
-                  {t("crewEditorDeleteConfirm")}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={saving} onClick={() => setConfirmDelete(false)}>
-                  {t("presetDeleteCancel")}
-                </Button>
-              </>
-            ) : (
-              <Button
-                id="crew-delete-btn"
-                size="sm"
-                variant="danger"
-                disabled={saving}
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-                {t("crewEditorDeleteButton")}
-              </Button>
-            )
+            <Button
+              id="crew-delete-btn"
+              size="sm"
+              variant="danger"
+              disabled={saving}
+              onClick={() => setDeleteConfirmation(true)}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              {t("crewEditorDeleteButton")}
+            </Button>
           )}
         </div>
 

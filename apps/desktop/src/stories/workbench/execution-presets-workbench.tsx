@@ -609,6 +609,9 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         initialPresetId={teamModal.presetId}
         initialCrewId={props.initialEditorCrewId}
         initialCrewConfirmDelete={props.initialCrewConfirmDelete}
+        referencedCrewIds={extractExecutionMentionRefs(draft.doc)
+          .filter((ref): ref is Extract<ExecutionMentionRef, { kind: "crew" }> => ref.kind === "crew")
+          .map(ref => ref.crewId)}
         initialCreate={teamModal.create}
         repairContext={teamModal.repair}
         presets={props.presets}

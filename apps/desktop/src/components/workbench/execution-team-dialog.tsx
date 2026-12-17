@@ -19,7 +19,7 @@ import { Dialog, DialogClose } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ComposerFileCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 import type { CrewMixSelection } from "@/features/thread/draft-store";
-import { CrewEditorView } from "./crew-editor-view";
+import { CrewEditorView, type CrewEditorDraftSnapshot } from "./crew-editor-view";
 import { CrewModalView } from "./crew-modal";
 import { PresetEditorView, PresetListView } from "./execution-preset-editor";
 
@@ -38,6 +38,7 @@ export interface ExecutionTeamDialogProps {
   readonly initialCrewId?: string | undefined;
   readonly initialCrewConfirmDelete?: boolean | undefined;
   readonly initialCreate?: boolean | undefined;
+  readonly referencedCrewIds?: readonly string[] | undefined;
   readonly repairContext?: PresetRepairPath | undefined;
   readonly presets: readonly AgentPreset[];
   readonly presetSummaries: readonly AgentPresetSummary[];
@@ -110,6 +111,7 @@ function ExecutionTeamDialogBody({
   initialCrewId,
   initialCrewConfirmDelete = false,
   initialCreate = false,
+  referencedCrewIds = [],
   repairContext,
   presets,
   presetSummaries,
@@ -140,6 +142,7 @@ function ExecutionTeamDialogBody({
   const [tab, setTab] = useState<TeamModalTab>(initialTab);
   const [subview, setSubview] = useState<TeamModalSubview>(initialSubview);
   const [returnTab, setReturnTab] = useState<TeamModalTab>(initialTab);
+  const [returnSubview, setReturnSubview] = useState<TeamModalSubview>("list");
   const [editorTarget, setEditorTarget] = useState<{
     presetId?: string | undefined;
     create?: boolean | undefined;
@@ -151,20 +154,60 @@ function ExecutionTeamDialogBody({
     repair: repairContext,
   });
   const [crewEditorTarget, setCrewEditorTarget] = useState<{
+    mode: "create" | "edit";
     crewId?: string | undefined;
     confirmDelete?: boolean | undefined;
+    deleteOrigin?: "list" | "editor" | undefined;
   }>({
+    mode: initialSubview === "crew-editor" && !initialCrewId ? "create" : "edit",
     crewId: initialCrewId,
     confirmDelete: initialCrewConfirmDelete,
+    deleteOrigin: initialCrewConfirmDelete ? "list" : "editor",
   });
+  const [savedCrewDraft, setSavedCrewDraft] = useState<CrewEditorDraftSnapshot | undefined>();
   const [localMix, setLocalMix] = useState<CrewMixSelection>(crewMix);
   const [focusReturnHint, setFocusReturnHint] = useState<"none" | "crew-save-as" | "crew-first">("none");
 
+  function openCreateCrew() {
+    setReturnTab("crew");
+    setReturnSubview("list");
+    setTab("crew");
+    setSavedCrewDraft(undefined);
+    setCrewEditorTarget({ mode: "create", confirmDelete: false, deleteOrigin: "editor" });
+    setSubview("crew-editor");
+    setFocusReturnHint("none");
+  }
+
   function openEditCrew(crewId: string, confirmDelete = false) {
     setReturnTab("crew");
+    setReturnSubview("list");
     setTab("crew");
-    setCrewEditorTarget({ crewId, confirmDelete });
+    setSavedCrewDraft(undefined);
+    setCrewEditorTarget({
+      mode: "edit",
+      crewId,
+      confirmDelete,
+      deleteOrigin: confirmDelete ? "list" : "editor",
+    });
     setSubview("crew-editor");
+    setFocusReturnHint("none");
+  }
+
+  function openCreatePresetFromCrewEditor(draft: CrewEditorDraftSnapshot, missingId: string) {
+    setSavedCrewDraft(draft);
+    setReturnTab("crew");
+    setReturnSubview("crew-editor");
+    setTab("presets");
+    setEditorTarget({
+      create: true,
+      repair: {
+        kind: "open_settings_presets",
+        presetId: missingId,
+        ...(draft.crewId ? { crewId: draft.crewId } : {}),
+        reason: t("crewMissingPresetLabel", { id: missingId }),
+      },
+    });
+    setSubview("preset-editor");
     setFocusReturnHint("none");
   }
 
@@ -207,15 +250,27 @@ function ExecutionTeamDialogBody({
 
   function handleBackFromSubview() {
     if (subview === "crew-save-as") {
+      setSavedCrewDraft(undefined);
       setSubview("list");
       setTab("crew");
       setFocusReturnHint("crew-save-as");
       return;
     }
     if (subview === "crew-editor") {
+      if (crewEditorTarget.confirmDelete && crewEditorTarget.deleteOrigin === "editor") {
+        setCrewEditorTarget(prev => ({ ...prev, confirmDelete: false }));
+        return;
+      }
+      setSavedCrewDraft(undefined);
       setSubview("list");
       setTab("crew");
       setFocusReturnHint("crew-first");
+      return;
+    }
+    if (returnSubview === "crew-editor") {
+      setReturnSubview("list");
+      setTab("crew");
+      setSubview("crew-editor");
       return;
     }
     setSubview("list");
@@ -227,7 +282,11 @@ function ExecutionTeamDialogBody({
     subview === "crew-save-as"
       ? t("teamSaveAsTitle")
       : subview === "crew-editor"
-        ? t("teamCrewEditTitle")
+        ? crewEditorTarget.confirmDelete
+          ? t("teamCrewDeleteTitle")
+          : crewEditorTarget.mode === "create"
+            ? t("teamCrewCreateTitle")
+            : t("teamCrewEditTitle")
         : editorTarget.repair
           ? t("teamEditorRepairTitle")
           : editorTarget.create
@@ -355,9 +414,11 @@ function ExecutionTeamDialogBody({
           initialOpenMenuCrewId={initialMoreMenuCrewId}
           onChange={setLocalMix}
           onOpenSaveAs={() => {
+            setSavedCrewDraft(undefined);
             setSubview("crew-save-as");
             setFocusReturnHint("none");
           }}
+          onCreateCrew={openCreateCrew}
           onEditCrew={crewId => openEditCrew(crewId, false)}
           onDeleteCrewRequest={onDeleteCrew ? crewId => openEditCrew(crewId, true) : undefined}
           onApplyToMessage={(payload, committedMix) => {
@@ -406,28 +467,50 @@ function ExecutionTeamDialogBody({
       )}
 
       {(subview === "crew-save-as" || subview === "crew-editor") && (() => {
-        const isEdit = subview === "crew-editor";
+        const isEdit = subview === "crew-editor" && crewEditorTarget.mode === "edit";
         const editingCrew = isEdit && crewEditorTarget.crewId
           ? crews.find(c => c.id === crewEditorTarget.crewId)
           : undefined;
         const editingDetail = editingCrew ? crewDetails[editingCrew.id] : undefined;
+        const isReferencedInDraft = Boolean(
+          editingCrew && (crewMix.baseCrewId === editingCrew.id || referencedCrewIds.includes(editingCrew.id)),
+        );
         return (
           <CrewEditorView
-            key={isEdit ? `edit:${editingCrew?.id ?? ""}:${crewEditorTarget.confirmDelete ? "del" : ""}` : "create"}
+            key={isEdit
+              ? `edit:${editingCrew?.id ?? ""}:${savedCrewDraft ? "restored" : "fresh"}`
+              : `${subview}:${savedCrewDraft ? "restored" : "fresh"}`}
             mode={isEdit ? "edit" : "create"}
             editingCrew={editingCrew}
             crewDetail={editingDetail}
+            restoredDraft={savedCrewDraft}
             onLoadCrew={onLoadCrew}
             presets={presetSummaries}
-            initialPresetIds={isEdit ? (editingDetail?.presetIds ?? []) : localMix.selectedPresetIds}
+            initialPresetIds={
+              isEdit
+                ? (editingDetail?.presetIds ?? [])
+                : subview === "crew-save-as"
+                  ? localMix.selectedPresetIds
+                  : []
+            }
             projects={projects}
             activeProjectId={activeProjectId}
-            initialConfirmDelete={isEdit && Boolean(crewEditorTarget.confirmDelete)}
+            confirmDelete={isEdit && Boolean(crewEditorTarget.confirmDelete)}
+            deleteEntryOrigin={crewEditorTarget.deleteOrigin}
+            isReferencedInDraft={isReferencedInDraft}
             onSaveCrew={onSaveCrew}
             onDeleteCrew={onDeleteCrew}
-            onRepairPreset={repair => openRepairPreset(repair, "crew")}
+            onCreatePresetForMissing={openCreatePresetFromCrewEditor}
+            onConfirmDeleteChange={confirming => {
+              setCrewEditorTarget(prev => ({
+                ...prev,
+                confirmDelete: confirming,
+                ...(confirming ? { deleteOrigin: prev.deleteOrigin ?? "editor" } : {}),
+              }));
+            }}
             onSaved={saved => {
-              if (!isEdit || localMix.baseCrewId === saved.id) {
+              setSavedCrewDraft(undefined);
+              if (subview === "crew-save-as" || localMix.baseCrewId === saved.id) {
                 const nextMix: CrewMixSelection = {
                   baseCrewId: saved.id,
                   selectedPresetIds: [...saved.presetIds],
@@ -440,6 +523,7 @@ function ExecutionTeamDialogBody({
               setFocusReturnHint("crew-first");
             }}
             onDeleted={deletedCrewId => {
+              setSavedCrewDraft(undefined);
               if (localMix.baseCrewId === deletedCrewId) {
                 setLocalMix({ baseCrewId: null, selectedPresetIds: [] });
               }
