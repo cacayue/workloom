@@ -1,7 +1,7 @@
 import { ApiClientError } from "@/api/orpc-client";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useCallback, useEffect, useState, useRef } from "react";
-import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
 import { threads } from "./api";
 import { settleThreadInputFromSnapshot } from "./draft-store";
@@ -9,6 +9,22 @@ import { isThreadNotFound } from "./thread-failure";
 
 import { getView, putView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
+
+function isDelegationRelevantChange(
+  previous: ThreadSnapshotWithHistory,
+  next: ThreadSnapshotWithHistory,
+  change: Extract<ThreadStreamEvent, { type: "sync.event" }>["entry"]["change"],
+): boolean {
+  return (
+    change.kind === "delegationUpdated" ||
+    (change.kind === "systemMarkerRecorded" && change.marker.markerKind === "delegation_rejected") ||
+    (change.kind === "threadUpdated" &&
+      (previous.thread.collaborationEnabled !== next.thread.collaborationEnabled ||
+        previous.thread.archivedAt !== next.thread.archivedAt)) ||
+    (change.kind === "runUpdated" &&
+      previous.runs.at(-1)?.firstContext?.policy.runtimeMode !== next.runs.at(-1)?.firstContext?.policy.runtimeMode)
+  );
+}
 
 // A second member may transition while the Host is hydrating a blocked attempt.
 export async function refreshDelegations(id: string, signal: AbortSignal) {
@@ -18,7 +34,12 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
     const latest = getView(id);
     if (signal.aborted || !latest) return;
     if (latest.snapshot.delegations !== before) continue;
-    putView({ ...latest, snapshot: { ...latest.snapshot, delegations } });
+    const changed = JSON.stringify(delegations) !== JSON.stringify(before);
+    putView({
+      ...latest,
+      delegationSeq: changed ? (latest.delegationSeq ?? 0) + 1 : latest.delegationSeq ?? 0,
+      snapshot: { ...latest.snapshot, delegations },
+    });
     return;
   }
 }
@@ -99,7 +120,11 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           }
         }
         session.settlingRetries = 0;
-        putView({ snapshot: value, ...(previous?.notices && { notices: previous.notices }) });
+        putView({
+          snapshot: value,
+          delegationSeq: (previous?.delegationSeq ?? 0) + 1,
+          ...(previous?.notices && { notices: previous.notices }),
+        });
         accept(value);
         setError(null);
         connect();
@@ -172,8 +197,11 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           }
           const snapshot = reduceChange(previous.snapshot, event.entry);
           if (snapshot !== previous.snapshot) {
+            const delegationSeq = isDelegationRelevantChange(previous.snapshot, snapshot, change)
+              ? (previous.delegationSeq ?? 0) + 1
+              : previous.delegationSeq ?? 0;
             const restored = buffered && buffered.runId === snapshot.thread.activeRun?.runId ? buffered : null;
-            putView({ ...previous, snapshot, ...(restored && { live: restored, notices: restored.notices ?? previous.notices ?? [] }) });
+            putView({ ...previous, delegationSeq, snapshot, ...(restored && { live: restored, notices: restored.notices ?? previous.notices ?? [] }) });
             if (restored) {
               buffered = null;
               setLiveThread(id);
@@ -218,7 +246,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
     retryBoard: useCallback(() => retryBoard.current(), []),
-    snapshot: view?.snapshot, live: view?.live, notices: view?.notices ?? [], error,
+    snapshot: view?.snapshot, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
   };

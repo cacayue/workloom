@@ -136,12 +136,7 @@ function ExecutionTeamDialogBody({
     create: initialCreate,
     repair: repairContext,
   });
-  const [draftMix, setLocalMix] = useState<CrewMixSelection>(crewMix);
-  const catalogIds = new Set(presetSummaries.map(preset => preset.id));
-  const localMix = {
-    baseCrewId: draftMix.baseCrewId,
-    selectedPresetIds: draftMix.selectedPresetIds.filter(id => catalogIds.has(id)),
-  };
+  const [localMix, setLocalMix] = useState<CrewMixSelection>(crewMix);
   const [focusReturnHint, setFocusReturnHint] = useState<"none" | "crew-save-as" | "crew-first">("none");
 
   function openCreatePreset() {
@@ -373,7 +368,6 @@ function ExecutionTeamDialogBody({
         <CrewSaveAsView
           presets={presetSummaries}
           selectedPresetIds={localMix.selectedPresetIds}
-          activeProjectId={activeProjectId}
           onSaveCrew={onSaveCrew}
           onSaved={created => {
             const nextMix: CrewMixSelection = {

@@ -124,14 +124,14 @@ export function CrewModalView({
     );
   }, [crews, query]);
 
-  const clearingCommitted = hasCommittedSelection && value.selectedPresetIds.length === 0;
+  const clearingCommitted = hasCommittedSelection && selectedPresets.length === 0;
   const applyLabel =
     clearingCommitted
       ? t("crewConfirmClear")
       : isIntactCrew && activeCrew
         ? t("crewApplyWholeLabel", { name: activeCrew.name })
-        : value.selectedPresetIds.length > 0
-          ? t("crewApplyMixLabel", { selected: value.selectedPresetIds.length })
+        : selectedPresets.length > 0
+          ? t("crewApplyMixLabel", { selected: selectedPresets.length })
           : t("crewApplyToMessage");
 
   function openCrewAdjust(crew: CrewSummary) {
@@ -308,7 +308,7 @@ export function CrewModalView({
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <h3 className="text-[11px] font-medium text-muted">{t("crewSubsetHeading")}</h3>
                   <span className="text-[11px] text-secondary">
-                    {t("crewSubsetSummary", { selected: value.selectedPresetIds.length, total: detail.members.length })}
+                    {t("crewSubsetSummary", { selected: selectedPresets.length, total: detail.members.length })}
                   </span>
                 </div>
                 <div className="space-y-1">
@@ -436,7 +436,7 @@ export function CrewModalView({
             id="crew-save-as-trigger"
             size="sm"
             variant="outline"
-            disabled={catalogStatus !== "ready" || value.selectedPresetIds.length === 0}
+            disabled={catalogStatus !== "ready" || selectedPresets.length === 0}
             onClick={onOpenSaveAs}
           >
             <BookmarkPlus className="size-3.5" aria-hidden="true" />
@@ -452,14 +452,17 @@ export function CrewModalView({
               size="sm"
               variant="ink"
               className="max-w-[240px]"
-              disabled={catalogStatus !== "ready" || (!clearingCommitted && value.selectedPresetIds.length === 0 && !isIntactCrew)}
+              disabled={catalogStatus !== "ready" || (!clearingCommitted && selectedPresets.length === 0 && !isIntactCrew)}
               onClick={() => {
                 if (clearingCommitted) {
                   onConfirmClear?.();
                 } else if (isIntactCrew && activeCrew) {
                   onApplyToMessage({ kind: "crew", crew: activeCrew }, value);
                 } else if (selectedPresets.length > 0) {
-                  onApplyToMessage({ kind: "presets", presets: selectedPresets }, value);
+                  onApplyToMessage(
+                    { kind: "presets", presets: selectedPresets },
+                    { baseCrewId: value.baseCrewId, selectedPresetIds: selectedPresets.map(p => p.id) },
+                  );
                 }
               }}
             >
@@ -483,7 +486,6 @@ export function CrewModalView({
 export interface CrewSaveAsViewProps {
   readonly presets: readonly AgentPresetSummary[];
   readonly selectedPresetIds: readonly string[];
-  readonly activeProjectId?: string | null | undefined;
   readonly onSaveCrew: (body: SaveCrewBody) => Promise<Crew>;
   readonly onSaved: (created: Crew) => void;
   readonly onCancel: () => void;
@@ -492,7 +494,6 @@ export interface CrewSaveAsViewProps {
 export function CrewSaveAsView({
   presets,
   selectedPresetIds,
-  activeProjectId = null,
   onSaveCrew,
   onSaved,
   onCancel,
@@ -514,13 +515,14 @@ export function CrewSaveAsView({
     .filter((p): p is AgentPresetSummary => Boolean(p));
 
   async function submitSaveAs() {
+    if (selectedPresets.length === 0) return;
     setSaveError(undefined);
     const scopedProjectId = selectedPresets.find(p => p.projectId != null)?.projectId ?? null;
     const body: SaveCrewBody = {
       name: newName.trim(),
       description: newDesc.trim(),
-      presetIds: [...selectedPresetIds],
-      projectId: scopedProjectId ?? (activeProjectId && selectedPresets.some(p => p.projectId === activeProjectId) ? activeProjectId : null),
+      presetIds: selectedPresets.map(p => p.id),
+      projectId: scopedProjectId,
     };
     const parsed = saveCrewBodySchema.safeParse(body);
     if (!parsed.success) {
@@ -582,7 +584,7 @@ export function CrewSaveAsView({
           id="crew-save-as-submit-btn"
           size="sm"
           variant="ink"
-          disabled={saving || !newName.trim() || selectedPresetIds.length === 0}
+          disabled={saving || !newName.trim() || selectedPresets.length === 0}
           onClick={() => void submitSaveAs()}
         >
           {t("crewSaveAsSubmit")}

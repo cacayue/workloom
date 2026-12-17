@@ -3,6 +3,7 @@ import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 
 export interface View {
   snapshot: ThreadSnapshotWithHistory;
+  delegationSeq?: number;
   live?: ThreadLiveSnapshot | null;
   notices?: readonly SessionNotice[];
   settling?: { runId: string; attemptId: string };

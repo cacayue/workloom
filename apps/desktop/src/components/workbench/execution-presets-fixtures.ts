@@ -35,7 +35,7 @@ import {
 import type { ComposerAgentCandidate, ComposerFileCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 import type { MemberView } from "@/features/thread/delegation-member";
 import { provider as baseProvider } from "@/stories/workbench/story-data";
-import type { PresetWorkbenchEvent } from "./execution-preset-bars";
+import type { PresetWorkbenchEvent } from "@/stories/workbench/presets-conversation-stream";
 
 const NOW = "2026-12-16T08:00:00Z";
 const EARLIER = "2026-12-15T10:00:00Z";

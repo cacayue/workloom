@@ -73,7 +73,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
     : undefined;
   const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
   const rejectedId = failure?.params?.referenceId;
-  const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.status === "unavailable"));
+  const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
   const composerMessage = rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const banners = (error || projectsFailed) ? (
     <>

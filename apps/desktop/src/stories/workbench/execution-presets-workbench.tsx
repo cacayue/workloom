@@ -1,4 +1,4 @@
-import { describeSelectionOverride, optionEffort } from "./preset-selection";
+import { describeSelectionOverride, optionEffort } from "@/components/workbench/preset-selection";
 import { Popover } from "@base-ui/react/popover";
 import type { JSONContent } from "@tiptap/core";
 import {
@@ -56,9 +56,10 @@ import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedM
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
-import { SelectedCrewCard, type CrewMixSelection } from "./crew-popover";
-import { BrokenMentionRepairBar, MainThreadPresetBar, PresetsConversationStream, TemporaryOverrideBanner, type PresetWorkbenchEvent } from "./execution-preset-bars";
-import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
+import { SelectedCrewCard, type CrewMixSelection } from "@/components/workbench/crew-popover";
+import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "@/components/workbench/execution-preset-bars";
+import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "@/components/workbench/execution-team-dialog";
+import { PresetsConversationStream, type PresetWorkbenchEvent } from "./presets-conversation-stream";
 
 export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly title: string;
