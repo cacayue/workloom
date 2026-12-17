@@ -175,6 +175,24 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(attempts).set({ usageJson: usage })
         .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
     }),
+    recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, compactionId, phase, capability, summary, errorMessage, at }) => withWriteTx(db, db => {
+      if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return;
+      appendThreadEvent(db, threadId, {
+        kind: "systemMarkerRecorded",
+        marker: {
+          markerKind: "context_compaction",
+          instanceId,
+          providerThreadId,
+          ...(runId && { runId }),
+          ...(attemptId && { attemptId }),
+          ...(compactionId && { compactionId }),
+          phase,
+          capability,
+          ...(summary && { summary }),
+          ...(errorMessage && { errorMessage }),
+        },
+      }, at);
+    }),
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;
       const items = timelineProjection(db, threadId, runId)[runId];

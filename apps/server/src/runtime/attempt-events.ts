@@ -10,7 +10,7 @@ import type * as Cause from "effect/Cause";
 type TurnScopedSessionEvent = ProviderSessionEvent & ProviderTurnRef;
 
 function isTurnScopedEvent(event: ProviderSessionEvent): event is TurnScopedSessionEvent {
-  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated") {
+  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated" || event.type === "compaction.updated") {
     return false;
   }
   if (event.type === "runtime_request.updated") {
@@ -118,6 +118,38 @@ export function handleSessionEvent(state: ExecutorState, input: EventInput): Eff
     return handleRequest(state, input, active, event);
   }
   if (event.type === "session.notice") state.options.liveHub?.onNotice(threadId, event.notice);
+  if (event.type === "compaction.updated") {
+    const instanceId = active?.providerId ?? input.owner?.attemptId;
+    if (active) {
+      try {
+        state.options.store.recordCompaction?.({
+          threadId,
+          instanceId: active.providerId,
+          providerThreadId: event.providerThreadId,
+          runId: event.runId ?? active.runId,
+          attemptId: event.attemptId ?? active.attemptId,
+          ...(event.compactionId && { compactionId: event.compactionId }),
+          phase: event.phase,
+          capability: active.compactionObservation ?? "unknown",
+          ...(event.summary && { summary: event.summary }),
+          ...(event.errorMessage && { errorMessage: event.errorMessage }),
+          at: event.at,
+        });
+      } catch { /* non-fatal: compaction telemetry must not interrupt turn execution */ }
+    }
+    const label = event.phase === "started" ? "上下文压缩已开始"
+      : event.phase === "completed" ? "上下文压缩已完成"
+      : event.phase === "cancelled" ? "上下文压缩已取消"
+      : "上下文压缩失败";
+    state.options.liveHub?.onNotice(threadId, {
+      noticeId: JSON.stringify(["compaction", event.providerThreadId, event.compactionId ?? event.at, event.phase]),
+      source: "provider",
+      level: event.phase === "failed" ? "warning" : "info",
+      title: label,
+      message: event.errorMessage ?? event.summary ?? (instanceId ? `${label} (${instanceId})` : label),
+    });
+    return notifyStore(state, input, active ? { runId: active.runId, attemptId: active.attemptId } : undefined);
+  }
   if (!isTurnScopedEvent(event)) return notifyStore(state, input);
   const turn = { runId: event.runId, attemptId: event.attemptId };
   if (!active || !matchesTurn(active, event)) return notifyStore(state, input, turn);

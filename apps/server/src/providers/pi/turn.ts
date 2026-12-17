@@ -198,6 +198,32 @@ export function startEvents(
         },
       });
     }
+    if (frame.type === "auto_compaction_start") {
+      publish({
+        ...envelope(),
+        type: "compaction.updated",
+        phase: "started",
+        ...(typeof frame.reason === "string" && frame.reason.trim() && { summary: frame.reason.trim() }),
+      });
+    }
+    if (frame.type === "auto_compaction_end") {
+      const aborted = frame.aborted === true;
+      const errorMessage = typeof frame.errorMessage === "string" && frame.errorMessage.trim()
+        ? frame.errorMessage.trim()
+        : undefined;
+      const result = record(frame.result);
+      const summary = typeof result.summary === "string" && result.summary.trim()
+        ? result.summary.trim()
+        : undefined;
+      const phase = aborted ? "cancelled" : errorMessage || frame.result == null ? "failed" : "completed";
+      publish({
+        ...envelope(),
+        type: "compaction.updated",
+        phase,
+        ...(summary && { summary }),
+        ...(errorMessage && { errorMessage }),
+      });
+    }
     if (frame.type === "disconnect")
       void finish({
         status: "failed",

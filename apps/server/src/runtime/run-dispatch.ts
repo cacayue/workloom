@@ -98,6 +98,7 @@ function prepareAttempt(
     const active: ActiveAttempt = {
       ...(checkpoint && { checkpointRoot: checkpoint }),
       supportsSteer: !!lease.runtime.steerTurn && capabilities.supportsSteer,
+      compactionObservation: capabilities.compactionObservation ?? "unknown",
       timeline: new Map(),
       threadId: input.threadId,
       runId: input.runId,

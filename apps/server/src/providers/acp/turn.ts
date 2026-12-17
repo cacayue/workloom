@@ -32,6 +32,7 @@ export function begin(
   const pending = new Map<string, PendingRequest>();
   const replies = new Map<string, (decision: string) => void>();
   const tools = new Map<string, ToolCallUpdate>();
+  const compactionSummaries = new Map<string, string>();
   const running = new Set<string>();
   let stopping = false,
     ended = false,
@@ -100,6 +101,35 @@ export function begin(
   }
   function update(u: SessionUpdate) {
     if (ended) return;
+    if (u.sessionUpdate === "compaction_summary_chunk" && u.content.type === "text") {
+      const nextSummary = (compactionSummaries.get(u.compactionId) ?? "") + u.content.text;
+      compactionSummaries.set(u.compactionId, nextSummary);
+      return;
+    }
+    if (u.sessionUpdate === "compaction_update") {
+      const rawStatus = u.status.toLowerCase();
+      const phase =
+        rawStatus === "started" || rawStatus === "running" || rawStatus === "in_progress" ? "started"
+          : rawStatus === "completed" || rawStatus === "succeeded" ? "completed"
+          : rawStatus === "cancelled" || rawStatus === "canceled" || rawStatus === "aborted" ? "cancelled"
+          : "failed";
+      const summaryParts = (u.summary ?? [])
+        .filter((block): block is Extract<typeof block, { type: "text" }> => block.type === "text")
+        .map(block => block.text)
+        .join("");
+      const summary = summaryParts.trim() || compactionSummaries.get(u.compactionId)?.trim() || undefined;
+      const errorMessage = typeof u.error === "string" && u.error.trim() ? u.error.trim() : undefined;
+      if (phase !== "started") compactionSummaries.delete(u.compactionId);
+      publish({
+        ...envelope(),
+        type: "compaction.updated",
+        compactionId: u.compactionId,
+        phase,
+        ...(summary && { summary }),
+        ...(errorMessage && { errorMessage }),
+      });
+      return;
+    }
     if (u.sessionUpdate === "usage_update")
       publish({
         ...envelope(),

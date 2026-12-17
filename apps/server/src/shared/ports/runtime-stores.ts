@@ -8,6 +8,8 @@ import type {
   AttemptDispatch,
   AttemptId,
   AttemptUsage,
+  CompactionEventPhase,
+  CompactionObservationCapability,
   ExecutionMentionMarkerEntry,
   PresetSkillRef,
   PresetSourceVersion,
@@ -142,6 +144,19 @@ import type { RunTimelineEntry } from "@workloom/contracts";
 export interface RuntimeExecutionStore {
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
+  recordCompaction?: (input: {
+    readonly threadId: ThreadId;
+    readonly instanceId: string;
+    readonly providerThreadId: ProviderThreadId;
+    readonly runId?: RunId;
+    readonly attemptId?: AttemptId;
+    readonly compactionId?: string;
+    readonly phase: CompactionEventPhase;
+    readonly capability: CompactionObservationCapability;
+    readonly summary?: string;
+    readonly errorMessage?: string;
+    readonly at: IsoDateTime;
+  }) => void;
   /** Persist whether an active Run is currently awaiting a live runtime request. */
   setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */

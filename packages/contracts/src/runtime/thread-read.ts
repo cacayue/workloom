@@ -10,6 +10,7 @@ import { attemptSchema } from "./attempt.ts";
 import { ACTIVE_RUN_STATUSES, RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
+import { COMPACTION_EVENT_PHASES, COMPACTION_OBSERVATION_CAPABILITIES } from "../provider/provider-session.ts";
 import { executionMentionMarkerEntrySchema, executionMentionsSchema, presetSkillRefSchema } from "./execution-presets.ts";
 import { promptFragmentsSchema } from "./prompt-fragments.ts";
 import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
@@ -160,6 +161,18 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
   z.object({ markerKind: z.literal("steer_released"), inputId: z.string(), commandId: z.string() }),
   z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
+  z.object({
+    markerKind: z.literal("context_compaction"),
+    instanceId: z.string(),
+    providerThreadId: z.string(),
+    runId: z.string().exactOptional(),
+    attemptId: z.string().exactOptional(),
+    compactionId: z.string().exactOptional(),
+    phase: z.enum(COMPACTION_EVENT_PHASES),
+    capability: z.enum(COMPACTION_OBSERVATION_CAPABILITIES),
+    summary: z.string().exactOptional(),
+    errorMessage: z.string().exactOptional(),
+  }),
   z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
   z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), requestKey: z.string().exactOptional(), presetId: z.string().exactOptional(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
   // Legacy v14 markers retained solely for read-decoding historical thread_events; never written in v15+.

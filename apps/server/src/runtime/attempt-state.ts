@@ -6,6 +6,7 @@ import {
   type ThreadId,
   type RunId,
   type AttemptId,
+  type CompactionObservationCapability,
   type ProviderInstanceId,
   type ProviderSessionId,
   type ProviderThreadId,
@@ -27,6 +28,7 @@ export interface ActiveAttempt {
   lastAnswer?: string;
   checkpointRoot?: string;
   readonly supportsSteer: boolean;
+  readonly compactionObservation?: CompactionObservationCapability;
   timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
   awaitingRequest: boolean;
