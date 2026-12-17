@@ -3,9 +3,12 @@ import {
   cancelDelegationResultSchema,
   delegationListResponseSchema,
   delegationResultViewSchema,
+  interruptDelegationBodySchema,
+  interruptDelegationResultSchema,
   type CancelDelegationResult,
   type DelegationListResponse,
   type DelegationResultView,
+  type InterruptDelegationResult,
 } from "./delegation.ts";
 import {
   memberDetailResponseSchema,
@@ -215,6 +218,7 @@ const resolveTargetInput = z.object({
 const delegationParams = params.extend({ delegationId: nonBlank });
 const readDelegationResultInput = z.object({ params: delegationParams, query: z.object({ boundRunId: nonBlank.exactOptional() }).exactOptional() });
 const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
+const interruptDelegationInput = z.object({ params: delegationParams, body: interruptDelegationBodySchema });
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 
@@ -250,6 +254,7 @@ export const threadsContract: {
   readonly readMemberDetail: ThreadProcedure<z.infer<typeof readMemberDetailInput>, MemberDetailResponse>;
   readonly readDelegationResult: ThreadProcedure<z.infer<typeof readDelegationResultInput>, DelegationResultView>;
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
+  readonly interruptDelegation: ThreadProcedure<z.infer<typeof interruptDelegationInput>, InterruptDelegationResult, ConflictErrors>;
   readonly resolveTarget: ThreadProcedure<z.infer<typeof resolveTargetInput>, TargetResolutionResult, ConflictErrors>;
 } = {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
@@ -282,5 +287,6 @@ export const threadsContract: {
   readMemberDetail: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}" }).input(readMemberDetailInput).output(memberDetailResponseSchema),
   readDelegationResult: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations/{delegationId}/result" }).input(readDelegationResultInput).output(delegationResultViewSchema),
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
+  interruptDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/interrupt" }).input(interruptDelegationInput).output(interruptDelegationResultSchema),
   resolveTarget: conflictProcedure.route({ method: "POST", path: "/api/presets/resolve-target" }).input(resolveTargetInput).output(targetResolutionResultSchema),
 };

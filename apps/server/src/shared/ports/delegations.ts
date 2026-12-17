@@ -6,6 +6,7 @@ import {
   type DelegationTarget,
   type ExecutionAdoptionRecord,
   type FirstExecutionContext,
+  type InterruptDelegationResult,
   type ModelSelection,
   type PresetSourceVersion,
   type RuntimeMode,
@@ -133,4 +134,6 @@ export interface DelegationStore {
   activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
   getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string, request?: { requestKey: string; presetId?: string }): void;
+  findInterruptReceipt?(delegationId: string, requestKey: string): InterruptDelegationResult | null;
+  recordInterruptReceipt?(result: InterruptDelegationResult, at: string, reason?: string): void;
 }

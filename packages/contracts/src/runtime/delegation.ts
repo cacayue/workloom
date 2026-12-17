@@ -125,3 +125,33 @@ export const cancelDelegationResultSchema = z.object({
   actualTarget: delegationTargetSchema.nullable(),
 });
 export type CancelDelegationResult = DeepReadonly<z.infer<typeof cancelDelegationResultSchema>>;
+
+export const DELEGATION_INTERRUPT_OUTCOMES = [
+  "accepted",
+  "already_ended",
+  "run_mismatch",
+  "rejected",
+  "unknown",
+] as const;
+export type DelegationInterruptOutcome = (typeof DELEGATION_INTERRUPT_OUTCOMES)[number];
+
+export const interruptDelegationBodySchema = z.object({
+  expectedRunId: z.string().min(1),
+  requestKey: z.string().min(1).exactOptional(),
+  reason: z.string().exactOptional(),
+});
+export type InterruptDelegationBody = DeepReadonly<z.infer<typeof interruptDelegationBodySchema>>;
+
+export const interruptDelegationResultSchema = z.object({
+  delegationId: z.string().min(1),
+  handle: z.string().min(1),
+  childThreadId: z.string().min(1),
+  expectedRunId: z.string().min(1),
+  actualRunId: z.string().min(1).nullable(),
+  outcome: z.enum(DELEGATION_INTERRUPT_OUTCOMES),
+  canFollowUp: z.boolean(),
+  writerExitConfirmed: z.boolean(),
+  requestKey: z.string().min(1).exactOptional(),
+  message: z.string().exactOptional(),
+});
+export type InterruptDelegationResult = DeepReadonly<z.infer<typeof interruptDelegationResultSchema>>;

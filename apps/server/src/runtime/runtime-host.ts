@@ -667,6 +667,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
       return result;
     }
+    const cancelRunInternal = async (threadId: ThreadId, runId: RunId) => {
+      try {
+        return await executor.cancelRun(cancellation, threadId, runId);
+      } catch (error) {
+        if (error instanceof RuntimeError && error.code === "Runtime:CancelUnconfirmed") {
+          const run = readStore.snapshot(threadId)?.runs.find(item => item.id === runId);
+          if (run?.firstContext && run.firstContext.policy.runtimeMode !== "read-only") {
+            markUnconfirmedWriter(threadId, run.firstContext.policy.cwd);
+          }
+        }
+        throw error;
+      }
+    };
     const orchestrationFacade = createOrchestrationFacade({
       isolate: workspace.isolateDelegation,
       decisions: executor,
@@ -675,6 +688,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       authorize: authorizeMutation,
       send: ({ childThreadId, ...body }, caller, checkAdmission) =>
         sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission),
+      interruptRun: cancelRunInternal,
       segment: createSegmentReader(readStore.history, threadRead, loadHistory),
       readStore,
       resolvePreset: targetResolutionDeps.resolvePreset,
@@ -857,17 +871,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async cancelRun(threadId: ThreadId, runId: RunId) {
         await authorizeMutation(threadId);
-        try {
-          return await executor.cancelRun(cancellation, threadId, runId);
-        } catch (error) {
-          if (error instanceof RuntimeError && error.code === "Runtime:CancelUnconfirmed") {
-            const run = readStore.snapshot(threadId)?.runs.find(item => item.id === runId);
-            if (run?.firstContext && run.firstContext.policy.runtimeMode !== "read-only") {
-              markUnconfirmedWriter(threadId, run.firstContext.policy.cwd);
-            }
-          }
-          throw error;
-        }
+        return cancelRunInternal(threadId, runId);
       },
       threadCounts,
       subscribePendingRequestChanges(listener: (id: ThreadId) => void) {

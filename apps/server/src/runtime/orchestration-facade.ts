@@ -9,10 +9,13 @@ import {
   memberDirectoryResponseSchema,
   type AcceptSendResult, type FollowUpBody, type ThreadSegment, type ThreadSegmentQuery,
   type CancelDelegationResult,
+  type CancelRunResult,
   type DelegationListResponse,
   type DelegationResultView,
   type DelegationTarget,
   type FirstExecutionContext,
+  type InterruptDelegationBody,
+  type InterruptDelegationResult,
   type MemberDetailResponse,
   type MemberDirectoryQuery,
   type MemberDirectoryResponse,
@@ -225,8 +228,9 @@ interface OrchestrationFacadeDeps {
   readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
   readonly authorize?: (id: string) => Promise<void>;
   readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
+  readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
-  readonly store?: Pick<DelegationStore, "getById" | "recordRejection"> & MemberStorePort;
+  readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout">;
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
@@ -235,7 +239,7 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, send, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, send, interruptRun, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -804,6 +808,93 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         ...(effective.adoption && { adoption: effective.adoption }),
         ...(error !== undefined && { error }),
       };
+    },
+
+    async interrupt(
+      parent: string | ParentCaller,
+      key: CancelDelegationKey,
+      body: InterruptDelegationBody,
+    ): Promise<InterruptDelegationResult> {
+      const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+      const row = resolveOwned(parentThreadId, key);
+      if (!row) reject("not_found");
+      await authorizeTarget(parent, row.childThreadId, false);
+      if (body.requestKey) {
+        const prior = store?.findInterruptReceipt?.(row.id, body.requestKey);
+        if (prior) {
+          if (prior.expectedRunId !== body.expectedRunId) reject("request_key_conflict");
+          return prior;
+        }
+      }
+      const canFollowUp = store?.memberReuse ? store.memberReuse(parentThreadId, row.childThreadId).canFollowUp : row.status !== "cancelled";
+      const childSnapshot = readStore?.snapshot(row.childThreadId) ?? null;
+      const activeRunId = childSnapshot?.thread.activeRun?.runId ?? null;
+      const expectedRun = childSnapshot?.runs.find(run => run.id === body.expectedRunId);
+      const finalize = (
+        outcome: InterruptDelegationResult["outcome"],
+        writerExitConfirmed: boolean,
+        actualRunId: string | null,
+        message?: string,
+      ): InterruptDelegationResult => {
+        const result: InterruptDelegationResult = {
+          delegationId: row.id,
+          handle: row.shortHandle,
+          childThreadId: row.childThreadId,
+          expectedRunId: body.expectedRunId,
+          actualRunId,
+          outcome,
+          canFollowUp,
+          writerExitConfirmed,
+          ...(body.requestKey && { requestKey: body.requestKey }),
+          ...(message && { message }),
+        };
+        store?.recordInterruptReceipt?.(result, now(), body.reason);
+        return result;
+      };
+
+      if (row.boundRunId !== body.expectedRunId) {
+        if (activeRunId && activeRunId !== body.expectedRunId) {
+          return finalize("run_mismatch", false, activeRunId, "Target Run has already been superseded by a newer active Run.");
+        }
+        if (expectedRun && "finishedAt" in expectedRun) {
+          return finalize("already_ended", true, row.boundRunId, "Expected Run has already ended.");
+        }
+        return finalize("run_mismatch", false, activeRunId ?? row.boundRunId, "Expected Run does not match delegation boundRunId.");
+      }
+
+      if (row.settledAt !== null || (expectedRun && "finishedAt" in expectedRun)) {
+        return finalize("already_ended", true, row.boundRunId, "Delegation Run has already ended.");
+      }
+      if (!interruptRun) reject("caller_not_authorized");
+
+      try {
+        const cancelled = await interruptRun(row.childThreadId, body.expectedRunId);
+        return finalize(
+          "accepted",
+          cancelled.status === "cancelled",
+          row.boundRunId,
+          cancelled.status === "cancelled"
+            ? "Queued Run cancelled before execution; delegation remains reusable."
+            : "Interrupt requested for active Run; confirm terminal state before conflicting writes.",
+        );
+      } catch (error) {
+        if (error instanceof RuntimeError) {
+          if (error.code === "Runtime:CancelUnconfirmed") {
+            return finalize("unknown", false, row.boundRunId, "Interrupt confirmation timed out; writer exit is unconfirmed.");
+          }
+          if (error.code === "Runtime:CancelRejected") {
+            return finalize("rejected", false, row.boundRunId, "Provider rejected the interrupt request.");
+          }
+          if (error.code === "Runtime:RunNotCancellable") {
+            const refreshed = resolveOwned(parentThreadId, { delegationId: row.id });
+            if (refreshed?.settledAt) {
+              return finalize("already_ended", true, refreshed.boundRunId, "Delegation Run ended before interrupt took effect.");
+            }
+            return finalize("rejected", false, refreshed?.boundRunId ?? row.boundRunId, "Run is not currently cancellable.");
+          }
+        }
+        throw error;
+      }
     },
 
     async cancel(parentThreadId: string, key: CancelDelegationKey): Promise<CancelDelegationResult> {

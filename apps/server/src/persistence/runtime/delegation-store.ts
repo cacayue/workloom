@@ -4,7 +4,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type ExecutionAdoptionRecord, type MemberDirectoryQuery, type Run } from "@workloom/contracts";
+import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type Run } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
   buildRunAdoptionAndReceipt,
@@ -850,6 +850,46 @@ export function createDelegationStore(db: SqliteDb) {
             ...(errorMessage ? { errorMessage } : {}),
           },
         }, at);
+      });
+    },
+
+    findInterruptReceipt(delegationId: string, requestKey: string): InterruptDelegationResult | null {
+      return withReadTx(db.$client, () => {
+        const row = db.select({ payloadJson: delegationAuditEvents.payloadJson })
+          .from(delegationAuditEvents)
+          .where(and(
+            eq(delegationAuditEvents.delegationId, delegationId),
+            eq(delegationAuditEvents.eventKind, "run_interrupt"),
+            sql`json_extract(${delegationAuditEvents.payloadJson}, '$.requestKey') = ${requestKey}`,
+          ))
+          .orderBy(desc(delegationAuditEvents.createdAt), desc(delegationAuditEvents.id))
+          .get();
+        if (!row) return null;
+        try {
+          const parsed = JSON.parse(row.payloadJson) as { receipt?: InterruptDelegationResult };
+          return parsed.receipt ?? null;
+        } catch {
+          return null;
+        }
+      });
+    },
+
+    recordInterruptReceipt(result: InterruptDelegationResult, at: string, reason?: string) {
+      withWriteTx(db, tx => {
+        if (!tx.select({ id: delegations.id }).from(delegations).where(eq(delegations.id, result.delegationId)).get()) return;
+        tx.insert(delegationAuditEvents).values({
+          id: randomUUID(),
+          delegationId: result.delegationId,
+          eventKind: "run_interrupt",
+          runId: result.expectedRunId,
+          attemptId: null,
+          payloadJson: JSON.stringify({
+            ...(result.requestKey && { requestKey: result.requestKey }),
+            ...(reason && { reason }),
+            receipt: result,
+          }),
+          createdAt: at,
+        }).run();
       });
     },
   };

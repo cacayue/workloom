@@ -5,6 +5,7 @@ export {
   DELEGATION_TERMINAL_STATUSES,
   DELEGATION_STATUSES,
   DELEGATION_CONSUMPTION_STATES,
+  DELEGATION_INTERRUPT_OUTCOMES,
   delegationStatusSchema,
   delegationConsumptionStateSchema,
   delegationTargetSchema,
@@ -13,14 +14,19 @@ export {
   delegationListResponseSchema,
   delegationResultViewSchema,
   cancelDelegationResultSchema,
+  interruptDelegationBodySchema,
+  interruptDelegationResultSchema,
   type DelegationStatus,
   type DelegationConsumptionState,
+  type DelegationInterruptOutcome,
   type DelegationTarget,
   type DelegationSummary,
   type DelegationNotDispatched,
   type DelegationListResponse,
   type DelegationResultView,
   type CancelDelegationResult,
+  type InterruptDelegationBody,
+  type InterruptDelegationResult,
 } from "./delegation.ts";
 export type * from "./attempt.ts";
 export type * from "./first-execution-context.ts";

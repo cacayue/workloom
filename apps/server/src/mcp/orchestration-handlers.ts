@@ -74,6 +74,12 @@ const killArgsSchema = z.object({
   handle: text,
   reason: z.string().exactOptional(),
 });
+const interruptArgsSchema = z.strictObject({
+  handle: text,
+  expectedRunId: text,
+  requestKey: text.exactOptional(),
+  reason: z.string().exactOptional(),
+});
 const psArgsSchema = z.strictObject({
   requestKey: text.exactOptional(),
   handle: text.exactOptional(),
@@ -273,6 +279,14 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (name === "agent_kill") {
         const { handle } = killArgsSchema.parse(args);
         return await facade.cancel(parentThreadId, { handle });
+      }
+      if (name === "agent_interrupt") {
+        const { handle, expectedRunId, requestKey, reason } = interruptArgsSchema.parse(args);
+        return await facade.interrupt(parent, { handle }, {
+          expectedRunId,
+          ...(requestKey !== undefined && { requestKey }),
+          ...(reason !== undefined && { reason }),
+        });
       }
       if (name === "agent_presets") {
         const parsed = presetCatalogQuerySchema.safeParse(args);
