@@ -44,6 +44,7 @@ export interface DelegationWorkbenchProps {
   renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
   onMemberChange?: (id: string | undefined) => void;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
+  onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRespond?: MemberActions["onRespond"] | undefined;
   onRetry?: MemberActions["onRetry"] | undefined;
   board?: { entry: (compact: boolean) => React.ReactNode; panel: React.ReactNode; close: () => void };
@@ -199,6 +200,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           selectedMember={selectedMember}
           dock={narrow && dock}
           onFollowUp={props.onFollowUp}
+          onInterrupt={props.onInterrupt}
           onRetry={props.onRetry}
         />
       )}
@@ -216,6 +218,7 @@ function MemberFollowUpPane({
   selectedMember,
   dock,
   onFollowUp,
+  onInterrupt,
   onRetry,
 }: {
   project: Project | undefined;
@@ -227,6 +230,7 @@ function MemberFollowUpPane({
   selectedMember?: DelegationMemberSummary | undefined;
   dock: React.ReactNode;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
+  onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRetry?: MemberActions["onRetry"] | undefined;
 }) {
   const { t } = useTranslation("workbench");
@@ -329,7 +333,7 @@ function MemberFollowUpPane({
         <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
             <DelegationMember key={thread} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
-              result={results[selected.id]} onRetry={onRetry ?? (() => {})} />
+              result={results[selected.id]} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
           </div>
         </div>
       }

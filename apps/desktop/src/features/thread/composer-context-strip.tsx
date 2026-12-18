@@ -2,7 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
 import { Check, ChevronDown, Folder, Shield } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -56,6 +56,7 @@ export interface ComposerContextStripProps {
   onSlot: (worktreeId: string | null) => void;
   onMode: (mode: RuntimeMode) => void;
   branchControl?: MinimalBranchControl | undefined;
+  responsibilityControl?: ReactNode;
 }
 
 export function ComposerContextStrip({
@@ -74,6 +75,7 @@ export function ComposerContextStrip({
   onSlot,
   onMode,
   branchControl,
+  responsibilityControl,
 }: ComposerContextStripProps) {
   const { t } = useTranslation("workbench");
   const [policyOpen, setPolicyOpen] = useState(false);
@@ -155,7 +157,9 @@ export function ComposerContextStrip({
         ) : null}
       </div>
 
-      <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        {responsibilityControl}
+        <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
         <Popover.Trigger disabled={contextDisabled || sending} render={<ComposerControl size="xs" />}>
           <Shield className="shrink-0" aria-hidden="true" />
           <span>{t("selectedPermission", { mode: t(permissionCopy[mode][0]) })}</span>
@@ -181,6 +185,7 @@ export function ComposerContextStrip({
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>
+      </div>
     </div>
   );
 }

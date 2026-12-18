@@ -1,4 +1,4 @@
-import type { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
+import type { McpScope, McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import { SESSION_ERROR_CODES, type SessionErrorCode, type ProviderOpenSessionInput, type ProviderAdapter, type ProviderSessionRuntime, ProviderSessionError } from "@workloom/provider-core";
 import type { ThreadId, RunId, AttemptId, ProviderThreadId } from "@workloom/contracts";
 import * as Scope from "effect/Scope";
@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 
 export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & {
   readonly sessions?: McpSessionRegistry;
-  readonly mcpScope?: "board" | "parent";
+  readonly mcpScope?: McpScope;
   readonly adapter: ProviderAdapter;
   readonly threadId: ThreadId;
   readonly runId: RunId;

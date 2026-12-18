@@ -541,12 +541,21 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       const directory = await waitFor(() => call("board_read"), r => !r.isError);
       return { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
     };
-    const boardOnly = async () => {
+    const boardOnly = async (scope: "root" | "board") => {
       const client = await connect();
       const mount = provider.opens.at(-1)!.orchestrationMcp!;
-      expect(mount.tools).toEqual(["board_read", "board_write"]);
+      if (scope === "root") {
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+        expect(mount.staticInstructions).toContain("handoff_read");
+      } else {
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+        expect(mount.staticInstructions).toContain("Never read other threads");
+        expect(mount.staticInstructions).not.toContain("handoff_read");
+        expect(mount.staticInstructions).not.toContain("handoff_transfer");
+        expect((await client.call("handoff_read", {})).data.code).toBe("caller_not_authorized");
+      }
       expect(mount.staticInstructions).not.toContain("agent_spawn");
-      expect(mount.staticInstructions).not.toContain("agent_read_thread");
+      expect(mount.staticInstructions).toContain("agent_read_thread");
       expect(mount.staticInstructions).toContain("vetoes, key findings and handoffs, not every turn");
       expect(mount.staticInstructions).toContain("Late evidence is a counterexample");
       expect(mount.staticInstructions).toContain("task result");
@@ -561,7 +570,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       return { status: response.status, body: await response.json() as BoardQuote };
     };
     const solo = await take();
-    const first = await boardOnly();
+    const first = await boardOnly("root");
     expect(first.directory).toMatchObject({ cursor: 0, blocks: [] });
     const initial = { kind: "decision", title: "Plan", markdown: "Use A", requestKey: "old",
       sources: [first.directory.currentInput], checkedThrough: [first.directory.currentInput] };
@@ -598,7 +607,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
     const childTurn = await take();
     const childPath = "/api/threads/" + childTurn.threadId;
-    const child = await boardOnly();
+    const child = await boardOnly("board");
     expect(child.directory).not.toHaveProperty("latestUserInput");
     expect(child.directory.blocks).toMatchObject([{ blockId: current.blockId, sources: [] }]);
     expect(child.directory.blocks[0]).not.toHaveProperty("supersedes");

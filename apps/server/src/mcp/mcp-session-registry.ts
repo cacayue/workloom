@@ -1,36 +1,51 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
-import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
+import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
 
-const boardInstructions = [
+const sharedBoardInstructions = [
   "Proactively use board_read({}) then board_write for lasting goals, changes, vetoes, key findings and handoffs, not every turn. Keep it brief; no secrets or private history.",
   "For board_read({after: cursor}), drop removedBlockIds, replace returned blocks even at the same revision, and replace checkedThrough. Advance the cursor only after merging.",
   "Cite sources and mark checkedThrough per reviewed thread with {threadId,inputId} (see currentInput). Only the main agent records decisions: cite one explicit user input, supersede a rejected decision with supersedes:{blockId,revision} and why. Late evidence is a counterexample, not approval.",
   "On recovery check newer inputs per thread; ask if evidence is missing. Send actionable findings directly via a follow-up or task result; the board wakes nobody.",
 ].join("\n");
-const instructions = [
-  boardInstructions,
+const boardInstructions = [
+  sharedBoardInstructions,
+  "For gaps in your own thread only, use agent_read_thread({threadId, view:'rounds'}) then view:'input' for relevant originals. Never read other threads.",
+].join("\n");
+const rootInstructions = [
+  sharedBoardInstructions,
   "For gaps use agent_read_thread per authorized thread: page view rounds back to checkedThrough (include supplements), then view input for relevant originals. Never compare positions across threads.",
+  "Use handoff_read({}) to inspect authorized deliverable responsibilities, receipts, late evidence and currentCandidate. Natural research handoffs never transfer responsibility.",
+  "Use handoff_transfer only with a Host-verified structured user authorization (pass the exact authorizationInputId from <responsibility_authorization>, matching deliverableRef, action, expectedVersion, threads, requestKey, candidateBaseline and authorizationBasis; never infer authorization from plain text).",
+].join("\n");
+const instructions = [
+  rootInstructions,
   "Delegate independent tasks as needed. Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
   "Use agent_presets({}) to list saved presets/crews, then view crew or preset for details; direct users to settings to repair invalid items.",
-  "agent_spawn({prompt, requestKey?, presetId?, target?:{instanceId, model, options:[{id,value}]}}): explicit target/options override preset, else inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
+  "agent_spawn({prompt, requestKey?, presetId?, deliverableRef?, target?:{instanceId, model, options:[{id,value}]}}): explicit target/options override preset, else inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
   "Give each spawn a distinct stable requestKey. After a lost receipt, call agent_ps({requestKey}) in this parent thread. A match means accepted: do not respawn. If absent, retry only with the same key and payload while delivery is uncertain.",
   "Use agent_ps for progress and agent_read_thread for context. Read results with agent_read_result({handle}) using the returned handle, not delegationId.",
-  "Use agent_follow_up with a fresh commandId to queue or steer; agent_kill only for explicit cancellation.",
+  "Use agent_follow_up with a fresh commandId to queue or steer (pass selection to switch model/driver within existing permissions). Use agent_interrupt({handle, expectedRunId, requestKey?}) to stop one active Run without cancelling the member and verify writerExitConfirmed before conflicting writes; agent_kill only for explicit cancellation.",
+  "Use agent_record_disposition({handle, disposition, basisInputId?, boardBlockId?, candidateRef?, note?}) to record adopted, rejected or pending_review separately from technical read/consumption.",
 ].join("\n");
-function profile(prefix: string, definitions: typeof orchestrationTools | typeof boardTools) {
+function profile(prefix: string, definitions: typeof orchestrationTools | typeof rootTools | typeof boardTools) {
   return {
     instructions: prefix,
     fingerprint: createHash("sha256").update(JSON.stringify([prefix, definitions])).digest("hex"),
     tools: Object.freeze(definitions.map(tool => tool.name)),
   };
 }
-const profiles = { board: profile(boardInstructions, boardTools), parent: profile(instructions, orchestrationTools) };
+const profiles = {
+  board: profile(boardInstructions, boardTools),
+  root: profile(rootInstructions, rootTools),
+  parent: profile(instructions, orchestrationTools),
+};
+export type McpScope = keyof typeof profiles;
 export const MCP_PATH = "/mcp/orchestration";
 
 export interface McpIdentity {
   readonly threadId: string;
-  readonly scope: keyof typeof profiles;
+  readonly scope: McpScope;
   readonly instanceId: string;
   readonly providerSessionId?: string;
   readonly createdAt: number;

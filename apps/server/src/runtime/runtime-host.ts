@@ -98,6 +98,36 @@ function executionContextBlocks(
       ...(requested && { target: requested }),
     }));
   }
+  const resolveAuthInputId = () => {
+    const visited = new Set<string>();
+    let cursor: string | undefined = inputId;
+    while (cursor && !visited.has(cursor)) {
+      visited.add(cursor);
+      const found = snapshot?.systemMarkers?.findLast(
+        ({ marker }) => marker.markerKind === "responsibility_authorization" && marker.inputId === cursor,
+      )?.marker;
+      if (found?.markerKind === "responsibility_authorization") return found;
+      const item = snapshot?.inputs?.find(entry => entry.id === cursor);
+      if (item?.sourceKind === "continuation" && item.continuation?.sourceRunId) {
+        cursor = snapshot?.runs?.find(run => run.id === item.continuation.sourceRunId)?.inputId;
+        continue;
+      }
+      break;
+    }
+    return undefined;
+  };
+  const responsibilityAuth = resolveAuthInputId();
+  if (responsibilityAuth) {
+    blocks.push(formatHostContextBlock("responsibility_authorization", {
+      note: "Host-verified structured user confirmation for this input. Inspect current state and candidate with handoff_read first, then call handoff_transfer with this exact authorizationInputId and matching parameters if safe. Single-use; never reuse for another deliverable, action, thread or version.",
+      authorizationInputId: responsibilityAuth.inputId,
+      deliverableRef: responsibilityAuth.deliverableRef,
+      action: responsibilityAuth.action,
+      expectedVersion: responsibilityAuth.expectedVersion,
+      ...(responsibilityAuth.fromThreadId !== undefined && { fromThreadId: responsibilityAuth.fromThreadId }),
+      ...(responsibilityAuth.toThreadId !== undefined && { toThreadId: responsibilityAuth.toThreadId }),
+    }));
+  }
   return blocks;
 }
 
@@ -509,7 +539,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = !command.executionMentions?.length && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
+        const target = !command.executionMentions?.length && command.collaborationEnabled === undefined && !command.references?.length && !command.responsibilityAuthorization && canSteerPrompt(command.prompt, command.deliveryMode)
           ? executor.steerTarget(command.threadId, input.firstContext.selection, command.expectedRunId) : undefined;
         followUp?.recheck?.();
         return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
@@ -736,7 +766,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       authorize: authorizeMutation,
       isAuthorizedReference(targetThreadId, sourceThreadId) {
         try {
-          if (delegations.managedChild(targetThreadId)) return false;
+          if (delegations.managedChild(targetThreadId) || delegations.managedChild(sourceThreadId)) return false;
           const target = workspaceStore.readBinding(targetThreadId);
           return readStore.hasAuthorizedReference?.(targetThreadId, sourceThreadId, target.binding) === true;
         } catch {

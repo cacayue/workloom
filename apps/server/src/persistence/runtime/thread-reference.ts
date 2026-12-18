@@ -7,12 +7,13 @@ import { threads, threadInputs, runs } from "./schema.ts";
 // A rebound source can still have native history from another checkout.
 export function referenceSource(db: SqliteDb, sourceId: string, target: ThreadBinding) {
   const source = db.select({ title: threads.title, archivedAt: threads.archivedAt, settledAt: threads.settledAt,
-    projectId: threads.projectId, worktreeId: threads.worktreeId }).from(threads).where(eq(threads.id, sourceId)).get();
-  if (!source || source.projectId !== target.projectId || source.worktreeId !== target.worktreeId) return null;
+    projectId: threads.projectId, worktreeId: threads.worktreeId, readOnly: threads.readOnly, parentThreadId: threads.parentThreadId })
+    .from(threads).where(eq(threads.id, sourceId)).get();
+  if (!source || source.readOnly || source.parentThreadId !== null || source.projectId !== target.projectId || source.worktreeId !== target.worktreeId) return null;
   const other = db.select({ id: runs.id }).from(runs).where(and(eq(runs.threadId, sourceId),
     sql`(json_extract(${runs.firstContextJson}, '$.projectId') IS NOT ${target.projectId}
       OR json_extract(${runs.firstContextJson}, '$.worktreeId') IS NOT ${target.worktreeId})`)).get();
-  return other ? null : source;
+  return other ? null : { title: source.title, archivedAt: source.archivedAt, settledAt: source.settledAt, projectId: source.projectId, worktreeId: source.worktreeId };
 }
 
 export function checkReferences(db: SqliteDb, command: Pick<SendCommandInput, "threadId" | "references">, target: ThreadBinding) {

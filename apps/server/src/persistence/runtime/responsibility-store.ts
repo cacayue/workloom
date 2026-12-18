@@ -666,6 +666,22 @@ function isHistoricalParticipant(
     .get();
 }
 
+function hasStructuredAuthorizationForDeliverable(
+  db: SqliteDb,
+  threadId: string,
+  deliverableRef: string,
+): boolean {
+  return !!db.select({ id: threadEvents.seq })
+    .from(threadEvents)
+    .where(and(
+      eq(threadEvents.threadId, threadId),
+      eq(threadEvents.eventType, "systemMarkerRecorded"),
+      sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'responsibility_authorization'`,
+      sql`json_extract(${threadEvents.payloadJson}, '$.marker.deliverableRef') = ${deliverableRef}`,
+    ))
+    .get();
+}
+
 function isDeliverableVisible(
   db: SqliteDb,
   row: typeof deliverableResponsibilities.$inferSelect,
@@ -674,6 +690,9 @@ function isDeliverableVisible(
 ): boolean {
   if (row.ownerThreadId === scope.callerThreadId) return true;
   if (authorizedPeers.has(row.ownerThreadId) && row.projectId === scope.projectId) return true;
+  if (row.projectId === scope.projectId && hasStructuredAuthorizationForDeliverable(db, scope.callerThreadId, row.deliverableRef)) {
+    return true;
+  }
   return isHistoricalParticipant(db, row.deliverableRef, scope.callerThreadId);
 }
 
@@ -1209,10 +1228,21 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             message: "原责任线程与目标接管线程不属于同一项目，拒绝跨项目移交。",
           };
         }
+        const hasMatchingUserGrant =
+          auth.callerKind === "agent" &&
+          auth.callerThreadId === targetThread.id &&
+          Boolean(input.authorizationInputId) &&
+          verifyExplicitUserAuthorization(
+            tx,
+            input,
+            { action: "transfer", fromThreadId: fromThread.id, toThreadId: targetThread.id },
+            auth,
+            new Set([auth.callerThreadId, fromThread.id, targetThread.id]),
+          ) === null;
         const authorizedFirstParty =
           auth.callerThreadId === fromThread.id ||
           (auth.callerThreadId === targetThread.id &&
-            (auth.callerKind === "user" || fromThread.id === targetThread.id || authorizedPeers.has(fromThread.id)));
+            (auth.callerKind === "user" || fromThread.id === targetThread.id || authorizedPeers.has(fromThread.id) || hasMatchingUserGrant));
         if (!authorizedFirstParty) {
           return {
             kind: "blocked",
@@ -1326,13 +1356,26 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           message: `交付物 ${input.deliverableRef} 尚未登记，不能使用 expectedVersion=${input.expectedVersion} 移交。`,
         };
       }
+      const hasMatchingTargetGrant =
+        auth.callerKind === "agent" &&
+        auth.callerThreadId === targetThread.id &&
+        targetThread.projectId === existingRow.projectId &&
+        Boolean(input.authorizationInputId) &&
+        verifyExplicitUserAuthorization(
+          tx,
+          input,
+          { action: "transfer", fromThreadId: existingRow.ownerThreadId, toThreadId: targetThread.id },
+          auth,
+          new Set([auth.callerThreadId, existingRow.ownerThreadId, targetThread.id]),
+        ) === null;
       const isCallerOwner = auth.callerThreadId === existingRow.ownerThreadId;
       const isCallerAuthorizedTarget =
         auth.callerThreadId === targetThread.id &&
         targetThread.projectId === existingRow.projectId &&
         (auth.callerKind === "user" ||
           authorizedPeers.has(existingRow.ownerThreadId) ||
-          isHistoricalParticipant(tx, existingRow.deliverableRef, auth.callerThreadId));
+          isHistoricalParticipant(tx, existingRow.deliverableRef, auth.callerThreadId) ||
+          hasMatchingTargetGrant);
       if (!isCallerOwner && !isCallerAuthorizedTarget) {
         return {
           kind: "blocked",

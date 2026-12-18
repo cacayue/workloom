@@ -1,5 +1,5 @@
 import type { RetryInput } from "./use-turn-retry";
-import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
+import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, type ResponsibilityAuthorization, skillReceiptSchema, type ThreadSummary } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
@@ -22,6 +22,7 @@ import type { FindHit } from "./thread-find";
 import { Banner } from "@/components/ui/banner";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { SelectionDivider } from "./selection-divider";
+import { ResponsibilityAuthBadge, ResponsibilityMarkerBanners } from "./responsibility-readback";
 
 function recordedModel(providers: readonly ServerProvider[], selection: ModelSelection) {
   return providers.find(p => p.instanceId === selection.instanceId)?.models.find(m => m.slug === selection.model);
@@ -96,6 +97,7 @@ type ConversationProps = {
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
+  threadRows?: readonly ThreadSummary[] | undefined;
   isStopping: (run: Run) => boolean;
   pendingMessage: {
     runId: string;
@@ -130,10 +132,20 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const branches = new Map<string, number>();
   const targets = new Map<string, ModelSelection>();
   const sources = new Map<string, ContinuationMeta>();
+  const responsibilityAuths = new Map<string, ResponsibilityAuthorization>();
   for (const { marker } of snapshot.systemMarkers ?? []) {
     if (marker.markerKind === "delegation_requested") targets.set(marker.inputId, marker.target);
     if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
     if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation);
+    if (marker.markerKind === "responsibility_authorization") {
+      responsibilityAuths.set(marker.inputId, {
+        deliverableRef: marker.deliverableRef,
+        action: marker.action,
+        expectedVersion: marker.expectedVersion,
+        ...(marker.fromThreadId !== undefined && { fromThreadId: marker.fromThreadId }),
+        ...(marker.toThreadId !== undefined && { toThreadId: marker.toThreadId }),
+      });
+    }
   }
   let previousSelection: ModelSelection | undefined;
   const visibleRuns = new Set(snapshot.runs.map(run => run.id));
@@ -143,6 +155,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
       previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input, target: targets.get(run.inputId),
       fragments: input?.promptFragments,
       executionMentions: input?.executionMentions, mainPresetName: input?.mainPreset?.preset.presetName,
+      responsibilityAuth: responsibilityAuths.get(run.inputId),
       messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
       deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
@@ -158,7 +171,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ providers, notices, live, snapshot, threadRows = [], isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t } = useTranslation("workbench");
   const { history, runs } = snapshot;
   const groups = useMemo(() => groupTurns(snapshot), [snapshot]);
@@ -185,6 +198,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
+    <ResponsibilityMarkerBanners threadId={snapshot.thread.id} systemMarkers={snapshot.systemMarkers} threadRows={threadRows} />
   </>;
 }
 
@@ -336,6 +350,9 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
         executionMentions={turn.executionMentions ?? pendingMessage?.executionMentions}
       />
+    )}
+    {sourceRunId === undefined && turn.responsibilityAuth && (
+      <ResponsibilityAuthBadge value={turn.responsibilityAuth} />
     )}
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}

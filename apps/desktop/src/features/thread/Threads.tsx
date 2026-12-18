@@ -11,6 +11,8 @@ import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
+import { ComposerResponsibilityControl } from "./composer-responsibility-control";
+import { ResponsibilityAuthBanner } from "./responsibility-readback";
 import type { CrewMixSelection } from "./draft-store";
 import { slotLabel, usableSlot, toQueueTrayItems } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
@@ -46,7 +48,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
-  const { mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
+  const { mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed, responsibilityAuth, setResponsibilityAuth } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const activeSlots = localDraft && project && slotsRead.isSuccess ? slots.filter(slot => !slot.readonly && usableSlot(slot, project)) : [];
   const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
@@ -133,7 +135,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} threadRows={props.model.threadRows} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
         }
         composerLead={
           <>
@@ -159,6 +161,24 @@ export function Conversation(props: Parameters<typeof useConversationController>
         ) :
           <ConnectedComposer allowTargetMentions={isRootThread}
             execution={execution}
+            responsibilityControl={!localDraft && isRootThread && !thread?.archivedAt && !edit && id ? (
+              <ComposerResponsibilityControl
+                threadId={id}
+                projectId={thread?.projectId}
+                threadRows={props.model.threadRows}
+                value={responsibilityAuth}
+                onChange={setResponsibilityAuth}
+                disabled={sending || !!pending || !!requests.length}
+              />
+            ) : undefined}
+            responsibilityBanner={id && responsibilityAuth && !edit ? (
+              <ResponsibilityAuthBanner
+                value={responsibilityAuth}
+                currentThreadId={id}
+                threadRows={props.model.threadRows}
+                onClear={() => setResponsibilityAuth(undefined)}
+              />
+            ) : undefined}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
             providers={providers} providersLoading={providersLoading} retryProviders={props.model.retryProviders} selection={selection}

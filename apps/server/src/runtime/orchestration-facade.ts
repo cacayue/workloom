@@ -536,10 +536,20 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
     },
 
     async readThreadSegment(parent: string | ParentCaller, query: ThreadSegmentQuery) {
+      const callerId = typeof parent === "string" ? parent : parent.parentThreadId;
       await authorizeReadTarget(parent, query.threadId);
       if (!segment) reject("caller_not_authorized");
       const page = await segment(query);
       await authorizeReadTarget(parent, query.threadId);
+      const isReferencedPeer = query.threadId !== callerId && !kernel.listByParent(callerId).some(row => row.childThreadId === query.threadId);
+      if (!isReferencedPeer) return page;
+      // Referenced peer reads never expose the source thread's private child delegation metadata.
+      if ("view" in page && page.view === "rounds") {
+        return { ...page, rounds: page.rounds.map(round => ({ ...round, tasks: [] })) };
+      }
+      if ("view" in page && page.view === "input") {
+        return { ...page, tasks: [] };
+      }
       return page;
     },
 

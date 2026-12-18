@@ -440,6 +440,21 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       setRevision(value => value + 1);
       if (id === member) child.refresh(true);
     },
+    onInterrupt: async (delegationId, expectedRunId) => {
+      setFailure("");
+      try {
+        const outcome = await threads.interruptDelegation(threadId, delegationId, {
+          expectedRunId,
+          requestKey: crypto.randomUUID(),
+        });
+        setRevision(value => value + 1);
+        child.refresh(true);
+        return outcome;
+      } catch (error) {
+        setFailure(message(error));
+        return undefined;
+      }
+    },
     onFollowUp: async command => {
       setFailure("");
       try {

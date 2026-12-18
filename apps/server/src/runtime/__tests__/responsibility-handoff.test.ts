@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { it } from "@effect/vitest";
-import { Effect, Queue } from "effect";
+import { Effect, Queue, Stream } from "effect";
 import { expect } from "vitest";
-import type { FirstExecutionContext, HandoffReadResponse, HandoffTransferResult } from "@workloom/contracts";
+import type { FirstExecutionContext, HandoffReadResponse, HandoffTransferResult, ServerProvider } from "@workloom/contracts";
+import type { ProviderAdapter, ProviderDriver, ProviderOpenSessionInput, ProviderSessionEvent, ProviderTurnInput } from "@workloom/provider-core";
+import { createHostProgram } from "../../host-program.ts";
+import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { openSqliteDatabaseScoped, withWriteTx } from "../../persistence/sqlite.ts";
 import { appendThreadEvent } from "../../persistence/runtime/thread-events.ts";
 import { createBoardStore } from "../../persistence/runtime/board-store.ts";
@@ -1272,4 +1277,436 @@ it.live("routes same-instance model or option changes to next turn and syncs str
     )).toBe(true);
     const notif3 = db.select().from(threadInputs).where(eq(threadInputs.id, notif1.id)).get()!;
     expect(notif3.policyJson?.runtimeMode).toBe("read-only");
+  })));
+
+it.live("exposes all M1.9 MCP tools by strict scope, isolates board self-read, redacts peer tasks, and delivers trusted authorizationInputId end-to-end", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const root = mkdtempSync(join(tmpdir(), "workloom-mcp-e2e-"));
+    yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(root, { recursive: true, force: true })));
+    const repo = join(root, "repo");
+    mkdirSync(repo);
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"]);
+
+    let nextSession = 0;
+    const mountByThread = new Map<string, NonNullable<ProviderOpenSessionInput["orchestrationMcp"]>>();
+    const startedByThread = new Map<string, Queue.Queue<ProviderTurnInput>>();
+    const startedQueue = (threadId: string) => {
+      let q = startedByThread.get(threadId);
+      if (!q) {
+        q = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
+        startedByThread.set(threadId, q);
+      }
+      return q;
+    };
+    const takeTurn = (threadId: string) =>
+      Effect.runPromise(
+        Queue.take(startedQueue(threadId)).pipe(
+          Effect.timeoutOption("2 seconds"),
+        ),
+      ).then(opt => {
+        if (opt._tag === "None") throw new Error(`Timed out waiting for startTurn on ${threadId}`);
+        return opt.value;
+      });
+    const queuesByThread = new Map<string, { sessionId: string; events: Queue.Queue<ProviderSessionEvent> }>();
+    const adapter: ProviderAdapter = {
+      instanceId: "codex",
+      driverKind: "codex",
+      getCapabilities: () => Effect.succeed({
+        supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false,
+        supportsFork: false, supportsModelSelection: false, supportsUnload: false,
+        supportsEventSubscription: true, supportedRuntimeModes: ["read-only", "auto"],
+        supportsMcpConfig: true, mcpToolsReachable: true, canEnforceReadOnly: true,
+      }),
+      openSession: input => {
+        const sessionId = `session-${++nextSession}`;
+        const events = Effect.runSync(Queue.unbounded<ProviderSessionEvent>());
+        return Effect.succeed({
+          instanceId: "codex",
+          driverKind: "codex",
+          providerSessionId: sessionId,
+          subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(events) }),
+          ensureThread: ensureInput => {
+            queuesByThread.set(ensureInput.threadId, { sessionId, events });
+            if (input.orchestrationMcp) mountByThread.set(ensureInput.threadId, input.orchestrationMcp);
+            return Effect.succeed("thread-" + ensureInput.threadId);
+          },
+          resumeThread: () => Effect.void,
+          startTurn: turnInput => {
+            queuesByThread.set(turnInput.threadId, { sessionId, events });
+            if (input.orchestrationMcp) mountByThread.set(turnInput.threadId, input.orchestrationMcp);
+            return Queue.offer(startedQueue(turnInput.threadId), turnInput).pipe(Effect.as("turn-" + turnInput.runId));
+          },
+          interruptTurn: interruptInput => Queue.offer(events, {
+            ...interruptInput,
+            providerSessionId: sessionId,
+            at: new Date().toISOString(),
+            type: "turn.terminal",
+            status: "interrupted",
+          }).pipe(Effect.asVoid),
+          respondToRuntimeRequest: () => Effect.void,
+          readThreadSnapshot: snapInput => Effect.succeed({
+            threadId: snapInput.threadId,
+            providerThreadId: snapInput.providerThreadId,
+            capturedAt: "2026-12-18T00:00:00Z",
+            title: "Thread",
+            latestTurn: null,
+            messages: [],
+            toolCalls: [],
+            pendingRequests: [],
+          }),
+        });
+      },
+    };
+    const snapshot = Effect.succeed<ServerProvider>({
+      instanceId: "codex", driver: "codex", installed: true, enabled: true, version: null, status: "ready",
+      auth: { status: "authenticated" }, checkedAt: "2026-12-18T00:00:00Z", supportedRuntimeModes: ["auto", "read-only"],
+      models: [
+        { slug: "test", name: "Test", isCustom: false, capabilities: null },
+        { slug: "alt", name: "Alt", isCustom: false, capabilities: null },
+      ],
+      skills: [],
+      slashCommands: [],
+    });
+    const driver: ProviderDriver<unknown> = {
+      driverKind: "codex",
+      metadata: { displayName: "Test", hasDefaultInstance: true },
+      defaultConfig: () => ({}),
+      create: input => Effect.succeed({
+        instanceId: input.instanceId, driverKind: "codex", enabled: true, displayName: "Test", adapter,
+        continuationIdentity: { driverKind: "codex", continuationKey: "test" },
+        snapshot: { getSnapshot: snapshot, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
+      }),
+    };
+
+    const { url } = yield* createHostProgram(runtimePaths({ WORKLOOM_HOME: root }, repo), 0, driver);
+    yield* Effect.promise(async () => {
+    const project = await post(url, "/api/projects", { name: "Demo", workspaceRoot: repo });
+    const waitRunning = async (threadId: string, turn: ProviderTurnInput) => {
+      const abort = new AbortController();
+      try {
+        const snap0 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+        const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap0.throughSeq}`, abort.signal);
+        const isRunningWithStart = (snap: { runs?: { id: string; status: string }[]; attempts?: { runId: string; native?: { startedAt?: string | null } }[] }) =>
+          snap.runs?.some(r => r.id === turn.runId && r.status === "running") &&
+          snap.attempts?.some(a => a.runId === turn.runId && Boolean(a.native?.startedAt));
+        if (!snap0.runs?.some((r: { id: string; status: string }) => r.id === turn.runId && r.status === "running")) {
+          while (true) {
+            const frame = await next();
+            if (frame.type === "sync.event" && frame.entry.change.kind === "runUpdated" &&
+                frame.entry.change.run.id === turn.runId && frame.entry.change.run.status === "running") {
+              break;
+            }
+          }
+        }
+        const entry = queuesByThread.get(threadId)!;
+        const at = new Date().toISOString();
+        await Effect.runPromise(Queue.offer(entry.events, {
+          ...turn,
+          type: "turn.started",
+          providerTurnId: "turn-" + turn.runId,
+          providerSessionId: entry.sessionId,
+          startedAt: at,
+          at,
+        }));
+        const snap1 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+        if (isRunningWithStart(snap1)) return;
+        while (true) {
+          const frame = await next();
+          if (frame.type === "sync.event" && frame.entry.change.kind === "attemptUpdated" &&
+              frame.entry.change.attempt.runId === turn.runId && frame.entry.change.attempt.native?.startedAt) {
+            return;
+          }
+        }
+      } finally {
+        abort.abort();
+      }
+    };
+    const waitRunSettled = async (threadId: string, runId: string) => {
+      const abort = new AbortController();
+      try {
+        const snap0 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+        if (snap0.runs?.some((r: { id: string; finishedAt?: string }) => r.id === runId && Boolean(r.finishedAt))) return;
+        const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap0.throughSeq}`, abort.signal);
+        while (true) {
+          const frame = await next();
+          if (frame.type === "sync.event" && frame.entry.change.kind === "runUpdated" &&
+              frame.entry.change.run.id === runId && "finishedAt" in frame.entry.change.run) {
+            return;
+          }
+        }
+      } finally {
+        abort.abort();
+      }
+    };
+    const mcpRpc = async (mount: { endpointUrl: string; bearerToken: string }, method: string, params: object = {}) => {
+      const res = await fetch(mount.endpointUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + mount.bearerToken },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      expect(res.status).toBe(200);
+      return res.json() as Promise<{ result?: { tools?: { name: string }[]; content?: { text: string }[]; isError?: boolean }; error?: unknown }>;
+    };
+    const mcpCall = async (mount: { endpointUrl: string; bearerToken: string }, name: string, args: object = {}) => {
+      const rpc = await mcpRpc(mount, "tools/call", { name, arguments: args });
+      return {
+        isError: rpc.result?.isError === true,
+        data: JSON.parse(rpc.result!.content![0]!.text),
+      };
+    };
+    const settleTurn = async (threadId: string, turn: ProviderTurnInput) => {
+      const entry = queuesByThread.get(threadId)!;
+      const settled = waitRunSettled(threadId, turn.runId);
+      await Effect.runPromise(Queue.offer(entry.events, {
+        ...turn,
+        type: "turn.terminal",
+        providerTurnId: "turn-" + turn.runId,
+        providerSessionId: entry.sessionId,
+        at: new Date().toISOString(),
+        status: "completed",
+      }));
+      await settled;
+    };
+
+    // 1. Launch collaborating parent thread-a -> scope "parent" (all 15 tools)
+    await post(url, "/api/threads/launch", {
+      threadId: "thread-a",
+      commandId: "launch-a",
+      prompt: "coordinate export",
+      collaborationEnabled: true,
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    });
+    const turnA1 = await takeTurn("thread-a");
+    await waitRunning("thread-a", turnA1);
+    const mountA = mountByThread.get("thread-a")!;
+    const listA = await mcpRpc(mountA, "tools/list");
+    expect(listA.result?.tools?.map(t => t.name)).toEqual([
+      "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
+      "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
+      "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write",
+    ]);
+
+    // Register deliv:export@v1 on thread-a as user so parent can bind child spawn to deliverableRef
+    const readA0 = await mcpCall(mountA, "handoff_read", {});
+    expect(readA0.isError).toBe(false);
+    expect(readA0.data.currentCandidate?.headCommit).toBeTruthy();
+    const regA = await post(url, "/api/threads/thread-a/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-a-reg-0",
+      authorizationBasis: "user registered export on A",
+      candidateBaseline: readA0.data.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(regA.kind).toBe("transferred");
+
+    // 2. Parent calls agent_spawn with deliverableRef -> child starts with scope "board" (3 tools only)
+    const spawned = await mcpCall(mountA, "agent_spawn", {
+      prompt: "research export",
+      runtimeMode: "read-only",
+      deliverableRef: "deliv:export",
+      requestKey: "rk-spawn-exp",
+      role: "researcher",
+    });
+    expect(spawned.isError).toBe(false);
+    const childThreadId: string = spawned.data.childThreadId;
+    const childHandle: string = spawned.data.handle;
+    const childTurn1 = await takeTurn(childThreadId);
+    await waitRunning(childThreadId, childTurn1);
+    const mountChild = mountByThread.get(childThreadId)!;
+    const listChild = await mcpRpc(mountChild, "tools/list");
+    expect(listChild.result?.tools?.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread"]);
+
+    // Managed child ("board") CAN self-read own rounds, CANNOT read parent/other threads, CANNOT call handoff_* or agent_*
+    const childSelfRead = await mcpCall(mountChild, "agent_read_thread", { threadId: childThreadId, view: "rounds" });
+    expect(childSelfRead.isError).toBe(false);
+    expect(childSelfRead.data.threadId).toBe(childThreadId);
+    const childCrossRead = await mcpCall(mountChild, "agent_read_thread", { threadId: "thread-a", view: "rounds" });
+    expect(childCrossRead).toMatchObject({ isError: true, data: { code: "caller_not_authorized" } });
+    const childHandoffRead = await mcpCall(mountChild, "handoff_read", {});
+    expect(childHandoffRead).toMatchObject({ isError: true, data: { code: "caller_not_authorized" } });
+    const childHandoffTransfer = await mcpCall(mountChild, "handoff_transfer", {
+      deliverableRef: "deliv:export", expectedVersion: 1, requestKey: "rk-child-bad",
+      authorizationInputId: "fake", authorizationBasis: "bad",
+    });
+    expect(childHandoffTransfer).toMatchObject({ isError: true, data: { code: "caller_not_authorized" } });
+
+    // 3. Parent interrupts child's active Run via MCP agent_interrupt -> keeps member reusable, then follows up with selection switch
+    const childSettled = waitRunSettled(childThreadId, childTurn1.runId);
+    const interrupted = await mcpCall(mountA, "agent_interrupt", {
+      handle: childHandle,
+      expectedRunId: childTurn1.runId,
+      requestKey: "rk-int-1",
+      reason: "pause for format change",
+    });
+    expect(interrupted.isError).toBe(false);
+    expect(interrupted.data).toMatchObject({ outcome: "accepted", canFollowUp: true, expectedRunId: childTurn1.runId });
+    await childSettled;
+
+    const followedUp = await mcpCall(mountA, "agent_follow_up", {
+      childThreadId,
+      commandId: "fu-switch-model",
+      prompt: "switch to alt model and summarize",
+      deliveryMode: "queue",
+      selection: { instanceId: "codex", model: "alt" },
+    });
+    expect(followedUp.isError).toBe(false);
+    expect(followedUp.data.kind).toBe("accepted");
+
+    const childTurn2 = await takeTurn(childThreadId);
+    await waitRunning(childThreadId, childTurn2);
+    await settleTurn(childThreadId, childTurn2);
+
+    // 4. Parent records disposition via MCP agent_record_disposition and reads back via agent_ps
+    const disposed = await mcpCall(mountA, "agent_record_disposition", {
+      handle: childHandle,
+      disposition: "adopted",
+      candidateRef: "commit:abc1234",
+      note: "verified CSV format",
+    });
+    expect(disposed.isError).toBe(false);
+    expect(disposed.data).toMatchObject({ disposition: "adopted", candidateRef: "commit:abc1234" });
+    const psAfter = await mcpCall(mountA, "agent_ps", { handle: childHandle });
+    expect(psAfter.data[0]?.resultDisposition).toMatchObject({ disposition: "adopted", candidateRef: "commit:abc1234" });
+    await settleTurn("thread-a", turnA1);
+    // Settle the auto-queued delegation callback on thread-a so thread-a has no active writer during takeover
+    const turnACallback = await takeTurn("thread-a");
+    await waitRunning("thread-a", turnACallback);
+    await settleTurn("thread-a", turnACallback);
+
+    // 5. Launch non-managed root thread-b (collaborationEnabled: false) referencing thread-a -> scope "root" (5 tools only)
+    await post(url, "/api/threads/launch", {
+      threadId: "thread-b",
+      commandId: "launch-b-research",
+      prompt: "只研究导出隐私，不移交责任；以后 deliv:export 由 thread-b 负责",
+      references: [{ kind: "thread", threadId: "thread-a" }],
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    });
+    const turnBResearch = await takeTurn("thread-b");
+    await waitRunning("thread-b", turnBResearch);
+    const mountB = mountByThread.get("thread-b")!;
+    const listB = await mcpRpc(mountB, "tools/list");
+    expect(listB.result?.tools?.map(t => t.name)).toEqual([
+      "board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer",
+    ]);
+
+    // Non-managed root cannot invoke orchestration tools
+    expect(await mcpCall(mountB, "agent_spawn", { prompt: "forbidden" })).toMatchObject({
+      isError: true,
+      data: { code: "caller_not_authorized" },
+    });
+
+    // Authorized peer agent_read_thread(view:"rounds") succeeds AND redacts thread-a's private child tasks!
+    const peerRounds = await mcpCall(mountB, "agent_read_thread", { threadId: "thread-a", view: "rounds" });
+    expect(peerRounds.isError).toBe(false);
+    expect(peerRounds.data.rounds.length).toBeGreaterThan(0);
+    for (const round of peerRounds.data.rounds) {
+      expect(round.tasks).toEqual([]);
+    }
+    // Reading thread-a's child directly from thread-b is rejected!
+    expect(await mcpCall(mountB, "agent_read_thread", { threadId: childThreadId, view: "rounds" })).toMatchObject({
+      isError: true,
+      data: { code: "caller_not_authorized" },
+    });
+
+    // Research prompt has NO <responsibility_authorization> block; plain-text takeover keywords CANNOT authorize handoff_transfer
+    const researchBlocks = turnBResearch.hostInstructions ?? [];
+    expect(researchBlocks.some(b => b.key === "responsibility_authorization")).toBe(false);
+    const snapBResearch = await fetch(url + "/api/threads/thread-b").then(r => r.json());
+    const researchInputId = snapBResearch.inputs[0].id;
+    const readB0 = await mcpCall(mountB, "handoff_read", {});
+    const blockedResearchTransfer = await mcpCall(mountB, "handoff_transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-b-research-fail",
+      authorizationInputId: researchInputId,
+      authorizationBasis: "plain text looked like transfer",
+      candidateBaseline: readB0.data.currentCandidate,
+    });
+    expect(blockedResearchTransfer.isError).toBe(false);
+    expect(blockedResearchTransfer.data).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+    await settleTurn("thread-b", turnBResearch);
+
+    // 6. User confirms structured responsibilityAuthorization via HTTP send on thread-b -> Host injects trusted authorizationInputId!
+    const confirmedSend = await post(url, "/api/threads/thread-b/send", {
+      commandId: "cmd-b-confirm-takeover",
+      prompt: "请正式接管导出交付",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      responsibilityAuthorization: {
+        deliverableRef: "deliv:export",
+        action: "transfer",
+        expectedVersion: 1,
+        fromThreadId: "thread-a",
+        toThreadId: "thread-b",
+      },
+    });
+    expect(confirmedSend.kind).toBe("accepted");
+    const turnBTakeover = await takeTurn("thread-b");
+    await waitRunning("thread-b", turnBTakeover);
+    const authBlock = (turnBTakeover.hostInstructions ?? []).find(b => b.key === "responsibility_authorization");
+    expect(authBlock).toBeDefined();
+    const match = /^<responsibility_authorization>(.*)<\/responsibility_authorization>$/.exec(authBlock!.text);
+    expect(match).not.toBeNull();
+    const authPayload = JSON.parse(match![1]!) as {
+      authorizationInputId: string;
+      deliverableRef: string;
+      action: string;
+      expectedVersion: number;
+      fromThreadId: string;
+      toThreadId: string;
+    };
+    expect(authPayload).toMatchObject({
+      authorizationInputId: confirmedSend.receipt.inputId,
+      deliverableRef: "deliv:export",
+      action: "transfer",
+      expectedVersion: 1,
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+    });
+
+    // Agent uses the Host-delivered authorizationInputId via real MCP handoff_read + handoff_transfer!
+    const mountB2 = mountByThread.get("thread-b")!;
+    const readB1 = await mcpCall(mountB2, "handoff_read", { deliverableRef: "deliv:export" });
+    expect(readB1.isError).toBe(false);
+    expect(readB1.data.responsibilities[0]).toMatchObject({ deliverableRef: "deliv:export", ownerThreadId: "thread-a", version: 1 });
+    const transferred = await mcpCall(mountB2, "handoff_transfer", {
+      deliverableRef: authPayload.deliverableRef,
+      fromThreadId: authPayload.fromThreadId,
+      toThreadId: authPayload.toThreadId,
+      expectedVersion: authPayload.expectedVersion,
+      requestKey: "rk-b-mcp-takeover",
+      authorizationInputId: authPayload.authorizationInputId,
+      authorizationBasis: "user confirmed takeover via structured UI",
+      candidateBaseline: readB1.data.currentCandidate,
+    });
+    expect(transferred.isError).toBe(false);
+    expect(transferred.data).toMatchObject({
+      kind: "transferred",
+      responsibility: { deliverableRef: "deliv:export", ownerThreadId: "thread-b", version: 2 },
+      receipt: { operator: "agent:thread-b", authorizationInputId: authPayload.authorizationInputId, version: 2 },
+    });
+    await settleTurn("thread-b", turnBTakeover);
+
+    // 7. Readback on BOTH thread-a and thread-b snapshots confirms responsibility_handoff marker & updated ownership
+    const snapAAfter = await fetch(url + "/api/threads/thread-a").then(r => r.json());
+    const snapBAfter = await fetch(url + "/api/threads/thread-b").then(r => r.json());
+    for (const snap of [snapAAfter, snapBAfter]) {
+      expect(snap.systemMarkers?.some((entry: { marker: Record<string, unknown> }) =>
+        entry.marker.markerKind === "responsibility_handoff" &&
+        entry.marker.deliverableRef === "deliv:export" &&
+        entry.marker.version === 2 &&
+        entry.marker.fromThreadId === "thread-a" &&
+        entry.marker.toThreadId === "thread-b",
+      )).toBe(true);
+    }
+    });
   })));

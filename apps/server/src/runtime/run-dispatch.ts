@@ -70,7 +70,9 @@ function prepareAttempt(
       catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
     }).pipe(Effect.tapError(failPreparation)) : input.policy;
     const sessions = state.options.sessions;
-    const enabled = !delegated && state.options.delegations?.rootCollaborationEnabled(input.threadId);
+    const isManagedChild = Boolean(delegated || state.options.delegations?.managedChild(input.threadId));
+    const enabled = !isManagedChild && state.options.delegations?.rootCollaborationEnabled(input.threadId) === true;
+    const mcpScope = isManagedChild ? "board" as const : enabled ? "parent" as const : "root" as const;
     if (enabled && (!sessions?.endpointUrl || !reachable(capabilities))) {
       return yield* Effect.fail(new RunExecutorError({ code: "Runtime:DispatchFailed:mcp_unavailable", message: "mcp_unavailable" }))
         .pipe(Effect.tapError(failPreparation));
@@ -78,7 +80,7 @@ function prepareAttempt(
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
-        ...(sessions?.endpointUrl && reachable(capabilities) && { sessions, mcpScope: enabled ? "parent" : "board" }),
+        ...(sessions?.endpointUrl && reachable(capabilities) && { sessions, mcpScope }),
         threadId: input.threadId,
         runId: input.runId,
         attemptId,

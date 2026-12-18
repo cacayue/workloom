@@ -23,9 +23,15 @@ const targetQuerySchema = z.strictObject({
   offset: z.number().int().min(0).exactOptional(),
 });
 const argumentHints: Record<string, string> = {
-  agent_spawn: 'Use {"prompt":"...","presetId":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
+  agent_spawn: 'Use {"prompt":"...","presetId":"...","deliverableRef":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
   agent_ps: 'Use {} to list tasks or {"requestKey":"..."} for an exact lookup in this parent thread.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
+  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."}}.',
+  agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
+  agent_interrupt: 'Use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt one specific active Run.',
+  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
+  handoff_read: 'Use {} or {"deliverableRef":"...","ownerThreadId":"...","includeClosed":false}.',
+  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationInputId":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...}}.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
@@ -168,13 +174,16 @@ export function createOrchestrationHandler(deps: Dependencies) {
         throw error;
       }
     }
-    if ((name === "handoff_read" || name === "handoff_transfer") && (session.scope === "board" || session.scope === "parent")) {
+    if (name === "handoff_read" || name === "handoff_transfer") {
+      if (session.scope !== "root" && session.scope !== "parent") reject("caller_not_authorized");
       if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
+      if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
       const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
       if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
       if (!deps.handoff) reject("not_found");
       const recheck = () => {
         if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+        if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
         const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
         if (!current || current.runId !== caller.runId || current.context.selection.instanceId !== instanceId) {
           reject("caller_not_authorized");
@@ -184,13 +193,17 @@ export function createOrchestrationHandler(deps: Dependencies) {
       try {
         if (name === "handoff_read") {
           const parsed = handoffReadQuerySchema.safeParse(args ?? {});
-          if (!parsed.success) reject("invalid_arguments");
+          if (!parsed.success) {
+            throw new ToolError("invalid_arguments", argumentHints.handoff_read, zodIssueField(parsed.error));
+          }
           const result = await deps.handoff.read(parentThreadId, parsed.data, agentCaller);
           recheck();
           return result;
         }
         const parsed = handoffTransferBodySchema.safeParse(args);
-        if (!parsed.success) reject("invalid_arguments");
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.handoff_transfer, zodIssueField(parsed.error));
+        }
         const result = await deps.handoff.transfer(parentThreadId, parsed.data, agentCaller);
         recheck();
         return result;
@@ -206,26 +219,49 @@ export function createOrchestrationHandler(deps: Dependencies) {
         throw error;
       }
     }
-    if (name === "agent_read_thread" && session.scope === "board") {
+    if (name === "agent_read_thread" && (session.scope === "board" || session.scope === "root")) {
       if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
+      if (session.scope === "root" && store.rootCollaborationEnabled(parentThreadId) === undefined) {
+        reject("caller_not_authorized");
+      }
       const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
       if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
       const parsed = threadSegmentQuerySchema.safeParse(args);
-      if (!parsed.success) reject("invalid_arguments");
+      if (!parsed.success) {
+        throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
+      }
       const targetThreadId = parsed.data.threadId;
-      if (targetThreadId !== parentThreadId && !facade.isAuthorizedReference(parentThreadId, targetThreadId)) {
+      if (session.scope === "board") {
+        // Managed child members may strictly self-read only; cross-thread reads are always forbidden.
+        if (targetThreadId !== parentThreadId) reject("caller_not_authorized");
+      } else if (targetThreadId !== parentThreadId && !facade.isAuthorizedReference(parentThreadId, targetThreadId)) {
         reject("caller_not_authorized");
       }
-      const selfCaller = {
+      const scopedCaller = {
         parentThreadId,
         parentRunId: caller.runId,
         recheck() {
           if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          if (session.scope === "root" && store.rootCollaborationEnabled(parentThreadId) === undefined) {
+            reject("caller_not_authorized");
+          }
           const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
-          if (!current || current.runId !== caller.runId) reject("caller_not_authorized");
+          if (!current || current.runId !== caller.runId || current.context.selection.instanceId !== instanceId) {
+            reject("caller_not_authorized");
+          }
         },
       };
-      return await facade.readThreadSegment(selfCaller, parsed.data);
+      try {
+        return await facade.readThreadSegment(scopedCaller, parsed.data);
+      } catch (error) {
+        if (error instanceof RuntimeError) {
+          throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
+        }
+        if (error instanceof OrchestrationFacadeError) {
+          reject(error.code);
+        }
+        throw error;
+      }
     }
     if (session.scope !== "parent") reject("caller_not_authorized");
     function authorize() {
@@ -269,12 +305,16 @@ export function createOrchestrationHandler(deps: Dependencies) {
       const parent = { parentThreadId, parentRunId, recheck };
       if (name === "agent_follow_up") {
         const parsed = followUpBodySchema.safeParse(args);
-        if (!parsed.success) reject("invalid_arguments");
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.agent_follow_up, zodIssueField(parsed.error));
+        }
         return await facade.sendFollowUp(parent, parsed.data);
       }
       if (name === "agent_read_thread") {
         const parsed = threadSegmentQuerySchema.safeParse(args);
-        if (!parsed.success) reject("invalid_arguments");
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
+        }
         const segment = await facade.readThreadSegment(parent, parsed.data);
         if (parsed.data.threadId !== parentThreadId && !parsed.data.view && facade.ownsChild(parentThreadId, parsed.data.threadId)) {
           const detail = await facade.readMemberDetail(parent, parsed.data.threadId);
@@ -348,7 +388,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
       }
       if (name === "agent_record_disposition") {
         const parsed = dispositionArgsSchema.safeParse(args);
-        if (!parsed.success) reject("invalid_arguments");
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.agent_record_disposition, zodIssueField(parsed.error));
+        }
         const { handle, ...body } = parsed.data;
         return await facade.recordDisposition(parent, { handle }, body);
       }
