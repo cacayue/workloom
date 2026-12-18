@@ -207,6 +207,7 @@ const marker = z.discriminatedUnion("markerKind", [
   }),
   z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
   z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), requestKey: z.string().exactOptional(), presetId: z.string().exactOptional(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
+  // Legacy marker retained solely for read-decoding historical thread_events; never written for new sends.
   z.object({
     markerKind: z.literal("responsibility_authorization"),
     inputId: z.string(),

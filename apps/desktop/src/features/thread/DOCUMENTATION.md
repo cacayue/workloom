@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
 last_verified_at: 2026-12-18
-recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer-responsibility-control.tsx、composer-context-strip.tsx、conversation-stream.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
+recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、responsibility-readback.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -52,7 +52,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [成员页](delegation-member.tsx)读取失败后的重试只恢复视图，并在存在 `resultDisposition` 时读回成果采用/否决/待核结论，同时提供针对当前活跃 `boundRunId` 的精确中断入口（调用 [threads.interruptDelegation](api.ts) 并按 `writerExitConfirmed` 诚实提示结果，不取消成员身份）。若是发送失败，先[区分重新执行与确认回执](../../../../../docs/product/glossary.md#重试重放与重连)。[双流实页记录](../../../../../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)只证明当时版本。
 
-在非归档根线程输入区底部上下文条中，[责任授权确认](composer-responsibility-control.tsx)复用既有 Popover 交互：打开时经 [threads.readHandoff](api.ts) 实时拉取当前可见的活跃交付与工作副本基线，让用户从同项目非归档根线程标题与实时版本中明确确认交付标识、动作（移交/结案/终止）、原/目标线程与预期版本（无需手工输入 JSON 或内部线程 ID，自然语言讨论不授予移责权限）；确认后仅随本次 `send` 附带一次性 `responsibilityAuthorization`（不走插话直插），受理后自动清零，并由[对话流](conversation-stream.tsx)直接读回 Host 记录的 `responsibility_authorization`、`responsibility_handoff`、`late_delegation_notice` 与 `stale_responsibility_blocked` 系统标记。
+正式移责不提供发送前预填表单或弹窗：[Threads.tsx](Threads.tsx)、[use-conversation-controller.ts](use-conversation-controller.ts) 与 [ConnectedComposer](composer.tsx) 不附带 `responsibilityAuthorization`，[conversation-stream.tsx](conversation-stream.tsx) 与 [responsibility-readback.tsx](responsibility-readback.tsx) 保留对 Host 已落库 `responsibility_handoff`、`late_delegation_notice`、`stale_responsibility_blocked` 及历史 `responsibility_authorization` 系统标记的只读读回。
 
 ## 刷新前后还能重放同一命令吗
 

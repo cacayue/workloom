@@ -3,58 +3,21 @@ import type {
   ThreadSnapshotWithHistory,
   ThreadSummary,
 } from "@workloom/contracts";
-import { ArrowRightLeft, X } from "lucide-react";
+import { ArrowRightLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
-import { Button } from "@/components/ui/button";
-import { resolveThreadTitle, responsibilityActionLabel } from "./responsibility-format";
+import {
+  resolveThreadTitle,
+  responsibilityActionLabel,
+} from "./responsibility-format";
 
-export function ResponsibilityAuthBanner({
+/** Read-only badge retained solely for historical `responsibility_authorization` markers. */
+export function ResponsibilityAuthBadge({
   value,
-  currentThreadId,
-  threadRows,
-  onClear,
 }: {
   readonly value: ResponsibilityAuthorization;
-  readonly currentThreadId: string;
-  readonly threadRows: readonly ThreadSummary[];
-  readonly onClear: () => void;
 }) {
-  const { t } = useTranslation("workbench");
-  const actionText = responsibilityActionLabel(value.action, value.expectedVersion, t);
-  const fromTitle = value.fromThreadId
-    ? resolveThreadTitle(value.fromThreadId, currentThreadId, threadRows, t)
-    : undefined;
-  const toTitle = value.toThreadId
-    ? resolveThreadTitle(value.toThreadId, currentThreadId, threadRows, t)
-    : undefined;
-  return (
-    <output className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs text-primary">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <ArrowRightLeft className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="font-medium">
-          {t("responsibilityAuthAttached", {
-            action: actionText,
-            deliverable: value.deliverableRef,
-            version: value.expectedVersion,
-          })}
-        </span>
-        {value.action === "transfer" && fromTitle && toTitle && (
-          <span data-i18n-preserve className="text-secondary">
-            · {t("responsibilityAuthAttachedRoute", { from: fromTitle, to: toTitle })}
-          </span>
-        )}
-      </div>
-      <Button size="xs" variant="ghost" onClick={onClear} aria-label={t("responsibilityAuthClear")}>
-        <X className="size-3" aria-hidden="true" />
-        {t("responsibilityAuthClear")}
-      </Button>
-    </output>
-  );
-}
-
-export function ResponsibilityAuthBadge({ value }: { readonly value: ResponsibilityAuthorization }) {
   const { t } = useTranslation("workbench");
   return (
     <div className="ml-auto flex max-w-[85%] flex-wrap items-center justify-end gap-1.5 text-[11px] text-secondary">

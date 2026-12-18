@@ -4,7 +4,6 @@ import {
   handoffReadResponseSchema,
   handoffTransferBodySchema,
   handoffTransferResultSchema,
-  responsibilityAuthorizationSchema,
   type HandoffReadResponse,
   type HandoffTransferResult,
 } from "./responsibility.ts";
@@ -105,7 +104,6 @@ const launchThreadBodySchema = z.object({
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
   deliverableRef: nonBlank.exactOptional(),
-  responsibilityAuthorization: responsibilityAuthorizationSchema.exactOptional(),
 }).refine(hasMessageContent).superRefine((body, ctx) => {
   const issue = validatePromptFragmentsConsistency({
     prompt: body.prompt,

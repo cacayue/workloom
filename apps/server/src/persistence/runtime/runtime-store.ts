@@ -30,7 +30,7 @@ function executionInputColumns(
 
 function queueRun(
   db: WriteTxDb,
-  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments" | "deliverableRef" | "responsibilityAuthorization">,
+  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments" | "deliverableRef">,
   firstContext: FirstExecutionContext,
   payloadHash: string,
   resolvedExecution: ResolvedExecutionMetadata | undefined,
@@ -45,24 +45,6 @@ function queueRun(
     expectedBindingJson: normalizeThreadBinding(firstContext), createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
   if (command.deliverableRef) {
     bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, threadId, at);
-  }
-  if (command.responsibilityAuthorization) {
-    appendThreadEvent(db, threadId, {
-      kind: "systemMarkerRecorded",
-      marker: {
-        markerKind: "responsibility_authorization",
-        inputId,
-        deliverableRef: command.responsibilityAuthorization.deliverableRef,
-        action: command.responsibilityAuthorization.action,
-        expectedVersion: command.responsibilityAuthorization.expectedVersion,
-        ...(command.responsibilityAuthorization.fromThreadId !== undefined && {
-          fromThreadId: command.responsibilityAuthorization.fromThreadId,
-        }),
-        ...(command.responsibilityAuthorization.toThreadId !== undefined && {
-          toThreadId: command.responsibilityAuthorization.toThreadId,
-        }),
-      },
-    }, at);
   }
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
   const receipt = { scope, commandId, threadId, inputId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
@@ -122,8 +104,6 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Thread:ReadOnly");
       if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
-      if ((thread.readOnly || followUp) && command.responsibilityAuthorization)
-        throw new RuntimeError("Runtime:PolicyNotAllowed");
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
@@ -164,24 +144,6 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         if (command.deliverableRef) {
           bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, threadId, at);
-        }
-        if (command.responsibilityAuthorization) {
-          appendThreadEvent(db, threadId, {
-            kind: "systemMarkerRecorded",
-            marker: {
-              markerKind: "responsibility_authorization",
-              inputId,
-              deliverableRef: command.responsibilityAuthorization.deliverableRef,
-              action: command.responsibilityAuthorization.action,
-              expectedVersion: command.responsibilityAuthorization.expectedVersion,
-              ...(command.responsibilityAuthorization.fromThreadId !== undefined && {
-                fromThreadId: command.responsibilityAuthorization.fromThreadId,
-              }),
-              ...(command.responsibilityAuthorization.toThreadId !== undefined && {
-                toThreadId: command.responsibilityAuthorization.toThreadId,
-              }),
-            },
-          }, at);
         }
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();

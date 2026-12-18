@@ -253,12 +253,10 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ allowTargetMentions = false, execution, responsibilityControl, responsibilityBanner, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
+export function ConnectedComposer({ allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   allowTargetMentions?: boolean | undefined;
   execution?: ConnectedComposerExecution | undefined;
-  responsibilityControl?: ReactNode;
-  responsibilityBanner?: ReactNode;
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
@@ -380,7 +378,6 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, resp
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>
       )}
       {execution?.headerLead}
-      {responsibilityBanner}
       <UnifiedComposer
         team={execution?.team}
         editor={{
@@ -408,7 +405,6 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, resp
         primary={{ motionSuppressed, ...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary), onAction: submit }}
         context={{
           project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
-          responsibilityControl,
           slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
           describedBy: worktreeIssue ? issueId : undefined, mode, supported, allowed, onProject, onSlot, onMode,
         }}

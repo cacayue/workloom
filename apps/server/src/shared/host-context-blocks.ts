@@ -4,8 +4,7 @@ export type HostContextBlockTag =
   | "main_thread_preset"
   | "delegation_preset"
   | "execution_mentions"
-  | "context_continuity"
-  | "responsibility_authorization";
+  | "context_continuity";
 
 const HOST_CONTEXT_BLOCK_PREFIXES: readonly RegExp[] = [
   /^<runtime_info>[^\n]*<\/runtime_info>\n\n/u,
@@ -14,6 +13,7 @@ const HOST_CONTEXT_BLOCK_PREFIXES: readonly RegExp[] = [
   /^<delegation_preset>[^\n]*<\/delegation_preset>\n\n/u,
   /^<execution_mentions>[^\n]*<\/execution_mentions>\n\n/u,
   /^<context_continuity>[^\n]*<\/context_continuity>\n\n/u,
+  // Legacy prefix retained for stripping historical transcripts; never injected for new turns.
   /^<responsibility_authorization>[^\n]*<\/responsibility_authorization>\n\n/u,
 ];
 

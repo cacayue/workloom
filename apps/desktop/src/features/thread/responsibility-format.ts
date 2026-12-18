@@ -1,4 +1,7 @@
-import type { ResponsibilityTransferAction, ThreadSummary } from "@workloom/contracts";
+import type {
+  ResponsibilityTransferAction,
+  ThreadSummary,
+} from "@workloom/contracts";
 import type { TFunction } from "i18next";
 
 export function responsibilityActionLabel(
@@ -16,9 +19,15 @@ export function resolveThreadTitle(
   currentThreadId: string | undefined,
   threadRows: readonly ThreadSummary[],
   t: TFunction<"workbench">,
-) {
+): string {
   if (!threadId) return "—";
+  const isCurrent = threadId === currentThreadId;
   const matched = threadRows.find(row => row.id === threadId);
-  const title = matched?.title || threadId;
-  return threadId === currentThreadId ? t("responsibilityAuthCurrentThread", { title }) : title;
+  if (!matched) {
+    return isCurrent
+      ? t("responsibilityAuthCurrentThreadFallback")
+      : t("responsibilityAuthUnavailableThread");
+  }
+  const title = matched.title.trim() || t("untitled");
+  return isCurrent ? t("responsibilityAuthCurrentThread", { title }) : title;
 }

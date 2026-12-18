@@ -2,7 +2,6 @@ import { threadReferencesSchema } from "./thread-reference.ts";
 import { attachmentListSchema, hasMessageContent, deliveryModeSchema } from "./thread-input.ts";
 import { executionMentionsSchema } from "./execution-presets.ts";
 import { promptFragmentsSchema, validatePromptFragmentsConsistency } from "./prompt-fragments.ts";
-import { responsibilityAuthorizationSchema } from "./responsibility.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -32,7 +31,6 @@ export const sendCommandBodySchema = z.object({
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
   deliverableRef: nonBlank.exactOptional(),
-  responsibilityAuthorization: responsibilityAuthorizationSchema.exactOptional(),
 }).refine(hasMessageContent).superRefine((body, ctx) => {
   const issue = validatePromptFragmentsConsistency({
     prompt: body.prompt,
@@ -46,7 +44,7 @@ export const sendCommandBodySchema = z.object({
 });
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "collaborationEnabled" | "deliverableRef" | "responsibilityAuthorization"> & {
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "collaborationEnabled" | "deliverableRef"> & {
   threadId: string;
   /** Only the managed follow-up route accepts a pinned steer target. */
   expectedRunId?: string;
