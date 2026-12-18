@@ -15,6 +15,7 @@ import {
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
 import { UnifiedComposer } from "@/features/thread/composer";
+import { readyModels, resolveOptions, unsupportedOptions } from "@/features/thread/composer-options";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
@@ -245,13 +246,24 @@ function MemberFollowUpPane({
   const baseSelection = selected.actualTarget ?? selectedMember?.actualTarget ?? selected.requestedTarget;
   const currentSelection = selectionDrafts[thread] ?? baseSelection;
   const visible = requests.filter(({ task }) => task.childThreadId === thread);
-  const sameSteerTarget = !currentSelection || (
-    !!selected.actualTarget && executionTargetKey(currentSelection) === executionTargetKey(selected.actualTarget)
+  const normalizeSelection = (selection: ModelSelection | null | undefined) => {
+    if (!selection) return undefined;
+    const provider = providers.find(item => item.instanceId === selection.instanceId);
+    const model = provider && readyModels(provider).find(item => item.slug === selection.model);
+    return resolveOptions(selection, model);
+  };
+  const activeRunSelection = view?.status === "ready"
+    ? view.snapshot.runs.find(run => run.id === selected.boundRunId)?.firstContext?.selection
+    : undefined;
+  const activeTarget = normalizeSelection(activeRunSelection ?? selected.actualTarget);
+  const normalizedCurrent = normalizeSelection(currentSelection);
+  const sameSteerTarget = !normalizedCurrent || (
+    !!activeTarget && executionTargetKey(normalizedCurrent) === executionTargetKey(activeTarget)
   );
   const steerRunId = selected.status === "running" && view?.status === "ready" &&
     sameSteerTarget &&
     view.snapshot.thread.activeRun?.runId === selected.boundRunId &&
-    providers.some(provider => provider.instanceId === selected.actualTarget?.instanceId && provider.supportsSteer)
+    providers.some(provider => provider.instanceId === activeTarget?.instanceId && provider.supportsSteer)
       ? selected.boundRunId : null;
   const pinned = steerTargets[thread];
   const mode = pinned ? "steer" : "queue";
@@ -264,27 +276,27 @@ function MemberFollowUpPane({
   const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; selectionKey: string; commandId: string }>());
   const locked = sending || view?.status !== "ready" || visible.length > 0;
   const permission = delegationPermissions(selected).runtimeMode;
-  const memberProviders = providers.filter(provider => {
+  const effectiveProviders = providers.filter(provider => {
     const modes = provider.supportedRuntimeModes;
     if (modes && !modes.includes(permission)) return false;
     if (permission === "read-only" && provider.canEnforceReadOnly === false) return false;
     return true;
   });
-  const effectiveProviders = memberProviders.length > 0 ? memberProviders : providers;
   const targetUnavailable = selectedMember?.reuse.canFollowUp === false && selectedMember.reuse.reasonCode === "target_unavailable";
   const canShowComposer = (selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) || targetUnavailable;
   const switchedSelection = selectionDrafts[thread];
-  const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider =>
-    provider.instanceId === switchedSelection.instanceId &&
-    provider.status === "ready" &&
-    provider.installed &&
-    provider.enabled &&
-    provider.models.some(model => model.slug === switchedSelection.model),
-  );
+  const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider => {
+    if (provider.instanceId !== switchedSelection.instanceId || provider.availability === "unavailable") return false;
+    const model = readyModels(provider).find(item => item.slug === switchedSelection.model);
+    return !!model && unsupportedOptions(switchedSelection, model).length === 0;
+  });
   const needsTargetReselection = targetUnavailable && !hasValidReplacement;
+  const invalidSwitchedSelection = !!switchedSelection && !hasValidReplacement;
   const unavailableReason = targetUnavailable && selectedMember
     ? memberReuseStatusMessage(selectedMember.reuse, t)
-    : undefined;
+    : invalidSwitchedSelection
+      ? t("modelUnavailable")
+      : undefined;
 
   useLayoutEffect(() => {
     const node = scroll.current;
@@ -299,10 +311,10 @@ function MemberFollowUpPane({
   }
 
   async function submit(invert: boolean, prompt = draft.text) {
-    if (!prompt.trim() || locked || needsTargetReselection || !onFollowUp) return;
+    if (!prompt.trim() || locked || needsTargetReselection || invalidSwitchedSelection || !onFollowUp) return;
     if (stale || (invert && !steerRunId)) return;
     const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
-    const selectionKey = switchedSelection ? JSON.stringify(switchedSelection) : "";
+    const selectionKey = switchedSelection ? executionTargetKey(switchedSelection) : "";
     setSending(true);
     try {
       const last = attempts.current.get(thread);
@@ -339,7 +351,7 @@ function MemberFollowUpPane({
       }
       composerLead={<>
         {dock}
-        {needsTargetReselection && unavailableReason && (
+        {(needsTargetReselection || invalidSwitchedSelection) && unavailableReason && (
           <output className="mx-auto block max-w-[792px] px-4 pb-1 text-center text-xs text-amber">
             {unavailableReason}
           </output>
@@ -361,7 +373,8 @@ function MemberFollowUpPane({
             open: modelOpen, setOpen: setModelOpen,
             onChange: next => {
               setSelectionDrafts(previous => ({ ...previous, [thread]: next }));
-              if (!selected.actualTarget || executionTargetKey(next) !== executionTargetKey(selected.actualTarget)) {
+              const normalizedNext = normalizeSelection(next);
+              if (!activeTarget || !normalizedNext || executionTargetKey(normalizedNext) !== executionTargetKey(activeTarget)) {
                 setMode("queue");
               }
             },
@@ -371,10 +384,10 @@ function MemberFollowUpPane({
           delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
             options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale,
               label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
-          primary={{ mode: locked || stale || needsTargetReselection || !draft.text.trim() ? "blocked" : mode,
+          primary={{ mode: locked || stale || needsTargetReselection || invalidSwitchedSelection || !draft.text.trim() ? "blocked" : mode,
             ...(stale
               ? { blockedReason: t("delegationSteerExpired") }
-              : needsTargetReselection && unavailableReason
+              : (needsTargetReselection || invalidSwitchedSelection) && unavailableReason
                 ? { blockedReason: unavailableReason }
                 : {}),
             canSteer: !!steerRunId, onAction: submit }}

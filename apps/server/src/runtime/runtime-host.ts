@@ -393,7 +393,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             includeTerminal: true,
           });
           const member = directory.members.find(item => item.childThreadId === ref.childThreadId);
-          if (!member || !member.reuse.canFollowUp) {
+          const reusable = !!member && (member.reuse.canFollowUp || member.reuse.reasonCode === "target_unavailable");
+          if (!reusable) {
             throw new ExecutionPresetError(
               "conflict",
               "Runtime:PolicyNotAllowed",

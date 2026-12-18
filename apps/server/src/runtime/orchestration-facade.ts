@@ -438,17 +438,35 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
         return new Set(kernel.listByParent(parentThreadId).map(row => row.childThreadId));
       };
       const initialOwned = owned();
+      const ownedMembers = source.directory.members.filter(member => initialOwned.has(member.childThreadId));
+      if (ownedMembers.length === 0) {
+        return memberDirectoryResponseSchema.parse({ parentThreadId, members: [] });
+      }
+      let snapshotsPromise: Promise<Effect.Success<typeof providers.listSnapshots> | null> | undefined;
+      const getSnapshots = () => {
+        snapshotsPromise ??= Effect.runPromise(providers.listSnapshots).catch(() => null);
+        return snapshotsPromise;
+      };
+      const capabilityPromises = new Map<string, Promise<ProviderCapabilities | null>>();
+      const getCapabilities = (instanceId: string) => {
+        let pending = capabilityPromises.get(instanceId);
+        if (!pending) {
+          pending = Effect.runPromise(
+            providers.resolveAdapter(instanceId).pipe(Effect.flatMap(adapter => adapter.getCapabilities())),
+          ).catch(() => null);
+          capabilityPromises.set(instanceId, pending);
+        }
+        return pending;
+      };
       const evaluated = await Promise.all(
-        source.directory.members
-          .filter(member => initialOwned.has(member.childThreadId))
-          .map(async member => {
-            const { reuse, authorized } = await evaluateMemberReuse(
-              member,
-              source.factsByChild.get(member.childThreadId),
-              { authorize, providers },
-            );
-            return { member, reuse, authorized };
-          }),
+        ownedMembers.map(async member => {
+          const { reuse, authorized } = await evaluateMemberReuse(
+            member,
+            source.factsByChild.get(member.childThreadId),
+            { authorize, providers, getSnapshots, getCapabilities },
+          );
+          return { member, reuse, authorized };
+        }),
       );
       await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
@@ -518,7 +536,13 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
         const source = loadMemberSource(parent, { parentThreadId, childThreadId: body.childThreadId });
         const member = source.directory.members[0];
         if (!member) throw new RuntimeError("Thread:NotFound");
-        const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(body.childThreadId), { authorize, providers });
+        // authorizeTarget already verified parent/child before send and re-verifies right after async checks;
+        // when body.selection replaces the target, validateManagedSelection validates the new selection so checking the old target is redundant.
+        const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(body.childThreadId), {
+          providers,
+          skipAuthorize: true,
+          skipTargetCheck: Boolean(body.selection),
+        });
         await authorizeTarget(parent, body.childThreadId, false);
         if (!reuse.canFollowUp && !(body.selection && reuse.reasonCode === "target_unavailable")) throwBlockedFollowUp(parent, reuse);
       };
