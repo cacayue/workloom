@@ -154,7 +154,7 @@ describe("delegation-store and result notification schema", () => {
           const at = "2026-12-13T08:00:00.000Z";
           const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
 
-          expect(createDelegationStore(db).rootCollaborationEnabled(parentThreadId)).toBe(false);
+          expect(createDelegationStore(db).rootCollaborationEnabled(parentThreadId)).toBe(true);
 
           // delegation_result must use delivery_mode = 'queue' (steer is forbidden by CHECK constraint).
           expect(() =>

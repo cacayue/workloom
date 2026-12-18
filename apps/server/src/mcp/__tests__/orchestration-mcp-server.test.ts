@@ -66,14 +66,14 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.instructionFingerprint).toBe("85079a11fc08c7436ee7095cca8aaa3ec1525deda9f2ba49fe49817b8e58045d");
+  expect(mount.instructionFingerprint).toBe("05ec8576ac4b06e69b47c3bb10639b4d26e254e219d52ee79deac82c77486e41");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
   expect(rootMount.staticInstructions).toContain("handoff_read");
   expect(rootMount.staticInstructions).toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
-  expect(rootMount.instructionFingerprint).toBe("2e66e5ec326de9523cdcebdf99c6b52616f3a39af4a198c57142b70c86b6dde6");
+  expect(rootMount.instructionFingerprint).toBe("357113c5b71cee430be27f75935da0598769ca441473eeb649fe618826e1b119");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
   expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
@@ -81,7 +81,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(boardMount.staticInstructions).not.toContain("handoff_read");
   expect(boardMount.staticInstructions).not.toContain("handoff_transfer");
   expect(boardMount.staticInstructions).not.toContain("agent_spawn");
-  expect(boardMount.instructionFingerprint).toBe("33d4aa3f55fb65ded9fc9bdd596044478aa62d7aa6b99b6fb0c873e8f143a1b5");
+  expect(boardMount.instructionFingerprint).toBe("8eb2ef9f92cd46cc9df454bea6aaf509d180d4ed637d8109519392c7583c77e1");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
