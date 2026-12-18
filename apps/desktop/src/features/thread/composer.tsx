@@ -17,7 +17,7 @@ import {
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import { Check, ChevronDown, Users } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -39,7 +39,7 @@ import { ComposerControl } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
-import { TiptapComposer, type TiptapComposerProps } from "./tiptap-composer";
+import { TiptapComposer, type ComposerFocusHandle, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
@@ -50,7 +50,7 @@ function modelDisplay(model: ServerProviderModel) {
 
 export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
   emptyLabel?: string | undefined;
-  returnFocusTarget?: (() => HTMLElement | null) | undefined;
+  returnFocusTarget?: (() => ComposerFocusHandle | null) | undefined;
   capabilities: {
     retry?: () => void;
     preference: "steer" | "queue";
@@ -71,9 +71,16 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const closeFocusModeRef = useRef<"default" | "editor" | "none">("default");
+  const suppressFinalFocusRef = useRef(false);
   const selectionCommittedRef = useRef(false);
   const openedFromEditorRef = useRef(false);
+  const readEditorFocused = useEffectEvent(() => Boolean(returnFocusTarget?.()?.contains(document.activeElement)));
+  useLayoutEffect(() => {
+    if (!open || disabled) return;
+    suppressFinalFocusRef.current = false;
+    selectionCommittedRef.current = false;
+    if (readEditorFocused()) openedFromEditorRef.current = true;
+  }, [open, disabled]);
   const available = providers.filter(provider => readyModels(provider).length);
   const showPickerLabel = !selection && !loading && !emptyLabel && available.length > 0;
   const selectedProvider = available.find(provider => provider.instanceId === selection?.instanceId);
@@ -91,8 +98,13 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
     selectionCommittedRef.current = true;
     onChange(resolveOptions(next, model));
   }
+  function restoreEditorFocus() {
+    if (returnFocusTarget?.()?.focus()) suppressFinalFocusRef.current = true;
+  }
   function closeAndRestoreEditor() {
-    closeFocusModeRef.current = "editor";
+    restoreEditorFocus();
+    selectionCommittedRef.current = false;
+    openedFromEditorRef.current = false;
     setOpen(false);
   }
   const settings = useThreadSettings();
@@ -126,25 +138,39 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   return (
     <Popover.Root open={open && !disabled} onOpenChange={(value, eventDetails) => {
       if (value) {
-        closeFocusModeRef.current = "default";
+        suppressFinalFocusRef.current = false;
         selectionCommittedRef.current = false;
-        const target = returnFocusTarget?.();
-        openedFromEditorRef.current = Boolean(target && target.contains(document.activeElement));
+        if (returnFocusTarget?.()?.contains(document.activeElement)) openedFromEditorRef.current = true;
         setProviderId(selection?.instanceId ?? "");
         setSearch("");
-      } else if (eventDetails.reason === "outside-press" || eventDetails.reason === "focus-out") {
-        closeFocusModeRef.current = "none";
-      } else if (
-        selectionCommittedRef.current ||
-        (eventDetails.reason === "escape-key" && openedFromEditorRef.current)
-      ) {
-        closeFocusModeRef.current = "editor";
       } else {
-        closeFocusModeRef.current = "default";
+        const outside = eventDetails.reason === "outside-press" || eventDetails.reason === "focus-out";
+        const shouldRestoreEditor = !outside && (
+          selectionCommittedRef.current ||
+          (eventDetails.reason === "escape-key" && openedFromEditorRef.current)
+        );
+        selectionCommittedRef.current = false;
+        openedFromEditorRef.current = false;
+        if (outside) {
+          suppressFinalFocusRef.current = true;
+        } else if (shouldRestoreEditor) {
+          restoreEditorFocus();
+        } else {
+          suppressFinalFocusRef.current = false;
+        }
       }
       setOpen(value);
     }}>
-      <Popover.Trigger disabled={disabled} render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}>
+      <Popover.Trigger
+        disabled={disabled}
+        onPointerDown={() => {
+          if (!open) openedFromEditorRef.current = Boolean(returnFocusTarget?.()?.contains(document.activeElement));
+        }}
+        onKeyDown={() => {
+          if (!open) openedFromEditorRef.current = false;
+        }}
+        render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}
+      >
         {!showPickerLabel && <span className="sr-only">{t("modelPicker")}</span>}
         <ProviderGlyph driver={selectedProvider?.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
         <span className="truncate font-medium text-primary">
@@ -165,18 +191,9 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
           <Popover.Popup
             initialFocus={input}
             finalFocus={() => {
-              const mode = closeFocusModeRef.current;
-              closeFocusModeRef.current = "default";
-              selectionCommittedRef.current = false;
-              openedFromEditorRef.current = false;
-              if (mode === "none") return false;
-              if (mode === "editor") {
-                const target = returnFocusTarget?.();
-                if (target && target.isConnected && target.isContentEditable && !target.closest("[inert]")) {
-                  return target;
-                }
-              }
-              return true;
+              const suppress = suppressFinalFocusRef.current;
+              suppressFinalFocusRef.current = false;
+              return !suppress;
             }}
             className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}
           >
@@ -484,7 +501,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   team?: UnifiedComposerTeamTrigger | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const editorDomRef = useRef<HTMLElement | null>(null);
+  const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
   const teamLabel = team

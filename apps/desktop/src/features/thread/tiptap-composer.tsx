@@ -33,9 +33,14 @@ import {
 } from "./composer-trigger";
 import { ComposerTriggerMenu } from "./composer-trigger-menu";
 
+export interface ComposerFocusHandle {
+  readonly contains: (node: Node | null) => boolean;
+  readonly focus: () => boolean;
+}
+
 export interface TiptapComposerProps {
   inputId?: string;
-  editorRef?: RefObject<HTMLElement | null> | undefined;
+  editorRef?: RefObject<ComposerFocusHandle | null> | undefined;
   value?: string;
   chipDoc?: JSONContent | undefined;
   rejectedId?: string | undefined;
@@ -259,7 +264,17 @@ export function TiptapComposer({
 
   useLayoutEffect(() => {
     if (!editorRef) return;
-    editorRef.current = editor && !editor.isDestroyed ? editor.view.dom : null;
+    editorRef.current = editor && !editor.isDestroyed
+      ? {
+          contains: node => editor.view.dom.contains(node),
+          focus: () => {
+            const dom = editor.view.dom;
+            if (editor.isDestroyed || !editor.isEditable || !dom.isConnected || dom.closest("[inert]")) return false;
+            editor.view.focus();
+            return true;
+          },
+        }
+      : null;
     return () => { editorRef.current = null; };
   }, [editor, editorRef]);
 
