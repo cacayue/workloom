@@ -28,16 +28,18 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
   const context = (showProject ? name + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   const trigger = {
     handle: hover, payload: { row, project },
+    closeDelay: 0,
     onPointerEnter: (event: PointerEvent) => intent?.enter(thread.id, event.pointerType),
-    onPointerDown: () => intent?.down(thread.id), onPointerLeave: () => intent?.leave(thread.id),
+    onPointerDown: () => { hover.close(); intent?.down(thread.id); },
+    onPointerLeave: () => intent?.leave(thread.id),
   };
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
-      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")}
+      onOpen={() => { hover.close(); onOpen(thread.id); }} onUnsettle={() => onAction("settle")}
       renderButton={button => <PreviewCard.Trigger {...trigger} render={button} />} /> : <div className="group relative">
       <PreviewCard.Trigger {...trigger} render={<button type="button" aria-current={active || undefined}
-        onClick={() => onOpen(thread.id)} className={cn(
+        onClick={() => { hover.close(); onOpen(thread.id); }} className={cn(
           "motion-interactive relative isolate w-full min-w-0 cursor-pointer space-y-1 rounded-md border px-2 py-1.5 text-left",
           quickActions && "group-hover:pr-14 group-focus-within:pr-14 [@media(hover:none)]:pr-14",
           state === "attention" && "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-signal",

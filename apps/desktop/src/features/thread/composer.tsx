@@ -342,10 +342,10 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
     upload.clear();
   }, () => setModelOpen(true));
   const blocked = upload.busy || commands.pending || target.reasons.length > 0 || !!execution?.blocked;
-  function submit(inverted: boolean) {
+  function submit(inverted: boolean, text?: string) {
     if (action(inverted).mode === "stop") return onSubmit(inverted);
     if (blocked || sending || inputLocked) return;
-    if (!target.command) return onSubmit(inverted);
+    if (!target.command) return onSubmit(inverted, text);
     onPrompt("");
     commands.dispatch(target.command);
   }
@@ -389,7 +389,7 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
           ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt, onNativeEdit,
           placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
           queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
-          onSubmit: (_, inverted) => { if (action(!!inverted).mode !== "stop") submit(!!inverted); },
+          onSubmit: (text, inverted) => { if (action(!!inverted).mode !== "stop") submit(!!inverted, text); },
           onQueryFiles: setQuery, onRetryFiles: () => void files.refetch(),
           fileState: !project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
             files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },

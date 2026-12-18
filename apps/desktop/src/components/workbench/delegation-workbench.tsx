@@ -365,7 +365,7 @@ function MemberFollowUpPane({
           editor={{
             inputId: "member-message-input",
             value: draft.text, initialText: draft.text, chipDoc: draft.doc, projectName: project?.name,
-            disabled: locked, fileState: { status: "unbound" }, onChange: updateDraft, onSubmit: (_, invert) => submit(!!invert),
+            disabled: locked, fileState: { status: "unbound" }, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
           }}
           picker={{
             providers: effectiveProviders, emptyLabel: t("delegationActualUnknown"),

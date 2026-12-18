@@ -384,7 +384,7 @@ export function TiptapComposer({
   const shellRef = useRef<HTMLDivElement>(null);
   useComposerShellFocus(shellRef, editor, disabled);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     bridgeRef.current = {
       trigger, optionCount, clampedIndex, selectablePresets, selectableCrews, selectableMembers, selectableAgents, filteredCommands, filteredSkills, fileState,
       setSuppressedFrom, setTrigger, setActiveIndex,

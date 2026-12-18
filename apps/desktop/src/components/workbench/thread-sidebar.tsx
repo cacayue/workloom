@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
@@ -68,6 +68,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
 
   const [hover] = useState(() => PreviewCard.createHandle<HoverPayload>());
+  useEffect(() => { hover.close(); }, [activeId, hover]);
   const intent = useThreadIntentPrefetch();
   const [filter, setFilter] = useState<string | null>();
   const [rename, setRename] = useState<ThreadSummary | null>(null);
