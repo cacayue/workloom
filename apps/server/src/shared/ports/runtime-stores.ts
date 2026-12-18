@@ -153,13 +153,14 @@ export interface RuntimeExecutionStore {
     readonly providerThreadId: ProviderThreadId;
     readonly runId?: RunId;
     readonly attemptId?: AttemptId;
+    readonly providerTurnId?: string;
     readonly compactionId?: string;
     readonly phase: CompactionEventPhase;
     readonly capability: CompactionObservationCapability;
     readonly summary?: string;
     readonly errorMessage?: string;
     readonly at: IsoDateTime;
-  }) => void;
+  }) => boolean;
   /** Persist whether an active Run is currently awaiting a live runtime request. */
   setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */

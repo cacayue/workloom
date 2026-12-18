@@ -21,7 +21,7 @@ import {
   resolveInputAssociation,
 } from "./responsibility-store.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
-import { delegations, commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { delegations, commandReceipts, attempts, threadEvents, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -312,16 +312,122 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(attempts).set({ usageJson: usage })
         .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
     }),
-    recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, compactionId, phase, capability, summary, errorMessage, at }) => withWriteTx(db, db => {
-      if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return;
+    recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, providerTurnId, compactionId, phase, capability, summary, errorMessage, at }) => withWriteTx(db, db => {
+      if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return false;
+
+      let resolvedRunId: string | undefined;
+      let resolvedAttemptId: string | undefined;
+
+      if (attemptId) {
+        const matched = db.select({
+          attemptId: attempts.id,
+          runId: attempts.runId,
+          providerTurnId: attempts.providerTurnId,
+        })
+          .from(attempts)
+          .innerJoin(runs, eq(attempts.runId, runs.id))
+          .where(and(
+            eq(runs.threadId, threadId),
+            eq(attempts.id, attemptId),
+            eq(attempts.instanceId, instanceId),
+            eq(attempts.providerThreadId, providerThreadId),
+            ...(runId ? [eq(attempts.runId, runId)] : []),
+          ))
+          .get();
+        if (matched && (!providerTurnId || !matched.providerTurnId || matched.providerTurnId === providerTurnId)) {
+          resolvedRunId = matched.runId;
+          resolvedAttemptId = matched.attemptId;
+        }
+      } else if (providerTurnId) {
+        const matched = db.select({
+          attemptId: attempts.id,
+          runId: attempts.runId,
+        })
+          .from(attempts)
+          .innerJoin(runs, eq(attempts.runId, runs.id))
+          .where(and(
+            eq(runs.threadId, threadId),
+            eq(attempts.instanceId, instanceId),
+            eq(attempts.providerThreadId, providerThreadId),
+            eq(attempts.providerTurnId, providerTurnId),
+          ))
+          .orderBy(desc(attempts.dispatchedAt), desc(attempts.id))
+          .limit(1)
+          .get();
+        if (matched) {
+          resolvedRunId = matched.runId;
+          resolvedAttemptId = matched.attemptId;
+        }
+      } else if (runId) {
+        const matched = db.select({ attemptId: attempts.id, runId: attempts.runId })
+          .from(attempts)
+          .innerJoin(runs, eq(attempts.runId, runs.id))
+          .where(and(
+            eq(runs.threadId, threadId),
+            eq(attempts.runId, runId),
+            eq(attempts.instanceId, instanceId),
+            eq(attempts.providerThreadId, providerThreadId),
+          ))
+          .orderBy(desc(attempts.dispatchedAt), desc(attempts.id))
+          .limit(1)
+          .get();
+        if (matched) {
+          resolvedRunId = matched.runId;
+          resolvedAttemptId = matched.attemptId;
+        }
+      }
+
+      const existingRows = db.select({ payloadJson: threadEvents.payloadJson, createdAt: threadEvents.createdAt })
+        .from(threadEvents)
+        .where(and(
+          eq(threadEvents.threadId, threadId),
+          eq(threadEvents.eventType, "systemMarkerRecorded"),
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'context_compaction'`,
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.instanceId') = ${instanceId}`,
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.providerThreadId') = ${providerThreadId}`,
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.phase') = ${phase}`,
+        ))
+        .all();
+
+      for (const existingRow of existingRows) {
+        try {
+          const marker = JSON.parse(existingRow.payloadJson)?.marker as {
+            compactionId?: string;
+            attemptId?: string;
+            summary?: string;
+            errorMessage?: string;
+          } | undefined;
+          if (!marker) continue;
+          if (compactionId !== undefined && marker.compactionId === compactionId) return false;
+          if (
+            resolvedAttemptId !== undefined &&
+            marker.attemptId === resolvedAttemptId &&
+            (compactionId === undefined || marker.compactionId === undefined)
+          ) {
+            return false;
+          }
+          if (
+            compactionId === undefined &&
+            resolvedAttemptId === undefined &&
+            existingRow.createdAt === at &&
+            (marker.summary ?? null) === (summary ?? null) &&
+            (marker.errorMessage ?? null) === (errorMessage ?? null)
+          ) {
+            return false;
+          }
+        } catch {
+          // Ignore malformed legacy markers during dedup scan.
+        }
+      }
+
       appendThreadEvent(db, threadId, {
         kind: "systemMarkerRecorded",
         marker: {
           markerKind: "context_compaction",
           instanceId,
           providerThreadId,
-          ...(runId && { runId }),
-          ...(attemptId && { attemptId }),
+          ...(resolvedRunId && { runId: resolvedRunId }),
+          ...(resolvedAttemptId && { attemptId: resolvedAttemptId }),
           ...(compactionId && { compactionId }),
           phase,
           capability,
@@ -329,6 +435,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           ...(errorMessage && { errorMessage }),
         },
       }, at);
+      return true;
     }),
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;

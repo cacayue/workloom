@@ -80,6 +80,7 @@ function prepareAttempt(
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
+        ...(capabilities.compactionObservation && { compactionObservation: capabilities.compactionObservation }),
         ...(sessions?.endpointUrl && reachable(capabilities) && { sessions, mcpScope }),
         threadId: input.threadId,
         runId: input.runId,

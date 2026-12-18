@@ -1510,16 +1510,26 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     await waitRunning(childThreadId, childTurn2);
     await settleTurn(childThreadId, childTurn2);
 
-    // 4. Parent records disposition via MCP agent_record_disposition and reads back via agent_ps
-    const disposed = await mcpCall(mountA, "agent_record_disposition", {
+    // 4. Parent cannot adopt an interrupted delegation; adopting the completed follow-up delegation succeeds
+    const interruptedAdopt = await mcpCall(mountA, "agent_record_disposition", {
       handle: childHandle,
+      disposition: "adopted",
+      candidateRef: "commit:abc1234",
+    });
+    expect(interruptedAdopt).toMatchObject({ isError: true, data: { code: "Runtime:PolicyNotAllowed" } });
+    const psBeforeAdopt = await mcpCall(mountA, "agent_ps", { includeTerminal: true });
+    const completedFollowUpHandle = (psBeforeAdopt.data as Array<{ handle: string; status: string }>)
+      .find(item => item.handle !== childHandle && item.status === "completed")?.handle;
+    expect(completedFollowUpHandle).toBeDefined();
+    const disposed = await mcpCall(mountA, "agent_record_disposition", {
+      handle: completedFollowUpHandle,
       disposition: "adopted",
       candidateRef: "commit:abc1234",
       note: "verified CSV format",
     });
     expect(disposed.isError).toBe(false);
     expect(disposed.data).toMatchObject({ disposition: "adopted", candidateRef: "commit:abc1234" });
-    const psAfter = await mcpCall(mountA, "agent_ps", { handle: childHandle });
+    const psAfter = await mcpCall(mountA, "agent_ps", { handle: completedFollowUpHandle });
     expect(psAfter.data[0]?.resultDisposition).toMatchObject({ disposition: "adopted", candidateRef: "commit:abc1234" });
     await settleTurn("thread-a", turnA1);
     // Settle the auto-queued delegation callback on thread-a so thread-a has no active writer during takeover

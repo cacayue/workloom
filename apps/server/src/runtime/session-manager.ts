@@ -7,7 +7,7 @@ import {
   type ProviderSessionError,
   type ProviderThreadSnapshot,
 } from "@workloom/provider-core";
-import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, ThreadProviderBinding } from "@workloom/contracts";
+import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, ThreadProviderBinding, CompactionObservationCapability } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import type * as Cause from "effect/Cause";
 import type { CancelTarget } from "../shared/ports/runtime-stores.ts";
@@ -29,7 +29,10 @@ export interface ProviderSessionManagerOptions {
   /** 消费回调不应抛 ProviderSessionError 打断整条会话泵，业务错误在回调内自行处理。 */
   readonly onEvent: (input: {
     readonly threadId: ThreadId;
+    readonly instanceId?: string;
     readonly providerSessionId: ProviderSessionId;
+    readonly providerThreadId?: ProviderThreadId;
+    readonly compactionObservation?: CompactionObservationCapability;
     readonly owner: AttemptOwner | undefined;
     readonly event: ProviderSessionEvent;
   }) => Effect.Effect<void>;

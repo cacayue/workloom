@@ -1,6 +1,6 @@
 import type { McpScope, McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import { SESSION_ERROR_CODES, type SessionErrorCode, type ProviderOpenSessionInput, type ProviderAdapter, type ProviderSessionRuntime, ProviderSessionError } from "@workloom/provider-core";
-import type { ThreadId, RunId, AttemptId, ProviderThreadId } from "@workloom/contracts";
+import type { ThreadId, RunId, AttemptId, ProviderThreadId, CompactionObservationCapability } from "@workloom/contracts";
 import * as Scope from "effect/Scope";
 import type { AttemptOwner, ProviderSessionManagerOptions } from "./session-manager.ts";
 import * as Semaphore from "effect/Semaphore";
@@ -14,6 +14,7 @@ export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & 
   readonly sessions?: McpSessionRegistry;
   readonly mcpScope?: McpScope;
   readonly adapter: ProviderAdapter;
+  readonly compactionObservation?: CompactionObservationCapability;
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly attemptId: AttemptId;
@@ -23,6 +24,7 @@ export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & 
 interface LiveEntry {
   readonly mcpToken: string | undefined;
   readonly adapter: ProviderAdapter;
+  readonly compactionObservation?: CompactionObservationCapability;
   readonly runtime: ProviderSessionRuntime;
   readonly scope: Scope.Closeable;
   readonly providerThreadId: ProviderThreadId;
@@ -128,7 +130,12 @@ function startEventPump(
 
       return state.options.onEvent({
         threadId,
+        instanceId: runtime.instanceId,
         providerSessionId: runtime.providerSessionId,
+        ...(current?.runtime === runtime && {
+          providerThreadId: current.providerThreadId,
+          ...(current.compactionObservation && { compactionObservation: current.compactionObservation }),
+        }),
         owner,
         event,
       });
@@ -178,6 +185,7 @@ function openEntry(
           mcpToken: credential?.mount.bearerToken,
           runtime,
           adapter: input.adapter,
+          ...(input.compactionObservation && { compactionObservation: input.compactionObservation }),
           scope,
           providerThreadId,
           policy: input.policy,

@@ -21,6 +21,7 @@ import {
 } from "./member-projection.ts";
 import {
   attempts,
+  boardRevisions,
   delegationAuditEvents,
   delegations,
   runs,
@@ -1033,6 +1034,44 @@ export function createDelegationStore(db: SqliteDb) {
       return withWriteTx(db, tx => {
         const row = tx.select().from(delegations).where(eq(delegations.id, delegationId)).get();
         if (!row) return null;
+        if (input.disposition === "adopted") {
+          if (row.settledAt === null || row.status !== "completed" || row.boundRunId === null) {
+            throw new RuntimeError(
+              "Runtime:PolicyNotAllowed",
+              `委派 ${row.shortHandle} 尚未完成（当前状态 ${row.status}），不可标记为已采用。`,
+            );
+          }
+        } else if (input.disposition === "rejected" && row.settledAt === null) {
+          throw new RuntimeError(
+            "Runtime:PolicyNotAllowed",
+            `委派 ${row.shortHandle} 尚未结算，不可标记为已否决。`,
+          );
+        }
+        if (input.basisInputId !== undefined) {
+          const basis = tx.select({ id: threadInputs.id, status: threadInputs.status })
+            .from(threadInputs)
+            .where(and(eq(threadInputs.threadId, row.parentThreadId), eq(threadInputs.id, input.basisInputId)))
+            .get();
+          if (!basis || basis.status === "cancelled") {
+            throw new RuntimeError(
+              "Runtime:PolicyNotAllowed",
+              `依据输入 ${input.basisInputId} 在当前主线程不存在或已取消，无法作为处置依据。`,
+            );
+          }
+        }
+        if (input.boardBlockId !== undefined) {
+          const block = tx.select({ blockId: boardRevisions.blockId })
+            .from(boardRevisions)
+            .where(and(eq(boardRevisions.rootId, row.parentThreadId), eq(boardRevisions.blockId, input.boardBlockId)))
+            .limit(1)
+            .get();
+          if (!block) {
+            throw new RuntimeError(
+              "Runtime:PolicyNotAllowed",
+              `底稿块 ${input.boardBlockId} 在当前主线程不存在，无法作为处置依据。`,
+            );
+          }
+        }
         const record: DelegationResultDispositionRecord = {
           disposition: input.disposition,
           ...(input.basisInputId && { basisInputId: input.basisInputId }),
