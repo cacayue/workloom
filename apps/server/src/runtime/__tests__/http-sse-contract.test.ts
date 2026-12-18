@@ -1,7 +1,9 @@
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
+import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { Deferred, Effect, Queue } from "effect";
-import { post, projectThread, readFrames, withHost } from "./host-harness.testkit.ts";
+import { finishTurn, post, projectThread, readFrames, withHost } from "./host-harness.testkit.ts";
 
 it("rejects an untrusted Host and cross-site writes on the loopback listener", () => withHost(async ({ url }) => {
   const invalidHost = await new Promise<{ status?: number | undefined; body: string }>((resolve, reject) => {
@@ -121,4 +123,80 @@ it("asks an out-of-window subscriber to resync and stays healthy after abort", (
     expect(frame.entry.seq).toBe(snapBefore.throughSeq + 1);
     expect((await fresh()).type).toBe("sync.ready");
   } finally { abort.abort(); freshAbort.abort(); }
+}));
+
+it("serves sandboxed HTML previews with sibling workspace assets while enforcing isolation and path boundaries", () => withHost(async ({ url, repo, provider }) => {
+  await projectThread(url, repo);
+  const firstTurn = await Effect.runPromise(Queue.take(provider.started));
+  const abort = new AbortController();
+  try {
+    const next = await readFrames(url + "/api/threads/t/stream?afterSeq=0", abort.signal);
+    await finishTurn(provider, firstTurn);
+    let frame = await next();
+    while (frame.type !== "live.terminal") frame = await next();
+  } finally { abort.abort(); }
+
+  writeFileSync(join(repo, "index.html"), '<!doctype html><html><body><script src="./app.js"></script></body></html>');
+  writeFileSync(join(repo, "app.js"), "window.__clicks = 1;");
+  writeFileSync(join(repo, ".env"), "SECRET=1");
+  writeFileSync(join(dirname(repo), "outside.js"), "evil()");
+  symlinkSync(join(dirname(repo), "outside.js"), join(repo, "escape.js"));
+  mkdirSync(join(repo, ".visual-answer", "demo"), { recursive: true });
+  writeFileSync(join(repo, ".visual-answer", "demo", "index.html"), "<!doctype html><p>visual</p>");
+
+  const jsFile = await fetch(url + "/api/threads/t/workspace-file?path=app.js").then(r => r.json());
+  expect(jsFile.previewUrl).toBeUndefined();
+
+  const htmlFile = await fetch(url + "/api/threads/t/workspace-file?path=index.html").then(r => r.json());
+  expect(htmlFile.mimeType).toBe("text/html");
+  expect(htmlFile.previewUrl).toMatch(/^\/api\/workspace-preview\/[A-Za-z0-9_-]{32,}\/index\.html\?v=/);
+
+  const previewHtml = await fetch(url + htmlFile.previewUrl);
+  expect(previewHtml.status).toBe(200);
+  expect(previewHtml.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(previewHtml.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(previewHtml.headers.get("cache-control")).toBe("private, no-store");
+  const csp = previewHtml.headers.get("content-security-policy") ?? "";
+  expect(csp).toContain("sandbox allow-scripts");
+  expect(csp).toContain("default-src 'none'");
+  expect(csp).toContain("frame-ancestors 'self'");
+  expect(csp).toContain("base-uri 'none'");
+  expect(csp).toContain("form-action 'none'");
+  const basePrefix = htmlFile.previewUrl.slice(0, htmlFile.previewUrl.lastIndexOf("/") + 1);
+  expect(csp).toContain(basePrefix);
+
+  const siblingJs = await fetch(url + basePrefix + "app.js", {
+    headers: { "sec-fetch-site": "cross-site", origin: "null" },
+  });
+  expect(siblingJs.status).toBe(200);
+  expect(siblingJs.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+  expect(siblingJs.headers.get("access-control-allow-origin")).toBe("null");
+  expect(await siblingJs.text()).toBe("window.__clicks = 1;");
+
+  const visualAnswerHtml = await fetch(url + basePrefix + ".visual-answer/demo/index.html", {
+    headers: { "sec-fetch-site": "cross-site" },
+  });
+  expect(visualAnswerHtml.status).toBe(200);
+
+  // External origins, traversal, symlinks, .git and non-asset secrets are blocked.
+  expect((await fetch(url + basePrefix + "app.js", { headers: { origin: "https://evil.invalid" } })).status).toBe(403);
+  const rawTraversal = await new Promise<number | undefined>((resolve, reject) => {
+    const target = new URL(url);
+    get({ hostname: target.hostname, port: target.port, path: basePrefix + "%2e%2e/outside.js" }, res => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode));
+    }).on("error", reject);
+  });
+  expect(rawTraversal).toBe(403);
+  expect((await fetch(url + basePrefix + "escape.js")).status).toBe(403);
+  expect((await fetch(url + basePrefix + ".env")).status).toBe(403);
+  expect((await fetch(url + basePrefix + ".git/config")).status).toBe(403);
+  expect((await fetch(url + "/api/workspace-preview/" + "a".repeat(43) + "/app.js")).status).toBe(404);
+  // Non-preview Host APIs still deny cross-site/null-origin reads.
+  expect((await fetch(url + "/api/threads/t", { headers: { "sec-fetch-site": "cross-site", origin: "null" } })).status).toBe(403);
+
+  // Deleting the owning thread invalidates old preview tokens immediately.
+  const deleted = await fetch(url + "/api/threads/t", { method: "DELETE" });
+  expect(deleted.ok).toBe(true);
+  expect((await fetch(url + basePrefix + "app.js")).status).toBe(404);
 }));

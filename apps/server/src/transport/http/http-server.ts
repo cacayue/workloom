@@ -17,7 +17,7 @@ import { hostResources } from "../../shared/runtime-paths.ts";
 import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
 import { guardLoopbackHost, guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
-import { serveWorkspaceFile } from "./workspace-files.ts";
+import { WorkspacePreviewRegistry, serveWorkspaceFile, serveWorkspacePreview } from "./workspace-files.ts";
 import { serveAttachment } from "./attachments.ts";
 
 import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
@@ -54,6 +54,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
   const buildId = import.meta.filename.endsWith(".ts") ? "dev-" + instance :
     existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
   const launch = process.env.WORKLOOM_DEV_LAUNCH;
+  const previews = new WorkspacePreviewRegistry();
   const streams = new Set<ServerResponse>();
   let closing: Promise<void> | undefined;
   const server = yield* Effect.acquireRelease(
@@ -77,10 +78,11 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
               res.setHeader("cache-control", "no-store");
             }
             guardWrite(req);
+            if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
             if (/^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
-            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
+            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined, previews)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
             const index = req.method === "GET" && req.url?.split("?")[0] === THREAD_INDEX_STREAM_PATH;

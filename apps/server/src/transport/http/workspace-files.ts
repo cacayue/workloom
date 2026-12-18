@@ -1,12 +1,233 @@
+import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { basename, extname } from "node:path";
 import { WORKSPACE_FILE_MAX_BYTES, type WorkspaceFileErrorResponse, type WorkspaceFileReadResponse } from "@workloom/contracts";
 import { openWorkspaceFile } from "../../runtime/workspace-file-guard.ts";
+import { isLoopbackOrigin } from "./write-guard.ts";
 
 const types: Record<string, string> = { ".html": "text/html", ".htm": "text/html", ".md": "text/markdown", ".markdown": "text/markdown", ".json": "application/json" };
 
-export async function serveWorkspaceFile(req: IncomingMessage, res: ServerResponse, workspaceRoot: (id: string) => Promise<string | undefined>, desktop = false) {
+const PREVIEW_MEDIA_MAX_BYTES = 10 * 1024 * 1024;
+const PREVIEW_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
+const PREVIEW_TOKEN_MAX_ENTRIES = 256;
+
+const PREVIEW_ASSET_TYPES: Readonly<Record<string, { readonly mime: string; readonly maxBytes: number }>> = {
+  ".html": { mime: "text/html; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".htm": { mime: "text/html; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".js": { mime: "text/javascript; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".mjs": { mime: "text/javascript; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".cjs": { mime: "text/javascript; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".css": { mime: "text/css; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".json": { mime: "application/json; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".txt": { mime: "text/plain; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".csv": { mime: "text/csv; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".xml": { mime: "application/xml; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".map": { mime: "application/json; charset=utf-8", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".svg": { mime: "image/svg+xml", maxBytes: WORKSPACE_FILE_MAX_BYTES },
+  ".png": { mime: "image/png", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".jpg": { mime: "image/jpeg", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".jpeg": { mime: "image/jpeg", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".gif": { mime: "image/gif", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".webp": { mime: "image/webp", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".ico": { mime: "image/x-icon", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".avif": { mime: "image/avif", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".woff": { mime: "font/woff", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".woff2": { mime: "font/woff2", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".ttf": { mime: "font/ttf", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".otf": { mime: "font/otf", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".mp3": { mime: "audio/mpeg", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".wav": { mime: "audio/wav", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".ogg": { mime: "audio/ogg", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".mp4": { mime: "video/mp4", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+  ".webm": { mime: "video/webm", maxBytes: PREVIEW_MEDIA_MAX_BYTES },
+};
+
+interface PreviewTokenEntry {
+  readonly token: string;
+  readonly threadId: string;
+  readonly root: string;
+  expiresAt: number;
+}
+
+export class WorkspacePreviewRegistry {
+  private readonly byToken = new Map<string, PreviewTokenEntry>();
+  private readonly byScope = new Map<string, string>();
+
+  issue(threadId: string, root: string): string {
+    const now = Date.now();
+    this.prune(now);
+    const scopeKey = `${threadId}\0${root}`;
+    const existingToken = this.byScope.get(scopeKey);
+    if (existingToken) {
+      const existing = this.byToken.get(existingToken);
+      if (existing && existing.expiresAt > now) {
+        existing.expiresAt = now + PREVIEW_TOKEN_TTL_MS;
+        return existingToken;
+      }
+      this.byScope.delete(scopeKey);
+      if (existing) this.byToken.delete(existingToken);
+    }
+    if (this.byToken.size >= PREVIEW_TOKEN_MAX_ENTRIES) {
+      const oldest = this.byToken.values().next().value;
+      if (oldest) this.revoke(oldest.token);
+    }
+    const token = randomBytes(32).toString("base64url");
+    this.byToken.set(token, { token, threadId, root, expiresAt: now + PREVIEW_TOKEN_TTL_MS });
+    this.byScope.set(scopeKey, token);
+    return token;
+  }
+
+  resolve(token: string): { readonly threadId: string; readonly root: string } | undefined {
+    const entry = this.byToken.get(token);
+    if (!entry) return undefined;
+    const now = Date.now();
+    if (entry.expiresAt <= now) {
+      this.revoke(token);
+      return undefined;
+    }
+    return { threadId: entry.threadId, root: entry.root };
+  }
+
+  revoke(token: string): void {
+    const entry = this.byToken.get(token);
+    if (!entry) return;
+    this.byToken.delete(token);
+    const scopeKey = `${entry.threadId}\0${entry.root}`;
+    if (this.byScope.get(scopeKey) === token) this.byScope.delete(scopeKey);
+  }
+
+  private prune(now: number): void {
+    for (const entry of this.byToken.values()) {
+      if (entry.expiresAt <= now) this.revoke(entry.token);
+    }
+  }
+}
+
+function encodePreviewPath(relativePath: string): string {
+  return relativePath.replaceAll("\\", "/").split("/").map(encodeURIComponent).join("/");
+}
+
+function decodePreviewPath(encoded: string): string | null {
+  if (!encoded) return null;
+  const segments = encoded.split("/");
+  const decoded: string[] = [];
+  for (const raw of segments) {
+    if (!raw) return null;
+    let segment: string;
+    try {
+      segment = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+    if (!segment || segment === "." || segment === ".." || segment.includes("\0") || segment.includes("/") || segment.includes("\\")) {
+      return null;
+    }
+    if (segment.toLowerCase() === ".git") return null;
+    decoded.push(segment);
+  }
+  return decoded.join("/");
+}
+
+function buildPreviewDocumentCsp(token: string, desktop: boolean): string {
+  const prefix = `/api/workspace-preview/${token}/`;
+  const sources = [
+    `http://127.0.0.1:*${prefix}`,
+    `http://localhost:*${prefix}`,
+    `http://[::1]:*${prefix}`,
+    ...(desktop ? [`workloom://app${prefix}`] : []),
+  ].join(" ");
+  return [
+    "sandbox allow-scripts",
+    "default-src 'none'",
+    `script-src 'unsafe-inline' ${sources}`,
+    `style-src 'unsafe-inline' ${sources}`,
+    `img-src data: blob: ${sources}`,
+    `font-src data: ${sources}`,
+    `media-src data: blob: ${sources}`,
+    `connect-src ${sources}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
+export async function serveWorkspacePreview(
+  req: IncomingMessage,
+  res: ServerResponse,
+  previews: WorkspacePreviewRegistry,
+  workspaceRoot: (id: string) => Promise<string | undefined>,
+  desktop = false,
+) {
+  const pathname = req.url?.split("?")[0] ?? "";
+  const match = req.method === "GET" && /^\/api\/workspace-preview\/([A-Za-z0-9_-]{32,})\/(.+)$/.exec(pathname);
+  if (!match) return false;
+  const send = (status: number, body: WorkspaceFileErrorResponse) => {
+    res.writeHead(status, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" }).end(JSON.stringify(body));
+    return true;
+  };
+  const rawOrigin = req.headers.origin;
+  const allowedOrigin = rawOrigin === undefined || rawOrigin === "null" || isLoopbackOrigin(rawOrigin) || (desktop && rawOrigin === "workloom://app");
+  if (!allowedOrigin) return send(403, { code: "OUT_OF_SCOPE", message: "拒绝跨站访问工作区预览" });
+
+  const token = match[1]!;
+  const entry = previews.resolve(token);
+  if (!entry) return send(404, { code: "NOT_FOUND", message: "预览会话已失效" });
+  const currentRoot = await workspaceRoot(entry.threadId);
+  if (!currentRoot || currentRoot !== entry.root) {
+    previews.revoke(token);
+    return send(404, { code: "NOT_FOUND", message: "线程工作区已变更" });
+  }
+  const relPath = decodePreviewPath(match[2]!);
+  if (!relPath) return send(403, { code: "OUT_OF_SCOPE", message: "路径超出工作区范围" });
+  const ext = extname(relPath).toLowerCase();
+  const asset = PREVIEW_ASSET_TYPES[ext];
+  if (!asset) return send(403, { code: "OUT_OF_SCOPE", message: "预览不支持此文件类型" });
+
+  try {
+    const file = await openWorkspaceFile(currentRoot, relPath);
+    try {
+      if (file.info.size > asset.maxBytes) return send(413, { code: "TOO_LARGE", message: "预览资源超过大小上限" });
+      const headers: Record<string, string | number> = {
+        "Content-Type": asset.mime,
+        "Content-Length": file.info.size,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+      };
+      if (rawOrigin === "null") {
+        headers["Access-Control-Allow-Origin"] = "null";
+        headers["Vary"] = "Origin";
+      }
+      if (ext === ".html" || ext === ".htm") {
+        headers["Content-Security-Policy"] = buildPreviewDocumentCsp(token, desktop);
+      } else if (ext === ".svg") {
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
+      }
+      res.writeHead(200, headers);
+      if (!file.info.size) res.end();
+      else await pipeline(file.handle.createReadStream({ end: file.info.size - 1 }), res);
+      return true;
+    } finally {
+      await file.handle.close();
+    }
+  } catch (error) {
+    if (error instanceof Error && "code" in error) {
+      if (["ENOENT", "ENOTDIR", "ENXIO", "NOT_FOUND"].includes(String(error.code))) return send(404, { code: "NOT_FOUND", message: "线程或文件不存在" });
+      if (["FORBIDDEN", "ELOOP"].includes(String(error.code))) return send(403, { code: "OUT_OF_SCOPE", message: "路径超出工作区范围" });
+    }
+    throw error;
+  }
+}
+
+export async function serveWorkspaceFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  workspaceRoot: (id: string) => Promise<string | undefined>,
+  desktop = false,
+  previews?: WorkspacePreviewRegistry,
+) {
   const reveal = desktop && req.method === "HEAD" && req.headers["x-workloom-reveal"] === "1";
   const match = (req.method === "GET" || reveal) && /^\/api\/threads\/([^/?]+)\/workspace-file(\/download)?$/.exec(req.url?.split("?")[0] ?? "");
   if (!match || reveal && match[2]) return false;
@@ -17,7 +238,8 @@ export async function serveWorkspaceFile(req: IncomingMessage, res: ServerRespon
   const missing = () => send(404, { code: "NOT_FOUND", message: "线程或文件不存在" });
   const tooLarge = () => send(413, { code: "TOO_LARGE", message: "文件超过 2 MiB" });
   try {
-    const root = await workspaceRoot(decodeURIComponent(match[1]!));
+    const threadId = decodeURIComponent(match[1]!);
+    const root = await workspaceRoot(threadId);
     if (!root) return missing();
     const path = new URL(req.url!, "http://localhost").searchParams.get("path") ?? "";
     const file = await openWorkspaceFile(root, path);
@@ -47,7 +269,11 @@ export async function serveWorkspaceFile(req: IncomingMessage, res: ServerRespon
       }
       const data = Buffer.concat(chunks);
       if (data.subarray(0, 8192).includes(0)) return send(415, { code: "BINARY", message: "文件包含二进制内容" });
-      return send(200, { path: file.path, content: data.toString("utf8"), sizeBytes, mimeType: types[extname(file.path).toLowerCase()] ?? "text/plain" });
+      const mimeType = types[extname(file.path).toLowerCase()] ?? "text/plain";
+      const previewUrl = mimeType === "text/html" && previews
+        ? `/api/workspace-preview/${previews.issue(threadId, root)}/${encodePreviewPath(file.path)}?v=${Math.trunc(file.info.mtimeMs)}-${file.info.size}`
+        : undefined;
+      return send(200, { path: file.path, content: data.toString("utf8"), sizeBytes, mimeType, ...(previewUrl && { previewUrl }) });
     } finally { await file.handle.close(); }
   } catch (error) {
     if (error instanceof Error && "code" in error) {

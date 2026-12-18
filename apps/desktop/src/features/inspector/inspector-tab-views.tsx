@@ -263,6 +263,18 @@ export function FileTabBody({
   const content = payload.content ?? "";
 
   if (tab.format === "html" && tab.viewMode === "preview") {
+    if (payload.previewUrl) {
+      return (
+        <iframe
+          key={payload.previewUrl}
+          title={tab.title}
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          src={payload.previewUrl}
+          className="h-full w-full border-0 bg-white"
+        />
+      );
+    }
     return (
       <iframe
         title={tab.title}

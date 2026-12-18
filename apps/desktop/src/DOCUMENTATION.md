@@ -34,7 +34,7 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [添加项目](components/workbench/add-project-palette.tsx)按请求代次过滤慢响应：从 A 切到 B 后，A 的迟到错误也不能覆盖 B。[项目对话框](components/workbench/project-dialogs.tsx)与[项目设置](components/workbench/settings-project-panel.tsx)按目标核对项目及槽位。
 
-[右栏 Store](stores/right-panel-store.ts)按线程持久化标签和选中项，不保存文件正文或实时拖动宽度。[文件查询](features/inspector/api/use-workspace-file.ts)的键包含线程、项目、工作树和路径。图片另走带绑定参数的资源 URL。
+[右栏 Store](stores/right-panel-store.ts)按线程持久化标签和选中项，不保存文件正文或实时拖动宽度。[文件查询](features/inspector/api/use-workspace-file.ts)的键包含线程、项目、工作树和路径。图片另走带绑定参数的资源 URL；HTML 沙箱预览使用 Host 签发的受限能力令牌路径 `/api/workspace-preview/<token>/...` 保持 `sandbox="allow-scripts"` 与独立响应 CSP，使同工作区相对脚本与静态资源可运行且不授予宿主源权限，源码切换仍读取原始正文。
 
 [改绑成功](features/thread/use-conversation-controller.ts)后，先取消该线程在途的 turn-diff 和 inspector-diff，再使两组查询失效并刷新。仅标失效可能复用尚未返回的首次请求。复核时对照[旧响应晚到](../../../docs/work/m1.5-diff-inflight-rebind-race.md)下的回合卡片与右侧补丁。
 
