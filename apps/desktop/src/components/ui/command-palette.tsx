@@ -123,6 +123,7 @@ export function CommandPaletteItem({
       aria-current={highlighted ? "true" : undefined}
       disabled={disabled}
       data-highlighted={highlighted ? "" : undefined}
+      onMouseDown={disabled ? undefined : event => event.preventDefault()}
       onMouseMove={disabled ? undefined : onHover}
       onClick={disabled ? undefined : onSelect}
       className={cn(
