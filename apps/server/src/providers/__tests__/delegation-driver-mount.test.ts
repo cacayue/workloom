@@ -7,7 +7,8 @@ import { vi } from "vitest";
 import { Effect } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { ProbeStageError } from "@workloom/provider-core";
-import { McpSessionRegistry } from "../../mcp/mcp-session-registry.ts";
+import { McpSessionRegistry, STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
+import { formatHostContextBlock, stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { reachable } from "../../mcp/orchestration-handlers.ts";
 import { orchestrationTools } from "../../mcp/orchestration-tools.ts";
 import { capabilities as agy } from "../antigravity/driver.ts";
@@ -38,6 +39,21 @@ it("separates ACP HTTP support, model reachability and child enforcement", () =>
   expect(orchestrationPrompt("task")).toBe("task");
   expect(orchestrationPrompt("task", mount)).toBe(mount.staticInstructions + "\n\ntask");
   expect(orchestrationPrompt("task", { ...mount, staticInstructions: "" })).toBe("task");
+  const wrapped = orchestrationPrompt([
+    "<runtime_info>{\"harness\":\"antigravity\"}</runtime_info>",
+    formatHostContextBlock("thread_references", { sources: [] }).text,
+    formatHostContextBlock("context_continuity", { materialMode: "delta" }).text,
+    formatHostContextBlock("main_thread_preset", { presetId: "p1" }).text,
+    "真实用户原话",
+  ].join("\n\n"), mount);
+  let strippedAgy = wrapped;
+  for (const prefix of STATIC_ORCHESTRATION_PREFIXES) {
+    if (strippedAgy.startsWith(prefix + "\n\n")) {
+      strippedAgy = strippedAgy.slice(prefix.length + 2);
+      break;
+    }
+  }
+  expect(stripHostContextBlocks(strippedAgy)).toBe("真实用户原话");
   expect(mcpServersFor()).toEqual([]);
   expect(mcpServersFor(mount)).toEqual([{
     type: "http", name: mount.serverName, url: mount.endpointUrl,
