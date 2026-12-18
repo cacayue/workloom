@@ -64,6 +64,8 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const [dialog, setDialog] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
+  const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
+  const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
 
   const [hover] = useState(() => PreviewCard.createHandle<HoverPayload>());
   const intent = useThreadIntentPrefetch();
@@ -227,7 +229,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectsById.get(filter ?? "")?.name ?? t("noProject")}</Button>}
-        {modal && index.lifecycleError && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError {...index.lifecycleError} /></div>}
+        {modal && activeLifecycleError && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></div>}
         {index.error && <div role="alert" className="px-2 py-1 text-[12px] text-danger"><DiagnosticError error={index.error} action="threads" /></div>}
 
         {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}

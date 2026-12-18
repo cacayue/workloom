@@ -333,6 +333,7 @@ export function WorkbenchShell() {
   const binding = bindingOf(activeId);
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
+  const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
   return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
@@ -366,7 +367,7 @@ export function WorkbenchShell() {
         <div inert={surfaceModal}><WorkbenchTopBar threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftTitle(drafts[activeParsed.value]) : t("untitled")) : index.byId.get(activeParsed.value)?.title ?? t("untitled")}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} /></div>
-        {!drawerOpen && index.lifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError {...index.lifecycleError} /></Banner></div>}
+        {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main inert={surfaceModal} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas">
             {tabs.activeId === null && (
