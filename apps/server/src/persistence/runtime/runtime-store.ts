@@ -124,7 +124,9 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         const active = steerRunId && activeRun?.runId === steerRunId && thread.queueState !== "paused"
           ? db.select().from(runs).where(and(eq(runs.id, steerRunId),
             notExists(db.select().from(attempts).where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get() : null;
-        const activeStale = active ? checkInputResponsibilityStale(db, active.inputId, threadId, active.id) : { stale: false as const };
+        const activeStale = active
+          ? checkInputResponsibilityStale(db, active.inputId, threadId, active.id, null, active.firstContextJson.policy.runtimeMode)
+          : { stale: false as const };
         if (command.deliveryMode === "steer" && active && activeStale.stale) {
           throw new RuntimeError("Runtime:PolicyNotAllowed", `交付物 ${activeStale.deliverableRef} 责任已移交或结案，禁止向旧责任运行插话。`);
         }

@@ -136,7 +136,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     return id;
   }
   return {
-    resumeThread: (threadId, commandId, prompt, at, pending) => withWriteTx(db, db => {
+    resumeThread: (threadId, commandId, prompt, at, pending, options) => withWriteTx(db, db => {
       const scope = "resume";
       const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
       if (receipt) {
@@ -195,7 +195,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             : eq(delegations.followUpInputId, head.id),
           inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]),
         )).get() : undefined;
-        const staleHead = checkInputResponsibilityStale(db, head.id, threadId, undefined, childForHead ?? null);
+        const staleHead = checkInputResponsibilityStale(
+          db,
+          head.id,
+          threadId,
+          undefined,
+          childForHead ?? null,
+          childForHead?.runtimeMode ?? head.policyJson?.runtimeMode,
+        );
         if (staleHead.stale) {
           const message = `交付物 ${staleHead.deliverableRef} 责任已移交或结案，已拒绝旧责任恢复。`;
           db.update(threadInputs).set({
@@ -248,7 +255,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       } else {
         const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
-        const staleLatest = checkInputResponsibilityStale(db, latest.inputId, threadId, latest.id);
+        const staleLatest = checkInputResponsibilityStale(
+          db,
+          latest.inputId,
+          threadId,
+          latest.id,
+          null,
+          latest.firstContextJson.policy.runtimeMode,
+        );
         if (staleLatest.stale) {
           const message = `交付物 ${staleLatest.deliverableRef} 责任已移交或结案，原线程不能恢复写入权限。`;
           appendThreadEvent(db, threadId, {
@@ -269,9 +283,17 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         }
         const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
           .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
-        if (latestAttempt && latestAttempt.nativeOutcome === null &&
-            (latestAttempt.cancelDelivery === "pending" || latestAttempt.cancelDelivery === "unconfirmed")) {
-          return { kind: "blocked", reason: "busy" };
+        if (latestAttempt && latestAttempt.nativeOutcome === null) {
+          if (latestAttempt.cancelDelivery === "pending") {
+            return { kind: "blocked", reason: "busy" };
+          }
+          if (
+            latestAttempt.cancelDelivery === "unconfirmed" &&
+            latest.firstContextJson.policy.runtimeMode !== "read-only" &&
+            options?.writerExitUnconfirmed !== false
+          ) {
+            return { kind: "blocked", reason: "busy" };
+          }
         }
         inputId = continuation(db, latest, "manual_resume", prompt, at);
       }
@@ -351,7 +373,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             or(eq(delegations.boundRunId, next.runId), eq(delegations.followUpInputId, next.inputId)),
             inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]),
           )).get();
-        const stale = checkInputResponsibilityStale(db, next.inputId, next.threadId, next.runId, boundDelegation ?? null);
+        const stale = checkInputResponsibilityStale(
+          db,
+          next.inputId,
+          next.threadId,
+          next.runId,
+          boundDelegation ?? null,
+          next.firstContext.policy.runtimeMode,
+        );
         if (stale.stale) {
           db.update(threadInputs).set({
             status: "cancelled",
@@ -548,7 +577,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";
-      const staleRestart = checkInputResponsibilityStale(db, latest.inputId, threadId, latest.id, child ?? null);
+      const staleRestart = checkInputResponsibilityStale(
+        db,
+        latest.inputId,
+        threadId,
+        latest.id,
+        child ?? null,
+        latest.firstContextJson.policy.runtimeMode,
+      );
       if (staleRestart.stale) {
         if (child) {
           settleStaleDelegation(db, child, staleRestart, at);

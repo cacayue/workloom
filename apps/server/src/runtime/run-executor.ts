@@ -40,6 +40,7 @@ export interface RunExecutorOptions {
   readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;
   readonly isHostClosing?: () => boolean;
   readonly onSettled?: (threadId: ThreadId, exitConfirmed?: boolean) => void;
+  readonly onSessionClosed?: (threadId: ThreadId) => void;
   readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
@@ -69,6 +70,7 @@ export interface RunExecutorShape {
     readonly attemptId: AttemptId;
   }) => Effect.Effect<ProviderThreadSnapshot, RunExecutorError>;
   readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
+  readonly hasOpenSession: (threadId: ThreadId) => boolean;
   readonly reclaimThread: (threadId: string) => Effect.Effect<void, ProviderSessionError>;
   readonly closeSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
@@ -115,6 +117,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     ...(options.delegations && { hasActiveDelegations: (id: string) => options.delegations!.hasActiveDelegations(id) }),
     onEvent: eventInput => handleSessionEvent(state, eventInput),
     onSessionBroken: brokenInput => handleSessionBroken(state, brokenInput),
+    ...(options.onSessionClosed && { onSessionClosed: options.onSessionClosed }),
   });
 
   return {
@@ -142,6 +145,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
       for (const a of state.activeAttempts.values()) if (a.threadId === threadId && a.requests.size) { a.requests.clear(); options.onPendingRequestsChanged?.(threadId); }
     }))),
     closeIdleSession: state.sessionManager.closeIdleSession,
+    hasOpenSession: state.sessionManager.hasOpenSession,
     closeAll: state.sessionManager.closeAll.pipe(Effect.ensuring(Effect.sync(() => {
       for (const a of state.activeAttempts.values()) if (a.requests.size) { a.requests.clear(); options.onPendingRequestsChanged?.(a.threadId); }
     }))),

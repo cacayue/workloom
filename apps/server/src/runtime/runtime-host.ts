@@ -35,7 +35,8 @@ import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.t
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
-import { makeRunExecutor } from "./run-executor.ts";
+import type { ProviderProcessMonitor } from "../process/provider-process-registry.ts";
+import { makeRunExecutor, type RunExecutorShape } from "./run-executor.ts";
 import { createLaunchThreadUseCase } from "./launch-thread.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
 import { DelegationScopeError, resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
@@ -118,7 +119,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
   } catch { return undefined; }
 }
 
-function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
+function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor) {
   return Effect.gen(function* () {
     const { board, delegations, presets: presetsStore, responsibilities, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
@@ -163,11 +164,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     const pendingListeners = new Set<(id: ThreadId) => void>();
     const unconfirmedWriteCwds = new Map<string, Set<string>>();
+    let executorRef: RunExecutorShape | undefined;
+    let accepting = true;
+    const wake = yield* Queue.dropping<void>(1);
     const clearUnconfirmedWriter = (threadId: ThreadId) => {
+      let cleared = false;
       for (const [cwd, owners] of unconfirmedWriteCwds) {
-        owners.delete(threadId);
+        if (owners.delete(threadId)) cleared = true;
         if (owners.size === 0) unconfirmedWriteCwds.delete(cwd);
       }
+      if (cleared && accepting) Queue.offerUnsafe(wake, undefined);
+      return cleared;
     };
     const markUnconfirmedWriter = (threadId: ThreadId, cwd: string | undefined) => {
       if (!cwd) return;
@@ -180,17 +187,47 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         owners.add(threadId);
       }
     };
+    /**
+     * Recover unconfirmed writer locks ONLY when credible exit/reclamation is confirmed:
+     * the thread's session is closed AND (when a process monitor is active) no live OS process
+     * remains for that checkout directory. Never releases locks based on elapsed time/timeouts.
+     */
+    const tryRecoverUnconfirmedWriters = (targetThreadId?: ThreadId) => {
+      if (!executorRef || unconfirmedWriteCwds.size === 0) return false;
+      let recovered = false;
+      for (const [cwd, owners] of [...unconfirmedWriteCwds.entries()]) {
+        if (processMonitor?.hasLiveChildProcessForCwd(cwd)) continue;
+        for (const ownerId of [...owners]) {
+          if (targetThreadId && ownerId !== targetThreadId) continue;
+          if (executorRef.hasOpenSession(ownerId)) continue;
+          owners.delete(ownerId);
+          recovered = true;
+        }
+        if (owners.size === 0) unconfirmedWriteCwds.delete(cwd);
+      }
+      if (recovered && accepting) Queue.offerUnsafe(wake, undefined);
+      return recovered;
+    };
     const isWriterBlockedForCwd = (cwd: string) => {
+      tryRecoverUnconfirmedWriters();
       const canonical = canonicalPathSync(cwd);
-      return normalizedBlockedWorkspaces.has(undefined) ||
-        normalizedBlockedWorkspaces.has(cwd) ||
-        normalizedBlockedWorkspaces.has(canonical) ||
+      const startupBlocked = processMonitor
+        ? processMonitor.hasUnknownStartupBlock() || processMonitor.hasLiveStartupOrphanForCwd(cwd)
+        : normalizedBlockedWorkspaces.has(undefined) ||
+          normalizedBlockedWorkspaces.has(cwd) ||
+          normalizedBlockedWorkspaces.has(canonical);
+      return startupBlocked ||
         (unconfirmedWriteCwds.get(cwd)?.size ?? 0) > 0 ||
         (unconfirmedWriteCwds.get(canonical)?.size ?? 0) > 0;
     };
+    if (processMonitor) {
+      const unsubscribeExit = processMonitor.onProcessExited(() => {
+        tryRecoverUnconfirmedWriters();
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(unsubscribeExit));
+    }
     const at = now();
     const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
-    const wake = yield* Queue.dropping<void>(1);
     const cutoff = new Date(Date.parse(at) - CONTINUATION_LOOP_WINDOW_MS).toISOString();
     for (const source of candidates) {
       if (source.firstContext.policy.runtimeMode !== "read-only" && isWriterBlockedForCwd(source.firstContext.policy.cwd)) {
@@ -237,7 +274,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
-    let accepting = true;
     const sessions = new McpSessionRegistry();
     // The session event pump cannot close its own scope while processing the terminal event.
     const idle = yield* Queue.unbounded<ThreadId>();
@@ -253,14 +289,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           }
         },
         ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting,
+        onSessionClosed: threadId => {
+          tryRecoverUnconfirmedWriters(threadId);
+        },
         onSettled: (threadId, exitConfirmed) => {
           if (exitConfirmed !== false) clearUnconfirmedWriter(threadId);
+          else tryRecoverUnconfirmedWriters(threadId);
           Queue.offerUnsafe(idle, threadId);
           Queue.offerUnsafe(wake, undefined);
         },
       })),
       executor => Effect.orDie(executor.closeAll),
     );
+    executorRef = executor;
     yield* Effect.gen(function* () {
       const id = yield* Queue.take(idle);
       if (!delegations.hasPendingWork(id)) yield* executor.closeIdleSession(id).pipe(
@@ -278,7 +319,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       } finally {
         // Closing the owning scope releases the Provider process even without a native ACK.
         await Effect.runPromise(executor.reclaimThread(threadId));
-        clearUnconfirmedWriter(threadId);
+        tryRecoverUnconfirmedWriters(threadId);
         Queue.offerUnsafe(idle, child.parentThreadId);
       }
     }, () => Queue.offerUnsafe(wake, undefined), { targetResolution: targetResolutionDeps });
@@ -539,9 +580,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             : { selection: head.selection ?? undefined, policy: head.policy ?? undefined };
           const preflight = yield* Effect.promise(() => prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
             ...(effective.selection && { selection: effective.selection }), ...(effective.policy && { policy: effective.policy }) }, binding));
-          if (preflight.firstContext.policy.runtimeMode !== "read-only" && isWriterBlockedForCwd(preflight.firstContext.policy.cwd)) {
-            throw new RuntimeError("Workspace:Busy", "原写者退出状态未确认，已暂停队列以防止并发写入。");
-          }
           return preflight;
         }));
         if (prepared._tag === "Failure" && Cause.hasInterruptsOnly(prepared.cause)) return yield* Effect.failCause(prepared.cause);
@@ -549,7 +587,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return yield* storeOperation(() => store.finishPreflight(head, prepared._tag === "Success"
           ? { firstContext: prepared.value.firstContext, binding: prepared.value.checkedBinding }
           : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
-          now(), executor.listPendingRequests(head.threadId).length > 0));
+          now(), executor.listPendingRequests(head.threadId).length > 0, { isWriterBlockedForCwd }));
       }));
       return { claim, recheck: false };
     });
@@ -858,22 +896,33 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       let writerUnknown = false;
       let writerUnknownReason: string | undefined;
       const cwdsToCheck = new Set<string>();
-      const checkUnconfirmedCancel = (snap: Pick<ThreadSnapshot, "attempts" | "runs"> | null, label: string) => {
+      const checkUnconfirmedCancel = (snap: Pick<ThreadSnapshot, "attempts" | "runs"> | null, label: string, checkedThreadId: string) => {
         if (writerUnknown || !snap) return;
         const latestAttempt = snap.attempts.at(-1);
         if (!latestAttempt || latestAttempt.native.kind === "terminal") return;
         if (latestAttempt.dispatch.kind === "notSent" || latestAttempt.dispatch.kind === "rejected") return;
-        if (latestAttempt.cancellation && (latestAttempt.cancellation.delivery === "unconfirmed" || latestAttempt.cancellation.delivery === "pending")) {
-          const latestRun = snap.runs.find(run => run.id === latestAttempt.runId);
-          if (latestRun?.firstContext?.policy.runtimeMode === "read-only") return;
+        if (!latestAttempt.cancellation) return;
+        const latestRun = snap.runs.find(run => run.id === latestAttempt.runId);
+        if (latestRun?.firstContext?.policy.runtimeMode === "read-only") return;
+        if (latestAttempt.cancellation.delivery === "pending") {
           writerUnknown = true;
           writerUnknownReason = `${label}中断确认状态未知，需先确认写者已退出后再正式操作。`;
+          return;
+        }
+        if (latestAttempt.cancellation.delivery === "unconfirmed") {
+          const runStillActive = !latestRun || !("finishedAt" in latestRun);
+          const runCwd = latestRun?.firstContext?.policy.cwd;
+          const stillUnconfirmed = runStillActive || executor.hasOpenSession(checkedThreadId) || (runCwd ? isWriterBlockedForCwd(runCwd) : false);
+          if (stillUnconfirmed) {
+            writerUnknown = true;
+            writerUnknownReason = `${label}中断确认状态未知，需先确认写者已退出后再正式操作。`;
+          }
         }
       };
 
       if (sourceThreadId) {
         const sourceSnap = readStore.snapshot(sourceThreadId);
-        checkUnconfirmedCancel(sourceSnap, "原责任线程");
+        checkUnconfirmedCancel(sourceSnap, "原责任线程", sourceThreadId);
         const candidateCheckoutPaths: string[] = [];
         if (sourceCheckout?.checkoutPath) {
           cwdsToCheck.add(sourceCheckout.checkoutPath);
@@ -902,7 +951,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         });
         for (const child of relevantChildren) {
           const childSnap = readStore.snapshot(child.childThreadId);
-          checkUnconfirmedCancel(childSnap, `原责任线程关联写者成员 ${child.handle}`);
+          checkUnconfirmedCancel(childSnap, `原责任线程关联写者成员 ${child.handle}`, child.childThreadId);
           if (child.childCwd) cwdsToCheck.add(child.childCwd);
         }
       }
@@ -1037,7 +1086,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
           }
           await Effect.runPromise(executor.reclaimThread(threadId));
-          clearUnconfirmedWriter(threadId);
+          tryRecoverUnconfirmedWriters(threadId);
           workspaceStore.deleteThread(threadId);
           Queue.offerUnsafe(wake, undefined);
           return { threadId };
@@ -1075,10 +1124,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const resumeMode = queuedHead?.policy?.runtimeMode ?? latestRun?.firstContext?.policy.runtimeMode;
         const boundCheckout = resolveCheckoutBinding(threadId)?.checkoutPath ?? undefined;
         const resumeCwd = latestRun?.firstContext?.policy.cwd ?? boundCheckout;
-        if (resumeCwd && resumeMode !== "read-only" && isWriterBlockedForCwd(resumeCwd)) {
+        const writerBlocked = Boolean(resumeCwd && resumeMode !== "read-only" && isWriterBlockedForCwd(resumeCwd));
+        if (writerBlocked) {
           return { kind: "blocked" as const, reason: "busy" as const };
         }
-        const result = store.resumeThread(threadId, commandId, CONTINUE_PROMPT, now(), executor.listPendingRequests(threadId).length > 0);
+        const writerExitUnconfirmed = resumeMode !== "read-only" && (executor.hasOpenSession(threadId) || writerBlocked);
+        const result = store.resumeThread(
+          threadId,
+          commandId,
+          CONTINUE_PROMPT,
+          now(),
+          executor.listPendingRequests(threadId).length > 0,
+          { writerExitUnconfirmed },
+        );
         if (result.kind !== "blocked") Queue.offerUnsafe(wake, undefined);
         return result;
       },
@@ -1159,6 +1217,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 }
 
 export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
-export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
-  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces, resolveDriverDisplayName, paths));
+export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces, resolveDriverDisplayName, paths, processMonitor));
 }

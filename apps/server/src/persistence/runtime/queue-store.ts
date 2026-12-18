@@ -117,7 +117,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   };
   return {
     nextInput,
-    finishPreflight: (head, result, at, pending = false) => withWriteTx(db, db => {
+    finishPreflight: (head, result, at, pending = false, options) => withWriteTx(db, db => {
       if (!isDeepStrictEqual(nextInput(), head)) return null;
       const { threadId } = head;
       let prompt = head.prompt;
@@ -161,7 +161,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         return null;
       }
       // Guard queued writes against stale/transferred deliverable responsibility without pausing unrelated work on this thread.
-      const stale = checkInputResponsibilityStale(db, head.id, threadId, undefined, child ?? null);
+      const effectiveRuntimeMode =
+        ("firstContext" in result ? result.firstContext.policy.runtimeMode : undefined) ??
+        child?.runtimeMode ??
+        head.policy?.runtimeMode;
+      const stale = checkInputResponsibilityStale(db, head.id, threadId, undefined, child ?? null, effectiveRuntimeMode);
       if (stale.stale) {
         db.update(inputs).set({
           status: "cancelled",
@@ -196,7 +200,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
       db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
-      const available = db.select({ id: runs.id }).from(runs).where(and(eq(runs.id, run.id), canClaimCheckout(db))).get();
+      const writerBlocked =
+        result.firstContext.policy.runtimeMode !== "read-only" &&
+        options?.isWriterBlockedForCwd?.(result.firstContext.policy.cwd) === true;
+      const available = !writerBlocked &&
+        Boolean(db.select({ id: runs.id }).from(runs).where(and(eq(runs.id, run.id), canClaimCheckout(db))).get());
       if (child) {
         const recovering = db.update(delegations).set({ status: restart ? "recovering" : available ? "starting" : "queued", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
           .where(eq(delegations.id, child.id)).returning().get();
@@ -290,8 +298,18 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),
             eq(threads.queueState, "active"), notExists(db.select().from(attempts)
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
-        const rowStale = checkInputResponsibilityStale(db, row.id, threadId);
-        const targetStale = target ? checkInputResponsibilityStale(db, target.inputId, threadId, steerRunId) : { stale: false as const };
+        const targetRuntimeMode = target ? target.context.policy.runtimeMode : undefined;
+        const rowStale = checkInputResponsibilityStale(
+          db,
+          row.id,
+          threadId,
+          undefined,
+          null,
+          row.policyJson?.runtimeMode ?? targetRuntimeMode,
+        );
+        const targetStale = target
+          ? checkInputResponsibilityStale(db, target.inputId, threadId, steerRunId, null, targetRuntimeMode)
+          : { stale: false as const };
         if (rowStale.stale || targetStale.stale) {
           const activeStale = rowStale.stale ? rowStale : targetStale as Extract<typeof rowStale, { readonly stale: true }>;
           const message = `交付物 ${activeStale.deliverableRef} 责任已移交或结案，已拒绝转插话。`;

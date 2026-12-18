@@ -227,6 +227,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
     result: { firstContext: FirstExecutionContext; binding: WorkspaceBinding } | { error: ErrorInfo },
     at: string,
     pending?: boolean,
+    options?: { readonly isWriterBlockedForCwd?: (cwd: string) => boolean },
   ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string, resolvedMentions?: readonly ExecutionMentionMarkerEntry[]) => string;
@@ -237,7 +238,14 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
    * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).
    * Receipts in `command_receipts` (`scope = 'resume'`) store the resumed kind in `payload_hash`; cross-thread `commandId` reuse returns `commandConflict`.
    */
-  readonly resumeThread: (threadId: string, commandId: string, prompt: string, at: string, pending: boolean) => ResumeResult;
+  readonly resumeThread: (
+    threadId: string,
+    commandId: string,
+    prompt: string,
+    at: string,
+    pending: boolean,
+    options?: { readonly writerExitUnconfirmed?: boolean },
+  ) => ResumeResult;
   /** Enqueue a circuit-broken `restart_auto` continuation (`scope = 'system'`, `payload_hash = 'restart_auto'`). */
   readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number, enabled: boolean) => "queued" | "skipped" | "limited";
 }

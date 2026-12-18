@@ -52,7 +52,7 @@ export const createHostProgram = (
     yield* ownHostState(paths.stateDir);
     const node = yield* Layer.build(NodeServices.layer);
     const base = yield* ChildProcessSpawner.ChildProcessSpawner.pipe(Effect.provide(node));
-    const { spawner, blockedWorkspaces } = yield* Effect.acquireRelease(
+    const { spawner, blockedWorkspaces, processMonitor } = yield* Effect.acquireRelease(
       Effect.promise(() => prepareProviderSpawner(paths.stateDir, base)),
       registration => Effect.sync(registration.release),
     );
@@ -79,7 +79,7 @@ export const createHostProgram = (
       const runtimeHostLayer = makeRuntimeHostLayer(scope => {
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
       }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,
-        kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+        kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths, processMonitor).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
       return yield* makeHttpTransport(providerDrivers, port, session).pipe(Effect.provide(context));

@@ -94,6 +94,7 @@ function handlePumpExit(
       const owner = current.owner;
       state.entries.delete(threadId);
       yield* Scope.close(current.scope, Exit.succeed(undefined));
+      state.options.onSessionClosed?.(threadId);
 
       return { threadId, providerSessionId: runtime.providerSessionId, owner, cause };
     }),

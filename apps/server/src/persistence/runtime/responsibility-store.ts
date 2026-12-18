@@ -12,6 +12,7 @@ import type {
   LateDelegationEvidence,
   ResponsibilityHandoffReceipt,
   ResponsibilityTransferAction,
+  RuntimeMode,
 } from "@workloom/contracts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import type {
@@ -356,11 +357,17 @@ export function checkInputResponsibilityStale(
   threadId: string,
   runId?: string,
   delegationHint?: Pick<typeof delegations.$inferSelect, "id" | "parentRunId" | "parentThreadId"> | null,
+  runtimeMode?: RuntimeMode,
 ): StaleResponsibilityCheck {
+  // Authorized read-only verification/investigation never revives write authority.
+  if (runtimeMode === "read-only") return { stale: false };
+
   // Determine whether this input belongs to a managed child thread; if so, ownership is checked against parentThreadId.
   let ownerThreadId = threadId;
   let effectiveDelegation = delegationHint ?? null;
-  if (!effectiveDelegation) {
+  if (effectiveDelegation) {
+    ownerThreadId = effectiveDelegation.parentThreadId;
+  } else {
     const threadRow = db.select({ parentThreadId: threads.parentThreadId, readOnly: threads.readOnly })
       .from(threads).where(eq(threads.id, threadId)).get();
     if (threadRow?.readOnly && threadRow.parentThreadId) {
@@ -373,26 +380,21 @@ export function checkInputResponsibilityStale(
             .from(delegations).where(eq(delegations.boundRunId, runId)).get()
           : undefined)
         ?? null;
-      if (!effectiveDelegation) {
-        const inputRow = db.select({ continuationJson: threadInputs.continuationJson }).from(threadInputs)
-          .where(eq(threadInputs.id, inputId)).get();
-        if (inputRow?.continuationJson?.sourceRunId) {
-          effectiveDelegation = db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
-            .from(delegations).where(eq(delegations.boundRunId, inputRow.continuationJson.sourceRunId)).get() ?? null;
-        }
-      }
-      if (!effectiveDelegation) {
-        // Fallback to the child thread's latest delegation on the same parent.
-        effectiveDelegation = db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
-          .from(delegations).where(and(eq(delegations.childThreadId, threadId), eq(delegations.parentThreadId, threadRow.parentThreadId)))
-          .orderBy(desc(delegations.createdAt), desc(delegations.id)).get() ?? null;
-      }
+      // Never guess by querying the child thread's latest delegation; reused members running
+      // unrelated tasks must not inherit a prior stale delegation. Multi-hop continuations are
+      // resolved strictly along exact continuation links by resolveInputAssociation below.
     }
-  } else {
-    ownerThreadId = effectiveDelegation.parentThreadId;
   }
 
-  // If a direct association exists on the delegation, check it first (direct beats inherited).
+  // Direct association on the input itself takes precedence if explicitly bound.
+  const directInput = readEntityAssociation(db, "input", inputId);
+  if (directInput) {
+    return checkAssociationStale(db, {
+      deliverableRef: directInput.deliverableRef,
+      deliverableVersion: directInput.deliverableVersion,
+    }, ownerThreadId);
+  }
+  // If bound to a specific delegation, resolve that delegation (direct delegation beats parent input).
   if (effectiveDelegation) {
     const delAssoc = resolveDelegationAssociation(db, effectiveDelegation);
     if (delAssoc) return checkAssociationStale(db, delAssoc, ownerThreadId);
