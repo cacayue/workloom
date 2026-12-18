@@ -1,5 +1,5 @@
 import { formatHostContextBlock } from "../shared/host-context-blocks.ts";
-import { buildCollaborationRecoverySummary, buildContinuityPlan } from "./context-continuity.ts";
+import { buildContinuityPlan } from "./context-continuity.ts";
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
@@ -606,30 +606,34 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           throw new RuntimeError("Workspace:Busy", "原写者退出状态未确认，已阻止并发写入。");
         }
         const threadSnapshot = yield* storeOperation(() => readStore.snapshot(claim.threadId));
+        const hasPriorAttempts = threadSnapshot?.attempts.some(a => a.runId !== claim.runId) === true;
+        const threadLedger = hasPriorAttempts
+          ? yield* storeOperation(() => readStore.history.continuityLedger?.(claim.threadId) ?? null)
+          : null;
         const delegationSnapshot = yield* storeOperation(() =>
           delegations.getAdoptionSnapshot?.(claim.runId, claim.inputId) ?? null);
         const providerThreadId = threadSnapshot?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
         )?.providerThreadId;
-        const boardView = yield* storeOperation(() => board.view(claim.threadId));
-        const isManagedChild = !!delegations.managedChild(claim.threadId);
-        const collaborationSummary = !isManagedChild
-          ? buildCollaborationRecoverySummary(
-            delegations.listByParent(claim.threadId),
-            executor.listPendingRequests,
-            claim.runId,
-          )
-          : undefined;
-        const continuityPlan = buildContinuityPlan({
+        const continuityPlan = yield* storeOperation(() => buildContinuityPlan({
           snapshot: threadSnapshot,
+          ledger: threadLedger,
           currentRunId: claim.runId,
           currentInputId: claim.inputId,
           context,
           ...(providerThreadId !== undefined && { targetProviderThreadId: providerThreadId }),
-          board: boardView,
-          pendingRequests: executor.listPendingRequests(claim.threadId),
-          ...(collaborationSummary !== undefined && { collaborationSummary }),
-        });
+          loadMaterial: () => {
+            const isManagedChild = !!delegations.managedChild(claim.threadId);
+            return {
+              board: board.view(claim.threadId),
+              pendingRequests: executor.listPendingRequests(claim.threadId),
+              ...(!isManagedChild && {
+                collaborationRecords: delegations.listByParent(claim.threadId),
+                listPendingRequests: executor.listPendingRequests,
+              }),
+            };
+          },
+        }));
         const blocks = Effect.promise(async signal => [
           ...(await referenceBlocks(claim, readReference, signal)),
           ...(continuityPlan?.block ? [continuityPlan.block] : []),

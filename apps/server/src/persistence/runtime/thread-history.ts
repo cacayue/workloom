@@ -1,6 +1,6 @@
 import { runExecutionResultSchema, toExecutionMentionRef, type Attempt, type ExecutionAdoptionRecord, type HistoryRound, type ThreadInput } from "@workloom/contracts";
 import { and, desc, eq, getColumns, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import type { ThreadHistory } from "../../shared/ports/thread-history.ts";
+import type { LedgerSourceKind, ThreadContinuityLedger, ThreadHistory } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
 import { historyTasks } from "./history-tasks.ts";
 import { timelineProjection } from "./thread-events.ts";
@@ -187,6 +187,74 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       const assistantMessageIds = timeline ? [...timeline.values()]
         .filter(item => item.kind === "assistant_message").map(item => item.refId) : [];
       return { ...round, assistantMessageIds, cwd: cwd ?? undefined };
+    }),
+    continuityLedger: (threadId): ThreadContinuityLedger | null => withReadTx(db.$client, () => {
+      if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
+      const rawInputs = db.select({ rowid: ordinal, row: getColumns(inputs) })
+        .from(inputs)
+        .where(eq(inputs.threadId, threadId))
+        .orderBy(ordinal)
+        .all();
+      const inputModels = rawInputs.map(entry => toThreadInput(entry.row));
+      const runRows = db.select({ id: runs.id }).from(runs).where(eq(runs.threadId, threadId)).all();
+      const runIds = runRows.map(run => run.id);
+      const tasks = inputModels.length ? historyTasks(db, threadId, inputModels, runIds) : { instruction: new Map(), byId: new Map() };
+
+      const eventInput = sql<string>`json_extract(${events.payloadJson}, '$.input.id')`;
+      const inputIds = inputModels.map(item => item.id);
+      const anchors = inputIds.length
+        ? db.select({
+          id: eventInput,
+          accepted: sql<number>`min(${events.seq})`.mapWith(Number),
+          latest: sql<number>`max(${events.seq})`.mapWith(Number),
+          steered: sql<number | null>`min(case when json_extract(${events.payloadJson}, '$.input.status') = 'dispatched'
+            and json_extract(${events.payloadJson}, '$.input.deliveryMode') = 'steer' then ${events.seq} end)`.mapWith(Number),
+        }).from(events).where(and(
+          eq(events.threadId, threadId),
+          eq(events.eventType, "inputUpdated"),
+          inArray(eventInput, inputIds),
+        )).groupBy(eventInput).all()
+        : [];
+      const anchorById = new Map(anchors.map(row => [row.id, row]));
+
+      const dispatched = runIds.length
+        ? db.select({ id: events.attemptId, seq: sql<number>`min(${events.seq})`.mapWith(Number) })
+          .from(events)
+          .where(and(
+            eq(events.threadId, threadId),
+            eq(events.eventType, "attemptUpdated"),
+            inArray(events.runId, runIds),
+          )).groupBy(events.attemptId).all()
+        : [];
+      const attemptDispatchSeq = new Map<string, number>();
+      for (const row of dispatched) {
+        if (row.id !== null) attemptDispatchSeq.set(row.id, row.seq);
+      }
+
+      const ledgerInputs = rawInputs.map((entry, idx) => {
+        const inputModel = inputModels[idx]!;
+        const anchor = anchorById.get(inputModel.id);
+        let sourceKind: LedgerSourceKind = inputModel.sourceKind;
+        let delegationId: string | undefined;
+        if (inputModel.sourceKind === "user") {
+          const instruction = tasks.instruction.get(inputModel.id);
+          if (instruction) {
+            sourceKind = instruction.sourceKind;
+            delegationId = instruction.delegationId;
+          }
+        }
+        return {
+          input: inputModel,
+          ledgerOrdinal: Number(entry.rowid),
+          sourceKind,
+          ...(delegationId && { delegationId }),
+          acceptedSeq: anchor?.accepted ?? null,
+          lastEventSeq: anchor?.latest ?? null,
+          steerDeliverySeq: anchor?.steered ?? null,
+        };
+      });
+
+      return { inputs: ledgerInputs, attemptDispatchSeq };
     }),
   };
 }
