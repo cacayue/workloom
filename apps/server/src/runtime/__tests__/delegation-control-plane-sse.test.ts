@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { BoardQuote, BoardSourceQuery, BoardView, ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
+import { serializePromptFragments, type BoardQuote, type BoardSourceQuery, type BoardView, type ServerProvider, type ThreadIndexStreamEvent, type ThreadStreamEvent } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -1059,4 +1059,102 @@ it("enforces Crew CRUD invariants (min 1 preset, 403 scope, 404 not found, DELET
     } finally {
       rmSync(otherRepo, { recursive: true, force: true });
     }
+  }));
+
+  it("allows steering with @file and $skill promptFragments on steer-capable runs while keeping @thread references queued", () => withHost(async ({ url, repo, provider }) => {
+    const project = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name: "SteerFragments", workspaceRoot: repo }),
+    });
+    expect(project.status).toBe(200);
+    const target = { instanceId: "codex", model: "test" };
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        threadId: "ref-source",
+        commandId: "launch-ref",
+        prompt: "Reference source",
+        binding: { projectId: project.body.id, worktreeId: null },
+        selection: target,
+        policy: { runtimeMode: "auto" },
+      }),
+    })).status).toBe(200);
+    const refTurn = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(refTurn, "ref done");
+
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        threadId: "steer-main",
+        commandId: "launch-main",
+        prompt: "Initial work",
+        binding: { projectId: project.body.id, worktreeId: null },
+        selection: target,
+        policy: { runtimeMode: "auto" },
+      }),
+    })).status).toBe(200);
+    const mainTurn = await Effect.runPromise(Queue.take(provider.started));
+
+    // Wait until the active run transitions to running.
+    await waitFor(
+      () => httpJson<{ thread: { activeRun: { status: string; runId: string } | null } }>(url, "/api/threads/steer-main"),
+      res => res.body.thread.activeRun?.status === "running",
+    );
+
+    // @file + $skill promptFragments MUST be eligible to steer an active compatible Run.
+    const steerFileSkill = await httpJson<{ kind: string; receipt: { runId: string | null } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "steer-file-skill",
+        prompt: "Check @src/index.ts with $review",
+        promptFragments: [
+          { kind: "text", text: "Check " },
+          { kind: "file", path: "src/index.ts", label: "index.ts" },
+          { kind: "text", text: " with " },
+          { kind: "skill", name: "review" },
+        ],
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "steer",
+      }),
+    });
+    expect(steerFileSkill.status).toBe(200);
+    expect(steerFileSkill.body).toMatchObject({ kind: "accepted", receipt: { runId: mainTurn.runId } });
+    expect(provider.steers).toContain("Check @src/index.ts with $review");
+
+    // @thread reference still cannot steer (must queue on auto, reject explicit steer).
+    const threadRefFragments = [
+      { kind: "text" as const, text: "Read " },
+      { kind: "thread" as const, threadId: "ref-source", label: "Reference source" },
+    ];
+    const threadRefPrompt = serializePromptFragments(threadRefFragments);
+    const steerThreadRef = await httpJson<{ error: { code: string } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "steer-thread-ref",
+        prompt: threadRefPrompt,
+        promptFragments: threadRefFragments,
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "steer",
+      }),
+    });
+    expect(steerThreadRef.status).toBe(409);
+    expect(steerThreadRef.body.error.code).toBe("Runtime:SteerUnavailable");
+
+    const queueThreadRef = await httpJson<{ kind: string; receipt: { runId: string | null } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "queue-thread-ref",
+        prompt: threadRefPrompt,
+        promptFragments: threadRefFragments,
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "auto",
+      }),
+    });
+    expect(queueThreadRef.status).toBe(200);
+    expect(queueThreadRef.body).toMatchObject({ kind: "accepted", receipt: { runId: null } });
+
+    await provider.completeTurn(mainTurn, "done");
   }));
