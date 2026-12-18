@@ -2,6 +2,7 @@ import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
+  InterruptDelegationBody,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
 
@@ -18,6 +19,7 @@ export interface FollowUpCommand {
   references?: NonNullable<LaunchThreadBody["references"]>;
   executionMentions?: readonly ExecutionMentionRef[];
   promptFragments?: readonly PromptFragment[];
+  deliverableRef?: string;
   attachments: AttachmentRef[];
 }
 
@@ -42,6 +44,8 @@ export const threads = {
     api.threads.readDelegationResult({ params: { threadId, delegationId }, query: { boundRunId } }, { signal }),
   cancelDelegation: (threadId: string, delegationId: string) =>
     api.threads.cancelDelegation({ params: { threadId, delegationId } }),
+  interruptDelegation: (threadId: string, delegationId: string, body: InterruptDelegationBody) =>
+    api.threads.interruptDelegation({ params: { threadId, delegationId }, body }),
   followUp: (threadId: string, body: FollowUpBody) => api.threads.sendFollowUp({ params: { threadId }, body }),
   reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
@@ -52,8 +56,14 @@ export const threads = {
     api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (threadId: string, { selection, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry") =>
-    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: { ...body, ...(promptFragments?.length && { promptFragments: [...promptFragments] }), ...(executionMentions?.length && { executionMentions: [...executionMentions] }), selection: wireSelection(selection) } }),
+  send: (threadId: string, { selection, executionMentions, promptFragments, deliverableRef, ...body }: FollowUpCommand, intent?: "retry") =>
+    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
+      ...body,
+      ...(promptFragments?.length && { promptFragments: [...promptFragments] }),
+      ...(executionMentions?.length && { executionMentions: [...executionMentions] }),
+      ...(deliverableRef !== undefined && { deliverableRef }),
+      selection: wireSelection(selection),
+    } }),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
   resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
@@ -64,6 +74,7 @@ export const threads = {
   unsettle: (id: string) => api.threads.unsettle({ params: { threadId: id } }),
   archive: (id: string) => api.threads.archive({ params: { threadId: id } }),
   restore: (id: string) => api.threads.restore({ params: { threadId: id } }),
+  deleteThread: (id: string) => api.threads.deleteThread({ params: { threadId: id } }),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
   resolveTarget: (body: ResolveTargetBody, signal?: AbortSignal) =>
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),

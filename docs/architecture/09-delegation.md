@@ -9,7 +9,7 @@
 
 ## 1. 进程与资源原语：去角色白名单、可配深度与诚实错误码
 
-普通对话按 [INV-02](09-orchestrator.md) 不挂载委派工具。MCP 可用时，普通线程和直属子线程只挂载 `board_read` 与 `board_write`（见[共享工作底稿](09-collaboration.md#共享工作底稿)）；启用协作的父线程按[工具清单](../../apps/server/src/mcp/orchestration-tools.ts)挂载全部 **11 个 Host MCP 工具**（9 个 `agent_*` 协作与预设工具 + 2 个 `board_*` 底稿工具）。见[会话范围](../../apps/server/src/mcp/mcp-session-registry.ts)及[底稿授权变化](../work/m1.8-f5-c-working-board.md)。
+根线程默认启用 Workloom 可追溯协作（`collaborationEnabled: true`），简单单人问题由主 Agent 直接答复而不自动建队；用户自然请求分工或显式点名时直接经 `agent_spawn` 委派，无需额外配置开关、审批或关键词强制派发。显式传入 `collaborationEnabled: false` 时收窄为 `root`（仅 5 项底稿/读线程/交接工具，拒绝 `agent_spawn`）；托管直属子线程保持 `board`（仅 3 项底稿/自身历史工具，遵守 `max_depth = 1`）；只读上限继续按两步强制边界约束子成员。Codex 适配器启动时显式禁用原生 `features.multi_agent` / `features.multi_agent_v2`，确保委派不旁路至不可追溯的驱动内部子代理。见[会话范围](../../apps/server/src/mcp/mcp-session-registry.ts)与[底稿授权变化](../work/m1.8-f5-c-working-board.md)。
 
 ### 11 个 Host MCP 工具契约（当前实现）
 

@@ -1,3 +1,4 @@
+import { STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { outlivesPrompt, projectUsage } from "./policy.ts";
 import { realpath } from "node:fs/promises";
@@ -23,7 +24,15 @@ function userPrompt(content: string) {
   const start = "<USER_REQUEST>\n";
   const end = content.lastIndexOf("\n</USER_REQUEST>");
   if (!content.startsWith(start) || end < start.length) return content;
-  return stripHostContextBlocks(content.slice(start.length, end));
+  let inner = content.slice(start.length, end);
+  for (const prefix of STATIC_ORCHESTRATION_PREFIXES) {
+    const withGap = prefix + "\n\n";
+    if (inner.startsWith(withGap)) {
+      inner = inner.slice(withGap.length);
+      break;
+    }
+  }
+  return stripHostContextBlocks(inner);
 }
 
 export function mcpServersFor(mount?: ProviderOrchestrationMcpMount) {

@@ -19,7 +19,7 @@
 跨线程协作严格遵守 [总览全局公理](README.md#全局架构公理architectural-invariants)：
 
 - **INV-01（单协调中心）**：Host 持有父子谱系、槽位、写互斥、取消裁决与结果归属；前端重连按父/子各线程各自的 `throughSeq` 独立追平，不重发命令。
-- **INV-02（委派按需启用）**：普通单人对话不挂载委派 MCP、不建团队；仅当用户启用协作或进入对应工作台时才开放受权委派。M1.8 的线程 Board 默认可用，读写能力与委派权限分开，不自动注入内容。
+- **INV-02（委派按需发生、默认可追溯）**：简单单人问题直接答复、不自动建团队；主线程默认允许按需调用 Workloom 可追溯委派（无需额外设置开关或审批，也不靠关键词强制派发），显式传入 `collaborationEnabled: false` 或托管子线程（`max_depth = 1`）严格禁用委派并隔离驱动原生子代理。M1.8 的线程 Board 默认可用，读写能力与委派权限分开，不自动注入内容。
 - **INV-03（事实各有来源）**：`host-state.db`（SQLite v15）保留输入、回执、运行关联、委派账本、待决请求、预设/Crew 与底稿修订；其中 `thread_inputs` 以结构化列（`prompt_fragments_json`、`execution_mentions_json`、`main_preset_json`）持久化提示片段、点名与主预设事实，`delegations` 以结构化列（`preset_source_json`、`adoption_snapshot_json`、`adoption_settled_json`）持久化预设来源与采用账本，不再借用系统事件标记字段保存状态。对话正文归 Provider 原生会话；代码与文档以实际工作区和 Git 为准。不自动改写 Plan，不另建平行文件总线。
 - **INV-04（人的决定）**：业务取舍由人决定；原生审批与敏感问题仅由有权用户对单笔有效请求裁决，父 Agent 仅可按已有决定回答非敏感普通提问。
 - **INV-05（协作完成 ≠ 业务验收）**：成员空闲、任务返回、复核通过或父级已消费通知均不自动代表任务完成、主 Agent 采纳、业务验收通过、关闭 Issue 或发布。

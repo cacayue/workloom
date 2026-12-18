@@ -180,10 +180,13 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     [activeCrewMix.baseCrewId],
   );
 
+  const membersReady = !threadId || (Boolean(parent) && (rows.length === 0 || memberDirectory.isSuccess));
   const catalog = useExecutionPresetsCatalog({
     scopeProjectId: activeProjectId,
     providers,
+    providersLoading: props.model.providersLoading,
     members: threadId ? members : [],
+    membersReady,
     tasks: threadId ? tasks : [],
     requests: threadId ? requests : [],
     cancellingIds: cancelling,
@@ -220,14 +223,17 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     if (!ctx) return undefined;
     const activeCtx = ctx;
 
-    const overrideSummary = describeSelectionOverride(
-      presetBaseline,
-      activeCtx.selection,
-      activeCtx.baselineMode,
-      activeCtx.mode,
-      activeCtx.providers,
-      tWorkbench,
-    );
+    const hasPresetOverrideBase = activeCtx.isDraft ? Boolean(activeCtx.mainPresetId) : activeCtx.hasPresetBaseline;
+    const overrideSummary = hasPresetOverrideBase && !activeCtx.isEditing
+      ? describeSelectionOverride(
+          presetBaseline,
+          activeCtx.selection,
+          activeCtx.baselineMode,
+          activeCtx.mode,
+          activeCtx.providers,
+          tWorkbench,
+        )
+      : null;
     const invalidExecutionRefs = catalog.computeInvalidRefs(activeCtx.chipDoc);
     const brokenChips = findBrokenExecutionChips(activeCtx.chipDoc, invalidExecutionRefs);
     const modalOpen = teamModal.scopeKey === scopeKey && teamModal.open;
@@ -314,7 +320,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
               ctx.setPrompt(updated.text, updated.doc);
             }}
           />
-          {!ctx.isDraft && (
+          {!ctx.isDraft && !ctx.isEditing && hasPresetOverrideBase && (
             <TemporaryOverrideBanner
               className="mb-2"
               overrideSummary={overrideSummary}
@@ -439,6 +445,21 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       await threads.respondRequest(id, requestId, body);
       setRevision(value => value + 1);
       if (id === member) child.refresh(true);
+    },
+    onInterrupt: async (delegationId, expectedRunId) => {
+      setFailure("");
+      try {
+        const outcome = await threads.interruptDelegation(threadId, delegationId, {
+          expectedRunId,
+          requestKey: crypto.randomUUID(),
+        });
+        setRevision(value => value + 1);
+        child.refresh(true);
+        return outcome;
+      } catch (error) {
+        setFailure(message(error));
+        return undefined;
+      }
     },
     onFollowUp: async command => {
       setFailure("");

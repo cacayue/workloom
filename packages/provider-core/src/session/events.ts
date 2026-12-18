@@ -1,4 +1,4 @@
-import type { AttemptUsage, ProviderThreadId, IsoDateTime, ProviderSessionId, RuntimeRequest } from "@workloom/contracts";
+import type { AttemptUsage, CompactionEventPhase, ProviderThreadId, IsoDateTime, ProviderSessionId, RuntimeRequest, RunId, AttemptId, ProviderTurnId } from "@workloom/contracts";
 import type {
   ProviderSessionNotice, ProviderSessionReasoning, ProviderResumeThreadInput, ProviderSessionMessage, ProviderSessionToolCall,
   ProviderTurnRef, ProviderTurnTerminalOutcome,
@@ -16,6 +16,17 @@ export type ProviderSessionEvent = EventEnvelope & (
   | ({ readonly type: "turn.usage"; readonly usage: AttemptUsage } & ProviderTurnRef)
   | ({ readonly type: "turn.terminal"; readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage; readonly startedAt?: IsoDateTime | null; readonly endedAt?: IsoDateTime | null } & ProviderTurnRef & ProviderTurnTerminalOutcome)
   | { readonly type: "session.notice"; readonly notice: ProviderSessionNotice; readonly providerThreadId?: ProviderThreadId }
+  | {
+      readonly type: "compaction.updated";
+      readonly providerThreadId: ProviderThreadId;
+      readonly runId?: RunId;
+      readonly attemptId?: AttemptId;
+      readonly providerTurnId?: ProviderTurnId;
+      readonly compactionId?: string;
+      readonly phase: CompactionEventPhase;
+      readonly summary?: string;
+      readonly errorMessage?: string;
+    }
   | ({ readonly type: "reasoning.updated"; readonly reasoning: ProviderSessionReasoning } & ProviderTurnRef)
   | ({ readonly type: "message.updated"; readonly message: ProviderSessionMessage } & ProviderTurnRef)
   | ({ readonly type: "tool_call.updated"; readonly toolCall: ProviderSessionToolCall } & ProviderTurnRef)

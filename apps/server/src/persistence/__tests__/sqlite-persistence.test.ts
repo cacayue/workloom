@@ -386,9 +386,9 @@ describe("SQLite v14 to v15 structured column backfill", () => {
       .filter(entry => entry.isDirectory())
       .map(entry => entry.name)
       .sort();
-    const v15Dir = migrationDirs.at(-1)!;
-    for (const name of migrationDirs) {
-      if (name === v15Dir) continue;
+    const v15Index = migrationDirs.indexOf("20261217113050_structured_input_and_adoption");
+    expect(v15Index).toBeGreaterThan(0);
+    for (const name of migrationDirs.slice(0, v15Index)) {
       cpSync(join(migrationsFolder, name), join(v14Migrations, name), { recursive: true });
     }
 
@@ -552,7 +552,8 @@ describe("SQLite v14 to v15 structured column backfill", () => {
       await Effect.runPromise(
         Effect.gen(function* () {
           const db = yield* HostStateDb;
-          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(15);
+          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(HOST_STATE_BASELINE_USER_VERSION);
+          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(16);
           expect(Number((db.$client.prepare("SELECT count(*) AS n FROM thread_events").get() as { n: number }).n)).toBe(v14SeqCount);
 
           const readStore = createThreadReadStore(db);
@@ -644,5 +645,275 @@ describe("SQLite v14 to v15 structured column backfill", () => {
         }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
       );
     }
+  });
+});
+
+describe("SQLite v16 deliverable responsibilities migration", () => {
+  const expectedTables = ["deliverable_responsibilities", "responsibility_handoffs", "deliverable_associations"];
+  const expectedIndexes = [
+    "deliverable_associations_ref",
+    "deliverable_responsibilities_owner",
+    "deliverable_responsibilities_project",
+    "responsibility_handoff_request",
+    "responsibility_handoff_version",
+  ];
+
+  function copyFormalV15Migrations(dir: string) {
+    const v15Dir = join(dir, "v15-migrations");
+    mkdirSync(v15Dir, { recursive: true });
+    const migrationDirs = readdirSync(migrationsFolder, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => entry.name)
+      .sort();
+    const v15Index = migrationDirs.indexOf("20261217113050_structured_input_and_adoption");
+    expect(v15Index).toBeGreaterThan(0);
+    for (const name of migrationDirs.slice(0, v15Index + 1)) {
+      cpSync(join(migrationsFolder, name), join(v15Dir, name), { recursive: true });
+    }
+    return v15Dir;
+  }
+
+  function assertV16SchemaAndConstraints(raw: DatabaseSync) {
+    expect(raw.prepare("PRAGMA user_version").get()?.user_version).toBe(16);
+    expect(raw.prepare("PRAGMA foreign_keys").get()?.foreign_keys).toBe(1);
+    expect(raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    const tables = raw.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map(r => String(r.name));
+    for (const table of expectedTables) expect(tables).toContain(table);
+
+    const indexes = raw.prepare("SELECT name FROM sqlite_schema WHERE type = 'index'").all().map(r => String(r.name));
+    for (const index of expectedIndexes) expect(indexes).toContain(index);
+
+    const handoffCols = raw.prepare("PRAGMA table_info('responsibility_handoffs')").all().map(r => String(r.name));
+    expect(handoffCols).toContain("authorization_input_id");
+
+    // Verify CHECK, FK, PK and UNIQUE constraints are genuinely enforced on the rebuilt v16 tables.
+    expect(() => raw.exec(`INSERT INTO deliverable_responsibilities
+      (deliverable_ref, owner_thread_id, version, status, evidence_refs_json, created_at, updated_at, closed_at)
+      VALUES ('bad-ver', 't', 0, 'active', '[]', '2026-12-18T00:00:00Z', '2026-12-18T00:00:00Z', NULL)`))
+      .toThrow(/CHECK constraint/);
+    expect(() => raw.exec(`INSERT INTO deliverable_responsibilities
+      (deliverable_ref, owner_thread_id, version, status, evidence_refs_json, created_at, updated_at, closed_at)
+      VALUES ('bad-closed', 't', 1, 'active', '[]', '2026-12-18T00:00:00Z', '2026-12-18T00:00:00Z', '2026-12-18T00:00:00Z')`))
+      .toThrow(/CHECK constraint/);
+    expect(() => raw.exec(`INSERT INTO responsibility_handoffs
+      (id, deliverable_ref, version, action, from_thread_id, to_thread_id, authorization_basis, operator, evidence_refs_json, request_key, payload_hash, created_at)
+      VALUES ('h-bad-fk', 'missing-ref', 1, 'transfer', NULL, 't', 'basis', 'user', '[]', 'rk-fk', 'ph-fk', '2026-12-18T00:00:00Z')`))
+      .toThrow(/FOREIGN KEY constraint/);
+    expect(() => raw.exec(`INSERT INTO deliverable_associations
+      (entity_kind, entity_id, deliverable_ref, deliverable_version, created_at)
+      VALUES ('invalid', 'e1', 'd', 1, '2026-12-18T00:00:00Z')`))
+      .toThrow(/CHECK constraint/);
+    expect(() => raw.exec(`INSERT INTO deliverable_associations
+      (entity_kind, entity_id, deliverable_ref, deliverable_version, created_at)
+      VALUES ('input', 'e1', 'd', 0, '2026-12-18T00:00:00Z')`))
+      .toThrow(/CHECK constraint/);
+  }
+
+  it("initializes an empty database to v16 with full constraints and idempotent reopen", async () => {
+    const dir = createTempDir("workloom-v16-empty-");
+    const dbPath = join(dir, "empty.sqlite");
+    let firstJournal: unknown[] = [];
+    for (let boot = 0; boot < 2; boot++) {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const db = yield* HostStateDb;
+          assertV16SchemaAndConstraints(db.$client);
+          const journal = db.$client.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
+          if (boot === 0) firstJournal = journal;
+          else expect(journal).toEqual(firstJournal);
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+      );
+    }
+    expect(readdirSync(dir).filter(entry => entry.startsWith("empty.sqlite.backup-"))).toHaveLength(0);
+  });
+
+  it("upgrades a formal v15 database (without responsibility tables) to v16 and reopens idempotently", async () => {
+    const dir = createTempDir("workloom-v16-formal-v15-");
+    const v15Migrations = copyFormalV15Migrations(dir);
+    const dbPath = join(dir, "formal-v15.sqlite");
+    const at = "2026-12-17T12:00:00.000Z";
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: v15Migrations });
+        const raw = db.$client;
+        expect(raw.prepare("PRAGMA user_version").get()?.user_version).toBe(15);
+        const tables = raw.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map(r => String(r.name));
+        for (const table of expectedTables) expect(tables).not.toContain(table);
+        raw.prepare(`INSERT INTO threads (id, title, collaboration_enabled, read_only, queue_state, created_at, updated_at)
+          VALUES ('t-v15', 'Formal V15 Thread', 0, 0, 'active', ?, ?)`).run(at, at);
+      }).pipe(Effect.scoped),
+    );
+
+    let firstJournal: unknown[] = [];
+    for (let boot = 0; boot < 2; boot++) {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const db = yield* HostStateDb;
+          assertV16SchemaAndConstraints(db.$client);
+          expect(db.$client.prepare("SELECT id, title FROM threads WHERE id = 't-v15'").get()).toEqual({
+            id: "t-v15",
+            title: "Formal V15 Thread",
+          });
+          const journal = db.$client.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
+          if (boot === 0) firstJournal = journal;
+          else expect(journal).toEqual(firstJournal);
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+      );
+    }
+    expect(readdirSync(dir).filter(entry => entry.startsWith("formal-v15.sqlite.backup-"))).toHaveLength(0);
+  });
+
+  it("upgrades a 02d99035 bypass v15 database with populated legacy 3 tables to v16, preserving data, adding authorization_input_id, and enforcing constraints on reopen", async () => {
+    const dir = createTempDir("workloom-v16-bypass-v15-");
+    const v15Migrations = copyFormalV15Migrations(dir);
+    const dbPath = join(dir, "bypass-v15.sqlite");
+    const at = "2026-12-17T18:00:00.000Z";
+    const closedAt = "2026-12-17T19:00:00.000Z";
+
+    // 1. Seed a real formal v15 DB and apply the exact 02d99035 sqlite.ts bypass DDL + populated rows.
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: v15Migrations });
+        const raw = db.$client;
+        expect(raw.prepare("PRAGMA user_version").get()?.user_version).toBe(15);
+        raw.exec(`
+          CREATE TABLE IF NOT EXISTS deliverable_responsibilities (
+            deliverable_ref text PRIMARY KEY NOT NULL,
+            project_id text,
+            title text,
+            scope_boundary text,
+            owner_thread_id text NOT NULL,
+            version integer NOT NULL,
+            status text DEFAULT 'active' NOT NULL,
+            candidate_baseline_json text,
+            evidence_refs_json text NOT NULL,
+            created_at text NOT NULL,
+            updated_at text NOT NULL,
+            closed_at text,
+            CONSTRAINT deliverable_version_positive CHECK (version > 0),
+            CONSTRAINT deliverable_status_valid CHECK (status IN ('active', 'completed', 'terminated')),
+            CONSTRAINT deliverable_closed_at CHECK ((status = 'active' AND closed_at IS NULL) OR (status IN ('completed', 'terminated') AND closed_at IS NOT NULL))
+          );
+          CREATE INDEX IF NOT EXISTS deliverable_responsibilities_owner ON deliverable_responsibilities (owner_thread_id, status);
+          CREATE INDEX IF NOT EXISTS deliverable_responsibilities_project ON deliverable_responsibilities (project_id, status);
+          CREATE TABLE IF NOT EXISTS responsibility_handoffs (
+            id text PRIMARY KEY NOT NULL,
+            deliverable_ref text NOT NULL REFERENCES deliverable_responsibilities(deliverable_ref),
+            version integer NOT NULL,
+            action text NOT NULL,
+            from_thread_id text,
+            to_thread_id text NOT NULL,
+            authorization_basis text NOT NULL,
+            operator text NOT NULL,
+            candidate_baseline_json text,
+            evidence_refs_json text NOT NULL,
+            request_key text NOT NULL,
+            payload_hash text NOT NULL,
+            created_at text NOT NULL,
+            CONSTRAINT responsibility_handoff_version_positive CHECK (version > 0),
+            CONSTRAINT responsibility_handoff_action_valid CHECK (action IN ('transfer', 'complete', 'terminate'))
+          );
+          CREATE UNIQUE INDEX IF NOT EXISTS responsibility_handoff_request ON responsibility_handoffs (deliverable_ref, request_key);
+          CREATE UNIQUE INDEX IF NOT EXISTS responsibility_handoff_version ON responsibility_handoffs (deliverable_ref, version);
+          CREATE TABLE IF NOT EXISTS deliverable_associations (
+            entity_kind text NOT NULL,
+            entity_id text NOT NULL,
+            deliverable_ref text NOT NULL,
+            deliverable_version integer NOT NULL,
+            created_at text NOT NULL,
+            PRIMARY KEY (entity_kind, entity_id),
+            CONSTRAINT deliverable_assoc_kind CHECK (entity_kind IN ('input', 'delegation')),
+            CONSTRAINT deliverable_assoc_version CHECK (deliverable_version > 0)
+          );
+          CREATE INDEX IF NOT EXISTS deliverable_associations_ref ON deliverable_associations (deliverable_ref, entity_kind);
+        `);
+
+        raw.prepare(`INSERT INTO deliverable_responsibilities
+          (deliverable_ref, project_id, title, scope_boundary, owner_thread_id, version, status, candidate_baseline_json, evidence_refs_json, created_at, updated_at, closed_at)
+          VALUES
+            ('deliv-export', 'proj-1', 'Export CSV', 'src/export/*', 'thread-b', 2, 'active', ?, ?, ?, ?, NULL),
+            ('deliv-done', 'proj-1', 'Done Report', NULL, 'thread-a', 1, 'completed', NULL, '["ev-done"]', ?, ?, ?)`).run(
+          JSON.stringify({ checkoutPath: "/repo", head: "abc1234" }),
+          JSON.stringify(["ev-1", "ev-2"]),
+          at,
+          at,
+          at,
+          closedAt,
+          closedAt,
+        );
+        raw.prepare(`INSERT INTO responsibility_handoffs
+          (id, deliverable_ref, version, action, from_thread_id, to_thread_id, authorization_basis, operator, candidate_baseline_json, evidence_refs_json, request_key, payload_hash, created_at)
+          VALUES
+            ('h-1', 'deliv-export', 1, 'transfer', NULL, 'thread-a', 'User started export', 'agent:thread-a', NULL, '[]', 'rk-1', 'ph-1', ?),
+            ('h-2', 'deliv-export', 2, 'transfer', 'thread-a', 'thread-b', 'Hand export to B', 'agent:thread-b', ?, '["ev-1"]', 'rk-2', 'ph-2', ?),
+            ('h-3', 'deliv-done', 1, 'complete', 'thread-a', 'thread-a', 'Completed', 'user', NULL, '["ev-done"]', 'rk-3', 'ph-3', ?)`).run(
+          at,
+          JSON.stringify({ checkoutPath: "/repo", head: "abc1234" }),
+          at,
+          closedAt,
+        );
+        raw.prepare(`INSERT INTO deliverable_associations
+          (entity_kind, entity_id, deliverable_ref, deliverable_version, created_at)
+          VALUES
+            ('input', 'inp-old-1', 'deliv-export', 1, ?),
+            ('delegation', 'del-old-1', 'deliv-export', 1, ?)`).run(at, at);
+
+        // Confirm bypass DB lacks authorization_input_id before formal v16 upgrade.
+        const colsBefore = raw.prepare("PRAGMA table_info('responsibility_handoffs')").all().map(r => String(r.name));
+        expect(colsBefore).not.toContain("authorization_input_id");
+      }).pipe(Effect.scoped),
+    );
+
+    // 2. Upgrade via formal v16 migration and reopen once more to verify idempotency and preserved data/constraints.
+    let firstJournal: unknown[] = [];
+    for (let boot = 0; boot < 2; boot++) {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const db = yield* HostStateDb;
+          const raw = db.$client;
+          assertV16SchemaAndConstraints(raw);
+
+          const resps = raw.prepare("SELECT deliverable_ref, project_id, title, owner_thread_id, version, status, closed_at FROM deliverable_responsibilities ORDER BY deliverable_ref").all();
+          expect(resps.map(r => ({ ...r }))).toEqual([
+            { deliverable_ref: "deliv-done", project_id: "proj-1", title: "Done Report", owner_thread_id: "thread-a", version: 1, status: "completed", closed_at: closedAt },
+            { deliverable_ref: "deliv-export", project_id: "proj-1", title: "Export CSV", owner_thread_id: "thread-b", version: 2, status: "active", closed_at: null },
+          ]);
+
+          const handoffs = raw.prepare("SELECT id, deliverable_ref, version, action, from_thread_id, to_thread_id, authorization_input_id, authorization_basis, operator, request_key FROM responsibility_handoffs ORDER BY id").all();
+          expect(handoffs.map(r => ({ ...r }))).toEqual([
+            { id: "h-1", deliverable_ref: "deliv-export", version: 1, action: "transfer", from_thread_id: null, to_thread_id: "thread-a", authorization_input_id: null, authorization_basis: "User started export", operator: "agent:thread-a", request_key: "rk-1" },
+            { id: "h-2", deliverable_ref: "deliv-export", version: 2, action: "transfer", from_thread_id: "thread-a", to_thread_id: "thread-b", authorization_input_id: null, authorization_basis: "Hand export to B", operator: "agent:thread-b", request_key: "rk-2" },
+            { id: "h-3", deliverable_ref: "deliv-done", version: 1, action: "complete", from_thread_id: "thread-a", to_thread_id: "thread-a", authorization_input_id: null, authorization_basis: "Completed", operator: "user", request_key: "rk-3" },
+          ]);
+
+          const assocs = raw.prepare("SELECT entity_kind, entity_id, deliverable_ref, deliverable_version FROM deliverable_associations ORDER BY entity_kind, entity_id").all();
+          expect(assocs.map(r => ({ ...r }))).toEqual([
+            { entity_kind: "delegation", entity_id: "del-old-1", deliverable_ref: "deliv-export", deliverable_version: 1 },
+            { entity_kind: "input", entity_id: "inp-old-1", deliverable_ref: "deliv-export", deliverable_version: 1 },
+          ]);
+
+          // Unique indexes & PK on migrated data remain strictly enforced.
+          expect(() => raw.exec(`INSERT INTO responsibility_handoffs
+            (id, deliverable_ref, version, action, from_thread_id, to_thread_id, authorization_basis, operator, evidence_refs_json, request_key, payload_hash, created_at)
+            VALUES ('h-dup-ver', 'deliv-export', 2, 'transfer', 'thread-b', 'thread-c', 'dup', 'user', '[]', 'rk-dup-ver', 'ph-dup', '${at}')`))
+            .toThrow(/UNIQUE constraint/);
+          expect(() => raw.exec(`INSERT INTO responsibility_handoffs
+            (id, deliverable_ref, version, action, from_thread_id, to_thread_id, authorization_basis, operator, evidence_refs_json, request_key, payload_hash, created_at)
+            VALUES ('h-dup-rk', 'deliv-export', 3, 'transfer', 'thread-b', 'thread-c', 'dup', 'user', '[]', 'rk-2', 'ph-dup', '${at}')`))
+            .toThrow(/UNIQUE constraint/);
+          expect(() => raw.exec(`INSERT INTO deliverable_associations
+            (entity_kind, entity_id, deliverable_ref, deliverable_version, created_at)
+            VALUES ('input', 'inp-old-1', 'deliv-export', 2, '${at}')`))
+            .toThrow(/UNIQUE constraint|PRIMARY KEY/);
+
+          const journal = raw.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
+          if (boot === 0) firstJournal = journal;
+          else expect(journal).toEqual(firstJournal);
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+      );
+    }
+    expect(readdirSync(dir).filter(entry => entry.startsWith("bypass-v15.sqlite.backup-"))).toHaveLength(0);
   });
 });

@@ -23,8 +23,8 @@ export function ThreadHoverCard({ handle }: { handle: ReturnType<typeof PreviewC
     const { row, project } = payload;
     const branch = row.branch;
     const name = project?.name ?? t(row.thread.projectId ? "projectMissing" : "noProject");
-    return <PreviewCard.Portal><PreviewCard.Positioner side="right" align="start" sideOffset={8} className="z-20">
-      <PreviewCard.Popup render={<section />} aria-label={t("threadDetails")} className={popoverSurfaceClass("w-72 max-w-[calc(100vw-16px)] space-y-3 bg-elevated p-3.5")}>
+    return <PreviewCard.Portal><PreviewCard.Positioner side="right" align="start" sideOffset={8} className="pointer-events-none z-20">
+      <PreviewCard.Popup render={<section />} aria-label={t("threadDetails")} className={popoverSurfaceClass("pointer-events-none w-72 max-w-[calc(100vw-16px)] space-y-3 bg-elevated p-3.5")}>
         <div className="flex items-center gap-1.5 text-xs text-secondary"><ProjectBadge projectId={row.thread.projectId} name={name} compact />{name}</div>
         <h3 className="break-words text-sm font-semibold">{row.thread.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs [&_dt]:text-muted [&_dd]:break-all [&_dd]:font-mono-code">

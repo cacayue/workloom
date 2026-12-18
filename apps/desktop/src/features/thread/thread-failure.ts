@@ -70,9 +70,20 @@ const codeKeys = {
 
 export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   if (!(error instanceof ApiClientError)) return error.message;
-  const { code, message } = error.errorInfo;
+  const { code, message, params } = error.errorInfo;
   if (!code) return message;
-  const reason = Object.hasOwn(codeKeys, code) ? t(codeKeys[code as keyof typeof codeKeys], { replace: error.errorInfo.params }) : message;
+  if (code === RUNTIME_ERROR_CODES.WorkspaceBusy) {
+    if (typeof params?.deliverableTitles === "string" && typeof params?.deliverableCount === "number") {
+      return t("deleteDeliverablesBlocked", {
+        count: params.deliverableCount,
+        titles: params.deliverableTitles,
+      });
+    }
+    if (typeof params?.referenceId === "string" && params.referenceId.trim()) {
+      return params.referenceId.trim();
+    }
+  }
+  const reason = Object.hasOwn(codeKeys, code) ? t(codeKeys[code as keyof typeof codeKeys], { replace: params }) : message;
   return `${reason} (${code})`;
 }
 

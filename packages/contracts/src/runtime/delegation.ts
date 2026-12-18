@@ -38,6 +38,33 @@ export const DELEGATION_CONSUMPTION_STATES = [
 export const delegationConsumptionStateSchema = z.enum(DELEGATION_CONSUMPTION_STATES);
 export type DelegationConsumptionState = (typeof DELEGATION_CONSUMPTION_STATES)[number];
 
+export const DELEGATION_RESULT_DISPOSITIONS = [
+  "pending_review",
+  "adopted",
+  "rejected",
+] as const;
+export type DelegationResultDisposition = (typeof DELEGATION_RESULT_DISPOSITIONS)[number];
+
+export const delegationResultDispositionRecordSchema = z.object({
+  disposition: z.enum(DELEGATION_RESULT_DISPOSITIONS),
+  basisInputId: z.string().min(1).exactOptional(),
+  boardBlockId: z.string().min(1).exactOptional(),
+  candidateRef: z.string().min(1).exactOptional(),
+  note: z.string().max(1000).exactOptional(),
+  recordedAt: timestamp,
+  recordedByRunId: z.string().min(1).exactOptional(),
+});
+export type DelegationResultDispositionRecord = DeepReadonly<z.infer<typeof delegationResultDispositionRecordSchema>>;
+
+export const recordDelegationDispositionBodySchema = z.object({
+  disposition: z.enum(DELEGATION_RESULT_DISPOSITIONS),
+  basisInputId: z.string().min(1).exactOptional(),
+  boardBlockId: z.string().min(1).exactOptional(),
+  candidateRef: z.string().min(1).exactOptional(),
+  note: z.string().max(1000).exactOptional(),
+});
+export type RecordDelegationDispositionBody = DeepReadonly<z.infer<typeof recordDelegationDispositionBodySchema>>;
+
 export const delegationTargetSchema = modelSelectionSchema;
 export type DelegationTarget = DeepReadonly<z.infer<typeof delegationTargetSchema>>;
 
@@ -74,6 +101,7 @@ export const delegationSummarySchema = z.object({
   blockedReason: z.string().nullable(),
   resultReady: z.boolean(),
   consumptionState: delegationConsumptionStateSchema.nullable(),
+  resultDisposition: delegationResultDispositionRecordSchema.exactOptional(),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   createdAt: timestamp,
@@ -112,6 +140,7 @@ export const delegationResultViewSchema = z.object({
   refs: z.array(z.unknown()),
   presetSource: presetSourceVersionSchema.exactOptional(),
   adoption: executionAdoptionRecordSchema.exactOptional(),
+  resultDisposition: delegationResultDispositionRecordSchema.exactOptional(),
   error: z.string().exactOptional(),
 });
 export type DelegationResultView = DeepReadonly<z.infer<typeof delegationResultViewSchema>>;
@@ -125,3 +154,33 @@ export const cancelDelegationResultSchema = z.object({
   actualTarget: delegationTargetSchema.nullable(),
 });
 export type CancelDelegationResult = DeepReadonly<z.infer<typeof cancelDelegationResultSchema>>;
+
+export const DELEGATION_INTERRUPT_OUTCOMES = [
+  "accepted",
+  "already_ended",
+  "run_mismatch",
+  "rejected",
+  "unknown",
+] as const;
+export type DelegationInterruptOutcome = (typeof DELEGATION_INTERRUPT_OUTCOMES)[number];
+
+export const interruptDelegationBodySchema = z.object({
+  expectedRunId: z.string().min(1),
+  requestKey: z.string().min(1).exactOptional(),
+  reason: z.string().exactOptional(),
+});
+export type InterruptDelegationBody = DeepReadonly<z.infer<typeof interruptDelegationBodySchema>>;
+
+export const interruptDelegationResultSchema = z.object({
+  delegationId: z.string().min(1),
+  handle: z.string().min(1),
+  childThreadId: z.string().min(1),
+  expectedRunId: z.string().min(1),
+  actualRunId: z.string().min(1).nullable(),
+  outcome: z.enum(DELEGATION_INTERRUPT_OUTCOMES),
+  canFollowUp: z.boolean(),
+  writerExitConfirmed: z.boolean(),
+  requestKey: z.string().min(1).exactOptional(),
+  message: z.string().exactOptional(),
+});
+export type InterruptDelegationResult = DeepReadonly<z.infer<typeof interruptDelegationResultSchema>>;

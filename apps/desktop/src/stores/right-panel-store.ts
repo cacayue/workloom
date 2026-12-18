@@ -50,6 +50,7 @@ interface Store {
   setPanelOpen(key: string, open: boolean): void;
   togglePanel(key: string): void;
   setFileViewMode(key: string, id: string, mode: InspectorFileViewMode): void;
+  removeThread(key: string): void;
 }
 
 export const useRightPanelStore = create<Store>()(persist((set) => {
@@ -91,5 +92,10 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
     setPanelOpen: (key, open) => update(key, p => ({ ...p, open })),
     togglePanel: key => update(key, p => ({ ...p, open: !p.open })),
     setFileViewMode: (key, id, mode) => update(key, p => ({ ...p, tabs: p.tabs.map(t => t.id === id && t.kind === "file" ? { ...t, viewMode: mode } : t) })),
+    removeThread: key => set(state => {
+      if (!(key in state.byThreadId)) return state;
+      const { [key]: _, ...rest } = state.byThreadId;
+      return { byThreadId: rest };
+    }),
   };
 }, { name: "workloom:right-panel:v1", partialize: state => ({ byThreadId: state.byThreadId }) }));

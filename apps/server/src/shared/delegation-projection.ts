@@ -73,6 +73,7 @@ export function toDelegationSummary(
     blockedReason: row.status === "blocked" ? (row.errorCode ?? "awaiting_request") : null,
     resultReady: row.settledAt !== null && row.boundRunId !== null,
     consumptionState: deriveConsumptionState(row, activeRunId),
+    ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
     errorCode: row.errorCode,
     errorMessage: row.errorMessage,
     createdAt: row.createdAt,

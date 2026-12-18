@@ -7,6 +7,8 @@ import type {
   MemberDetailResponse,
   MemberDirectoryResponse,
   MemberReuseEligibility,
+  ProviderCapabilities,
+  ServerProvider,
 } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import { delegationModes } from "./policy-resolver.ts";
@@ -37,6 +39,10 @@ export interface MemberDetailSourceResult {
 export interface MemberReuseDeps {
   readonly authorize?: ((threadId: string) => Promise<void>) | undefined;
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
+  readonly getSnapshots?: (() => Promise<readonly ServerProvider[] | null>) | undefined;
+  readonly getCapabilities?: ((instanceId: string) => Promise<ProviderCapabilities | null>) | undefined;
+  readonly skipAuthorize?: boolean | undefined;
+  readonly skipTargetCheck?: boolean | undefined;
 }
 
 async function isDirectoryAccessible(dir: string): Promise<boolean> {
@@ -64,9 +70,11 @@ async function verifyTargetAvailability(
   runtimeMode: FirstExecutionContext["policy"]["runtimeMode"],
   interactionMode: FirstExecutionContext["policy"]["interactionMode"],
   parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] | undefined,
-  providers: MemberReuseDeps["providers"],
+  deps: Pick<MemberReuseDeps, "providers" | "getSnapshots" | "getCapabilities">,
 ): Promise<MemberReuseEligibility> {
-  const snapshots = await Effect.runPromise(providers.listSnapshots).catch(() => null);
+  const snapshots = deps.getSnapshots
+    ? await deps.getSnapshots()
+    : await Effect.runPromise(deps.providers.listSnapshots).catch(() => null);
   const snapshot = snapshots?.find(item => item.instanceId === selection.instanceId);
   if (!snapshot) {
     return {
@@ -83,9 +91,11 @@ async function verifyTargetAvailability(
       reasonMessage: snapshot.message ?? `Target provider unavailable: ${unavailable}`,
     };
   }
-  const capabilities = await Effect.runPromise(
-    providers.resolveAdapter(selection.instanceId).pipe(Effect.flatMap(adapter => adapter.getCapabilities())),
-  ).catch(() => null);
+  const capabilities = deps.getCapabilities
+    ? await deps.getCapabilities(selection.instanceId)
+    : await Effect.runPromise(
+      deps.providers.resolveAdapter(selection.instanceId).pipe(Effect.flatMap(adapter => adapter.getCapabilities())),
+    ).catch(() => null);
   if (!capabilities || !delegationModes(capabilities, parentRuntimeMode).includes(runtimeMode)) {
     return {
       canFollowUp: false,
@@ -93,7 +103,7 @@ async function verifyTargetAvailability(
       reasonMessage: `Target provider cannot enforce runtimeMode ${runtimeMode}`,
     };
   }
-  const resolved = await providers.resolveModel(selection, interactionMode).catch(() => null);
+  const resolved = await deps.providers.resolveModel(selection, interactionMode).catch(() => null);
   if (!resolved || !selectionsMatch(selection, resolved.selection)) {
     return {
       canFollowUp: false,
@@ -130,7 +140,7 @@ export async function evaluateMemberReuse(
   fact: MemberReuseFactInput | undefined,
   deps: MemberReuseDeps,
 ): Promise<{ readonly reuse: MemberReuseEligibility; readonly authorized: boolean }> {
-  if (!(await isChildThreadAuthorized(deps.authorize, member.childThreadId))) {
+  if (!deps.skipAuthorize && !(await isChildThreadAuthorized(deps.authorize, member.childThreadId))) {
     return {
       authorized: false,
       reuse: unauthorizedReuseEligibility(),
@@ -140,25 +150,31 @@ export async function evaluateMemberReuse(
     return { reuse: member.reuse, authorized: true };
   }
   const dir = fact?.checkoutRoot ?? (fact?.projectId !== null ? fact?.cwd : null);
-  let reuse: MemberReuseEligibility;
-  if (dir && !(await isDirectoryAccessible(dir))) {
-    reuse = {
-      canFollowUp: false,
-      reasonCode: "checkout_unavailable",
-      reasonMessage: `Checkout directory is unavailable: ${dir}`,
-    };
-  } else {
+  let reuse: MemberReuseEligibility = { canFollowUp: true };
+  let didAsyncCheck = false;
+  if (dir) {
+    didAsyncCheck = true;
+    if (!(await isDirectoryAccessible(dir))) {
+      reuse = {
+        canFollowUp: false,
+        reasonCode: "checkout_unavailable",
+        reasonMessage: `Checkout directory is unavailable: ${dir}`,
+      };
+    }
+  }
+  if (reuse.canFollowUp && !deps.skipTargetCheck) {
+    didAsyncCheck = true;
     const selection = fact?.selection ?? member.actualTarget ?? member.requestedTarget;
     reuse = await verifyTargetAvailability(
       selection,
       fact?.runtimeMode ?? member.runtimeMode,
       fact?.interactionMode ?? "default",
       fact?.parentRuntimeMode,
-      deps.providers,
+      deps,
     );
   }
   // Re-verify child authorization after async directory/driver checks before exposing reuse or corrections.
-  if (!(await isChildThreadAuthorized(deps.authorize, member.childThreadId))) {
+  if (!deps.skipAuthorize && didAsyncCheck && !(await isChildThreadAuthorized(deps.authorize, member.childThreadId))) {
     return {
       authorized: false,
       reuse: unauthorizedReuseEligibility(),

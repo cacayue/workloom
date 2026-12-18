@@ -1,7 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import { ORPCError } from "@orpc/server";
 
-function isLoopbackOrigin(rawOrigin: string): boolean {
+export function isLoopbackOrigin(rawOrigin: string): boolean {
   try {
     const origin = new URL(rawOrigin);
     return origin.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname);

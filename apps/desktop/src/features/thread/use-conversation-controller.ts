@@ -17,6 +17,7 @@ import { queuedDocument } from "./reference-clipboard";
 import { extractExecutionMentionRefs, extractPromptFragments, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
+import { composerChips } from "./composer-target-validation";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
@@ -46,6 +47,7 @@ export function useConversationController({ model, actions, stream }: {
     onSettle: (id: string) => Promise<ThreadSummary | undefined>;
     onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
     onRestore: (id: string) => Promise<ThreadSummary | undefined>;
+    onDelete?: ((thread: ThreadSummary) => Promise<boolean> | void) | undefined;
     onForked?: (thread: ThreadSummary) => void;
     onPromoted: (draftId: string, thread: ThreadSummary) => void;
     renderReconnectError?: (error: unknown) => ReactNode;
@@ -119,6 +121,7 @@ export function useConversationController({ model, actions, stream }: {
   const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);
   const defaultBaseMode = (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode || rememberedMode;
   const presetBaseline = (localDraft ?? draft).presetBaseline;
+  const hasPresetBaseline = localDraft ? Boolean(localDraft.mainPresetId) : presetBaseline !== undefined;
   const baselineSelection = presetBaseline !== undefined ? presetBaseline?.selection
     : localDraft ? defaultBaseSelection : lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection;
   const previousMode = lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode;
@@ -218,6 +221,9 @@ export function useConversationController({ model, actions, stream }: {
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const sendBlocked = !!(awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
       (!localDraft?.pending && !draft.pendingCommand && (slotInvalid || slotUnknown || !modeAllowed || !currentModel || staleOptions)));
+  const hasSteerBlockingChip = composerChips(chipDoc).some(
+    chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
+  );
   const action = (invert: boolean, text = prompt): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
@@ -226,7 +232,7 @@ export function useConversationController({ model, actions, stream }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: !chipDoc && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
+      steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
@@ -484,7 +490,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { chipDoc, mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

@@ -3,6 +3,7 @@ import type { DeepReadonly } from "../shared/primitives.ts";
 import { acpRegistryUrlAuthActionSchema } from "./acp-registry.ts";
 import { modelCapabilitiesSchema, providerOptionDescriptorSchema } from "./model.ts";
 import { RUNTIME_POLICY_ENFORCEMENTS, RUNTIME_MODES } from "./provider-policy.ts";
+import { COMPACTION_OBSERVATION_CAPABILITIES } from "./provider-session.ts";
 import { serverProviderUsageLimitsSchema } from "./provider-usage-limits.ts";
 
 const optionalText = z.string().exactOptional();
@@ -90,6 +91,7 @@ export const serverProviderSchema = z.object({
   supportsSteer: optionalFlag,
   canEnforceReadOnly: optionalFlag,
   mcpReachable: optionalFlag,
+  compactionObservation: z.enum(COMPACTION_OBSERVATION_CAPABILITIES).exactOptional(),
   // Application text generation is separate from running a conversation turn.
   supportsTextGeneration: optionalFlag,
   setup: z.object({

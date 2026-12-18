@@ -1,4 +1,4 @@
-import { RUNTIME_MODES } from "@workloom/contracts";
+import { DELEGATION_RESULT_DISPOSITIONS, RESPONSIBILITY_TRANSFER_ACTIONS, RUNTIME_MODES } from "@workloom/contracts";
 
 const string = { type: "string" };
 const object = (properties: object, required: string[] = []) => ({ type: "object", properties, required });
@@ -8,7 +8,57 @@ const target = object({
 }, ["instanceId", "model"]);
 
 const position = object({ threadId: string, inputId: string }, ["threadId", "inputId"]);
-export const boardTools = [
+const candidateBaseline = object({
+  branch: string,
+  headCommit: string,
+  checkoutPath: string,
+  dirtyFingerprint: string,
+  summary: string,
+});
+
+const readThreadTool = {
+  name: "agent_read_thread",
+  description: "Read authorized thread history: omit view for runs, rounds for ledger, or input + inputId.",
+  inputSchema: object({
+    threadId: string, offset: { type: "integer" }, limit: { type: "integer" },
+    view: { type: "string", enum: ["rounds", "input"] }, inputId: string, beforeInputId: string,
+  }, ["threadId"]),
+} as const;
+
+const handoffTools = [
+  {
+    name: "handoff_read",
+    description: "Read handoff state; pass deliverableRef, ownerThreadId or includeCandidate for candidate.",
+    inputSchema: object({
+      deliverableRef: string,
+      ownerThreadId: string,
+      includeClosed: { type: "boolean" },
+      includeCandidate: { type: "boolean" },
+    }),
+  },
+  {
+    name: "handoff_transfer",
+    description: "Register, transfer, complete or terminate a deliverable when user intent is clear.",
+    inputSchema: object({
+      deliverableRef: string,
+      fromThreadId: string,
+      toThreadId: string,
+      expectedVersion: { type: "integer" },
+      requestKey: string,
+      action: { type: "string", enum: [...RESPONSIBILITY_TRANSFER_ACTIONS] },
+      authorizationInputId: string,
+      authorizationBasis: string,
+      title: string,
+      scopeBoundary: string,
+      candidateBaseline,
+      evidenceRefs: { type: "array", items: string },
+      associatedDelegationIds: { type: "array", items: string },
+      associatedInputIds: { type: "array", items: string },
+    }, ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"]),
+  },
+] as const;
+
+const sharedBoardTools = [
   { name: "board_read", description: "Read {} for input IDs and directory, blockId for one body or after for changes. Replace blocks.", inputSchema: object({
     blockId: string, after: { type: "integer" },
   }) },
@@ -22,13 +72,24 @@ export const boardTools = [
   }, ["requestKey", "title", "markdown", "kind"]) },
 ] as const;
 
+export const boardTools = [
+  ...sharedBoardTools,
+  readThreadTool,
+] as const;
+
+export const rootTools = [
+  ...sharedBoardTools,
+  readThreadTool,
+  ...handoffTools,
+] as const;
+
 export const orchestrationTools = [
   { name: "agent_targets", description: "List instances. instanceId pages models; add model for options. Use nextOffset as offset.", inputSchema: object({
     instanceId: string, model: string, offset: { type: "integer" },
   }) },
-  { name: "agent_spawn", description: "Spawn; shared, inherits mode. Example: {\"prompt\":\"...\",\"presetId\":\"p\"}", inputSchema: object({
+  { name: "agent_spawn", description: "Spawn child; shared writes wait on parent turn. Use isolation:'worktree' for parallel writes.", inputSchema: object({
     presetId: string,
-    target, prompt: string, refs: { type: "array", items: string }, requestKey: string,
+    target, prompt: string, refs: { type: "array", items: string }, deliverableRef: string, requestKey: string,
     role: string, title: string,
     isolation: { type: "string", enum: ["shared", "worktree"] },
     runtimeMode: { type: "string", enum: RUNTIME_MODES },
@@ -38,22 +99,31 @@ export const orchestrationTools = [
     requestKey: string, handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" },
   }) },
   { name: "agent_read_result", description: "Read with handle from spawn, e.g. {\"handle\":\"d1\"}, not delegationId.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
-  { name: "agent_follow_up", description: "Queue or steer a message to a child.", inputSchema: object({
-    childThreadId: string, commandId: string, prompt: string, deliveryMode: string, expectedRunId: string,
+  { name: "agent_follow_up", description: "Queue or steer a child follow-up; pass selection to switch model within existing permissions.", inputSchema: object({
+    childThreadId: string, commandId: string, prompt: string,
+    deliveryMode: { type: "string", enum: ["queue", "steer"] },
+    expectedRunId: string,
+    selection: target,
   }, ["childThreadId", "commandId", "prompt"]) },
-  { name: "agent_read_thread", description: "Self/direct child: omit view for runs, rounds for ledger, input + inputId for original messages.", inputSchema: object({
-    threadId: string, offset: { type: "integer" }, limit: { type: "integer" },
-    view: { type: "string", enum: ["rounds", "input"] }, inputId: string, beforeInputId: string,
-  }, ["threadId"]) },
+  readThreadTool,
   { name: "agent_answer", description: "Answer non-secret child questions from agent_ps. Approvals require a human.", inputSchema: object({
     handle: string, boundRunId: string, attemptId: string, requestId: string,
     answers: { type: "array", items: object({ id: string, values: { type: "array", items: string } }, ["id", "values"]) },
   }, ["handle", "boundRunId", "attemptId", "requestId", "answers"]) },
   { name: "agent_kill", description: "Cancel a child task.", inputSchema: object({ handle: string, reason: string }, ["handle"]) },
+  { name: "agent_interrupt", description: "Interrupt one active child Run by handle and expectedRunId without cancelling the member.", inputSchema: object({
+    handle: string, expectedRunId: string, requestKey: string, reason: string,
+  }, ["handle", "expectedRunId"]) },
+  { name: "agent_record_disposition", description: "Record adopted, rejected or pending_review disposition for a child result with basis/candidate.", inputSchema: object({
+    handle: string,
+    disposition: { type: "string", enum: [...DELEGATION_RESULT_DISPOSITIONS] },
+    basisInputId: string, boardBlockId: string, candidateRef: string, note: string,
+  }, ["handle", "disposition"]) },
   { name: "agent_presets", description: "Read-only presets and crews: omit view for catalog, crew + crewId, or preset + presetId.", inputSchema: object({
     view: { type: "string", enum: ["catalog", "crew", "preset"] }, crewId: string, presetId: string,
   }) },
-  ...boardTools,
+  ...handoffTools,
+  ...sharedBoardTools,
 ] as const;
 
 function check(schema: unknown) {
@@ -73,7 +143,7 @@ function check(schema: unknown) {
 }
 
 export function assertOrchestrationToolSchemas() {
-  for (const tool of orchestrationTools) {
+  for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) {
     if (tool.inputSchema.type !== "object") throw new Error("Invalid MCP input schema: " + tool.name);
     check(tool.inputSchema);
   }

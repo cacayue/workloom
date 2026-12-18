@@ -12,8 +12,11 @@ import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
 import { createBoardStore } from "../board-store.ts";
 import { eq } from "drizzle-orm";
-import { boardRevisions, delegations, runs, threadInputs, threads } from "../schema.ts";
+import { boardRevisions, delegations, runs, threadEvents, threadInputs, threads } from "../schema.ts";
 import { createWorkspaceStore } from "../workspace-store.ts";
+import { createThreadReadStore } from "../thread-read-store.ts";
+import { handleSessionEvent } from "../../../runtime/attempt-events.ts";
+import type { ExecutorState } from "../../../runtime/attempt-state.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
 const tempDirs: string[] = [];
@@ -124,14 +127,17 @@ describe("delegation-store and result notification schema", () => {
     }
   });
 
-  it("applies v15 migration cleanly with triggers and delegation_result constraints", async () => {
+  it("applies v16 migration cleanly with triggers, delegation_result constraints and responsibility tables", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(15);
+          expect(version).toBe(16);
+          expect(db.$client.prepare("SELECT count(*) AS n FROM deliverable_responsibilities").get()?.n).toBe(0);
+          expect(db.$client.prepare("SELECT count(*) AS n FROM responsibility_handoffs").get()?.n).toBe(0);
+          expect(db.$client.prepare("SELECT count(*) AS n FROM deliverable_associations").get()?.n).toBe(0);
           expect(db.$client.prepare("SELECT count(*) AS n FROM board_revisions").get()?.n).toBe(0);
           expect(db.$client.prepare("PRAGMA index_list(board_revisions)").all()).toEqual(expect.arrayContaining([
             expect.objectContaining({ name: "board_request", unique: 1 }),
@@ -148,7 +154,7 @@ describe("delegation-store and result notification schema", () => {
           const at = "2026-12-13T08:00:00.000Z";
           const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
 
-          expect(createDelegationStore(db).rootCollaborationEnabled(parentThreadId)).toBe(false);
+          expect(createDelegationStore(db).rootCollaborationEnabled(parentThreadId)).toBe(true);
 
           // delegation_result must use delivery_mode = 'queue' (steer is forbidden by CHECK constraint).
           expect(() =>
@@ -472,6 +478,246 @@ describe("delegation-store and result notification schema", () => {
           const child = db.select().from(threads).where(eq(threads.id, childThreadId)).get();
           expect(child?.queueState).toBe("active");
           expect(child?.queuePauseReason).toBeNull();
+        }),
+      ),
+    );
+  });
+
+  it("rejects adopting incomplete delegations and validates optional basisInputId/boardBlockId", async () => {
+    const dir = createTempDir("workloom-disposition-");
+    const dbPath = join(dir, "host-state.sqlite");
+    const at = "2026-12-18T00:00:00.000Z";
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+          const store = createDelegationStore(db);
+          const parentInput = db.select({ id: threadInputs.id }).from(threadInputs)
+            .where(eq(threadInputs.threadId, parentThreadId)).get()!;
+
+          const admitted = store.admit({
+            parentThreadId,
+            parentRunId,
+            requestKey: "rk-disp-1",
+            payloadHash: "hash-disp-1",
+            prompt: "研究任务",
+            requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+            firstContext: makeFirstContext("read-only"),
+            at,
+          });
+          const delId = admitted.delegation.id;
+
+          // Unsettled delegation cannot be adopted or rejected.
+          expect(() => store.recordResultDisposition(delId, { disposition: "adopted" }, at)).toThrow("Runtime:PolicyNotAllowed");
+          expect(() => store.recordResultDisposition(delId, { disposition: "rejected" }, at)).toThrow("Runtime:PolicyNotAllowed");
+
+          // Interrupted (non-completed) delegation cannot be adopted, but can be rejected.
+          db.update(delegations).set({ status: "interrupted", settledAt: at, updatedAt: at })
+            .where(eq(delegations.id, delId)).run();
+          expect(() => store.recordResultDisposition(delId, { disposition: "adopted" }, at)).toThrow("Runtime:PolicyNotAllowed");
+          expect(store.recordResultDisposition(delId, { disposition: "rejected", note: "interrupted" }, at)?.disposition).toBe("rejected");
+
+          // Completed delegation validates basisInputId and boardBlockId when provided.
+          db.update(delegations).set({ status: "completed", settledAt: at, updatedAt: at })
+            .where(eq(delegations.id, delId)).run();
+          expect(() => store.recordResultDisposition(delId, { disposition: "adopted", basisInputId: "missing-input" }, at)).toThrow("Runtime:PolicyNotAllowed");
+          expect(() => store.recordResultDisposition(delId, { disposition: "adopted", boardBlockId: "missing-block" }, at)).toThrow("Runtime:PolicyNotAllowed");
+
+          // Seed a valid board block on the parent thread and confirm adoption succeeds.
+          const boardRequest = { requestKey: "rk-board-1", kind: "decision", title: "采用决议", markdown: "采用 d1 结论" } as const;
+          const boardBlock = {
+            blockId: "blk-1",
+            revision: 1,
+            kind: boardRequest.kind,
+            title: boardRequest.title,
+            markdown: boardRequest.markdown,
+            visibility: "parent",
+            ownerThreadId: parentThreadId,
+            authorThreadId: parentThreadId,
+            authorRunId: parentRunId,
+            sources: [],
+            superseded: false,
+            updatedAt: at,
+          } as const;
+          db.insert(boardRevisions).values({
+            rootId: parentThreadId,
+            cursor: 1,
+            blockId: boardBlock.blockId,
+            revision: boardBlock.revision,
+            authorThreadId: parentThreadId,
+            requestKey: boardRequest.requestKey,
+            request: boardRequest,
+            block: boardBlock,
+            checkedThrough: [],
+          }).run();
+
+          const adopted = store.recordResultDisposition(delId, {
+            disposition: "adopted",
+            basisInputId: parentInput.id,
+            boardBlockId: "blk-1",
+            candidateRef: "commit:deadbeef",
+          }, at, parentRunId);
+          expect(adopted).toMatchObject({
+            disposition: "adopted",
+            basisInputId: parentInput.id,
+            boardBlockId: "blk-1",
+            candidateRef: "commit:deadbeef",
+            recordedByRunId: parentRunId,
+          });
+
+          // Verify real SQLite continuityLedger restores child delegation sourceKind (not raw "user").
+          const readStore = createThreadReadStore(db);
+          const childLedger = readStore.history.continuityLedger?.(admitted.delegation.childThreadId);
+          expect(childLedger?.inputs).toHaveLength(1);
+          expect(childLedger?.inputs[0]).toMatchObject({
+            sourceKind: "delegation",
+            delegationId: delId,
+          });
+          expect(childLedger?.inputs[0]?.acceptedSeq).toBeTypeOf("number");
+        }),
+      ),
+    );
+  });
+
+  it("attributes late/mismatched compaction events by session/turn and deduplicates repeated compaction notifications", async () => {
+    const dir = createTempDir("workloom-compaction-");
+    const dbPath = join(dir, "host-state.sqlite");
+    const at = "2026-12-18T00:00:00.000Z";
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+          const execution = createRuntimeExecutionStore(db);
+          const readStore = createThreadReadStore(db);
+
+          // Record an attempt with known providerTurnId="turn-1" on (codex-default, pt-1).
+          execution.claimNext(at);
+          const recorded = execution.recordIntent({
+            threadId: parentThreadId,
+            providerSessionId: "sess-1",
+            attempt: {
+              id: "att-1",
+              runId: parentRunId,
+              instanceId: "codex-default",
+              providerThreadId: "pt-1",
+              dispatchedAt: at,
+              dispatch: { kind: "possiblyDelivered", loss: null },
+              native: { kind: "unobserved" },
+            },
+          });
+          expect(recorded).toBe(true);
+          execution.recordFact({
+            runId: parentRunId,
+            attemptId: "att-1",
+            fact: { kind: "terminal", turnId: "turn-1", startedAt: at, observedAt: at, endedAt: at, outcome: "completed" },
+            at,
+          });
+
+          const notices: unknown[] = [];
+          const state = {
+            options: {
+              store: execution,
+              liveHub: { onNotice: (_t: string, n: unknown) => notices.push(n) },
+            },
+            now: () => at,
+            makeAttemptId: () => "unused",
+            activeAttempts: new Map(),
+            sessionManager: undefined,
+          } as unknown as ExecutorState;
+
+          // 1. Late compaction event arriving AFTER turn settled (no active attempt) MUST persist and resolve att-1 via providerTurnId.
+          yield* handleSessionEvent(state, {
+            threadId: parentThreadId,
+            instanceId: "codex-default",
+            providerSessionId: "sess-1",
+            providerThreadId: "pt-1",
+            compactionObservation: "post_notification",
+            owner: undefined,
+            event: {
+              type: "compaction.updated",
+              providerSessionId: "sess-1",
+              providerThreadId: "pt-1",
+              providerTurnId: "turn-1",
+              compactionId: "cmp-1",
+              phase: "completed",
+              at,
+            },
+          });
+
+          // 2. Duplicate Codex thread/compacted without compactionId on the SAME turn/attempt MUST deduplicate!
+          yield* handleSessionEvent(state, {
+            threadId: parentThreadId,
+            instanceId: "codex-default",
+            providerSessionId: "sess-1",
+            providerThreadId: "pt-1",
+            compactionObservation: "post_notification",
+            owner: undefined,
+            event: {
+              type: "compaction.updated",
+              providerSessionId: "sess-1",
+              providerThreadId: "pt-1",
+              providerTurnId: "turn-1",
+              phase: "completed",
+              at: "2026-12-18T00:00:01.000Z",
+            },
+          });
+
+          // 3. Compaction event with unknown providerTurnId while another attempt is active MUST NOT misattribute to active attempt.
+          state.activeAttempts.set("att-other", {
+            attemptId: "att-other",
+            runId: "run-other",
+            threadId: parentThreadId,
+            providerId: "codex-default",
+            providerSessionId: "sess-1",
+            providerThreadId: "pt-1",
+            providerTurnId: "turn-99",
+            compactionObservation: "post_notification",
+          } as never);
+          yield* handleSessionEvent(state, {
+            threadId: parentThreadId,
+            instanceId: "codex-default",
+            providerSessionId: "sess-1",
+            providerThreadId: "pt-1",
+            compactionObservation: "post_notification",
+            owner: { runId: "run-other", attemptId: "att-other" },
+            event: {
+              type: "compaction.updated",
+              providerSessionId: "sess-1",
+              providerThreadId: "pt-1",
+              providerTurnId: "turn-unknown",
+              compactionId: "cmp-unknown",
+              phase: "completed",
+              at: "2026-12-18T00:00:02.000Z",
+            },
+          });
+
+          const snap = readStore.snapshot(parentThreadId);
+          const compactions = (snap?.systemMarkers ?? [])
+            .map(entry => entry.marker)
+            .filter(marker => marker.markerKind === "context_compaction");
+          expect(compactions).toHaveLength(2);
+          expect(compactions[0]).toMatchObject({
+            instanceId: "codex-default",
+            providerThreadId: "pt-1",
+            runId: parentRunId,
+            attemptId: "att-1",
+            compactionId: "cmp-1",
+            phase: "completed",
+          });
+          expect(compactions[1]).toMatchObject({
+            instanceId: "codex-default",
+            providerThreadId: "pt-1",
+            compactionId: "cmp-unknown",
+            phase: "completed",
+          });
+          expect(compactions[1]?.runId).toBeUndefined();
+          expect(compactions[1]?.attemptId).toBeUndefined();
+          expect(notices).toHaveLength(2);
+          expect(db.select().from(threadEvents).where(eq(threadEvents.threadId, parentThreadId)).all().length).toBeGreaterThan(0);
         }),
       ),
     );

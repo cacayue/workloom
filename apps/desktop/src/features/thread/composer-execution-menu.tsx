@@ -157,7 +157,9 @@ export function ComposerExecutionMenuSections({
               const localIdx = ready ? readyMembers.findIndex(entry => entry.id === item.id) : -1;
               const globalIdx = localIdx >= 0 ? memberOffset + localIdx : -1;
               const selected = ready && globalIdx >= 0 && activeIndex === globalIdx;
-              const note = ready ? `${item.statusLabel} · ${t("executionMentionRoleMember")}` : mentionStatusLabel(item.status, item.reason, t);
+              const note = ready
+                ? (item.reason ? `${item.statusLabel} · ${item.reason}` : `${item.statusLabel} · ${t("executionMentionRoleMember")}`)
+                : mentionStatusLabel(item.status, item.reason, t);
               return (
                 <li key={item.id}>
                   <button

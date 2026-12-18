@@ -2,13 +2,26 @@
 
 ## Now
 
-## Next
-
 ### [M1.9 · 执行者切换、上下文恢复与责任接管](docs/milestones/M1.9.md)
 
 一次讨论可能持续一两天，主线程和调研子线程都可能多次压缩上下文。用户在任一线程换模型、实例或驱动后，说“继续”即可回到原问题：知道用户最后改了什么、哪些结论已被推翻、哪些成员仍在工作。能沿用原生会话时继续使用；不能时说明新上下文的来源和缺口。没有底稿、驱动不发压缩通知时也有恢复路径。
 
 换执行者后，原线程仍负责原范围。只有用户明确把某项交付交给另一线程，才核对候选、写入、未决请求和验收证据并变更归属。同一范围只有一个责任线程，原执行的迟到回执仍可追溯。
+
+范围边界：不自动转换任务权限、继承旧审批、抢占活跃写入或重派在途成员。不要求所有驱动都有压缩前 Hook，不为补摘要自动启动模型。不新增通用 Work Scope、业务白名单/黑名单、向量库、图谱、永久 Bot、专用调度器、全员广播或独立上下文管理中心。跨环境、多层委派、原生代理分流与网状通信仍待评估。按 M1.8 复盘校准，完成实机验证并满足[编排器完成条件](../architecture/09-orchestrator.md#编排器完成条件)后进入 [A2 人工终审](A2.md)。
+
+| Feature | 架构 | 已完成工作项 | 状态 |
+| --- | --- | ---: | --- |
+| 在原线程换执行者，由新执行者自主恢复 | [任务恢复与上下文选择](docs/architecture/02-runtime-and-providers.md#任务恢复与上下文选择)、[主执行者切换与任务续接](docs/architecture/09-orchestrator.md#主执行者切换与任务续接) | 0/5 | 已拆解 |
+| 主 Agent 自主协调成员 | [协作生命周期与消息游标流转](docs/architecture/09-orchestrator.md#协作生命周期与消息游标流转)、[消费与采纳](docs/architecture/09-collaboration.md#消费与采纳) | 0/3 | 已拆解 |
+| 默认自然交接，明确移责才正式接管 | [交付责任接管](docs/architecture/09-orchestrator.md#交付责任接管)、[J 从切换到接管](docs/architecture/09-subagent-matrix.md#j-从切换到接管) | 0/3 | 已拆解 |
+| V1 真实项目隔离副本集成验收 | [编排器完成条件](docs/architecture/09-orchestrator.md#编排器完成条件)、[J 从切换到接管](docs/architecture/09-subagent-matrix.md#j-从切换到接管) | 0/2 | 已拆解 |
+
+## Next
+
+### [A2 · 编排器完成后的真实研发人工终审](docs/milestones/A2.md)
+
+[M1.9](M1.9.md) 完成且达到[编排器完成条件](../architecture/09-orchestrator.md#编排器完成条件)后，由人在真实项目中分别完成无 Plan 的持续讨论和经授权的研发交付。审查按项目规则和选定的 Skill 执行，用户无需手工搬运消息或报告。
 
 待当前里程碑验收后头脑风暴校准。
 
@@ -16,7 +29,6 @@
 
 - [Agent 执行指引减法](docs/plans/2026-12-18-agent-guidance/PLAN.md)：统一直修与交接入口，验证减少重复指引后仍能守住授权和验收边界。待评审。
 
-- [A2 · 编排器完成后的真实研发人工终审](docs/milestones/A2.md)：[编排器完成条件](docs/architecture/09-orchestrator.md#编排器完成条件)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)、[三区 UI 职责分工](docs/architecture/09-orchestrator.md#三区-ui-职责分工)
 - [Knowledge · 领域知识库、在线记忆与代码图谱](docs/milestones/Later-Knowledge.md)：[索引、双链与按需检索](docs/architecture/07-knowledge-memory.md#索引双链与按需检索)、[可控离线整理（Controlled Dream）](docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream)、[先由 Host 筛选，再交给 Agent](docs/architecture/06-code-intelligence.md#先由-host-筛选再交给-agent)
 - [Workbench · 可选研发工作台、项目管理与插件装配](docs/milestones/Later-Workbench.md)：[目标清单与待我处理](docs/architecture/05-project-management.md#目标清单与待我处理)、[核心始终可用，工作台按需装配](docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配)、[项目分析与一键启动（Bootstrap）](docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[5.1 项目与待办（Agent-First · 左右 Master-Action 分栏）](ui-design/DESIGN.md#51-项目与待办agent-first--左右-master-action-分栏)、[6.3 阻塞级审批卡、决策卡与验收证据卡（30 秒拍板协议）](ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)
 - [Canvas-Collab · UX/UI 批注画布、测试验收与团队协作审计](docs/milestones/Later-Canvas-Collab.md)：[D1：三段式 Unix 解耦](docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d1三段式-unix-解耦)、[三段式管道](docs/architecture/10-ui-design-canvas.md#三段式管道)、[设计编辑器边界](docs/architecture/03-workbench-and-tools.md#设计编辑器边界)、[测试与验收视图](docs/architecture/03-workbench-and-tools.md#测试与验收视图)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[验证期间的候选与资源归属](docs/architecture/04-collaboration.md#验证期间的候选与资源归属)、[5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)、[两种中立原语](docs/architecture/10-ui-design-canvas.md#两种中立原语)

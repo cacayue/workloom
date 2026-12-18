@@ -38,7 +38,23 @@ export function createThreadRead(
       if (!includeHistory || signal?.aborted) return { ...snapshot, ...pendingState(), history: null };
       const runById = new Map(snapshot.runs.map(run => [run.id, run]));
       const inputById = new Map(snapshot.inputs?.map(input => [input.id, input]));
-      const history = await Promise.all(snapshot.bindings.map(async binding => {
+      // Preserve historical native sessions from prior Attempts even when (threadId, instanceId)
+      // has since been rebound to a newer native session (F1-B / G1).
+      const historyBindings: ThreadProviderBinding[] = [];
+      const seenBindings = new Set<string>();
+      const pushBinding = (binding: ThreadProviderBinding) => {
+        const key = `${binding.instanceId}\0${binding.providerThreadId}`;
+        if (seenBindings.has(key)) return;
+        seenBindings.add(key);
+        historyBindings.push(binding);
+      };
+      for (const attempt of snapshot.attempts) {
+        pushBinding({ instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId });
+      }
+      for (const binding of snapshot.bindings) {
+        pushBinding(binding);
+      }
+      const history = await Promise.all(historyBindings.map(async binding => {
         try {
           const attempt = snapshot.attempts.findLast(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
           const matchedCwd = attempt && runById.get(attempt.runId)?.firstContext?.policy.cwd;

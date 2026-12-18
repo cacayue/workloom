@@ -1,8 +1,11 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { z } from "zod";
 import { agentRequests } from "../runtime/child-decisions.ts";
+import { classifyDelegationRecoveryPhase } from "../runtime/context-continuity.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
-import { boardReadSchema, boardWriteSchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
+import { boardReadSchema, boardWriteSchema, handoffReadQuerySchema, handoffTransferBodySchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema, type HandoffReadQuery, type HandoffReadResponse, type HandoffTransferBody, type HandoffTransferResult } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import {
   isMcpReachable,
@@ -16,15 +19,53 @@ import type { McpSessionRegistry } from "./mcp-session-registry.ts";
 
 const text = z.string().min(1);
 const nonBlankText = z.string().regex(/\S/);
+function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
+  if (!cwd) return null;
+  try {
+    return realpathSync(cwd);
+  } catch {
+    return resolve(cwd);
+  }
+}
+
+const PARENT_CHECKOUT_QUEUE_NOTICE =
+  "Shared writable child is queued behind your active write turn on this checkout; end this turn so it can start, or use isolation:'worktree' for parallel writes.";
+const OTHER_WRITER_QUEUE_NOTICE =
+  "Queued behind another active writer on the same checkout directory.";
+
+function describeCheckoutQueueWait(
+  status: string,
+  runtimeMode: string | undefined,
+  childCwd: string | null,
+  parentRuntimeMode: string,
+  parentCwd: string | null,
+  activeSiblingWriterCwds?: ReadonlySet<string>,
+): { readonly waitingForCheckout: "parent_turn" | "other_writer"; readonly queueNotice: string } | undefined {
+  if (status !== "queued" || runtimeMode === "read-only" || !childCwd) return undefined;
+  if (parentRuntimeMode !== "read-only" && parentCwd && childCwd === parentCwd) {
+    return { waitingForCheckout: "parent_turn", queueNotice: PARENT_CHECKOUT_QUEUE_NOTICE };
+  }
+  if (activeSiblingWriterCwds?.has(childCwd)) {
+    return { waitingForCheckout: "other_writer", queueNotice: OTHER_WRITER_QUEUE_NOTICE };
+  }
+  return undefined;
+}
+
 const targetQuerySchema = z.strictObject({
   instanceId: text.exactOptional(),
   model: text.exactOptional(),
   offset: z.number().int().min(0).exactOptional(),
 });
 const argumentHints: Record<string, string> = {
-  agent_spawn: 'Use {"prompt":"...","presetId":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
+  agent_spawn: 'Use {"prompt":"...","presetId":"...","deliverableRef":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
   agent_ps: 'Use {} to list tasks or {"requestKey":"..."} for an exact lookup in this parent thread.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
+  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."}}.',
+  agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
+  agent_interrupt: 'Use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt one specific active Run.',
+  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
+  handoff_read: 'Use {} to list responsibilities, or pass {"deliverableRef":"..."}, {"ownerThreadId":"..."} or {"includeCandidate":true} to inspect the authoritative candidate.',
+  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
@@ -56,6 +97,7 @@ const spawnArgsSchema = z.strictObject({
   interactionMode: z.enum(["default", "plan"]).exactOptional(),
   prompt: text,
   refs: z.array(text).exactOptional(),
+  deliverableRef: text.exactOptional(),
   requestKey: text.exactOptional(),
 });
 const answerArgsSchema = z.object({
@@ -73,6 +115,15 @@ const killArgsSchema = z.object({
   handle: text,
   reason: z.string().exactOptional(),
 });
+const interruptArgsSchema = z.strictObject({
+  handle: text,
+  expectedRunId: text,
+  requestKey: text.exactOptional(),
+  reason: z.string().exactOptional(),
+});
+const dispositionArgsSchema = recordDelegationDispositionBodySchema.extend({
+  handle: text,
+});
 const psArgsSchema = z.strictObject({
   requestKey: text.exactOptional(),
   handle: text.exactOptional(),
@@ -88,6 +139,18 @@ type Dependencies = {
   store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
   facade: OrchestrationFacade;
   presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
+  handoff?: {
+    readonly read: (
+      threadId: string,
+      query: HandoffReadQuery,
+      caller?: { readonly callerKind: "agent" | "user"; readonly callerRunId?: string; readonly recheck?: () => void },
+    ) => Promise<HandoffReadResponse>;
+    readonly transfer: (
+      threadId: string,
+      body: HandoffTransferBody,
+      caller?: { readonly callerKind: "agent" | "user"; readonly callerRunId?: string; readonly recheck?: () => void },
+    ) => Promise<HandoffTransferResult>;
+  };
 };
 
 export const reachable = isMcpReachable;
@@ -145,6 +208,95 @@ export function createOrchestrationHandler(deps: Dependencies) {
         throw error;
       }
     }
+    if (name === "handoff_read" || name === "handoff_transfer") {
+      if (session.scope !== "root" && session.scope !== "parent") reject("caller_not_authorized");
+      if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
+      if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
+      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+      if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
+      if (!deps.handoff) reject("not_found");
+      const recheck = () => {
+        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+        if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
+        const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+        if (!current || current.runId !== caller.runId || current.context.selection.instanceId !== instanceId) {
+          reject("caller_not_authorized");
+        }
+      };
+      const agentCaller = { callerKind: "agent" as const, callerRunId: caller.runId, recheck };
+      try {
+        if (name === "handoff_read") {
+          const parsed = handoffReadQuerySchema.safeParse(args ?? {});
+          if (!parsed.success) {
+            throw new ToolError("invalid_arguments", argumentHints.handoff_read, zodIssueField(parsed.error));
+          }
+          const result = await deps.handoff.read(parentThreadId, parsed.data, agentCaller);
+          recheck();
+          return result;
+        }
+        const parsed = handoffTransferBodySchema.safeParse(args);
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.handoff_transfer, zodIssueField(parsed.error));
+        }
+        const result = await deps.handoff.transfer(parentThreadId, parsed.data, agentCaller);
+        recheck();
+        return result;
+      } catch (error) {
+        if (error instanceof RuntimeError) {
+          const code = error.code === "Thread:NotFound"
+            ? "not_found"
+            : error.code === "Thread:ReadOnly"
+              ? "caller_not_authorized"
+              : error.code;
+          throw new ToolError(code);
+        }
+        throw error;
+      }
+    }
+    if (name === "agent_read_thread" && (session.scope === "board" || session.scope === "root")) {
+      if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
+      if (session.scope === "root" && store.rootCollaborationEnabled(parentThreadId) === undefined) {
+        reject("caller_not_authorized");
+      }
+      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+      if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
+      const parsed = threadSegmentQuerySchema.safeParse(args);
+      if (!parsed.success) {
+        throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
+      }
+      const targetThreadId = parsed.data.threadId;
+      if (session.scope === "board") {
+        // Managed child members may strictly self-read only; cross-thread reads are always forbidden.
+        if (targetThreadId !== parentThreadId) reject("caller_not_authorized");
+      } else if (targetThreadId !== parentThreadId && !facade.isAuthorizedReference(parentThreadId, targetThreadId)) {
+        reject("caller_not_authorized");
+      }
+      const scopedCaller = {
+        parentThreadId,
+        parentRunId: caller.runId,
+        recheck() {
+          if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          if (session.scope === "root" && store.rootCollaborationEnabled(parentThreadId) === undefined) {
+            reject("caller_not_authorized");
+          }
+          const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+          if (!current || current.runId !== caller.runId || current.context.selection.instanceId !== instanceId) {
+            reject("caller_not_authorized");
+          }
+        },
+      };
+      try {
+        return await facade.readThreadSegment(scopedCaller, parsed.data);
+      } catch (error) {
+        if (error instanceof RuntimeError) {
+          throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
+        }
+        if (error instanceof OrchestrationFacadeError) {
+          reject(error.code);
+        }
+        throw error;
+      }
+    }
     if (session.scope !== "parent") reject("caller_not_authorized");
     function authorize() {
       if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
@@ -182,19 +334,38 @@ export function createOrchestrationHandler(deps: Dependencies) {
           { parentThreadId, parentRunId, instanceId, context, recheck },
           input,
         );
-        return { ...receipt, readResult: { name: "agent_read_result", arguments: { handle: receipt.handle } } };
+        const childRuntimeMode = input.runtimeMode ?? context.policy.runtimeMode;
+        const childCwd = normalizeCheckoutCwd(
+          receipt.checkout?.root ?? receipt.adoption?.cwd ?? (input.isolation === "worktree" ? null : context.policy.cwd),
+        );
+        const queueWait = describeCheckoutQueueWait(
+          receipt.status,
+          childRuntimeMode,
+          childCwd,
+          context.policy.runtimeMode,
+          normalizeCheckoutCwd(context.policy.cwd),
+        );
+        return {
+          ...receipt,
+          ...(queueWait && queueWait),
+          readResult: { name: "agent_read_result", arguments: { handle: receipt.handle } },
+        };
       }
       const parent = { parentThreadId, parentRunId, recheck };
       if (name === "agent_follow_up") {
         const parsed = followUpBodySchema.safeParse(args);
-        if (!parsed.success) reject("invalid_arguments");
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.agent_follow_up, zodIssueField(parsed.error));
+        }
         return await facade.sendFollowUp(parent, parsed.data);
       }
       if (name === "agent_read_thread") {
         const parsed = threadSegmentQuerySchema.safeParse(args);
-        if (!parsed.success) reject("invalid_arguments");
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
+        }
         const segment = await facade.readThreadSegment(parent, parsed.data);
-        if (parsed.data.threadId !== parentThreadId && !parsed.data.view) {
+        if (parsed.data.threadId !== parentThreadId && !parsed.data.view && facade.ownsChild(parentThreadId, parsed.data.threadId)) {
           const detail = await facade.readMemberDetail(parent, parsed.data.threadId);
           if (!detail.readable) reject("caller_not_authorized");
           return { ...segment, member: detail.member, memberRuns: detail.runs };
@@ -215,14 +386,37 @@ export function createOrchestrationHandler(deps: Dependencies) {
         });
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
         if (match && !membersByChild.has(match.childThreadId)) return [];
+        const parentCwd = normalizeCheckoutCwd(context.policy.cwd);
+        const checkoutsById = new Map(items.map(row => [row.id, facade.checkout(row.childThreadId, row.boundRunId)]));
+        const activeSiblingWriterCwds = new Set<string>();
+        for (const row of items) {
+          if (row.runtimeMode === "read-only") continue;
+          if (row.status !== "starting" && row.status !== "running" && row.status !== "blocked") continue;
+          const cwd = normalizeCheckoutCwd(checkoutsById.get(row.id)?.root ?? row.adoption?.cwd);
+          if (cwd) activeSiblingWriterCwds.add(cwd);
+        }
         return items.map(row => {
           const member = membersByChild.get(row.childThreadId);
           const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
+          const rowCheckout = checkoutsById.get(row.id);
+          const queueWait = describeCheckoutQueueWait(
+            row.status,
+            row.runtimeMode,
+            normalizeCheckoutCwd(rowCheckout?.root ?? row.adoption?.cwd),
+            context.policy.runtimeMode,
+            parentCwd,
+            activeSiblingWriterCwds,
+          );
           return {
             ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
             delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
+            recoveryPhase: classifyDelegationRecoveryPhase(row),
+            readAt: row.readAt,
+            consumedAt: row.consumedAt,
+            ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
             handle: row.handle, role: row.role, title: row.title,
             status: row.status,
+            ...(queueWait && queueWait),
             requestedTarget: row.requestedTarget,
             actualTarget: row.actualTarget,
             ...(row.presetId && { presetId: row.presetId }),
@@ -230,7 +424,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
             ...(row.adoption && { adoption: row.adoption }),
             childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
             runtimeMode: row.runtimeMode, canFollowUp, readOnly: row.readOnly,
-            checkout: facade.checkout(row.childThreadId, row.boundRunId),
+            checkout: rowCheckout,
             pendingRequests: agentRequests(row),
             resultReady: row.resultReady,
             elapsedMs: row.elapsedMs,
@@ -251,6 +445,22 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (name === "agent_kill") {
         const { handle } = killArgsSchema.parse(args);
         return await facade.cancel(parentThreadId, { handle });
+      }
+      if (name === "agent_interrupt") {
+        const { handle, expectedRunId, requestKey, reason } = interruptArgsSchema.parse(args);
+        return await facade.interrupt(parent, { handle }, {
+          expectedRunId,
+          ...(requestKey !== undefined && { requestKey }),
+          ...(reason !== undefined && { reason }),
+        });
+      }
+      if (name === "agent_record_disposition") {
+        const parsed = dispositionArgsSchema.safeParse(args);
+        if (!parsed.success) {
+          throw new ToolError("invalid_arguments", argumentHints.agent_record_disposition, zodIssueField(parsed.error));
+        }
+        const { handle, ...body } = parsed.data;
+        return await facade.recordDisposition(parent, { handle }, body);
       }
       if (name === "agent_presets") {
         const parsed = presetCatalogQuerySchema.safeParse(args);

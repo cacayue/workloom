@@ -68,6 +68,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsMcpConfig: true,
   mcpToolsReachable: true,
   canEnforceReadOnly: true,
+  compactionObservation: "post_notification",
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: true,

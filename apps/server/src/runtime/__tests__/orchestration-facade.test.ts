@@ -17,6 +17,7 @@ import type {
 } from "@workloom/provider-core";
 import { scanSkills } from "@workloom/provider-core";
 import { createHostProgram } from "../../host-program.ts";
+import { createOrchestrationFacade } from "../orchestration-facade.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 
 import { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
@@ -136,7 +137,8 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
     }),
   };
 
-  const snapshot = Effect.succeed<ServerProvider>({
+  const hiddenModels = new Set<string>();
+  const snapshot = Effect.sync<ServerProvider>(() => ({
     instanceId: "codex",
     driver: "codex",
     installed: true,
@@ -157,8 +159,8 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
           optionDescriptors: [{
             id: "reasoningEffort",
             label: "Effort",
-            type: "select",
-            role: "reasoning",
+            type: "select" as const,
+            role: "reasoning" as const,
             options: [
               { id: "medium", label: "Medium", isDefault: true },
               { id: "high", label: "High" },
@@ -166,10 +168,10 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
           }],
         },
       },
-    ],
+    ].filter(model => !hiddenModels.has(model.slug)),
     skills: [],
     slashCommands: [],
-  });
+  }));
 
   let ready = !firstProbe;
   const getSnapshot = snapshot.pipe(Effect.map(value => ready ? value : { ...value, models: [] }));
@@ -209,7 +211,7 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
     }));
   }
 
-  return { driver, opens, started, closed, completeTurn };
+  return { driver, opens, started, closed, completeTurn, hiddenModels };
 }
 
 type HostContext = { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
@@ -417,11 +419,11 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     const childTurn = await Effect.runPromise(Queue.take(provider.started));
     const opened = provider.opens.at(-1);
     expect(opened?.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
-    expect(opened?.orchestrationMcp?.tools).toEqual(["board_read", "board_write"]);
+    expect(opened?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
     await provider.completeTurn(childTurn);
     const solo = await Effect.runPromise(Queue.take(provider.started));
     expect(solo.prompt).toBe("Solo");
-    expect(provider.opens.at(-1)?.orchestrationMcp?.tools).toEqual(["board_read", "board_write"]);
+    expect(provider.opens.at(-1)?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
     await provider.completeTurn(solo);
   }, launch);
 });
@@ -434,13 +436,14 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
       });
 
-      // 1) Plain-text @Agent must NOT mount delegation tools or record delegation_requested.
+      // 1) Explicit collaborationEnabled:false with plain-text @Agent must stay on root scope (no delegation tools) and record no delegation_requested.
       const launched = await httpJson<{ kind: string }>(url, "/api/threads/launch", {
         method: "POST",
         body: JSON.stringify({
           threadId: "parent-plain",
           commandId: "cmd-plain-1",
           binding: { projectId: project.id, worktreeId: null },
+          collaborationEnabled: false,
           prompt: "Please mention @Agent in plain text only",
           selection: { instanceId: "codex", model: "test" },
           policy: { runtimeMode: "auto" },
@@ -448,7 +451,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(launched.status).toBe(200);
       const plainTurn = await Effect.runPromise(Queue.take(provider.started));
-      expect(provider.opens[0]?.orchestrationMcp?.tools).toEqual(["board_read", "board_write"]);
+      expect(provider.opens[0]?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
       await provider.completeTurn(plainTurn);
 
       const plainList = await waitFor(
@@ -1126,5 +1129,396 @@ it("preserves bare target chips on models with default optionDescriptors across 
     });
     expect(retryRes.status).toBe(200);
     expect(retryRes.body.kind).toBe("accepted");
+  });
+});
+
+it("allows @child_thread mention when target_unavailable for in-place model switch while keeping cancelled members blocked", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const post = async <T>(path: string, body: object) => {
+      const res = await httpJson<T>(url, path, { method: "POST", body: JSON.stringify(body) });
+      return res;
+    };
+    const { body: project } = await post<{ id: string }>("/api/projects", { name: "SwitchTarget", workspaceRoot: repo });
+    const parentSel = { instanceId: "codex", model: "test" };
+    const childOldSel = { instanceId: "codex", model: "other" };
+    const parentPath = "/api/threads/switch-parent";
+
+    expect((await post("/api/threads/launch", {
+      threadId: "switch-parent", commandId: "launch", prompt: "Start", selection: parentSel,
+      collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null },
+    })).status).toBe(200);
+    const parentTurn1 = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    await waitFor(() => call("agent_targets"), r => !r.isError);
+
+    const spawnedA = await call("agent_spawn", { prompt: "Inspect A", title: "MemberA", runtimeMode: "read-only", target: childOldSel, requestKey: "rk-a" });
+    expect(spawnedA.isError).toBe(false);
+    const turnA = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(turnA, "Initial report");
+
+    const spawnedCancelled = await call("agent_spawn", { prompt: "Cancel me", title: "CancelledMember", runtimeMode: "read-only", target: parentSel, requestKey: "rk-cancel" });
+    expect(spawnedCancelled.isError).toBe(false);
+    const turnCancel = await Effect.runPromise(Queue.take(provider.started));
+    expect((await httpJson(url, `${parentPath}/delegations/${spawnedCancelled.data.delegationId}/cancel`, { method: "POST" })).status).toBe(200);
+    await provider.completeTurn(turnCancel, "Stopped", "interrupted");
+
+    // Make MemberA's previous model ("other") unavailable -> reuse becomes target_unavailable.
+    provider.hiddenModels.add("other");
+    const directory = await httpJson<{ members: Array<{ childThreadId: string; reuse: { canFollowUp: boolean; reasonCode?: string } }> }>(
+      url, `${parentPath}/members?includeTerminal=true`,
+    );
+    const memberA = directory.body.members.find(m => m.childThreadId === turnA.threadId);
+    expect(memberA?.reuse).toMatchObject({ canFollowUp: false, reasonCode: "target_unavailable" });
+
+    // Mentioning a cancelled member must still fail.
+    const cancelledMention = await post(`${parentPath}/send`, {
+      commandId: "mention-cancelled", selection: parentSel, deliveryMode: "queue",
+      prompt: "@CancelledMember continue",
+      promptFragments: [{ kind: "child_thread", childThreadId: turnCancel.threadId, label: "CancelledMember" }, { kind: "text", text: " continue" }],
+    });
+    expect(cancelledMention.status).toBe(409);
+
+    // Mentioning the target_unavailable member succeeds so the user/agent can switch its model in-place.
+    const switchMention = await post(`${parentPath}/send`, {
+      commandId: "mention-target-unavailable", selection: parentSel, deliveryMode: "queue",
+      prompt: "@MemberA switch to test",
+      promptFragments: [{ kind: "child_thread", childThreadId: turnA.threadId, label: "MemberA" }, { kind: "text", text: " switch to test" }],
+    });
+    expect(switchMention.status).toBe(200);
+
+    await provider.completeTurn(parentTurn1);
+    const parentTurn2 = await Effect.runPromise(Queue.take(provider.started));
+    expect(parentTurn2.threadId).toBe("switch-parent");
+
+    // Following up without a replacement selection fails with model_unavailable, while providing a valid replacement switches in-place.
+    const noSwitch = await call("agent_follow_up", { childThreadId: turnA.threadId, commandId: "fu-no-sel", prompt: "Try old" });
+    expect(noSwitch.data.code).toBe("model_unavailable");
+    const withSwitch = await call("agent_follow_up", { childThreadId: turnA.threadId, commandId: "fu-switch", prompt: "Use test", selection: parentSel });
+    expect(withSwitch.isError).toBe(false);
+    expect(withSwitch.data.kind).toBe("accepted");
+    const switchedTurn = await Effect.runPromise(Queue.take(provider.started));
+    expect(switchedTurn.threadId).toBe(turnA.threadId);
+    const childSnap = await httpJson<{ runs: Array<{ id: string; firstContext?: { selection?: unknown } }> }>(
+      url, `/api/threads/${turnA.threadId}`,
+    );
+    expect(childSnap.body.runs.find(r => r.id === switchedTurn.runId)?.firstContext?.selection).toMatchObject(parentSel);
+    await provider.completeTurn(switchedTurn, "Switched report");
+    await provider.completeTurn(parentTurn2);
+  });
+});
+
+it("deduplicates listSnapshots in listMembers and skips redundant old-target checks in sendFollowUp while preserving post-async auth", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "workloom-member-reuse-"));
+  try {
+    const sel = { instanceId: "codex", model: "test" };
+    const makeMember = (id: string, canFollowUp = true) => ({
+      childThreadId: id,
+      parentThreadId: "parent",
+      displayName: id,
+      latestDelegationId: `del-${id}`,
+      latestHandle: `h-${id}`,
+      latestStatus: "completed" as const,
+      taskCount: 1,
+      latestTaskAt: "2026-12-18T00:00:00Z",
+      runtimeMode: "read-only" as const,
+      requestedTarget: sel,
+      actualTarget: sel,
+      reuse: canFollowUp ? { canFollowUp: true as const } : { canFollowUp: false as const, reasonCode: "cancelled" as const, reasonMessage: "cancelled" },
+      tasks: [],
+      corrections: [],
+    });
+    const makeFact = (id: string) => ({
+      childThreadId: id,
+      projectId: "proj-1",
+      worktreeId: null,
+      checkoutRoot: cwd,
+      cwd,
+      selection: sel,
+      interactionMode: "default" as const,
+      runtimeMode: "read-only" as const,
+      parentRuntimeMode: "auto" as const,
+    });
+
+    const listSnapshotsSpy = vi.fn(() => [{
+      instanceId: "codex",
+      driver: "codex" as const,
+      installed: true,
+      enabled: true,
+      version: null,
+      status: "ready" as const,
+      auth: { status: "authenticated" as const },
+      checkedAt: "2026-12-18T00:00:00Z",
+      supportedRuntimeModes: ["read-only" as const, "auto" as const],
+      models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
+      skills: [],
+      slashCommands: [],
+    }]);
+    const getCapabilitiesSpy = vi.fn(() => ({
+      supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false, supportsFork: false,
+      supportsModelSelection: true, supportsUnload: false, supportsEventSubscription: true,
+      supportedRuntimeModes: ["read-only" as const, "auto" as const], supportedInteractionModes: ["default" as const],
+      supportsMcpConfig: true, mcpToolsReachable: true, canEnforceReadOnly: true,
+    }));
+    const resolveModelSpy = vi.fn(async (selection: typeof sel) => ({ selection, supportedRuntimeModes: ["read-only" as const, "auto" as const] }));
+
+    let revokeOnSecondChildCheck = false;
+    let childAuthCalls = 0;
+    const authorize = vi.fn(async (id: string) => {
+      if (id === "c1") {
+        childAuthCalls += 1;
+        if (revokeOnSecondChildCheck && childAuthCalls >= 2) {
+          throw new Error("revoked");
+        }
+      }
+    });
+
+    let activeMembers = [makeMember("c1"), makeMember("c2"), makeMember("c3")];
+    const sendSpy = vi.fn(async (_body: unknown, _caller: unknown, checkAdmission: () => Promise<void>) => {
+      await checkAdmission();
+      return {
+        kind: "accepted" as const,
+        receipt: { scope: "local" as const, commandId: "fu-1", threadId: "c1", inputId: "inp-1", runId: null, acceptedAt: "2026-12-18T00:00:00Z" },
+      };
+    });
+
+    const facade = createOrchestrationFacade({
+      authorize,
+      send: sendSpy,
+      kernel: {
+        ownsChild: (_p: string, childId: string) => activeMembers.some(m => m.childThreadId === childId),
+        listByParent: () => activeMembers.map(m => ({ childThreadId: m.childThreadId })) as never,
+      } as never,
+      store: {
+        projectMembers: (query: { childThreadId?: string }) => {
+          const list = query.childThreadId ? activeMembers.filter(m => m.childThreadId === query.childThreadId) : activeMembers;
+          return {
+            directory: { parentThreadId: "parent", members: list },
+            factsByChild: new Map(list.map(m => [m.childThreadId, makeFact(m.childThreadId)])),
+          };
+        },
+      } as never,
+      providers: {
+        listSnapshots: Effect.sync(listSnapshotsSpy),
+        resolveAdapter: () => Effect.succeed({ getCapabilities: () => Effect.sync(getCapabilitiesSpy) } as never),
+        resolveModel: resolveModelSpy as never,
+      },
+      readBody: async () => undefined,
+      now: () => "2026-12-18T00:00:00Z",
+    });
+
+    // 1. listMembers across 3 reusable members calls listSnapshots and getCapabilities only ONCE.
+    const listed = await facade.listMembers("parent");
+    expect(listed.members).toHaveLength(3);
+    expect(listed.members.every(m => m.reuse.canFollowUp)).toBe(true);
+    expect(listSnapshotsSpy).toHaveBeenCalledTimes(1);
+    expect(getCapabilitiesSpy).toHaveBeenCalledTimes(1);
+
+    // 2. listMembers when no member is reusable calls listSnapshots 0 times.
+    listSnapshotsSpy.mockClear();
+    getCapabilitiesSpy.mockClear();
+    activeMembers = [makeMember("c1", false), makeMember("c2", false)];
+    const cancelledOnly = await facade.listMembers("parent");
+    expect(cancelledOnly.members).toHaveLength(2);
+    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
+    expect(getCapabilitiesSpy).toHaveBeenCalledTimes(0);
+
+    // 3. sendFollowUp with replacement selection skips old-target listSnapshots/resolveModel,
+    //    still blocks cancelled members, and still enforces post-async auth revocation.
+    activeMembers = [makeMember("c1", false)];
+    await expect(facade.sendFollowUp("parent", {
+      childThreadId: "c1", commandId: "fu-cancelled", prompt: "Try", selection: { instanceId: "codex", model: "other" },
+    })).rejects.toThrow(/Thread:ReadOnly/);
+    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
+
+    activeMembers = [makeMember("c1", true)];
+    resolveModelSpy.mockClear();
+    childAuthCalls = 0;
+    const accepted = await facade.sendFollowUp("parent", {
+      childThreadId: "c1", commandId: "fu-switch", prompt: "Switch", selection: { instanceId: "codex", model: "other" },
+    });
+    expect(accepted.kind).toBe("accepted");
+    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
+    expect(resolveModelSpy).toHaveBeenCalledTimes(0);
+    expect(childAuthCalls).toBe(2); // pre-async authorizeTarget + post-async authorizeTarget
+
+    // Post-async authorization revocation must still reject.
+    childAuthCalls = 0;
+    revokeOnSecondChildCheck = true;
+    await expect(facade.sendFollowUp("parent", {
+      childThreadId: "c1", commandId: "fu-revoked", prompt: "Revoked", selection: { instanceId: "codex", model: "other" },
+    })).rejects.toThrow(/Thread:ReadOnly/);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+it("allows following up both a named child and a newly spawned child under mixed @child_thread + @target mentions while blocking unrelated children", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const post = <T>(path: string, body: object) =>
+      httpJson<T>(url, path, { method: "POST", body: JSON.stringify(body) });
+    const { body: project } = await post<{ id: string }>("/api/projects", { name: "MixedMention", workspaceRoot: repo });
+    const selection = { instanceId: "codex", model: "test" };
+    const parentPath = "/api/threads/mixed-parent";
+
+    expect((await post("/api/threads/launch", {
+      threadId: "mixed-parent", commandId: "launch", prompt: "Start", selection,
+      collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null },
+    })).status).toBe(200);
+    const parentTurn1 = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    await waitFor(() => call("agent_targets"), r => !r.isError);
+
+    const spawnDone = async (rk: string, title: string) => {
+      const res = await call("agent_spawn", { prompt: "Initial", title, runtimeMode: "read-only", requestKey: rk });
+      expect(res.isError).toBe(false);
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      await provider.completeTurn(turn, `${title} done`);
+      return turn.threadId;
+    };
+    const childA = await spawnDone("rk-a", "ChildA");
+    const childB = await spawnDone("rk-b", "ChildB");
+
+    // Drain the delegation_result wakeup turn triggered by childA/childB finishing before sending mixed-turn.
+    await provider.completeTurn(parentTurn1);
+    const resultWakeTurn = await Effect.runPromise(Queue.take(provider.started));
+    expect(resultWakeTurn.threadId).toBe("mixed-parent");
+    await provider.completeTurn(resultWakeTurn);
+
+    expect((await post(`${parentPath}/send`, {
+      commandId: "mixed-turn", selection, prompt: "Mix",
+      executionMentions: [{ kind: "child_thread", childThreadId: childA }, { kind: "target", target: selection }],
+    })).status).toBe(200);
+    const parentTurn2 = await Effect.runPromise(Queue.take(provider.started));
+    expect(parentTurn2.threadId).toBe("mixed-parent");
+    const mixedMount = provider.opens.findLast(open => open.orchestrationMcp?.tools.includes("agent_follow_up"))!.orchestrationMcp!;
+    const callMixed = (name: string, args = {}) => mcpCall(mixedMount.endpointUrl, mixedMount.bearerToken, name, args);
+    await waitFor(() => callMixed("agent_targets"), r => !r.isError);
+
+    // In this mixed Run, spawning a new child C for the named @target and following up C AND A both succeed,
+    // while unrelated existing child B remains blocked.
+    const spawnC = await callMixed("agent_spawn", { prompt: "New C", title: "ChildC", runtimeMode: "read-only", target: selection, requestKey: "rk-c" });
+    expect(spawnC.isError).toBe(false);
+    const turnC = await Effect.runPromise(Queue.take(provider.started));
+    expect((await callMixed("agent_follow_up", { childThreadId: turnC.threadId, commandId: "fu-c", prompt: "Clarify C" })).data.kind).toBe("accepted");
+    expect((await callMixed("agent_follow_up", { childThreadId: childA, commandId: "fu-a", prompt: "Continue A" })).data.kind).toBe("accepted");
+    expect((await callMixed("agent_follow_up", { childThreadId: childB, commandId: "fu-b", prompt: "Unauthorized B" })).data.code).toBe("scope_not_enforceable");
+
+    await provider.completeTurn(turnC, "C done");
+    await provider.completeTurn(parentTurn2);
+  });
+});
+
+it("enables traceable parent delegation by default on natural root threads while preserving read-only and explicit-disable boundaries", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name: "NaturalCollab", workspaceRoot: repo }),
+    });
+    const defaults = { selection: { instanceId: "codex", model: "test" }, binding: { projectId: project.id, worktreeId: null } };
+
+    // 1) Natural root thread (no collaborationEnabled, no executionMentions): mounts parent scope (15 tools), allows direct spawn, never fabricates not_dispatched on plain-text @Agent.
+    const natural = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        ...defaults,
+        threadId: "natural-root",
+        commandId: "nat-1",
+        prompt: "请直接派发给两位成员分别做首屏布局和记录逻辑，plain @Agent",
+        policy: { runtimeMode: "auto" },
+      }),
+    });
+    expect(natural.status).toBe(200);
+    expect(natural.body.thread.collaborationEnabled).toBe(true);
+    const natTurn = await Effect.runPromise(Queue.take(provider.started));
+    const natMount = provider.opens.at(-1)?.orchestrationMcp;
+    expect(natMount?.tools).toContain("agent_spawn");
+    expect(natMount?.tools.length).toBe(15);
+    expect(natMount?.staticInstructions).toContain("never driver-native subagents");
+
+    const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount!.endpointUrl, natMount!.bearerToken, name, args);
+    const memberA = await waitFor(() => callNat("agent_spawn", { prompt: "首屏布局", title: "首屏布局", requestKey: "layout" }), r => !r.isError);
+    const memberB = await callNat("agent_spawn", { prompt: "记录逻辑", title: "记录逻辑", requestKey: "logic" });
+    expect(memberA.isError).toBe(false);
+    expect(memberB.isError).toBe(false);
+    expect(memberA.data).toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
+    expect(String(memberA.data.queueNotice)).toContain("isolation:'worktree'");
+    expect(memberB.data).toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
+    const psDuringParent = await callNat("agent_ps", {});
+    expect(psDuringParent.isError).toBe(false);
+    expect(psDuringParent.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "首屏布局", status: "queued", waitingForCheckout: "parent_turn" }),
+      expect.objectContaining({ title: "记录逻辑", status: "queued", waitingForCheckout: "parent_turn" }),
+    ]));
+    // Read-only child on the same checkout does not wait on parent's write turn.
+    const roSibling = await callNat("agent_spawn", { prompt: "只读核查", title: "只读核查", runtimeMode: "read-only", requestKey: "ro-check" });
+    expect(roSibling.isError).toBe(false);
+    expect(roSibling.data.waitingForCheckout).toBeUndefined();
+    const roSiblingTurn = await Effect.runPromise(Queue.take(provider.started));
+    expect(roSiblingTurn.threadId).toBe(roSibling.data.childThreadId);
+    await provider.completeTurn(roSiblingTurn);
+    const listNat = await httpJson<{ items: { title: string }[]; notDispatched: unknown[] }>(url, "/api/threads/natural-root/delegations");
+    expect(listNat.body.items.map(item => item.title)).toEqual(expect.arrayContaining(["首屏布局", "记录逻辑", "只读核查"]));
+    expect(listNat.body.notDispatched).toEqual([]);
+    await provider.completeTurn(natTurn);
+    const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
+    const childMount = provider.opens.at(-1)?.orchestrationMcp;
+    expect(childMount?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+    expect((await mcpCall(childMount!.endpointUrl, childMount!.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
+    await provider.completeTurn(childTurn1);
+    const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(childTurn2);
+
+    // 2) Read-only root thread: allows read-only research child, rejects writable escalation.
+    const roLaunch = await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        ...defaults,
+        threadId: "ro-root",
+        commandId: "ro-1",
+        prompt: "请安排只读成员分别研究间隔与误触",
+        policy: { runtimeMode: "read-only" },
+      }),
+    });
+    expect(roLaunch.status).toBe(200);
+    const roTurn = await Effect.runPromise(Queue.take(provider.started));
+    const roMount = provider.opens.at(-1)!.orchestrationMcp!;
+    const roCall = (name: string, args: Record<string, unknown> = {}) => mcpCall(roMount.endpointUrl, roMount.bearerToken, name, args);
+    const roDenied = await waitFor(() => roCall("agent_spawn", { prompt: "write", runtimeMode: "auto", requestKey: "escalate" }), r => r.data.code !== "caller_not_authorized");
+    expect(roDenied.isError).toBe(true);
+    expect(roDenied.data.code).toBe("scope_not_enforceable");
+    const roOk = await roCall("agent_spawn", { prompt: "research interval", runtimeMode: "read-only", requestKey: "ro-research" });
+    expect(roOk.isError).toBe(false);
+    await provider.completeTurn(roTurn);
+    const roChild = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(roChild);
+
+    // 3) Explicit collaborationEnabled: false keeps root scope (5 tools only) and blocks agent_spawn.
+    const opensBeforeDis = provider.opens.length;
+    const disabled = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        ...defaults,
+        threadId: "disabled-root",
+        commandId: "dis-1",
+        collaborationEnabled: false,
+        prompt: "Solo only",
+        policy: { runtimeMode: "auto" },
+      }),
+    });
+    expect(disabled.status).toBe(200);
+    expect(disabled.body.thread.collaborationEnabled).toBe(false);
+    let disTurn = await Effect.runPromise(Queue.take(provider.started));
+    while (disTurn.threadId !== "disabled-root") {
+      await provider.completeTurn(disTurn);
+      disTurn = await Effect.runPromise(Queue.take(provider.started));
+    }
+    const disMount = provider.opens.slice(opensBeforeDis).find(open => open.orchestrationMcp?.tools.length === 5)?.orchestrationMcp
+      ?? provider.opens.at(-1)!.orchestrationMcp!;
+    expect(disMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+    expect(disMount.staticInstructions).not.toContain("agent_spawn");
+    expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
+    await provider.completeTurn(disTurn);
   });
 });

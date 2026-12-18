@@ -23,23 +23,68 @@ import { createOrchestrationFacade } from "../../runtime/orchestration-facade.ts
 import { MCP_PATH, McpSessionRegistry } from "../mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../orchestration-handlers.ts";
 import { createMcpServer } from "../orchestration-mcp-server.ts";
-import { assertOrchestrationToolSchemas, orchestrationTools } from "../orchestration-tools.ts";
+import { assertOrchestrationToolSchemas, boardTools, orchestrationTools, rootTools } from "../orchestration-tools.ts";
 
 it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill", "agent_presets", "board_read", "board_write"]);
-  for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
-  const { mount } = new McpSessionRegistry().issue("parent", "test");
+  expect(orchestrationTools.map(t => t.name)).toEqual([
+    "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
+    "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
+    "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write",
+  ]);
+  expect(rootTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+  expect(boardTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread"]);
+  for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) expect(tool.description.length).toBeLessThan(100);
+  const registry = new McpSessionRegistry();
+  const { mount } = registry.issue("parent", "test");
   expect(mount.staticInstructions).toContain("per authorized thread");
   expect(mount.staticInstructions).toContain("checkedThrough (include supplements)");
+  expect(mount.staticInstructions).toContain("agent_interrupt");
+  expect(mount.staticInstructions).toContain("agent_record_disposition");
+  expect(mount.staticInstructions).toContain("handoff_read");
+  expect(mount.staticInstructions).toContain("handoff_transfer");
+  expect(mount.staticInstructions).toContain("deliverableRef");
+  expect(orchestrationTools.find(tool => tool.name === "agent_spawn")?.inputSchema).toMatchObject({
+    properties: { deliverableRef: { type: "string" } }, required: ["prompt"],
+  });
   expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
-    properties: { expectedRunId: { type: "string" } }, required: ["childThreadId", "commandId", "prompt"],
+    properties: { expectedRunId: { type: "string" }, selection: { type: "object" } }, required: ["childThreadId", "commandId", "prompt"],
+  });
+  expect(orchestrationTools.find(tool => tool.name === "agent_interrupt")?.inputSchema).toMatchObject({
+    properties: { handle: { type: "string" }, expectedRunId: { type: "string" }, requestKey: { type: "string" } },
+    required: ["handle", "expectedRunId"],
+  });
+  expect(orchestrationTools.find(tool => tool.name === "agent_record_disposition")?.inputSchema).toMatchObject({
+    properties: { handle: { type: "string" }, disposition: { type: "string" }, candidateRef: { type: "string" } },
+    required: ["handle", "disposition"],
+  });
+  expect(orchestrationTools.find(tool => tool.name === "handoff_transfer")?.inputSchema).toMatchObject({
+    properties: { deliverableRef: { type: "string" }, authorizationInputId: { type: "string" } },
+    required: ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"],
   });
   expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.instructionFingerprint).toBe("9c65b5e421e989e439ad02fc664bc132f53e1a96a1ff18b9341598c51271d74e");
+  expect(mount.staticInstructions).toContain("transferTargets");
+  expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
+  expect(mount.instructionFingerprint).toBe("80d71b3cc40dc846617aa21544a923bfded684977c75de5a64e94bf7ed2e460e");
+
+  const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
+  expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+  expect(rootMount.staticInstructions).toContain("handoff_read");
+  expect(rootMount.staticInstructions).toContain("handoff_transfer");
+  expect(rootMount.staticInstructions).not.toContain("agent_spawn");
+  expect(rootMount.staticInstructions).toContain("transferTargets");
+  expect(rootMount.instructionFingerprint).toBe("c44a66514d1dc8e721722ae5afe5a27efb1dd9c6e67463aebd026847c763851b");
+
+  const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
+  expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+  expect(boardMount.staticInstructions).toContain("Never read other threads");
+  expect(boardMount.staticInstructions).not.toContain("handoff_read");
+  expect(boardMount.staticInstructions).not.toContain("handoff_transfer");
+  expect(boardMount.staticInstructions).not.toContain("agent_spawn");
+  expect(boardMount.instructionFingerprint).toBe("8eb2ef9f92cd46cc9df454bea6aaf509d180d4ed637d8109519392c7583c77e1");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {

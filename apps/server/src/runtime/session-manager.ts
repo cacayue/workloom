@@ -7,7 +7,7 @@ import {
   type ProviderSessionError,
   type ProviderThreadSnapshot,
 } from "@workloom/provider-core";
-import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, ThreadProviderBinding } from "@workloom/contracts";
+import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, ThreadProviderBinding, CompactionObservationCapability } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import type * as Cause from "effect/Cause";
 import type { CancelTarget } from "../shared/ports/runtime-stores.ts";
@@ -29,7 +29,10 @@ export interface ProviderSessionManagerOptions {
   /** 消费回调不应抛 ProviderSessionError 打断整条会话泵，业务错误在回调内自行处理。 */
   readonly onEvent: (input: {
     readonly threadId: ThreadId;
+    readonly instanceId?: string;
     readonly providerSessionId: ProviderSessionId;
+    readonly providerThreadId?: ProviderThreadId;
+    readonly compactionObservation?: CompactionObservationCapability;
     readonly owner: AttemptOwner | undefined;
     readonly event: ProviderSessionEvent;
   }) => Effect.Effect<void>;
@@ -41,6 +44,9 @@ export interface ProviderSessionManagerOptions {
     readonly owner: AttemptOwner | undefined;
     readonly cause: Cause.Cause<ProviderSessionError> | undefined;
   }) => Effect.Effect<void>;
+
+  /** 会话 Scope 完整关闭并释放底层资源后的通知。 */
+  readonly onSessionClosed?: (threadId: ThreadId) => void;
 }
 
 export interface ProviderSessionManagerShape {
@@ -67,6 +73,7 @@ export interface ProviderSessionManagerShape {
   /** Close only if no Attempt owns the session when the thread lock is held. */
   readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
+  readonly hasOpenSession: (threadId: ThreadId) => boolean;
   readonly activeLockCount: () => number;
 }
 
@@ -155,6 +162,7 @@ function closeSession(
 
         state.entries.delete(threadId);
         yield* Scope.close(current.scope, Exit.succeed(undefined));
+        state.options.onSessionClosed?.(threadId);
       }),
     );
   });
@@ -210,6 +218,7 @@ export function makeProviderSessionManager(
     closeSession: (threadId) => closeSession(state, threadId),
     closeIdleSession: (threadId) => closeSession(state, threadId, true),
     closeAll: closeAll(state),
+    hasOpenSession: (threadId) => state.entries.has(threadId),
     activeLockCount: () => state.locks.size,
   };
 }

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
 import { ArrowUp, Paperclip } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
@@ -33,8 +33,14 @@ import {
 } from "./composer-trigger";
 import { ComposerTriggerMenu } from "./composer-trigger-menu";
 
+export interface ComposerFocusHandle {
+  readonly contains: (node: Node | null) => boolean;
+  readonly focus: () => boolean;
+}
+
 export interface TiptapComposerProps {
   inputId?: string;
+  editorRef?: RefObject<ComposerFocusHandle | null> | undefined;
   value?: string;
   chipDoc?: JSONContent | undefined;
   rejectedId?: string | undefined;
@@ -73,6 +79,7 @@ export interface TiptapComposerProps {
 
 export function TiptapComposer({
   inputId = "message-input",
+  editorRef,
   value, chipDoc, rejectedId, primaryAction, onEscape, initialText = "",
   placeholder,
   projectName,
@@ -255,6 +262,22 @@ export function TiptapComposer({
     },
   });
 
+  useLayoutEffect(() => {
+    if (!editorRef) return;
+    editorRef.current = editor && !editor.isDestroyed
+      ? {
+          contains: node => editor.view.dom.contains(node),
+          focus: () => {
+            const dom = editor.view.dom;
+            if (editor.isDestroyed || !editor.isEditable || !dom.isConnected || dom.closest("[inert]")) return false;
+            editor.view.focus();
+            return true;
+          },
+        }
+      : null;
+    return () => { editorRef.current = null; };
+  }, [editor, editorRef]);
+
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     editor.view.dom.setAttribute("aria-label", inputAriaLabel);
@@ -384,7 +407,7 @@ export function TiptapComposer({
   const shellRef = useRef<HTMLDivElement>(null);
   useComposerShellFocus(shellRef, editor, disabled);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     bridgeRef.current = {
       trigger, optionCount, clampedIndex, selectablePresets, selectableCrews, selectableMembers, selectableAgents, filteredCommands, filteredSkills, fileState,
       setSuppressedFrom, setTrigger, setActiveIndex,

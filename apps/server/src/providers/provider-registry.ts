@@ -65,6 +65,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
           ...snapshot,
           canEnforceReadOnly: capabilities.canEnforceReadOnly === true,
           mcpReachable: capabilities.supportsMcpConfig === true && capabilities.mcpToolsReachable === true,
+          compactionObservation: capabilities.compactionObservation ?? "unknown",
         }),
       );
     const snapshotWithCapabilities = (instance: ProviderInstance) =>

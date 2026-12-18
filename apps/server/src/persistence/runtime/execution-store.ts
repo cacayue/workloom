@@ -1,4 +1,4 @@
-import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
+import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -13,8 +13,15 @@ import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import {
+  bindDeliverableAssociation,
+  checkInputResponsibilityStale,
+  reconcileQueuedDelegationNotifications,
+  resolveDelegationAssociation,
+  resolveInputAssociation,
+} from "./responsibility-store.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
-import { delegations, commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { delegations, commandReceipts, attempts, threadEvents, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -108,12 +115,28 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation", continuationJson: { kind, sourceRunId: run.id },
       deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
+    const boundDelegation = db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
+      .from(delegations).where(eq(delegations.boundRunId, run.id)).get();
+    const inheritedAssoc = boundDelegation
+      ? resolveDelegationAssociation(db, boundDelegation)
+      : resolveInputAssociation(db, run.inputId);
+    if (inheritedAssoc) {
+      bindDeliverableAssociation(
+        db,
+        "input",
+        id,
+        inheritedAssoc.deliverableRef,
+        boundDelegation?.parentThreadId ?? run.threadId,
+        at,
+        inheritedAssoc.deliverableVersion,
+      );
+    }
     appendThreadEvent(db, run.threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "continuation_notice",
       inputId: id, continuation: { kind, sourceRunId: run.id } } }, at);
     return id;
   }
   return {
-    resumeThread: (threadId, commandId, prompt, at, pending) => withWriteTx(db, db => {
+    resumeThread: (threadId, commandId, prompt, at, pending, options) => withWriteTx(db, db => {
       const scope = "resume";
       const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
       if (receipt) {
@@ -132,6 +155,87 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (head) {
         const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
         if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
+        inputId = head.id;
+        if (head.sourceKind === "delegation_result") {
+          const reconciled = reconcileQueuedDelegationNotifications(db, { inputId: head.id }, at);
+          if (reconciled.cancelledInputIds.includes(head.id)) {
+            if (reconciled.firstStale) {
+              appendThreadEvent(db, threadId, {
+                kind: "systemMarkerRecorded",
+                marker: {
+                  markerKind: "stale_responsibility_blocked",
+                  deliverableRef: reconciled.firstStale.deliverableRef,
+                  expectedVersion: reconciled.firstStale.expectedVersion,
+                  currentOwnerThreadId: reconciled.firstStale.currentOwnerThreadId,
+                  currentVersion: reconciled.firstStale.currentVersion,
+                  source: "manual_resume",
+                  inputId: head.id,
+                },
+              }, at);
+            }
+            const hasMore = !!db.select({ id: threadInputs.id }).from(threadInputs)
+              .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get();
+            if (!hasMore) {
+              db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
+            }
+            publishThreadState(db, threadId, at);
+            return {
+              kind: "blocked",
+              reason: "stale_responsibility",
+              message: reconciled.firstStale
+                ? `交付物 ${reconciled.firstStale.deliverableRef} 责任已移交或结案，已取消过期成员回执，未恢复旧写入。`
+                : "队首成员回执对应的交付责任已移交或结案，已取消过期回执。",
+            };
+          }
+        }
+        const childForHead = thread.readOnly ? db.select().from(delegations).where(and(
+          eq(delegations.childThreadId, threadId),
+          head.continuationJson?.sourceRunId
+            ? eq(delegations.boundRunId, head.continuationJson.sourceRunId)
+            : eq(delegations.followUpInputId, head.id),
+          inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]),
+        )).get() : undefined;
+        const staleHead = checkInputResponsibilityStale(
+          db,
+          head.id,
+          threadId,
+          undefined,
+          childForHead ?? null,
+          childForHead?.runtimeMode ?? head.policyJson?.runtimeMode,
+        );
+        if (staleHead.stale) {
+          const message = `交付物 ${staleHead.deliverableRef} 责任已移交或结案，已拒绝旧责任恢复。`;
+          db.update(threadInputs).set({
+            status: "cancelled",
+            lastPreflightErrorJson: {
+              code: "Runtime:PolicyNotAllowed",
+              message,
+            },
+            updatedAt: at,
+          }).where(eq(threadInputs.id, head.id)).run();
+          if (childForHead) {
+            settleStaleDelegation(db, childForHead, staleHead, at);
+          }
+          appendThreadEvent(db, threadId, {
+            kind: "systemMarkerRecorded",
+            marker: {
+              markerKind: "stale_responsibility_blocked",
+              deliverableRef: staleHead.deliverableRef,
+              expectedVersion: staleHead.expectedVersion,
+              currentOwnerThreadId: staleHead.currentOwnerThreadId,
+              currentVersion: staleHead.currentVersion,
+              source: "manual_resume",
+              inputId: head.id,
+            },
+          }, at);
+          const hasMore = !!db.select({ id: threadInputs.id }).from(threadInputs)
+            .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get();
+          if (!hasMore) {
+            db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
+          }
+          publishThreadState(db, threadId, at);
+          return { kind: "blocked", reason: "stale_responsibility", message };
+        }
         // The resume receipt names only the head. Record each released send in the same transaction.
         const released = db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
           .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"),
@@ -145,13 +249,52 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             kind: "systemMarkerRecorded", marker: { markerKind: "steer_released", ...send },
           }, at);
         }
-        inputId = head.id;
         const currentBinding = normalizeThreadBinding(thread);
         db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
           .where(eq(threadInputs.id, inputId)).run();
       } else {
         const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
+        const staleLatest = checkInputResponsibilityStale(
+          db,
+          latest.inputId,
+          threadId,
+          latest.id,
+          null,
+          latest.firstContextJson.policy.runtimeMode,
+        );
+        if (staleLatest.stale) {
+          const message = `交付物 ${staleLatest.deliverableRef} 责任已移交或结案，原线程不能恢复写入权限。`;
+          appendThreadEvent(db, threadId, {
+            kind: "systemMarkerRecorded",
+            marker: {
+              markerKind: "stale_responsibility_blocked",
+              deliverableRef: staleLatest.deliverableRef,
+              expectedVersion: staleLatest.expectedVersion,
+              currentOwnerThreadId: staleLatest.currentOwnerThreadId,
+              currentVersion: staleLatest.currentVersion,
+              source: "manual_resume",
+              inputId: latest.inputId,
+              runId: latest.id,
+            },
+          }, at);
+          touch(threadId, at);
+          return { kind: "blocked", reason: "stale_responsibility", message };
+        }
+        const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
+          .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
+        if (latestAttempt && latestAttempt.nativeOutcome === null) {
+          if (latestAttempt.cancelDelivery === "pending") {
+            return { kind: "blocked", reason: "busy" };
+          }
+          if (
+            latestAttempt.cancelDelivery === "unconfirmed" &&
+            latest.firstContextJson.policy.runtimeMode !== "read-only" &&
+            options?.writerExitUnconfirmed !== false
+          ) {
+            return { kind: "blocked", reason: "busy" };
+          }
+        }
         inputId = continuation(db, latest, "manual_resume", prompt, at);
       }
       db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
@@ -169,6 +312,131 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(attempts).set({ usageJson: usage })
         .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
     }),
+    recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, providerTurnId, compactionId, phase, capability, summary, errorMessage, at }) => withWriteTx(db, db => {
+      if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return false;
+
+      let resolvedRunId: string | undefined;
+      let resolvedAttemptId: string | undefined;
+
+      if (attemptId) {
+        const matched = db.select({
+          attemptId: attempts.id,
+          runId: attempts.runId,
+          providerTurnId: attempts.providerTurnId,
+        })
+          .from(attempts)
+          .innerJoin(runs, eq(attempts.runId, runs.id))
+          .where(and(
+            eq(runs.threadId, threadId),
+            eq(attempts.id, attemptId),
+            eq(attempts.instanceId, instanceId),
+            eq(attempts.providerThreadId, providerThreadId),
+            ...(runId ? [eq(attempts.runId, runId)] : []),
+          ))
+          .get();
+        if (matched && (!providerTurnId || !matched.providerTurnId || matched.providerTurnId === providerTurnId)) {
+          resolvedRunId = matched.runId;
+          resolvedAttemptId = matched.attemptId;
+        }
+      } else if (providerTurnId) {
+        const matched = db.select({
+          attemptId: attempts.id,
+          runId: attempts.runId,
+        })
+          .from(attempts)
+          .innerJoin(runs, eq(attempts.runId, runs.id))
+          .where(and(
+            eq(runs.threadId, threadId),
+            eq(attempts.instanceId, instanceId),
+            eq(attempts.providerThreadId, providerThreadId),
+            eq(attempts.providerTurnId, providerTurnId),
+          ))
+          .orderBy(desc(attempts.dispatchedAt), desc(attempts.id))
+          .limit(1)
+          .get();
+        if (matched) {
+          resolvedRunId = matched.runId;
+          resolvedAttemptId = matched.attemptId;
+        }
+      } else if (runId) {
+        const matched = db.select({ attemptId: attempts.id, runId: attempts.runId })
+          .from(attempts)
+          .innerJoin(runs, eq(attempts.runId, runs.id))
+          .where(and(
+            eq(runs.threadId, threadId),
+            eq(attempts.runId, runId),
+            eq(attempts.instanceId, instanceId),
+            eq(attempts.providerThreadId, providerThreadId),
+          ))
+          .orderBy(desc(attempts.dispatchedAt), desc(attempts.id))
+          .limit(1)
+          .get();
+        if (matched) {
+          resolvedRunId = matched.runId;
+          resolvedAttemptId = matched.attemptId;
+        }
+      }
+
+      const existingRows = db.select({ payloadJson: threadEvents.payloadJson, createdAt: threadEvents.createdAt })
+        .from(threadEvents)
+        .where(and(
+          eq(threadEvents.threadId, threadId),
+          eq(threadEvents.eventType, "systemMarkerRecorded"),
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'context_compaction'`,
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.instanceId') = ${instanceId}`,
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.providerThreadId') = ${providerThreadId}`,
+          sql`json_extract(${threadEvents.payloadJson}, '$.marker.phase') = ${phase}`,
+        ))
+        .all();
+
+      for (const existingRow of existingRows) {
+        try {
+          const marker = JSON.parse(existingRow.payloadJson)?.marker as {
+            compactionId?: string;
+            attemptId?: string;
+            summary?: string;
+            errorMessage?: string;
+          } | undefined;
+          if (!marker) continue;
+          if (compactionId !== undefined && marker.compactionId === compactionId) return false;
+          if (
+            resolvedAttemptId !== undefined &&
+            marker.attemptId === resolvedAttemptId &&
+            (compactionId === undefined || marker.compactionId === undefined)
+          ) {
+            return false;
+          }
+          if (
+            compactionId === undefined &&
+            resolvedAttemptId === undefined &&
+            existingRow.createdAt === at &&
+            (marker.summary ?? null) === (summary ?? null) &&
+            (marker.errorMessage ?? null) === (errorMessage ?? null)
+          ) {
+            return false;
+          }
+        } catch {
+          // Ignore malformed legacy markers during dedup scan.
+        }
+      }
+
+      appendThreadEvent(db, threadId, {
+        kind: "systemMarkerRecorded",
+        marker: {
+          markerKind: "context_compaction",
+          instanceId,
+          providerThreadId,
+          ...(resolvedRunId && { runId: resolvedRunId }),
+          ...(resolvedAttemptId && { attemptId: resolvedAttemptId }),
+          ...(compactionId && { compactionId }),
+          phase,
+          capability,
+          ...(summary && { summary }),
+          ...(errorMessage && { errorMessage }),
+        },
+      }, at);
+      return true;
+    }),
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;
       const items = timelineProjection(db, threadId, runId)[runId];
@@ -179,22 +447,109 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       appendThreadEvent(db, threadId, { kind: "timelineItemRecorded", runId, item }, item.finishedAt ?? item.startedAt);
       return item;
     }),
-    claimNext: at => withWriteTx(db, db => {
-      const next = db.select({ inputId: threadInputs.id, references: threadInputs.referencesJson, runId: runs.id, threadId: runs.threadId, prompt: threadInputs.prompt, attachmentRefs: threadInputs.attachmentsJson, firstContext: runs.firstContextJson })
+    claimNext: (at, options) => withWriteTx(db, db => {
+      const candidates = db.select({
+        inputId: threadInputs.id,
+        sourceKind: threadInputs.sourceKind,
+        references: threadInputs.referencesJson,
+        runId: runs.id,
+        threadId: runs.threadId,
+        prompt: threadInputs.prompt,
+        attachmentRefs: threadInputs.attachmentsJson,
+        firstContext: runs.firstContextJson,
+      })
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
         .innerJoin(threads, eq(threadInputs.threadId, threads.id))
         .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), eq(threads.queueState, "active"), isNull(threads.archivedAt), canClaimCheckout(db)))
-        .orderBy(runs.createdAt, runs.id).get();
-      if (!next) return null;
-      const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
-        .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
-      if (claimed.changes) {
-        const starting = db.update(delegations).set({ status: "starting", updatedAt: at })
-          .where(and(eq(delegations.boundRunId, next.runId), eq(delegations.status, "queued"))).returning().get();
-        if (starting) publishDelegationEvent(db, starting, at);
+        .orderBy(runs.createdAt, runs.id).all();
+
+      for (const next of candidates) {
+        let prompt = next.prompt;
+        if (next.sourceKind === "delegation_result") {
+          const reconciled = reconcileQueuedDelegationNotifications(db, { inputId: next.inputId }, at);
+          if (reconciled.cancelledInputIds.includes(next.inputId)) continue;
+          if (reconciled.changed) {
+            const refreshed = db.select({ prompt: threadInputs.prompt }).from(threadInputs).where(eq(threadInputs.id, next.inputId)).get();
+            if (!refreshed) continue;
+            prompt = refreshed.prompt;
+          }
+        }
+        const boundDelegation = db.select().from(delegations)
+          .where(and(
+            or(eq(delegations.boundRunId, next.runId), eq(delegations.followUpInputId, next.inputId)),
+            inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]),
+          )).get();
+        const stale = checkInputResponsibilityStale(
+          db,
+          next.inputId,
+          next.threadId,
+          next.runId,
+          boundDelegation ?? null,
+          next.firstContext.policy.runtimeMode,
+        );
+        if (stale.stale) {
+          db.update(threadInputs).set({
+            status: "cancelled",
+            lastPreflightErrorJson: {
+              code: "Runtime:PolicyNotAllowed",
+              message: `交付物 ${stale.deliverableRef} 责任已移交或结案，已拒绝旧责任派发，未冻结本线程其余工作。`,
+            },
+            updatedAt: at,
+          }).where(eq(threadInputs.id, next.inputId)).run();
+          const cancelledRun = db.update(runs).set({ status: "cancelled", finishedAt: at })
+            .where(and(eq(runs.id, next.runId), eq(runs.status, "queued"))).returning().get();
+          if (cancelledRun) {
+            appendThreadEvent(db, cancelledRun.threadId, { kind: "runUpdated", run: {
+              id: cancelledRun.id,
+              inputId: cancelledRun.inputId,
+              threadId: cancelledRun.threadId,
+              createdAt: cancelledRun.createdAt,
+              firstContext: cancelledRun.firstContextJson,
+              status: "cancelled",
+              finishedAt: at,
+            } }, at);
+          }
+          if (boundDelegation) {
+            settleStaleDelegation(db, boundDelegation, stale, at);
+          }
+          appendThreadEvent(db, next.threadId, {
+            kind: "systemMarkerRecorded",
+            marker: {
+              markerKind: "stale_responsibility_blocked",
+              deliverableRef: stale.deliverableRef,
+              expectedVersion: stale.expectedVersion,
+              currentOwnerThreadId: stale.currentOwnerThreadId,
+              currentVersion: stale.currentVersion,
+              source: "claim_next",
+              inputId: next.inputId,
+              runId: next.runId,
+            },
+          }, at);
+          touch(next.threadId, at);
+          continue;
+        }
+        if (next.firstContext.policy.runtimeMode !== "read-only" && options?.isWriterBlockedForCwd?.(next.firstContext.policy.cwd)) {
+          continue;
+        }
+        const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
+          .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
+        if (claimed.changes) {
+          const starting = db.update(delegations).set({ status: "starting", updatedAt: at })
+            .where(and(eq(delegations.boundRunId, next.runId), eq(delegations.status, "queued"))).returning().get();
+          if (starting) publishDelegationEvent(db, starting, at);
+          return {
+            inputId: next.inputId,
+            references: next.references,
+            runId: next.runId,
+            threadId: next.threadId,
+            prompt,
+            attachmentRefs: next.attachmentRefs,
+            firstContext: next.firstContext,
+          };
+        }
       }
-      return claimed.changes ? next : null;
+      return null;
     }),
     failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
       const run = getRun(runId);
@@ -209,7 +564,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       updateRun(db, run, "failed", at, error, undefined, undefined, built);
       touch(run.threadId, at);
     }),
-    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withWriteTx(db, db => {
+    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey, continuity }) => withWriteTx(db, db => {
       const run = getRun(attempt.runId);
       if (run?.status !== "queued" || run.threadId !== threadId) return false;
       if (db.select().from(threads).where(eq(threads.id, threadId)).get()?.archivedAt) return false;
@@ -227,6 +582,25 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         const bound = db.update(delegations).set({ boundAttemptId: attempt.id, updatedAt: at })
           .where(eq(delegations.id, child.id)).returning().get();
         if (bound) publishDelegationEvent(db, bound, at);
+      }
+      if (continuity) {
+        appendThreadEvent(db, threadId, {
+          kind: "systemMarkerRecorded",
+          marker: {
+            markerKind: "context_handoff",
+            runId: attempt.runId,
+            attemptId: attempt.id,
+            instanceId: attempt.instanceId,
+            providerThreadId: attempt.providerThreadId,
+            materialMode: continuity.materialMode,
+            sessionReused: continuity.sessionReused,
+            ...(continuity.previousRunId && { previousRunId: continuity.previousRunId }),
+            ...(continuity.previousInstanceId && { previousInstanceId: continuity.previousInstanceId }),
+            ...(continuity.previousProviderThreadId && { previousProviderThreadId: continuity.previousProviderThreadId }),
+            ...(continuity.coveredThroughInputId !== undefined && { coveredThroughInputId: continuity.coveredThroughInputId }),
+            ...(continuity.gapSummary && { gapSummary: continuity.gapSummary }),
+          },
+        }, at);
       }
       appendThreadEvent(db, threadId, { kind: "bindingUpdated", binding }, at);
       appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt }, at);
@@ -310,6 +684,33 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";
+      const staleRestart = checkInputResponsibilityStale(
+        db,
+        latest.inputId,
+        threadId,
+        latest.id,
+        child ?? null,
+        latest.firstContextJson.policy.runtimeMode,
+      );
+      if (staleRestart.stale) {
+        if (child) {
+          settleStaleDelegation(db, child, staleRestart, at);
+        }
+        appendThreadEvent(db, threadId, {
+          kind: "systemMarkerRecorded",
+          marker: {
+            markerKind: "stale_responsibility_blocked",
+            deliverableRef: staleRestart.deliverableRef,
+            expectedVersion: staleRestart.expectedVersion,
+            currentOwnerThreadId: staleRestart.currentOwnerThreadId,
+            currentVersion: staleRestart.currentVersion,
+            source: "restart_auto",
+            inputId: latest.inputId,
+            runId: latest.id,
+          },
+        }, at);
+        return "skipped";
+      }
       let ancestor = latest;
       for (let count = 1; ancestor.createdAt >= cutoff; count++) {
         const source = db.select().from(threadInputs).where(eq(threadInputs.id, ancestor.inputId)).get()?.continuationJson;

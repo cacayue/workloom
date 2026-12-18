@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { BoardQuote, BoardSourceQuery, BoardView, ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
+import { serializePromptFragments, type BoardQuote, type BoardSourceQuery, type BoardView, type ServerProvider, type ThreadIndexStreamEvent, type ThreadStreamEvent } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -523,6 +523,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const defaults = { selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" } };
     const launch = await httpJson(url, "/api/threads/launch", {
       method: "POST", body: JSON.stringify({ ...defaults, threadId: "board-root", commandId: "first",
+        collaborationEnabled: false,
         prompt: "Use A", binding: { projectId: project.id, worktreeId: null } }),
     });
     expect(launch.status).toBe(200);
@@ -541,12 +542,21 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       const directory = await waitFor(() => call("board_read"), r => !r.isError);
       return { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
     };
-    const boardOnly = async () => {
+    const boardOnly = async (scope: "root" | "board") => {
       const client = await connect();
       const mount = provider.opens.at(-1)!.orchestrationMcp!;
-      expect(mount.tools).toEqual(["board_read", "board_write"]);
+      if (scope === "root") {
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+        expect(mount.staticInstructions).toContain("handoff_read");
+      } else {
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+        expect(mount.staticInstructions).toContain("Never read other threads");
+        expect(mount.staticInstructions).not.toContain("handoff_read");
+        expect(mount.staticInstructions).not.toContain("handoff_transfer");
+        expect((await client.call("handoff_read", {})).data.code).toBe("caller_not_authorized");
+      }
       expect(mount.staticInstructions).not.toContain("agent_spawn");
-      expect(mount.staticInstructions).not.toContain("agent_read_thread");
+      expect(mount.staticInstructions).toContain("agent_read_thread");
       expect(mount.staticInstructions).toContain("vetoes, key findings and handoffs, not every turn");
       expect(mount.staticInstructions).toContain("Late evidence is a counterexample");
       expect(mount.staticInstructions).toContain("task result");
@@ -561,7 +571,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       return { status: response.status, body: await response.json() as BoardQuote };
     };
     const solo = await take();
-    const first = await boardOnly();
+    const first = await boardOnly("root");
     expect(first.directory).toMatchObject({ cursor: 0, blocks: [] });
     const initial = { kind: "decision", title: "Plan", markdown: "Use A", requestKey: "old",
       sources: [first.directory.currentInput], checkedThrough: [first.directory.currentInput] };
@@ -598,7 +608,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
     const childTurn = await take();
     const childPath = "/api/threads/" + childTurn.threadId;
-    const child = await boardOnly();
+    const child = await boardOnly("board");
     expect(child.directory).not.toHaveProperty("latestUserInput");
     expect(child.directory.blocks).toMatchObject([{ blockId: current.blockId, sources: [] }]);
     expect(child.directory.blocks[0]).not.toHaveProperty("supersedes");
@@ -1050,4 +1060,102 @@ it("enforces Crew CRUD invariants (min 1 preset, 403 scope, 404 not found, DELET
     } finally {
       rmSync(otherRepo, { recursive: true, force: true });
     }
+  }));
+
+  it("allows steering with @file and $skill promptFragments on steer-capable runs while keeping @thread references queued", () => withHost(async ({ url, repo, provider }) => {
+    const project = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name: "SteerFragments", workspaceRoot: repo }),
+    });
+    expect(project.status).toBe(200);
+    const target = { instanceId: "codex", model: "test" };
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        threadId: "ref-source",
+        commandId: "launch-ref",
+        prompt: "Reference source",
+        binding: { projectId: project.body.id, worktreeId: null },
+        selection: target,
+        policy: { runtimeMode: "auto" },
+      }),
+    })).status).toBe(200);
+    const refTurn = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(refTurn, "ref done");
+
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        threadId: "steer-main",
+        commandId: "launch-main",
+        prompt: "Initial work",
+        binding: { projectId: project.body.id, worktreeId: null },
+        selection: target,
+        policy: { runtimeMode: "auto" },
+      }),
+    })).status).toBe(200);
+    const mainTurn = await Effect.runPromise(Queue.take(provider.started));
+
+    // Wait until the active run transitions to running.
+    await waitFor(
+      () => httpJson<{ thread: { activeRun: { status: string; runId: string } | null } }>(url, "/api/threads/steer-main"),
+      res => res.body.thread.activeRun?.status === "running",
+    );
+
+    // @file + $skill promptFragments MUST be eligible to steer an active compatible Run.
+    const steerFileSkill = await httpJson<{ kind: string; receipt: { runId: string | null } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "steer-file-skill",
+        prompt: "Check @src/index.ts with $review",
+        promptFragments: [
+          { kind: "text", text: "Check " },
+          { kind: "file", path: "src/index.ts", label: "index.ts" },
+          { kind: "text", text: " with " },
+          { kind: "skill", name: "review" },
+        ],
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "steer",
+      }),
+    });
+    expect(steerFileSkill.status).toBe(200);
+    expect(steerFileSkill.body).toMatchObject({ kind: "accepted", receipt: { runId: mainTurn.runId } });
+    expect(provider.steers).toContain("Check @src/index.ts with $review");
+
+    // @thread reference still cannot steer (must queue on auto, reject explicit steer).
+    const threadRefFragments = [
+      { kind: "text" as const, text: "Read " },
+      { kind: "thread" as const, threadId: "ref-source", label: "Reference source" },
+    ];
+    const threadRefPrompt = serializePromptFragments(threadRefFragments);
+    const steerThreadRef = await httpJson<{ error: { code: string } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "steer-thread-ref",
+        prompt: threadRefPrompt,
+        promptFragments: threadRefFragments,
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "steer",
+      }),
+    });
+    expect(steerThreadRef.status).toBe(409);
+    expect(steerThreadRef.body.error.code).toBe("Runtime:SteerUnavailable");
+
+    const queueThreadRef = await httpJson<{ kind: string; receipt: { runId: string | null } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "queue-thread-ref",
+        prompt: threadRefPrompt,
+        promptFragments: threadRefFragments,
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "auto",
+      }),
+    });
+    expect(queueThreadRef.status).toBe(200);
+    expect(queueThreadRef.body).toMatchObject({ kind: "accepted", receipt: { runId: null } });
+
+    await provider.completeTurn(mainTurn, "done");
   }));

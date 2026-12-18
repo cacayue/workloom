@@ -34,8 +34,11 @@ export function mapHttpError(error: unknown) {
     return new ORPCError(status, { data: { error: { code: error.errorCode, message: error.message } } });
   }
   if (!(error instanceof RuntimeError)) return new ORPCError("INTERNAL_SERVER_ERROR");
+  const mergedParams = error.referenceId || error.params
+    ? { ...error.params, ...(error.referenceId && { referenceId: error.referenceId }) }
+    : undefined;
   return new ORPCError(error.status === 400 ? "BAD_REQUEST" : error.status === 404 ? "NOT_FOUND" : "CONFLICT", {
-    data: { error: { code: error.code, message: error.message, ...(error.referenceId && { params: { referenceId: error.referenceId } }) } },
+    data: { error: { code: error.code, message: error.message, ...(mergedParams && { params: mergedParams }) } },
   });
 }
 

@@ -13,6 +13,22 @@ export const ORCHESTRATION_ERROR_CODES = [
 ] as const;
 export type OrchestrationErrorCode = (typeof ORCHESTRATION_ERROR_CODES)[number];
 
+export const COMPACTION_OBSERVATION_CAPABILITIES = [
+  "blocking_pre_hook",
+  "post_notification",
+  "none",
+  "unknown",
+] as const;
+export type CompactionObservationCapability = (typeof COMPACTION_OBSERVATION_CAPABILITIES)[number];
+
+export const COMPACTION_EVENT_PHASES = [
+  "started",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+export type CompactionEventPhase = (typeof COMPACTION_EVENT_PHASES)[number];
+
 export interface ProviderCapabilities {
   /** Configuration acceptance and actual model reachability require separate evidence. */
   readonly supportsMcpConfig?: boolean;
@@ -29,6 +45,8 @@ export interface ProviderCapabilities {
   readonly supportedRuntimeModes: readonly RuntimeMode[];
   /** Whether this driver enforces read-only isolation natively; absent/false must be refused for read-only delegation. */
   readonly canEnforceReadOnly?: boolean;
+  /** Declared compaction lifecycle observability; runtime events still govern what actually happened. */
+  readonly compactionObservation?: CompactionObservationCapability;
 }
 
 type ClosedRequest<T> = T extends PendingRequest

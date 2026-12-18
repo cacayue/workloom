@@ -155,7 +155,8 @@ export function ComposerContextStrip({
         ) : null}
       </div>
 
-      <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
         <Popover.Trigger disabled={contextDisabled || sending} render={<ComposerControl size="xs" />}>
           <Shield className="shrink-0" aria-hidden="true" />
           <span>{t("selectedPermission", { mode: t(permissionCopy[mode][0]) })}</span>
@@ -181,6 +182,7 @@ export function ComposerContextStrip({
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>
+      </div>
     </div>
   );
 }

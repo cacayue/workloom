@@ -3,7 +3,7 @@ import { z } from "zod";
 import { DelegationScopeError } from "../runtime/policy-resolver.ts";
 import { ToolError, type createOrchestrationHandler } from "./orchestration-handlers.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
-import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
+import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
 
 const rpcSchema = z.object({
   jsonrpc: z.literal("2.0"),
@@ -45,7 +45,8 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
       protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "workloom", version: "1" },
     } });
     if (method === "tools/list") {
-      const tools = sessions.lookup(token)?.scope === "parent" ? orchestrationTools : boardTools;
+      const scope = sessions.lookup(token)?.scope;
+      const tools = scope === "parent" ? orchestrationTools : scope === "root" ? rootTools : boardTools;
       return send({ result: { tools } });
     }
     if (method !== "tools/call") return error(-32601, "Method not found");

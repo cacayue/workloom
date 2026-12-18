@@ -1,6 +1,6 @@
 # M1.9 工作连续性
 
-2026-12-17 · 方案与职责划分已确认，未授权开发。源码基线 milestone/m1.9 @ 5c14fd8b。[本地文档工作项](../../work/m1.9-continuity-plan.md) · [里程碑草案](../../milestones/M1.9.md) · [三轮技术调研与源码定位](research/README.md)
+2026-12-18 · 已获授权启动 M1.9 实施与建单（基线 `milestone/m1.9 @ 79e13166`，`M1.9` 已锁定 `active`：F1/F2/F3 与 F4/V1；独立评审与最终 V1 实机验收另派，测试写入、治理变更与新复杂 UI 人工签字仍单独核权）。[本地文档工作项](../../work/m1.9-continuity-plan.md) · [里程碑定义](../../milestones/M1.9.md) · [三轮技术调研与源码定位](research/README.md)
 
 用户与主、子 Agent 讨论两天，推翻过方案，几次压缩后更换驱动，只说“继续”。新执行者应接着最新问题讨论，知道哪些工作仍在进行、哪些决定已经失效。只有用户明确指定另一线程接手某项交付时，才改变该范围的责任归属。
 
@@ -32,7 +32,7 @@
 | [F1 执行连续性](01-execution-continuity.md) | Host 提供会话与来源，执行者自主恢复工作理解 | A–C 先贯通主线程往返，D 可并行，E 复用同一判断。主子线程均能换人续接 |
 | [F2 协作连续性](02-collaboration-continuity.md) | 主 Agent 自选成员、操作和成果采用依据 | 先核 M1.8；依赖 F1 提供运行身份与恢复来源。更正能改变实际成果 |
 | [F3 责任连续性](03-responsibility-continuity.md) | 跨线程材料交接与明确移责 | 自然交接复用 F1、F2；正式接管另验写者、责任版本与迟到结果，同版本只生效一次 |
-| [V1 集成验收](04-integration-verification.md) | 在真实项目隔离副本上由 CUA 走完[两条 SDD 旅程](verification/README.md)，验证同一候选的 F1–F3 | 不增功能；满足编排器完成条件后进入 A2 |
+| [V1 集成验收](04-integration-verification.md) | 用[一句任务](verification/README.md)让真人体验 Workloom 直接开发、改口、续接和找回成果。两文件手动胎动记录工具只作结果核对，非必要阻塞独立判失败 | 讨论独立入口；另派 CUA 复验同一候选的 F1–F3，满足编排器完成条件后进入 A2 |
 
 同一事件可跨阶段。例如成员迟到：F1 决定唤醒哪个执行者，F2 判断结果是否仍适用，F3 判断谁有权采用。主与子是执行位置，压缩与断线是恢复触发条件，不各建一套恢复系统。上轮按技术模块划分的六项、八项方案由本表取代。
 
@@ -68,4 +68,4 @@
 
 复用轮次账本、原生历史、Board、Follow-up、任务结果和目标重验。先用反例证明缺口，再增加最小记录。暂不建向量库、图谱、永久 Bot、专用调度器、全员广播、记忆工作台或额外摘要回合。跨环境、嵌套派发、原生代理分流与网状通信不排期。独立复核默认隔离，继承完整讨论的 Fork 只作备选。
 
-本包编号用于规划，未锁定表结构、接口、UI 或开发工作项。实施前另核授权及当前基线；新页面、面板、复杂弹窗和布局重构先做同构 Story，人工签字后才接路由与 Host。测试写入另核权。依据：[ADR 0031](../../decisions/0031-thread-work-context-and-continuity.md)、[ADR 0032](../../decisions/0032-agent-led-orchestration.md)。
+2026-12-18 已按授权在 `milestone/m1.9 @ 79e13166` 锁定 13 项开发与验收工作项（F1-A/B/C/D/E、F2-A/B、F2-C、F2-D、F3-A、F3-B/C、F3-D、V1-A、V1-B）并按依赖顺序推进实施；新页面、面板、复杂弹窗和布局重构仍须先做同构 Story 获人工签字后才接路由与 Host，测试写入、治理与合并发布仍单独核权。依据：[ADR 0031](../../decisions/0031-thread-work-context-and-continuity.md)、[ADR 0032](../../decisions/0032-agent-led-orchestration.md)。

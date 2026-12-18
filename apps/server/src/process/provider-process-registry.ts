@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -10,7 +10,19 @@ import * as Spawner from "effect/process/ChildProcessSpawner";
 import { createAgentScope } from "./agent-scope.ts";
 
 type Identity = { pid: number; startTime: string | null };
-type RecordFile = { owner: Identity; children: (Identity & { pgid: number | null; cwd?: string })[] };
+type ChildRecord = Identity & { pgid: number | null; cwd?: string };
+type RecordFile = { owner: Identity; children: ChildRecord[] };
+
+export interface ProviderProcessMonitor {
+  readonly hasUnknownStartupBlock: () => boolean;
+  readonly hasLiveStartupOrphanForCwd: (cwd: string) => boolean;
+  readonly hasLiveChildProcessForCwd: (cwd: string) => boolean;
+  readonly onProcessExited: (listener: (cwd: string | undefined) => void) => () => void;
+}
+
+function canonicalCwd(cwd: string): string {
+  try { return realpathSync(cwd); } catch { return resolve(cwd); }
+}
 
 export class HostOccupied extends Error {
   constructor(stateDir: string) {
@@ -95,6 +107,9 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
   }
   for (const file of files) if (file.endsWith(".ready") || file.endsWith(".tmp")) rmSync(join(dir, file), { force: true });
   const blockedWorkspaces = new Set<string | undefined>();
+  const staleRemaining = new Map<string, ChildRecord[]>();
+  let unknownStartupBlock = false;
+  const exitListeners = new Set<(cwd: string | undefined) => void>();
   const scope = createAgentScope(realpathSync(stateDir));
   scope.stop();
   for (const [file, record] of stale) {
@@ -108,11 +123,19 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
       const remaining = record.children.filter(child => state(child) !== "gone");
       if (!remaining.length) unlinkSync(file);
       else {
+        staleRemaining.set(file, remaining);
         for (const child of remaining) blockedWorkspaces.add(child.cwd);
         console.warn("保留未确认退出的 Provider 记录:", file);
       }
-    } catch (error) { blockedWorkspaces.add(undefined); console.warn(file, error); }
+    } catch (error) {
+      unknownStartupBlock = true;
+      blockedWorkspaces.add(undefined);
+      console.warn(file, error);
+    }
   }
+  const notifyProcessExited = (cwd: string | undefined) => {
+    for (const listener of exitListeners) listener(cwd);
+  };
   const spawner = Spawner.make(command => Effect.gen(function* () {
     const { command: wrapped, stopUnit } = scope.wrap(command);
     const gate = process.platform !== "win32" && wrapped._tag === "StandardCommand"
@@ -127,19 +150,74 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
     // Registered before spawn so the spawner releases the child first (LIFO).
     yield* Effect.addFinalizer(() => afterProcessRelease.pipe(Effect.ensuring(Effect.sync(() => { if (gate) rmSync(gate, { force: true }); }))));
     const handle = yield* base.spawn(launch);
-    const child = { ...identify(handle.pid), ...(command._tag === "StandardCommand" && command.options.cwd && { cwd: command.options.cwd }), pgid: process.platform !== "win32" && command._tag === "StandardCommand" && command.options.detached !== false ? Number(handle.pid) : null };
+    const child: ChildRecord = { ...identify(handle.pid), ...(command._tag === "StandardCommand" && command.options.cwd && { cwd: command.options.cwd }), pgid: process.platform !== "win32" && command._tag === "StandardCommand" && command.options.detached !== false ? Number(handle.pid) : null };
     own.children.push(child);
     save();
     afterProcessRelease = handle.isRunning.pipe(Effect.flatMap(running => Effect.sync(() => {
       if (running || !own.children.includes(child)) return;
       own.children = own.children.filter(entry => entry !== child);
       save();
+      notifyProcessExited(child.cwd);
     })), Effect.ignore);
     if (gate) writeFileSync(gate, "", { mode: 0o600 });
-    yield* handle.exitCode.pipe(Effect.ignore, Effect.andThen(afterProcessRelease), Effect.forkScoped);
+    // Detach exit observation from the session scope so processes that finish after Scope.close
+    // still clear own.children and notify waiters upon confirmed OS termination.
+    yield* handle.exitCode.pipe(Effect.ignore, Effect.andThen(afterProcessRelease), Effect.forkDetach);
     return handle;
   }));
-  return { spawner, blockedWorkspaces, release() {
+  const hasLiveStartupOrphanForCwd = (cwd: string): boolean => {
+    const target = canonicalCwd(cwd);
+    let live = false;
+    for (const [file, remaining] of [...staleRemaining.entries()]) {
+      const stillPresent = remaining.filter(child => state(child) !== "gone");
+      if (stillPresent.length !== remaining.length) {
+        if (stillPresent.length === 0) {
+          staleRemaining.delete(file);
+          try { unlinkSync(file); } catch { /* already removed */ }
+        } else {
+          staleRemaining.set(file, stillPresent);
+        }
+      }
+      if (stillPresent.some(child => !child.cwd || canonicalCwd(child.cwd) === target)) {
+        live = true;
+      }
+    }
+    return live;
+  };
+  const hasLiveChildProcessForCwd = (cwd: string): boolean => {
+    const target = canonicalCwd(cwd);
+    let pruned = false;
+    const prunedCwds: (string | undefined)[] = [];
+    for (const child of [...own.children]) {
+      if (!child.cwd || canonicalCwd(child.cwd) !== target) continue;
+      if (state(child) === "gone") {
+        own.children = own.children.filter(entry => entry !== child);
+        pruned = true;
+        prunedCwds.push(child.cwd);
+      } else {
+        if (pruned) {
+          save();
+          for (const entryCwd of prunedCwds) notifyProcessExited(entryCwd);
+        }
+        return true;
+      }
+    }
+    if (pruned) {
+      save();
+      for (const entryCwd of prunedCwds) notifyProcessExited(entryCwd);
+    }
+    return hasLiveStartupOrphanForCwd(cwd);
+  };
+  const processMonitor: ProviderProcessMonitor = {
+    hasUnknownStartupBlock: () => unknownStartupBlock,
+    hasLiveStartupOrphanForCwd,
+    hasLiveChildProcessForCwd,
+    onProcessExited: listener => {
+      exitListeners.add(listener);
+      return () => { exitListeners.delete(listener); };
+    },
+  };
+  return { spawner, blockedWorkspaces, processMonitor, release() {
     if (!own.children.length) rmSync(path, { force: true });
   } };
 }

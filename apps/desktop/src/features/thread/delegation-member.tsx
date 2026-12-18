@@ -1,12 +1,13 @@
 import type {
   DelegationMemberSummary, DelegationResultView, DelegationSummary, FollowUpBody,
-  RespondRuntimeRequestBody, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
+  InterruptDelegationResult, RespondRuntimeRequestBody, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
 } from "@workloom/contracts";
-import { GitBranch, SlidersHorizontal, X } from "lucide-react";
+import { CircleStop, GitBranch, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDelegationTarget } from "@/lib/delegation-format";
+import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
 import { ServerConversation } from "./conversation-stream";
 import { api } from "@/api/orpc-client";
 import { useQuery } from "@tanstack/react-query";
@@ -20,6 +21,7 @@ export type MemberView =
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
   onFollowUp: (command: FollowUpBody) => void | Promise<boolean>;
+  onInterrupt?: (delegationId: string, expectedRunId: string) => Promise<InterruptDelegationResult | undefined>;
   onRetry: (id: string) => void;
 }
 
@@ -69,15 +71,18 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ task, member, view, result, onRetry }: {
+export function DelegationMember({ task, member, view, result, onInterrupt, onRetry }: {
   task: DelegationSummary;
   member?: DelegationMemberSummary | undefined;
   view: MemberView;
   result: DelegationResultView | undefined;
+  onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRetry: MemberActions["onRetry"];
 }) {
   const { t } = useTranslation("workbench");
   const [diff, setDiff] = useState<{ runId: string; path?: string | undefined }>();
+  const [interrupting, setInterrupting] = useState(false);
+  const [interruptNote, setInterruptNote] = useState<string>();
   if (view.status === "loading") return <output className="m-auto text-sm text-secondary">{t("loading")}</output>;
   if (view.status === "error") return <div role="alert" className="m-auto space-y-2 p-4 text-center text-sm">
     <p data-i18n-preserve>{view.message}</p>
@@ -89,9 +94,65 @@ export function DelegationMember({ task, member, view, result, onRetry }: {
   const run = boundRunId ? snapshot.runs.find(item => item.id === boundRunId) : undefined;
   const checkout = run?.firstContext?.checkout;
   const adoption = result?.adoption ?? task.adoption;
+  const disposition = result?.resultDisposition ?? task.resultDisposition;
+  const canInterruptActiveRun = Boolean(onInterrupt && isDelegationActive(task.status) && task.boundRunId);
+  async function handleInterrupt() {
+    if (!onInterrupt || !task.boundRunId || interrupting) return;
+    setInterrupting(true);
+    setInterruptNote(undefined);
+    try {
+      const outcome = await onInterrupt(task.id, task.boundRunId);
+      if (!outcome) return;
+      if (outcome.outcome === "accepted") {
+        setInterruptNote(t(outcome.writerExitConfirmed ? "delegationInterruptExitConfirmed" : "delegationInterruptAccepted"));
+      } else if (outcome.outcome === "unknown") {
+        setInterruptNote(t("delegationInterruptUnknown"));
+      } else if (outcome.outcome === "already_ended") {
+        setInterruptNote(t(outcome.writerExitConfirmed ? "delegationInterruptEnded" : "delegationInterruptUnknown"));
+      } else if (outcome.outcome === "run_mismatch") {
+        setInterruptNote(t("delegationInterruptMismatch"));
+      } else {
+        setInterruptNote(outcome.message ?? t("delegationInterruptUnknown"));
+      }
+    } finally {
+      setInterrupting(false);
+    }
+  }
   const queue = snapshot.inputs?.filter(input => input.status === "queued" ||
     input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
   return <>
+    {canInterruptActiveRun && (
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-secondary">
+        {interruptNote ? <output>{interruptNote}</output> : <span />}
+        <Button size="xs" variant="outline" disabled={interrupting} onClick={() => void handleInterrupt()}>
+          <CircleStop className="size-3.5" aria-hidden="true" />
+          {t("delegationInterruptRun")}
+        </Button>
+      </div>
+    )}
+    {!canInterruptActiveRun && interruptNote && (
+      <output className="block text-xs text-secondary">{interruptNote}</output>
+    )}
+    {disposition && (
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-secondary">
+        <span>{t("delegationDispositionHeading")}:</span>
+        <Badge tone={disposition.disposition === "adopted" ? "sage" : disposition.disposition === "rejected" ? "danger" : "amber"}>
+          {t(
+            disposition.disposition === "adopted"
+              ? "delegationDispositionAdopted"
+              : disposition.disposition === "rejected"
+                ? "delegationDispositionRejected"
+                : "delegationDispositionPending",
+          )}
+        </Badge>
+        {disposition.candidateRef && (
+          <span data-i18n-preserve className="font-mono-code text-primary">{disposition.candidateRef}</span>
+        )}
+        {disposition.note && (
+          <span data-i18n-preserve className="break-words">{disposition.note}</span>
+        )}
+      </div>
+    )}
     {checkout && <details className="text-xs text-secondary">
       <summary className="flex cursor-pointer items-center gap-2">
         <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />

@@ -42,7 +42,9 @@ function normalizeSelectionForCompare(selection: ModelSelection, providers: read
 export function useExecutionPresetsCatalog({
   scopeProjectId,
   providers,
+  providersLoading = false,
   members,
+  membersReady = true,
   tasks,
   requests,
   cancellingIds,
@@ -51,7 +53,9 @@ export function useExecutionPresetsCatalog({
 }: {
   readonly scopeProjectId: string | null;
   readonly providers: readonly ServerProvider[];
+  readonly providersLoading?: boolean | undefined;
   readonly members: readonly DelegationMemberSummary[];
+  readonly membersReady?: boolean | undefined;
   readonly tasks: readonly DelegationSummary[];
   readonly requests: DelegationRequests;
   readonly cancellingIds: ReadonlySet<string>;
@@ -216,6 +220,7 @@ export function useExecutionPresetsCatalog({
       ? resolveDelegationDisplayState(task, t, "member", requests, cancellingIds.has(task.id), member.reuse.canFollowUp)
       : undefined;
     const prov = member.actualTarget ? providers.find(item => item.instanceId === member.actualTarget?.instanceId) : undefined;
+    const reusable = member.reuse.canFollowUp || member.reuse.reasonCode === "target_unavailable";
     return {
       kind: "child_thread",
       id: member.childThreadId,
@@ -223,7 +228,7 @@ export function useExecutionPresetsCatalog({
       statusLabel: state?.label ?? member.latestStatus,
       driver: prov?.driver,
       modelLabel: member.actualTarget?.model ?? member.requestedTarget.model,
-      status: member.reuse.canFollowUp ? "ready" : "unavailable",
+      status: reusable ? "ready" : "unavailable",
       reason: member.reuse.canFollowUp ? undefined : memberReuseStatusMessage(member.reuse, t),
     };
   }), [cancellingIds, members, providers, requests, tasks, t]);
@@ -242,12 +247,18 @@ export function useExecutionPresetsCatalog({
         : { status: "active" };
     }
     for (const member of members) {
-      map[`child_thread:${member.childThreadId}`] = member.reuse.canFollowUp
+      const reusable = member.reuse.canFollowUp || member.reuse.reasonCode === "target_unavailable";
+      map[`child_thread:${member.childThreadId}`] = reusable
         ? { status: "active" }
         : { status: "unavailable", reason: memberReuseStatusMessage(member.reuse, t) };
     }
+    const catalogReady = catalogStatus === "ready";
+    const providersReady = !providersLoading;
+    const isKindReady = (kind: "preset" | "crew" | "child_thread" | "target") =>
+      kind === "preset" || kind === "crew" ? catalogReady : kind === "child_thread" ? membersReady : providersReady;
     for (const ref of extractExecutionMentionRefs(doc)) {
       if (ref.kind === "target") {
+        if (!providersReady) continue;
         const key = `target:${executionTargetKey(ref.target)}`;
         const provider = providers.find(item => item.instanceId === ref.target.instanceId);
         const ready = !!provider && provider.enabled && provider.installed
@@ -258,6 +269,7 @@ export function useExecutionPresetsCatalog({
           : { status: "unavailable", reason: t("delegationAgentUnavailableProvider") };
         continue;
       }
+      if (!isKindReady(ref.kind)) continue;
       const id = ref.kind === "preset" ? ref.presetId : ref.kind === "crew" ? ref.crewId : ref.childThreadId;
       const key = `${ref.kind}:${id}`;
       if (!map[key]) {
@@ -265,6 +277,7 @@ export function useExecutionPresetsCatalog({
       }
     }
     for (const chip of findBrokenExecutionChips(doc)) {
+      if (!isKindReady(chip.kind)) continue;
       const key = `${chip.kind}:${chip.id}`;
       if (!map[key]) {
         map[key] = { status: "missing", reason: chip.reason ?? t("executionMentionMissing") };

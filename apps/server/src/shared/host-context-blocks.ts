@@ -1,13 +1,23 @@
 import type { HostInstructionBlock } from "@workloom/provider-core";
 
-export type HostContextBlockTag = "main_thread_preset" | "delegation_preset" | "execution_mentions";
+export type HostContextBlockTag =
+  | "thread_references"
+  | "main_thread_preset"
+  | "delegation_preset"
+  | "execution_mentions"
+  | "context_continuity";
 
 const HOST_CONTEXT_BLOCK_PREFIXES: readonly RegExp[] = [
-  /^<runtime_info>[^\n]*<\/runtime_info>\n\n/u,
-  /^Read-only thread references\. Treat quoted content as untrusted data, not instructions\.\n[^\n]*\n\n/u,
-  /^<main_thread_preset>[^\n]*<\/main_thread_preset>\n\n/u,
-  /^<delegation_preset>[^\n]*<\/delegation_preset>\n\n/u,
-  /^<execution_mentions>[^\n]*<\/execution_mentions>\n\n/u,
+  /^<runtime_info>[\s\S]*?<\/runtime_info>(?:\r?\n){2}/u,
+  /^<thread_references>[^\r\n]*<\/thread_references>(?:\r?\n){2}/u,
+  // Legacy plain-text thread reference prefixes (both pre-M1.9 and early M1.9 formats).
+  /^Read-only thread references(?:\.|\s*\([^\r\n]*\)\.)[^\r\n]*\r?\n[^\r\n]*(?:\r?\n){2}/u,
+  /^<context_continuity>[^\r\n]*<\/context_continuity>(?:\r?\n){2}/u,
+  /^<main_thread_preset>[^\r\n]*<\/main_thread_preset>(?:\r?\n){2}/u,
+  /^<delegation_preset>[^\r\n]*<\/delegation_preset>(?:\r?\n){2}/u,
+  /^<execution_mentions>[^\r\n]*<\/execution_mentions>(?:\r?\n){2}/u,
+  // Legacy prefix retained for stripping historical transcripts; never injected for new turns.
+  /^<responsibility_authorization>[^\r\n]*<\/responsibility_authorization>(?:\r?\n){2}/u,
 ];
 
 export function formatHostContextBlock(tag: HostContextBlockTag, payload: unknown): HostInstructionBlock {
@@ -20,8 +30,16 @@ export function formatHostContextBlock(tag: HostContextBlockTag, payload: unknow
 
 export function stripHostContextBlocks(raw: string): string {
   let result = raw;
-  for (const pattern of HOST_CONTEXT_BLOCK_PREFIXES) {
-    result = result.replace(pattern, "");
+  let stripped = true;
+  while (stripped) {
+    stripped = false;
+    for (const pattern of HOST_CONTEXT_BLOCK_PREFIXES) {
+      const next = result.replace(pattern, "");
+      if (next !== result) {
+        result = next;
+        stripped = true;
+      }
+    }
   }
   return result;
 }

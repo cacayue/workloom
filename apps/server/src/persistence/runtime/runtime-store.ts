@@ -1,15 +1,16 @@
 import { recordFollowUp } from "./delegation-store.ts";
+import { bindDeliverableAssociation, checkInputResponsibilityStale } from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { deriveThreadTitle, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
+import { deriveThreadTitle, executionTargetKey, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
 import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
-import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
+import { type SqliteDb, type WriteTxDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
@@ -28,8 +29,8 @@ function executionInputColumns(
 }
 
 function queueRun(
-  db: SqliteDb,
-  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments">,
+  db: WriteTxDb,
+  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments" | "deliverableRef">,
   firstContext: FirstExecutionContext,
   payloadHash: string,
   resolvedExecution: ResolvedExecutionMetadata | undefined,
@@ -42,6 +43,9 @@ function queueRun(
     referencesJson: command.references, ...executionInputColumns(command, resolvedExecution),
     attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
     expectedBindingJson: normalizeThreadBinding(firstContext), createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
+  if (command.deliverableRef) {
+    bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, threadId, at);
+  }
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
   const receipt = { scope, commandId, threadId, inputId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
   db.insert(runs).values({ inputId, id: run.id, status: run.status, threadId, firstContextJson: firstContext, createdAt: at }).run();
@@ -80,7 +84,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
 
       checkReferences(db, command, binding);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
-        collaborationEnabled: command.collaborationEnabled ?? !!command.executionMentions?.length, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
+        collaborationEnabled: command.collaborationEnabled ?? true, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       const thread = threadSummary(db, row);
@@ -98,8 +102,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const child = thread.readOnly ? managedChild(db, threadId) : undefined;
       if (thread.readOnly && (!child || !followUp || child.parentThreadId !== followUp.parentThreadId))
         throw new RuntimeError("Thread:ReadOnly");
-      if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy) ||
-          !isDeepStrictEqual(child.context.selection, firstContext.selection)))
+      if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
@@ -121,7 +124,17 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         const active = steerRunId && activeRun?.runId === steerRunId && thread.queueState !== "paused"
           ? db.select().from(runs).where(and(eq(runs.id, steerRunId),
             notExists(db.select().from(attempts).where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get() : null;
-        const target = active && isDeepStrictEqual(active.firstContextJson.policy, firstContext.policy) ? active.id : undefined;
+        const activeStale = active
+          ? checkInputResponsibilityStale(db, active.inputId, threadId, active.id, null, active.firstContextJson.policy.runtimeMode)
+          : { stale: false as const };
+        if (command.deliveryMode === "steer" && active && activeStale.stale) {
+          throw new RuntimeError("Runtime:PolicyNotAllowed", `交付物 ${activeStale.deliverableRef} 责任已移交或结案，禁止向旧责任运行插话。`);
+        }
+        const target = active &&
+          !activeStale.stale &&
+          isDeepStrictEqual(active.firstContextJson.policy, firstContext.policy) &&
+          executionTargetKey(active.firstContextJson.selection) === executionTargetKey(firstContext.selection)
+          ? active.id : undefined;
         if (command.deliveryMode === "steer" && !target) throw new RuntimeError("Runtime:SteerUnavailable");
         const inputId = randomUUID();
         const receipt = { scope: command.scope, commandId: command.commandId, threadId, inputId, runId: target ?? null, acceptedAt: at };
@@ -131,6 +144,9 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           selectionJson: command.selection, policyJson: command.policy, referencesJson: command.references,
           ...executionInputColumns(command, resolvedExecution),
           attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
+        if (command.deliverableRef) {
+          bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, threadId, at);
+        }
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (changed || thread.settledAt !== null) publishThreadState(db, threadId, at);

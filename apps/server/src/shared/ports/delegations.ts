@@ -1,13 +1,16 @@
 import {
   DELEGATION_ACTIVE_STATUSES,
   DELEGATION_STATUSES,
+  type DelegationResultDispositionRecord,
   type DelegationResultMeta,
   type DelegationStatus,
   type DelegationTarget,
   type ExecutionAdoptionRecord,
   type FirstExecutionContext,
+  type InterruptDelegationResult,
   type ModelSelection,
   type PresetSourceVersion,
+  type RecordDelegationDispositionBody,
   type RuntimeMode,
 } from "@workloom/contracts";
 
@@ -65,6 +68,7 @@ export interface DelegationRecord {
   readonly readAt: string | null;
   readonly consumedByRunId: string | null;
   readonly consumedAt: string | null;
+  readonly resultDisposition?: DelegationResultDispositionRecord;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly settledAt: string | null;
@@ -92,6 +96,7 @@ export interface AdmitDelegationInput {
     readonly path?: string;
   }[];
   readonly refs?: readonly string[];
+  readonly deliverableRef?: string;
   readonly reselectionReason?: string;
   readonly maxActiveSlots?: number;
   readonly at: string;
@@ -133,4 +138,7 @@ export interface DelegationStore {
   activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
   getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string, request?: { requestKey: string; presetId?: string }): void;
+  findInterruptReceipt?(delegationId: string, requestKey: string): InterruptDelegationResult | null;
+  recordInterruptReceipt?(result: InterruptDelegationResult, at: string, reason?: string): void;
+  recordResultDisposition?(delegationId: string, input: RecordDelegationDispositionBody, at: string, recordedByRunId?: string): DelegationResultDispositionRecord | null;
 }
