@@ -131,6 +131,19 @@ export const handoffTransferBodySchema = z.object({
 });
 export type HandoffTransferBody = DeepReadonly<z.infer<typeof handoffTransferBodySchema>>;
 
+export const handoffConfirmationProposalSchema = z.object({
+  deliverableRef: nonEmpty,
+  action: z.enum(RESPONSIBILITY_TRANSFER_ACTIONS),
+  fromThreadId: z.string().nullable(),
+  toThreadId: nonEmpty,
+  expectedVersion: z.number().int().min(0),
+  requestKey: nonEmpty,
+  title: z.string().exactOptional(),
+  scopeBoundary: z.string().exactOptional(),
+  candidateBaseline: deliverableCandidateBaselineSchema.exactOptional(),
+});
+export type HandoffConfirmationProposal = z.infer<typeof handoffConfirmationProposalSchema>;
+
 export const handoffTransferResultSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("transferred"),
@@ -141,6 +154,12 @@ export const handoffTransferResultSchema = z.discriminatedUnion("kind", [
     kind: z.literal("replayed"),
     responsibility: deliverableResponsibilitySchema,
     receipt: responsibilityHandoffReceiptSchema,
+  }),
+  z.object({
+    kind: z.literal("confirmation_required"),
+    requestId: nonEmpty,
+    proposal: handoffConfirmationProposalSchema,
+    message: z.string(),
   }),
   z.object({
     kind: z.literal("conflict"),

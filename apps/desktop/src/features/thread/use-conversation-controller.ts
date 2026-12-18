@@ -85,9 +85,13 @@ export function useConversationController({ model, actions, stream }: {
     ? initialThread : snapshot?.thread;
   const binding = localDraft?.binding ?? thread;
   const activeRun = thread?.activeRun;
-  // HTTP requests block sending until the first live snapshot; explicit null retires them.
-  const requests = live === undefined ? snapshot?.pendingRequests ?? []
-    : live && live.runId === activeRun?.runId ? live.pendingRequests : [];
+  // HTTP requests block sending until the first live snapshot; explicit null retires provider requests,
+  // while thread-level Host confirmation requests remain visible from snapshot.pendingRequests.
+  const requests = live === undefined
+    ? snapshot?.pendingRequests ?? []
+    : live && live.runId === activeRun?.runId
+      ? live.pendingRequests
+      : (snapshot?.pendingRequests ?? []).filter(req => req.providerSessionId === "host:responsibility");
   const runState = activeRun ? activeRun.status : draft.acceptedRun ? "queued" : undefined;
   const runId = activeRun?.runId;
   const lastRun = snapshot?.runs.at(-1);

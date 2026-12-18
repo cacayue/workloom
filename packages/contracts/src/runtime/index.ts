@@ -9,6 +9,7 @@ export {
   lateDelegationEvidenceSchema,
   handoffReadQuerySchema,
   handoffReadResponseSchema,
+  handoffConfirmationProposalSchema,
   handoffTransferBodySchema,
   handoffTransferResultSchema,
   type DeliverableResponsibilityStatus,
@@ -21,6 +22,7 @@ export {
   type LateDelegationEvidence,
   type HandoffReadQuery,
   type HandoffReadResponse,
+  type HandoffConfirmationProposal,
   type HandoffTransferBody,
   type HandoffTransferResult,
 } from "./responsibility.ts";

@@ -139,7 +139,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           <>
             {delegation?.dock}
             {requests.length > 0 && <RuntimeRequestDock>
-              {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.attemptId, request.id])} threadId={id} request={request} disabled={!requestsReady} refresh={refresh} />)}
+              {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.attemptId, request.id])} threadId={id} request={request} disabled={Boolean(error) || (!requestsReady && request.providerSessionId !== "host:responsibility")} refresh={refresh} />)}
             </RuntimeRequestDock>}
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>

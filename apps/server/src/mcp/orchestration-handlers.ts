@@ -31,7 +31,7 @@ const argumentHints: Record<string, string> = {
   agent_interrupt: 'Use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt one specific active Run.',
   agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
   handoff_read: 'Use {} or {"deliverableRef":"...","ownerThreadId":"...","includeClosed":false}.',
-  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationInputId":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...}}.',
+  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}. Host verifies authorization or asks user to confirm directly.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };

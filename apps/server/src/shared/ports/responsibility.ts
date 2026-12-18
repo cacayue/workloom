@@ -6,7 +6,31 @@ import type {
   HandoffTransferBody,
   HandoffTransferResult,
   IsoDateTime,
+  ResponsibilityTransferAction,
 } from "@workloom/contracts";
+
+export interface ResponsibilityApprovalScope {
+  readonly deliverableRef: string;
+  readonly action: ResponsibilityTransferAction;
+  readonly expectedVersion: number;
+  readonly fromThreadId: string | null;
+  readonly toThreadId: string;
+}
+
+export interface VerifiedResponsibilityApproval {
+  readonly grantId: string;
+  readonly scope: ResponsibilityApprovalScope;
+}
+
+export interface ResponsibilityConfirmationRequestContext {
+  readonly scope: ResponsibilityApprovalScope;
+  readonly payloadHash: string;
+  readonly effectiveCandidate?: DeliverableCandidateBaseline;
+  readonly fromThreadTitle: string | null;
+  readonly toThreadTitle: string;
+  readonly existingTitle?: string | null;
+  readonly existingScopeBoundary?: string | null;
+}
 
 export interface ResponsibilityReadScope {
   readonly callerThreadId: string;
@@ -23,6 +47,10 @@ export interface ResponsibilityTransferAuth {
   readonly callerRunId?: string;
   readonly operator: string;
   readonly authorizedPeerThreadIds?: ReadonlySet<string>;
+  readonly verifiedApproval?: VerifiedResponsibilityApproval;
+  readonly requestConfirmation?: (
+    context: ResponsibilityConfirmationRequestContext,
+  ) => HandoffTransferResult;
   readonly recheck?: () => void;
 }
 

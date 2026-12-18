@@ -37,7 +37,7 @@ const handoffTools = [
   },
   {
     name: "handoff_transfer",
-    description: "Transfer, complete or terminate a deliverable using a verified user authorizationInputId.",
+    description: "Propose or execute a deliverable transfer, completion or termination. Host checks verified user authorization; if missing, asks the user to confirm directly without a second LLM turn. For first formal transfer A->B, use expectedVersion 0 directly with associatedDelegationIds/associatedInputIds.",
     inputSchema: object({
       deliverableRef: string,
       fromThreadId: string,
@@ -53,7 +53,7 @@ const handoffTools = [
       evidenceRefs: { type: "array", items: string },
       associatedDelegationIds: { type: "array", items: string },
       associatedInputIds: { type: "array", items: string },
-    }, ["deliverableRef", "expectedVersion", "requestKey", "authorizationInputId", "authorizationBasis"]),
+    }, ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"]),
   },
 ] as const;
 
@@ -86,7 +86,7 @@ export const orchestrationTools = [
   { name: "agent_targets", description: "List instances. instanceId pages models; add model for options. Use nextOffset as offset.", inputSchema: object({
     instanceId: string, model: string, offset: { type: "integer" },
   }) },
-  { name: "agent_spawn", description: "Spawn a child; shared, inherits mode. Pass deliverableRef to bind to a deliverable.", inputSchema: object({
+  { name: "agent_spawn", description: "Spawn a child; shared, inherits mode. Normal dispatch does not need deliverableRef; pass deliverableRef only to bind to an already-registered deliverable owned by this thread.", inputSchema: object({
     presetId: string,
     target, prompt: string, refs: { type: "array", items: string }, deliverableRef: string, requestKey: string,
     role: string, title: string,

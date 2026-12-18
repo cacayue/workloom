@@ -235,6 +235,13 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           putView({ ...previous, live: event.snapshot, ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
           setLiveThread(id);
         } else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
+        else if (event.type === "live.request") {
+          putView({
+            ...previous,
+            snapshot: { ...previous.snapshot, pendingRequests: event.pendingRequests },
+            ...(previous.live && { live: reduceLive(previous.live, event) }),
+          });
+        }
         else if (event.type !== "live.heartbeat") putView({ ...previous, live: reduceLive(previous.live ?? null, event) });
       };
       for (const schema of threadStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
