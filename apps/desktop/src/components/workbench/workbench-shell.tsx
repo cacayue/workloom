@@ -16,7 +16,7 @@ import { UsageDialog } from "@/features/usage/usage-dialog";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
-import { discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
+import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -345,6 +345,13 @@ export function WorkbenchShell() {
         />
       )}
       <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
+        onProjectAdded={addedId => {
+          const parsed = latestTabs.current.activeId ? parseTabId(latestTabs.current.activeId) : null;
+          if (bindUnboundDraft(parsed?.kind === "draft" ? parsed.value : undefined, addedId)) {
+            if (drawerOpen) setSidebarOpen(false);
+            focusActiveComposer();
+          }
+        }}
         openSameBranch={({ projectId, worktreeId }) => {
           if (drawerOpen) setSidebarOpen(false);
           const id = openNewDraft(projectId ? { projectId, worktreeId } : generalBinding);

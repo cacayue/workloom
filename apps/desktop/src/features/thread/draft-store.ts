@@ -324,6 +324,17 @@ export function rememberWorktree(projectId: string, worktreeId: string | null) {
   }));
 }
 
+export function bindUnboundDraft(draftId: string | undefined, projectId: string): boolean {
+  rememberWorktree(projectId, null);
+  if (!draftId) return false;
+  const current = getState().drafts[draftId];
+  if (!current || current.phase !== "editing" || current.pending || current.binding.projectId !== null) {
+    return false;
+  }
+  editDraft(draftId, { binding: { projectId, worktreeId: null } });
+  return true;
+}
+
 function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode) {
   const { drafts } = getState();
   const draft = drafts[id];

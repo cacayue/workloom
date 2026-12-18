@@ -30,7 +30,7 @@ import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
-export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
+export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
   modal: boolean;
   blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
@@ -39,6 +39,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   drafts: Readonly<Record<string, DraftSession>>;
   openNew: (withProject: boolean) => void;
   openForProject: (projectId: string | null) => void;
+  onProjectAdded?: (projectId: string) => void;
   onDiscard: (id: string) => void;
   expanded: boolean;
   toggleSidebar: () => void;
@@ -321,7 +322,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       {dialog && <ProjectDialogs
         projects={index.projectList.data ?? []} onSettings={projectId => { setDialog(false); useUiStore.getState().openSettings({ section: "workspace", projectId }); }}
         onClose={() => setDialog(false)} onAdded={id => {
-          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setScope("all"); setFilter(undefined); setDialog(false);
+          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setScope("all"); setFilter(undefined); setDialog(false); onProjectAdded?.(id);
         }} />}
     </aside>
   );
