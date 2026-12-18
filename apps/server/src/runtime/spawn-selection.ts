@@ -74,10 +74,10 @@ export function runSelection(
     callerKind: named ? "user_mention" as const : "autonomous" as const,
     permitsFollowUp(childThreadId: string) {
       if (!named) return true;
-      if (children.length) return children.includes(childThreadId);
+      if (children.includes(childThreadId)) return true;
       // A new assignment may need clarification. A user correction is not a spawn.
       return snapshot?.delegations?.items.some(row => row.childThreadId === childThreadId &&
-        row.followUpInputId === null && sourceRuns.has(row.parentRunId));
+        row.followUpInputId === null && sourceRuns.has(row.parentRunId)) === true;
     },
     permitsPreset(id: string | undefined) {
       return !named || (id === undefined ? namedTargets.length > 0 : allowed.has(id));

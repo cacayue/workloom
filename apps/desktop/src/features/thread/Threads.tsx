@@ -19,7 +19,9 @@ import { useConversationController } from "./use-conversation-controller";
 export interface ConversationExecutionContext {
   readonly active: boolean;
   readonly isDraft: boolean;
+  readonly isEditing: boolean;
   readonly isPending: boolean;
+  readonly hasPresetBaseline: boolean;
   readonly targetCwdReady: boolean;
   readonly project: Project | undefined;
   readonly projects: readonly Project[];
@@ -46,7 +48,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
-  const { mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
+  const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const activeSlots = localDraft && project && slotsRead.isSuccess ? slots.filter(slot => !slot.readonly && usableSlot(slot, project)) : [];
   const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
@@ -54,11 +56,13 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
   const targetCwdReady = !binding?.projectId || !!targetCwd;
   const isRootThread = !thread?.parentThreadId && !thread?.readOnly;
-  const executionContext: ConversationExecutionContext | null = !edit && isRootThread && !thread?.archivedAt
+  const executionContext: ConversationExecutionContext | null = isRootThread && !thread?.archivedAt
     ? {
       active: props.model.active,
       isDraft: Boolean(localDraft),
+      isEditing: Boolean(edit),
       isPending: Boolean(localDraft?.pending),
+      hasPresetBaseline,
       targetCwdReady,
       project,
       projects,

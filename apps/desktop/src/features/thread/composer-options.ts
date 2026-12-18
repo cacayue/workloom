@@ -15,7 +15,7 @@ export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecu
   return queued.map(item => ({
     ...item,
     attachmentCount: item.attachments.length,
-    ...(item.references?.length || isMaintenanceCommand(item.prompt) || (item.selection && (!ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)))
+    ...(item.references?.length || item.executionMentions?.length || isMaintenanceCommand(item.prompt) || (item.selection && (!ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)))
       || (item.policy?.runtimeMode && item.policy.runtimeMode !== ctx?.policy.runtimeMode)
       || (item.policy?.interactionMode && item.policy.interactionMode !== ctx?.policy.interactionMode)
       ? { steerDisabledReason: steerUnavailableReason }
