@@ -17,6 +17,7 @@ import { createCancellationStore } from "../../persistence/runtime/cancellation-
 import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
 import { createResponsibilityStore, checkInputResponsibilityStale } from "../../persistence/runtime/responsibility-store.ts";
+import { listAuthorizedReferenceIds } from "../../persistence/runtime/thread-reference.ts";
 import { inspectGitCandidateDetailed } from "../handoff-candidate.ts";
 import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
 import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
@@ -58,11 +59,11 @@ function seedThread(
   db: Parameters<typeof createResponsibilityStore>[0],
   id: string,
   projectId: string | null,
-  opts: { readOnly?: boolean; parentThreadId?: string | null } = {},
+  opts: { readOnly?: boolean; parentThreadId?: string | null; title?: string; archivedAt?: string | null } = {},
 ) {
   db.insert(threads).values({
     id,
-    title: id,
+    title: opts.title ?? id,
     projectId,
     worktreeId: null,
     parentThreadId: opts.parentThreadId ?? null,
@@ -71,7 +72,7 @@ function seedThread(
     queueState: "active",
     queuePauseReason: null,
     settledAt: null,
-    archivedAt: null,
+    archivedAt: opts.archivedAt ?? null,
     createdAt: AT,
     updatedAt: AT,
   }).run();
@@ -2350,4 +2351,48 @@ it.live("B4: keeps unconfirmed writer locked until credible session/process exit
       const resumeA = await post(url, "/api/threads/thread-a/resume", { commandId: "b4-resume-a" });
       expect(resumeA.kind).toBe("manual_resume");
     });
+  })));
+
+  it.live("B7: exposes minimal same-project root transferTargets in handoff_read without leaking other projects, archived/child threads, or granting read access", () => Effect.scoped(Effect.gen(function* () {
+    const dir = mkdtempSync(join(tmpdir(), "wl-handoff-b7-"));
+    yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(dir, { recursive: true, force: true })));
+    const db = yield* openSqliteDatabaseScoped({ dbPath: join(dir, "host.db"), busyTimeoutMs: 0, migrationsFolder });
+    const at = "2026-12-18T05:00:00.000Z";
+    db.insert(projects).values([
+      { id: "proj-adv", name: "Advanced", workspaceRoot: join(dir, "adv"), repositoryIdentity: null, status: "active" },
+      { id: "proj-other", name: "Other", workspaceRoot: join(dir, "other"), repositoryIdentity: null, status: "active" },
+    ]).run();
+    seedThread(db, "thread-alpha", "proj-adv", { title: "甲主线程" });
+    seedThread(db, "thread-beta", "proj-adv", { title: "你是乙，研究撤销后的分组，只提建议" });
+    seedThread(db, "thread-archived", "proj-adv", { title: "已归档线程", archivedAt: at });
+    seedThread(db, "thread-child", "proj-adv", { title: "甲的子成员", parentThreadId: "thread-alpha", readOnly: true });
+    seedThread(db, "thread-other-proj", "proj-other", { title: "其他项目线程" });
+    seedThread(db, "thread-unbound", null, { title: "未绑定项目线程" });
+
+    const responsibilities = createResponsibilityStore(db);
+    const readAlpha = responsibilities.read({}, {
+      callerThreadId: "thread-alpha",
+      callerKind: "agent",
+      projectId: "proj-adv",
+      worktreeId: null,
+    });
+    expect(readAlpha.transferTargets).toEqual([
+      expect.objectContaining({
+        threadId: "thread-beta",
+        title: "你是乙，研究撤销后的分组，只提建议",
+      }),
+    ]);
+    // Only minimal metadata is exposed (no body/messages/history fields).
+    expect(Object.keys(readAlpha.transferTargets![0]!).sort()).toEqual(["threadId", "title", "updatedAt"]);
+    // Seeing thread-beta in transferTargets never grants unauthorized transcript read access.
+    expect(listAuthorizedReferenceIds(db, "thread-alpha", { projectId: "proj-adv", worktreeId: null }).has("thread-beta")).toBe(false);
+
+    // Unbound threads never receive cross-project transfer targets.
+    const readUnbound = responsibilities.read({}, {
+      callerThreadId: "thread-unbound",
+      callerKind: "agent",
+      projectId: null,
+      worktreeId: null,
+    });
+    expect(readUnbound.transferTargets).toBeUndefined();
   })));

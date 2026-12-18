@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { z } from "zod";
 import { agentRequests } from "../runtime/child-decisions.ts";
 import { classifyDelegationRecoveryPhase } from "../runtime/context-continuity.ts";
@@ -17,6 +19,38 @@ import type { McpSessionRegistry } from "./mcp-session-registry.ts";
 
 const text = z.string().min(1);
 const nonBlankText = z.string().regex(/\S/);
+function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
+  if (!cwd) return null;
+  try {
+    return realpathSync(cwd);
+  } catch {
+    return resolve(cwd);
+  }
+}
+
+const PARENT_CHECKOUT_QUEUE_NOTICE =
+  "Shared writable child is queued behind your active write turn on this checkout; end this turn so it can start, or use isolation:'worktree' for parallel writes.";
+const OTHER_WRITER_QUEUE_NOTICE =
+  "Queued behind another active writer on the same checkout directory.";
+
+function describeCheckoutQueueWait(
+  status: string,
+  runtimeMode: string | undefined,
+  childCwd: string | null,
+  parentRuntimeMode: string,
+  parentCwd: string | null,
+  activeSiblingWriterCwds?: ReadonlySet<string>,
+): { readonly waitingForCheckout: "parent_turn" | "other_writer"; readonly queueNotice: string } | undefined {
+  if (status !== "queued" || runtimeMode === "read-only" || !childCwd) return undefined;
+  if (parentRuntimeMode !== "read-only" && parentCwd && childCwd === parentCwd) {
+    return { waitingForCheckout: "parent_turn", queueNotice: PARENT_CHECKOUT_QUEUE_NOTICE };
+  }
+  if (activeSiblingWriterCwds?.has(childCwd)) {
+    return { waitingForCheckout: "other_writer", queueNotice: OTHER_WRITER_QUEUE_NOTICE };
+  }
+  return undefined;
+}
+
 const targetQuerySchema = z.strictObject({
   instanceId: text.exactOptional(),
   model: text.exactOptional(),
@@ -300,7 +334,22 @@ export function createOrchestrationHandler(deps: Dependencies) {
           { parentThreadId, parentRunId, instanceId, context, recheck },
           input,
         );
-        return { ...receipt, readResult: { name: "agent_read_result", arguments: { handle: receipt.handle } } };
+        const childRuntimeMode = input.runtimeMode ?? context.policy.runtimeMode;
+        const childCwd = normalizeCheckoutCwd(
+          receipt.checkout?.root ?? receipt.adoption?.cwd ?? (input.isolation === "worktree" ? null : context.policy.cwd),
+        );
+        const queueWait = describeCheckoutQueueWait(
+          receipt.status,
+          childRuntimeMode,
+          childCwd,
+          context.policy.runtimeMode,
+          normalizeCheckoutCwd(context.policy.cwd),
+        );
+        return {
+          ...receipt,
+          ...(queueWait && queueWait),
+          readResult: { name: "agent_read_result", arguments: { handle: receipt.handle } },
+        };
       }
       const parent = { parentThreadId, parentRunId, recheck };
       if (name === "agent_follow_up") {
@@ -337,9 +386,27 @@ export function createOrchestrationHandler(deps: Dependencies) {
         });
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
         if (match && !membersByChild.has(match.childThreadId)) return [];
+        const parentCwd = normalizeCheckoutCwd(context.policy.cwd);
+        const checkoutsById = new Map(items.map(row => [row.id, facade.checkout(row.childThreadId, row.boundRunId)]));
+        const activeSiblingWriterCwds = new Set<string>();
+        for (const row of items) {
+          if (row.runtimeMode === "read-only") continue;
+          if (row.status !== "starting" && row.status !== "running" && row.status !== "blocked") continue;
+          const cwd = normalizeCheckoutCwd(checkoutsById.get(row.id)?.root ?? row.adoption?.cwd);
+          if (cwd) activeSiblingWriterCwds.add(cwd);
+        }
         return items.map(row => {
           const member = membersByChild.get(row.childThreadId);
           const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
+          const rowCheckout = checkoutsById.get(row.id);
+          const queueWait = describeCheckoutQueueWait(
+            row.status,
+            row.runtimeMode,
+            normalizeCheckoutCwd(rowCheckout?.root ?? row.adoption?.cwd),
+            context.policy.runtimeMode,
+            parentCwd,
+            activeSiblingWriterCwds,
+          );
           return {
             ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
             delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
@@ -349,6 +416,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
             ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
             handle: row.handle, role: row.role, title: row.title,
             status: row.status,
+            ...(queueWait && queueWait),
             requestedTarget: row.requestedTarget,
             actualTarget: row.actualTarget,
             ...(row.presetId && { presetId: row.presetId }),
@@ -356,7 +424,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
             ...(row.adoption && { adoption: row.adoption }),
             childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
             runtimeMode: row.runtimeMode, canFollowUp, readOnly: row.readOnly,
-            checkout: facade.checkout(row.childThreadId, row.boundRunId),
+            checkout: rowCheckout,
             pendingRequests: agentRequests(row),
             resultReady: row.resultReady,
             elapsedMs: row.elapsedMs,

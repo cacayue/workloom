@@ -1442,8 +1442,24 @@ it("enables traceable parent delegation by default on natural root threads while
     const memberB = await callNat("agent_spawn", { prompt: "记录逻辑", title: "记录逻辑", requestKey: "logic" });
     expect(memberA.isError).toBe(false);
     expect(memberB.isError).toBe(false);
+    expect(memberA.data).toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
+    expect(String(memberA.data.queueNotice)).toContain("isolation:'worktree'");
+    expect(memberB.data).toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
+    const psDuringParent = await callNat("agent_ps", {});
+    expect(psDuringParent.isError).toBe(false);
+    expect(psDuringParent.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "首屏布局", status: "queued", waitingForCheckout: "parent_turn" }),
+      expect.objectContaining({ title: "记录逻辑", status: "queued", waitingForCheckout: "parent_turn" }),
+    ]));
+    // Read-only child on the same checkout does not wait on parent's write turn.
+    const roSibling = await callNat("agent_spawn", { prompt: "只读核查", title: "只读核查", runtimeMode: "read-only", requestKey: "ro-check" });
+    expect(roSibling.isError).toBe(false);
+    expect(roSibling.data.waitingForCheckout).toBeUndefined();
+    const roSiblingTurn = await Effect.runPromise(Queue.take(provider.started));
+    expect(roSiblingTurn.threadId).toBe(roSibling.data.childThreadId);
+    await provider.completeTurn(roSiblingTurn);
     const listNat = await httpJson<{ items: { title: string }[]; notDispatched: unknown[] }>(url, "/api/threads/natural-root/delegations");
-    expect(listNat.body.items.map(item => item.title)).toEqual(expect.arrayContaining(["首屏布局", "记录逻辑"]));
+    expect(listNat.body.items.map(item => item.title)).toEqual(expect.arrayContaining(["首屏布局", "记录逻辑", "只读核查"]));
     expect(listNat.body.notDispatched).toEqual([]);
     await provider.completeTurn(natTurn);
     const childTurn1 = await Effect.runPromise(Queue.take(provider.started));

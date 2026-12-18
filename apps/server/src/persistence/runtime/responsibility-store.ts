@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type {
   DeliverableResponsibility,
   DelegationResultMeta,
@@ -1026,10 +1026,29 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             .all();
       const handoffs = handoffRows.map(row => projectReceipt(db, row));
       const lateDelegations = readLateDelegationEvidence(db, responsibilities, scope.callerThreadId);
+      const transferTargets = callerThread.projectId === null
+        ? []
+        : db.select({
+          threadId: threads.id,
+          title: threads.title,
+          updatedAt: threads.updatedAt,
+        })
+          .from(threads)
+          .where(and(
+            eq(threads.projectId, callerThread.projectId),
+            ne(threads.id, callerThread.id),
+            isNull(threads.parentThreadId),
+            eq(threads.readOnly, false),
+            isNull(threads.archivedAt),
+          ))
+          .orderBy(desc(threads.updatedAt), desc(threads.id))
+          .limit(20)
+          .all();
       return {
         responsibilities,
         handoffs,
         ...(lateDelegations.length > 0 && { lateDelegations }),
+        ...(transferTargets.length > 0 && { transferTargets }),
         ...(scope.currentCandidate && { currentCandidate: scope.currentCandidate }),
         ...(scope.candidateIssue && { candidateIssue: scope.candidateIssue }),
       };

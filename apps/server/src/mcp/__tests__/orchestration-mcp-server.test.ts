@@ -66,14 +66,17 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.instructionFingerprint).toBe("05ec8576ac4b06e69b47c3bb10639b4d26e254e219d52ee79deac82c77486e41");
+  expect(mount.staticInstructions).toContain("transferTargets");
+  expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
+  expect(mount.instructionFingerprint).toBe("80d71b3cc40dc846617aa21544a923bfded684977c75de5a64e94bf7ed2e460e");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
   expect(rootMount.staticInstructions).toContain("handoff_read");
   expect(rootMount.staticInstructions).toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
-  expect(rootMount.instructionFingerprint).toBe("357113c5b71cee430be27f75935da0598769ca441473eeb649fe618826e1b119");
+  expect(rootMount.staticInstructions).toContain("transferTargets");
+  expect(rootMount.instructionFingerprint).toBe("c44a66514d1dc8e721722ae5afe5a27efb1dd9c6e67463aebd026847c763851b");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
   expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
