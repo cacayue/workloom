@@ -5,6 +5,7 @@ import type { LiveStreamHub } from "./live-stream-hub.ts";
 import type {
   ProviderDriverKind,
   ProviderInstanceId,
+  ModelSelection,
   ThreadId,
   RunId,
   AttemptId,
@@ -38,7 +39,7 @@ export interface RunExecutorOptions {
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;
   readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;
   readonly isHostClosing?: () => boolean;
-  readonly onSettled?: (threadId: ThreadId) => void;
+  readonly onSettled?: (threadId: ThreadId, exitConfirmed?: boolean) => void;
   readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
@@ -56,7 +57,7 @@ export interface RunExecutorOptions {
 }
 
 export interface RunExecutorShape {
-  readonly steerTarget: (threadId: string, instanceId?: string, expectedRunId?: RunId) => string | undefined;
+  readonly steerTarget: (threadId: string, target?: ModelSelection | string, expectedRunId?: RunId) => string | undefined;
   readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<void>;
@@ -117,7 +118,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   });
 
   return {
-    steerTarget: (threadId, instanceId, expectedRunId) => steerTarget(state, threadId, instanceId, expectedRunId),
+    steerTarget: (threadId, target, expectedRunId) => steerTarget(state, threadId, target, expectedRunId),
     steer: (runId, prompt, signal, attachments) => steer(state, runId, prompt, signal, attachments),
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     respondToRuntimeRequest: (threadId, requestId, body, signal, validateAgent) => respondToPendingRequest(state, threadId, requestId, body, signal, validateAgent),

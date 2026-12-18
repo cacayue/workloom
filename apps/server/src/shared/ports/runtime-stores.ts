@@ -163,7 +163,10 @@ export interface RuntimeExecutionStore {
   /** Persist whether an active Run is currently awaiting a live runtime request. */
   setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
-  readonly claimNext: (at: IsoDateTime) => {
+  readonly claimNext: (
+    at: IsoDateTime,
+    options?: { readonly isWriterBlockedForCwd?: (cwd: string) => boolean },
+  ) => {
     readonly runId: RunId;
     readonly threadId: ThreadId;
     readonly prompt: string;

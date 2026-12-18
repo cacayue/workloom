@@ -1,0 +1,1275 @@
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { it } from "@effect/vitest";
+import { Effect, Queue } from "effect";
+import { expect } from "vitest";
+import type { FirstExecutionContext, HandoffReadResponse, HandoffTransferResult } from "@workloom/contracts";
+import { openSqliteDatabaseScoped, withWriteTx } from "../../persistence/sqlite.ts";
+import { appendThreadEvent } from "../../persistence/runtime/thread-events.ts";
+import { createBoardStore } from "../../persistence/runtime/board-store.ts";
+import { createCancellationStore } from "../../persistence/runtime/cancellation-store.ts";
+import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
+import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
+import { createResponsibilityStore } from "../../persistence/runtime/responsibility-store.ts";
+import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
+import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
+import {
+  attempts,
+  delegationAuditEvents,
+  delegations,
+  deliverableAssociations,
+  projects,
+  runs,
+  threadEvents,
+  threadInputs,
+  threads,
+} from "../../persistence/runtime/schema.ts";
+import { McpSessionRegistry } from "../../mcp/mcp-session-registry.ts";
+import { createOrchestrationHandler, type ToolError } from "../../mcp/orchestration-handlers.ts";
+import { createDelegationKernel } from "../delegation-kernel.ts";
+import { createOrchestrationFacade } from "../orchestration-facade.ts";
+import { createSendMessageUseCase } from "../send-message.ts";
+import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
+import { finishTurn, post, readFrames, withHost } from "./host-harness.testkit.ts";
+import { eq } from "drizzle-orm";
+
+const migrationsFolder = fileURLToPath(new URL("../../../drizzle", import.meta.url));
+const AT = "2026-12-18T00:00:00.000Z";
+const TEST_SELECTION = { instanceId: "codex", model: "test" };
+
+function makeContext(cwd: string, projectId: string | null = "proj-1", runtimeMode: "auto" | "read-only" = "auto"): FirstExecutionContext {
+  return {
+    projectId,
+    worktreeId: null,
+    checkout: null,
+    selection: TEST_SELECTION,
+    policy: { cwd, runtimeMode, maxRuntimeMode: runtimeMode, interactionMode: "default" },
+  };
+}
+
+function seedThread(
+  db: Parameters<typeof createResponsibilityStore>[0],
+  id: string,
+  projectId: string | null,
+  opts: { readOnly?: boolean; parentThreadId?: string | null } = {},
+) {
+  db.insert(threads).values({
+    id,
+    title: id,
+    projectId,
+    worktreeId: null,
+    parentThreadId: opts.parentThreadId ?? null,
+    readOnly: opts.readOnly ?? false,
+    collaborationEnabled: !opts.readOnly,
+    queueState: "active",
+    queuePauseReason: null,
+    settledAt: null,
+    archivedAt: null,
+    createdAt: AT,
+    updatedAt: AT,
+  }).run();
+}
+
+function seedUserInputAndRun(
+  db: Parameters<typeof createResponsibilityStore>[0],
+  input: {
+    inputId: string;
+    runId: string;
+    threadId: string;
+    projectId: string | null;
+    cwd: string;
+    status?: "queued" | "running" | "succeeded";
+    inputStatus?: "queued" | "dispatched" | "cancelled";
+    references?: readonly { kind: "thread"; threadId: string }[];
+  },
+) {
+  db.insert(threadInputs).values({
+    id: input.inputId,
+    threadId: input.threadId,
+    sourceKind: "user",
+    deliveryMode: "queue",
+    status: input.inputStatus ?? "dispatched",
+    position: 0,
+    prompt: "explicit user instruction",
+    attachmentsJson: [],
+    referencesJson: input.references ? [...input.references] : null,
+    expectedBindingJson: { projectId: input.projectId, worktreeId: null },
+    selectionJson: TEST_SELECTION,
+    policyJson: { runtimeMode: "auto", interactionMode: "default" },
+    createdAt: AT,
+    updatedAt: AT,
+  }).run();
+  db.insert(runs).values({
+    id: input.runId,
+    threadId: input.threadId,
+    inputId: input.inputId,
+    status: input.status ?? "succeeded",
+    firstContextJson: makeContext(input.cwd, input.projectId),
+    createdAt: AT,
+    startedAt: (input.status ?? "succeeded") === "queued" ? null : AT,
+    finishedAt: (input.status ?? "succeeded") === "succeeded" ? AT : null,
+  }).run();
+}
+
+it.live("enforces real Git dirtyFingerprint, mandatory candidate baseline, scoped read visibility, and HTTP/send deliverableRef idempotency", () =>
+  Effect.promise(() => withHost(async ({ repo, url, provider }) => {
+    const project = await post(url, "/api/projects", { name: "Demo", workspaceRoot: repo });
+    const settleLaunch = async (threadId: string) => {
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      const snap = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+      const abort = new AbortController();
+      try {
+        const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap.throughSeq}`, abort.signal);
+        await finishTurn(provider, turn);
+        while ((await next()).type !== "live.terminal") { /* wait for commit */ }
+      } finally {
+        abort.abort();
+      }
+    };
+
+    const launchA = await post(url, "/api/threads/launch", {
+      threadId: "thread-a",
+      commandId: "launch-a",
+      prompt: "start export",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    });
+    await settleLaunch("thread-a");
+
+    // Launch thread-b referencing thread-a (authorized peer) and thread-x (unrelated)
+    const launchB = await post(url, "/api/threads/launch", {
+      threadId: "thread-b",
+      commandId: "launch-b",
+      prompt: "takeover export",
+      references: [{ kind: "thread", threadId: "thread-a" }],
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    });
+    await settleLaunch("thread-b");
+    const launchX = await post(url, "/api/threads/launch", {
+      threadId: "thread-x",
+      commandId: "launch-x",
+      prompt: "unrelated work",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    });
+    await settleLaunch("thread-x");
+
+    expect(launchA.kind).toBe("accepted");
+    expect(launchB.kind).toBe("accepted");
+    expect(launchX.kind).toBe("accepted");
+
+    // 1. Read returns currentCandidate with real headCommit and dirtyFingerprint
+    const readA = await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse;
+    expect(readA.currentCandidate?.headCommit).toBeTruthy();
+    expect(readA.currentCandidate?.dirtyFingerprint).toBe("clean");
+
+    // 2. Omitting candidateBaseline on Git-backed project blocks with candidate_missing
+    const missingCandidate = await post(url, "/api/threads/thread-a/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-missing",
+      authorizationBasis: "user registered export",
+      operator: "spoofed-operator",
+    }) as HandoffTransferResult;
+    expect(missingCandidate).toMatchObject({ kind: "blocked", reason: "candidate_missing" });
+
+    // 3. Omitting fromThreadId on first registration blocks with unauthorized_owner
+    const missingFrom = await post(url, "/api/threads/thread-a/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-missing-from",
+      authorizationBasis: "user registered export",
+      candidateBaseline: readA.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(missingFrom).toMatchObject({ kind: "blocked", reason: "unauthorized_owner" });
+
+    // 4. Register deliv:export on thread-a; operator is derived from runtime identity ("user"), not spoofed body
+    const reg = await post(url, "/api/threads/thread-a/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-reg-1",
+      authorizationBasis: "user registered export on A",
+      operator: "spoofed-operator",
+      candidateBaseline: readA.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(reg.kind).toBe("transferred");
+    if (reg.kind !== "transferred") throw new Error("expected transferred");
+    expect(reg.receipt.operator).toBe("user");
+    expect(reg.responsibility.ownerThreadId).toBe("thread-a");
+
+    // 5. Unrelated thread-x cannot read deliv:export or transfer/terminate it
+    const readX = await post(url, "/api/threads/thread-x/handoff/read", {}) as HandoffReadResponse;
+    expect(readX.responsibilities).toEqual([]);
+    expect(readX.handoffs).toEqual([]);
+    const readXDirect = await post(url, "/api/threads/thread-x/handoff/read", { deliverableRef: "deliv:export" }) as HandoffReadResponse;
+    expect(readXDirect.responsibilities).toEqual([]);
+    expect(readXDirect.handoffs).toEqual([]);
+    const hijackX = await post(url, "/api/threads/thread-x/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-x",
+      expectedVersion: 1,
+      action: "terminate",
+      requestKey: "rk-hijack-x",
+      authorizationBasis: "fake auth",
+      candidateBaseline: readA.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(hijackX).toMatchObject({ kind: "blocked", reason: "unauthorized_owner", current: null });
+
+    // 6. Authorized peer thread-b sees deliv:export and dirtyFingerprint tracks uncommitted CSV edits without changing HEAD
+    writeFileSync(join(repo, "export.csv"), "id,name\n1,alpha\n");
+    const readB1 = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    expect(readB1.responsibilities.map(r => r.deliverableRef)).toEqual(["deliv:export"]);
+    expect(readB1.currentCandidate?.dirtyFingerprint).toBeTruthy();
+    expect(readB1.currentCandidate?.dirtyFingerprint).not.toBe("clean");
+
+    // Edit export.csv AFTER preflight read (HEAD unchanged!) -> transfer MUST block with candidate_changed
+    writeFileSync(join(repo, "export.csv"), "id,name\n1,beta\n");
+    const staleDirty = await post(url, "/api/threads/thread-b/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-b-stale-dirty",
+      authorizationBasis: "user handed export to B",
+      candidateBaseline: readB1.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(staleDirty).toMatchObject({ kind: "blocked", reason: "candidate_changed" });
+
+    // Re-read fresh dirtyFingerprint -> transfer succeeds!
+    const readB2 = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    expect(readB2.currentCandidate?.dirtyFingerprint).not.toBe(readB1.currentCandidate?.dirtyFingerprint);
+    const moved = await post(url, "/api/threads/thread-b/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-b-transfer",
+      authorizationBasis: "user handed export to B",
+      candidateBaseline: readB2.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(moved).toMatchObject({
+      kind: "transferred",
+      responsibility: { deliverableRef: "deliv:export", ownerThreadId: "thread-b", version: 2 },
+    });
+
+    // Mutate file again, retry SAME requestKey -> idempotent replay succeeds instead of candidate_changed
+    writeFileSync(join(repo, "export.csv"), "id,name\n1,gamma\n");
+    const replayed = await post(url, "/api/threads/thread-b/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-b-transfer",
+      authorizationBasis: "user handed export to B",
+      candidateBaseline: readB2.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(replayed).toMatchObject({ kind: "replayed", receipt: { version: 2, requestKey: "rk-b-transfer" } });
+
+    // 7. Send command idempotency fingerprint includes deliverableRef & responsibilityAuthorization (review #12 & #1)
+    const send1 = await post(url, "/api/threads/thread-b/send", {
+      commandId: "cmd-deliv-check",
+      prompt: "continue export",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      deliverableRef: "deliv:export",
+    });
+    expect(send1.kind).toBe("accepted");
+    const sendConflict = await post(url, "/api/threads/thread-b/send", {
+      commandId: "cmd-deliv-check",
+      prompt: "continue export",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      deliverableRef: "deliv:other",
+    });
+    expect(sendConflict).toEqual({ kind: "commandConflict" });
+
+    // Structured responsibilityAuthorization via HTTP send records verifiable marker & participates in fingerprint
+    const authSend = await post(url, "/api/threads/thread-b/send", {
+      commandId: "cmd-auth-grant",
+      prompt: "complete export deliverable",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      responsibilityAuthorization: {
+        deliverableRef: "deliv:export",
+        action: "complete",
+        expectedVersion: 2,
+      },
+    });
+    expect(authSend.kind).toBe("accepted");
+    const authSendConflict = await post(url, "/api/threads/thread-b/send", {
+      commandId: "cmd-auth-grant",
+      prompt: "complete export deliverable",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      responsibilityAuthorization: {
+        deliverableRef: "deliv:export",
+        action: "terminate",
+        expectedVersion: 2,
+      },
+    });
+    expect(authSendConflict).toEqual({ kind: "commandConflict" });
+    const snapAfterAuth = await fetch(url + "/api/threads/thread-b").then(r => r.json());
+    expect(snapAfterAuth.systemMarkers?.some((entry: { marker: Record<string, unknown> }) =>
+      entry.marker.markerKind === "responsibility_authorization" &&
+      entry.marker.inputId === authSend.receipt.inputId &&
+      entry.marker.action === "complete" &&
+      entry.marker.deliverableRef === "deliv:export" &&
+      entry.marker.expectedVersion === 2,
+    )).toBe(true);
+  })));
+
+it.live("blocks managed children, unverified agent auth, active child writers, association conflicts, and splits mixed queued notifications on transfer", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+    const responsibilities = createResponsibilityStore(db);
+    const delegationsStore = createDelegationStore(db);
+    const board = createBoardStore(db);
+    const workspaceStore = createWorkspaceStore(db);
+    const readStore = createThreadReadStore(db);
+    const cwd = "/workspace/demo";
+
+    seedThread(db, "thread-a", "proj-1");
+    seedThread(db, "thread-b", "proj-1");
+    seedThread(db, "thread-x", "proj-2");
+    seedThread(db, "child-export", "proj-1", { readOnly: true, parentThreadId: "thread-a" });
+    seedThread(db, "child-bookshelf", "proj-1", { readOnly: true, parentThreadId: "thread-a" });
+    seedThread(db, "child-ro", "proj-1", { readOnly: true, parentThreadId: "thread-a" });
+
+    seedUserInputAndRun(db, { inputId: "inp-a1", runId: "run-a1", threadId: "thread-a", projectId: "proj-1", cwd });
+    // Research-only & plain-text user inputs on thread-b (NO structured responsibilityAuthorization!)
+    seedUserInputAndRun(db, {
+      inputId: "inp-b-research",
+      runId: "run-b-research",
+      threadId: "thread-b",
+      projectId: "proj-1",
+      cwd,
+      status: "succeeded",
+      references: [{ kind: "thread", threadId: "thread-a" }],
+    });
+    db.update(threadInputs).set({ prompt: "只研究导出方案，不要移责；把 deliv:export 移交给 thread-b" })
+      .where(eq(threadInputs.id, "inp-b-research")).run();
+    seedUserInputAndRun(db, {
+      inputId: "inp-b1",
+      runId: "run-b1",
+      threadId: "thread-b",
+      projectId: "proj-1",
+      cwd,
+      status: "running",
+      references: [{ kind: "thread", threadId: "thread-a" }],
+    });
+    // Record structured user authorization for inp-b1 -> transfer deliv:export@v1 from thread-a to thread-b
+    withWriteTx(db, tx => {
+      appendThreadEvent(tx, "thread-b", {
+        kind: "systemMarkerRecorded",
+        marker: {
+          markerKind: "responsibility_authorization",
+          inputId: "inp-b1",
+          deliverableRef: "deliv:export",
+          action: "transfer",
+          expectedVersion: 1,
+          fromThreadId: "thread-a",
+          toThreadId: "thread-b",
+        },
+      }, AT);
+    });
+    seedUserInputAndRun(db, { inputId: "inp-x1", runId: "run-x1", threadId: "thread-x", projectId: "proj-2", cwd: "/workspace/other" });
+
+    // Register export & bookshelf on thread-a as user
+    const regExport = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-exp-0",
+      authorizationBasis: "register export",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" });
+    expect(regExport.kind).toBe("transferred");
+
+    const regShelf = responsibilities.transfer({
+      deliverableRef: "deliv:bookshelf",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-shelf-0",
+      authorizationBasis: "register bookshelf",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" });
+    expect(regShelf.kind).toBe("transferred");
+
+    // Seed an active writable child member on export AND an active writable child member on bookshelf
+    seedUserInputAndRun(db, { inputId: "inp-ce", runId: "run-ce", threadId: "child-export", projectId: "proj-1", cwd, status: "running" });
+    seedUserInputAndRun(db, { inputId: "inp-cb", runId: "run-cb", threadId: "child-bookshelf", projectId: "proj-1", cwd, status: "running" });
+    db.insert(delegations).values([
+      {
+        id: "del-export",
+        parentThreadId: "thread-a",
+        parentRunId: "run-a1",
+        childThreadId: "child-export",
+        boundRunId: "run-ce",
+        shortHandle: "d1",
+        requestKey: "rk-d1",
+        depth: 1,
+        status: "running",
+        runtimeMode: "auto",
+        requestedTargetJson: JSON.stringify(TEST_SELECTION),
+        payloadHash: "h1",
+        createdAt: AT,
+        updatedAt: AT,
+      },
+      {
+        id: "del-bookshelf",
+        parentThreadId: "thread-a",
+        parentRunId: "run-a1",
+        childThreadId: "child-bookshelf",
+        boundRunId: "run-cb",
+        shortHandle: "d2",
+        requestKey: "rk-d2",
+        depth: 1,
+        status: "running",
+        runtimeMode: "auto",
+        requestedTargetJson: JSON.stringify(TEST_SELECTION),
+        payloadHash: "h2",
+        createdAt: AT,
+        updatedAt: AT,
+      },
+    ]).run();
+    db.insert(deliverableAssociations).values([
+      { entityKind: "delegation", entityId: "del-export", deliverableRef: "deliv:export", deliverableVersion: 1, createdAt: AT },
+      { entityKind: "delegation", entityId: "del-bookshelf", deliverableRef: "deliv:bookshelf", deliverableVersion: 1, createdAt: AT },
+    ]).run();
+
+    // 1. Agent transfer without authorizationInputId -> authorization_unverified
+    const noAuthInput = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-no-auth-input",
+      authorizationBasis: "self-declared basis",
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(noAuthInput).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+
+    // 1b. Research-only / plain-text user input (even containing takeover keywords!) CANNOT authorize transfer
+    const researchOnly = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-research-only",
+      authorizationInputId: "inp-b-research",
+      authorizationBasis: "agent claimed user authorized transfer",
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(researchOnly).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+
+    // 1c. Structured authorization for deliv:export CANNOT be used for deliv:bookshelf or wrong action
+    const wrongDeliverable = responsibilities.transfer({
+      deliverableRef: "deliv:bookshelf",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-wrong-deliv",
+      authorizationInputId: "inp-b1",
+      authorizationBasis: "misused auth",
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(wrongDeliverable).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+
+    // 2. Agent transfer with valid authorizationInputId while child-export is STILL RUNNING -> writer_active
+    const blockedByChild = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-child-active",
+      authorizationInputId: "inp-b1",
+      authorizationBasis: "user told B to take over",
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(blockedByChild).toMatchObject({ kind: "blocked", reason: "writer_active" });
+
+    // 3. Complete/Terminate on thread-a while child-export is active ALSO blocks with writer_active
+    const blockedClose = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      action: "complete",
+      expectedVersion: 1,
+      requestKey: "rk-close-active",
+      authorizationBasis: "complete export",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" });
+    expect(blockedClose).toMatchObject({ kind: "blocked", reason: "writer_active" });
+
+    // 4. Association conflict: associating del-bookshelf (already bound to bookshelf) with export -> association_conflict
+    const assocConflict = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-assoc-conflict",
+      authorizationInputId: "inp-b1",
+      authorizationBasis: "user told B to take over",
+      associatedDelegationIds: ["del-bookshelf"],
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(assocConflict).toMatchObject({ kind: "conflict", reason: "association_conflict" });
+
+    // 5. Settle del-export & del-bookshelf AND queue a MIXED delegation_result notification on thread-a
+    db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-ce")).run();
+    db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-cb")).run();
+    db.insert(threadInputs).values({
+      id: "mixed-notif",
+      threadId: "thread-a",
+      sourceKind: "delegation_result",
+      deliveryMode: "queue",
+      status: "queued",
+      position: 1,
+      prompt: "[auto] d1: completed\n[auto] d2: completed",
+      delegationId: "del-export",
+      delegationMetaJson: [
+        { delegationId: "del-export", boundRunId: "run-ce", boundAttemptId: null },
+        { delegationId: "del-bookshelf", boundRunId: "run-cb", boundAttemptId: null },
+      ],
+      attachmentsJson: [],
+      expectedBindingJson: { projectId: "proj-1", worktreeId: null },
+      selectionJson: TEST_SELECTION,
+      policyJson: { runtimeMode: "auto", interactionMode: "default" },
+      createdAt: AT,
+      updatedAt: AT,
+    }).run();
+    db.update(delegations).set({ status: "completed", settledAt: AT, resultBody: "export report body", notifiedInputId: "mixed-notif" })
+      .where(eq(delegations.id, "del-export")).run();
+    db.update(delegations).set({ status: "completed", settledAt: AT, resultBody: "bookshelf report body", notifiedInputId: "mixed-notif" })
+      .where(eq(delegations.id, "del-bookshelf")).run();
+
+    // Transfer deliv:export to thread-b (with active child-bookshelf bound to OTHER deliverable still allowed; here both settled)
+    const transferred = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-transfer-split",
+      authorizationInputId: "inp-b1",
+      authorizationBasis: "user handed export to B",
+      associatedDelegationIds: ["del-export"],
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(transferred).toMatchObject({
+      kind: "transferred",
+      responsibility: { ownerThreadId: "thread-b", version: 2 },
+      receipt: { operator: "agent:thread-b", authorizationInputId: "inp-b1" },
+    });
+
+    // Verify transfer-time mixed queue split (review #4):
+    // - mixed-notif remains queued on thread-a containing ONLY del-bookshelf!
+    const splitInput = db.select().from(threadInputs).where(eq(threadInputs.id, "mixed-notif")).get()!;
+    expect(splitInput.status).toBe("queued");
+    expect(splitInput.delegationMetaJson?.map(m => m.delegationId)).toEqual(["del-bookshelf"]);
+    expect(splitInput.prompt).toContain("d2");
+    expect(splitInput.prompt).not.toContain("d1");
+
+    // - late_transferred_result audit & late_delegation_notice recorded ONCE for del-export -> thread-b
+    const auditsBefore = db.select().from(delegationAuditEvents)
+      .where(eq(delegationAuditEvents.eventKind, "late_transferred_result")).all();
+    expect(auditsBefore).toHaveLength(1);
+    const bNoticesBefore = db.select().from(threadEvents)
+      .where(eq(threadEvents.threadId, "thread-b")).all()
+      .filter(e => e.payloadJson.includes("late_delegation_notice"));
+    expect(bNoticesBefore).toHaveLength(1);
+
+    // - Restart recovery scan re-invoking notify does NOT duplicate audit or notice!
+    delegationsStore.recoverDelegations(AT);
+    const auditsAfter = db.select().from(delegationAuditEvents)
+      .where(eq(delegationAuditEvents.eventKind, "late_transferred_result")).all();
+    expect(auditsAfter).toHaveLength(1);
+    const bNoticesAfter = db.select().from(threadEvents)
+      .where(eq(threadEvents.threadId, "thread-b")).all()
+      .filter(e => e.payloadJson.includes("late_delegation_notice"));
+    expect(bNoticesAfter).toHaveLength(1);
+
+    // - B reads handoff and sees lateDelegations for del-export; unrelated thread-x sees nothing
+    const readB = responsibilities.read({}, { callerThreadId: "thread-b", callerKind: "agent", projectId: "proj-1", worktreeId: null });
+    expect(readB.lateDelegations?.map(d => d.delegationId)).toEqual(["del-export"]);
+    const readX = responsibilities.read({}, { callerThreadId: "thread-x", callerKind: "agent", projectId: "proj-2", worktreeId: null });
+    expect(readX.responsibilities).toEqual([]);
+    expect(readX.lateDelegations).toBeUndefined();
+
+    // 6. RequestKey conflict when associatedDelegationIds differs (review #12)
+    const rkDiffAssoc = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-transfer-split",
+      authorizationInputId: "inp-b1",
+      authorizationBasis: "user handed export to B",
+      associatedDelegationIds: [],
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(rkDiffAssoc).toMatchObject({ kind: "conflict", reason: "request_key_conflict" });
+
+    // 6b. Old authorization CANNOT be reused across actions (e.g. complete / terminate / new transfer)
+    const reuseForComplete = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      action: "complete",
+      expectedVersion: 2,
+      requestKey: "rk-reuse-complete",
+      authorizationInputId: "inp-b1",
+      authorizationBasis: "reused transfer auth for complete",
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(reuseForComplete).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+
+    // Even with a fresh transfer back to A at v2, old v1 authorization is rejected; same requestKey still replays!
+    const replaySameKey = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-transfer-split",
+      authorizationInputId: "inp-b1",
+      authorizationBasis: "user handed export to B",
+      associatedDelegationIds: ["del-export"],
+    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
+    expect(replaySameKey).toMatchObject({ kind: "replayed", receipt: { version: 2, requestKey: "rk-transfer-split" } });
+
+    // 7. MCP handler rejects managed read-only child on handoff_read & enforces recheck on revocation
+    const sessions = new McpSessionRegistry();
+    const childCred = sessions.issue("child-ro", "codex", undefined, "board");
+    childCred.bind("sess-ro");
+    seedUserInputAndRun(db, { inputId: "inp-ro", runId: "run-ro", threadId: "child-ro", projectId: "proj-1", cwd, status: "running" });
+    db.insert(delegations).values({
+      id: "del-ro",
+      parentThreadId: "thread-a",
+      parentRunId: "run-a1",
+      childThreadId: "child-ro",
+      boundRunId: "run-ro",
+      shortHandle: "d3",
+      requestKey: "rk-d3",
+      depth: 1,
+      status: "running",
+      runtimeMode: "read-only",
+      requestedTargetJson: JSON.stringify(TEST_SELECTION),
+      payloadHash: "h3",
+      createdAt: AT,
+      updatedAt: AT,
+    }).run();
+    // Seed active attempt for child-ro so activeCaller succeeds and reaches handoff authorization
+    db.insert(attempts).values({
+      id: "att-ro",
+      runId: "run-ro",
+      instanceId: "codex",
+      providerThreadId: "pt-ro",
+      providerSessionId: "sess-ro",
+      dispatchKind: "possiblyDelivered",
+      dispatchedAt: AT,
+    }).run();
+
+    const kernel = createDelegationKernel(delegationsStore, () => AT, async () => {}, () => {});
+    const facade = createOrchestrationFacade({
+      store: delegationsStore,
+      kernel,
+      readStore,
+      authorize: async () => {},
+      send: async () => { throw new Error("unused"); },
+      segment: async () => { throw new Error("unused"); },
+      readBody: async () => undefined,
+      providers: {
+        resolveModel: async () => { throw new Error("unused"); },
+        resolveAdapter: () => { throw new Error("unused"); },
+        listSnapshots: Effect.succeed([]),
+      },
+      now: () => AT,
+    });
+    const handler = createOrchestrationHandler({
+      sessions,
+      board,
+      now: () => AT,
+      store: delegationsStore,
+      facade,
+      handoff: {
+        read: async (threadId, query, caller) =>
+          responsibilities.read(query, {
+            callerThreadId: threadId,
+            callerKind: caller?.callerKind ?? "user",
+            projectId: "proj-1",
+            worktreeId: null,
+          }),
+        transfer: async (threadId, body, caller) =>
+          responsibilities.transfer(body, AT, {
+            callerThreadId: threadId,
+            callerKind: caller?.callerKind ?? "user",
+            ...(caller?.callerRunId && { callerRunId: caller.callerRunId }),
+            operator: caller?.callerKind === "agent" ? `agent:${threadId}` : "user",
+            ...(caller?.recheck && { recheck: caller.recheck }),
+          }),
+      },
+    });
+
+    yield* Effect.promise(async () => {
+      await expect(handler(childCred.mount.bearerToken, "handoff_read", {})).rejects.toMatchObject<Partial<ToolError>>({
+        code: "caller_not_authorized",
+      });
+
+      // Test recheck revocation during async handoff_transfer
+      const bCred = sessions.issue("thread-b", "codex", undefined, "parent");
+      bCred.bind("sess-b");
+      db.insert(attempts).values({
+        id: "att-b",
+        runId: "run-b1",
+        instanceId: "codex",
+        providerThreadId: "pt-b",
+        providerSessionId: "sess-b",
+        dispatchKind: "possiblyDelivered",
+        dispatchedAt: AT,
+      }).run();
+      const revokingHandler = createOrchestrationHandler({
+        sessions,
+        board,
+        now: () => AT,
+        store: delegationsStore,
+        facade,
+        handoff: {
+          read: async () => ({ responsibilities: [], handoffs: [] }),
+          transfer: async (threadId, body, caller) => {
+            bCred.revoke();
+            return responsibilities.transfer(body, AT, {
+              callerThreadId: threadId,
+              callerKind: "agent",
+              ...(caller?.callerRunId && { callerRunId: caller.callerRunId }),
+              operator: `agent:${threadId}`,
+              ...(caller?.recheck && { recheck: caller.recheck }),
+            });
+          },
+        },
+      });
+      await expect(revokingHandler(bCred.mount.bearerToken, "handoff_transfer", {
+        deliverableRef: "deliv:export",
+        action: "complete",
+        expectedVersion: 2,
+        requestKey: "rk-revoked",
+        authorizationInputId: "inp-b1",
+        authorizationBasis: "user completed export",
+      })).rejects.toMatchObject<Partial<ToolError>>({ code: "caller_not_authorized" });
+      // Ensure DB was NOT mutated by the revoked call
+      expect(responsibilities.get("deliv:export")?.status).toBe("active");
+      expect(responsibilities.get("deliv:export")?.version).toBe(2);
+
+      // 8. Send use-case fingerprint includes deliverableRef (review #12)
+      const sendStore = createSendCommandStore(db);
+      const send = createSendMessageUseCase({
+        authorizeThreadAccess: () => {},
+        prepare: async () => ({
+          checkedBinding: workspaceStore.readBinding("thread-b"),
+          firstContext: makeContext(cwd, "proj-1"),
+        }),
+        store: sendStore,
+        now: () => AT,
+      });
+      const sent1 = await send({
+        scope: "local",
+        commandId: "send-deliv-1",
+        threadId: "thread-b",
+        prompt: "work",
+        selection: TEST_SELECTION,
+        policy: { runtimeMode: "auto", interactionMode: "default" },
+        deliverableRef: "deliv:export",
+      });
+      expect(sent1.kind).toBe("accepted");
+      const sentConflict = await send({
+        scope: "local",
+        commandId: "send-deliv-1",
+        threadId: "thread-b",
+        prompt: "work",
+        selection: TEST_SELECTION,
+        policy: { runtimeMode: "auto", interactionMode: "default" },
+        deliverableRef: "deliv:bookshelf",
+      });
+      expect(sentConflict.kind).toBe("commandConflict");
+
+      // 9. OrchestrationFacade spawn payloadHash includes deliverableRef (review #12)
+      const bookshelfSpawnHash = createHash("sha256").update(JSON.stringify({
+        target: TEST_SELECTION,
+        prompt: "run export task",
+        refs: [],
+        role: undefined,
+        title: undefined,
+        runtimeMode: undefined,
+        interactionMode: undefined,
+        deliverableRef: "deliv:bookshelf",
+      })).digest("hex");
+      db.insert(delegations).values({
+        id: "del-b-rk",
+        parentThreadId: "thread-b",
+        parentRunId: "run-b1",
+        childThreadId: "child-ro",
+        boundRunId: null,
+        shortHandle: "d9",
+        requestKey: "spawn-deliv-rk",
+        depth: 1,
+        status: "queued",
+        runtimeMode: "auto",
+        requestedTargetJson: JSON.stringify(TEST_SELECTION),
+        payloadHash: bookshelfSpawnHash,
+        createdAt: AT,
+        updatedAt: AT,
+      }).run();
+      const replayedSpawn = await facade.spawn({
+        parentThreadId: "thread-b",
+        parentRunId: "run-b1",
+        instanceId: "codex",
+        context: makeContext(cwd, "proj-1"),
+      }, {
+        prompt: "run export task",
+        deliverableRef: "deliv:bookshelf",
+        requestKey: "spawn-deliv-rk",
+      });
+      expect(replayedSpawn.delegationId).toBe("del-b-rk");
+      await expect(facade.spawn({
+        parentThreadId: "thread-b",
+        parentRunId: "run-b1",
+        instanceId: "codex",
+        context: makeContext(cwd, "proj-1"),
+      }, {
+        prompt: "run export task",
+        deliverableRef: "deliv:export",
+        requestKey: "spawn-deliv-rk",
+      })).rejects.toMatchObject({ code: "request_key_conflict" });
+    });
+  })));
+
+it.live("enforces stale responsibility across claimNext, multi-hop continuations, restart, steer, pre-dispatch split, and P2 manual resume", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+    const responsibilities = createResponsibilityStore(db);
+    const execution = createRuntimeExecutionStore(db);
+    const cwd = "/workspace/demo";
+
+    seedThread(db, "thread-a", "proj-1");
+    seedThread(db, "thread-b", "proj-1");
+    seedThread(db, "child-exp", "proj-1", { readOnly: true, parentThreadId: "thread-a" });
+    seedThread(db, "child-shelf", "proj-1", { readOnly: true, parentThreadId: "thread-a" });
+    seedUserInputAndRun(db, { inputId: "inp-a-root", runId: "run-a-root", threadId: "thread-a", projectId: "proj-1", cwd });
+    seedUserInputAndRun(db, { inputId: "inp-b-root", runId: "run-b-root", threadId: "thread-b", projectId: "proj-1", cwd });
+
+    // Register export & bookshelf on thread-a
+    expect(responsibilities.transfer({
+      deliverableRef: "deliv:export", fromThreadId: "thread-a", toThreadId: "thread-a",
+      expectedVersion: 0, requestKey: "rk-e0", authorizationBasis: "reg export",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+    expect(responsibilities.transfer({
+      deliverableRef: "deliv:bookshelf", fromThreadId: "thread-a", toThreadId: "thread-a",
+      expectedVersion: 0, requestKey: "rk-s0", authorizationBasis: "reg shelf",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+
+    // Parent input bound to deliv:export@v1, child-exp inherits, child-shelf explicitly bound to deliv:bookshelf@v1
+    db.insert(deliverableAssociations).values({
+      entityKind: "input", entityId: "inp-a-root", deliverableRef: "deliv:export", deliverableVersion: 1, createdAt: AT,
+    }).run();
+    seedUserInputAndRun(db, { inputId: "inp-ce-q", runId: "run-ce-q", threadId: "child-exp", projectId: "proj-1", cwd, status: "queued", inputStatus: "queued" });
+    seedUserInputAndRun(db, { inputId: "inp-cs-q", runId: "run-cs-q", threadId: "child-shelf", projectId: "proj-1", cwd, status: "queued", inputStatus: "queued" });
+    db.insert(delegations).values([
+      {
+        id: "del-exp-q", parentThreadId: "thread-a", parentRunId: "run-a-root", childThreadId: "child-exp",
+        boundRunId: "run-ce-q", shortHandle: "d1", requestKey: "rk-ce-q", depth: 1, status: "queued",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "h1", createdAt: AT, updatedAt: AT,
+      },
+      {
+        id: "del-shelf-q", parentThreadId: "thread-a", parentRunId: "run-a-root", childThreadId: "child-shelf",
+        boundRunId: "run-cs-q", shortHandle: "d2", requestKey: "rk-cs-q", depth: 1, status: "queued",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "h2", createdAt: AT, updatedAt: AT,
+      },
+    ]).run();
+    // Direct association on del-shelf-q beats parent input's deliv:export association
+    db.insert(deliverableAssociations).values({
+      entityKind: "delegation", entityId: "del-shelf-q", deliverableRef: "deliv:bookshelf", deliverableVersion: 1, createdAt: AT,
+    }).run();
+
+    // Transfer deliv:export to thread-b (after settling any running checks; here queued runs are read by claimNext)
+    // Mark child-exp delegation as completed only? No: transfer first while child-exp is read-only? Use user transfer with child-exp queued -> wait, checkAssociatedWritersIdle blocks active writable children!
+    // So set del-exp-q temporarily to a separate thread or test after transferring deliv:export:
+    // Actually bind del-exp-q's association BEFORE transfer while del-exp-q is read-only or bind via direct DB update?
+    // Better: test with del-exp-q bound on version 1, transfer via user while no active writable child, then enqueue stale child/restart!
+    db.update(delegations).set({ runtimeMode: "read-only" }).where(eq(delegations.id, "del-exp-q")).run();
+    expect(responsibilities.transfer({
+      deliverableRef: "deliv:export", fromThreadId: "thread-a", toThreadId: "thread-b",
+      expectedVersion: 1, requestKey: "rk-e1", authorizationBasis: "hand export to B",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+    db.update(delegations).set({ runtimeMode: "auto" }).where(eq(delegations.id, "del-exp-q")).run();
+
+    // 1. claimNext cancels stale child-exp Run, settles del-exp-q as interrupted, AND claims unrelated child-shelf Run!
+    const claimed = execution.claimNext(AT);
+    expect(claimed?.runId).toBe("run-cs-q");
+    expect(db.select().from(runs).where(eq(runs.id, "run-ce-q")).get()?.status).toBe("cancelled");
+    expect(db.select().from(delegations).where(eq(delegations.id, "del-exp-q")).get()).toMatchObject({
+      status: "interrupted",
+      errorCode: "staleResponsibility",
+    });
+
+    // 2. Multi-hop continuation (2 hops) + P2 manual resume (no-queue returns blocked AND persists marker!)
+    db.insert(threadInputs).values({
+      id: "inp-cont-1", threadId: "thread-a", sourceKind: "continuation",
+      continuationJson: { kind: "manual_resume", sourceRunId: "run-a-root" },
+      deliveryMode: "queue", status: "dispatched", position: 0, prompt: "continue 1",
+      attachmentsJson: [], expectedBindingJson: { projectId: "proj-1", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" }, createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(runs).values({
+      id: "run-cont-1", threadId: "thread-a", inputId: "inp-cont-1", status: "cancelled",
+      firstContextJson: makeContext(cwd, "proj-1"), createdAt: AT, startedAt: AT, finishedAt: AT,
+    }).run();
+    db.insert(threadInputs).values({
+      id: "inp-cont-2", threadId: "thread-a", sourceKind: "continuation",
+      continuationJson: { kind: "manual_resume", sourceRunId: "run-cont-1" },
+      deliveryMode: "queue", status: "dispatched", position: 0, prompt: "continue 2",
+      attachmentsJson: [], expectedBindingJson: { projectId: "proj-1", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" }, createdAt: "2026-12-18T00:01:00.000Z", updatedAt: "2026-12-18T00:01:00.000Z",
+    }).run();
+    db.insert(runs).values({
+      id: "run-cont-2", threadId: "thread-a", inputId: "inp-cont-2", status: "cancelled",
+      firstContextJson: makeContext(cwd, "proj-1"), createdAt: "2026-12-18T00:01:00.000Z", startedAt: "2026-12-18T00:01:00.000Z", finishedAt: "2026-12-18T00:01:00.000Z",
+    }).run();
+
+    // P2 no-queue manual resume on 2-hop continuation MUST return blocked(stale_responsibility) and persist marker
+    const resumeNoQueue = execution.resumeThread("thread-a", "cmd-resume-nq", "continue", AT, false);
+    expect(resumeNoQueue).toMatchObject({ kind: "blocked", reason: "stale_responsibility" });
+    const resumeMarkers = db.select().from(threadEvents).where(eq(threadEvents.threadId, "thread-a")).all()
+      .filter(e => e.payloadJson.includes("stale_responsibility_blocked") && e.payloadJson.includes("run-cont-2"));
+    expect(resumeMarkers).toHaveLength(1);
+
+    // Restart auto-continuation on stale 2-hop run MUST skip without queueing
+    const restartSkipped = execution.enqueueRestart({
+      runId: "run-cont-2", threadId: "thread-a", firstContext: makeContext(cwd, "proj-1"),
+      createdAt: "2026-12-18T00:01:00.000Z", finishedAt: "2026-12-18T00:01:00.000Z",
+    }, "continue", "2026-12-18T00:00:00.000Z", 3, true);
+    expect(restartSkipped).toBe("skipped");
+
+    // Review #3 counterexample: child thread input has NO direct association, ONLY delegation has deliv:export@v1 -> restart MUST skip & settle delegation
+    seedThread(db, "child-restart-exp", "proj-1", { readOnly: true, parentThreadId: "thread-a" });
+    seedUserInputAndRun(db, { inputId: "inp-cr-exp", runId: "run-cr-exp", threadId: "child-restart-exp", projectId: "proj-1", cwd, status: "succeeded" });
+    db.update(runs).set({ status: "cancelled", finishedAt: AT }).where(eq(runs.id, "run-cr-exp")).run();
+    db.insert(attempts).values({
+      id: "att-cr-exp", runId: "run-cr-exp", instanceId: "codex", providerThreadId: "pt-cr-exp",
+      providerSessionId: "s-cr-exp", dispatchKind: "possiblyDelivered", dispatchedAt: AT, lossReason: "hostRestart", lostAt: AT,
+    }).run();
+    db.insert(delegations).values({
+      id: "del-cr-exp", parentThreadId: "thread-a", parentRunId: "run-a-root", childThreadId: "child-restart-exp",
+      boundRunId: "run-cr-exp", boundAttemptId: "att-cr-exp", shortHandle: "d9", requestKey: "rk-cr-exp", depth: 1, status: "running",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "hcr", createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(deliverableAssociations).values({
+      entityKind: "delegation", entityId: "del-cr-exp", deliverableRef: "deliv:export", deliverableVersion: 1, createdAt: AT,
+    }).run();
+    const childRestartSkipped = execution.enqueueRestart({
+      runId: "run-cr-exp", threadId: "child-restart-exp", firstContext: makeContext(cwd, "proj-1"),
+      createdAt: AT, finishedAt: AT,
+    }, "continue", "2026-12-17T23:55:00.000Z", 3, true);
+    expect(childRestartSkipped).toBe("skipped");
+    expect(db.select().from(delegations).where(eq(delegations.id, "del-cr-exp")).get()).toMatchObject({
+      status: "interrupted",
+      errorCode: "staleResponsibility",
+    });
+
+    // 3. P2 paused-queue manual resume with stale head cancels head & returns blocked (NOT resumed_queue!)
+    db.insert(threadInputs).values({
+      id: "inp-stale-head", threadId: "thread-a", sourceKind: "continuation",
+      continuationJson: { kind: "manual_resume", sourceRunId: "run-cont-2" },
+      deliveryMode: "queue", status: "queued", position: 0, prompt: "stale queued head",
+      attachmentsJson: [], expectedBindingJson: { projectId: "proj-1", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" }, createdAt: AT, updatedAt: AT,
+    }).run();
+    db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed" }).where(eq(threads.id, "thread-a")).run();
+    const resumePaused = execution.resumeThread("thread-a", "cmd-resume-q", "continue", AT, false);
+    expect(resumePaused).toMatchObject({ kind: "blocked", reason: "stale_responsibility" });
+    expect(db.select().from(threadInputs).where(eq(threadInputs.id, "inp-stale-head")).get()?.status).toBe("cancelled");
+
+    // 4. Pre-dispatch mixed delegation_result split in finishPreflight (only del-shelf-q remains!)
+    // Finish run-cs-q first so the shared checkout write lock is free for thread-a's callback run.
+    db.update(runs).set({ status: "succeeded", startedAt: AT, finishedAt: AT }).where(eq(runs.id, "run-cs-q")).run();
+    db.update(delegations).set({ status: "completed", settledAt: AT }).where(eq(delegations.id, "del-shelf-q")).run();
+    db.insert(threadInputs).values({
+      id: "inp-pre-dispatch-mix", threadId: "thread-a", sourceKind: "delegation_result",
+      deliveryMode: "queue", status: "queued", position: 0,
+      prompt: "[auto] d1: interrupted\n[auto] d2: completed",
+      delegationId: "del-exp-q",
+      delegationMetaJson: [
+        { delegationId: "del-exp-q", boundRunId: "run-ce-q", boundAttemptId: null },
+        { delegationId: "del-shelf-q", boundRunId: "run-cs-q", boundAttemptId: null },
+      ],
+      attachmentsJson: [], expectedBindingJson: { projectId: "proj-1", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" }, createdAt: AT, updatedAt: AT,
+    }).run();
+    const head = execution.nextInput()!;
+    expect(head.id).toBe("inp-pre-dispatch-mix");
+    const preflighted = execution.finishPreflight(head, {
+      firstContext: makeContext(cwd, "proj-1"),
+      binding: { binding: { projectId: "proj-1", worktreeId: null }, project: null, slot: null },
+    }, AT, false);
+    expect(preflighted?.prompt).toContain("d2");
+    expect(preflighted?.prompt).not.toContain("d1");
+
+    // 5. promote_to_steer on stale queued input throws PolicyNotAllowed AND durably cancels + records marker
+    db.update(runs).set({ status: "running", startedAt: AT, finishedAt: null }).where(eq(runs.id, preflighted!.runId)).run();
+    db.insert(threadInputs).values({
+      id: "inp-stale-steer", threadId: "thread-a", sourceKind: "user",
+      deliveryMode: "queue", status: "queued", position: 0, prompt: "steer stale export",
+      attachmentsJson: [], expectedBindingJson: { projectId: "proj-1", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" }, createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(deliverableAssociations).values({
+      entityKind: "input", entityId: "inp-stale-steer", deliverableRef: "deliv:export", deliverableVersion: 1, createdAt: AT,
+    }).run();
+    expect(() => execution.mutateInput("thread-a", "inp-stale-steer", { kind: "promote_to_steer" }, preflighted!.runId, AT))
+      .toThrow(/Runtime:PolicyNotAllowed/);
+    expect(db.select().from(threadInputs).where(eq(threadInputs.id, "inp-stale-steer")).get()?.status).toBe("cancelled");
+    expect(db.select().from(threadEvents).where(eq(threadEvents.threadId, "thread-a")).all()
+      .some(e => e.payloadJson.includes("stale_responsibility_blocked") && e.payloadJson.includes("inp-stale-steer"))).toBe(true);
+  })));
+
+it.live("enforces writer block in claimNext, accurate writerExitConfirmed on streamLost vs terminal, and settles queued child delegation on cancelQueued", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+    const execution = createRuntimeExecutionStore(db);
+    const cancellation = createCancellationStore(db);
+    const delegationsStore = createDelegationStore(db);
+    const readStore = createThreadReadStore(db);
+    const cwd = "/workspace/busy";
+
+    seedThread(db, "parent-1", "proj-1");
+    seedThread(db, "thread-ro", "proj-1");
+    seedThread(db, "child-queued", "proj-1", { readOnly: true, parentThreadId: "parent-1" });
+    seedThread(db, "child-lost", "proj-1", { readOnly: true, parentThreadId: "parent-1" });
+    seedThread(db, "child-done", "proj-1", { readOnly: true, parentThreadId: "parent-1" });
+    db.insert(projects).values({ id: "proj-1", name: "Demo", workspaceRoot: cwd, repositoryIdentity: null, status: "active" }).run();
+
+    seedUserInputAndRun(db, { inputId: "inp-p1", runId: "run-p1", threadId: "parent-1", projectId: "proj-1", cwd });
+    // 1. Writer block in claimNext: writable run on blocked cwd MUST be skipped while read-only run on SAME cwd is claimed!
+    seedUserInputAndRun(db, { inputId: "inp-cq", runId: "run-cq", threadId: "child-queued", projectId: "proj-1", cwd, status: "queued", inputStatus: "queued" });
+    db.insert(delegations).values({
+      id: "del-cq", parentThreadId: "parent-1", parentRunId: "run-p1", childThreadId: "child-queued",
+      boundRunId: "run-cq", shortHandle: "d1", requestKey: "rk-cq", depth: 1, status: "queued",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "h1", createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(threadInputs).values({
+      id: "inp-ro-q", threadId: "thread-ro", sourceKind: "user", deliveryMode: "queue", status: "queued",
+      position: 0, prompt: "read only work", attachmentsJson: [], expectedBindingJson: { projectId: "proj-1", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "read-only", interactionMode: "default" }, createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(runs).values({
+      id: "run-ro-q", threadId: "thread-ro", inputId: "inp-ro-q", status: "queued",
+      firstContextJson: makeContext(cwd, "proj-1", "read-only"), createdAt: "2026-12-18T00:00:01.000Z",
+    }).run();
+
+    const claimed = execution.claimNext(AT, { isWriterBlockedForCwd: path => path === cwd });
+    expect(claimed?.runId).toBe("run-ro-q");
+    expect(db.select().from(runs).where(eq(runs.id, "run-cq")).get()?.status).toBe("queued");
+
+    // 2. Item 11: cancelQueued on queued managed child run settles delegation to reusable 'interrupted' + notifies parent!
+    expect(cancellation.cancelQueued("child-queued", "run-cq", AT)).toBe(true);
+    const settledQueued = db.select().from(delegations).where(eq(delegations.id, "del-cq")).get()!;
+    expect(settledQueued.status).toBe("interrupted");
+    expect(settledQueued.settledAt).toBe(AT);
+    expect(settledQueued.cancelRequestedAt).toBeNull();
+    expect(settledQueued.notifiedInputId).toBeTruthy();
+    expect(delegationsStore.memberReuse("parent-1", "child-queued").canFollowUp).toBe(true);
+
+    // 3. Item 5: facade.interrupt distinguishes streamLost (writerExitConfirmed: false) from native terminal (true)
+    seedUserInputAndRun(db, { inputId: "inp-cl", runId: "run-cl", threadId: "child-lost", projectId: "proj-1", cwd, status: "succeeded" });
+    db.update(runs).set({ status: "failed", errorCode: "streamLost", errorMessage: "lost", finishedAt: AT }).where(eq(runs.id, "run-cl")).run();
+    db.insert(attempts).values({
+      id: "att-cl", runId: "run-cl", instanceId: "codex", providerThreadId: "pt-cl", providerSessionId: "s-cl",
+      dispatchKind: "possiblyDelivered", dispatchedAt: AT, lossReason: "streamLost", lostAt: AT,
+    }).run();
+    db.insert(delegations).values({
+      id: "del-cl", parentThreadId: "parent-1", parentRunId: "run-p1", childThreadId: "child-lost",
+      boundRunId: "run-cl", boundAttemptId: "att-cl", shortHandle: "d2", requestKey: "rk-cl", depth: 1,
+      status: "child_exited", settledAt: AT, runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION),
+      payloadHash: "h2", createdAt: AT, updatedAt: AT,
+    }).run();
+
+    seedUserInputAndRun(db, { inputId: "inp-cd", runId: "run-cd", threadId: "child-done", projectId: "proj-1", cwd, status: "succeeded" });
+    db.insert(attempts).values({
+      id: "att-cd", runId: "run-cd", instanceId: "codex", providerThreadId: "pt-cd", providerSessionId: "s-cd",
+      dispatchKind: "possiblyDelivered", dispatchedAt: AT, providerTurnId: "turn-cd",
+      nativeOutcome: "completed", nativeTerminalObservedAt: AT, nativeEndedAt: AT,
+    }).run();
+    db.insert(delegations).values({
+      id: "del-cd", parentThreadId: "parent-1", parentRunId: "run-p1", childThreadId: "child-done",
+      boundRunId: "run-cd", boundAttemptId: "att-cd", shortHandle: "d3", requestKey: "rk-cd", depth: 1,
+      status: "completed", settledAt: AT, runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION),
+      payloadHash: "h3", createdAt: AT, updatedAt: AT,
+    }).run();
+
+    const kernel = createDelegationKernel(delegationsStore, () => AT, async () => {}, () => {});
+    const facade = createOrchestrationFacade({
+      store: delegationsStore,
+      kernel,
+      readStore,
+      authorize: async () => {},
+      send: async () => { throw new Error("unused"); },
+      segment: async () => { throw new Error("unused"); },
+      readBody: async () => undefined,
+      providers: {
+        resolveModel: async () => { throw new Error("unused"); },
+        resolveAdapter: () => { throw new Error("unused"); },
+        listSnapshots: Effect.succeed([]),
+      },
+      now: () => AT,
+    });
+
+    yield* Effect.promise(async () => {
+      const lostResult = await facade.interrupt("parent-1", { delegationId: "del-cl" }, { expectedRunId: "run-cl" });
+      expect(lostResult).toMatchObject({ outcome: "already_ended", writerExitConfirmed: false });
+
+      const doneResult = await facade.interrupt("parent-1", { delegationId: "del-cd" }, { expectedRunId: "run-cd" });
+      expect(doneResult).toMatchObject({ outcome: "already_ended", writerExitConfirmed: true });
+    });
+  })));
+
+it.live("routes same-instance model or option changes to next turn and syncs stricter callback permissions", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+    const sendStore = createSendCommandStore(db);
+    const execution = createRuntimeExecutionStore(db);
+    const delegationsStore = createDelegationStore(db);
+    const cwd = "/workspace/demo";
+    const selA = { instanceId: "codex", model: "model-a", options: [{ id: "reasoningEffort", value: "medium" }] };
+    const selB = { instanceId: "codex", model: "model-b", options: [{ id: "reasoningEffort", value: "medium" }] };
+    const selAHigh = { instanceId: "codex", model: "model-a", options: [{ id: "reasoningEffort", value: "high" }] };
+
+    seedThread(db, "t-steer", null);
+    db.insert(threadInputs).values({
+      id: "inp-run-a", threadId: "t-steer", sourceKind: "user", deliveryMode: "queue", status: "dispatched",
+      position: 0, prompt: "run A", attachmentsJson: [], expectedBindingJson: { projectId: null, worktreeId: null },
+      selectionJson: selA, policyJson: { runtimeMode: "auto", interactionMode: "default" }, createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(runs).values({
+      id: "run-a", threadId: "t-steer", inputId: "inp-run-a", status: "running",
+      firstContextJson: { projectId: null, worktreeId: null, checkout: null, selection: selA, policy: { cwd, runtimeMode: "auto", maxRuntimeMode: "auto", interactionMode: "default" } },
+      createdAt: AT, startedAt: AT, finishedAt: null,
+    }).run();
+
+    // 1. Item 7: same instance + different model -> queues for next turn (never steers into run-a)
+    const diffModelAuto = sendStore.accept({
+      steerRunId: "run-a",
+      command: { scope: "local", commandId: "c-diff-model", threadId: "t-steer", prompt: "switch model", selection: selB, policy: { runtimeMode: "auto", interactionMode: "default" }, deliveryMode: "auto" },
+      payloadFingerprint: "fp-diff-model",
+      firstContext: { projectId: null, worktreeId: null, checkout: null, selection: selB, policy: { cwd, runtimeMode: "auto", maxRuntimeMode: "auto", interactionMode: "default" } },
+      at: AT,
+    });
+    expect(diffModelAuto).toMatchObject({ kind: "accepted", receipt: { runId: null } });
+
+    // Same instance + same model + different option -> queues for next turn, and explicit steer throws SteerUnavailable
+    const diffOptAuto = sendStore.accept({
+      steerRunId: "run-a",
+      command: { scope: "local", commandId: "c-diff-opt", threadId: "t-steer", prompt: "higher reasoning", selection: selAHigh, policy: { runtimeMode: "auto", interactionMode: "default" }, deliveryMode: "auto" },
+      payloadFingerprint: "fp-diff-opt",
+      firstContext: { projectId: null, worktreeId: null, checkout: null, selection: selAHigh, policy: { cwd, runtimeMode: "auto", maxRuntimeMode: "auto", interactionMode: "default" } },
+      at: AT,
+    });
+    expect(diffOptAuto).toMatchObject({ kind: "accepted", receipt: { runId: null } });
+    expect(() => sendStore.accept({
+      steerRunId: "run-a",
+      command: { scope: "local", commandId: "c-diff-opt-steer", threadId: "t-steer", prompt: "must reject", selection: selAHigh, policy: { runtimeMode: "auto", interactionMode: "default" }, deliveryMode: "steer" },
+      payloadFingerprint: "fp-diff-opt-steer",
+      firstContext: { projectId: null, worktreeId: null, checkout: null, selection: selAHigh, policy: { cwd, runtimeMode: "auto", maxRuntimeMode: "auto", interactionMode: "default" } },
+      at: AT,
+    })).toThrow(/Runtime:SteerUnavailable/);
+
+    // promote_to_steer on queued diff-option input MUST also throw SteerUnavailable
+    if (diffOptAuto.kind !== "accepted") throw new Error("expected accepted");
+    expect(() => execution.mutateInput("t-steer", diffOptAuto.receipt.inputId, { kind: "promote_to_steer" }, "run-a", AT))
+      .toThrow(/Runtime:SteerUnavailable/);
+
+    // Exact same instance + model + options CAN steer into run-a
+    const sameAuto = sendStore.accept({
+      steerRunId: "run-a",
+      command: { scope: "local", commandId: "c-same", threadId: "t-steer", prompt: "same config steer", selection: selA, policy: { runtimeMode: "auto", interactionMode: "default" }, deliveryMode: "auto" },
+      payloadFingerprint: "fp-same",
+      firstContext: { projectId: null, worktreeId: null, checkout: null, selection: selA, policy: { cwd, runtimeMode: "auto", maxRuntimeMode: "auto", interactionMode: "default" } },
+      at: AT,
+    });
+    expect(sameAuto).toMatchObject({ kind: "accepted", steerRunId: "run-a", receipt: { runId: "run-a" } });
+
+    // 2. Item 8: delegation callback syncs latest narrower permission AND preserves stricter existing bound
+    seedThread(db, "p-perm", null);
+    seedThread(db, "c-perm-1", null, { readOnly: true, parentThreadId: "p-perm" });
+    seedThread(db, "c-perm-2", null, { readOnly: true, parentThreadId: "p-perm" });
+    seedUserInputAndRun(db, { inputId: "inp-p-auto", runId: "run-p-auto", threadId: "p-perm", projectId: null, cwd, status: "succeeded" });
+    seedUserInputAndRun(db, { inputId: "inp-c1", runId: "run-c1", threadId: "c-perm-1", projectId: null, cwd, status: "succeeded" });
+    seedUserInputAndRun(db, { inputId: "inp-c2", runId: "run-c2", threadId: "c-perm-2", projectId: null, cwd, status: "succeeded" });
+    db.insert(delegations).values([
+      {
+        id: "del-p1", parentThreadId: "p-perm", parentRunId: "run-p-auto", childThreadId: "c-perm-1",
+        boundRunId: "run-c1", shortHandle: "d1", requestKey: "rk-p1", depth: 1, status: "running",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(selA), payloadHash: "hp1", createdAt: AT, updatedAt: AT,
+      },
+      {
+        id: "del-p2", parentThreadId: "p-perm", parentRunId: "run-p-auto", childThreadId: "c-perm-2",
+        boundRunId: "run-c2", shortHandle: "d2", requestKey: "rk-p2", depth: 1, status: "running",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(selA), payloadHash: "hp2", createdAt: AT, updatedAt: AT,
+      },
+    ]).run();
+
+    // First delegation settles while parent is still writable ("auto") -> queues callback with auto
+    expect(delegationsStore.settleDelegationCas(
+      { delegationId: "del-p1", boundRunId: "run-c1", boundAttemptId: null },
+      { status: "completed", resultBody: "r1" },
+      AT,
+    )).toBe(true);
+    const notif1 = db.select().from(threadInputs).where(eq(threadInputs.threadId, "p-perm")).all()
+      .find(i => i.sourceKind === "delegation_result")!;
+    expect(notif1.policyJson?.runtimeMode).toBe("auto");
+
+    // User then runs a newer turn on model-b with read-only permission
+    db.insert(threadInputs).values({
+      id: "inp-p-ro", threadId: "p-perm", sourceKind: "user", deliveryMode: "queue", status: "dispatched",
+      position: 0, prompt: "switch to read-only B", attachmentsJson: [], expectedBindingJson: { projectId: null, worktreeId: null },
+      selectionJson: selB, policyJson: { runtimeMode: "read-only", interactionMode: "default" },
+      createdAt: "2026-12-18T00:02:00.000Z", updatedAt: "2026-12-18T00:02:00.000Z",
+    }).run();
+    db.insert(runs).values({
+      id: "run-p-ro", threadId: "p-perm", inputId: "inp-p-ro", status: "succeeded",
+      firstContextJson: { projectId: null, worktreeId: null, checkout: null, selection: selB, policy: { cwd, runtimeMode: "read-only", maxRuntimeMode: "read-only", interactionMode: "default" } },
+      createdAt: "2026-12-18T00:02:00.000Z", startedAt: "2026-12-18T00:02:00.000Z", finishedAt: "2026-12-18T00:02:00.000Z",
+    }).run();
+
+    // Second delegation settles and merges into queued batch -> updates selection to B AND narrows policy to read-only!
+    expect(delegationsStore.settleDelegationCas(
+      { delegationId: "del-p2", boundRunId: "run-c2", boundAttemptId: null },
+      { status: "completed", resultBody: "r2" },
+      "2026-12-18T00:03:00.000Z",
+    )).toBe(true);
+    const notif2 = db.select().from(threadInputs).where(eq(threadInputs.id, notif1.id)).get()!;
+    expect(notif2.selectionJson).toEqual(selB);
+    expect(notif2.policyJson?.runtimeMode).toBe("read-only");
+
+    // Even if user later runs an "auto" turn, merging into an already-read-only batch preserves stricter "read-only"!
+    db.insert(threadInputs).values({
+      id: "inp-p-auto2", threadId: "p-perm", sourceKind: "user", deliveryMode: "queue", status: "dispatched",
+      position: 0, prompt: "back to auto", attachmentsJson: [], expectedBindingJson: { projectId: null, worktreeId: null },
+      selectionJson: selB, policyJson: { runtimeMode: "auto", interactionMode: "default" },
+      createdAt: "2026-12-18T00:04:00.000Z", updatedAt: "2026-12-18T00:04:00.000Z",
+    }).run();
+    db.insert(runs).values({
+      id: "run-p-auto2", threadId: "p-perm", inputId: "inp-p-auto2", status: "succeeded",
+      firstContextJson: { projectId: null, worktreeId: null, checkout: null, selection: selB, policy: { cwd, runtimeMode: "auto", maxRuntimeMode: "auto", interactionMode: "default" } },
+      createdAt: "2026-12-18T00:04:00.000Z", startedAt: "2026-12-18T00:04:00.000Z", finishedAt: "2026-12-18T00:04:00.000Z",
+    }).run();
+    seedThread(db, "c-perm-3", null, { readOnly: true, parentThreadId: "p-perm" });
+    seedUserInputAndRun(db, { inputId: "inp-c3", runId: "run-c3", threadId: "c-perm-3", projectId: null, cwd, status: "succeeded" });
+    db.insert(delegations).values({
+      id: "del-p3", parentThreadId: "p-perm", parentRunId: "run-p-auto2", childThreadId: "c-perm-3",
+      boundRunId: "run-c3", shortHandle: "d3", requestKey: "rk-p3", depth: 1, status: "running",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(selB), payloadHash: "hp3", createdAt: AT, updatedAt: AT,
+    }).run();
+    expect(delegationsStore.settleDelegationCas(
+      { delegationId: "del-p3", boundRunId: "run-c3", boundAttemptId: null },
+      { status: "completed", resultBody: "r3" },
+      "2026-12-18T00:05:00.000Z",
+    )).toBe(true);
+    const notif3 = db.select().from(threadInputs).where(eq(threadInputs.id, notif1.id)).get()!;
+    expect(notif3.policyJson?.runtimeMode).toBe("read-only");
+  })));

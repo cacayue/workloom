@@ -4,6 +4,7 @@ import {
   handoffReadResponseSchema,
   handoffTransferBodySchema,
   handoffTransferResultSchema,
+  responsibilityAuthorizationSchema,
   type HandoffReadResponse,
   type HandoffTransferResult,
 } from "./responsibility.ts";
@@ -103,6 +104,8 @@ const launchThreadBodySchema = z.object({
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
+  deliverableRef: nonBlank.exactOptional(),
+  responsibilityAuthorization: responsibilityAuthorizationSchema.exactOptional(),
 }).refine(hasMessageContent).superRefine((body, ctx) => {
   const issue = validatePromptFragmentsConsistency({
     prompt: body.prompt,
@@ -190,7 +193,11 @@ const resumeInput = z.object({ params, body: z.object({ commandId: nonBlank }) }
 export const resumeResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("resumed_queue"), inputId: nonBlank }),
   z.object({ kind: z.literal("manual_resume"), inputId: nonBlank }),
-  z.object({ kind: z.literal("blocked"), reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run"]) }),
+  z.object({
+    kind: z.literal("blocked"),
+    reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run", "stale_responsibility"]),
+    message: z.string().exactOptional(),
+  }),
   z.object({ kind: z.literal("commandConflict") }),
 ]);
 export type ResumeResult = DeepReadonly<z.infer<typeof resumeResultSchema>>;

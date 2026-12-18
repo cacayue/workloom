@@ -124,14 +124,17 @@ describe("delegation-store and result notification schema", () => {
     }
   });
 
-  it("applies v15 migration cleanly with triggers and delegation_result constraints", async () => {
+  it("applies v16 migration cleanly with triggers, delegation_result constraints and responsibility tables", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(15);
+          expect(version).toBe(16);
+          expect(db.$client.prepare("SELECT count(*) AS n FROM deliverable_responsibilities").get()?.n).toBe(0);
+          expect(db.$client.prepare("SELECT count(*) AS n FROM responsibility_handoffs").get()?.n).toBe(0);
+          expect(db.$client.prepare("SELECT count(*) AS n FROM deliverable_associations").get()?.n).toBe(0);
           expect(db.$client.prepare("SELECT count(*) AS n FROM board_revisions").get()?.n).toBe(0);
           expect(db.$client.prepare("PRAGMA index_list(board_revisions)").all()).toEqual(expect.arrayContaining([
             expect.objectContaining({ name: "board_request", unique: 1 }),

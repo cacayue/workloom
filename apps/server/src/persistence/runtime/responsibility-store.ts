@@ -1,16 +1,25 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import type {
-  DeliverableResponsibility,
-  HandoffReadQuery,
-  HandoffReadResponse,
-  HandoffTransferBody,
-  HandoffTransferResult,
-  LateDelegationEvidence,
-  ResponsibilityHandoffReceipt,
-  ResponsibilityTransferAction,
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import {
+  responsibilityAuthorizationSchema,
+  type DeliverableResponsibility,
+  type DelegationResultMeta,
+  type HandoffReadQuery,
+  type HandoffReadResponse,
+  type HandoffTransferBody,
+  type HandoffTransferResult,
+  type LateDelegationEvidence,
+  type ResponsibilityAuthorization,
+  type ResponsibilityHandoffReceipt,
+  type ResponsibilityTransferAction,
 } from "@workloom/contracts";
-import type { ResponsibilityStore, ResponsibilityTransferPreflight } from "../../shared/ports/responsibility.ts";
+import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
+import type {
+  ResponsibilityReadScope,
+  ResponsibilityStore,
+  ResponsibilityTransferAuth,
+  ResponsibilityTransferPreflight,
+} from "../../shared/ports/responsibility.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { withReadTx, withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
 import {
@@ -19,24 +28,36 @@ import {
   deliverableAssociations,
   deliverableResponsibilities,
   responsibilityHandoffs,
+  runs,
+  threadEvents,
+  threadInputs,
   threads,
 } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { readActiveRun } from "./thread-read-store.ts";
+import { readActiveRun, toRun } from "./thread-read-store.ts";
+import { listAuthorizedReferenceIds } from "./thread-reference.ts";
 
-function hashTransferPayload(input: HandoffTransferBody, action: ResponsibilityTransferAction, toThreadId: string): string {
+function hashTransferPayload(
+  input: HandoffTransferBody,
+  action: ResponsibilityTransferAction,
+  toThreadId: string,
+  operator: string,
+): string {
   return createHash("sha256").update(JSON.stringify({
     deliverableRef: input.deliverableRef,
     action,
     fromThreadId: input.fromThreadId ?? null,
     toThreadId,
     expectedVersion: input.expectedVersion,
+    authorizationInputId: input.authorizationInputId ?? null,
     authorizationBasis: input.authorizationBasis,
-    operator: input.operator,
+    operator,
     title: input.title ?? null,
     scopeBoundary: input.scopeBoundary ?? null,
     candidateBaseline: input.candidateBaseline ?? null,
     evidenceRefs: input.evidenceRefs ?? [],
+    associatedDelegationIds: input.associatedDelegationIds ?? [],
+    associatedInputIds: input.associatedInputIds ?? [],
   })).digest("hex");
 }
 
@@ -81,6 +102,7 @@ function projectReceipt(
     fromThreadId: row.fromThreadId,
     fromThreadDeleted: row.fromThreadId !== null && !fromExists,
     toThreadId: row.toThreadId,
+    ...(row.authorizationInputId !== null && { authorizationInputId: row.authorizationInputId }),
     authorizationBasis: row.authorizationBasis,
     operator: row.operator,
     ...(row.candidateBaselineJson != null && { candidateBaseline: row.candidateBaselineJson }),
@@ -93,6 +115,7 @@ function projectReceipt(
 function readLateDelegationEvidence(
   db: SqliteDb,
   responsibilities: readonly DeliverableResponsibility[],
+  callerThreadId: string,
 ): LateDelegationEvidence[] {
   const refs = responsibilities.map(item => item.deliverableRef);
   if (!refs.length) return [];
@@ -126,11 +149,13 @@ function readLateDelegationEvidence(
   for (const { delegation: row, deliverableRef, deliverableVersion } of joined) {
     const owner = byRef.get(deliverableRef);
     if (!owner) continue;
+    if (owner.ownerThreadId !== callerThreadId && row.parentThreadId !== callerThreadId) continue;
     const staleForCurrentOwner =
       row.parentThreadId !== owner.ownerThreadId ||
       deliverableVersion !== owner.version ||
       owner.status !== "active";
     if (!staleForCurrentOwner) continue;
+    const parentExists = !!db.select({ id: threads.id }).from(threads).where(eq(threads.id, row.parentThreadId)).get();
     let parsedRefs: unknown[] = [];
     if (row.resultRefJson) {
       try {
@@ -148,7 +173,7 @@ function readLateDelegationEvidence(
       deliverableRef,
       deliverableVersion,
       settledAt: row.settledAt,
-      ...(row.resultBody !== null && { resultBody: row.resultBody }),
+      ...(parentExists && row.resultBody !== null && { resultBody: row.resultBody }),
       resultRefs: parsedRefs,
       ...(disposition && { resultDisposition: disposition }),
       staleForCurrentOwner,
@@ -168,7 +193,12 @@ export type StaleResponsibilityCheck =
     readonly currentStatus: DeliverableResponsibility["status"] | null;
   };
 
-export function readEntityAssociation(
+interface ResolvedDeliverableAssociation {
+  readonly deliverableRef: string;
+  readonly deliverableVersion: number;
+}
+
+function readEntityAssociation(
   db: SqliteDb,
   entityKind: "input" | "delegation",
   entityId: string,
@@ -196,22 +226,30 @@ export function bindDeliverableAssociation(
     }
     version = resp.version;
   }
+  const existing = readEntityAssociation(tx, entityKind, entityId);
+  if (existing) {
+    if (existing.deliverableRef !== deliverableRef || existing.deliverableVersion !== version) {
+      throw new RuntimeError(
+        "Runtime:PolicyNotAllowed",
+        `实体 ${entityKind}:${entityId} 已关联交付物 ${existing.deliverableRef}@v${existing.deliverableVersion}，拒绝覆盖为 ${deliverableRef}@v${version}。`,
+      );
+    }
+    return;
+  }
   tx.insert(deliverableAssociations).values({
     entityKind,
     entityId,
     deliverableRef,
     deliverableVersion: version,
     createdAt: at,
-  }).onConflictDoNothing({ target: [deliverableAssociations.entityKind, deliverableAssociations.entityId] }).run();
+  }).run();
 }
 
-export function checkEntityResponsibilityStale(
+function checkAssociationStale(
   db: SqliteDb,
-  entityKind: "input" | "delegation",
-  entityId: string,
+  assoc: ResolvedDeliverableAssociation | null,
   ownerThreadId: string,
 ): StaleResponsibilityCheck {
-  const assoc = readEntityAssociation(db, entityKind, entityId);
   if (!assoc) return { stale: false };
   const resp = db.select().from(deliverableResponsibilities)
     .where(eq(deliverableResponsibilities.deliverableRef, assoc.deliverableRef)).get();
@@ -228,6 +266,322 @@ export function checkEntityResponsibilityStale(
   return { stale: false };
 }
 
+/**
+ * Resolve effective deliverable association for a delegation.
+ * Direct delegation association strictly takes precedence over inherited parent input association.
+ */
+export function resolveDelegationAssociation(
+  db: SqliteDb,
+  delegation: Pick<typeof delegations.$inferSelect, "id" | "parentRunId">,
+  visited = new Set<string>(),
+): ResolvedDeliverableAssociation | null {
+  const key = `delegation:${delegation.id}`;
+  if (visited.has(key)) return null;
+  visited.add(key);
+  const direct = readEntityAssociation(db, "delegation", delegation.id);
+  if (direct) return { deliverableRef: direct.deliverableRef, deliverableVersion: direct.deliverableVersion };
+  const parentRun = db.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, delegation.parentRunId)).get();
+  return parentRun ? resolveInputAssociation(db, parentRun.inputId, visited) : null;
+}
+
+/**
+ * Resolve effective deliverable association for a thread input, walking unlimited continuation chains
+ * and resolving managed child delegation ownership when applicable.
+ */
+export function resolveInputAssociation(
+  db: SqliteDb,
+  inputId: string,
+  visited = new Set<string>(),
+): ResolvedDeliverableAssociation | null {
+  let cursorId: string | null = inputId;
+  while (cursorId) {
+    const currentId: string = cursorId;
+    const key = `input:${currentId}`;
+    if (visited.has(key)) break;
+    visited.add(key);
+    const direct = readEntityAssociation(db, "input", currentId);
+    if (direct) return { deliverableRef: direct.deliverableRef, deliverableVersion: direct.deliverableVersion };
+    const inputRow = db.select({
+      id: threadInputs.id,
+      threadId: threadInputs.threadId,
+      continuationJson: threadInputs.continuationJson,
+    }).from(threadInputs).where(eq(threadInputs.id, currentId)).get();
+    if (!inputRow) break;
+    // Check if this input is a follow-up or initial input for a delegation
+    const followUpDel = db.select({ id: delegations.id, parentRunId: delegations.parentRunId })
+      .from(delegations).where(eq(delegations.followUpInputId, currentId)).get();
+    if (followUpDel) {
+      const resolved = resolveDelegationAssociation(db, followUpDel, visited);
+      if (resolved) return resolved;
+    }
+    const runForInput = db.select({ id: runs.id }).from(runs).where(eq(runs.inputId, currentId)).get();
+    if (runForInput) {
+      const boundDel = db.select({ id: delegations.id, parentRunId: delegations.parentRunId })
+        .from(delegations).where(eq(delegations.boundRunId, runForInput.id)).get();
+      if (boundDel) {
+        const resolved = resolveDelegationAssociation(db, boundDel, visited);
+        if (resolved) return resolved;
+      }
+    }
+    if (inputRow.continuationJson?.sourceRunId) {
+      const sourceRunId: string = inputRow.continuationJson.sourceRunId;
+      const sourceDel = db.select({ id: delegations.id, parentRunId: delegations.parentRunId })
+        .from(delegations).where(eq(delegations.boundRunId, sourceRunId)).get();
+      if (sourceDel) {
+        const resolved = resolveDelegationAssociation(db, sourceDel, visited);
+        if (resolved) return resolved;
+      }
+      const sourceRun = db.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, sourceRunId)).get();
+      cursorId = sourceRun?.inputId ?? null;
+      continue;
+    }
+    break;
+  }
+  return null;
+}
+
+export function checkDelegationResponsibilityStale(
+  db: SqliteDb,
+  delegation: Pick<typeof delegations.$inferSelect, "id" | "parentRunId" | "parentThreadId">,
+): StaleResponsibilityCheck {
+  const assoc = resolveDelegationAssociation(db, delegation);
+  return checkAssociationStale(db, assoc, delegation.parentThreadId);
+}
+
+export function checkInputResponsibilityStale(
+  db: SqliteDb,
+  inputId: string,
+  threadId: string,
+  runId?: string,
+  delegationHint?: Pick<typeof delegations.$inferSelect, "id" | "parentRunId" | "parentThreadId"> | null,
+): StaleResponsibilityCheck {
+  // Determine whether this input belongs to a managed child thread; if so, ownership is checked against parentThreadId.
+  let ownerThreadId = threadId;
+  let effectiveDelegation = delegationHint ?? null;
+  if (!effectiveDelegation) {
+    const threadRow = db.select({ parentThreadId: threads.parentThreadId, readOnly: threads.readOnly })
+      .from(threads).where(eq(threads.id, threadId)).get();
+    if (threadRow?.readOnly && threadRow.parentThreadId) {
+      ownerThreadId = threadRow.parentThreadId;
+      effectiveDelegation =
+        db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
+          .from(delegations).where(eq(delegations.followUpInputId, inputId)).get()
+        ?? (runId
+          ? db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
+            .from(delegations).where(eq(delegations.boundRunId, runId)).get()
+          : undefined)
+        ?? null;
+      if (!effectiveDelegation) {
+        const inputRow = db.select({ continuationJson: threadInputs.continuationJson }).from(threadInputs)
+          .where(eq(threadInputs.id, inputId)).get();
+        if (inputRow?.continuationJson?.sourceRunId) {
+          effectiveDelegation = db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
+            .from(delegations).where(eq(delegations.boundRunId, inputRow.continuationJson.sourceRunId)).get() ?? null;
+        }
+      }
+      if (!effectiveDelegation) {
+        // Fallback to the child thread's latest delegation on the same parent.
+        effectiveDelegation = db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
+          .from(delegations).where(and(eq(delegations.childThreadId, threadId), eq(delegations.parentThreadId, threadRow.parentThreadId)))
+          .orderBy(desc(delegations.createdAt), desc(delegations.id)).get() ?? null;
+      }
+    }
+  } else {
+    ownerThreadId = effectiveDelegation.parentThreadId;
+  }
+
+  // If a direct association exists on the delegation, check it first (direct beats inherited).
+  if (effectiveDelegation) {
+    const delAssoc = resolveDelegationAssociation(db, effectiveDelegation);
+    if (delAssoc) return checkAssociationStale(db, delAssoc, ownerThreadId);
+  }
+  const inputAssoc = resolveInputAssociation(db, inputId);
+  return checkAssociationStale(db, inputAssoc, ownerThreadId);
+}
+
+/**
+ * Idempotently record late_transferred_result audit + late_delegation_notice marker for a stale delegation.
+ * Keyed by (delegationId, deliverableRef, currentVersion) so restarts or re-reconciliation never duplicate.
+ */
+export function recordLateTransferredDelegation(
+  tx: WriteTxDb,
+  row: typeof delegations.$inferSelect,
+  stale: Extract<StaleResponsibilityCheck, { readonly stale: true }>,
+  at: string,
+): boolean {
+  const effectiveVersion = stale.currentVersion ?? stale.expectedVersion;
+  const existingAudit = tx.select({ id: delegationAuditEvents.id })
+    .from(delegationAuditEvents)
+    .where(and(
+      eq(delegationAuditEvents.delegationId, row.id),
+      eq(delegationAuditEvents.eventKind, "late_transferred_result"),
+      sql`json_extract(${delegationAuditEvents.payloadJson}, '$.deliverableRef') = ${stale.deliverableRef}`,
+      sql`COALESCE(json_extract(${delegationAuditEvents.payloadJson}, '$.currentVersion'), json_extract(${delegationAuditEvents.payloadJson}, '$.expectedVersion')) = ${effectiveVersion}`,
+    ))
+    .get();
+  if (existingAudit) return false;
+
+  tx.insert(delegationAuditEvents).values({
+    id: randomUUID(),
+    delegationId: row.id,
+    runId: row.boundRunId,
+    attemptId: row.boundAttemptId,
+    eventKind: "late_transferred_result",
+    createdAt: at,
+    payloadJson: JSON.stringify({
+      deliverableRef: stale.deliverableRef,
+      expectedVersion: stale.expectedVersion,
+      currentOwnerThreadId: stale.currentOwnerThreadId,
+      currentVersion: stale.currentVersion,
+      currentStatus: stale.currentStatus,
+      status: row.status,
+    }),
+  }).run();
+
+  if (stale.currentOwnerThreadId && stale.currentOwnerThreadId !== row.parentThreadId) {
+    const ownerExists = tx.select({ id: threads.id }).from(threads).where(eq(threads.id, stale.currentOwnerThreadId)).get();
+    if (ownerExists) {
+      appendThreadEvent(tx, stale.currentOwnerThreadId, {
+        kind: "systemMarkerRecorded",
+        marker: {
+          markerKind: "late_delegation_notice",
+          deliverableRef: stale.deliverableRef,
+          version: effectiveVersion,
+          delegationId: row.id,
+          handle: row.shortHandle,
+          originalParentThreadId: row.parentThreadId,
+          status: row.status,
+        },
+      }, at);
+    }
+  }
+  return true;
+}
+
+function formatDelegationBatchFields(rows: readonly (typeof delegations.$inferSelect)[]) {
+  return {
+    delegationId: rows[0]!.id,
+    delegationMetaJson: rows.map((row): DelegationResultMeta => ({
+      delegationId: row.id,
+      boundRunId: row.boundRunId!,
+      boundAttemptId: row.boundAttemptId,
+    })),
+    prompt: rows.map(row =>
+      row.status === "blocked" ? `${row.shortHandle}: 子成员提问，请用 agent_ps 查看，普通问题可用 agent_answer 回答。` :
+      `[${row.runtimeMode}] ${row.shortHandle}: ${row.status}`).join("\n"),
+  };
+}
+
+/**
+ * Re-verify queued delegation_result notification batches against current deliverable ownership.
+ * Splits mixed batches: removes transferred delegations (idempotently recording late evidence for the new owner)
+ * while preserving unrelated delegations on the original parent thread. Cancels the batch only if empty.
+ */
+export function reconcileQueuedDelegationNotifications(
+  tx: WriteTxDb,
+  filter: { readonly parentThreadId?: string; readonly inputId?: string },
+  at: string,
+): {
+  readonly changed: boolean;
+  readonly cancelledInputIds: readonly string[];
+  readonly firstStale?: Extract<StaleResponsibilityCheck, { readonly stale: true }>;
+} {
+  const conditions = [
+    eq(threadInputs.sourceKind, "delegation_result"),
+    eq(threadInputs.status, "queued"),
+    filter.parentThreadId ? eq(threadInputs.threadId, filter.parentThreadId) : undefined,
+    filter.inputId ? eq(threadInputs.id, filter.inputId) : undefined,
+  ].filter((clause): clause is NonNullable<typeof clause> => clause !== undefined);
+
+  const queuedBatches = tx.select().from(threadInputs).where(and(...conditions)).all();
+  let changed = false;
+  const cancelledInputIds: string[] = [];
+  let firstStale: Extract<StaleResponsibilityCheck, { readonly stale: true }> | undefined;
+
+  for (const input of queuedBatches) {
+    const meta = input.delegationMetaJson ?? [];
+    if (!meta.length) continue;
+    const ids = meta.map(item => item.delegationId);
+    const delRows = tx.select().from(delegations).where(inArray(delegations.id, ids)).all();
+    const byId = new Map(delRows.map(row => [row.id, row]));
+
+    const validRows: (typeof delegations.$inferSelect)[] = [];
+    const staleEntries: { row: typeof delegations.$inferSelect; stale: Extract<StaleResponsibilityCheck, { readonly stale: true }> }[] = [];
+
+    for (const item of meta) {
+      const delRow = byId.get(item.delegationId);
+      if (!delRow) continue;
+      const stale = checkDelegationResponsibilityStale(tx, delRow);
+      if (stale.stale) {
+        firstStale ??= stale;
+        staleEntries.push({ row: delRow, stale });
+      } else {
+        validRows.push(delRow);
+      }
+    }
+
+    if (!staleEntries.length) continue;
+    changed = true;
+
+    for (const { row, stale } of staleEntries) {
+      tx.update(delegations).set({ notifiedInputId: null, updatedAt: at })
+        .where(and(eq(delegations.id, row.id), eq(delegations.notifiedInputId, input.id))).run();
+      recordLateTransferredDelegation(tx, row, stale, at);
+    }
+
+    if (validRows.length > 0) {
+      tx.update(threadInputs).set({
+        ...formatDelegationBatchFields(validRows),
+        updatedAt: at,
+      }).where(eq(threadInputs.id, input.id)).run();
+    } else {
+      tx.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, input.id)).run();
+      const reserved = tx.update(runs).set({ status: "cancelled", finishedAt: at })
+        .where(and(eq(runs.inputId, input.id), eq(runs.status, "queued"))).returning().get();
+      if (reserved) appendThreadEvent(tx, reserved.threadId, { kind: "runUpdated", run: toRun(reserved) }, at);
+      cancelledInputIds.push(input.id);
+    }
+  }
+  return { changed, cancelledInputIds, ...(firstStale && { firstStale }) };
+}
+
+function validateTransferAssociations(
+  tx: WriteTxDb,
+  input: HandoffTransferBody,
+  expectedOwnerThreadId: string | null,
+  priorVersion: number,
+): string | null {
+  for (const delegationId of input.associatedDelegationIds ?? []) {
+    const del = tx.select({ id: delegations.id, parentThreadId: delegations.parentThreadId })
+      .from(delegations).where(eq(delegations.id, delegationId)).get();
+    if (!del) return `关联委派 ${delegationId} 不存在。`;
+    if (expectedOwnerThreadId && del.parentThreadId !== expectedOwnerThreadId) {
+      return `关联委派 ${delegationId} 归属线程 ${del.parentThreadId}，与原责任线程 ${expectedOwnerThreadId} 不一致。`;
+    }
+    const existing = readEntityAssociation(tx, "delegation", delegationId);
+    if (existing && (existing.deliverableRef !== input.deliverableRef || existing.deliverableVersion !== priorVersion)) {
+      return `关联委派 ${delegationId} 已绑定交付物 ${existing.deliverableRef}@v${existing.deliverableVersion}，存在关联冲突。`;
+    }
+  }
+  for (const inputId of input.associatedInputIds ?? []) {
+    const inp = tx.select({ id: threadInputs.id, threadId: threadInputs.threadId })
+      .from(threadInputs).where(eq(threadInputs.id, inputId)).get();
+    if (!inp) return `关联输入 ${inputId} 不存在。`;
+    if (expectedOwnerThreadId && inp.threadId !== expectedOwnerThreadId) {
+      const inpThread = tx.select({ parentThreadId: threads.parentThreadId, readOnly: threads.readOnly }).from(threads)
+        .where(eq(threads.id, inp.threadId)).get();
+      if (!inpThread?.readOnly || inpThread.parentThreadId !== expectedOwnerThreadId) {
+        return `关联输入 ${inputId} 归属线程 ${inp.threadId}，与原责任线程 ${expectedOwnerThreadId} 不一致。`;
+      }
+    }
+    const existing = readEntityAssociation(tx, "input", inputId);
+    if (existing && (existing.deliverableRef !== input.deliverableRef || existing.deliverableVersion !== priorVersion)) {
+      return `关联输入 ${inputId} 已绑定交付物 ${existing.deliverableRef}@v${existing.deliverableVersion}，存在关联冲突。`;
+    }
+  }
+  return null;
+}
+
 function recordTransferAssociations(
   tx: WriteTxDb,
   input: HandoffTransferBody,
@@ -235,22 +589,28 @@ function recordTransferAssociations(
   at: string,
 ) {
   for (const delegationId of input.associatedDelegationIds ?? []) {
-    tx.insert(deliverableAssociations).values({
-      entityKind: "delegation",
-      entityId: delegationId,
-      deliverableRef: input.deliverableRef,
-      deliverableVersion: priorVersion,
-      createdAt: at,
-    }).onConflictDoNothing({ target: [deliverableAssociations.entityKind, deliverableAssociations.entityId] }).run();
+    const existing = readEntityAssociation(tx, "delegation", delegationId);
+    if (!existing) {
+      tx.insert(deliverableAssociations).values({
+        entityKind: "delegation",
+        entityId: delegationId,
+        deliverableRef: input.deliverableRef,
+        deliverableVersion: priorVersion,
+        createdAt: at,
+      }).run();
+    }
   }
   for (const inputId of input.associatedInputIds ?? []) {
-    tx.insert(deliverableAssociations).values({
-      entityKind: "input",
-      entityId: inputId,
-      deliverableRef: input.deliverableRef,
-      deliverableVersion: priorVersion,
-      createdAt: at,
-    }).onConflictDoNothing({ target: [deliverableAssociations.entityKind, deliverableAssociations.entityId] }).run();
+    const existing = readEntityAssociation(tx, "input", inputId);
+    if (!existing) {
+      tx.insert(deliverableAssociations).values({
+        entityKind: "input",
+        entityId: inputId,
+        deliverableRef: input.deliverableRef,
+        deliverableVersion: priorVersion,
+        createdAt: at,
+      }).run();
+    }
   }
 }
 
@@ -277,6 +637,226 @@ function recordAuditMarker(
   }, at);
 }
 
+function resolveEffectiveAuthorizedPeers(
+  db: SqliteDb,
+  callerThread: typeof threads.$inferSelect,
+  passedPeers?: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const merged = new Set<string>(passedPeers);
+  if (!callerThread.readOnly && callerThread.parentThreadId === null) {
+    const binding = callerThread.projectId === null
+      ? { projectId: null, worktreeId: null } as const
+      : { projectId: callerThread.projectId, worktreeId: callerThread.worktreeId } as const;
+    const livePeers = listAuthorizedReferenceIds(db, callerThread.id, binding);
+    for (const id of livePeers) merged.add(id);
+  }
+  return merged;
+}
+
+function isHistoricalParticipant(
+  db: SqliteDb,
+  deliverableRef: string,
+  threadId: string,
+): boolean {
+  return !!db.select({ id: responsibilityHandoffs.id }).from(responsibilityHandoffs)
+    .where(and(
+      eq(responsibilityHandoffs.deliverableRef, deliverableRef),
+      or(eq(responsibilityHandoffs.fromThreadId, threadId), eq(responsibilityHandoffs.toThreadId, threadId)),
+    ))
+    .get();
+}
+
+function isDeliverableVisible(
+  db: SqliteDb,
+  row: typeof deliverableResponsibilities.$inferSelect,
+  scope: ResponsibilityReadScope,
+  authorizedPeers: ReadonlySet<string>,
+): boolean {
+  if (row.ownerThreadId === scope.callerThreadId) return true;
+  if (authorizedPeers.has(row.ownerThreadId) && row.projectId === scope.projectId) return true;
+  return isHistoricalParticipant(db, row.deliverableRef, scope.callerThreadId);
+}
+
+function readStructuredResponsibilityAuthorization(
+  tx: WriteTxDb,
+  threadId: string,
+  inputId: string,
+): ResponsibilityAuthorization | null {
+  const row = tx.select({ payloadJson: threadEvents.payloadJson })
+    .from(threadEvents)
+    .where(and(
+      eq(threadEvents.threadId, threadId),
+      eq(threadEvents.eventType, "systemMarkerRecorded"),
+      sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'responsibility_authorization'`,
+      sql`json_extract(${threadEvents.payloadJson}, '$.marker.inputId') = ${inputId}`,
+    ))
+    .orderBy(desc(threadEvents.seq))
+    .get();
+  if (!row) return null;
+  try {
+    const parsed = JSON.parse(row.payloadJson) as { marker?: Record<string, unknown> };
+    const marker = parsed.marker;
+    if (!marker) return null;
+    const result = responsibilityAuthorizationSchema.safeParse({
+      deliverableRef: marker.deliverableRef,
+      action: marker.action,
+      expectedVersion: marker.expectedVersion,
+      ...(marker.fromThreadId !== undefined && { fromThreadId: marker.fromThreadId }),
+      ...(marker.toThreadId !== undefined && { toThreadId: marker.toThreadId }),
+    });
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function matchesStructuredAuthorization(
+  grant: ResponsibilityAuthorization,
+  expected: {
+    readonly action: ResponsibilityTransferAction;
+    readonly deliverableRef: string;
+    readonly expectedVersion: number;
+    readonly fromThreadId: string | null;
+    readonly toThreadId: string;
+  },
+): string | null {
+  if (grant.action !== expected.action) {
+    return `用户授权的动作为 ${grant.action}，不可用于 ${expected.action}。`;
+  }
+  if (grant.deliverableRef !== expected.deliverableRef) {
+    return `用户授权的交付物为 ${grant.deliverableRef}，不可用于 ${expected.deliverableRef}。`;
+  }
+  if (grant.expectedVersion !== expected.expectedVersion) {
+    return `用户授权的责任版本为 v${grant.expectedVersion}，与当前请求版本 v${expected.expectedVersion} 不一致。`;
+  }
+  if (expected.action === "transfer") {
+    if (!grant.toThreadId || grant.toThreadId !== expected.toThreadId) {
+      return `用户授权的目标接管线程与当前请求 ${expected.toThreadId} 不一致。`;
+    }
+    if (expected.expectedVersion === 0 && grant.fromThreadId !== expected.fromThreadId) {
+      return "首次登记或移交的用户授权必须明确匹配原责任线程 fromThreadId。";
+    }
+    if (grant.fromThreadId !== undefined && grant.fromThreadId !== expected.fromThreadId) {
+      return "用户授权的原责任线程与当前交付责任归属不一致。";
+    }
+  } else {
+    if (grant.fromThreadId !== undefined && grant.fromThreadId !== null && grant.fromThreadId !== expected.fromThreadId) {
+      return "用户授权的原责任线程与当前交付责任归属不一致。";
+    }
+    if (grant.toThreadId !== undefined && grant.toThreadId !== expected.toThreadId) {
+      return "用户授权的目标线程与当前结案/终止对象不一致。";
+    }
+  }
+  return null;
+}
+
+function verifyExplicitUserAuthorization(
+  tx: WriteTxDb,
+  input: HandoffTransferBody,
+  expected: {
+    readonly action: ResponsibilityTransferAction;
+    readonly fromThreadId: string | null;
+    readonly toThreadId: string;
+  },
+  auth: ResponsibilityTransferAuth,
+  relatedThreadIds: ReadonlySet<string>,
+): string | null {
+  if (!input.authorizationInputId) {
+    if (auth.callerKind === "agent") {
+      return "Agent 发起正式交接、结案或终止必须引用带有用户结构化授权的输入 authorizationInputId。";
+    }
+    return null;
+  }
+  const authInput = tx.select({
+    id: threadInputs.id,
+    threadId: threadInputs.threadId,
+    sourceKind: threadInputs.sourceKind,
+    status: threadInputs.status,
+  }).from(threadInputs).where(eq(threadInputs.id, input.authorizationInputId)).get();
+  if (!authInput || authInput.sourceKind !== "user") {
+    return `授权依据 ${input.authorizationInputId} 不存在或并非明确用户输入。`;
+  }
+  if (auth.callerKind === "agent") {
+    if (authInput.threadId !== auth.callerThreadId || authInput.status !== "dispatched") {
+      return `授权依据 ${input.authorizationInputId} 必须是当前调用线程已派发的明确用户输入。`;
+    }
+    const grant = readStructuredResponsibilityAuthorization(tx, authInput.threadId, authInput.id);
+    if (!grant) {
+      return `授权依据 ${input.authorizationInputId} 仅是普通用户消息，缺少针对该交付动作的结构化用户授权，不能据此移交、结案或终止责任。`;
+    }
+    const mismatch = matchesStructuredAuthorization(grant, {
+      action: expected.action,
+      deliverableRef: input.deliverableRef,
+      expectedVersion: input.expectedVersion,
+      fromThreadId: expected.fromThreadId,
+      toThreadId: expected.toThreadId,
+    });
+    if (mismatch) return mismatch;
+    const consumed = tx.select({ id: responsibilityHandoffs.id })
+      .from(responsibilityHandoffs)
+      .where(eq(responsibilityHandoffs.authorizationInputId, authInput.id))
+      .get();
+    if (consumed) {
+      return `授权依据 ${input.authorizationInputId} 已用于既有正式责任变更记录，禁止跨动作或重复使用。`;
+    }
+    return null;
+  }
+  if (authInput.status === "cancelled" || !relatedThreadIds.has(authInput.threadId)) {
+    return `授权依据 ${input.authorizationInputId} 已取消或不属于本次交接相关线程。`;
+  }
+  const grant = readStructuredResponsibilityAuthorization(tx, authInput.threadId, authInput.id);
+  if (grant) {
+    const mismatch = matchesStructuredAuthorization(grant, {
+      action: expected.action,
+      deliverableRef: input.deliverableRef,
+      expectedVersion: input.expectedVersion,
+      fromThreadId: expected.fromThreadId,
+      toThreadId: expected.toThreadId,
+    });
+    if (mismatch) return mismatch;
+  }
+  return null;
+}
+
+function checkAssociatedWritersIdle(
+  tx: WriteTxDb,
+  sourceThreadId: string | null | undefined,
+  input: HandoffTransferBody,
+  auth: ResponsibilityTransferAuth,
+  currentProjected: DeliverableResponsibility | null,
+): Extract<HandoffTransferResult, { readonly kind: "blocked" }> | null {
+  if (!sourceThreadId) return null;
+  const activeRun = readActiveRun(tx, sourceThreadId);
+  if (activeRun && !(sourceThreadId === auth.callerThreadId && auth.callerRunId && activeRun.runId === auth.callerRunId)) {
+    return {
+      kind: "blocked",
+      reason: "writer_active",
+      current: currentProjected,
+      message: `原责任线程 ${sourceThreadId} 仍有活动运行，请先中断或等待写者退出后再正式操作。`,
+    };
+  }
+  const explicitSet = new Set(input.associatedDelegationIds ?? []);
+  const childDelegations = tx.select().from(delegations)
+    .where(eq(delegations.parentThreadId, sourceThreadId))
+    .all();
+  const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
+  for (const del of childDelegations) {
+    const isActive = activeStatuses.has(del.status) || readActiveRun(tx, del.childThreadId) !== null;
+    if (!isActive || del.runtimeMode === "read-only") continue;
+    const assoc = resolveDelegationAssociation(tx, del);
+    if (assoc && assoc.deliverableRef !== input.deliverableRef && !explicitSet.has(del.id)) {
+      continue;
+    }
+    return {
+      kind: "blocked",
+      reason: "writer_active",
+      current: currentProjected,
+      message: `原责任线程的关联写者成员 ${del.shortHandle} 仍在运行，请先中断并确认写者退出后再操作。`,
+    };
+  }
+  return null;
+}
+
 export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
   return {
     get: deliverableRef => withReadTx(db.$client, () => {
@@ -285,7 +865,18 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
       return row ? projectResponsibility(db, row) : null;
     }),
 
-    read: (query: HandoffReadQuery): HandoffReadResponse => withReadTx(db.$client, () => {
+    read: (query: HandoffReadQuery, scope: ResponsibilityReadScope): HandoffReadResponse => withReadTx(db.$client, () => {
+      const callerThread = db.select().from(threads).where(eq(threads.id, scope.callerThreadId)).get();
+      if (!callerThread) throw new RuntimeError("Thread:NotFound");
+      if (callerThread.readOnly || callerThread.parentThreadId !== null) {
+        if (scope.callerKind === "agent") throw new RuntimeError("Thread:ReadOnly");
+        return {
+          responsibilities: [],
+          handoffs: [],
+          ...(scope.currentCandidate && { currentCandidate: scope.currentCandidate }),
+        };
+      }
+      const authorizedPeers = resolveEffectiveAuthorizedPeers(db, callerThread, scope.authorizedPeerThreadIds);
       const filters = [
         query.deliverableRef ? eq(deliverableResponsibilities.deliverableRef, query.deliverableRef) : undefined,
         query.ownerThreadId ? eq(deliverableResponsibilities.ownerThreadId, query.ownerThreadId) : undefined,
@@ -296,40 +887,60 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         ? db.select().from(deliverableResponsibilities).where(and(...filters))
         : db.select().from(deliverableResponsibilities))
         .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
-        .all();
+        .all()
+        .filter(row => isDeliverableVisible(db, row, scope, authorizedPeers));
 
       const responsibilities = rows.map(row => projectResponsibility(db, row));
       const refs = responsibilities.map(item => item.deliverableRef);
-      const handoffRows = query.deliverableRef
-        ? db.select().from(responsibilityHandoffs)
-          .where(eq(responsibilityHandoffs.deliverableRef, query.deliverableRef))
-          .orderBy(desc(responsibilityHandoffs.version), desc(responsibilityHandoffs.createdAt))
-          .all()
-        : refs.length
+      const handoffRows = refs.length === 0
+        ? []
+        : query.deliverableRef
           ? db.select().from(responsibilityHandoffs)
             .where(inArray(responsibilityHandoffs.deliverableRef, refs))
-            .orderBy(desc(responsibilityHandoffs.createdAt), desc(responsibilityHandoffs.version))
+            .orderBy(desc(responsibilityHandoffs.version), desc(responsibilityHandoffs.createdAt))
             .all()
-          : [];
+          : db.select().from(responsibilityHandoffs)
+            .where(inArray(responsibilityHandoffs.deliverableRef, refs))
+            .orderBy(desc(responsibilityHandoffs.createdAt), desc(responsibilityHandoffs.version))
+            .all();
       const handoffs = handoffRows.map(row => projectReceipt(db, row));
-      const lateDelegations = readLateDelegationEvidence(db, responsibilities);
+      const lateDelegations = readLateDelegationEvidence(db, responsibilities, scope.callerThreadId);
       return {
         responsibilities,
         handoffs,
         ...(lateDelegations.length > 0 && { lateDelegations }),
+        ...(scope.currentCandidate && { currentCandidate: scope.currentCandidate }),
       };
     }),
 
     transfer: (
       input: HandoffTransferBody,
       at: string,
+      auth: ResponsibilityTransferAuth,
       preflight: ResponsibilityTransferPreflight = {},
     ): HandoffTransferResult => withWriteTx(db, tx => {
+      auth.recheck?.();
+      const callerThread = tx.select().from(threads).where(eq(threads.id, auth.callerThreadId)).get();
+      if (!callerThread) throw new RuntimeError("Thread:NotFound");
+      if (callerThread.readOnly || callerThread.parentThreadId !== null) {
+        throw new RuntimeError("Thread:ReadOnly");
+      }
+      const authorizedPeers = resolveEffectiveAuthorizedPeers(tx, callerThread, auth.authorizedPeerThreadIds);
+      const callerScope: ResponsibilityReadScope = {
+        callerThreadId: auth.callerThreadId,
+        callerKind: auth.callerKind,
+        projectId: callerThread.projectId,
+        worktreeId: callerThread.worktreeId,
+        authorizedPeerThreadIds: authorizedPeers,
+      };
+      const visibleCurrent = (row: typeof deliverableResponsibilities.$inferSelect | undefined) =>
+        row && isDeliverableVisible(tx, row, callerScope, authorizedPeers) ? projectResponsibility(tx, row) : null;
+
       const action: ResponsibilityTransferAction = input.action ?? "transfer";
       const existingRow = tx.select().from(deliverableResponsibilities)
         .where(eq(deliverableResponsibilities.deliverableRef, input.deliverableRef)).get();
       const effectiveToThreadId = input.toThreadId ?? existingRow?.ownerThreadId ?? input.fromThreadId ?? "";
-      const payloadHash = hashTransferPayload(input, action, effectiveToThreadId);
+      const payloadHash = hashTransferPayload(input, action, effectiveToThreadId, auth.operator);
 
       // 1. Idempotent requestKey replay check
       const priorReceipt = tx.select().from(responsibilityHandoffs)
@@ -338,7 +949,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           eq(responsibilityHandoffs.requestKey, input.requestKey),
         )).get();
       if (priorReceipt) {
-        const current = existingRow ? projectResponsibility(tx, existingRow) : null;
+        const current = visibleCurrent(existingRow);
         if (priorReceipt.payloadHash !== payloadHash) {
           return {
             kind: "conflict",
@@ -347,34 +958,58 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             message: "requestKey 已用于不同内容的交接请求，拒绝覆盖。",
           };
         }
+        if (
+          priorReceipt.operator !== auth.operator &&
+          existingRow?.ownerThreadId !== auth.callerThreadId &&
+          priorReceipt.fromThreadId !== auth.callerThreadId &&
+          priorReceipt.toThreadId !== auth.callerThreadId
+        ) {
+          return {
+            kind: "blocked",
+            reason: "unauthorized_owner",
+            current: null,
+            message: "当前调用者无权重放该交付责任的交接回执。",
+          };
+        }
         return {
           kind: "replayed",
-          responsibility: current!,
+          responsibility: projectResponsibility(tx, existingRow!),
           receipt: projectReceipt(tx, priorReceipt),
         };
       }
 
-      const currentProjected = existingRow ? projectResponsibility(tx, existingRow) : null;
+      const currentProjected = visibleCurrent(existingRow);
+      const effectiveCandidate = preflight.verifiedCandidate ?? input.candidateBaseline;
 
-      // 2. Live preflight blockers
-      if (preflight.writerUnknown) {
-        return {
-          kind: "blocked",
-          reason: "writer_unknown",
-          current: currentProjected,
-          message: preflight.writerUnknownReason ?? "原责任方写者退出状态未确认，无法正式移交交付责任。",
-        };
-      }
-      if (preflight.candidateChanged) {
-        return {
-          kind: "blocked",
-          reason: "candidate_changed",
-          current: currentProjected,
-          message: preflight.candidateChangedReason ?? "候选基线已变化，请核对最新候选后重新发起交接。",
-        };
-      }
+      const checkPreflightBlockers = (): Extract<HandoffTransferResult, { readonly kind: "blocked" }> | null => {
+        if (preflight.writerUnknown) {
+          return {
+            kind: "blocked",
+            reason: "writer_unknown",
+            current: currentProjected,
+            message: preflight.writerUnknownReason ?? "原责任方写者退出状态未确认，无法正式移交交付责任。",
+          };
+        }
+        if (preflight.candidateMissing) {
+          return {
+            kind: "blocked",
+            reason: "candidate_missing",
+            current: currentProjected,
+            message: preflight.candidateMissingReason ?? "缺少可核验的候选工作副本基线，无法正式移交交付责任。",
+          };
+        }
+        if (preflight.candidateChanged) {
+          return {
+            kind: "blocked",
+            reason: "candidate_changed",
+            current: currentProjected,
+            message: preflight.candidateChangedReason ?? "候选基线已变化，请核对最新候选后重新发起交接。",
+          };
+        }
+        return null;
+      };
 
-      // 3. Complete / Terminate path
+      // 2. Complete / Terminate path
       if (action === "complete" || action === "terminate") {
         if (!existingRow) {
           return {
@@ -382,6 +1017,14 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             reason: "version_conflict",
             current: null,
             message: "交付责任尚未登记，无法结案或终止。",
+          };
+        }
+        if (existingRow.ownerThreadId !== auth.callerThreadId) {
+          return {
+            kind: "blocked",
+            reason: "unauthorized_owner",
+            current: currentProjected,
+            message: "只有当前责任线程有权结案或终止该交付责任。",
           };
         }
         if (existingRow.status !== "active") {
@@ -408,6 +1051,35 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             message: `交付责任版本已推进至 v${existingRow.version}，请读取最新状态后再试。`,
           };
         }
+        const authErr = verifyExplicitUserAuthorization(
+          tx,
+          input,
+          { action, fromThreadId: existingRow.ownerThreadId, toThreadId: existingRow.ownerThreadId },
+          auth,
+          new Set([auth.callerThreadId, existingRow.ownerThreadId]),
+        );
+        if (authErr) {
+          return {
+            kind: "blocked",
+            reason: "authorization_unverified",
+            current: currentProjected,
+            message: authErr,
+          };
+        }
+        const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version);
+        if (assocErr) {
+          return {
+            kind: "conflict",
+            reason: "association_conflict",
+            current: currentProjected,
+            message: assocErr,
+          };
+        }
+        const preflightBlocked = checkPreflightBlockers();
+        if (preflightBlocked) return preflightBlocked;
+        const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, currentProjected);
+        if (writerBlocked) return writerBlocked;
+
         const nextStatus = action === "complete" ? "completed" : "terminated";
         const nextVersion = existingRow.version + 1;
         const updated = tx.update(deliverableResponsibilities).set({
@@ -415,7 +1087,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           version: nextVersion,
           updatedAt: at,
           closedAt: at,
-          ...(input.candidateBaseline !== undefined && { candidateBaselineJson: input.candidateBaseline }),
+          ...(effectiveCandidate !== undefined && { candidateBaselineJson: effectiveCandidate }),
           ...(input.evidenceRefs !== undefined && { evidenceRefsJson: [...input.evidenceRefs] }),
         }).where(and(
           eq(deliverableResponsibilities.deliverableRef, input.deliverableRef),
@@ -440,9 +1112,10 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           action,
           fromThreadId: existingRow.ownerThreadId,
           toThreadId: existingRow.ownerThreadId,
+          authorizationInputId: input.authorizationInputId ?? null,
           authorizationBasis: input.authorizationBasis,
-          operator: input.operator,
-          candidateBaselineJson: input.candidateBaseline ?? existingRow.candidateBaselineJson ?? null,
+          operator: auth.operator,
+          candidateBaselineJson: effectiveCandidate ?? existingRow.candidateBaselineJson ?? null,
           evidenceRefsJson: input.evidenceRefs ? [...input.evidenceRefs] : existingRow.evidenceRefsJson,
           requestKey: input.requestKey,
           payloadHash,
@@ -454,9 +1127,11 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           action,
           fromThreadId: existingRow.ownerThreadId,
           toThreadId: existingRow.ownerThreadId,
-          operator: input.operator,
+          operator: auth.operator,
           authorizationBasis: input.authorizationBasis,
         }, at);
+        recordTransferAssociations(tx, input, existingRow.version, at);
+        reconcileQueuedDelegationNotifications(tx, { parentThreadId: existingRow.ownerThreadId }, at);
         return {
           kind: "transferred",
           responsibility: projectResponsibility(tx, updated),
@@ -464,7 +1139,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         };
       }
 
-      // 4. Transfer / First Registration path
+      // 3. Transfer / First Registration path
       if (!input.toThreadId) {
         return {
           kind: "blocked",
@@ -482,7 +1157,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           message: `目标线程 ${input.toThreadId} 不存在。`,
         };
       }
-      if (targetThread.readOnly) {
+      if (targetThread.readOnly || targetThread.parentThreadId !== null) {
         return {
           kind: "blocked",
           reason: "target_read_only",
@@ -499,19 +1174,6 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         };
       }
 
-      const checkFromWriterIdle = (fromId: string | null | undefined) => {
-        if (!fromId || fromId === input.toThreadId) return null;
-        if (readActiveRun(tx, fromId)) {
-          return {
-            kind: "blocked" as const,
-            reason: "writer_active" as const,
-            current: currentProjected,
-            message: `原责任线程 ${fromId} 仍有活动运行，请先中断或等待写者退出后再正式接管。`,
-          };
-        }
-        return null;
-      };
-
       // First registration (expectedVersion === 0)
       if (input.expectedVersion === 0) {
         if (existingRow) {
@@ -519,11 +1181,76 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             kind: "conflict",
             reason: "version_conflict",
             current: currentProjected,
-            message: `交付物 ${input.deliverableRef} 已由 ${existingRow.ownerThreadId} 登记（v${existingRow.version}），不能重复首次登记。`,
+            message: `交付物 ${input.deliverableRef} 已登记，不能重复首次登记。`,
           };
         }
-        const blocked = checkFromWriterIdle(input.fromThreadId);
-        if (blocked) return blocked;
+        if (!input.fromThreadId) {
+          return {
+            kind: "blocked",
+            reason: "unauthorized_owner",
+            current: null,
+            message: "首次正式登记或移交必须明确指定原责任线程 fromThreadId。",
+          };
+        }
+        const fromThread = tx.select().from(threads).where(eq(threads.id, input.fromThreadId)).get();
+        if (!fromThread || fromThread.readOnly || fromThread.parentThreadId !== null) {
+          return {
+            kind: "blocked",
+            reason: "unauthorized_owner",
+            current: null,
+            message: `原责任线程 ${input.fromThreadId} 不存在或不可作为正式责任来源。`,
+          };
+        }
+        if (fromThread.projectId !== targetThread.projectId) {
+          return {
+            kind: "blocked",
+            reason: "unauthorized_owner",
+            current: null,
+            message: "原责任线程与目标接管线程不属于同一项目，拒绝跨项目移交。",
+          };
+        }
+        const authorizedFirstParty =
+          auth.callerThreadId === fromThread.id ||
+          (auth.callerThreadId === targetThread.id &&
+            (auth.callerKind === "user" || fromThread.id === targetThread.id || authorizedPeers.has(fromThread.id)));
+        if (!authorizedFirstParty) {
+          return {
+            kind: "blocked",
+            reason: "unauthorized_owner",
+            current: null,
+            message: "当前调用者无权对原责任线程的该交付物发起首次登记或接管。",
+          };
+        }
+        const authErr = verifyExplicitUserAuthorization(
+          tx,
+          input,
+          { action: "transfer", fromThreadId: fromThread.id, toThreadId: targetThread.id },
+          auth,
+          new Set([auth.callerThreadId, fromThread.id, targetThread.id]),
+        );
+        if (authErr) {
+          return {
+            kind: "blocked",
+            reason: "authorization_unverified",
+            current: null,
+            message: authErr,
+          };
+        }
+        const assocErr = validateTransferAssociations(tx, input, fromThread.id, 1);
+        if (assocErr) {
+          return {
+            kind: "conflict",
+            reason: "association_conflict",
+            current: null,
+            message: assocErr,
+          };
+        }
+        const preflightBlocked = checkPreflightBlockers();
+        if (preflightBlocked) return preflightBlocked;
+        if (fromThread.id !== targetThread.id) {
+          const writerBlocked = checkAssociatedWritersIdle(tx, fromThread.id, input, auth, null);
+          if (writerBlocked) return writerBlocked;
+        }
 
         const inserted = tx.insert(deliverableResponsibilities).values({
           deliverableRef: input.deliverableRef,
@@ -533,7 +1260,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           ownerThreadId: input.toThreadId,
           version: 1,
           status: "active",
-          candidateBaselineJson: input.candidateBaseline ?? null,
+          candidateBaselineJson: effectiveCandidate ?? null,
           evidenceRefsJson: input.evidenceRefs ? [...input.evidenceRefs] : [],
           createdAt: at,
           updatedAt: at,
@@ -546,7 +1273,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           return {
             kind: "conflict",
             reason: "version_conflict",
-            current: latest ? projectResponsibility(tx, latest) : null,
+            current: visibleCurrent(latest),
             message: "并发首次登记冲突，请读取最新责任方状态。",
           };
         }
@@ -555,11 +1282,12 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           deliverableRef: input.deliverableRef,
           version: 1,
           action: "transfer",
-          fromThreadId: input.fromThreadId ?? null,
+          fromThreadId: fromThread.id,
           toThreadId: input.toThreadId,
+          authorizationInputId: input.authorizationInputId ?? null,
           authorizationBasis: input.authorizationBasis,
-          operator: input.operator,
-          candidateBaselineJson: input.candidateBaseline ?? null,
+          operator: auth.operator,
+          candidateBaselineJson: effectiveCandidate ?? null,
           evidenceRefsJson: input.evidenceRefs ? [...input.evidenceRefs] : [],
           requestKey: input.requestKey,
           payloadHash,
@@ -569,16 +1297,19 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           deliverableRef: input.deliverableRef,
           version: 1,
           action: "transfer" as const,
-          fromThreadId: input.fromThreadId ?? null,
+          fromThreadId: fromThread.id,
           toThreadId: input.toThreadId,
-          operator: input.operator,
+          operator: auth.operator,
           authorizationBasis: input.authorizationBasis,
         };
         recordAuditMarker(tx, input.toThreadId, marker, at);
-        if (input.fromThreadId && input.fromThreadId !== input.toThreadId) {
-          recordAuditMarker(tx, input.fromThreadId, marker, at);
+        if (fromThread.id !== input.toThreadId) {
+          recordAuditMarker(tx, fromThread.id, marker, at);
         }
         recordTransferAssociations(tx, input, 1, at);
+        if (fromThread.id !== input.toThreadId) {
+          reconcileQueuedDelegationNotifications(tx, { parentThreadId: fromThread.id }, at);
+        }
         return {
           kind: "transferred",
           responsibility: projectResponsibility(tx, inserted),
@@ -593,6 +1324,29 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           reason: "version_conflict",
           current: null,
           message: `交付物 ${input.deliverableRef} 尚未登记，不能使用 expectedVersion=${input.expectedVersion} 移交。`,
+        };
+      }
+      const isCallerOwner = auth.callerThreadId === existingRow.ownerThreadId;
+      const isCallerAuthorizedTarget =
+        auth.callerThreadId === targetThread.id &&
+        targetThread.projectId === existingRow.projectId &&
+        (auth.callerKind === "user" ||
+          authorizedPeers.has(existingRow.ownerThreadId) ||
+          isHistoricalParticipant(tx, existingRow.deliverableRef, auth.callerThreadId));
+      if (!isCallerOwner && !isCallerAuthorizedTarget) {
+        return {
+          kind: "blocked",
+          reason: "unauthorized_owner",
+          current: currentProjected,
+          message: "当前调用者既非原责任方，也未获授权作为目标线程接管该交付物。",
+        };
+      }
+      if (targetThread.projectId !== existingRow.projectId) {
+        return {
+          kind: "blocked",
+          reason: "unauthorized_owner",
+          current: currentProjected,
+          message: "目标接管线程与当前交付责任不属于同一项目，拒绝跨项目移交。",
         };
       }
       if (existingRow.status !== "active") {
@@ -619,8 +1373,36 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           message: `交付责任版本已推进至 v${existingRow.version}，请读取最新状态后再移交。`,
         };
       }
-      const blocked = checkFromWriterIdle(existingRow.ownerThreadId);
-      if (blocked) return blocked;
+      const authErr = verifyExplicitUserAuthorization(
+        tx,
+        input,
+        { action: "transfer", fromThreadId: existingRow.ownerThreadId, toThreadId: targetThread.id },
+        auth,
+        new Set([auth.callerThreadId, existingRow.ownerThreadId, targetThread.id]),
+      );
+      if (authErr) {
+        return {
+          kind: "blocked",
+          reason: "authorization_unverified",
+          current: currentProjected,
+          message: authErr,
+        };
+      }
+      const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version);
+      if (assocErr) {
+        return {
+          kind: "conflict",
+          reason: "association_conflict",
+          current: currentProjected,
+          message: assocErr,
+        };
+      }
+      const preflightBlocked = checkPreflightBlockers();
+      if (preflightBlocked) return preflightBlocked;
+      if (existingRow.ownerThreadId !== targetThread.id) {
+        const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, currentProjected);
+        if (writerBlocked) return writerBlocked;
+      }
 
       const nextVersion = existingRow.version + 1;
       const updated = tx.update(deliverableResponsibilities).set({
@@ -630,7 +1412,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         updatedAt: at,
         ...(input.title !== undefined && { title: input.title }),
         ...(input.scopeBoundary !== undefined && { scopeBoundary: input.scopeBoundary }),
-        ...(input.candidateBaseline !== undefined && { candidateBaselineJson: input.candidateBaseline }),
+        ...(effectiveCandidate !== undefined && { candidateBaselineJson: effectiveCandidate }),
         ...(input.evidenceRefs !== undefined && { evidenceRefsJson: [...input.evidenceRefs] }),
       }).where(and(
         eq(deliverableResponsibilities.deliverableRef, input.deliverableRef),
@@ -645,7 +1427,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         return {
           kind: "conflict",
           reason: "version_conflict",
-          current: latest ? projectResponsibility(tx, latest) : null,
+          current: visibleCurrent(latest),
           message: "交付责任并发移交冲突，请读取最新责任方。",
         };
       }
@@ -656,9 +1438,10 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         action: "transfer",
         fromThreadId: existingRow.ownerThreadId,
         toThreadId: input.toThreadId,
+        authorizationInputId: input.authorizationInputId ?? null,
         authorizationBasis: input.authorizationBasis,
-        operator: input.operator,
-        candidateBaselineJson: input.candidateBaseline ?? existingRow.candidateBaselineJson ?? null,
+        operator: auth.operator,
+        candidateBaselineJson: effectiveCandidate ?? existingRow.candidateBaselineJson ?? null,
         evidenceRefsJson: input.evidenceRefs ? [...input.evidenceRefs] : existingRow.evidenceRefsJson,
         requestKey: input.requestKey,
         payloadHash,
@@ -670,7 +1453,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         action: "transfer" as const,
         fromThreadId: existingRow.ownerThreadId,
         toThreadId: input.toThreadId,
-        operator: input.operator,
+        operator: auth.operator,
         authorizationBasis: input.authorizationBasis,
       };
       recordAuditMarker(tx, input.toThreadId, marker, at);
@@ -678,6 +1461,9 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         recordAuditMarker(tx, existingRow.ownerThreadId, marker, at);
       }
       recordTransferAssociations(tx, input, existingRow.version, at);
+      if (existingRow.ownerThreadId !== input.toThreadId) {
+        reconcileQueuedDelegationNotifications(tx, { parentThreadId: existingRow.ownerThreadId }, at);
+      }
       return {
         kind: "transferred",
         responsibility: projectResponsibility(tx, updated),

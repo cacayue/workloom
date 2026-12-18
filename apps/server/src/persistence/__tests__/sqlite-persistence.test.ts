@@ -386,9 +386,9 @@ describe("SQLite v14 to v15 structured column backfill", () => {
       .filter(entry => entry.isDirectory())
       .map(entry => entry.name)
       .sort();
-    const v15Dir = migrationDirs.at(-1)!;
-    for (const name of migrationDirs) {
-      if (name === v15Dir) continue;
+    const v15Index = migrationDirs.indexOf("20261217113050_structured_input_and_adoption");
+    expect(v15Index).toBeGreaterThan(0);
+    for (const name of migrationDirs.slice(0, v15Index)) {
       cpSync(join(migrationsFolder, name), join(v14Migrations, name), { recursive: true });
     }
 
@@ -552,7 +552,8 @@ describe("SQLite v14 to v15 structured column backfill", () => {
       await Effect.runPromise(
         Effect.gen(function* () {
           const db = yield* HostStateDb;
-          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(15);
+          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(HOST_STATE_BASELINE_USER_VERSION);
+          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(16);
           expect(Number((db.$client.prepare("SELECT count(*) AS n FROM thread_events").get() as { n: number }).n)).toBe(v14SeqCount);
 
           const readStore = createThreadReadStore(db);

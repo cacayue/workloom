@@ -18,7 +18,7 @@ function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["exe
   }
 }
 
-function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, collaborationEnabled }: SendCommandPayload): string {
+function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, collaborationEnabled, deliverableRef, responsibilityAuthorization }: SendCommandPayload): string {
   return fingerprintCommand([
     threadId,
     prompt,
@@ -26,6 +26,8 @@ function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, sele
     attachments ?? [],
     ...(expectedRunId !== undefined ? [["expectedRunId", expectedRunId]] : []),
     ...(promptFragments?.length ? [["promptFragments", promptFragments]] : []),
+    ...(deliverableRef !== undefined ? [["deliverableRef", deliverableRef]] : []),
+    ...(responsibilityAuthorization !== undefined ? [["responsibilityAuthorization", responsibilityAuthorization]] : []),
   ], selection, policy, references, collaborationEnabled, executionMentions);
 }
 

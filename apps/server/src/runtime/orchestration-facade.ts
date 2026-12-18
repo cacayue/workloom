@@ -233,6 +233,7 @@ interface OrchestrationFacadeDeps {
   readonly isAuthorizedReference?: (targetThreadId: string, sourceThreadId: string) => boolean;
   readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
   readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
+  readonly isWriterBlockedForCwd?: (cwd: string) => boolean;
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
@@ -243,7 +244,7 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, isAuthorizedReference, send, interruptRun, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, isAuthorizedReference, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -563,6 +564,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
         prompt, refs, role, title,
         runtimeMode, interactionMode,
         ...(isolated && { isolation: input.isolation }),
+        ...(deliverableRef !== undefined && { deliverableRef }),
       })).digest("hex");
       const explicit: TargetResolutionOverride | undefined =
         target || runtimeMode !== undefined || interactionMode !== undefined || refs.length > 0
@@ -888,30 +890,74 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
         return result;
       };
 
+      const isRunWriterExitConfirmed = (
+        snapshot: ReturnType<NonNullable<typeof readStore>["snapshot"]>,
+        targetRunId: string,
+      ): boolean => {
+        const run = snapshot?.runs.find(item => item.id === targetRunId);
+        if (!run) return false;
+        const runAttempts = (snapshot?.attempts ?? []).filter(item => item.runId === targetRunId);
+        if (runAttempts.length === 0) {
+          return run.status === "cancelled" || run.status === "failed";
+        }
+        if (run.firstContext && run.firstContext.policy.runtimeMode !== "read-only" && isWriterBlockedForCwd?.(run.firstContext.policy.cwd)) {
+          return false;
+        }
+        const latest = runAttempts.at(-1)!;
+        if (latest.dispatch.kind === "notSent" || latest.dispatch.kind === "rejected") {
+          return true;
+        }
+        if (latest.native.kind === "terminal") {
+          return true;
+        }
+        return false;
+      };
+
       if (row.boundRunId !== body.expectedRunId) {
         if (activeRunId && activeRunId !== body.expectedRunId) {
           return finalize("run_mismatch", false, activeRunId, "Target Run has already been superseded by a newer active Run.");
         }
         if (expectedRun && "finishedAt" in expectedRun) {
-          return finalize("already_ended", true, row.boundRunId, "Expected Run has already ended.");
+          const exitConfirmed = isRunWriterExitConfirmed(childSnapshot, body.expectedRunId);
+          return finalize(
+            "already_ended",
+            exitConfirmed,
+            row.boundRunId,
+            exitConfirmed
+              ? "Expected Run has already ended."
+              : "Expected Run ended without confirmed writer exit (connection lost or unconfirmed cancellation).",
+          );
         }
         return finalize("run_mismatch", false, activeRunId ?? row.boundRunId, "Expected Run does not match delegation boundRunId.");
       }
 
       if (row.settledAt !== null || (expectedRun && "finishedAt" in expectedRun)) {
-        return finalize("already_ended", true, row.boundRunId, "Delegation Run has already ended.");
+        const exitConfirmed = isRunWriterExitConfirmed(childSnapshot, body.expectedRunId);
+        return finalize(
+          "already_ended",
+          exitConfirmed,
+          row.boundRunId,
+          exitConfirmed
+            ? "Delegation Run has already ended."
+            : "Delegation Run ended without confirmed writer exit; verify external writer before conflicting writes.",
+        );
       }
       if (!interruptRun) reject("caller_not_authorized");
 
       try {
         const cancelled = await interruptRun(row.childThreadId, body.expectedRunId);
+        const refreshedSnapshot = readStore?.snapshot(row.childThreadId) ?? null;
+        const exitConfirmed = cancelled.status === "cancelled" &&
+          (readStore ? isRunWriterExitConfirmed(refreshedSnapshot, body.expectedRunId) : true);
         return finalize(
           "accepted",
-          cancelled.status === "cancelled",
+          exitConfirmed,
           row.boundRunId,
-          cancelled.status === "cancelled"
+          exitConfirmed
             ? "Queued Run cancelled before execution; delegation remains reusable."
-            : "Interrupt requested for active Run; confirm terminal state before conflicting writes.",
+            : cancelled.status === "cancelled"
+              ? "Run is cancelled in Host state, but writer exit could not be confirmed."
+              : "Interrupt requested for active Run; confirm terminal state before conflicting writes.",
         );
       } catch (error) {
         if (error instanceof RuntimeError) {
@@ -924,7 +970,16 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
           if (error.code === "Runtime:RunNotCancellable") {
             const refreshed = resolveOwned(parentThreadId, { delegationId: row.id });
             if (refreshed?.settledAt) {
-              return finalize("already_ended", true, refreshed.boundRunId, "Delegation Run ended before interrupt took effect.");
+              const refreshedSnapshot = readStore?.snapshot(row.childThreadId) ?? null;
+              const exitConfirmed = isRunWriterExitConfirmed(refreshedSnapshot, body.expectedRunId);
+              return finalize(
+                "already_ended",
+                exitConfirmed,
+                refreshed.boundRunId,
+                exitConfirmed
+                  ? "Delegation Run ended before interrupt took effect."
+                  : "Delegation Run ended before interrupt took effect, but writer exit is unconfirmed.",
+              );
             }
             return finalize("rejected", false, refreshed?.boundRunId ?? row.boundRunId, "Run is not currently cancellable.");
           }

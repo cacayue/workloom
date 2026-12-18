@@ -330,6 +330,7 @@ export const responsibilityHandoffs = sqliteTable("responsibility_handoffs", {
   action: text("action", { enum: RESPONSIBILITY_TRANSFER_ACTIONS }).notNull(),
   fromThreadId: text("from_thread_id"),
   toThreadId: text("to_thread_id").notNull(),
+  authorizationInputId: text("authorization_input_id"),
   authorizationBasis: text("authorization_basis").notNull(),
   operator: text("operator").notNull(),
   candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }).$type<DeliverableCandidateBaseline>(),

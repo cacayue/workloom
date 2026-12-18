@@ -100,8 +100,16 @@ type Dependencies = {
   facade: OrchestrationFacade;
   presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
   handoff?: {
-    readonly read: (threadId: string, query: HandoffReadQuery) => Promise<HandoffReadResponse>;
-    readonly transfer: (threadId: string, body: HandoffTransferBody) => Promise<HandoffTransferResult>;
+    readonly read: (
+      threadId: string,
+      query: HandoffReadQuery,
+      caller?: { readonly callerKind: "agent" | "user"; readonly callerRunId?: string; readonly recheck?: () => void },
+    ) => Promise<HandoffReadResponse>;
+    readonly transfer: (
+      threadId: string,
+      body: HandoffTransferBody,
+      caller?: { readonly callerKind: "agent" | "user"; readonly callerRunId?: string; readonly recheck?: () => void },
+    ) => Promise<HandoffTransferResult>;
   };
 };
 
@@ -165,21 +173,36 @@ export function createOrchestrationHandler(deps: Dependencies) {
       const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
       if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
       if (!deps.handoff) reject("not_found");
+      const recheck = () => {
+        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+        const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+        if (!current || current.runId !== caller.runId || current.context.selection.instanceId !== instanceId) {
+          reject("caller_not_authorized");
+        }
+      };
+      const agentCaller = { callerKind: "agent" as const, callerRunId: caller.runId, recheck };
       try {
         if (name === "handoff_read") {
           const parsed = handoffReadQuerySchema.safeParse(args ?? {});
           if (!parsed.success) reject("invalid_arguments");
-          const result = await deps.handoff.read(parentThreadId, parsed.data);
-          if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          const result = await deps.handoff.read(parentThreadId, parsed.data, agentCaller);
+          recheck();
           return result;
         }
         const parsed = handoffTransferBodySchema.safeParse(args);
         if (!parsed.success) reject("invalid_arguments");
-        const result = await deps.handoff.transfer(parentThreadId, parsed.data);
-        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+        const result = await deps.handoff.transfer(parentThreadId, parsed.data, agentCaller);
+        recheck();
         return result;
       } catch (error) {
-        if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
+        if (error instanceof RuntimeError) {
+          const code = error.code === "Thread:NotFound"
+            ? "not_found"
+            : error.code === "Thread:ReadOnly"
+              ? "caller_not_authorized"
+              : error.code;
+          throw new ToolError(code);
+        }
         throw error;
       }
     }

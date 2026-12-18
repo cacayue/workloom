@@ -260,9 +260,9 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       recordDelegationDisposition: threads.recordDelegationDisposition.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.recordDisposition(params.threadId, { delegationId: params.delegationId }, body))),
       readHandoff: threads.readHandoff.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.readHandoff(params.threadId, body))),
+        runtimeResponse(() => host.readHandoff(params.threadId, body, { callerKind: "user" }))),
       transferHandoff: threads.transferHandoff.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.transferHandoff(params.threadId, body))),
+        runtimeResponse(() => host.transferHandoff(params.threadId, body, { callerKind: "user" }))),
       resolveTarget: threads.resolveTarget.handler(({ input: { body } }) =>
         runtimeResponse(() => host.resolvePresetTarget(body))),
     },

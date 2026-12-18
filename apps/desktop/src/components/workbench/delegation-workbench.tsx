@@ -1,4 +1,4 @@
-import { delegationPermissions, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
+import { delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -241,9 +241,11 @@ function MemberFollowUpPane({
   const baseSelection = selected.actualTarget ?? selectedMember?.actualTarget ?? selected.requestedTarget;
   const currentSelection = selectionDrafts[thread] ?? baseSelection;
   const visible = requests.filter(({ task }) => task.childThreadId === thread);
-  const sameSteerInstance = !currentSelection || currentSelection.instanceId === selected.actualTarget?.instanceId;
+  const sameSteerTarget = !currentSelection || (
+    !!selected.actualTarget && executionTargetKey(currentSelection) === executionTargetKey(selected.actualTarget)
+  );
   const steerRunId = selected.status === "running" && view?.status === "ready" &&
-    sameSteerInstance &&
+    sameSteerTarget &&
     view.snapshot.thread.activeRun?.runId === selected.boundRunId &&
     providers.some(provider => provider.instanceId === selected.actualTarget?.instanceId && provider.supportsSteer)
       ? selected.boundRunId : null;
@@ -265,6 +267,20 @@ function MemberFollowUpPane({
     return true;
   });
   const effectiveProviders = memberProviders.length > 0 ? memberProviders : providers;
+  const targetUnavailable = selectedMember?.reuse.canFollowUp === false && selectedMember.reuse.reasonCode === "target_unavailable";
+  const canShowComposer = (selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) || targetUnavailable;
+  const switchedSelection = selectionDrafts[thread];
+  const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider =>
+    provider.instanceId === switchedSelection.instanceId &&
+    provider.status === "ready" &&
+    provider.installed &&
+    provider.enabled &&
+    provider.models.some(model => model.slug === switchedSelection.model),
+  );
+  const needsTargetReselection = targetUnavailable && !hasValidReplacement;
+  const unavailableReason = targetUnavailable && selectedMember
+    ? memberReuseStatusMessage(selectedMember.reuse, t)
+    : undefined;
 
   useLayoutEffect(() => {
     const node = scroll.current;
@@ -279,10 +295,9 @@ function MemberFollowUpPane({
   }
 
   async function submit(invert: boolean, prompt = draft.text) {
-    if (!prompt.trim() || locked || !onFollowUp) return;
+    if (!prompt.trim() || locked || needsTargetReselection || !onFollowUp) return;
     if (stale || (invert && !steerRunId)) return;
     const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
-    const switchedSelection = selectionDrafts[thread];
     const selectionKey = switchedSelection ? JSON.stringify(switchedSelection) : "";
     setSending(true);
     try {
@@ -318,8 +333,15 @@ function MemberFollowUpPane({
           </div>
         </div>
       }
-      composerLead={dock}
-      composer={!(selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) ?
+      composerLead={<>
+        {dock}
+        {needsTargetReselection && unavailableReason && (
+          <output className="mx-auto block max-w-[792px] px-4 pb-1 text-center text-xs text-amber">
+            {unavailableReason}
+          </output>
+        )}
+      </>}
+      composer={!canShowComposer ?
         <p className="text-center text-sm text-muted">
           {selectedMember ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
         </p> :
@@ -335,7 +357,7 @@ function MemberFollowUpPane({
             open: modelOpen, setOpen: setModelOpen,
             onChange: next => {
               setSelectionDrafts(previous => ({ ...previous, [thread]: next }));
-              if (next.instanceId !== selected.actualTarget?.instanceId) {
+              if (!selected.actualTarget || executionTargetKey(next) !== executionTargetKey(selected.actualTarget)) {
                 setMode("queue");
               }
             },
@@ -345,8 +367,13 @@ function MemberFollowUpPane({
           delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
             options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale,
               label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
-          primary={{ mode: locked || stale || !draft.text.trim() ? "blocked" : mode,
-            ...(stale && { blockedReason: t("delegationSteerExpired") }), canSteer: !!steerRunId, onAction: submit }}
+          primary={{ mode: locked || stale || needsTargetReselection || !draft.text.trim() ? "blocked" : mode,
+            ...(stale
+              ? { blockedReason: t("delegationSteerExpired") }
+              : needsTargetReselection && unavailableReason
+                ? { blockedReason: unavailableReason }
+                : {}),
+            canSteer: !!steerRunId, onAction: submit }}
           context={{
             project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,

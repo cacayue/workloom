@@ -1,9 +1,9 @@
-import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas } from "./delegation-store.ts";
-import { checkEntityResponsibilityStale } from "./responsibility-store.ts";
+import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
+import { checkInputResponsibilityStale, reconcileQueuedDelegationNotifications } from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -119,10 +119,20 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
     nextInput,
     finishPreflight: (head, result, at, pending = false) => withWriteTx(db, db => {
       if (!isDeepStrictEqual(nextInput(), head)) return null;
-      const { threadId, prompt } = head;
+      const { threadId } = head;
+      let prompt = head.prompt;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
       const headRow = db.select({ expectedBindingJson: inputs.expectedBindingJson }).from(inputs).where(eq(inputs.id, head.id)).get();
       const currentBinding = normalizeThreadBinding(thread);
+      if (head.sourceKind === "delegation_result") {
+        const reconciled = reconcileQueuedDelegationNotifications(db, { inputId: head.id }, at);
+        if (reconciled.cancelledInputIds.includes(head.id)) return null;
+        if (reconciled.changed) {
+          const refreshed = db.select({ prompt: inputs.prompt }).from(inputs).where(eq(inputs.id, head.id)).get();
+          if (!refreshed) return null;
+          prompt = refreshed.prompt;
+        }
+      }
       if (pending) {
         const { code, message } = new RuntimeError("Runtime:PendingRequestBlocksAction");
         result = { error: { code, message } };
@@ -151,11 +161,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         return null;
       }
       // Guard queued writes against stale/transferred deliverable responsibility without pausing unrelated work on this thread.
-      let stale = checkEntityResponsibilityStale(db, "input", head.id, threadId);
-      if (!stale.stale && head.continuation?.sourceRunId) {
-        const sourceRun = db.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, head.continuation.sourceRunId)).get();
-        if (sourceRun) stale = checkEntityResponsibilityStale(db, "input", sourceRun.inputId, threadId);
-      }
+      const stale = checkInputResponsibilityStale(db, head.id, threadId, undefined, child ?? null);
       if (stale.stale) {
         db.update(inputs).set({
           status: "cancelled",
@@ -165,6 +171,9 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           },
           updatedAt: at,
         }).where(eq(inputs.id, head.id)).run();
+        if (child) {
+          settleStaleDelegation(db, child, stale, at);
+        }
         appendThreadEvent(db, threadId, {
           kind: "systemMarkerRecorded",
           marker: {
@@ -198,7 +207,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
-    mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => withWriteTx(db, db => {
+    mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => {
+      const outcome = withWriteTx(db, (db): { readonly prompt: string } | { readonly staleError: string } => {
       const targetThread = db.select({ archivedAt: threads.archivedAt, readOnly: threads.readOnly, collaborationEnabled: threads.collaborationEnabled })
         .from(threads).where(eq(threads.id, threadId)).get();
       if (targetThread?.archivedAt != null) throw new RuntimeError("Thread:Archived");
@@ -275,13 +285,47 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           }
         }
       } else if (action.kind === "promote_to_steer") {
-        const target = steerRunId && db.select({ context: runs.firstContextJson }).from(runs)
+        const target = steerRunId && db.select({ inputId: runs.inputId, context: runs.firstContextJson }).from(runs)
           .innerJoin(threads, eq(threads.id, runs.threadId))
           .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),
             eq(threads.queueState, "active"), notExists(db.select().from(attempts)
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
+        const rowStale = checkInputResponsibilityStale(db, row.id, threadId);
+        const targetStale = target ? checkInputResponsibilityStale(db, target.inputId, threadId, steerRunId) : { stale: false as const };
+        if (rowStale.stale || targetStale.stale) {
+          const activeStale = rowStale.stale ? rowStale : targetStale as Extract<typeof rowStale, { readonly stale: true }>;
+          const message = `交付物 ${activeStale.deliverableRef} 责任已移交或结案，已拒绝转插话。`;
+          if (rowStale.stale) {
+            db.update(inputs).set({
+              status: "cancelled",
+              lastPreflightErrorJson: { code: "Runtime:PolicyNotAllowed", message },
+              updatedAt: at,
+            }).where(eq(inputs.id, id)).run();
+            if (managed) {
+              const pendingChild = db.select().from(delegations)
+                .where(and(eq(delegations.followUpInputId, id), isNull(delegations.boundRunId))).get();
+              if (pendingChild) settleStaleDelegation(db, pendingChild, rowStale, at);
+            }
+            rows.splice(index, 1);
+            updatePositions(rows, at);
+          }
+          appendThreadEvent(db, threadId, {
+            kind: "systemMarkerRecorded",
+            marker: {
+              markerKind: "stale_responsibility_blocked",
+              deliverableRef: activeStale.deliverableRef,
+              expectedVersion: activeStale.expectedVersion,
+              currentOwnerThreadId: activeStale.currentOwnerThreadId,
+              currentVersion: activeStale.currentVersion,
+              source: "steer",
+              inputId: id,
+              ...(steerRunId && { runId: steerRunId }),
+            },
+          }, at);
+          return { staleError: message };
+        }
         if (!target || row.referencesJson?.length || hasSteerBlockingTarget(db, threadId, row) || !canSteerPrompt(row.prompt) ||
-          (row.selectionJson && row.selectionJson.instanceId !== target.context.selection.instanceId) ||
+          (row.selectionJson && executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||
           (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.context.policy.runtimeMode) ||
           (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.context.policy.interactionMode))
           throw new RuntimeError("Runtime:SteerUnavailable");
@@ -299,8 +343,13 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           publishThreadState(db, threadId, at);
         }
       }
-      return row.prompt;
-    }),
+      return { prompt: row.prompt };
+      });
+      if ("staleError" in outcome) {
+        throw new RuntimeError("Runtime:PolicyNotAllowed", outcome.staleError);
+      }
+      return outcome.prompt;
+    },
     finishSteer: (id, ok, at) => withWriteTx(db, db => {
       const reserved = and(eq(inputs.id, id), eq(inputs.status, "queued"), isNotNull(inputs.targetRunId));
       const row = db.select().from(inputs).where(reserved).get();

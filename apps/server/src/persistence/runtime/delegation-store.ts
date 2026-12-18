@@ -4,7 +4,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type Run } from "@workloom/contracts";
+import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type RequestedPolicy, type Run, type RuntimeMode } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
   buildRunAdoptionAndReceipt,
@@ -30,7 +30,14 @@ import {
 } from "./schema.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { bindDeliverableAssociation, checkEntityResponsibilityStale, readEntityAssociation } from "./responsibility-store.ts";
+import {
+  bindDeliverableAssociation,
+  checkDelegationResponsibilityStale,
+  reconcileQueuedDelegationNotifications,
+  recordLateTransferredDelegation,
+  resolveInputAssociation,
+  type StaleResponsibilityCheck,
+} from "./responsibility-store.ts";
 import { readActiveRun, toRun, threadSummary } from "./thread-read-store.ts";
 import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
 
@@ -206,66 +213,106 @@ function resolveEffectiveParentContext(tx: WriteTxDb, parentThreadId: string, fa
     ?? tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.id, fallbackRunId)).get()!.firstContextJson;
 }
 
-function notify(tx: WriteTxDb, row: Row, at: string) {
-  let stale = checkEntityResponsibilityStale(tx, "delegation", row.id, row.parentThreadId);
-  if (!stale.stale) {
-    const parentRun = tx.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, row.parentRunId)).get();
-    if (parentRun) stale = checkEntityResponsibilityStale(tx, "input", parentRun.inputId, row.parentThreadId);
+function stricterRuntimeMode(a: RuntimeMode | undefined, b: RuntimeMode | undefined): RuntimeMode | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return isRuntimeModeAbove(a, b) ? b : a;
+}
+
+function stricterInteractionMode(
+  a: RequestedPolicy["interactionMode"],
+  b: RequestedPolicy["interactionMode"],
+): RequestedPolicy["interactionMode"] {
+  if (a === "plan" || b === "plan") return "plan";
+  return b ?? a;
+}
+
+export function settleStaleDelegation(
+  tx: WriteTxDb,
+  row: Row,
+  stale: Extract<StaleResponsibilityCheck, { readonly stale: true }>,
+  at: string,
+) {
+  const errorMessage = `交付物 ${stale.deliverableRef} 责任已移交或结案，已终止旧责任委派执行。`;
+  if (row.boundRunId) {
+    settleDelegationCas(tx, {
+      delegationId: row.id,
+      boundRunId: row.boundRunId,
+      boundAttemptId: row.boundAttemptId,
+    }, {
+      status: "interrupted",
+      errorCode: "staleResponsibility",
+      errorMessage,
+      actualTargetJson: null,
+    }, at);
+    return;
   }
+  const settled = tx.update(delegations).set({
+    status: "interrupted",
+    errorCode: "staleResponsibility",
+    errorMessage,
+    actualTargetJson: null,
+    settledAt: at,
+    updatedAt: at,
+  }).where(and(eq(delegations.id, row.id), active)).returning().get();
+  if (!settled) return;
+  recordLateTransferredDelegation(tx, settled, stale, at);
+  publishDelegationEvent(tx, settled, at);
+}
+
+function notify(tx: WriteTxDb, row: Row, at: string) {
+  const stale = checkDelegationResponsibilityStale(tx, row);
   if (stale.stale) {
     // Responsibility for this deliverable has moved or closed:
     // keep delegation ownership intact, remove only this delegation from any queued parent batch,
-    // never wake old owner with write authority, and record read-only late notice for current owner.
+    // never wake old owner with write authority, and idempotently record read-only late notice for current owner.
     withdraw(tx, row, at);
-    audit(tx, binding(row), "late_transferred_result", at, {
-      deliverableRef: stale.deliverableRef,
-      expectedVersion: stale.expectedVersion,
-      currentOwnerThreadId: stale.currentOwnerThreadId,
-      currentVersion: stale.currentVersion,
-      currentStatus: stale.currentStatus,
-      status: row.status,
-    });
-    if (stale.currentOwnerThreadId && stale.currentOwnerThreadId !== row.parentThreadId) {
-      const ownerExists = tx.select({ id: threads.id }).from(threads).where(eq(threads.id, stale.currentOwnerThreadId)).get();
-      if (ownerExists) {
-        appendThreadEvent(tx, stale.currentOwnerThreadId, {
-          kind: "systemMarkerRecorded",
-          marker: {
-            markerKind: "late_delegation_notice",
-            deliverableRef: stale.deliverableRef,
-            version: stale.currentVersion ?? stale.expectedVersion,
-            delegationId: row.id,
-            handle: row.shortHandle,
-            originalParentThreadId: row.parentThreadId,
-            status: row.status,
-          },
-        }, at);
-      }
-    }
+    tx.update(delegations).set({ notifiedInputId: null, updatedAt: at })
+      .where(and(eq(delegations.id, row.id), isNotNull(delegations.notifiedInputId))).run();
+    recordLateTransferredDelegation(tx, row, stale, at);
     return;
   }
   const effective = resolveEffectiveParentContext(tx, row.parentThreadId, row.parentRunId);
-  const input = tx.select().from(threadInputs).where(and(eq(threadInputs.threadId, row.parentThreadId),
+  let input = tx.select().from(threadInputs).where(and(eq(threadInputs.threadId, row.parentThreadId),
     eq(threadInputs.sourceKind, "delegation_result"), eq(threadInputs.status, "queued")))
     .orderBy(threadInputs.position, threadInputs.id).get();
+  if (input) {
+    const reconciled = reconcileQueuedDelegationNotifications(tx, { inputId: input.id }, at);
+    if (reconciled.cancelledInputIds.includes(input.id)) {
+      input = undefined;
+    } else if (reconciled.changed) {
+      input = tx.select().from(threadInputs).where(eq(threadInputs.id, input.id)).get();
+    }
+  }
   const id = input?.id ?? randomUUID();
   if (input) {
     const rows = members(tx, input, row.id);
     // A member awaiting an answer can own the same checkout's write slot.
     const question = row.status === "blocked";
+    const nextRuntimeMode = stricterRuntimeMode(
+      stricterRuntimeMode(input.policyJson?.runtimeMode, effective.policy.runtimeMode),
+      question ? "read-only" : undefined,
+    ) ?? effective.policy.runtimeMode;
+    const nextInteractionMode = stricterInteractionMode(
+      input.policyJson?.interactionMode,
+      effective.policy.interactionMode,
+    ) ?? effective.policy.interactionMode;
     tx.update(threadInputs).set({
       ...batchFields([...rows, row]),
       selectionJson: effective.selection,
       expectedBindingJson: normalizeThreadBinding(effective),
+      policyJson: { runtimeMode: nextRuntimeMode, interactionMode: nextInteractionMode },
       updatedAt: at,
-      ...(question && { policyJson: { ...input.policyJson, runtimeMode: "read-only" as const } }),
     }).where(eq(threadInputs.id, id)).run();
-    if (question) {
-      const reserved = tx.select().from(runs).where(and(eq(runs.inputId, id), eq(runs.status, "queued"))).get();
-      if (reserved && reserved.firstContextJson.policy.runtimeMode !== "read-only") {
-        const context = reserved.firstContextJson;
+    const reserved = tx.select().from(runs).where(and(eq(runs.inputId, id), eq(runs.status, "queued"))).get();
+    if (reserved) {
+      const context = reserved.firstContextJson;
+      const narrowedRuntime = stricterRuntimeMode(context.policy.runtimeMode, nextRuntimeMode) ?? nextRuntimeMode;
+      const narrowedInteraction = stricterInteractionMode(context.policy.interactionMode, nextInteractionMode) ?? nextInteractionMode;
+      if (narrowedRuntime !== context.policy.runtimeMode || narrowedInteraction !== context.policy.interactionMode) {
+        const narrowedMax = stricterRuntimeMode(context.policy.maxRuntimeMode, narrowedRuntime) ?? narrowedRuntime;
         const narrowed = tx.update(runs).set({ firstContextJson: {
-          ...context, policy: { ...context.policy, runtimeMode: "read-only", maxRuntimeMode: "read-only" },
+          ...context, policy: { ...context.policy, runtimeMode: narrowedRuntime, maxRuntimeMode: narrowedMax, interactionMode: narrowedInteraction },
         } }).where(eq(runs.id, reserved.id)).returning().get()!;
         appendThreadEvent(tx, row.parentThreadId, { kind: "runUpdated", run: toRun(narrowed) }, at);
       }
@@ -448,7 +495,7 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   if (input.agentFollowUp) {
     audit(tx, { delegationId: row.id, boundRunId: row.boundRunId!, boundAttemptId: row.boundAttemptId }, "agent_follow_up", at, { inputId });
   }
-  const inheritedAssoc = readEntityAssociation(tx, "input", source.inputId);
+  const inheritedAssoc = resolveInputAssociation(tx, source.inputId);
   if (inheritedAssoc) {
     bindDeliverableAssociation(tx, "delegation", row.id, inheritedAssoc.deliverableRef, parentThreadId, at, inheritedAssoc.deliverableVersion);
   }
@@ -622,8 +669,11 @@ export function createDelegationStore(db: SqliteDb) {
           ...(built.adoption && { adoption: built.adoption }),
         }, at);
       }
-      for (const row of tx.select().from(delegations).where(and(isNull(delegations.notifiedInputId),
-        inArray(delegations.status, ["completed", "failed", "child_exited", "interrupted"]))).all()) notify(tx, row, at);
+      for (const row of tx.select().from(delegations).where(and(
+        isNull(delegations.notifiedInputId),
+        isNull(delegations.consumedAt),
+        inArray(delegations.status, ["completed", "failed", "child_exited", "interrupted"]),
+      )).all()) notify(tx, row, at);
     }),
 
     activePolicyForRun(runId: string) {
@@ -818,7 +868,7 @@ export function createDelegationStore(db: SqliteDb) {
           bindDeliverableAssociation(tx, "delegation", delegationId, input.deliverableRef, input.parentThreadId, input.at);
         } else {
           const parentRunRow = tx.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, input.parentRunId)).get();
-          const inherited = parentRunRow ? readEntityAssociation(tx, "input", parentRunRow.inputId) : null;
+          const inherited = parentRunRow ? resolveInputAssociation(tx, parentRunRow.inputId) : null;
           if (inherited) {
             bindDeliverableAssociation(tx, "delegation", delegationId, inherited.deliverableRef, input.parentThreadId, input.at, inherited.deliverableVersion);
           }

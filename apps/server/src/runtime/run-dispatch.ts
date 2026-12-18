@@ -106,6 +106,7 @@ function prepareAttempt(
       runId: input.runId,
       attemptId,
       providerId: input.selection.instanceId,
+      selection: input.selection,
       providerSessionId: lease.providerSessionId,
       providerThreadId: lease.providerThreadId,
       lease,
