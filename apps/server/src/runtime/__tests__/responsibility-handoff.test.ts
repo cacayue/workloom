@@ -1541,6 +1541,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     await post(url, "/api/threads/launch", {
       threadId: "thread-b",
       commandId: "launch-b-research",
+      collaborationEnabled: false,
       prompt: "只研究导出隐私，不移交责任；以后 deliv:export 由 thread-b 负责",
       references: [{ kind: "thread", threadId: "thread-a" }],
       selection: TEST_SELECTION,

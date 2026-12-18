@@ -72,16 +72,13 @@ function prepareAttempt(
     const sessions = state.options.sessions;
     const isManagedChild = Boolean(delegated || state.options.delegations?.managedChild(input.threadId));
     const enabled = !isManagedChild && state.options.delegations?.rootCollaborationEnabled(input.threadId) === true;
+    const mcpReady = Boolean(sessions?.endpointUrl && reachable(capabilities));
     const mcpScope = isManagedChild ? "board" as const : enabled ? "parent" as const : "root" as const;
-    if (enabled && (!sessions?.endpointUrl || !reachable(capabilities))) {
-      return yield* Effect.fail(new RunExecutorError({ code: "Runtime:DispatchFailed:mcp_unavailable", message: "mcp_unavailable" }))
-        .pipe(Effect.tapError(failPreparation));
-    }
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
         ...(capabilities.compactionObservation && { compactionObservation: capabilities.compactionObservation }),
-        ...(sessions?.endpointUrl && reachable(capabilities) && { sessions, mcpScope }),
+        ...(mcpReady && { sessions, mcpScope }),
         threadId: input.threadId,
         runId: input.runId,
         attemptId,

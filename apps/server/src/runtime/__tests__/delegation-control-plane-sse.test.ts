@@ -523,6 +523,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const defaults = { selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" } };
     const launch = await httpJson(url, "/api/threads/launch", {
       method: "POST", body: JSON.stringify({ ...defaults, threadId: "board-root", commandId: "first",
+        collaborationEnabled: false,
         prompt: "Use A", binding: { projectId: project.id, worktreeId: null } }),
     });
     expect(launch.status).toBe(200);

@@ -11,16 +11,21 @@ const sharedBoardInstructions = [
 const boardInstructions = [
   sharedBoardInstructions,
   "For gaps in your own thread only, use agent_read_thread({threadId, view:'rounds'}) then view:'input' for relevant originals. Never read other threads.",
+  "Subagent delegation is unavailable in managed child threads; never use driver-native subagents or claim other members took over work.",
 ].join("\n");
-const rootInstructions = [
+const sharedRootInstructions = [
   sharedBoardInstructions,
   "For gaps use agent_read_thread per authorized thread: page view rounds back to checkedThrough (include supplements), then view input for relevant originals. Never compare positions across threads.",
   "Use handoff_read({}) to list authorized deliverable responsibilities, receipts and late evidence (pass deliverableRef, ownerThreadId or includeCandidate:true to inspect the authoritative source candidate). Natural research handoffs never transfer responsibility.",
   "When the user clearly requests transferring, completing or terminating a deliverable, inspect the source candidate with handoff_read({deliverableRef}) or handoff_read({ownerThreadId}) first and call handoff_transfer directly (clarify only missing target/scope when ambiguous; never transfer for research-only requests). Normal dispatch needs no pre-registration or v0 self-transfer; register A->B atomically at expectedVersion 0 on first formal transfer with associatedDelegationIds/associatedInputIds.",
 ].join("\n");
+const rootInstructions = [
+  sharedRootInstructions,
+  "Subagent delegation is disabled in this thread; never use driver-native subagents or claim other members took over work.",
+].join("\n");
 const instructions = [
-  rootInstructions,
-  "Delegate independent tasks as needed. Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
+  sharedRootInstructions,
+  "Answer simple requests directly without spawning members. When delegating or when the user asks to assign/split work across members, always use Workloom's agent_spawn (never driver-native subagents, and never claim members took over without an accepted agent_spawn handle). Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
   "Use agent_presets({}) to list saved presets/crews, then view crew or preset for details; direct users to settings to repair invalid items.",
   "agent_spawn({prompt, requestKey?, presetId?, deliverableRef?, target?:{instanceId, model, options:[{id,value}]}}): explicit target/options override preset, else inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
   "Give each spawn a distinct stable requestKey. After a lost receipt, call agent_ps({requestKey}) in this parent thread. A match means accepted: do not respawn. If absent, retry only with the same key and payload while delivery is uncertain.",

@@ -84,7 +84,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
 
       checkReferences(db, command, binding);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
-        collaborationEnabled: command.collaborationEnabled ?? !!command.executionMentions?.length, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
+        collaborationEnabled: command.collaborationEnabled ?? true, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       const thread = threadSummary(db, row);

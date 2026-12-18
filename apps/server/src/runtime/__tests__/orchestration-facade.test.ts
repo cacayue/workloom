@@ -436,13 +436,14 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
       });
 
-      // 1) Plain-text @Agent must NOT mount delegation tools or record delegation_requested.
+      // 1) Explicit collaborationEnabled:false with plain-text @Agent must stay on root scope (no delegation tools) and record no delegation_requested.
       const launched = await httpJson<{ kind: string }>(url, "/api/threads/launch", {
         method: "POST",
         body: JSON.stringify({
           threadId: "parent-plain",
           commandId: "cmd-plain-1",
           binding: { projectId: project.id, worktreeId: null },
+          collaborationEnabled: false,
           prompt: "Please mention @Agent in plain text only",
           selection: { instanceId: "codex", model: "test" },
           policy: { runtimeMode: "auto" },
@@ -1406,5 +1407,102 @@ it("allows following up both a named child and a newly spawned child under mixed
 
     await provider.completeTurn(turnC, "C done");
     await provider.completeTurn(parentTurn2);
+  });
+});
+
+it("enables traceable parent delegation by default on natural root threads while preserving read-only and explicit-disable boundaries", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name: "NaturalCollab", workspaceRoot: repo }),
+    });
+    const defaults = { selection: { instanceId: "codex", model: "test" }, binding: { projectId: project.id, worktreeId: null } };
+
+    // 1) Natural root thread (no collaborationEnabled, no executionMentions): mounts parent scope (15 tools), allows direct spawn, never fabricates not_dispatched on plain-text @Agent.
+    const natural = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        ...defaults,
+        threadId: "natural-root",
+        commandId: "nat-1",
+        prompt: "请直接派发给两位成员分别做首屏布局和记录逻辑，plain @Agent",
+        policy: { runtimeMode: "auto" },
+      }),
+    });
+    expect(natural.status).toBe(200);
+    expect(natural.body.thread.collaborationEnabled).toBe(true);
+    const natTurn = await Effect.runPromise(Queue.take(provider.started));
+    const natMount = provider.opens.at(-1)?.orchestrationMcp;
+    expect(natMount?.tools).toContain("agent_spawn");
+    expect(natMount?.tools.length).toBe(15);
+    expect(natMount?.staticInstructions).toContain("never driver-native subagents");
+
+    const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount!.endpointUrl, natMount!.bearerToken, name, args);
+    const memberA = await waitFor(() => callNat("agent_spawn", { prompt: "首屏布局", title: "首屏布局", requestKey: "layout" }), r => !r.isError);
+    const memberB = await callNat("agent_spawn", { prompt: "记录逻辑", title: "记录逻辑", requestKey: "logic" });
+    expect(memberA.isError).toBe(false);
+    expect(memberB.isError).toBe(false);
+    const listNat = await httpJson<{ items: { title: string }[]; notDispatched: unknown[] }>(url, "/api/threads/natural-root/delegations");
+    expect(listNat.body.items.map(item => item.title)).toEqual(expect.arrayContaining(["首屏布局", "记录逻辑"]));
+    expect(listNat.body.notDispatched).toEqual([]);
+    await provider.completeTurn(natTurn);
+    const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
+    const childMount = provider.opens.at(-1)?.orchestrationMcp;
+    expect(childMount?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+    expect((await mcpCall(childMount!.endpointUrl, childMount!.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
+    await provider.completeTurn(childTurn1);
+    const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(childTurn2);
+
+    // 2) Read-only root thread: allows read-only research child, rejects writable escalation.
+    const roLaunch = await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        ...defaults,
+        threadId: "ro-root",
+        commandId: "ro-1",
+        prompt: "请安排只读成员分别研究间隔与误触",
+        policy: { runtimeMode: "read-only" },
+      }),
+    });
+    expect(roLaunch.status).toBe(200);
+    const roTurn = await Effect.runPromise(Queue.take(provider.started));
+    const roMount = provider.opens.at(-1)!.orchestrationMcp!;
+    const roCall = (name: string, args: Record<string, unknown> = {}) => mcpCall(roMount.endpointUrl, roMount.bearerToken, name, args);
+    const roDenied = await waitFor(() => roCall("agent_spawn", { prompt: "write", runtimeMode: "auto", requestKey: "escalate" }), r => r.data.code !== "caller_not_authorized");
+    expect(roDenied.isError).toBe(true);
+    expect(roDenied.data.code).toBe("scope_not_enforceable");
+    const roOk = await roCall("agent_spawn", { prompt: "research interval", runtimeMode: "read-only", requestKey: "ro-research" });
+    expect(roOk.isError).toBe(false);
+    await provider.completeTurn(roTurn);
+    const roChild = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(roChild);
+
+    // 3) Explicit collaborationEnabled: false keeps root scope (5 tools only) and blocks agent_spawn.
+    const opensBeforeDis = provider.opens.length;
+    const disabled = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        ...defaults,
+        threadId: "disabled-root",
+        commandId: "dis-1",
+        collaborationEnabled: false,
+        prompt: "Solo only",
+        policy: { runtimeMode: "auto" },
+      }),
+    });
+    expect(disabled.status).toBe(200);
+    expect(disabled.body.thread.collaborationEnabled).toBe(false);
+    let disTurn = await Effect.runPromise(Queue.take(provider.started));
+    while (disTurn.threadId !== "disabled-root") {
+      await provider.completeTurn(disTurn);
+      disTurn = await Effect.runPromise(Queue.take(provider.started));
+    }
+    const disMount = provider.opens.slice(opensBeforeDis).find(open => open.orchestrationMcp?.tools.length === 5)?.orchestrationMcp
+      ?? provider.opens.at(-1)!.orchestrationMcp!;
+    expect(disMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+    expect(disMount.staticInstructions).not.toContain("agent_spawn");
+    expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
+    await provider.completeTurn(disTurn);
   });
 });

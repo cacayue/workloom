@@ -82,7 +82,10 @@ it.effect("isolates Codex credentials and injects the static prefix once per nat
   const runtime = yield* openReadySession(harness, { ...makeOpenInput(), orchestrationMcp: first.mount });
   const command = harness.commands[0];
   assert(command?._tag === "StandardCommand");
+  expect(command.args.join(" ")).toContain("features.multi_agent=false");
+  expect(command.args.join(" ")).toContain("features.multi_agent_v2=false");
   expect(command.args.join(" ")).toContain("mcp_servers.workloom_orchestration=");
+  expect(command.args.join(" ")).toContain('default_tools_approval_mode="approve"');
   expect(command.args.join(" ")).toContain(first.mount.endpointUrl);
   expect(command.args.join(" ")).not.toContain(first.mount.bearerToken);
   expect(command.options.env?.WORKLOOM_MCP_TOKEN).toBe(first.mount.bearerToken);
