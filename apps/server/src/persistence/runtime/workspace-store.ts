@@ -147,12 +147,19 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       if (row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
       const treeIds = tx.select({ id: threads.id }).from(threads)
         .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all().map(t => t.id);
-      const activeDeliverable = tx.select({ deliverableRef: deliverableResponsibilities.deliverableRef })
+      const activeDeliverables = tx.select({
+        deliverableRef: deliverableResponsibilities.deliverableRef,
+        title: deliverableResponsibilities.title,
+      })
         .from(deliverableResponsibilities)
         .where(and(inArray(deliverableResponsibilities.ownerThreadId, treeIds), eq(deliverableResponsibilities.status, "active")))
-        .get();
-      if (activeDeliverable) {
-        throw new RuntimeError("Workspace:Busy", `当前线程仍持有未处置的交付责任（${activeDeliverable.deliverableRef}），请先正式移交或确认终止后再删除。`);
+        .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
+        .all();
+      if (activeDeliverables.length > 0) {
+        const list = activeDeliverables
+          .map(item => (item.title ? `${item.title} (${item.deliverableRef})` : item.deliverableRef))
+          .join("、");
+        throw new RuntimeError("Workspace:Busy", `当前线程仍持有 ${activeDeliverables.length} 项未处置的交付责任（${list}），请先正式移交或确认终止后再删除。`);
       }
       invalidateBoard(tx, row.parentThreadId ?? id, at);
       // Fence admission while the Host releases Provider scopes outside the transaction.
@@ -163,12 +170,19 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       const tree = tx.select().from(threads).where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all();
       if (!tree.some(t => t.id === id)) throw new RuntimeError("Thread:NotFound");
       const ids = tree.map(t => t.id);
-      const activeDeliverable = tx.select({ deliverableRef: deliverableResponsibilities.deliverableRef })
+      const activeDeliverables = tx.select({
+        deliverableRef: deliverableResponsibilities.deliverableRef,
+        title: deliverableResponsibilities.title,
+      })
         .from(deliverableResponsibilities)
         .where(and(inArray(deliverableResponsibilities.ownerThreadId, ids), eq(deliverableResponsibilities.status, "active")))
-        .get();
-      if (activeDeliverable) {
-        throw new RuntimeError("Workspace:Busy", `当前线程仍持有未处置的交付责任（${activeDeliverable.deliverableRef}），请先正式移交或确认终止后再删除。`);
+        .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
+        .all();
+      if (activeDeliverables.length > 0) {
+        const list = activeDeliverables
+          .map(item => (item.title ? `${item.title} (${item.deliverableRef})` : item.deliverableRef))
+          .join("、");
+        throw new RuntimeError("Workspace:Busy", `当前线程仍持有 ${activeDeliverables.length} 项未处置的交付责任（${list}），请先正式移交或确认终止后再删除。`);
       }
       const owned = or(inArray(delegations.parentThreadId, ids), inArray(delegations.childThreadId, ids));
       if (tree.some(t => !t.archivedAt) || tx.select().from(delegations)

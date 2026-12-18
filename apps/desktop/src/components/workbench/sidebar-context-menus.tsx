@@ -1,5 +1,5 @@
 import { ContextMenu as Menu } from "@base-ui/react/context-menu";
-import { Archive, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pin, Settings, SquarePen } from "lucide-react";
+import { Archive, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pin, Settings, SquarePen, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
@@ -29,7 +29,7 @@ export function ProjectContextMenu({ children, pinned, onAction }: {
   </>}>{children}</ContextActions>;
 }
 
-export type ThreadAction = "sameBranch" | "pin" | "settle" | "rename" | "unread" | "filter" | "copyReference" | "copyTitle" | "copyId" | "copyBranch" | "copyPath" | "archive";
+export type ThreadAction = "sameBranch" | "pin" | "settle" | "rename" | "unread" | "filter" | "copyReference" | "copyTitle" | "copyId" | "copyBranch" | "copyPath" | "archive" | "delete";
 export function ThreadContextMenu({ children, pinned, busy, completed, branch, path, settled, filtered, hasProject, pending, onAction }: {
   children: ReactNode; pinned: boolean; busy: boolean; completed: boolean; branch: string | null; path: string | null;
   settled: boolean; filtered: boolean; hasProject: boolean; pending: boolean;
@@ -52,5 +52,6 @@ export function ThreadContextMenu({ children, pinned, busy, completed, branch, p
     </Menu.SubmenuRoot>
     <Menu.Separator className="my-1 border-t border-hairline" />
     <Action danger disabled={busy || pending} onClick={() => onAction("archive")}><Archive />{t("archiveThread")}</Action>
+    <Action danger disabled={busy || pending} onClick={() => onAction("delete")}><Trash2 />{t("deleteThreadAction")}</Action>
   </>}>{children}</ContextActions>;
 }

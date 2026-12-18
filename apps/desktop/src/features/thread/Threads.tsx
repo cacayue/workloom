@@ -148,12 +148,20 @@ export function Conversation(props: Parameters<typeof useConversationController>
           <div className="flex flex-wrap items-center justify-center gap-2 text-center text-sm text-secondary">
             <span>{t("referenceArchived")} · {t("referenceReadonly")}</span>
             {isRootThread && props.model.initialThread?.archivedAt && (
-              project?.status === "archived" ? <span>{t("restoreProjectFirst")}</span> :
-              <Button size="sm" variant="outline" aria-label={t("namedAction", { action: t("restoreThread"), title: thread.title })}
-                disabled={settling || !!error || !snapshot || (!!thread.projectId && !project)}
-                onClick={() => void changeLifecycle()}>
-                {t("restoreThread")}
-              </Button>
+              <>
+                {project?.status === "archived" ? <span>{t("restoreProjectFirst")}</span> :
+                <Button size="sm" variant="outline" aria-label={t("namedAction", { action: t("restoreThread"), title: thread.title })}
+                  disabled={settling || !!error || !snapshot || (!!thread.projectId && !project)}
+                  onClick={() => void changeLifecycle()}>
+                  {t("restoreThread")}
+                </Button>}
+                {props.actions.onRequestDelete && (
+                  <Button size="sm" variant="danger" disabled={settling}
+                    onClick={() => props.actions.onRequestDelete?.(thread)}>
+                    {t("deleteThreadAction")}
+                  </Button>
+                )}
+              </>
             )}
           </div>
         ) :

@@ -120,6 +120,21 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }
   }
 
+  async function deleteThread(id: string) {
+    const pending = pendingLifecycle.current;
+    if (pending.has(id)) return false;
+    pending.add(id);
+    setSettlingIds(new Set(pending));
+    try {
+      await threads.deleteThread(id);
+      setThreads(rows => rows?.filter(row => row.id !== id));
+      return true;
+    } finally {
+      pending.delete(id);
+      setSettlingIds(new Set(pending));
+    }
+  }
+
   const allRows = listedThreads ?? [];
   const rows = allRows.filter(row => !row.archivedAt);
   const projectsById = new Map(projects.map(project => [project.id, project]));
@@ -152,6 +167,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     seedThreadIfAbsent, mergeCommandThread,
     archive: (id: string) => changeLifecycle(id, "archive"),
     restore: (id: string) => changeLifecycle(id, "restore"),
+    deleteThread,
     settle: (id: string) => changeLifecycle(id, "settle"),
     unsettle: (id: string) => changeLifecycle(id, "unsettle"),
     settlingIds,

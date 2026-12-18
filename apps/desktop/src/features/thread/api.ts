@@ -78,6 +78,7 @@ export const threads = {
   unsettle: (id: string) => api.threads.unsettle({ params: { threadId: id } }),
   archive: (id: string) => api.threads.archive({ params: { threadId: id } }),
   restore: (id: string) => api.threads.restore({ params: { threadId: id } }),
+  deleteThread: (id: string) => api.threads.deleteThread({ params: { threadId: id } }),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
   resolveTarget: (body: ResolveTargetBody, signal?: AbortSignal) =>
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),
