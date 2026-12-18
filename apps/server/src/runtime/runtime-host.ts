@@ -195,9 +195,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const tryRecoverUnconfirmedWriters = (targetThreadId?: ThreadId) => {
       if (!executorRef || unconfirmedWriteCwds.size === 0) return false;
       let recovered = false;
-      for (const [cwd, owners] of [...unconfirmedWriteCwds.entries()]) {
+      for (const [cwd, owners] of unconfirmedWriteCwds) {
         if (processMonitor?.hasLiveChildProcessForCwd(cwd)) continue;
-        for (const ownerId of [...owners]) {
+        for (const ownerId of owners) {
           if (targetThreadId && ownerId !== targetThreadId) continue;
           if (executorRef.hasOpenSession(ownerId)) continue;
           owners.delete(ownerId);

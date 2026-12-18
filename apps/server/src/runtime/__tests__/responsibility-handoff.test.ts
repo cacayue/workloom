@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { it } from "@effect/vitest";
-import { Effect, Queue, Stream } from "effect";
+import { type Cause, Effect, Queue, Stream } from "effect";
 import { expect } from "vitest";
 import type { FirstExecutionContext, HandoffReadResponse, HandoffTransferResult, ServerProvider } from "@workloom/contracts";
 import type { ProviderAdapter, ProviderDriver, ProviderOpenSessionInput, ProviderSessionEvent, ProviderTurnInput } from "@workloom/provider-core";
@@ -16,7 +16,8 @@ import { createBoardStore } from "../../persistence/runtime/board-store.ts";
 import { createCancellationStore } from "../../persistence/runtime/cancellation-store.ts";
 import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
-import { createResponsibilityStore } from "../../persistence/runtime/responsibility-store.ts";
+import { createResponsibilityStore, checkInputResponsibilityStale } from "../../persistence/runtime/responsibility-store.ts";
+import { inspectGitCandidateDetailed } from "../handoff-candidate.ts";
 import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
 import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
 import {
@@ -1257,7 +1258,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
         if (opt._tag === "None") throw new Error(`Timed out waiting for startTurn on ${threadId}`);
         return opt.value;
       });
-    const queuesByThread = new Map<string, { sessionId: string; events: Queue.Queue<ProviderSessionEvent> }>();
+    const queuesByThread = new Map<string, { sessionId: string; events: Queue.Queue<ProviderSessionEvent, Cause.Done> }>();
     const adapter: ProviderAdapter = {
       instanceId: "codex",
       driverKind: "codex",
@@ -1269,7 +1270,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
       }),
       openSession: input => {
         const sessionId = `session-${++nextSession}`;
-        const events = Effect.runSync(Queue.unbounded<ProviderSessionEvent>());
+        const events = Effect.runSync(Queue.unbounded<ProviderSessionEvent, Cause.Done>());
         return Effect.succeed({
           instanceId: "codex",
           driverKind: "codex",
@@ -1769,13 +1770,33 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
 
     const blockedDelete = await fetch(url + "/api/threads/thread-a", { method: "DELETE" });
     expect(blockedDelete.status).toBe(409);
-    const blockedDeleteBody = await blockedDelete.json() as { error: { code: string; params?: { referenceId?: string } } };
+    const blockedDeleteBody = await blockedDelete.json() as {
+      error: { code: string; params?: { referenceId?: string; deliverableCount?: number; deliverableTitles?: string } };
+    };
     expect(blockedDeleteBody.error.code).toBe("Workspace:Busy");
-    expect(blockedDeleteBody.error.params?.referenceId).toContain("deliv:export");
-    expect(blockedDeleteBody.error.params?.referenceId).toContain("deliv:report");
+    expect(blockedDeleteBody.error.params?.deliverableCount).toBe(2);
+    expect(blockedDeleteBody.error.params?.deliverableTitles).toContain("CSV 导出");
+    expect(blockedDeleteBody.error.params?.deliverableTitles).toContain("隐私评估报告");
+    // Must list human-readable titles without internal IDs or version numbers
+    expect(blockedDeleteBody.error.params?.deliverableTitles).not.toContain("deliv:export");
+    expect(blockedDeleteBody.error.params?.deliverableTitles).not.toContain("deliv:report");
+    expect(blockedDeleteBody.error.params?.deliverableTitles).not.toMatch(/\bv\d+\b/);
+    expect(blockedDeleteBody.error.params?.referenceId).toContain("恢复");
     // Blocked delete must NOT silently archive thread-a
     const snapAStillActive = await fetch(url + "/api/threads/thread-a").then(r => r.json());
     expect(snapAStillActive.thread.archivedAt).toBeNull();
+
+    // Verify archived -> blocked delete -> restore -> dispose -> delete path has no dead end
+    const archivedARes = await fetch(url + "/api/threads/thread-a/archive", { method: "POST" });
+    expect(archivedARes.status).toBe(200);
+    const archivedA = await archivedARes.json() as { archivedAt: string | null };
+    expect(archivedA.archivedAt).toBeTruthy();
+    const blockedArchivedDelete = await fetch(url + "/api/threads/thread-a", { method: "DELETE" });
+    expect(blockedArchivedDelete.status).toBe(409);
+    const restoredARes = await fetch(url + "/api/threads/thread-a/restore", { method: "POST" });
+    expect(restoredARes.status).toBe(200);
+    const restoredA = await restoredARes.json() as { archivedAt: string | null };
+    expect(restoredA.archivedAt).toBeNull();
 
     // Dispose both deliverables directly as user (transfer deliv:export -> thread-b, terminate deliv:report) then delete thread-a
     const freshCandidate = (await post(url, "/api/threads/thread-a/handoff/read", { ownerThreadId: "thread-a" }) as HandoffReadResponse).currentCandidate;
@@ -1816,5 +1837,506 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
       fromThreadDeleted: true,
       toThreadId: "thread-b",
     });
+    });
+  })));
+
+
+it.live("B1: unifies writer conflict checks so independent-worktree unrelated members do not block while associated, same-cwd and undetermined writers still block", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+    const responsibilities = createResponsibilityStore(db);
+    const repoMain = "/workspace/b1-main";
+    const wtOther = "/workspace/b1-wt-other";
+    const wtAssoc = "/workspace/b1-wt-assoc";
+
+    seedThread(db, "thread-a", "proj-b1");
+    seedThread(db, "thread-b", "proj-b1");
+    seedThread(db, "child-wt-other", "proj-b1", { readOnly: true, parentThreadId: "thread-a" });
+    seedThread(db, "child-wt-assoc", "proj-b1", { readOnly: true, parentThreadId: "thread-a" });
+    seedThread(db, "child-same-cwd", "proj-b1", { readOnly: true, parentThreadId: "thread-a" });
+    seedThread(db, "child-unknown-cwd", "proj-b1", { readOnly: true, parentThreadId: "thread-a" });
+
+    seedUserInputAndRun(db, { inputId: "inp-a1", runId: "run-a1", threadId: "thread-a", projectId: "proj-b1", cwd: repoMain });
+    seedUserInputAndRun(db, { inputId: "inp-b1", runId: "run-b1", threadId: "thread-b", projectId: "proj-b1", cwd: repoMain });
+
+    // 1. Active writable member in an INDEPENDENT worktree with NO deliverable association MUST NOT block transfer
+    seedUserInputAndRun(db, { inputId: "inp-c-other", runId: "run-c-other", threadId: "child-wt-other", projectId: "proj-b1", cwd: wtOther, status: "running" });
+    db.insert(delegations).values({
+      id: "del-wt-other", parentThreadId: "thread-a", parentRunId: "run-a1", childThreadId: "child-wt-other",
+      boundRunId: "run-c-other", shortHandle: "d1", requestKey: "rk-b1-1", depth: 1, status: "running",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "hb1", createdAt: AT, updatedAt: AT,
+    }).run();
+
+    const transferredWithOtherWt = responsibilities.transfer({
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 0,
+      requestKey: "rk-b1-transfer-ok",
+      authorizationBasis: "hand export to B while unrelated member works in independent worktree",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }, { candidateCheckoutPath: repoMain });
+    expect(transferredWithOtherWt).toMatchObject({
+      kind: "transferred",
+      responsibility: { deliverableRef: "deliv:export", ownerThreadId: "thread-b", version: 1 },
+    });
+
+    // Register deliv:other on thread-a to test blocking cases
+    expect(responsibilities.transfer({
+      deliverableRef: "deliv:other",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-b1-reg-other",
+      authorizationBasis: "register other",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }, { candidateCheckoutPath: repoMain }).kind).toBe("transferred");
+
+    // 2. Active writable member in an independent worktree that IS associated with the deliverable MUST block
+    seedUserInputAndRun(db, { inputId: "inp-c-assoc", runId: "run-c-assoc", threadId: "child-wt-assoc", projectId: "proj-b1", cwd: wtAssoc, status: "running" });
+    db.insert(delegations).values({
+      id: "del-wt-assoc", parentThreadId: "thread-a", parentRunId: "run-a1", childThreadId: "child-wt-assoc",
+      boundRunId: "run-c-assoc", shortHandle: "d2", requestKey: "rk-b1-2", depth: 1, status: "running",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "hb2", createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(deliverableAssociations).values({
+      entityKind: "delegation", entityId: "del-wt-assoc", deliverableRef: "deliv:other", deliverableVersion: 1, createdAt: AT,
+    }).run();
+
+    const blockedByAssoc = responsibilities.transfer({
+      deliverableRef: "deliv:other",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-b1-block-assoc",
+      authorizationBasis: "transfer other",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }, { candidateCheckoutPath: repoMain });
+    expect(blockedByAssoc).toMatchObject({ kind: "blocked", reason: "writer_active" });
+
+    // Settle associated member -> now test SAME-DIRECTORY unrelated writable member MUST block
+    db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-c-assoc")).run();
+    db.update(delegations).set({ status: "completed", settledAt: AT }).where(eq(delegations.id, "del-wt-assoc")).run();
+    seedUserInputAndRun(db, { inputId: "inp-c-same", runId: "run-c-same", threadId: "child-same-cwd", projectId: "proj-b1", cwd: repoMain, status: "running" });
+    db.insert(delegations).values({
+      id: "del-same-cwd", parentThreadId: "thread-a", parentRunId: "run-a1", childThreadId: "child-same-cwd",
+      boundRunId: "run-c-same", shortHandle: "d3", requestKey: "rk-b1-3", depth: 1, status: "running",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "hb3", createdAt: AT, updatedAt: AT,
+    }).run();
+
+    const blockedBySameCwd = responsibilities.transfer({
+      deliverableRef: "deliv:other",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-b1-block-same",
+      authorizationBasis: "transfer other",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }, { candidateCheckoutPath: repoMain });
+    expect(blockedBySameCwd).toMatchObject({ kind: "blocked", reason: "writer_active" });
+
+    // Settle same-cwd member -> now test UNDETERMINED checkout writable member MUST block
+    db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-c-same")).run();
+    db.update(delegations).set({ status: "completed", settledAt: AT }).where(eq(delegations.id, "del-same-cwd")).run();
+    db.insert(delegations).values({
+      id: "del-unknown-cwd", parentThreadId: "thread-a", parentRunId: "run-a1", childThreadId: "child-unknown-cwd",
+      boundRunId: null, shortHandle: "d4", requestKey: "rk-b1-4", depth: 1, status: "queued",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "hb4", createdAt: AT, updatedAt: AT,
+    }).run();
+
+    const blockedByUnknownCwd = responsibilities.transfer({
+      deliverableRef: "deliv:other",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 1,
+      requestKey: "rk-b1-block-unknown",
+      authorizationBasis: "transfer other",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }, { candidateCheckoutPath: repoMain });
+    expect(blockedByUnknownCwd).toMatchObject({ kind: "blocked", reason: "writer_active" });
+  })));
+
+it.live("B2: resolves cross-worktree candidate from same authorized source, skips untracked scan on plain list, catches same-length mtime-preserved edits, and diagnoses bounds", () =>
+  Effect.promise(() => withHost(async ({ repo, url, provider }) => {
+    const wtBDir = join(repo, "..", "wt-b");
+    execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "branch-b", wtBDir]);
+    const project = await post(url, "/api/projects", { name: "CrossWt", workspaceRoot: repo });
+    const slotB = await post(url, `/api/projects/${project.id}/worktree-slots`, { checkoutPath: wtBDir, readonly: false });
+    const settleLaunch = async (threadId: string) => {
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      const snap = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+      const abort = new AbortController();
+      try {
+        const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap.throughSeq}`, abort.signal);
+        await finishTurn(provider, turn);
+        while ((await next()).type !== "live.terminal") { /* wait */ }
+      } finally {
+        abort.abort();
+      }
+    };
+
+    await post(url, "/api/threads/launch", {
+      threadId: "thread-wt-a", commandId: "l-wt-a", prompt: "work in WT-A",
+      selection: TEST_SELECTION, policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    });
+    await settleLaunch("thread-wt-a");
+
+    await post(url, "/api/threads/launch", {
+      threadId: "thread-wt-b", commandId: "l-wt-b", prompt: "work in WT-B",
+      selection: TEST_SELECTION, policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: slotB.id },
+    });
+    await settleLaunch("thread-wt-b");
+
+    // Create an untracked file in WT-A with pinned mtime
+    const untrackedPath = join(repo, "candidate.txt");
+    const fixedTime = new Date("2026-12-18T00:00:00.000Z");
+    writeFileSync(untrackedPath, "alpha-1234\n");
+    utimesSync(untrackedPath, fixedTime, fixedTime);
+
+    // 1. Plain list query does NOT scan repo / read untracked files
+    const plainList = await post(url, "/api/threads/thread-wt-b/handoff/read", {}) as HandoffReadResponse;
+    expect(plainList.currentCandidate).toBeUndefined();
+
+    // 2. Targeted cross-worktree read from WT-B targeting ownerThreadId: thread-wt-a returns WT-A's checkout, NOT WT-B!
+    const crossRead0 = await post(url, "/api/threads/thread-wt-b/handoff/read", { ownerThreadId: "thread-wt-a" }) as HandoffReadResponse;
+    expect(crossRead0.currentCandidate?.checkoutPath).toBe(realpathSync(repo));
+    expect(crossRead0.currentCandidate?.dirtyFingerprint).toBeTruthy();
+
+    // 3. Same-length edit with IDENTICAL mtime/atime MUST change dirtyFingerprint and block transfer (E13)!
+    const origStat = statSync(untrackedPath);
+    writeFileSync(untrackedPath, "bravo-5678\n"); // exact same 11 bytes
+    utimesSync(untrackedPath, fixedTime, fixedTime);
+    expect(statSync(untrackedPath).size).toBe(origStat.size);
+    expect(statSync(untrackedPath).mtimeMs).toBe(origStat.mtimeMs);
+
+    const sameLengthBlocked = await post(url, "/api/threads/thread-wt-b/handoff/transfer", {
+      deliverableRef: "deliv:cross-wt",
+      title: "跨工作树导出",
+      fromThreadId: "thread-wt-a",
+      toThreadId: "thread-wt-b",
+      expectedVersion: 0,
+      requestKey: "rk-b2-same-len",
+      authorizationBasis: "B takes over from A across worktrees",
+      candidateBaseline: crossRead0.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(sameLengthBlocked).toMatchObject({ kind: "blocked", reason: "candidate_changed" });
+
+    // Re-read fresh candidate from WT-A -> cross-worktree transfer SUCCEEDS!
+    const crossRead1 = await post(url, "/api/threads/thread-wt-b/handoff/read", { ownerThreadId: "thread-wt-a" }) as HandoffReadResponse;
+    expect(crossRead1.currentCandidate?.dirtyFingerprint).not.toBe(crossRead0.currentCandidate?.dirtyFingerprint);
+    const crossTransfer = await post(url, "/api/threads/thread-wt-b/handoff/transfer", {
+      deliverableRef: "deliv:cross-wt",
+      title: "跨工作树导出",
+      fromThreadId: "thread-wt-a",
+      toThreadId: "thread-wt-b",
+      expectedVersion: 0,
+      requestKey: "rk-b2-cross-ok",
+      authorizationBasis: "B takes over from A across worktrees",
+      candidateBaseline: crossRead1.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(crossTransfer).toMatchObject({
+      kind: "transferred",
+      responsibility: { deliverableRef: "deliv:cross-wt", ownerThreadId: "thread-wt-b", version: 1 },
+    });
+
+    // Now historical participant thread-wt-a reads by deliverableRef -> resolves current owner's WT-B checkout!
+    const backRead = await post(url, "/api/threads/thread-wt-a/handoff/read", { deliverableRef: "deliv:cross-wt" }) as HandoffReadResponse;
+    expect(backRead.currentCandidate?.checkoutPath).toBe(realpathSync(wtBDir));
+
+    // 4. Bounded streaming inspection returns clear diagnostic on limit_exceeded
+    const bounded = await inspectGitCandidateDetailed(repo, { maxSingleFileBytes: 4 });
+    expect(bounded).toMatchObject({ ok: false, reasonCode: "limit_exceeded" });
+    if (!bounded.ok) {
+      expect(bounded.message).toContain("candidate.txt");
+    }
+  })));
+
+it.live("B3: removes latest-delegation guessing so reused members and authorized read-only checks are not falsely killed while stale writes stay blocked", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+    const responsibilities = createResponsibilityStore(db);
+    const execution = createRuntimeExecutionStore(db);
+    const cwd = "/workspace/b3";
+
+    seedThread(db, "thread-a", "proj-b3");
+    seedThread(db, "thread-b", "proj-b3");
+    seedThread(db, "child-reused", "proj-b3", { readOnly: true, parentThreadId: "thread-a" });
+
+    seedUserInputAndRun(db, { inputId: "inp-a-old", runId: "run-a-old", threadId: "thread-a", projectId: "proj-b3", cwd });
+    seedUserInputAndRun(db, { inputId: "inp-a-new", runId: "run-a-new", threadId: "thread-a", projectId: "proj-b3", cwd });
+    seedUserInputAndRun(db, { inputId: "inp-b-root", runId: "run-b-root", threadId: "thread-b", projectId: "proj-b3", cwd });
+
+    // Register & transfer deliv:export from A to B
+    expect(responsibilities.transfer({
+      deliverableRef: "deliv:export", fromThreadId: "thread-a", toThreadId: "thread-a",
+      expectedVersion: 0, requestKey: "rk-b3-reg", authorizationBasis: "reg export",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+
+    // Seed an older finished delegation on child-reused associated with deliv:export@v1
+    seedUserInputAndRun(db, { inputId: "inp-c-old", runId: "run-c-old", threadId: "child-reused", projectId: "proj-b3", cwd, status: "succeeded" });
+    db.insert(delegations).values({
+      id: "del-old-export", parentThreadId: "thread-a", parentRunId: "run-a-old", childThreadId: "child-reused",
+      boundRunId: "run-c-old", shortHandle: "d1", requestKey: "rk-b3-old", depth: 1, status: "completed",
+      settledAt: AT, runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "h1", createdAt: AT, updatedAt: AT,
+    }).run();
+    db.insert(deliverableAssociations).values({
+      entityKind: "delegation", entityId: "del-old-export", deliverableRef: "deliv:export", deliverableVersion: 1, createdAt: AT,
+    }).run();
+
+    expect(responsibilities.transfer({
+      deliverableRef: "deliv:export", fromThreadId: "thread-a", toThreadId: "thread-b",
+      expectedVersion: 1, requestKey: "rk-b3-move", authorizationBasis: "move export to B",
+    }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+
+    // 1. Reused child member starts a NEW unrelated writable task (no association with deliv:export) -> MUST NOT be killed!
+    db.insert(threadInputs).values({
+      id: "inp-c-reused-unrelated", threadId: "child-reused", sourceKind: "user", deliveryMode: "queue", status: "queued",
+      position: 0, prompt: "unrelated bookshelf task", attachmentsJson: [], expectedBindingJson: { projectId: "proj-b3", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" },
+      createdAt: "2026-12-18T00:05:00.000Z", updatedAt: "2026-12-18T00:05:00.000Z",
+    }).run();
+    expect(checkInputResponsibilityStale(db, "inp-c-reused-unrelated", "child-reused", undefined, null, "auto")).toEqual({ stale: false });
+
+    db.insert(delegations).values({
+      id: "del-new-unrelated", parentThreadId: "thread-a", parentRunId: "run-a-new", childThreadId: "child-reused",
+      followUpInputId: "inp-c-reused-unrelated", boundRunId: null, shortHandle: "d2", requestKey: "rk-b3-new", depth: 1, status: "queued",
+      runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "h2",
+      createdAt: "2026-12-18T00:05:00.000Z", updatedAt: "2026-12-18T00:05:00.000Z",
+    }).run();
+    const head = execution.nextInput()!;
+    expect(head.id).toBe("inp-c-reused-unrelated");
+    const claimedUnrelated = execution.finishPreflight(head, {
+      firstContext: makeContext(cwd, "proj-b3", "auto"),
+      binding: { binding: { projectId: "proj-b3", worktreeId: null }, project: null, slot: null },
+    }, "2026-12-18T00:05:01.000Z", false);
+    expect(claimedUnrelated?.inputId).toBe("inp-c-reused-unrelated");
+
+    // 2. Authorized read-only verification associated with deliv:export@v1 MUST NOT be falsely killed,
+    //    while writable continuation of del-old-export MUST still be strictly blocked!
+    db.insert(threadInputs).values({
+      id: "inp-ro-verify", threadId: "thread-a", sourceKind: "user", deliveryMode: "queue", status: "queued",
+      position: 0, prompt: "read-only history check", attachmentsJson: [], expectedBindingJson: { projectId: "proj-b3", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "read-only", interactionMode: "default" },
+      createdAt: "2026-12-18T00:06:00.000Z", updatedAt: "2026-12-18T00:06:00.000Z",
+    }).run();
+    db.insert(deliverableAssociations).values({
+      entityKind: "input", entityId: "inp-ro-verify", deliverableRef: "deliv:export", deliverableVersion: 1, createdAt: AT,
+    }).run();
+    expect(checkInputResponsibilityStale(db, "inp-ro-verify", "thread-a", undefined, null, "read-only")).toEqual({ stale: false });
+    expect(checkInputResponsibilityStale(db, "inp-ro-verify", "thread-a", undefined, null, "auto")).toMatchObject({
+      stale: true,
+      deliverableRef: "deliv:export",
+    });
+
+    // Multi-hop writable continuation of del-old-export is STILL blocked (no write authority resurrection!)
+    db.insert(threadInputs).values({
+      id: "inp-c-cont-1", threadId: "child-reused", sourceKind: "continuation",
+      continuationJson: { kind: "manual_resume", sourceRunId: "run-c-old" },
+      deliveryMode: "queue", status: "dispatched", position: 0, prompt: "cont 1",
+      attachmentsJson: [], expectedBindingJson: { projectId: "proj-b3", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" },
+      createdAt: "2026-12-18T00:07:00.000Z", updatedAt: "2026-12-18T00:07:00.000Z",
+    }).run();
+    db.insert(runs).values({
+      id: "run-c-cont-1", threadId: "child-reused", inputId: "inp-c-cont-1", status: "cancelled",
+      firstContextJson: makeContext(cwd, "proj-b3", "auto"),
+      createdAt: "2026-12-18T00:07:00.000Z", startedAt: "2026-12-18T00:07:00.000Z", finishedAt: "2026-12-18T00:07:00.000Z",
+    }).run();
+    db.insert(threadInputs).values({
+      id: "inp-c-cont-2", threadId: "child-reused", sourceKind: "continuation",
+      continuationJson: { kind: "manual_resume", sourceRunId: "run-c-cont-1" },
+      deliveryMode: "queue", status: "queued", position: 1, prompt: "cont 2",
+      attachmentsJson: [], expectedBindingJson: { projectId: "proj-b3", worktreeId: null },
+      selectionJson: TEST_SELECTION, policyJson: { runtimeMode: "auto", interactionMode: "default" },
+      createdAt: "2026-12-18T00:08:00.000Z", updatedAt: "2026-12-18T00:08:00.000Z",
+    }).run();
+    expect(checkInputResponsibilityStale(db, "inp-c-cont-2", "child-reused", undefined, null, "auto")).toMatchObject({
+      stale: true,
+      deliverableRef: "deliv:export",
+    });
+  })));
+
+it.live("B4: keeps unconfirmed writer locked until credible session/process exit without timeout unlock and without pausing unrelated queues", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const root = mkdtempSync(join(tmpdir(), "workloom-b4-"));
+    yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(root, { recursive: true, force: true })));
+    const repo = join(root, "repo");
+    mkdirSync(repo);
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"]);
+
+    let nextSession = 0;
+    const startedByThread = new Map<string, Queue.Queue<ProviderTurnInput>>();
+    const startedQueue = (threadId: string) => {
+      let q = startedByThread.get(threadId);
+      if (!q) {
+        q = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
+        startedByThread.set(threadId, q);
+      }
+      return q;
+    };
+    const queuesByThread = new Map<string, { sessionId: string; events: Queue.Queue<ProviderSessionEvent, Cause.Done> }>();
+
+    const adapter: ProviderAdapter = {
+      instanceId: "codex",
+      driverKind: "codex",
+      getCapabilities: () => Effect.succeed({
+        supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false,
+        supportsFork: false, supportsModelSelection: false, supportsUnload: false,
+        supportsEventSubscription: true, supportedRuntimeModes: ["read-only", "auto"],
+        supportsMcpConfig: true, mcpToolsReachable: true, canEnforceReadOnly: true,
+      }),
+      openSession: () => {
+        const sessionId = `b4-session-${++nextSession}`;
+        const events = Effect.runSync(Queue.unbounded<ProviderSessionEvent, Cause.Done>());
+        return Effect.succeed({
+          instanceId: "codex",
+          driverKind: "codex",
+          providerSessionId: sessionId,
+          subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(events) }),
+          ensureThread: ensureInput => {
+            queuesByThread.set(ensureInput.threadId, { sessionId, events });
+            return Effect.succeed("pt-" + ensureInput.threadId);
+          },
+          resumeThread: resumeInput => {
+            queuesByThread.set(resumeInput.threadId, { sessionId, events });
+            return Effect.void;
+          },
+          startTurn: turnInput => {
+            queuesByThread.set(turnInput.threadId, { sessionId, events });
+            return Queue.offer(startedQueue(turnInput.threadId), turnInput).pipe(Effect.as("turn-" + turnInput.runId));
+          },
+          // Simulate unconfirmed interrupt failure on thread-a
+          interruptTurn: () => Effect.fail({ code: "SessionBroken", message: "interrupt unconfirmed" } as never),
+          respondToRuntimeRequest: () => Effect.void,
+          readThreadSnapshot: snapInput => Effect.succeed({
+            threadId: snapInput.threadId,
+            providerThreadId: snapInput.providerThreadId,
+            capturedAt: AT,
+            title: "Thread",
+            latestTurn: null,
+            messages: [],
+            toolCalls: [],
+            pendingRequests: [],
+          }),
+        });
+      },
+    };
+    const snapshot = Effect.succeed<ServerProvider>({
+      instanceId: "codex", driver: "codex", installed: true, enabled: true, version: null, status: "ready",
+      auth: { status: "authenticated" }, checkedAt: AT, supportedRuntimeModes: ["auto", "read-only"],
+      models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
+      skills: [], slashCommands: [],
+    });
+    const driver: ProviderDriver<unknown> = {
+      driverKind: "codex",
+      metadata: { displayName: "Test", hasDefaultInstance: true },
+      defaultConfig: () => ({}),
+      create: input => Effect.succeed({
+        instanceId: input.instanceId, driverKind: "codex", enabled: true, displayName: "Test", adapter,
+        continuationIdentity: { driverKind: "codex", continuationKey: "test" },
+        snapshot: { getSnapshot: snapshot, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
+      }),
+    };
+
+    const { url } = yield* createHostProgram(runtimePaths({ WORKLOOM_HOME: root }, repo), 0, driver);
+    yield* Effect.promise(async () => {
+      const waitAttemptStarted = async (threadId: string, runId: string) => {
+        const abort = new AbortController();
+        try {
+          const snap0 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+          if (snap0.attempts?.some((a: { runId: string; native?: { startedAt?: string | null } }) => a.runId === runId && Boolean(a.native?.startedAt))) return;
+          const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap0.throughSeq}`, abort.signal);
+          while (true) {
+            const frame = await next();
+            if (frame.type === "sync.event" && frame.entry.change.kind === "attemptUpdated" &&
+                frame.entry.change.attempt.runId === runId && frame.entry.change.attempt.native?.startedAt) {
+              return;
+            }
+          }
+        } finally {
+          abort.abort();
+        }
+      };
+      const waitRunFinished = async (threadId: string, runId: string) => {
+        const abort = new AbortController();
+        try {
+          const snap0 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+          if (snap0.runs?.some((r: { id: string; finishedAt?: string }) => r.id === runId && Boolean(r.finishedAt))) return;
+          const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap0.throughSeq}`, abort.signal);
+          while (true) {
+            const frame = await next();
+            if (frame.type === "sync.event" && frame.entry.change.kind === "runUpdated" &&
+                frame.entry.change.run.id === runId && "finishedAt" in frame.entry.change.run) {
+              return;
+            }
+          }
+        } finally {
+          abort.abort();
+        }
+      };
+
+      const project = await post(url, "/api/projects", { name: "B4", workspaceRoot: repo });
+
+      // Launch root thread-a (writable in repo) and confirm running
+      await post(url, "/api/threads/launch", {
+        threadId: "thread-a", commandId: "b4-a", prompt: "write files",
+        selection: TEST_SELECTION, policy: { runtimeMode: "auto" },
+        binding: { projectId: project.id, worktreeId: null },
+      });
+      const turnA = await Effect.runPromise(Queue.take(startedQueue("thread-a")));
+      const entryA = queuesByThread.get("thread-a")!;
+      const waitAStarted = waitAttemptStarted("thread-a", turnA.runId);
+      await Effect.runPromise(Queue.offer(entryA.events, {
+        ...turnA, type: "turn.started", providerTurnId: "turn-" + turnA.runId,
+        providerSessionId: entryA.sessionId, startedAt: AT, at: AT,
+      }));
+      await waitAStarted;
+
+      // Trigger unconfirmed cancel on thread-a -> returns 409 Runtime:CancelUnconfirmed and locks repo
+      const cancelRes = await fetch(url + `/api/threads/thread-a/runs/${turnA.runId}/cancel`, { method: "POST" });
+      expect(cancelRes.status).toBe(409);
+      const cancelBody = await cancelRes.json() as { error: { code: string } };
+      expect(cancelBody.error.code).toBe("Runtime:CancelUnconfirmed");
+
+      // While thread-a's session is STILL open:
+      // 1. Launch writable thread-b on SAME repo -> must stay queued with queueState: "active" (NEVER paused!)
+      await post(url, "/api/threads/launch", {
+        threadId: "thread-b", commandId: "b4-b", prompt: "wait for repo writer",
+        selection: TEST_SELECTION, policy: { runtimeMode: "auto" },
+        binding: { projectId: project.id, worktreeId: null },
+      });
+      // 2. Launch read-only thread-ro on SAME repo -> must run immediately without being blocked!
+      await post(url, "/api/threads/launch", {
+        threadId: "thread-ro", commandId: "b4-ro", prompt: "inspect repo readonly",
+        selection: TEST_SELECTION, policy: { runtimeMode: "read-only" },
+        binding: { projectId: project.id, worktreeId: null },
+      });
+      const turnRo = await Effect.runPromise(Queue.take(startedQueue("thread-ro")).pipe(Effect.timeoutOption("2 seconds")));
+      expect(turnRo._tag).toBe("Some");
+
+      // Confirm NO timeout releases thread-b while thread-a's session is still open
+      const bBeforeExit = await Effect.runPromise(Queue.take(startedQueue("thread-b")).pipe(Effect.timeoutOption("150 millis")));
+      expect(bBeforeExit._tag).toBe("None");
+      const snapBBefore = await fetch(url + "/api/threads/thread-b").then(r => r.json());
+      expect(snapBBefore.thread.queueState).toBe("active");
+
+      // 3. Credible process/session exit on thread-a (stream EOF closes thread-a's session scope) ->
+      //    automatically clears unconfirmedWriteCwds and wakes thread-b WITHOUT manual resume or deleting thread-a!
+      const waitAFinished = waitRunFinished("thread-a", turnA.runId);
+      await Effect.runPromise(Queue.end(entryA.events));
+      const bAfterExit = await Effect.runPromise(Queue.take(startedQueue("thread-b")).pipe(Effect.timeoutOption("2 seconds")));
+      expect(bAfterExit._tag).toBe("Some");
+      await waitAFinished;
+
+      // Complete thread-b so thread-a can manually resume cleanly (NOT permanently stuck on historical unconfirmed cancel!)
+      if (bAfterExit._tag === "Some") {
+        const entryB = queuesByThread.get("thread-b")!;
+        const waitBFinished = waitRunFinished("thread-b", bAfterExit.value.runId);
+        await Effect.runPromise(Queue.offer(entryB.events, {
+          ...bAfterExit.value, type: "turn.terminal", providerTurnId: "turn-" + bAfterExit.value.runId,
+          providerSessionId: entryB.sessionId, at: AT, status: "completed",
+        }));
+        await waitBFinished;
+      }
+      const resumeA = await post(url, "/api/threads/thread-a/resume", { commandId: "b4-resume-a" });
+      expect(resumeA.kind).toBe("manual_resume");
     });
   })));
