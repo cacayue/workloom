@@ -48,8 +48,9 @@ function modelDisplay(model: ServerProviderModel) {
   return model.shortName ?? model.name;
 }
 
-export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel }: {
+export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
   emptyLabel?: string | undefined;
+  returnFocusTarget?: (() => HTMLElement | null) | undefined;
   capabilities: {
     retry?: () => void;
     preference: "steer" | "queue";
@@ -70,6 +71,9 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const closeFocusModeRef = useRef<"default" | "editor" | "none">("default");
+  const selectionCommittedRef = useRef(false);
+  const openedFromEditorRef = useRef(false);
   const available = providers.filter(provider => readyModels(provider).length);
   const showPickerLabel = !selection && !loading && !emptyLabel && available.length > 0;
   const selectedProvider = available.find(provider => provider.instanceId === selection?.instanceId);
@@ -84,7 +88,12 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const reasoningLabel = descriptor && reasoning ? formatOptionValue(descriptor.id, reasoning.id, descriptor, t)
     : effort !== undefined ? String(effort) + " · " + t("pickerUnsupported") : undefined;
   function select(next: ModelSelection, model: ServerProviderModel | undefined) {
+    selectionCommittedRef.current = true;
     onChange(resolveOptions(next, model));
+  }
+  function closeAndRestoreEditor() {
+    closeFocusModeRef.current = "editor";
+    setOpen(false);
   }
   const settings = useThreadSettings();
   const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
@@ -115,8 +124,24 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   }, []);
 
   return (
-    <Popover.Root open={open && !disabled} onOpenChange={value => {
-      if (value) { setProviderId(selection?.instanceId ?? ""); setSearch(""); }
+    <Popover.Root open={open && !disabled} onOpenChange={(value, eventDetails) => {
+      if (value) {
+        closeFocusModeRef.current = "default";
+        selectionCommittedRef.current = false;
+        const target = returnFocusTarget?.();
+        openedFromEditorRef.current = Boolean(target && target.contains(document.activeElement));
+        setProviderId(selection?.instanceId ?? "");
+        setSearch("");
+      } else if (eventDetails.reason === "outside-press" || eventDetails.reason === "focus-out") {
+        closeFocusModeRef.current = "none";
+      } else if (
+        selectionCommittedRef.current ||
+        (eventDetails.reason === "escape-key" && openedFromEditorRef.current)
+      ) {
+        closeFocusModeRef.current = "editor";
+      } else {
+        closeFocusModeRef.current = "default";
+      }
       setOpen(value);
     }}>
       <Popover.Trigger disabled={disabled} render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}>
@@ -137,7 +162,24 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
-          <Popover.Popup initialFocus={input} className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}>
+          <Popover.Popup
+            initialFocus={input}
+            finalFocus={() => {
+              const mode = closeFocusModeRef.current;
+              closeFocusModeRef.current = "default";
+              selectionCommittedRef.current = false;
+              openedFromEditorRef.current = false;
+              if (mode === "none") return false;
+              if (mode === "editor") {
+                const target = returnFocusTarget?.();
+                if (target && target.isConnected && target.isContentEditable && !target.closest("[inert]")) {
+                  return target;
+                }
+              }
+              return true;
+            }}
+            className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}
+          >
             <Popover.Title className="sr-only">{t("modelPicker")}</Popover.Title>
             {capabilities.retry && <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-danger">
               {t("pickerFailed")}<Button variant="outline" onClick={capabilities.retry}>{t("usageRetry")}</Button>
@@ -172,6 +214,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                           className="relative isolate w-full justify-between px-2 text-left font-normal aria-pressed:text-primary"
                           onClick={() => {
                             if (!selected) select(restore({ instanceId: viewed.instanceId, model: model.slug }), model);
+                            if (selected || !model.capabilities?.optionDescriptors?.length) closeAndRestoreEditor();
                           }}>
                           {selected && <MotionMenuHighlight layoutId="picker-model" className="-z-10 bg-active" />}
                           <span data-i18n-preserve className="min-w-0 truncate">{favorite(model.slug) && "★ "}{modelDisplay(model)}</span>
@@ -205,7 +248,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                             <span data-i18n-preserve className="px-2 text-[11px] text-secondary">{label}</span>
                             {option.options.map(choice => (
                               <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
-                                className="relative isolate justify-start" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
+                                className="relative isolate justify-start" onClick={() => { changeOption(option.id, choice.id); closeAndRestoreEditor(); }}>
                                 {value === choice.id && <MotionMenuHighlight layoutId={`picker-option-${option.id}`} className="-z-10 bg-active" />}
                                 <span data-i18n-preserve>{formatOptionValue(option.id, choice.id, option, t)}</span>
                               </Button>
@@ -225,7 +268,12 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                 {(["steer", "queue"] as const).map(option => (
                   <Button key={option} size="xs" disabled={option === "steer" && steerDisabled} aria-pressed={preference === option}
                     className="h-5 px-1.5 text-[11px] aria-pressed:bg-active aria-pressed:text-primary"
-                    onClick={() => { if (preference !== option) changePreference(option); }}>
+                    onClick={() => {
+                      if (preference !== option) {
+                        selectionCommittedRef.current = true;
+                        changePreference(option);
+                      }
+                    }}>
                     {t(option === "steer" ? "steer" : "queueAction")}
                   </Button>
                 ))}
@@ -436,6 +484,9 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   team?: UnifiedComposerTeamTrigger | undefined;
 }) {
   const { t } = useTranslation("workbench");
+  const editorDomRef = useRef<HTMLElement | null>(null);
+  const resolvedEditorRef = editor.editorRef ?? editorDomRef;
+  const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
   const teamLabel = team
     ? (team.label ?? (team.badgeCount && team.badgeCount > 0
       ? t("teamTriggerLabelActive", { selected: team.badgeCount })
@@ -470,8 +521,9 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
 
   return <>
     <TiptapComposer {...editor}
+      editorRef={resolvedEditorRef}
       footerLeft={teamButton}
-      footerRight={<>{delivery}<ModelPicker {...picker} /></>}
+      footerRight={<>{delivery}<ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} /></>}
       primaryAction={<ComposerPrimaryAction {...primary} type="button" />}
     />
     <ComposerContextStrip {...context} />
