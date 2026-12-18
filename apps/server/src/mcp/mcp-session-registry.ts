@@ -15,8 +15,8 @@ const boardInstructions = [
 const rootInstructions = [
   sharedBoardInstructions,
   "For gaps use agent_read_thread per authorized thread: page view rounds back to checkedThrough (include supplements), then view input for relevant originals. Never compare positions across threads.",
-  "Use handoff_read({}) to inspect authorized deliverable responsibilities, receipts, late evidence and currentCandidate. Natural research handoffs never transfer responsibility.",
-  "When the user clearly requests transferring, completing or terminating a deliverable, inspect state with handoff_read first and call handoff_transfer directly (clarify only missing target/scope when ambiguous; never transfer for research-only requests). Normal dispatch needs no pre-registration or v0 self-transfer; register A->B atomically at expectedVersion 0 on first formal transfer with associatedDelegationIds/associatedInputIds.",
+  "Use handoff_read({}) to list authorized deliverable responsibilities, receipts and late evidence (pass deliverableRef, ownerThreadId or includeCandidate:true to inspect the authoritative source candidate). Natural research handoffs never transfer responsibility.",
+  "When the user clearly requests transferring, completing or terminating a deliverable, inspect the source candidate with handoff_read({deliverableRef}) or handoff_read({ownerThreadId}) first and call handoff_transfer directly (clarify only missing target/scope when ambiguous; never transfer for research-only requests). Normal dispatch needs no pre-registration or v0 self-transfer; register A->B atomically at expectedVersion 0 on first formal transfer with associatedDelegationIds/associatedInputIds.",
 ].join("\n");
 const instructions = [
   rootInstructions,

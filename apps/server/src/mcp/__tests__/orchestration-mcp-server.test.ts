@@ -66,14 +66,14 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.instructionFingerprint).toBe("925c8071c94479c97881571ace72e690ec97aa4c5ce6b302a721fe25123f42b0");
+  expect(mount.instructionFingerprint).toBe("85079a11fc08c7436ee7095cca8aaa3ec1525deda9f2ba49fe49817b8e58045d");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
   expect(rootMount.staticInstructions).toContain("handoff_read");
   expect(rootMount.staticInstructions).toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
-  expect(rootMount.instructionFingerprint).toBe("33eabc29f97d16daa11c25aa474c246d60600a9e41fb143db60aca5536200de3");
+  expect(rootMount.instructionFingerprint).toBe("2e66e5ec326de9523cdcebdf99c6b52616f3a39af4a198c57142b70c86b6dde6");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
   expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);

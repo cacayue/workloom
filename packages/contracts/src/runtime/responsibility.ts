@@ -101,6 +101,7 @@ export const handoffReadQuerySchema = z.object({
   deliverableRef: nonEmpty.exactOptional(),
   ownerThreadId: nonEmpty.exactOptional(),
   includeClosed: z.boolean().exactOptional(),
+  includeCandidate: z.boolean().exactOptional(),
 });
 export type HandoffReadQuery = DeepReadonly<z.infer<typeof handoffReadQuerySchema>>;
 
@@ -109,6 +110,7 @@ export const handoffReadResponseSchema = z.object({
   handoffs: z.array(responsibilityHandoffReceiptSchema),
   lateDelegations: z.array(lateDelegationEvidenceSchema).exactOptional(),
   currentCandidate: deliverableCandidateBaselineSchema.exactOptional(),
+  candidateIssue: z.string().exactOptional(),
 });
 export type HandoffReadResponse = z.infer<typeof handoffReadResponseSchema>;
 

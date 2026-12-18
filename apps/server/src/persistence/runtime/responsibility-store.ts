@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type {
   DeliverableResponsibility,
@@ -13,6 +15,7 @@ import type {
 } from "@workloom/contracts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import type {
+  RelevantChildWriter,
   ResponsibilityReadScope,
   ResponsibilityStore,
   ResponsibilityTransferAuth,
@@ -25,10 +28,12 @@ import {
   delegations,
   deliverableAssociations,
   deliverableResponsibilities,
+  projects,
   responsibilityHandoffs,
   runs,
   threadInputs,
   threads,
+  worktreeSlots,
 } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { readActiveRun, toRun } from "./thread-read-store.ts";
@@ -760,40 +765,148 @@ function resolveTraceabilityUserInput(
   return { ok: true, authorizationInputId: authInput.id };
 }
 
+function normalizeCheckoutPath(cwd: string | null | undefined): string | null {
+  if (!cwd) return null;
+  try {
+    return realpathSync(cwd);
+  } catch {
+    return resolve(cwd);
+  }
+}
+
+function resolveThreadCheckoutPath(db: SqliteDb, threadId: string): string | null {
+  const threadRow = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
+    .from(threads).where(eq(threads.id, threadId)).get();
+  if (threadRow?.worktreeId) {
+    const slot = db.select({ checkoutPath: worktreeSlots.checkoutPath })
+      .from(worktreeSlots).where(eq(worktreeSlots.id, threadRow.worktreeId)).get();
+    if (slot?.checkoutPath) return normalizeCheckoutPath(slot.checkoutPath);
+  }
+  if (threadRow?.projectId) {
+    const project = db.select({ workspaceRoot: projects.workspaceRoot })
+      .from(projects).where(eq(projects.id, threadRow.projectId)).get();
+    if (project?.workspaceRoot) return normalizeCheckoutPath(project.workspaceRoot);
+  }
+  const latestRun = db.select({ firstContextJson: runs.firstContextJson })
+    .from(runs).where(eq(runs.threadId, threadId))
+    .orderBy(desc(runs.createdAt), desc(runs.id)).get();
+  return normalizeCheckoutPath(latestRun?.firstContextJson.policy.cwd);
+}
+
+function resolveChildDelegationCwd(
+  db: SqliteDb,
+  del: Pick<typeof delegations.$inferSelect, "boundRunId" | "childThreadId" | "adoptionSnapshotJson">,
+): string | null {
+  if (del.boundRunId) {
+    const boundRun = db.select({ firstContextJson: runs.firstContextJson })
+      .from(runs).where(eq(runs.id, del.boundRunId)).get();
+    const cwd = normalizeCheckoutPath(boundRun?.firstContextJson.policy.cwd);
+    if (cwd) return cwd;
+  }
+  const latestChildRun = db.select({ firstContextJson: runs.firstContextJson })
+    .from(runs).where(eq(runs.threadId, del.childThreadId))
+    .orderBy(desc(runs.createdAt), desc(runs.id)).get();
+  const latestCwd = normalizeCheckoutPath(latestChildRun?.firstContextJson.policy.cwd);
+  if (latestCwd) return latestCwd;
+  const snapshotCwd = normalizeCheckoutPath(del.adoptionSnapshotJson?.cwd);
+  if (snapshotCwd) return snapshotCwd;
+  return resolveThreadCheckoutPath(db, del.childThreadId);
+}
+
+function classifyRelevantChildWriters(
+  db: SqliteDb,
+  input: {
+    readonly sourceThreadId: string;
+    readonly deliverableRef: string;
+    readonly associatedDelegationIds?: readonly string[];
+    readonly candidateCheckoutPaths: readonly (string | null | undefined)[];
+  },
+): RelevantChildWriter[] {
+  const explicitSet = new Set(input.associatedDelegationIds ?? []);
+  const protectedCwds = new Set<string>();
+  for (const path of input.candidateCheckoutPaths) {
+    const normalized = normalizeCheckoutPath(path);
+    if (normalized) protectedCwds.add(normalized);
+  }
+  const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
+  const childDelegations = db.select().from(delegations)
+    .where(eq(delegations.parentThreadId, input.sourceThreadId))
+    .all();
+
+  const relevant: RelevantChildWriter[] = [];
+  for (const del of childDelegations) {
+    if (del.runtimeMode === "read-only") continue;
+    const isActive = activeStatuses.has(del.status) || readActiveRun(db, del.childThreadId) !== null;
+    const assoc = resolveDelegationAssociation(db, del);
+    const childCwd = resolveChildDelegationCwd(db, del);
+    const isExplicitOrSameDeliverable = explicitSet.has(del.id) || assoc?.deliverableRef === input.deliverableRef;
+    let reason: RelevantChildWriter["reason"] | null = null;
+    if (isExplicitOrSameDeliverable) {
+      reason = "associated_deliverable";
+    } else if (!childCwd || protectedCwds.size === 0) {
+      reason = "undetermined_checkout";
+    } else if (protectedCwds.has(childCwd)) {
+      reason = "same_checkout";
+    }
+    if (!reason) continue;
+    relevant.push({
+      delegationId: del.id,
+      handle: del.shortHandle,
+      childThreadId: del.childThreadId,
+      childCwd,
+      isActive,
+      reason,
+    });
+  }
+  return relevant;
+}
+
 function checkAssociatedWritersIdle(
   tx: WriteTxDb,
   sourceThreadId: string | null | undefined,
   input: HandoffTransferBody,
   auth: ResponsibilityTransferAuth,
+  preflight: ResponsibilityTransferPreflight,
   currentProjected: DeliverableResponsibility | null,
 ): Extract<HandoffTransferResult, { readonly kind: "blocked" }> | null {
   if (!sourceThreadId) return null;
   const activeRun = readActiveRun(tx, sourceThreadId);
   if (activeRun && !(sourceThreadId === auth.callerThreadId && auth.callerRunId && activeRun.runId === auth.callerRunId)) {
-    return {
-      kind: "blocked",
-      reason: "writer_active",
-      current: currentProjected,
-      message: `原责任线程 ${sourceThreadId} 仍有活动运行，请先中断或等待写者退出后再正式操作。`,
-    };
-  }
-  const explicitSet = new Set(input.associatedDelegationIds ?? []);
-  const childDelegations = tx.select().from(delegations)
-    .where(eq(delegations.parentThreadId, sourceThreadId))
-    .all();
-  const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
-  for (const del of childDelegations) {
-    const isActive = activeStatuses.has(del.status) || readActiveRun(tx, del.childThreadId) !== null;
-    if (!isActive || del.runtimeMode === "read-only") continue;
-    const assoc = resolveDelegationAssociation(tx, del);
-    if (assoc && assoc.deliverableRef !== input.deliverableRef && !explicitSet.has(del.id)) {
-      continue;
+    const activeRunRow = tx.select({ firstContextJson: runs.firstContextJson })
+      .from(runs).where(eq(runs.id, activeRun.runId)).get();
+    if (activeRunRow?.firstContextJson.policy.runtimeMode !== "read-only") {
+      return {
+        kind: "blocked",
+        reason: "writer_active",
+        current: currentProjected,
+        message: `原责任线程 ${sourceThreadId} 仍有活动写入运行，请先中断或等待写者退出后再正式操作。`,
+      };
     }
+  }
+  const sourceCheckoutPath = resolveThreadCheckoutPath(tx, sourceThreadId);
+  const relevantWriters = classifyRelevantChildWriters(tx, {
+    sourceThreadId,
+    deliverableRef: input.deliverableRef,
+    ...(input.associatedDelegationIds && { associatedDelegationIds: input.associatedDelegationIds }),
+    candidateCheckoutPaths: [
+      preflight.verifiedCandidate?.checkoutPath,
+      preflight.candidateCheckoutPath,
+      input.candidateBaseline?.checkoutPath,
+      sourceCheckoutPath,
+    ],
+  });
+  for (const writer of relevantWriters) {
+    if (!writer.isActive) continue;
+    const detail = writer.reason === "associated_deliverable"
+      ? `原责任线程的关联写者成员 ${writer.handle} 仍在运行`
+      : writer.reason === "same_checkout"
+        ? `原责任线程同工作目录的写者成员 ${writer.handle} 仍在运行`
+        : `原责任线程的可写成员 ${writer.handle} 仍在运行且无法确认独立工作副本`;
     return {
       kind: "blocked",
       reason: "writer_active",
       current: currentProjected,
-      message: `原责任线程的关联写者成员 ${del.shortHandle} 仍在运行，请先中断并确认写者退出后再操作。`,
+      message: `${detail}，请先中断并确认写者退出后再操作。`,
     };
   }
   return null;
@@ -807,6 +920,69 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
       return row ? projectResponsibility(db, row) : null;
     }),
 
+    resolveCandidateSource: ({
+      callerThreadId,
+      callerKind,
+      mode,
+      action = "transfer",
+      deliverableRef,
+      explicitSourceThreadId,
+      toThreadId,
+      includeCandidate,
+      authorizedPeerThreadIds,
+    }) => withReadTx(db.$client, () => {
+      const callerThread = db.select().from(threads).where(eq(threads.id, callerThreadId)).get();
+      if (!callerThread || callerThread.readOnly || callerThread.parentThreadId !== null) {
+        return { sourceThreadId: null, authorized: false };
+      }
+      const authorizedPeers = resolveEffectiveAuthorizedPeers(db, callerThread, authorizedPeerThreadIds);
+      const callerScope: ResponsibilityReadScope = {
+        callerThreadId,
+        callerKind,
+        projectId: callerThread.projectId,
+        worktreeId: callerThread.worktreeId,
+        authorizedPeerThreadIds: authorizedPeers,
+      };
+      if (deliverableRef) {
+        const existing = db.select().from(deliverableResponsibilities)
+          .where(eq(deliverableResponsibilities.deliverableRef, deliverableRef)).get();
+        if (existing) {
+          if (mode === "transfer" && (action === "complete" || action === "terminate")) {
+            const authorized = existing.ownerThreadId === callerThreadId;
+            return { sourceThreadId: authorized ? existing.ownerThreadId : null, authorized };
+          }
+          const visible = isDeliverableVisible(db, existing, callerScope, authorizedPeers);
+          const userCrossWorktreeTakeover =
+            mode === "transfer" &&
+            callerKind === "user" &&
+            toThreadId === callerThreadId &&
+            existing.projectId === callerThread.projectId;
+          const authorized = visible || userCrossWorktreeTakeover;
+          return { sourceThreadId: authorized ? existing.ownerThreadId : null, authorized };
+        }
+      }
+      if (explicitSourceThreadId) {
+        const sourceThread = db.select().from(threads).where(eq(threads.id, explicitSourceThreadId)).get();
+        if (!sourceThread || sourceThread.readOnly || sourceThread.parentThreadId !== null) {
+          return { sourceThreadId: null, authorized: false };
+        }
+        if (sourceThread.projectId !== callerThread.projectId) {
+          return { sourceThreadId: null, authorized: false };
+        }
+        const authorized =
+          sourceThread.id === callerThreadId ||
+          authorizedPeers.has(sourceThread.id) ||
+          callerKind === "user";
+        return { sourceThreadId: authorized ? sourceThread.id : null, authorized };
+      }
+      if (mode === "read" && includeCandidate === true) {
+        return { sourceThreadId: callerThreadId, authorized: true };
+      }
+      return { sourceThreadId: null, authorized: true };
+    }),
+
+    listRelevantChildWriters: input => withReadTx(db.$client, () => classifyRelevantChildWriters(db, input)),
+
     read: (query: HandoffReadQuery, scope: ResponsibilityReadScope): HandoffReadResponse => withReadTx(db.$client, () => {
       const callerThread = db.select().from(threads).where(eq(threads.id, scope.callerThreadId)).get();
       if (!callerThread) throw new RuntimeError("Thread:NotFound");
@@ -816,6 +992,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           responsibilities: [],
           handoffs: [],
           ...(scope.currentCandidate && { currentCandidate: scope.currentCandidate }),
+          ...(scope.candidateIssue && { candidateIssue: scope.candidateIssue }),
         };
       }
       const authorizedPeers = resolveEffectiveAuthorizedPeers(db, callerThread, scope.authorizedPeerThreadIds);
@@ -852,6 +1029,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         handoffs,
         ...(lateDelegations.length > 0 && { lateDelegations }),
         ...(scope.currentCandidate && { currentCandidate: scope.currentCandidate }),
+        ...(scope.candidateIssue && { candidateIssue: scope.candidateIssue }),
       };
     }),
 
@@ -1018,7 +1196,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         }
         const preflightBlocked = checkPreflightBlockers();
         if (preflightBlocked) return preflightBlocked;
-        const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, currentProjected);
+        const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, preflight, currentProjected);
         if (writerBlocked) return writerBlocked;
 
         const nextStatus = action === "complete" ? "completed" : "terminated";
@@ -1188,7 +1366,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         const preflightBlocked = checkPreflightBlockers();
         if (preflightBlocked) return preflightBlocked;
         if (fromThread.id !== targetThread.id) {
-          const writerBlocked = checkAssociatedWritersIdle(tx, fromThread.id, input, auth, null);
+          const writerBlocked = checkAssociatedWritersIdle(tx, fromThread.id, input, auth, preflight, null);
           if (writerBlocked) return writerBlocked;
         }
 
@@ -1339,7 +1517,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
       const preflightBlocked = checkPreflightBlockers();
       if (preflightBlocked) return preflightBlocked;
       if (existingRow.ownerThreadId !== targetThread.id) {
-        const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, currentProjected);
+        const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, preflight, currentProjected);
         if (writerBlocked) return writerBlocked;
       }
 

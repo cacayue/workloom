@@ -30,7 +30,7 @@ const argumentHints: Record<string, string> = {
   agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
   agent_interrupt: 'Use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt one specific active Run.',
   agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
-  handoff_read: 'Use {} or {"deliverableRef":"...","ownerThreadId":"...","includeClosed":false}.',
+  handoff_read: 'Use {} to list responsibilities, or pass {"deliverableRef":"..."}, {"ownerThreadId":"..."} or {"includeCandidate":true} to inspect the authoritative candidate.',
   handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',

@@ -168,8 +168,10 @@ it.live("enforces real Git dirtyFingerprint, mandatory candidate baseline, scope
     expect(launchB.kind).toBe("accepted");
     expect(launchX.kind).toBe("accepted");
 
-    // 1. Read returns currentCandidate with real headCommit and dirtyFingerprint
-    const readA = await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse;
+    // 1. Plain list query omits candidate; targeted read returns real headCommit and dirtyFingerprint
+    const listA = await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse;
+    expect(listA.currentCandidate).toBeUndefined();
+    const readA = await post(url, "/api/threads/thread-a/handoff/read", { ownerThreadId: "thread-a" }) as HandoffReadResponse;
     expect(readA.currentCandidate?.headCommit).toBeTruthy();
     expect(readA.currentCandidate?.dirtyFingerprint).toBe("clean");
 
@@ -233,7 +235,7 @@ it.live("enforces real Git dirtyFingerprint, mandatory candidate baseline, scope
 
     // 6. Authorized peer thread-b sees deliv:export and dirtyFingerprint tracks uncommitted CSV edits without changing HEAD
     writeFileSync(join(repo, "export.csv"), "id,name\n1,alpha\n");
-    const readB1 = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    const readB1 = await post(url, "/api/threads/thread-b/handoff/read", { deliverableRef: "deliv:export" }) as HandoffReadResponse;
     expect(readB1.responsibilities.map(r => r.deliverableRef)).toEqual(["deliv:export"]);
     expect(readB1.currentCandidate?.dirtyFingerprint).toBeTruthy();
     expect(readB1.currentCandidate?.dirtyFingerprint).not.toBe("clean");
@@ -252,7 +254,7 @@ it.live("enforces real Git dirtyFingerprint, mandatory candidate baseline, scope
     expect(staleDirty).toMatchObject({ kind: "blocked", reason: "candidate_changed" });
 
     // Re-read fresh dirtyFingerprint -> transfer succeeds!
-    const readB2 = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    const readB2 = await post(url, "/api/threads/thread-b/handoff/read", { deliverableRef: "deliv:export" }) as HandoffReadResponse;
     expect(readB2.currentCandidate?.dirtyFingerprint).not.toBe(readB1.currentCandidate?.dirtyFingerprint);
     const moved = await post(url, "/api/threads/thread-b/handoff/transfer", {
       deliverableRef: "deliv:export",
@@ -821,7 +823,7 @@ it.live("enforces stale responsibility across claimNext, multi-hop continuations
       entityKind: "input", entityId: "inp-a-root", deliverableRef: "deliv:export", deliverableVersion: 1, createdAt: AT,
     }).run();
     seedUserInputAndRun(db, { inputId: "inp-ce-q", runId: "run-ce-q", threadId: "child-exp", projectId: "proj-1", cwd, status: "queued", inputStatus: "queued" });
-    seedUserInputAndRun(db, { inputId: "inp-cs-q", runId: "run-cs-q", threadId: "child-shelf", projectId: "proj-1", cwd, status: "queued", inputStatus: "queued" });
+    seedUserInputAndRun(db, { inputId: "inp-cs-q", runId: "run-cs-q", threadId: "child-shelf", projectId: "proj-1", cwd: "/workspace/demo-bookshelf", status: "queued", inputStatus: "queued" });
     db.insert(delegations).values([
       {
         id: "del-exp-q", parentThreadId: "thread-a", parentRunId: "run-a-root", childThreadId: "child-exp",
@@ -1437,7 +1439,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     ]);
 
     // 2. Normal dispatch requires NO pre-registration or v0 self-transfer; passing an unregistered deliverableRef is still rejected
-    const readA0 = await mcpCall(mountA, "handoff_read", {});
+    const readA0 = await mcpCall(mountA, "handoff_read", { includeCandidate: true });
     expect(readA0.isError).toBe(false);
     expect(readA0.data.currentCandidate?.headCommit).toBeTruthy();
     expect(readA0.data.responsibilities).toEqual([]);
@@ -1564,7 +1566,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     // Research prompt has NO <responsibility_authorization> block; natural research handoff does not register responsibility or create pending approvals
     const researchBlocks = turnBResearch.hostInstructions ?? [];
     expect(researchBlocks.some(b => b.key === "responsibility_authorization")).toBe(false);
-    const readB0 = await mcpCall(mountB, "handoff_read", {});
+    const readB0 = await mcpCall(mountB, "handoff_read", { ownerThreadId: "thread-a" });
     expect(readB0.isError).toBe(false);
     expect(readB0.data.responsibilities).toEqual([]);
     await settleTurn("thread-b", turnBResearch);
@@ -1612,7 +1614,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     expect((turnBTakeover.hostInstructions ?? []).some(b => b.key === "responsibility_authorization")).toBe(false);
 
     const mountB2 = mountByThread.get("thread-b")!;
-    const readB1 = await mcpCall(mountB2, "handoff_read", {});
+    const readB1 = await mcpCall(mountB2, "handoff_read", { ownerThreadId: "thread-a" });
     const transferred = await mcpCall(mountB2, "handoff_transfer", {
       deliverableRef: "deliv:export",
       title: "CSV 导出",
@@ -1693,7 +1695,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     const turnC = await takeTurn("thread-c");
     await waitRunning("thread-c", turnC);
     const mountC = mountByThread.get("thread-c")!;
-    const readC = await mcpCall(mountC, "handoff_read", {});
+    const readC = await mcpCall(mountC, "handoff_read", { deliverableRef: "deliv:export" });
 
     // B -> A wins v1 -> v2; C competing on stale fromThreadId hits owner_conflict, stale version hits version_conflict
     const raceWin = await post(url, "/api/threads/thread-b/handoff/transfer", {
@@ -1733,7 +1735,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     await settleTurn("thread-c", turnC);
 
     // E13: Mutate file after handoff_read -> transfer with stale candidateBaseline blocks with candidate_changed
-    const readBDrift = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    const readBDrift = await post(url, "/api/threads/thread-b/handoff/read", { deliverableRef: "deliv:export" }) as HandoffReadResponse;
     writeFileSync(join(repo, "drift.txt"), "changed-before-transfer\n");
     const driftBlocked = await post(url, "/api/threads/thread-b/handoff/transfer", {
       deliverableRef: "deliv:export",
@@ -1752,7 +1754,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     });
 
     // 9. E24/E25: Deleting thread-a while holding MULTIPLE active deliverables lists ALL of them and blocks until disposed
-    const freshReadA = await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse;
+    const freshReadA = await post(url, "/api/threads/thread-a/handoff/read", { ownerThreadId: "thread-a" }) as HandoffReadResponse;
     const regSecond = await post(url, "/api/threads/thread-b/handoff/transfer", {
       deliverableRef: "deliv:report",
       title: "隐私评估报告",
@@ -1776,7 +1778,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     expect(snapAStillActive.thread.archivedAt).toBeNull();
 
     // Dispose both deliverables directly as user (transfer deliv:export -> thread-b, terminate deliv:report) then delete thread-a
-    const freshCandidate = (await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse).currentCandidate;
+    const freshCandidate = (await post(url, "/api/threads/thread-a/handoff/read", { ownerThreadId: "thread-a" }) as HandoffReadResponse).currentCandidate;
     expect((await post(url, "/api/threads/thread-a/handoff/transfer", {
       deliverableRef: "deliv:export",
       action: "transfer",

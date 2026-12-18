@@ -10,7 +10,7 @@ import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
-import { canonicalizeCheckoutPath, inspectGitCandidate, verifyHandoffCandidate } from "./handoff-candidate.ts";
+import { canonicalizeCheckoutPath, inspectGitCandidateDetailed, verifyHandoffCandidate } from "./handoff-candidate.ts";
 import { constants, realpathSync } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { HostInstructionBlock } from "@workloom/provider-core";
@@ -793,9 +793,34 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!responsibilities) return { responsibilities: [], handoffs: [] };
       const resolved = resolveCheckoutBinding(threadId);
       if (!resolved) throw new RuntimeError("Thread:NotFound");
-      const currentCandidate = resolved.checkoutPath && resolved.isGitProject
-        ? (await inspectGitCandidate(resolved.checkoutPath)) ?? undefined
+      let currentCandidate: Awaited<ReturnType<typeof inspectGitCandidateDetailed>> extends infer R
+        ? R extends { readonly ok: true; readonly candidate: infer C } ? C | undefined : undefined
         : undefined;
+      let candidateIssue: string | undefined;
+      const shouldInspectCandidate =
+        query.includeCandidate !== false &&
+        (query.includeCandidate === true || query.deliverableRef !== undefined || query.ownerThreadId !== undefined);
+      if (shouldInspectCandidate) {
+        const source = responsibilities.resolveCandidateSource({
+          callerThreadId: threadId,
+          callerKind: caller.callerKind,
+          mode: "read",
+          ...(query.deliverableRef !== undefined && { deliverableRef: query.deliverableRef }),
+          ...(query.ownerThreadId !== undefined && { explicitSourceThreadId: query.ownerThreadId }),
+          ...(query.includeCandidate !== undefined && { includeCandidate: query.includeCandidate }),
+        });
+        if (source.authorized && source.sourceThreadId) {
+          const sourceCheckout = resolveCheckoutBinding(source.sourceThreadId);
+          if (sourceCheckout?.checkoutPath && sourceCheckout.isGitProject) {
+            const inspected = await inspectGitCandidateDetailed(sourceCheckout.checkoutPath);
+            if (inspected.ok) {
+              currentCandidate = inspected.candidate;
+            } else {
+              candidateIssue = inspected.message;
+            }
+          }
+        }
+      }
       await authorizeMutation(threadId);
       caller.recheck?.();
       return responsibilities.read(query, {
@@ -804,6 +829,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         projectId: resolved.binding.projectId,
         worktreeId: resolved.binding.worktreeId,
         ...(currentCandidate && { currentCandidate }),
+        ...(candidateIssue && { candidateIssue }),
       });
     };
     const transferHandoff = async (
@@ -817,45 +843,68 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (delegations.managedChild(callerThreadId)) throw new RuntimeError("Thread:ReadOnly");
       const operator = caller.callerKind === "agent" ? `agent:${callerThreadId}` : "user";
       const action = body.action ?? "transfer";
-      const current = responsibilities.get(body.deliverableRef);
-      const sourceThreadId = (action === "complete" || action === "terminate")
-        ? (current?.ownerThreadId ?? body.fromThreadId ?? null)
-        : (body.fromThreadId ?? current?.ownerThreadId ?? null);
-      const targetThreadId = body.toThreadId ?? current?.ownerThreadId ?? null;
+      const sourceResolution = responsibilities.resolveCandidateSource({
+        callerThreadId,
+        callerKind: caller.callerKind,
+        mode: "transfer",
+        action,
+        deliverableRef: body.deliverableRef,
+        ...(body.fromThreadId !== undefined && { explicitSourceThreadId: body.fromThreadId }),
+        ...(body.toThreadId !== undefined && { toThreadId: body.toThreadId }),
+      });
+      const sourceThreadId = sourceResolution.authorized ? sourceResolution.sourceThreadId : null;
+      const sourceCheckout = sourceThreadId ? resolveCheckoutBinding(sourceThreadId) : null;
 
       let writerUnknown = false;
       let writerUnknownReason: string | undefined;
       const cwdsToCheck = new Set<string>();
-      const checkUnconfirmedCancel = (snap: Pick<ThreadSnapshot, "attempts"> | null, label: string) => {
+      const checkUnconfirmedCancel = (snap: Pick<ThreadSnapshot, "attempts" | "runs"> | null, label: string) => {
         if (writerUnknown || !snap) return;
         const latestAttempt = snap.attempts.at(-1);
-        if (latestAttempt?.cancellation && (latestAttempt.cancellation.delivery === "unconfirmed" || latestAttempt.cancellation.delivery === "pending")) {
+        if (!latestAttempt || latestAttempt.native.kind === "terminal") return;
+        if (latestAttempt.dispatch.kind === "notSent" || latestAttempt.dispatch.kind === "rejected") return;
+        if (latestAttempt.cancellation && (latestAttempt.cancellation.delivery === "unconfirmed" || latestAttempt.cancellation.delivery === "pending")) {
+          const latestRun = snap.runs.find(run => run.id === latestAttempt.runId);
+          if (latestRun?.firstContext?.policy.runtimeMode === "read-only") return;
           writerUnknown = true;
           writerUnknownReason = `${label}中断确认状态未知，需先确认写者已退出后再正式操作。`;
         }
       };
 
-      const sourceCheckout = sourceThreadId ? resolveCheckoutBinding(sourceThreadId) : null;
-      const targetCheckout = targetThreadId ? resolveCheckoutBinding(targetThreadId) : null;
       if (sourceThreadId) {
         const sourceSnap = readStore.snapshot(sourceThreadId);
         checkUnconfirmedCancel(sourceSnap, "原责任线程");
-        const latestCwd = sourceSnap?.runs.at(-1)?.firstContext?.policy.cwd;
-        if (latestCwd) cwdsToCheck.add(latestCwd);
-        if (sourceCheckout?.checkoutPath) cwdsToCheck.add(sourceCheckout.checkoutPath);
-        for (const child of sourceSnap?.delegations?.items ?? []) {
-          if (child.runtimeMode === "read-only") continue;
+        const candidateCheckoutPaths: string[] = [];
+        if (sourceCheckout?.checkoutPath) {
+          cwdsToCheck.add(sourceCheckout.checkoutPath);
+          candidateCheckoutPaths.push(sourceCheckout.checkoutPath);
+        } else {
+          const latestCwd = sourceSnap?.runs.at(-1)?.firstContext?.policy.cwd;
+          if (latestCwd) {
+            cwdsToCheck.add(latestCwd);
+            candidateCheckoutPaths.push(latestCwd);
+          }
+        }
+        if (body.candidateBaseline?.checkoutPath) {
+          cwdsToCheck.add(body.candidateBaseline.checkoutPath);
+          candidateCheckoutPaths.push(body.candidateBaseline.checkoutPath);
+          const canonicalRequested = await canonicalizeCheckoutPath(body.candidateBaseline.checkoutPath);
+          if (canonicalRequested) {
+            cwdsToCheck.add(canonicalRequested);
+            candidateCheckoutPaths.push(canonicalRequested);
+          }
+        }
+        const relevantChildren = responsibilities.listRelevantChildWriters({
+          sourceThreadId,
+          deliverableRef: body.deliverableRef,
+          ...(body.associatedDelegationIds && { associatedDelegationIds: body.associatedDelegationIds }),
+          candidateCheckoutPaths,
+        });
+        for (const child of relevantChildren) {
           const childSnap = readStore.snapshot(child.childThreadId);
           checkUnconfirmedCancel(childSnap, `原责任线程关联写者成员 ${child.handle}`);
-          const childCwd = childSnap?.runs.at(-1)?.firstContext?.policy.cwd;
-          if (childCwd) cwdsToCheck.add(childCwd);
+          if (child.childCwd) cwdsToCheck.add(child.childCwd);
         }
-      }
-      if (targetCheckout?.checkoutPath) cwdsToCheck.add(targetCheckout.checkoutPath);
-      if (body.candidateBaseline?.checkoutPath) {
-        cwdsToCheck.add(body.candidateBaseline.checkoutPath);
-        const canonicalRequested = await canonicalizeCheckoutPath(body.candidateBaseline.checkoutPath);
-        if (canonicalRequested) cwdsToCheck.add(canonicalRequested);
       }
       if (!writerUnknown) {
         for (const cwd of cwdsToCheck) {
@@ -868,13 +917,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         }
       }
 
-      const resolvedCheckout = sourceCheckout ?? targetCheckout ?? resolveCheckoutBinding(callerThreadId);
-      const candidateCheck = writerUnknown
+      const candidateCheck = writerUnknown || !sourceCheckout
         ? {}
         : await verifyHandoffCandidate({
           action,
-          expectedCheckoutPath: resolvedCheckout?.checkoutPath ?? null,
-          isGitProject: resolvedCheckout?.isGitProject ?? false,
+          expectedCheckoutPath: sourceCheckout.checkoutPath,
+          isGitProject: sourceCheckout.isGitProject,
           ...(body.candidateBaseline && { requested: body.candidateBaseline }),
         });
 
@@ -893,6 +941,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         {
           writerUnknown,
           ...(writerUnknownReason && { writerUnknownReason }),
+          ...(sourceCheckout && { candidateCheckoutPath: sourceCheckout.checkoutPath }),
           ...candidateCheck,
         },
       );

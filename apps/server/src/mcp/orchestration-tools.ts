@@ -28,11 +28,12 @@ const readThreadTool = {
 const handoffTools = [
   {
     name: "handoff_read",
-    description: "Read authorized deliverable responsibilities, handoff receipts, late evidence and candidate.",
+    description: "Read handoff state; pass deliverableRef, ownerThreadId or includeCandidate for candidate.",
     inputSchema: object({
       deliverableRef: string,
       ownerThreadId: string,
       includeClosed: { type: "boolean" },
+      includeCandidate: { type: "boolean" },
     }),
   },
   {
