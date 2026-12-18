@@ -44,7 +44,7 @@ async function verify(file: string, id: string, cwd: string) {
 
 function userText(raw: string) {
   const withoutSkill = raw.replace(
-    /^<skill name="[^"]+" location="[^"]+">[\s\S]*?\n<\/skill>\n\n/u,
+    /^(?:<skill name="[^"]+" location="[^"]+">[\s\S]*?\n<\/skill>\r?\n\r?\n)+/u,
     "",
   );
   return stripHostContextBlocks(withoutSkill);

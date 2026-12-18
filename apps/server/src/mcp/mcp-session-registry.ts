@@ -40,6 +40,12 @@ const profiles = {
   root: profile(rootInstructions, rootTools),
   parent: profile(instructions, orchestrationTools),
 };
+/** Ordered longest-first so Antigravity transcript readback strips the exact mounted instruction prefix. */
+export const STATIC_ORCHESTRATION_PREFIXES: readonly string[] = [
+  instructions,
+  rootInstructions,
+  boardInstructions,
+];
 export type McpScope = keyof typeof profiles;
 export const MCP_PATH = "/mcp/orchestration";
 

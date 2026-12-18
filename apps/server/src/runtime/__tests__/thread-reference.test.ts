@@ -34,8 +34,14 @@ it.live("replays launch and send, projects only accepted references and leaves a
     const dispatched = await Effect.runPromise(Queue.take(provider.started));
     expect(dispatched.prompt).toBe(launch.prompt);
     expect(dispatched.hostInstructions).toContainEqual(expect.objectContaining({
-      key: "thread_references", kind: "workspace_context", text: expect.stringContaining('"messages":[{"role":"user","text":"first"}]'),
+      key: "thread_references",
+      kind: "workspace_context",
+      text: expect.stringMatching(/^<thread_references>.*<\/thread_references>$/u),
     }));
+    const refBlock = dispatched.hostInstructions?.find(b => b.key === "thread_references");
+    expect(refBlock?.text).toContain('"threadId":"t"');
+    expect(refBlock?.text).toContain('"authorizedRoundCount":1');
+    expect(refBlock?.text).not.toContain('"messages"');
     const path = "/api/threads/t-replay";
     const read = (suffix = "") => fetch(url + path + "/reference?sourceId=t" + suffix).then(r => r.json());
     expect(await read()).toEqual({ status: "active", threadId: "t", title: "first" });
@@ -51,7 +57,7 @@ it.live("replays launch and send, projects only accepted references and leaves a
     expect((await post(url, path + "/send", { ...send, references: [{ kind: "thread", threadId: "missing" }] })).kind).toBe("commandConflict");
     expect(await read("&inputId=wrong")).toEqual({ status: "unavailable" });
     expect(await read("&inputId=" + accepted.receipt.inputId)).toEqual({
-      status: "archived", threadId: "t", title: "first", messages: [{ role: "user", text: "first" }],
+      status: "archived", threadId: "t", title: "first",
     });
     expect((await snapshot("t-replay")).inputs).toEqual([expect.objectContaining({ references }), expect.objectContaining({ references })]);
     expect(await snapshot("t")).toEqual(archived);

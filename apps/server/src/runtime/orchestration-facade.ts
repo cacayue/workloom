@@ -46,6 +46,7 @@ import {
   type MemberDetailSourceResult,
   type MemberDirectorySourceResult,
 } from "./member-reuse.ts";
+import type { SegmentReadOptions } from "./thread-segment.ts";
 import { runSelection } from "./spawn-selection.ts";
 import { delegationModes } from "./policy-resolver.ts";
 import { getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
@@ -231,10 +232,11 @@ interface OrchestrationFacadeDeps {
   readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
   readonly authorize?: (id: string) => Promise<void>;
   readonly isAuthorizedReference?: (targetThreadId: string, sourceThreadId: string) => boolean;
+  readonly authorizeReferenceCutoff?: (targetThreadId: string, sourceThreadId: string) => { readonly maxEventRowId: number } | null;
   readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
   readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
   readonly isWriterBlockedForCwd?: (cwd: string) => boolean;
-  readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
+  readonly segment?: (query: ThreadSegmentQuery, options?: SegmentReadOptions) => Promise<ThreadSegment>;
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout">;
@@ -244,7 +246,7 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, isAuthorizedReference, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, isAuthorizedReference, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -539,16 +541,24 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
       const callerId = typeof parent === "string" ? parent : parent.parentThreadId;
       await authorizeReadTarget(parent, query.threadId);
       if (!segment) reject("caller_not_authorized");
-      const page = await segment(query);
-      await authorizeReadTarget(parent, query.threadId);
       const isReferencedPeer = query.threadId !== callerId && !kernel.listByParent(callerId).some(row => row.childThreadId === query.threadId);
-      if (!isReferencedPeer) return page;
-      // Referenced peer reads never expose the source thread's private child delegation metadata.
-      if ("view" in page && page.view === "rounds") {
-        return { ...page, rounds: page.rounds.map(round => ({ ...round, tasks: [] })) };
+      const cutoff = isReferencedPeer ? authorizeReferenceCutoff?.(callerId, query.threadId) : undefined;
+      if (isReferencedPeer && authorizeReferenceCutoff && !cutoff) {
+        if (typeof parent === "string") throw new RuntimeError("Thread:NotFound");
+        reject("caller_not_authorized");
       }
-      if ("view" in page && page.view === "input") {
-        return { ...page, tasks: [] };
+      const readOptions: SegmentReadOptions | undefined = isReferencedPeer
+        ? {
+          ...(cutoff && { maxEventRowId: cutoff.maxEventRowId }),
+          excludeDelegationResults: true,
+          stripPeerPrivateMetadata: true,
+        }
+        : undefined;
+      const page = await segment(query, readOptions);
+      await authorizeReadTarget(parent, query.threadId);
+      if (isReferencedPeer && authorizeReferenceCutoff && !authorizeReferenceCutoff(callerId, query.threadId)) {
+        if (typeof parent === "string") throw new RuntimeError("Thread:NotFound");
+        reject("caller_not_authorized");
       }
       return page;
     },

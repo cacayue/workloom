@@ -1,6 +1,6 @@
 import { runExecutionResultSchema, toExecutionMentionRef, type Attempt, type ExecutionAdoptionRecord, type HistoryRound, type ThreadInput } from "@workloom/contracts";
-import { and, desc, eq, getColumns, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import type { LedgerSourceKind, ThreadContinuityLedger, ThreadHistory } from "../../shared/ports/thread-history.ts";
+import { and, desc, eq, getColumns, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { LedgerSourceKind, ThreadContinuityLedger, ThreadHistory, ThreadHistoryReadOptions } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
 import { historyTasks } from "./history-tasks.ts";
 import { timelineProjection } from "./thread-events.ts";
@@ -21,7 +21,23 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
   return attempt.native.kind === "unobserved" ? "unknown" : "delivered";
 }
 
-function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" | "expand") {
+function inputReadFilter(options?: ThreadHistoryReadOptions) {
+  const cutoff = options?.maxEventRowId !== undefined
+    ? sql`exists (
+        select 1 from thread_events te
+        where te.thread_id = ${inputs.threadId}
+          and te.event_type = 'inputUpdated'
+          and json_extract(te.payload_json, '$.input.id') = ${inputs.id}
+          and te.rowid <= ${options.maxEventRowId}
+      )`
+    : undefined;
+  const excludeDelegation = options?.excludeDelegationResults
+    ? ne(inputs.sourceKind, "delegation_result")
+    : undefined;
+  return and(cutoff, excludeDelegation);
+}
+
+function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" | "expand", options?: ThreadHistoryReadOptions) {
   if (!ids.length) return [];
   const runRows = db.select({
     id: runs.id,
@@ -33,8 +49,11 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     .where(and(eq(runs.threadId, threadId), inArray(runs.inputId, ids))).all();
   const runIds = runRows.map(run => run.id);
   const prompt = view === "page" ? sql<string>`substr(${inputs.prompt}, 1, 160)` : inputs.prompt;
-  const rows = db.select({ ...getColumns(inputs), prompt }).from(inputs).where(and(eq(inputs.threadId, threadId),
-    or(inArray(inputs.id, ids), inArray(inputs.targetRunId, runIds)))).orderBy(sql`rowid`).all().map(toThreadInput);
+  const rows = db.select({ ...getColumns(inputs), prompt }).from(inputs).where(and(
+    eq(inputs.threadId, threadId),
+    or(inArray(inputs.id, ids), inArray(inputs.targetRunId, runIds)),
+    inputReadFilter(options),
+  )).orderBy(sql`rowid`).all().map(toThreadInput);
   const tasks = historyTasks(db, threadId, rows, runIds);
   const byId = new Map(rows.map(input => [input.id, input]));
   const attemptRows = db.select().from(attempts).where(inArray(attempts.runId, runIds))
@@ -158,35 +177,55 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
 
 export function createThreadHistory(db: SqliteDb): ThreadHistory {
   const ordinal = sql<number>`${inputs}.rowid`;
-  const locate = (threadId: string, id: string) => db.select({ ordinal, id: inputs.id, target: inputs.targetRunId })
-    .from(inputs).where(and(eq(inputs.threadId, threadId), eq(inputs.id, id))).get();
+  const locate = (threadId: string, id: string, options?: ThreadHistoryReadOptions) => db.select({ ordinal, id: inputs.id, target: inputs.targetRunId })
+    .from(inputs).where(and(eq(inputs.threadId, threadId), eq(inputs.id, id), inputReadFilter(options))).get();
   return {
-    page: (threadId, limit, beforeInputId) => withReadTx(db.$client, () => {
+    page: (threadId, limit, beforeInputId, options) => withReadTx(db.$client, () => {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new RangeError("Invalid history page size");
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
-      const cursor = beforeInputId === undefined ? undefined : locate(threadId, beforeInputId);
+      const cursor = beforeInputId === undefined ? undefined : locate(threadId, beforeInputId, options);
       if (beforeInputId !== undefined && !cursor) return null;
       const keys = db.select({ id: inputs.id }).from(inputs)
         .leftJoin(runs, and(eq(runs.threadId, threadId), eq(runs.id, inputs.targetRunId)))
         .where(and(eq(inputs.threadId, threadId), or(isNull(inputs.targetRunId), eq(runs.inputId, inputs.id)),
+          inputReadFilter(options),
           cursor && lt(ordinal, cursor.ordinal))).orderBy(desc(ordinal)).limit(limit + 1).all();
       const ids = keys.slice(0, limit).map(key => key.id);
-      const rounds = readRounds(db, threadId, ids, "page").map(({ inputs: _, ...round }) => round);
+      const rounds = readRounds(db, threadId, ids, "page", options).map(({ inputs: _, ...round }) => round);
       return { rounds, nextBeforeInputId: keys.length > limit ? ids.at(-1)! : null };
     }),
-    expand: (threadId, inputId) => withReadTx(db.$client, () => {
-      const input = locate(threadId, inputId);
+    expand: (threadId, inputId, options) => withReadTx(db.$client, () => {
+      const input = locate(threadId, inputId, options);
       if (!input) return null;
       const root = input.target === null ? input : db.select({ id: runs.inputId }).from(runs)
         .where(and(eq(runs.threadId, threadId), eq(runs.id, input.target))).get();
-      if (!root || !locate(threadId, root.id)) return null;
-      const round = readRounds(db, threadId, [root.id], "expand")[0]!;
+      if (!root || !locate(threadId, root.id, options)) return null;
+      const round = readRounds(db, threadId, [root.id], "expand", options)[0]!;
       const cwd = round.run && db.select({ cwd: sql<string>`json_extract(${runs.firstContextJson}, '$.policy.cwd')` })
         .from(runs).where(and(eq(runs.threadId, threadId), eq(runs.id, round.run.id))).get()?.cwd;
       const timeline = round.run && timelineProjection(db, threadId, round.run.id)[round.run.id];
       const assistantMessageIds = timeline ? [...timeline.values()]
         .filter(item => item.kind === "assistant_message").map(item => item.refId) : [];
       return { ...round, assistantMessageIds, cwd: cwd ?? undefined };
+    }),
+    authorizedInputIdsThrough: (threadId, options) => withReadTx(db.$client, () => {
+      if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
+      const allAuthorized = db.select({ id: inputs.id }).from(inputs)
+        .where(and(eq(inputs.threadId, threadId), inputReadFilter(options)))
+        .orderBy(desc(ordinal)).all();
+      const rootRows = db.select({ id: inputs.id }).from(inputs)
+        .leftJoin(runs, and(eq(runs.threadId, threadId), eq(runs.id, inputs.targetRunId)))
+        .where(and(
+          eq(inputs.threadId, threadId),
+          or(isNull(inputs.targetRunId), eq(runs.inputId, inputs.id)),
+          inputReadFilter(options),
+        ))
+        .orderBy(desc(ordinal)).all();
+      return {
+        count: rootRows.length,
+        latestInputId: rootRows[0]?.id ?? null,
+        allowedInputIds: new Set(allAuthorized.map(row => row.id)),
+      };
     }),
     continuityLedger: (threadId): ThreadContinuityLedger | null => withReadTx(db.$client, () => {
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;

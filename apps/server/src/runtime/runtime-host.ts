@@ -347,7 +347,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
     };
     const threadRead = createThreadRead(readStore, loadHistory, executor.listPendingRequests, threadCounts);
-    const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead);
+    const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
@@ -635,7 +635,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           },
         }));
         const blocks = Effect.promise(async signal => [
-          ...(await referenceBlocks(claim, readReference, signal)),
+          ...(await referenceBlocks(claim, readReference, readStore, workspaceStore, signal)),
           ...(continuityPlan?.block ? [continuityPlan.block] : []),
           ...executionContextBlocks(threadSnapshot, delegationSnapshot, claim.inputId, claim.runId),
         ]);
@@ -782,6 +782,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           return readStore.hasAuthorizedReference?.(targetThreadId, sourceThreadId, target.binding) === true;
         } catch {
           return false;
+        }
+      },
+      authorizeReferenceCutoff(targetThreadId, sourceThreadId) {
+        try {
+          if (delegations.managedChild(targetThreadId) || delegations.managedChild(sourceThreadId)) return null;
+          const target = workspaceStore.readBinding(targetThreadId);
+          return readStore.authorizedReferenceCutoff?.(targetThreadId, sourceThreadId, target.binding) ?? null;
+        } catch {
+          return null;
         }
       },
       send: ({ childThreadId, ...body }, caller, checkAdmission) =>
