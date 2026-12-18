@@ -150,6 +150,9 @@ it("serves sandboxed HTML previews with sibling workspace assets while enforcing
   const htmlFile = await fetch(url + "/api/threads/t/workspace-file?path=index.html").then(r => r.json());
   expect(htmlFile.mimeType).toBe("text/html");
   expect(htmlFile.previewUrl).toMatch(/^\/api\/workspace-preview\/[A-Za-z0-9_-]{32,}\/index\.html\?v=/);
+  // Repeated reads of an unchanged HTML file reuse the exact same token and version query.
+  const htmlFileRepeat = await fetch(url + "/api/threads/t/workspace-file?path=index.html").then(r => r.json());
+  expect(htmlFileRepeat.previewUrl).toBe(htmlFile.previewUrl);
 
   const previewHtml = await fetch(url + htmlFile.previewUrl);
   expect(previewHtml.status).toBe(200);
@@ -194,6 +197,12 @@ it("serves sandboxed HTML previews with sibling workspace assets while enforcing
   expect((await fetch(url + "/api/workspace-preview/" + "a".repeat(43) + "/app.js")).status).toBe(404);
   // Non-preview Host APIs still deny cross-site/null-origin reads.
   expect((await fetch(url + "/api/threads/t", { headers: { "sec-fetch-site": "cross-site", origin: "null" } })).status).toBe(403);
+
+  // Real file updates preserve the scoped token while advancing the ?v= version stamp.
+  writeFileSync(join(repo, "index.html"), '<!doctype html><html><body><p>v2</p><script src="./app.js"></script></body></html>');
+  const htmlFileUpdated = await fetch(url + "/api/threads/t/workspace-file?path=index.html").then(r => r.json());
+  expect(htmlFileUpdated.previewUrl.startsWith(basePrefix + "index.html?v=")).toBe(true);
+  expect(htmlFileUpdated.previewUrl).not.toBe(htmlFile.previewUrl);
 
   // Deleting the owning thread invalidates old preview tokens immediately.
   const deleted = await fetch(url + "/api/threads/t", { method: "DELETE" });

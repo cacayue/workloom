@@ -401,6 +401,7 @@ export function WorkbenchShell() {
                   const deleted = await index.deleteThread(thread.id);
                   if (deleted) {
                     useUiStore.getState().unpinThread(thread.id);
+                    useRightPanelStore.getState().removeThread(thread.id);
                     leaveConversation(`thread:${thread.id}`, thread);
                     setNotice(current => current?.threadId === thread.id ? null : current);
                   }
@@ -409,7 +410,7 @@ export function WorkbenchShell() {
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
           </main>
-          <ThreadInspectorSurface binding={binding} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+          <ThreadInspectorSurface binding={binding} threadsById={index.byId} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}

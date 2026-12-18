@@ -63,6 +63,8 @@ export class WorkspacePreviewRegistry {
       const existing = this.byToken.get(existingToken);
       if (existing && existing.expiresAt > now) {
         existing.expiresAt = now + PREVIEW_TOKEN_TTL_MS;
+        this.byToken.delete(existingToken);
+        this.byToken.set(existingToken, existing);
         return existingToken;
       }
       this.byScope.delete(scopeKey);
@@ -86,6 +88,9 @@ export class WorkspacePreviewRegistry {
       this.revoke(token);
       return undefined;
     }
+    entry.expiresAt = now + PREVIEW_TOKEN_TTL_MS;
+    this.byToken.delete(token);
+    this.byToken.set(token, entry);
     return { threadId: entry.threadId, root: entry.root };
   }
 
@@ -95,6 +100,12 @@ export class WorkspacePreviewRegistry {
     this.byToken.delete(token);
     const scopeKey = `${entry.threadId}\0${entry.root}`;
     if (this.byScope.get(scopeKey) === token) this.byScope.delete(scopeKey);
+  }
+
+  revokeThread(threadId: string): void {
+    for (const entry of [...this.byToken.values()]) {
+      if (entry.threadId === threadId) this.revoke(entry.token);
+    }
   }
 
   private prune(now: number): void {
