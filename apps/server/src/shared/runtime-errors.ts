@@ -43,12 +43,14 @@ export class RuntimeError extends Error {
   readonly status: 400 | 404 | 409;
 
   readonly referenceId: string | undefined;
+  readonly params: Readonly<Record<string, string | number>> | undefined;
 
-  constructor(code: RuntimeErrorCode, referenceId?: string) {
+  constructor(code: RuntimeErrorCode, referenceId?: string, params?: Readonly<Record<string, string | number>>) {
     super(code);
     this.code = code;
     this.status = statuses[code];
     this.referenceId = referenceId;
+    this.params = params;
   }
 }
 

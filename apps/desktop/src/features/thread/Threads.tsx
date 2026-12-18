@@ -155,9 +155,10 @@ export function Conversation(props: Parameters<typeof useConversationController>
                   onClick={() => void changeLifecycle()}>
                   {t("restoreThread")}
                 </Button>}
-                {props.actions.onRequestDelete && (
-                  <Button size="sm" variant="danger" disabled={settling}
-                    onClick={() => props.actions.onRequestDelete?.(thread)}>
+                {props.actions.onDelete && (
+                  <Button size="sm" variant="danger" aria-label={t("namedAction", { action: t("deleteThreadAction"), title: thread.title })}
+                    disabled={settling}
+                    onClick={() => void props.actions.onDelete?.(thread)}>
                     {t("deleteThreadAction")}
                   </Button>
                 )}

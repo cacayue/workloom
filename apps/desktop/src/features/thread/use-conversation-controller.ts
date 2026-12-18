@@ -46,7 +46,7 @@ export function useConversationController({ model, actions, stream }: {
     onSettle: (id: string) => Promise<ThreadSummary | undefined>;
     onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
     onRestore: (id: string) => Promise<ThreadSummary | undefined>;
-    onRequestDelete?: ((thread: ThreadSummary) => void) | undefined;
+    onDelete?: ((thread: ThreadSummary) => Promise<boolean> | void) | undefined;
     onForked?: (thread: ThreadSummary) => void;
     onPromoted: (draftId: string, thread: ThreadSummary) => void;
     renderReconnectError?: (error: unknown) => ReactNode;

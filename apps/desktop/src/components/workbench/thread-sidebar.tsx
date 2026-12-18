@@ -30,7 +30,7 @@ import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
-export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, onRequestDelete, openSameBranch, notice, onExpire, onUndo }: {
+export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
   modal: boolean;
   blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
@@ -46,7 +46,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   canGoForward: boolean;
   travel: (offset: -1 | 1) => void;
   onFinish: (id: string, action: "settle" | "archive") => void;
-  onRequestDelete?: ((thread: ThreadSummary) => void) | undefined;
   openSameBranch: (thread: ThreadSummary) => void;
   notice: SidebarUndo | null; onExpire: () => void; onUndo: (notice: SidebarUndo) => void;
 }) {
@@ -123,7 +122,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         case "pin": togglePinThread(thread.id); break;
         case "settle": if (thread.settledAt) void index.unsettle(thread.id); else onFinish(thread.id, "settle"); break;
         case "archive": onFinish(thread.id, "archive"); break;
-        case "delete": onRequestDelete?.(thread); break;
         case "rename": mutation.reset(); setRename(thread); break;
         case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
         case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;

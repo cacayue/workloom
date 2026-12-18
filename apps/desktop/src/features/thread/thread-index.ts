@@ -9,7 +9,7 @@ import { usableSlot } from "./composer-options";
 import { apiQuery } from "@/api/orpc-client";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
-type Lifecycle = "settle" | "unsettle" | "archive" | "restore";
+type Lifecycle = "settle" | "unsettle" | "archive" | "restore" | "delete";
 function mergeThreads(rows: readonly ThreadSummary[]) {
   const sorted = [...rows].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id));
   const unique = new Map<string, ThreadSummary>();
@@ -102,7 +102,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     return () => clearTimeout(timer);
   }, [listedThreads, reclaimKeys, recordPromotion]);
 
-  async function changeLifecycle(id: string, action: Lifecycle) {
+  async function changeLifecycle(id: string, action: Exclude<Lifecycle, "delete">) {
     const pending = pendingLifecycle.current;
     if (pending.has(id)) return;
     pending.add(id);
@@ -125,10 +125,14 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     if (pending.has(id)) return false;
     pending.add(id);
     setSettlingIds(new Set(pending));
+    setLifecycleError(null);
     try {
       await threads.deleteThread(id);
       setThreads(rows => rows?.filter(row => row.id !== id));
       return true;
+    } catch (error) {
+      setLifecycleError({ action: "delete", error });
+      return false;
     } finally {
       pending.delete(id);
       setSettlingIds(new Set(pending));

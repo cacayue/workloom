@@ -2,7 +2,7 @@ import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
-  HandoffReadQuery, HandoffTransferBody, InterruptDelegationBody,
+  InterruptDelegationBody,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
 
@@ -46,10 +46,6 @@ export const threads = {
     api.threads.cancelDelegation({ params: { threadId, delegationId } }),
   interruptDelegation: (threadId: string, delegationId: string, body: InterruptDelegationBody) =>
     api.threads.interruptDelegation({ params: { threadId, delegationId }, body }),
-  readHandoff: (threadId: string, body: HandoffReadQuery = {}, signal?: AbortSignal) =>
-    api.threads.readHandoff({ params: { threadId }, body }, signal ? { signal } : undefined),
-  transferHandoff: (threadId: string, body: HandoffTransferBody) =>
-    api.threads.transferHandoff({ params: { threadId }, body }),
   followUp: (threadId: string, body: FollowUpBody) => api.threads.sendFollowUp({ params: { threadId }, body }),
   reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),

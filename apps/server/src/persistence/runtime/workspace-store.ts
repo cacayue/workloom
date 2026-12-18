@@ -63,6 +63,25 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
         or(eq(threads.projectId, id), sql`json_extract(${runs.firstContextJson}, '$.projectId') = ${id}`))).get();
     if (active) throw new RuntimeError("Workspace:Busy");
   }
+  function assertNoActiveDeliverables(tx: WriteTxDb, treeIds: readonly string[]) {
+    const activeDeliverables = tx.select({
+      deliverableRef: deliverableResponsibilities.deliverableRef,
+      title: deliverableResponsibilities.title,
+    })
+      .from(deliverableResponsibilities)
+      .where(and(inArray(deliverableResponsibilities.ownerThreadId, treeIds), eq(deliverableResponsibilities.status, "active")))
+      .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
+      .all();
+    if (activeDeliverables.length === 0) return;
+    const deliverableTitles = activeDeliverables
+      .map(item => `「${item.title?.trim() || item.deliverableRef}」`)
+      .join("、");
+    throw new RuntimeError(
+      "Workspace:Busy",
+      `当前线程仍有未完成的交付：${deliverableTitles}。请先恢复该线程（或在同项目其他对话中），直接告诉 Agent 将这些交付移交或终止后再删除。`,
+      { deliverableCount: activeDeliverables.length, deliverableTitles },
+    );
+  }
   return {
     recordFork: (sourceId, runId, turnNumber, childId, providerThreadId, context, at) => withWriteTx(db, db => {
       const source = getThread(sourceId);
@@ -147,20 +166,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       if (row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
       const treeIds = tx.select({ id: threads.id }).from(threads)
         .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all().map(t => t.id);
-      const activeDeliverables = tx.select({
-        deliverableRef: deliverableResponsibilities.deliverableRef,
-        title: deliverableResponsibilities.title,
-      })
-        .from(deliverableResponsibilities)
-        .where(and(inArray(deliverableResponsibilities.ownerThreadId, treeIds), eq(deliverableResponsibilities.status, "active")))
-        .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
-        .all();
-      if (activeDeliverables.length > 0) {
-        const list = activeDeliverables
-          .map(item => (item.title ? `${item.title} (${item.deliverableRef})` : item.deliverableRef))
-          .join("、");
-        throw new RuntimeError("Workspace:Busy", `当前线程仍持有 ${activeDeliverables.length} 项未处置的交付责任（${list}），请先正式移交或确认终止后再删除。`);
-      }
+      assertNoActiveDeliverables(tx, treeIds);
       invalidateBoard(tx, row.parentThreadId ?? id, at);
       // Fence admission while the Host releases Provider scopes outside the transaction.
       return tx.update(threads).set({ archivedAt: at, updatedAt: at })
@@ -170,20 +176,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       const tree = tx.select().from(threads).where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all();
       if (!tree.some(t => t.id === id)) throw new RuntimeError("Thread:NotFound");
       const ids = tree.map(t => t.id);
-      const activeDeliverables = tx.select({
-        deliverableRef: deliverableResponsibilities.deliverableRef,
-        title: deliverableResponsibilities.title,
-      })
-        .from(deliverableResponsibilities)
-        .where(and(inArray(deliverableResponsibilities.ownerThreadId, ids), eq(deliverableResponsibilities.status, "active")))
-        .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
-        .all();
-      if (activeDeliverables.length > 0) {
-        const list = activeDeliverables
-          .map(item => (item.title ? `${item.title} (${item.deliverableRef})` : item.deliverableRef))
-          .join("、");
-        throw new RuntimeError("Workspace:Busy", `当前线程仍持有 ${activeDeliverables.length} 项未处置的交付责任（${list}），请先正式移交或确认终止后再删除。`);
-      }
+      assertNoActiveDeliverables(tx, ids);
       const owned = or(inArray(delegations.parentThreadId, ids), inArray(delegations.childThreadId, ids));
       if (tree.some(t => !t.archivedAt) || tx.select().from(delegations)
         .where(and(owned, or(sql`${delegations.settledAt} IS NULL`, eq(delegations.cleanupState, "pending")))).get())

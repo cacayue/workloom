@@ -13,7 +13,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { UsageDialog } from "@/features/usage/usage-dialog";
-import { DeleteThreadDialog } from "./delete-thread-dialog";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
@@ -169,7 +168,6 @@ export function WorkbenchShell() {
   const latestTabs = useRef(tabs);
   useEffect(() => { latestTabs.current = tabs; }, [tabs]);
   const [usageOpen, setUsageOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<ThreadSummary | null>(null);
   const providerList = useQuery(providersQueryOptions());
   const [viewport] = useState(() => window.matchMedia("(width < 768px)"));
   const [overlayViewport] = useState(() => window.matchMedia("(width < 1024px)"));
@@ -346,7 +344,7 @@ export function WorkbenchShell() {
           className="motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
         />
       )}
-      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread} onRequestDelete={setDeleteTarget}
+      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         openSameBranch={({ projectId, worktreeId }) => {
           if (drawerOpen) setSidebarOpen(false);
           const id = openNewDraft(projectId ? { projectId, worktreeId } : generalBinding);
@@ -392,7 +390,15 @@ export function WorkbenchShell() {
                   return updated;
                 },
                 onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
-                onRequestDelete: setDeleteTarget,
+                onDelete: async thread => {
+                  const deleted = await index.deleteThread(thread.id);
+                  if (deleted) {
+                    useUiStore.getState().unpinThread(thread.id);
+                    leaveConversation(`thread:${thread.id}`, thread);
+                    setNotice(current => current?.threadId === thread.id ? null : current);
+                  }
+                  return deleted;
+                },
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
           </main>
@@ -400,22 +406,6 @@ export function WorkbenchShell() {
         </div>
       </div>
       {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
-      {deleteTarget && (
-        <DeleteThreadDialog
-          thread={deleteTarget}
-          peerThreads={index.rows}
-          onClose={() => setDeleteTarget(null)}
-          onDeleted={async thread => {
-            const deleted = await index.deleteThread(thread.id);
-            if (deleted) {
-              useUiStore.getState().unpinThread(thread.id);
-              leaveConversation(`thread:${thread.id}`, thread);
-              setNotice(current => current?.threadId === thread.id ? null : current);
-            }
-            return deleted;
-          }}
-        />
-      )}
       <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projects={index.projectList.data ?? []} rows={index.rows} />} />
     </div>
   </MarkdownLinks.Provider>);
