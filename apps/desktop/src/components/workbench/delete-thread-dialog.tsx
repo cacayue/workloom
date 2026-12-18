@@ -24,7 +24,6 @@ export function DeleteThreadDialog({
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const [selectedTargets, setSelectedTargets] = useState<Record<string, string>>({});
-  const [confirmTerminateRef, setConfirmTerminateRef] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -62,7 +61,6 @@ export function DeleteThreadDialog({
     if (!targetId || busy) return;
     setBusyKey(`transfer:${item.deliverableRef}`);
     setActionError(null);
-    setConfirmTerminateRef(null);
     try {
       const result = await threads.transferHandoff(thread.id, {
         deliverableRef: item.deliverableRef,
@@ -88,10 +86,6 @@ export function DeleteThreadDialog({
 
   async function handleTerminate(item: DeliverableResponsibility) {
     if (busy) return;
-    if (confirmTerminateRef !== item.deliverableRef) {
-      setConfirmTerminateRef(item.deliverableRef);
-      return;
-    }
     setBusyKey(`terminate:${item.deliverableRef}`);
     setActionError(null);
     try {
@@ -108,7 +102,6 @@ export function DeleteThreadDialog({
       if (result.kind !== "transferred" && result.kind !== "replayed") {
         setActionError(result.message);
       }
-      setConfirmTerminateRef(null);
       await handoffQuery.refetch();
     } catch (error) {
       setActionError(error instanceof Error ? formatApiFailure(error, tErr) : String(error));
@@ -167,7 +160,6 @@ export function DeleteThreadDialog({
             <div className="max-h-[42vh] space-y-2 overflow-y-auto pr-1">
               {activeItems.map(item => {
                 const chosenTarget = selectedTargets[item.deliverableRef] || defaultTargetId;
-                const confirmingTerminate = confirmTerminateRef === item.deliverableRef;
                 return (
                   <div
                     key={item.deliverableRef}
@@ -222,11 +214,11 @@ export function DeleteThreadDialog({
 
                       <Button
                         size="xs"
-                        variant={confirmingTerminate ? "danger" : "outline"}
+                        variant="danger"
                         disabled={busy}
                         onClick={() => void handleTerminate(item)}
                       >
-                        {confirmingTerminate ? t("deleteThreadConfirmTerminate") : t("responsibilityActionTerminate")}
+                        {t("responsibilityActionTerminate")}
                       </Button>
                     </div>
                   </div>

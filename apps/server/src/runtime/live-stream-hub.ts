@@ -1,4 +1,4 @@
-import type { PendingRequest, SessionNotice, ThreadLivePhase, ThreadLiveSnapshot, ThreadLiveStreamEvent } from "@workloom/contracts";
+import type { SessionNotice, ThreadLivePhase, ThreadLiveSnapshot, ThreadLiveStreamEvent } from "@workloom/contracts";
 import type { ProviderSessionEvent } from "@workloom/provider-core";
 
 type Owner = Pick<ThreadLiveSnapshot, "threadId" | "runId" | "attemptId">;
@@ -28,20 +28,6 @@ export class LiveStreamHub {
     activity: ThreadLivePhase;
     queued: Map<string, { timer: ReturnType<typeof setTimeout>; flush: () => void }>;
   }>();
-  private readonly extraPendingRequests: ((threadId: string) => readonly PendingRequest[]) | undefined;
-
-  constructor(options?: { readonly extraPendingRequests?: (threadId: string) => readonly PendingRequest[] }) {
-    this.extraPendingRequests = options?.extraPendingRequests;
-  }
-
-  private mergePendingRequests(
-    threadId: string,
-    providerPending: ThreadLiveSnapshot["pendingRequests"],
-  ): ThreadLiveSnapshot["pendingRequests"] {
-    const extra = this.extraPendingRequests?.(threadId) ?? [];
-    if (extra.length === 0) return providerPending;
-    return [...providerPending, ...extra];
-  }
 
   private emit(threadId: string, event: ThreadLiveStreamEvent) {
     const set = this.listeners.get(threadId);
@@ -56,11 +42,7 @@ export class LiveStreamHub {
   subscribe(threadId: string, listener: Listener) {
     const set = this.listeners.get(threadId) ?? new Set<Listener>();
     listener({ type: "live.snapshot", snapshot: this.turns.get(threadId)?.snapshot ?? null });
-    if (!this.turns.has(threadId)) {
-      for (const notice of this.notices.get(threadId) ?? []) listener({ type: "live.notice", threadId, notice });
-      const extra = this.extraPendingRequests?.(threadId) ?? [];
-      if (extra.length > 0) listener({ type: "live.request", threadId, pendingRequests: extra });
-    }
+    if (!this.turns.has(threadId)) for (const notice of this.notices.get(threadId) ?? []) listener({ type: "live.notice", threadId, notice });
     this.listeners.set(threadId, set);
     set.add(listener);
     return () => {
@@ -88,15 +70,14 @@ export class LiveStreamHub {
   onAttemptDispatched(input: Owner & Pick<ThreadLiveSnapshot, "providerId" | "startedAt">) {
     const previous = this.turns.get(input.threadId);
     if (previous) for (const { timer } of previous.queued.values()) clearTimeout(timer);
-    const pendingRequests = this.mergePendingRequests(input.threadId, []);
     const snapshot: ThreadLiveSnapshot = {
       ...input,
       reasonings: [],
       notices: this.notices.get(input.threadId) ?? [],
-      phase: pendingRequests.length ? "waiting_request" : "preparing",
+      phase: "preparing",
       toolCalls: [],
       streamingMessages: [],
-      pendingRequests,
+      pendingRequests: [],
     };
     this.turns.set(input.threadId, { snapshot, activity: "preparing", queued: new Map() });
     this.emit(input.threadId, { type: "live.snapshot", snapshot });
@@ -189,35 +170,11 @@ export class LiveStreamHub {
   updateRequests({ threadId, runId, attemptId }: Owner, pendingRequests: ThreadLiveSnapshot["pendingRequests"]) {
     const turn = this.turns.get(threadId);
     if (!turn || turn.snapshot.runId !== runId || turn.snapshot.attemptId !== attemptId) return;
-    const merged = this.mergePendingRequests(threadId, pendingRequests);
-    const phase = merged.length ? "waiting_request" : turn.activity;
+    const phase = pendingRequests.length ? "waiting_request" : turn.activity;
     const changed = turn.snapshot.phase !== phase;
-    turn.snapshot = { ...turn.snapshot, pendingRequests: merged, phase };
-    this.emit(threadId, { type: "live.request", threadId, pendingRequests: merged });
+    turn.snapshot = { ...turn.snapshot, pendingRequests, phase };
+    this.emit(threadId, { type: "live.request", threadId, pendingRequests });
     if (changed) this.emit(threadId, { type: "live.phase", threadId, runId, attemptId, phase, startedAt: turn.snapshot.startedAt });
-  }
-
-  emitThreadRequests(threadId: string, providerPending: ThreadLiveSnapshot["pendingRequests"]) {
-    const merged = this.mergePendingRequests(threadId, providerPending);
-    const turn = this.turns.get(threadId);
-    if (turn) {
-      const phase = merged.length ? "waiting_request" : turn.activity;
-      const changed = turn.snapshot.phase !== phase;
-      turn.snapshot = { ...turn.snapshot, pendingRequests: merged, phase };
-      this.emit(threadId, { type: "live.request", threadId, pendingRequests: merged });
-      if (changed) {
-        this.emit(threadId, {
-          type: "live.phase",
-          threadId,
-          runId: turn.snapshot.runId,
-          attemptId: turn.snapshot.attemptId,
-          phase,
-          startedAt: turn.snapshot.startedAt,
-        });
-      }
-      return;
-    }
-    this.emit(threadId, { type: "live.request", threadId, pendingRequests: merged });
   }
 
   onAttemptSettled({ threadId, runId, attemptId }: Owner) {

@@ -11,8 +11,7 @@ import type { FirstExecutionContext, HandoffReadResponse, HandoffTransferResult,
 import type { ProviderAdapter, ProviderDriver, ProviderOpenSessionInput, ProviderSessionEvent, ProviderTurnInput } from "@workloom/provider-core";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
-import { openSqliteDatabaseScoped, withWriteTx } from "../../persistence/sqlite.ts";
-import { appendThreadEvent } from "../../persistence/runtime/thread-events.ts";
+import { openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
 import { createBoardStore } from "../../persistence/runtime/board-store.ts";
 import { createCancellationStore } from "../../persistence/runtime/cancellation-store.ts";
 import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
@@ -282,7 +281,7 @@ it.live("enforces real Git dirtyFingerprint, mandatory candidate baseline, scope
     }) as HandoffTransferResult;
     expect(replayed).toMatchObject({ kind: "replayed", receipt: { version: 2, requestKey: "rk-b-transfer" } });
 
-    // 7. Send command idempotency fingerprint includes deliverableRef & responsibilityAuthorization (review #12 & #1)
+    // 7. Send command idempotency fingerprint includes deliverableRef (review #12) and validates ownership
     const send1 = await post(url, "/api/threads/thread-b/send", {
       commandId: "cmd-deliv-check",
       prompt: "continue export",
@@ -300,39 +299,19 @@ it.live("enforces real Git dirtyFingerprint, mandatory candidate baseline, scope
     });
     expect(sendConflict).toEqual({ kind: "commandConflict" });
 
-    // Structured responsibilityAuthorization via HTTP send records verifiable marker & participates in fingerprint
-    const authSend = await post(url, "/api/threads/thread-b/send", {
-      commandId: "cmd-auth-grant",
-      prompt: "complete export deliverable",
-      selection: TEST_SELECTION,
-      policy: { runtimeMode: "auto" },
-      responsibilityAuthorization: {
+    // Non-owner thread-a sending with deliv:export is rejected by ownership validation
+    const nonOwnerSend = await fetch(url + "/api/threads/thread-a/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        commandId: "cmd-a-non-owner",
+        prompt: "continue export from old owner",
+        selection: TEST_SELECTION,
+        policy: { runtimeMode: "auto" },
         deliverableRef: "deliv:export",
-        action: "complete",
-        expectedVersion: 2,
-      },
+      }),
     });
-    expect(authSend.kind).toBe("accepted");
-    const authSendConflict = await post(url, "/api/threads/thread-b/send", {
-      commandId: "cmd-auth-grant",
-      prompt: "complete export deliverable",
-      selection: TEST_SELECTION,
-      policy: { runtimeMode: "auto" },
-      responsibilityAuthorization: {
-        deliverableRef: "deliv:export",
-        action: "terminate",
-        expectedVersion: 2,
-      },
-    });
-    expect(authSendConflict).toEqual({ kind: "commandConflict" });
-    const snapAfterAuth = await fetch(url + "/api/threads/thread-b").then(r => r.json());
-    expect(snapAfterAuth.systemMarkers?.some((entry: { marker: Record<string, unknown> }) =>
-      entry.marker.markerKind === "responsibility_authorization" &&
-      entry.marker.inputId === authSend.receipt.inputId &&
-      entry.marker.action === "complete" &&
-      entry.marker.deliverableRef === "deliv:export" &&
-      entry.marker.expectedVersion === 2,
-    )).toBe(true);
+    expect(nonOwnerSend.status).toBe(409);
   })));
 
 it.live("blocks managed children, unverified agent auth, active child writers, association conflicts, and splits mixed queued notifications on transfer", () =>
@@ -373,21 +352,6 @@ it.live("blocks managed children, unverified agent auth, active child writers, a
       cwd,
       status: "running",
       references: [{ kind: "thread", threadId: "thread-a" }],
-    });
-    // Record structured user authorization for inp-b1 -> transfer deliv:export@v1 from thread-a to thread-b
-    withWriteTx(db, tx => {
-      appendThreadEvent(tx, "thread-b", {
-        kind: "systemMarkerRecorded",
-        marker: {
-          markerKind: "responsibility_authorization",
-          inputId: "inp-b1",
-          deliverableRef: "deliv:export",
-          action: "transfer",
-          expectedVersion: 1,
-          fromThreadId: "thread-a",
-          toThreadId: "thread-b",
-        },
-      }, AT);
     });
     seedUserInputAndRun(db, { inputId: "inp-x1", runId: "run-x1", threadId: "thread-x", projectId: "proj-2", cwd: "/workspace/other" });
 
@@ -454,49 +418,36 @@ it.live("blocks managed children, unverified agent auth, active child writers, a
       { entityKind: "delegation", entityId: "del-bookshelf", deliverableRef: "deliv:bookshelf", deliverableVersion: 1, createdAt: AT },
     ]).run();
 
-    // 1. Agent transfer without authorizationInputId -> authorization_unverified
-    const noAuthInput = responsibilities.transfer({
+    // 1. Forged or cross-thread authorizationInputId reference is rejected (no fake provenance)
+    const forgedRef = responsibilities.transfer({
       deliverableRef: "deliv:export",
       fromThreadId: "thread-a",
       toThreadId: "thread-b",
       expectedVersion: 1,
-      requestKey: "rk-no-auth-input",
-      authorizationBasis: "self-declared basis",
+      requestKey: "rk-forged-ref",
+      authorizationInputId: "inp-does-not-exist",
+      authorizationBasis: "forged input ref",
     }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
-    expect(noAuthInput).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+    expect(forgedRef).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
 
-    // 1b. Research-only / plain-text user input (even containing takeover keywords!) CANNOT authorize transfer
-    const researchOnly = responsibilities.transfer({
+    const crossThreadRef = responsibilities.transfer({
       deliverableRef: "deliv:export",
       fromThreadId: "thread-a",
       toThreadId: "thread-b",
       expectedVersion: 1,
-      requestKey: "rk-research-only",
-      authorizationInputId: "inp-b-research",
-      authorizationBasis: "agent claimed user authorized transfer",
+      requestKey: "rk-cross-ref",
+      authorizationInputId: "inp-a1",
+      authorizationBasis: "other thread input ref",
     }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
-    expect(researchOnly).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+    expect(crossThreadRef).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
 
-    // 1c. Structured authorization for deliv:export CANNOT be used for deliv:bookshelf or wrong action
-    const wrongDeliverable = responsibilities.transfer({
-      deliverableRef: "deliv:bookshelf",
-      fromThreadId: "thread-a",
-      toThreadId: "thread-b",
-      expectedVersion: 1,
-      requestKey: "rk-wrong-deliv",
-      authorizationInputId: "inp-b1",
-      authorizationBasis: "misused auth",
-    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
-    expect(wrongDeliverable).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
-
-    // 2. Agent transfer with valid authorizationInputId while child-export is STILL RUNNING -> writer_active
+    // 2. Agent transfer (omitting authorizationInputId, auto-traced from callerRunId) while child-export is STILL RUNNING -> writer_active
     const blockedByChild = responsibilities.transfer({
       deliverableRef: "deliv:export",
       fromThreadId: "thread-a",
       toThreadId: "thread-b",
       expectedVersion: 1,
       requestKey: "rk-child-active",
-      authorizationInputId: "inp-b1",
       authorizationBasis: "user told B to take over",
     }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
     expect(blockedByChild).toMatchObject({ kind: "blocked", reason: "writer_active" });
@@ -552,14 +503,13 @@ it.live("blocks managed children, unverified agent auth, active child writers, a
     db.update(delegations).set({ status: "completed", settledAt: AT, resultBody: "bookshelf report body", notifiedInputId: "mixed-notif" })
       .where(eq(delegations.id, "del-bookshelf")).run();
 
-    // Transfer deliv:export to thread-b (with active child-bookshelf bound to OTHER deliverable still allowed; here both settled)
+    // Transfer deliv:export to thread-b directly without requiring manual authorizationInputId (auto-traced to inp-b1)
     const transferred = responsibilities.transfer({
       deliverableRef: "deliv:export",
       fromThreadId: "thread-a",
       toThreadId: "thread-b",
       expectedVersion: 1,
       requestKey: "rk-transfer-split",
-      authorizationInputId: "inp-b1",
       authorizationBasis: "user handed export to B",
       associatedDelegationIds: ["del-export"],
     }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
@@ -610,31 +560,28 @@ it.live("blocks managed children, unverified agent auth, active child writers, a
       toThreadId: "thread-b",
       expectedVersion: 1,
       requestKey: "rk-transfer-split",
-      authorizationInputId: "inp-b1",
       authorizationBasis: "user handed export to B",
       associatedDelegationIds: [],
     }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
     expect(rkDiffAssoc).toMatchObject({ kind: "conflict", reason: "request_key_conflict" });
 
-    // 6b. Old authorization CANNOT be reused across actions (e.g. complete / terminate / new transfer)
-    const reuseForComplete = responsibilities.transfer({
+    // 6b. Former owner thread-a cannot complete deliv:export after transfer to thread-b
+    const formerOwnerComplete = responsibilities.transfer({
       deliverableRef: "deliv:export",
       action: "complete",
       expectedVersion: 2,
-      requestKey: "rk-reuse-complete",
-      authorizationInputId: "inp-b1",
-      authorizationBasis: "reused transfer auth for complete",
-    }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
-    expect(reuseForComplete).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+      requestKey: "rk-former-owner-complete",
+      authorizationBasis: "former owner trying to close",
+    }, AT, { callerThreadId: "thread-a", callerKind: "agent", callerRunId: "run-a1", operator: "agent:thread-a" });
+    expect(formerOwnerComplete).toMatchObject({ kind: "blocked", reason: "unauthorized_owner" });
 
-    // Even with a fresh transfer back to A at v2, old v1 authorization is rejected; same requestKey still replays!
+    // Same requestKey and payload replays idempotently
     const replaySameKey = responsibilities.transfer({
       deliverableRef: "deliv:export",
       fromThreadId: "thread-a",
       toThreadId: "thread-b",
       expectedVersion: 1,
       requestKey: "rk-transfer-split",
-      authorizationInputId: "inp-b1",
       authorizationBasis: "user handed export to B",
       associatedDelegationIds: ["del-export"],
     }, AT, { callerThreadId: "thread-b", callerKind: "agent", callerRunId: "run-b1", operator: "agent:thread-b" });
@@ -1279,7 +1226,7 @@ it.live("routes same-instance model or option changes to next turn and syncs str
     expect(notif3.policyJson?.runtimeMode).toBe("read-only");
   })));
 
-it.live("exposes all M1.9 MCP tools by strict scope, isolates board self-read, redacts peer tasks, and delivers trusted authorizationInputId end-to-end", () =>
+it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0 transfer without approvals, enforces security/CAS/drift, and disposes multi-deliverable delete", () =>
   Effect.scoped(Effect.gen(function* () {
     const root = mkdtempSync(join(tmpdir(), "workloom-mcp-e2e-"));
     yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(root, { recursive: true, force: true })));
@@ -1489,30 +1436,29 @@ it.live("exposes all M1.9 MCP tools by strict scope, isolates board self-read, r
       "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write",
     ]);
 
-    // Register deliv:export@v1 on thread-a as user so parent can bind child spawn to deliverableRef
+    // 2. Normal dispatch requires NO pre-registration or v0 self-transfer; passing an unregistered deliverableRef is still rejected
     const readA0 = await mcpCall(mountA, "handoff_read", {});
     expect(readA0.isError).toBe(false);
     expect(readA0.data.currentCandidate?.headCommit).toBeTruthy();
-    const regA = await post(url, "/api/threads/thread-a/handoff/transfer", {
-      deliverableRef: "deliv:export",
-      fromThreadId: "thread-a",
-      toThreadId: "thread-a",
-      expectedVersion: 0,
-      requestKey: "rk-a-reg-0",
-      authorizationBasis: "user registered export on A",
-      candidateBaseline: readA0.data.currentCandidate,
-    }) as HandoffTransferResult;
-    expect(regA.kind).toBe("transferred");
+    expect(readA0.data.responsibilities).toEqual([]);
+    const unownedSpawn = await mcpCall(mountA, "agent_spawn", {
+      prompt: "should fail for unregistered deliverable",
+      runtimeMode: "read-only",
+      deliverableRef: "deliv:unregistered",
+      requestKey: "rk-spawn-unowned",
+      role: "researcher",
+    });
+    expect(unownedSpawn.isError).toBe(true);
 
-    // 2. Parent calls agent_spawn with deliverableRef -> child starts with scope "board" (3 tools only)
+    // Normal agent_spawn without deliverableRef succeeds -> child starts with scope "board" (3 tools only)
     const spawned = await mcpCall(mountA, "agent_spawn", {
       prompt: "research export",
       runtimeMode: "read-only",
-      deliverableRef: "deliv:export",
       requestKey: "rk-spawn-exp",
       role: "researcher",
     });
     expect(spawned.isError).toBe(false);
+    const childDelegationId: string = spawned.data.delegationId;
     const childThreadId: string = spawned.data.childThreadId;
     const childHandle: string = spawned.data.handle;
     const childTurn1 = await takeTurn(childThreadId);
@@ -1615,98 +1561,258 @@ it.live("exposes all M1.9 MCP tools by strict scope, isolates board self-read, r
       data: { code: "caller_not_authorized" },
     });
 
-    // Research prompt has NO <responsibility_authorization> block; plain-text takeover keywords CANNOT authorize handoff_transfer
+    // Research prompt has NO <responsibility_authorization> block; natural research handoff does not register responsibility or create pending approvals
     const researchBlocks = turnBResearch.hostInstructions ?? [];
     expect(researchBlocks.some(b => b.key === "responsibility_authorization")).toBe(false);
-    const snapBResearch = await fetch(url + "/api/threads/thread-b").then(r => r.json());
-    const researchInputId = snapBResearch.inputs[0].id;
     const readB0 = await mcpCall(mountB, "handoff_read", {});
-    const blockedResearchTransfer = await mcpCall(mountB, "handoff_transfer", {
-      deliverableRef: "deliv:export",
-      fromThreadId: "thread-a",
-      toThreadId: "thread-b",
-      expectedVersion: 1,
-      requestKey: "rk-b-research-fail",
-      authorizationInputId: researchInputId,
-      authorizationBasis: "plain text looked like transfer",
-      candidateBaseline: readB0.data.currentCandidate,
-    });
-    expect(blockedResearchTransfer.isError).toBe(false);
-    expect(blockedResearchTransfer.data).toMatchObject({ kind: "blocked", reason: "authorization_unverified" });
+    expect(readB0.isError).toBe(false);
+    expect(readB0.data.responsibilities).toEqual([]);
     await settleTurn("thread-b", turnBResearch);
+    const snapBResearchAfter = await fetch(url + "/api/threads/thread-b").then(r => r.json());
+    expect(snapBResearchAfter.pendingRequests).toEqual([]);
 
-    // 6. User confirms structured responsibilityAuthorization via HTTP send on thread-b -> Host injects trusted authorizationInputId!
-    const confirmedSend = await post(url, "/api/threads/thread-b/send", {
-      commandId: "cmd-b-confirm-takeover",
-      prompt: "请正式接管导出交付",
+    // Unrelated thread-x (no peer reference to thread-a) is immediately blocked with unauthorized_owner and creates NO pending request
+    await post(url, "/api/threads/launch", {
+      threadId: "thread-x",
+      commandId: "launch-x",
+      prompt: "hijack export",
       selection: TEST_SELECTION,
       policy: { runtimeMode: "auto" },
-      responsibilityAuthorization: {
-        deliverableRef: "deliv:export",
-        action: "transfer",
-        expectedVersion: 1,
-        fromThreadId: "thread-a",
-        toThreadId: "thread-b",
-      },
+      binding: { projectId: project.id, worktreeId: null },
     });
-    expect(confirmedSend.kind).toBe("accepted");
+    const turnX = await takeTurn("thread-x");
+    await waitRunning("thread-x", turnX);
+    const mountX = mountByThread.get("thread-x")!;
+    const hijackX = await mcpCall(mountX, "handoff_transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-x",
+      expectedVersion: 0,
+      requestKey: "rk-x-hijack",
+      authorizationBasis: "forged",
+      candidateBaseline: readB0.data.currentCandidate,
+    });
+    expect(hijackX.isError).toBe(false);
+    expect(hijackX.data).toMatchObject({ kind: "blocked", reason: "unauthorized_owner", current: null });
+    const snapX = await fetch(url + "/api/threads/thread-x").then(r => r.json());
+    expect(snapX.pendingRequests).toEqual([]);
+    await settleTurn("thread-x", turnX);
+
+    // 6. Natural user takeover request on thread-b (plain text, NO form/approval card!) -> single handoff_transfer registers A->B at v0 directly
+    const naturalSend = await post(url, "/api/threads/thread-b/send", {
+      commandId: "cmd-b-natural-takeover",
+      prompt: "以后导出由乙负责交付，书架和阅读器留给甲。",
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+    });
+    expect(naturalSend.kind).toBe("accepted");
     const turnBTakeover = await takeTurn("thread-b");
     await waitRunning("thread-b", turnBTakeover);
-    const authBlock = (turnBTakeover.hostInstructions ?? []).find(b => b.key === "responsibility_authorization");
-    expect(authBlock).toBeDefined();
-    const match = /^<responsibility_authorization>(.*)<\/responsibility_authorization>$/.exec(authBlock!.text);
-    expect(match).not.toBeNull();
-    const authPayload = JSON.parse(match![1]!) as {
-      authorizationInputId: string;
-      deliverableRef: string;
-      action: string;
-      expectedVersion: number;
-      fromThreadId: string;
-      toThreadId: string;
-    };
-    expect(authPayload).toMatchObject({
-      authorizationInputId: confirmedSend.receipt.inputId,
+    // No <responsibility_authorization> copy-paste block injected
+    expect((turnBTakeover.hostInstructions ?? []).some(b => b.key === "responsibility_authorization")).toBe(false);
+
+    const mountB2 = mountByThread.get("thread-b")!;
+    const readB1 = await mcpCall(mountB2, "handoff_read", {});
+    const transferred = await mcpCall(mountB2, "handoff_transfer", {
       deliverableRef: "deliv:export",
-      action: "transfer",
-      expectedVersion: 1,
+      title: "CSV 导出",
+      scopeBoundary: "仅书名与当前页码，不含正文与批注",
       fromThreadId: "thread-a",
       toThreadId: "thread-b",
-    });
-
-    // Agent uses the Host-delivered authorizationInputId via real MCP handoff_read + handoff_transfer!
-    const mountB2 = mountByThread.get("thread-b")!;
-    const readB1 = await mcpCall(mountB2, "handoff_read", { deliverableRef: "deliv:export" });
-    expect(readB1.isError).toBe(false);
-    expect(readB1.data.responsibilities[0]).toMatchObject({ deliverableRef: "deliv:export", ownerThreadId: "thread-a", version: 1 });
-    const transferred = await mcpCall(mountB2, "handoff_transfer", {
-      deliverableRef: authPayload.deliverableRef,
-      fromThreadId: authPayload.fromThreadId,
-      toThreadId: authPayload.toThreadId,
-      expectedVersion: authPayload.expectedVersion,
+      expectedVersion: 0,
       requestKey: "rk-b-mcp-takeover",
-      authorizationInputId: authPayload.authorizationInputId,
-      authorizationBasis: "user confirmed takeover via structured UI",
+      authorizationBasis: "用户明确指定导出改由乙负责交付",
       candidateBaseline: readB1.data.currentCandidate,
+      associatedDelegationIds: [childDelegationId],
     });
     expect(transferred.isError).toBe(false);
     expect(transferred.data).toMatchObject({
       kind: "transferred",
-      responsibility: { deliverableRef: "deliv:export", ownerThreadId: "thread-b", version: 2 },
-      receipt: { operator: "agent:thread-b", authorizationInputId: authPayload.authorizationInputId, version: 2 },
+      responsibility: { deliverableRef: "deliv:export", ownerThreadId: "thread-b", version: 1, status: "active" },
+      receipt: {
+        operator: "agent:thread-b",
+        authorizationInputId: naturalSend.receipt.inputId,
+        version: 1,
+        requestKey: "rk-b-mcp-takeover",
+      },
     });
+
+    // Idempotent replay with same requestKey returns replayed; mutated payload returns request_key_conflict
+    const replayed = await mcpCall(mountB2, "handoff_transfer", {
+      deliverableRef: "deliv:export",
+      title: "CSV 导出",
+      scopeBoundary: "仅书名与当前页码，不含正文与批注",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 0,
+      requestKey: "rk-b-mcp-takeover",
+      authorizationBasis: "用户明确指定导出改由乙负责交付",
+      candidateBaseline: readB1.data.currentCandidate,
+      associatedDelegationIds: [childDelegationId],
+    });
+    expect(replayed.data).toMatchObject({ kind: "replayed", receipt: { version: 1, requestKey: "rk-b-mcp-takeover" } });
+    const conflictKey = await mcpCall(mountB2, "handoff_transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 0,
+      requestKey: "rk-b-mcp-takeover",
+      authorizationBasis: "mutated basis",
+      candidateBaseline: readB1.data.currentCandidate,
+    });
+    expect(conflictKey.data).toMatchObject({ kind: "conflict", reason: "request_key_conflict" });
     await settleTurn("thread-b", turnBTakeover);
 
-    // 7. Readback on BOTH thread-a and thread-b snapshots confirms responsibility_handoff marker & updated ownership
+    // 7. Readback on BOTH thread-a and thread-b confirms ZERO pending approvals, responsibility_handoff marker, and late evidence on B
     const snapAAfter = await fetch(url + "/api/threads/thread-a").then(r => r.json());
     const snapBAfter = await fetch(url + "/api/threads/thread-b").then(r => r.json());
+    expect(snapAAfter.pendingRequests).toEqual([]);
+    expect(snapBAfter.pendingRequests).toEqual([]);
     for (const snap of [snapAAfter, snapBAfter]) {
       expect(snap.systemMarkers?.some((entry: { marker: Record<string, unknown> }) =>
         entry.marker.markerKind === "responsibility_handoff" &&
         entry.marker.deliverableRef === "deliv:export" &&
-        entry.marker.version === 2 &&
+        entry.marker.version === 1 &&
         entry.marker.fromThreadId === "thread-a" &&
         entry.marker.toThreadId === "thread-b",
       )).toBe(true);
     }
+    const readBAfter = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    expect(readBAfter.lateDelegations?.some(item => item.delegationId === childDelegationId && item.handle === childHandle)).toBe(true);
+
+    // 8. E12 concurrent same-version competition + E13 candidate drift enforced non-interactively by Host
+    await post(url, "/api/threads/launch", {
+      threadId: "thread-c",
+      commandId: "launch-c",
+      prompt: "我来接管导出",
+      references: [{ kind: "thread", threadId: "thread-a" }, { kind: "thread", threadId: "thread-b" }],
+      selection: TEST_SELECTION,
+      policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    });
+    const turnC = await takeTurn("thread-c");
+    await waitRunning("thread-c", turnC);
+    const mountC = mountByThread.get("thread-c")!;
+    const readC = await mcpCall(mountC, "handoff_read", {});
+
+    // B -> A wins v1 -> v2; C competing on stale fromThreadId hits owner_conflict, stale version hits version_conflict
+    const raceWin = await post(url, "/api/threads/thread-b/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-b",
+      toThreadId: "thread-a",
+      expectedVersion: 1,
+      requestKey: "rk-b-to-a-win",
+      authorizationBasis: "移回甲",
+      candidateBaseline: readC.data.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(raceWin).toMatchObject({ kind: "transferred", responsibility: { ownerThreadId: "thread-a", version: 2 } });
+
+    const cOwnerConflict = await mcpCall(mountC, "handoff_transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-b",
+      toThreadId: "thread-c",
+      expectedVersion: 1,
+      requestKey: "rk-c-race-owner",
+      authorizationBasis: "C 接管导出",
+      candidateBaseline: readC.data.currentCandidate,
+    });
+    expect(cOwnerConflict.isError).toBe(false);
+    expect(cOwnerConflict.data).toMatchObject({ kind: "conflict", reason: "owner_conflict" });
+
+    const cVersionConflict = await mcpCall(mountC, "handoff_transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-c",
+      expectedVersion: 1,
+      requestKey: "rk-c-race-version",
+      authorizationBasis: "C 接管导出",
+      candidateBaseline: readC.data.currentCandidate,
+    });
+    expect(cVersionConflict.isError).toBe(false);
+    expect(cVersionConflict.data).toMatchObject({ kind: "conflict", reason: "version_conflict" });
+    await settleTurn("thread-c", turnC);
+
+    // E13: Mutate file after handoff_read -> transfer with stale candidateBaseline blocks with candidate_changed
+    const readBDrift = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    writeFileSync(join(repo, "drift.txt"), "changed-before-transfer\n");
+    const driftBlocked = await post(url, "/api/threads/thread-b/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 2,
+      requestKey: "rk-b-drift",
+      authorizationBasis: "转回乙",
+      candidateBaseline: readBDrift.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(driftBlocked).toMatchObject({ kind: "blocked", reason: "candidate_changed" });
+    expect((await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse).responsibilities[0]).toMatchObject({
+      deliverableRef: "deliv:export",
+      ownerThreadId: "thread-a",
+      version: 2,
+    });
+
+    // 9. E24/E25: Deleting thread-a while holding MULTIPLE active deliverables lists ALL of them and blocks until disposed
+    const freshReadA = await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse;
+    const regSecond = await post(url, "/api/threads/thread-b/handoff/transfer", {
+      deliverableRef: "deliv:report",
+      title: "隐私评估报告",
+      fromThreadId: "thread-b",
+      toThreadId: "thread-a",
+      expectedVersion: 0,
+      requestKey: "rk-report-to-a",
+      authorizationBasis: "报告交给甲",
+      candidateBaseline: freshReadA.currentCandidate,
+    }) as HandoffTransferResult;
+    expect(regSecond.kind).toBe("transferred");
+
+    const blockedDelete = await fetch(url + "/api/threads/thread-a", { method: "DELETE" });
+    expect(blockedDelete.status).toBe(409);
+    const blockedDeleteBody = await blockedDelete.json() as { error: { code: string; params?: { referenceId?: string } } };
+    expect(blockedDeleteBody.error.code).toBe("Workspace:Busy");
+    expect(blockedDeleteBody.error.params?.referenceId).toContain("deliv:export");
+    expect(blockedDeleteBody.error.params?.referenceId).toContain("deliv:report");
+    // Blocked delete must NOT silently archive thread-a
+    const snapAStillActive = await fetch(url + "/api/threads/thread-a").then(r => r.json());
+    expect(snapAStillActive.thread.archivedAt).toBeNull();
+
+    // Dispose both deliverables directly as user (transfer deliv:export -> thread-b, terminate deliv:report) then delete thread-a
+    const freshCandidate = (await post(url, "/api/threads/thread-a/handoff/read", {}) as HandoffReadResponse).currentCandidate;
+    expect((await post(url, "/api/threads/thread-a/handoff/transfer", {
+      deliverableRef: "deliv:export",
+      action: "transfer",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-b",
+      expectedVersion: 2,
+      requestKey: "rk-dispose-export",
+      authorizationBasis: "删除线程前移交导出交付",
+      candidateBaseline: freshCandidate,
+    }) as HandoffTransferResult).kind).toBe("transferred");
+    expect((await post(url, "/api/threads/thread-a/handoff/transfer", {
+      deliverableRef: "deliv:report",
+      action: "terminate",
+      fromThreadId: "thread-a",
+      toThreadId: "thread-a",
+      expectedVersion: 1,
+      requestKey: "rk-dispose-report",
+      authorizationBasis: "删除线程前终止报告交付",
+      candidateBaseline: freshCandidate,
+    }) as HandoffTransferResult).kind).toBe("transferred");
+
+    const deletedA = await fetch(url + "/api/threads/thread-a", { method: "DELETE" });
+    expect(deletedA.status).toBe(200);
+    expect(await deletedA.json()).toEqual({ threadId: "thread-a" });
+
+    // B still holds deliv:export@v3 with intact receipt marking fromThreadDeleted: true
+    const finalReadB = await post(url, "/api/threads/thread-b/handoff/read", {}) as HandoffReadResponse;
+    expect(finalReadB.responsibilities).toMatchObject([
+      { deliverableRef: "deliv:export", ownerThreadId: "thread-b", version: 3, status: "active" },
+    ]);
+    expect(finalReadB.handoffs[0]).toMatchObject({
+      deliverableRef: "deliv:export",
+      version: 3,
+      fromThreadId: "thread-a",
+      fromThreadDeleted: true,
+      toThreadId: "thread-b",
+    });
     });
   })));

@@ -11,12 +11,10 @@ import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { canonicalizeCheckoutPath, inspectGitCandidate, verifyHandoffCandidate } from "./handoff-candidate.ts";
-import { ResponsibilityConfirmationCoordinator } from "./responsibility-confirmation.ts";
-import type { VerifiedResponsibilityApproval } from "../shared/ports/responsibility.ts";
 import { constants, realpathSync } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, HandoffReadQuery, HandoffTransferBody, PendingRequest, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, HandoffReadQuery, HandoffTransferBody, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -236,26 +234,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         : undefined;
       return { selection, policy };
     };
-    const notifyPendingChanged = (id: ThreadId) => {
-      const parent = delegations.managedChild(id)?.parentThreadId;
-      if (parent) Queue.offerUnsafe(wake, undefined);
-      for (const notify of pendingListeners) {
-        notify(id);
-        if (parent) notify(parent);
-      }
-    };
-    let executorForRequests: { listPendingRequests: (id: ThreadId) => readonly PendingRequest[] } | undefined;
-    const responsibilityConfirmations = new ResponsibilityConfirmationCoordinator(id => {
-      notifyPendingChanged(id);
-      liveHub.emitThreadRequests(id, executorForRequests?.listPendingRequests(id) ?? []);
-    });
-    const liveHub = new LiveStreamHub({
-      extraPendingRequests: id => responsibilityConfirmations.listPending(id),
-    });
-    yield* Effect.addFinalizer(() => Effect.sync(() => {
-      responsibilityConfirmations.clearAll();
-      liveHub.closeAll();
-    }));
+    const liveHub = new LiveStreamHub();
+    yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     let accepting = true;
     const sessions = new McpSessionRegistry();
@@ -264,7 +244,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({
         store, sessions, delegations, now, resolveAdapter, liveHub,
-        onPendingRequestsChanged: notifyPendingChanged,
+        onPendingRequestsChanged: id => {
+          const parent = delegations.managedChild(id)?.parentThreadId;
+          if (parent) Queue.offerUnsafe(wake, undefined);
+          for (const notify of pendingListeners) {
+            notify(id);
+            if (parent) notify(parent);
+          }
+        },
         ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting,
         onSettled: (threadId, exitConfirmed) => {
           if (exitConfirmed !== false) clearUnconfirmedWriter(threadId);
@@ -274,11 +261,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       })),
       executor => Effect.orDie(executor.closeAll),
     );
-    executorForRequests = executor;
-    const listAllPendingRequests = (id: ThreadId) => [
-      ...executor.listPendingRequests(id),
-      ...responsibilityConfirmations.listPending(id),
-    ];
     yield* Effect.gen(function* () {
       const id = yield* Queue.take(idle);
       if (!delegations.hasPendingWork(id)) yield* executor.closeIdleSession(id).pipe(
@@ -303,7 +285,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
     const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
     const threadCounts = (id: ThreadId) => {
-      let pendingRequestCount = listAllPendingRequests(id).length;
+      let pendingRequestCount = executor.listPendingRequests(id).length;
       const active = new Set<string>();
       for (const row of delegations.listByParent(id)) {
         if (activeStatuses.has(row.status)) active.add(row.childThreadId);
@@ -323,7 +305,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
     };
-    const threadRead = createThreadRead(readStore, loadHistory, listAllPendingRequests, threadCounts);
+    const threadRead = createThreadRead(readStore, loadHistory, executor.listPendingRequests, threadCounts);
     const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -516,7 +498,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
     type FollowUp = { parentThreadId: string; parentRunId: string; agentFollowUp?: boolean; recheck?: () => void };
-    const makeSend = (followUp?: FollowUp, checkAdmission?: () => Promise<void>) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => listAllPendingRequests(id).length > 0, now, authorizeThreadAccess,
+    const makeSend = (followUp?: FollowUp, checkAdmission?: () => Promise<void>) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: async command => {
         // Receipt replay precedes prepare, so only new follow-ups need a live target.
@@ -567,7 +549,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return yield* storeOperation(() => store.finishPreflight(head, prepared._tag === "Success"
           ? { firstContext: prepared.value.firstContext, binding: prepared.value.checkedBinding }
           : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
-          now(), listAllPendingRequests(head.threadId).length > 0));
+          now(), executor.listPendingRequests(head.threadId).length > 0));
       }));
       return { claim, recheck: false };
     });
@@ -607,7 +589,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           context,
           ...(providerThreadId !== undefined && { targetProviderThreadId: providerThreadId }),
           board: boardView,
-          pendingRequests: listAllPendingRequests(claim.threadId),
+          pendingRequests: executor.listPendingRequests(claim.threadId),
           ...(collaborationSummary !== undefined && { collaborationSummary }),
         });
         const blocks = Effect.promise(async signal => [
@@ -786,8 +768,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     type HandoffCaller = {
       readonly callerKind: "agent" | "user";
       readonly callerRunId?: string;
-      readonly operator?: string;
-      readonly verifiedApproval?: VerifiedResponsibilityApproval;
       readonly recheck?: () => void;
     };
     const resolveCheckoutBinding = (threadId: string) => {
@@ -835,7 +815,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       caller.recheck?.();
       if (!responsibilities) throw new RuntimeError("Runtime:PolicyNotAllowed", "交付责任台账未启用。");
       if (delegations.managedChild(callerThreadId)) throw new RuntimeError("Thread:ReadOnly");
-      const operator = caller.operator ?? (caller.callerKind === "agent" ? `agent:${callerThreadId}` : "user");
+      const operator = caller.callerKind === "agent" ? `agent:${callerThreadId}` : "user";
       const action = body.action ?? "transfer";
       const current = responsibilities.get(body.deliverableRef);
       const sourceThreadId = (action === "complete" || action === "terminate")
@@ -900,26 +880,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 
       await authorizeMutation(callerThreadId);
       caller.recheck?.();
-      const timestamp = now();
       return responsibilities.transfer(
         body,
-        timestamp,
+        now(),
         {
           callerThreadId,
           callerKind: caller.callerKind,
           ...(caller.callerRunId && { callerRunId: caller.callerRunId }),
           operator,
-          ...(caller.verifiedApproval && { verifiedApproval: caller.verifiedApproval }),
-          ...(caller.callerKind === "agent" && !caller.verifiedApproval && {
-            requestConfirmation: context => responsibilityConfirmations.createOrReuse({
-              threadId: callerThreadId,
-              ...(caller.callerRunId && { callerRunId: caller.callerRunId }),
-              operator,
-              body,
-              context,
-              at: timestamp,
-            }),
-          }),
           ...(caller.recheck && { recheck: caller.recheck }),
         },
         {
@@ -1015,7 +983,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         return guarded(exclusive, async () => {
           const ids = workspaceStore.prepareDelete(threadId, now());
-          responsibilityConfirmations.clearForThread(threadId);
           await delegationKernel.cancelForThread(threadId, true);
           for (const id of ids) {
             if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
@@ -1030,7 +997,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async archive(threadId: ThreadId) {
         await authorizeMutation(threadId);
         const thread = workspaceStore.archive(threadId, now());
-        responsibilityConfirmations.clearForThread(threadId);
         await delegationKernel.cancelForThread(threadId, false);
         await closeIdleSession(threadId);
         return thread;
@@ -1047,42 +1013,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async respondRequest(threadId: ThreadId, requestId: string, input: RespondRuntimeRequestBody, signal?: AbortSignal) {
         await authorizeMutation(threadId);
-        if (responsibilityConfirmations.has(requestId)) {
-          if (input.kind !== "approval" || (input.decision !== "accept" && input.decision !== "decline")) {
-            throw new RuntimeError("Runtime:InvalidResponse");
-          }
-          const entry = responsibilityConfirmations.claimForResolution(threadId, requestId, input.attemptId);
-          if (input.decision === "decline") {
-            responsibilityConfirmations.finalize(entry, "declined");
-            return { status: "resolved" as const };
-          }
-          try {
-            const result = await transferHandoff(entry.threadId, entry.body, {
-              callerKind: "agent",
-              ...(entry.callerRunId && { callerRunId: entry.callerRunId }),
-              operator: entry.operator,
-              verifiedApproval: { grantId: entry.id, scope: entry.scope },
-            });
-            if (result.kind === "transferred" || result.kind === "replayed") {
-              responsibilityConfirmations.finalize(entry, "approved");
-              return { status: "resolved" as const };
-            }
-            responsibilityConfirmations.finalize(entry, "expired");
-            liveHub.onNotice(threadId, {
-              noticeId: `handoff-blocked:${entry.id}`,
-              level: "warning",
-              source: "runtime",
-              title: "交付责任变更未生效",
-              message: result.message,
-            });
-            throw new RuntimeError("Runtime:ResponseRejected");
-          } catch (error) {
-            if (entry.status === "executing") {
-              responsibilityConfirmations.finalize(entry, "expired");
-            }
-            throw error;
-          }
-        }
         await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
         return { status: "resolved" as const };
       },
@@ -1099,7 +1029,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (resumeCwd && resumeMode !== "read-only" && isWriterBlockedForCwd(resumeCwd)) {
           return { kind: "blocked" as const, reason: "busy" as const };
         }
-        const result = store.resumeThread(threadId, commandId, CONTINUE_PROMPT, now(), listAllPendingRequests(threadId).length > 0);
+        const result = store.resumeThread(threadId, commandId, CONTINUE_PROMPT, now(), executor.listPendingRequests(threadId).length > 0);
         if (result.kind !== "blocked") Queue.offerUnsafe(wake, undefined);
         return result;
       },
@@ -1108,7 +1038,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const thread = readStore.snapshot(threadId)?.thread;
         if (thread?.archivedAt) throw new RuntimeError("Thread:Archived");
         if (thread?.readOnly && !thread.canFollowUp) throw new RuntimeError("Thread:ReadOnly");
-        if (action.kind === "promote_to_steer" && listAllPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+        if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         let target: string | undefined;
         if (action.kind === "promote_to_steer") {
           const queuedItem = readStore.snapshot(threadId)?.inputs?.find(item => item.id === inputId);

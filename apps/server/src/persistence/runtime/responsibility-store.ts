@@ -1,17 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
-import {
-  responsibilityAuthorizationSchema,
-  type DeliverableResponsibility,
-  type DelegationResultMeta,
-  type HandoffReadQuery,
-  type HandoffReadResponse,
-  type HandoffTransferBody,
-  type HandoffTransferResult,
-  type LateDelegationEvidence,
-  type ResponsibilityAuthorization,
-  type ResponsibilityHandoffReceipt,
-  type ResponsibilityTransferAction,
+import type {
+  DeliverableResponsibility,
+  DelegationResultMeta,
+  HandoffReadQuery,
+  HandoffReadResponse,
+  HandoffTransferBody,
+  HandoffTransferResult,
+  LateDelegationEvidence,
+  ResponsibilityHandoffReceipt,
+  ResponsibilityTransferAction,
 } from "@workloom/contracts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import type {
@@ -29,7 +27,6 @@ import {
   deliverableResponsibilities,
   responsibilityHandoffs,
   runs,
-  threadEvents,
   threadInputs,
   threads,
 } from "./schema.ts";
@@ -666,22 +663,6 @@ function isHistoricalParticipant(
     .get();
 }
 
-function hasStructuredAuthorizationForDeliverable(
-  db: SqliteDb,
-  threadId: string,
-  deliverableRef: string,
-): boolean {
-  return !!db.select({ id: threadEvents.seq })
-    .from(threadEvents)
-    .where(and(
-      eq(threadEvents.threadId, threadId),
-      eq(threadEvents.eventType, "systemMarkerRecorded"),
-      sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'responsibility_authorization'`,
-      sql`json_extract(${threadEvents.payloadJson}, '$.marker.deliverableRef') = ${deliverableRef}`,
-    ))
-    .get();
-}
-
 function isDeliverableVisible(
   db: SqliteDb,
   row: typeof deliverableResponsibilities.$inferSelect,
@@ -690,166 +671,64 @@ function isDeliverableVisible(
 ): boolean {
   if (row.ownerThreadId === scope.callerThreadId) return true;
   if (authorizedPeers.has(row.ownerThreadId) && row.projectId === scope.projectId) return true;
-  if (row.projectId === scope.projectId && hasStructuredAuthorizationForDeliverable(db, scope.callerThreadId, row.deliverableRef)) {
-    return true;
-  }
   return isHistoricalParticipant(db, row.deliverableRef, scope.callerThreadId);
 }
 
-function readStructuredResponsibilityAuthorization(
+function resolveCallerUserInputId(
   tx: WriteTxDb,
-  threadId: string,
-  inputId: string,
-): ResponsibilityAuthorization | null {
-  const row = tx.select({ payloadJson: threadEvents.payloadJson })
-    .from(threadEvents)
-    .where(and(
-      eq(threadEvents.threadId, threadId),
-      eq(threadEvents.eventType, "systemMarkerRecorded"),
-      sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'responsibility_authorization'`,
-      sql`json_extract(${threadEvents.payloadJson}, '$.marker.inputId') = ${inputId}`,
-    ))
-    .orderBy(desc(threadEvents.seq))
-    .get();
-  if (!row) return null;
-  try {
-    const parsed = JSON.parse(row.payloadJson) as { marker?: Record<string, unknown> };
-    const marker = parsed.marker;
-    if (!marker) return null;
-    const result = responsibilityAuthorizationSchema.safeParse({
-      deliverableRef: marker.deliverableRef,
-      action: marker.action,
-      expectedVersion: marker.expectedVersion,
-      ...(marker.fromThreadId !== undefined && { fromThreadId: marker.fromThreadId }),
-      ...(marker.toThreadId !== undefined && { toThreadId: marker.toThreadId }),
-    });
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
-}
-
-function matchesStructuredAuthorization(
-  grant: ResponsibilityAuthorization,
-  expected: {
-    readonly action: ResponsibilityTransferAction;
-    readonly deliverableRef: string;
-    readonly expectedVersion: number;
-    readonly fromThreadId: string | null;
-    readonly toThreadId: string;
-  },
+  callerThreadId: string,
+  callerRunId?: string,
 ): string | null {
-  if (grant.action !== expected.action) {
-    return `用户授权的动作为 ${grant.action}，不可用于 ${expected.action}。`;
-  }
-  if (grant.deliverableRef !== expected.deliverableRef) {
-    return `用户授权的交付物为 ${grant.deliverableRef}，不可用于 ${expected.deliverableRef}。`;
-  }
-  if (grant.expectedVersion !== expected.expectedVersion) {
-    return `用户授权的责任版本为 v${grant.expectedVersion}，与当前请求版本 v${expected.expectedVersion} 不一致。`;
-  }
-  if (expected.action === "transfer") {
-    if (!grant.toThreadId || grant.toThreadId !== expected.toThreadId) {
-      return `用户授权的目标接管线程与当前请求 ${expected.toThreadId} 不一致。`;
-    }
-    if (expected.expectedVersion === 0 && grant.fromThreadId !== expected.fromThreadId) {
-      return "首次登记或移交的用户授权必须明确匹配原责任线程 fromThreadId。";
-    }
-    if (grant.fromThreadId !== undefined && grant.fromThreadId !== expected.fromThreadId) {
-      return "用户授权的原责任线程与当前交付责任归属不一致。";
-    }
-  } else {
-    if (grant.fromThreadId !== undefined && grant.fromThreadId !== null && grant.fromThreadId !== expected.fromThreadId) {
-      return "用户授权的原责任线程与当前交付责任归属不一致。";
-    }
-    if (grant.toThreadId !== undefined && grant.toThreadId !== expected.toThreadId) {
-      return "用户授权的目标线程与当前结案/终止对象不一致。";
+  if (callerRunId) {
+    let runId: string | null = callerRunId;
+    const visited = new Set<string>();
+    while (runId && !visited.has(runId)) {
+      visited.add(runId);
+      const run = tx.select({ inputId: runs.inputId }).from(runs)
+        .where(and(eq(runs.id, runId), eq(runs.threadId, callerThreadId)))
+        .get();
+      if (!run) break;
+      const inp = tx.select({
+        id: threadInputs.id,
+        sourceKind: threadInputs.sourceKind,
+        status: threadInputs.status,
+        continuationJson: threadInputs.continuationJson,
+      }).from(threadInputs).where(eq(threadInputs.id, run.inputId)).get();
+      if (!inp) break;
+      if (inp.sourceKind === "user" && inp.status !== "cancelled") return inp.id;
+      runId = inp.continuationJson?.sourceRunId ?? null;
     }
   }
-  return null;
+  const latest = tx.select({ id: threadInputs.id })
+    .from(threadInputs)
+    .where(and(
+      eq(threadInputs.threadId, callerThreadId),
+      eq(threadInputs.sourceKind, "user"),
+      eq(threadInputs.status, "dispatched"),
+    ))
+    .orderBy(desc(threadInputs.createdAt), desc(threadInputs.id))
+    .get();
+  return latest?.id ?? null;
 }
 
-type AuthorizationCheckResult =
-  | { readonly ok: true; readonly authorizationRecordId: string | null }
-  | { readonly ok: false; readonly reason: string; readonly canRequestConfirmation: boolean };
+type TraceabilityInputResult =
+  | { readonly ok: true; readonly authorizationInputId: string | null }
+  | { readonly ok: false; readonly reason: string };
 
-function verifyExplicitUserAuthorization(
+function resolveTraceabilityUserInput(
   tx: WriteTxDb,
   input: HandoffTransferBody,
-  expected: {
-    readonly action: ResponsibilityTransferAction;
-    readonly fromThreadId: string | null;
-    readonly toThreadId: string;
-  },
   auth: ResponsibilityTransferAuth,
   relatedThreadIds: ReadonlySet<string>,
-): AuthorizationCheckResult {
-  const expectedScope = {
-    action: expected.action,
-    deliverableRef: input.deliverableRef,
-    expectedVersion: input.expectedVersion,
-    fromThreadId: expected.fromThreadId,
-    toThreadId: expected.toThreadId,
-  };
-
-  if (auth.verifiedApproval) {
-    const mismatch = matchesStructuredAuthorization(auth.verifiedApproval.scope, expectedScope);
-    if (mismatch) {
-      return { ok: false, reason: mismatch, canRequestConfirmation: false };
-    }
-    const consumed = tx.select({ id: responsibilityHandoffs.id })
-      .from(responsibilityHandoffs)
-      .where(eq(responsibilityHandoffs.authorizationInputId, auth.verifiedApproval.grantId))
-      .get();
-    if (consumed) {
-      return {
-        ok: false,
-        reason: `用户确认授权 ${auth.verifiedApproval.grantId} 已使用，禁止重放。`,
-        canRequestConfirmation: false,
-      };
-    }
-    return { ok: true, authorizationRecordId: auth.verifiedApproval.grantId };
-  }
-
-  if (auth.callerKind === "user") {
-    if (!input.authorizationInputId) {
-      return { ok: true, authorizationRecordId: null };
-    }
-    const authInput = tx.select({
-      id: threadInputs.id,
-      threadId: threadInputs.threadId,
-      sourceKind: threadInputs.sourceKind,
-      status: threadInputs.status,
-    }).from(threadInputs).where(eq(threadInputs.id, input.authorizationInputId)).get();
-    if (!authInput || authInput.sourceKind !== "user") {
-      return {
-        ok: false,
-        reason: `授权依据 ${input.authorizationInputId} 不存在或并非明确用户输入。`,
-        canRequestConfirmation: false,
-      };
-    }
-    if (authInput.status === "cancelled" || !relatedThreadIds.has(authInput.threadId)) {
-      return {
-        ok: false,
-        reason: `授权依据 ${input.authorizationInputId} 已取消或不属于本次交接相关线程。`,
-        canRequestConfirmation: false,
-      };
-    }
-    const grant = readStructuredResponsibilityAuthorization(tx, authInput.threadId, authInput.id);
-    if (grant) {
-      const mismatch = matchesStructuredAuthorization(grant, expectedScope);
-      if (mismatch) return { ok: false, reason: mismatch, canRequestConfirmation: false };
-    }
-    return { ok: true, authorizationRecordId: authInput.id };
-  }
-
-  // Agent caller without a Host-verified approval grant.
+): TraceabilityInputResult {
   if (!input.authorizationInputId) {
-    return {
-      ok: false,
-      reason: "缺少已核验的用户责任授权，需要用户直接确认本次具体变更。",
-      canRequestConfirmation: true,
-    };
+    if (auth.callerKind === "agent") {
+      return {
+        ok: true,
+        authorizationInputId: resolveCallerUserInputId(tx, auth.callerThreadId, auth.callerRunId),
+      };
+    }
+    return { ok: true, authorizationInputId: null };
   }
   const authInput = tx.select({
     id: threadInputs.id,
@@ -860,41 +739,25 @@ function verifyExplicitUserAuthorization(
   if (!authInput || authInput.sourceKind !== "user") {
     return {
       ok: false,
-      reason: `授权依据 ${input.authorizationInputId} 不存在或并非明确用户输入。`,
-      canRequestConfirmation: false,
+      reason: `原输入引用 ${input.authorizationInputId} 不存在或并非真实用户输入。`,
     };
   }
-  if (authInput.threadId !== auth.callerThreadId || authInput.status !== "dispatched") {
-    return {
-      ok: false,
-      reason: `授权依据 ${input.authorizationInputId} 必须是当前调用线程已派发的明确用户输入。`,
-      canRequestConfirmation: false,
-    };
-  }
-  const consumed = tx.select({ id: responsibilityHandoffs.id })
-    .from(responsibilityHandoffs)
-    .where(eq(responsibilityHandoffs.authorizationInputId, authInput.id))
-    .get();
-  if (consumed) {
-    return {
-      ok: false,
-      reason: `授权依据 ${input.authorizationInputId} 已用于既有正式责任变更记录，禁止跨动作或重复使用。`,
-      canRequestConfirmation: false,
-    };
-  }
-  const legacyGrant = readStructuredResponsibilityAuthorization(tx, authInput.threadId, authInput.id);
-  if (legacyGrant) {
-    const mismatch = matchesStructuredAuthorization(legacyGrant, expectedScope);
-    if (mismatch) {
-      return { ok: false, reason: mismatch, canRequestConfirmation: false };
+  if (auth.callerKind === "agent") {
+    if (authInput.threadId !== auth.callerThreadId || authInput.status !== "dispatched") {
+      return {
+        ok: false,
+        reason: `原输入引用 ${input.authorizationInputId} 必须是当前调用线程已派发的真实用户输入。`,
+      };
     }
-    return { ok: true, authorizationRecordId: authInput.id };
+    return { ok: true, authorizationInputId: authInput.id };
   }
-  return {
-    ok: false,
-    reason: `输入 ${input.authorizationInputId} 仅是普通用户消息，缺少已核验的用户责任授权，不能直接移交、结案或终止责任。`,
-    canRequestConfirmation: true,
-  };
+  if (authInput.status === "cancelled" || !relatedThreadIds.has(authInput.threadId)) {
+    return {
+      ok: false,
+      reason: `原输入引用 ${input.authorizationInputId} 已取消或不属于本次交接相关线程。`,
+    };
+  }
+  return { ok: true, authorizationInputId: authInput.id };
 }
 
 function checkAssociatedWritersIdle(
@@ -1130,6 +993,20 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             message: `交付责任版本已推进至 v${existingRow.version}，请读取最新状态后再试。`,
           };
         }
+        const traceCheck = resolveTraceabilityUserInput(
+          tx,
+          input,
+          auth,
+          new Set([auth.callerThreadId, existingRow.ownerThreadId]),
+        );
+        if (!traceCheck.ok) {
+          return {
+            kind: "blocked",
+            reason: "authorization_unverified",
+            current: currentProjected,
+            message: traceCheck.reason,
+          };
+        }
         const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version);
         if (assocErr) {
           return {
@@ -1143,39 +1020,6 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         if (preflightBlocked) return preflightBlocked;
         const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, currentProjected);
         if (writerBlocked) return writerBlocked;
-
-        const authCheck = verifyExplicitUserAuthorization(
-          tx,
-          input,
-          { action, fromThreadId: existingRow.ownerThreadId, toThreadId: existingRow.ownerThreadId },
-          auth,
-          new Set([auth.callerThreadId, existingRow.ownerThreadId]),
-        );
-        if (!authCheck.ok) {
-          if (authCheck.canRequestConfirmation && auth.requestConfirmation) {
-            return auth.requestConfirmation({
-              scope: {
-                deliverableRef: input.deliverableRef,
-                action,
-                expectedVersion: input.expectedVersion,
-                fromThreadId: existingRow.ownerThreadId,
-                toThreadId: existingRow.ownerThreadId,
-              },
-              payloadHash,
-              ...(effectiveCandidate !== undefined && { effectiveCandidate }),
-              fromThreadTitle: callerThread.title,
-              toThreadTitle: callerThread.title,
-              existingTitle: existingRow.title,
-              existingScopeBoundary: existingRow.scopeBoundary,
-            });
-          }
-          return {
-            kind: "blocked",
-            reason: "authorization_unverified",
-            current: currentProjected,
-            message: authCheck.reason,
-          };
-        }
 
         const nextStatus = action === "complete" ? "completed" : "terminated";
         const nextVersion = existingRow.version + 1;
@@ -1209,7 +1053,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           action,
           fromThreadId: existingRow.ownerThreadId,
           toThreadId: existingRow.ownerThreadId,
-          authorizationInputId: authCheck.authorizationRecordId,
+          authorizationInputId: traceCheck.authorizationInputId,
           authorizationBasis: input.authorizationBasis,
           operator: auth.operator,
           candidateBaselineJson: effectiveCandidate ?? existingRow.candidateBaselineJson ?? null,
@@ -1306,27 +1150,30 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             message: "原责任线程与目标接管线程不属于同一项目，拒绝跨项目移交。",
           };
         }
-        const hasMatchingUserGrant =
-          auth.callerKind === "agent" &&
-          auth.callerThreadId === targetThread.id &&
-          Boolean(auth.verifiedApproval || input.authorizationInputId) &&
-          verifyExplicitUserAuthorization(
-            tx,
-            input,
-            { action: "transfer", fromThreadId: fromThread.id, toThreadId: targetThread.id },
-            auth,
-            new Set([auth.callerThreadId, fromThread.id, targetThread.id]),
-          ).ok;
         const authorizedFirstParty =
           auth.callerThreadId === fromThread.id ||
           (auth.callerThreadId === targetThread.id &&
-            (auth.callerKind === "user" || fromThread.id === targetThread.id || authorizedPeers.has(fromThread.id) || hasMatchingUserGrant));
+            (auth.callerKind === "user" || fromThread.id === targetThread.id || authorizedPeers.has(fromThread.id)));
         if (!authorizedFirstParty) {
           return {
             kind: "blocked",
             reason: "unauthorized_owner",
             current: null,
             message: "当前调用者无权对原责任线程的该交付物发起首次登记或接管。",
+          };
+        }
+        const traceCheck = resolveTraceabilityUserInput(
+          tx,
+          input,
+          auth,
+          new Set([auth.callerThreadId, fromThread.id, targetThread.id]),
+        );
+        if (!traceCheck.ok) {
+          return {
+            kind: "blocked",
+            reason: "authorization_unverified",
+            current: null,
+            message: traceCheck.reason,
           };
         }
         const assocErr = validateTransferAssociations(tx, input, fromThread.id, 1);
@@ -1343,36 +1190,6 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         if (fromThread.id !== targetThread.id) {
           const writerBlocked = checkAssociatedWritersIdle(tx, fromThread.id, input, auth, null);
           if (writerBlocked) return writerBlocked;
-        }
-        const authCheck = verifyExplicitUserAuthorization(
-          tx,
-          input,
-          { action: "transfer", fromThreadId: fromThread.id, toThreadId: targetThread.id },
-          auth,
-          new Set([auth.callerThreadId, fromThread.id, targetThread.id]),
-        );
-        if (!authCheck.ok) {
-          if (authCheck.canRequestConfirmation && auth.requestConfirmation) {
-            return auth.requestConfirmation({
-              scope: {
-                deliverableRef: input.deliverableRef,
-                action: "transfer",
-                expectedVersion: 0,
-                fromThreadId: fromThread.id,
-                toThreadId: targetThread.id,
-              },
-              payloadHash,
-              ...(effectiveCandidate !== undefined && { effectiveCandidate }),
-              fromThreadTitle: fromThread.title,
-              toThreadTitle: targetThread.title,
-            });
-          }
-          return {
-            kind: "blocked",
-            reason: "authorization_unverified",
-            current: null,
-            message: authCheck.reason,
-          };
         }
 
         const inserted = tx.insert(deliverableResponsibilities).values({
@@ -1407,7 +1224,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           action: "transfer",
           fromThreadId: fromThread.id,
           toThreadId: input.toThreadId,
-          authorizationInputId: authCheck.authorizationRecordId,
+          authorizationInputId: traceCheck.authorizationInputId,
           authorizationBasis: input.authorizationBasis,
           operator: auth.operator,
           candidateBaselineJson: effectiveCandidate ?? null,
@@ -1449,26 +1266,13 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           message: `交付物 ${input.deliverableRef} 尚未登记，不能使用 expectedVersion=${input.expectedVersion} 移交。`,
         };
       }
-      const hasMatchingTargetGrant =
-        auth.callerKind === "agent" &&
-        auth.callerThreadId === targetThread.id &&
-        targetThread.projectId === existingRow.projectId &&
-        Boolean(auth.verifiedApproval || input.authorizationInputId) &&
-        verifyExplicitUserAuthorization(
-          tx,
-          input,
-          { action: "transfer", fromThreadId: existingRow.ownerThreadId, toThreadId: targetThread.id },
-          auth,
-          new Set([auth.callerThreadId, existingRow.ownerThreadId, targetThread.id]),
-        ).ok;
       const isCallerOwner = auth.callerThreadId === existingRow.ownerThreadId;
       const isCallerAuthorizedTarget =
         auth.callerThreadId === targetThread.id &&
         targetThread.projectId === existingRow.projectId &&
         (auth.callerKind === "user" ||
           authorizedPeers.has(existingRow.ownerThreadId) ||
-          isHistoricalParticipant(tx, existingRow.deliverableRef, auth.callerThreadId) ||
-          hasMatchingTargetGrant);
+          isHistoricalParticipant(tx, existingRow.deliverableRef, auth.callerThreadId));
       if (!isCallerOwner && !isCallerAuthorizedTarget) {
         return {
           kind: "blocked",
@@ -1509,6 +1313,20 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           message: `交付责任版本已推进至 v${existingRow.version}，请读取最新状态后再移交。`,
         };
       }
+      const traceCheck = resolveTraceabilityUserInput(
+        tx,
+        input,
+        auth,
+        new Set([auth.callerThreadId, existingRow.ownerThreadId, targetThread.id]),
+      );
+      if (!traceCheck.ok) {
+        return {
+          kind: "blocked",
+          reason: "authorization_unverified",
+          current: currentProjected,
+          message: traceCheck.reason,
+        };
+      }
       const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version);
       if (assocErr) {
         return {
@@ -1523,40 +1341,6 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
       if (existingRow.ownerThreadId !== targetThread.id) {
         const writerBlocked = checkAssociatedWritersIdle(tx, existingRow.ownerThreadId, input, auth, currentProjected);
         if (writerBlocked) return writerBlocked;
-      }
-      const authCheck = verifyExplicitUserAuthorization(
-        tx,
-        input,
-        { action: "transfer", fromThreadId: existingRow.ownerThreadId, toThreadId: targetThread.id },
-        auth,
-        new Set([auth.callerThreadId, existingRow.ownerThreadId, targetThread.id]),
-      );
-      if (!authCheck.ok) {
-        if (authCheck.canRequestConfirmation && auth.requestConfirmation) {
-          const fromRow = tx.select({ title: threads.title }).from(threads)
-            .where(eq(threads.id, existingRow.ownerThreadId)).get();
-          return auth.requestConfirmation({
-            scope: {
-              deliverableRef: input.deliverableRef,
-              action: "transfer",
-              expectedVersion: input.expectedVersion,
-              fromThreadId: existingRow.ownerThreadId,
-              toThreadId: targetThread.id,
-            },
-            payloadHash,
-            ...(effectiveCandidate !== undefined && { effectiveCandidate }),
-            fromThreadTitle: fromRow?.title ?? null,
-            toThreadTitle: targetThread.title,
-            existingTitle: existingRow.title,
-            existingScopeBoundary: existingRow.scopeBoundary,
-          });
-        }
-        return {
-          kind: "blocked",
-          reason: "authorization_unverified",
-          current: currentProjected,
-          message: authCheck.reason,
-        };
       }
 
       const nextVersion = existingRow.version + 1;
@@ -1593,7 +1377,7 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
         action: "transfer",
         fromThreadId: existingRow.ownerThreadId,
         toThreadId: input.toThreadId,
-        authorizationInputId: authCheck.authorizationRecordId,
+        authorizationInputId: traceCheck.authorizationInputId,
         authorizationBasis: input.authorizationBasis,
         operator: auth.operator,
         candidateBaselineJson: effectiveCandidate ?? existingRow.candidateBaselineJson ?? null,

@@ -60,20 +60,20 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   });
   expect(orchestrationTools.find(tool => tool.name === "handoff_transfer")?.inputSchema).toMatchObject({
     properties: { deliverableRef: { type: "string" }, authorizationInputId: { type: "string" } },
-    required: ["deliverableRef", "expectedVersion", "requestKey", "authorizationInputId", "authorizationBasis"],
+    required: ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"],
   });
   expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.instructionFingerprint).toBe("cd191a7fe77d9dafbf6d2b2124e16bbee0a0c046789c6ac11d5c26ad1d67273e");
+  expect(mount.instructionFingerprint).toBe("925c8071c94479c97881571ace72e690ec97aa4c5ce6b302a721fe25123f42b0");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
   expect(rootMount.staticInstructions).toContain("handoff_read");
   expect(rootMount.staticInstructions).toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
-  expect(rootMount.instructionFingerprint).toBe("3f48fdb0a5c3eb1d2bd87545888df41fddadc1ab43b601ed7f7ff43083ce699e");
+  expect(rootMount.instructionFingerprint).toBe("33eabc29f97d16daa11c25aa474c246d60600a9e41fb143db60aca5536200de3");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
   expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
