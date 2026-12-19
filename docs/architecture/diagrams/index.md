@@ -19,7 +19,7 @@ subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构�
 | 04 | [协作、写入并发与审计](../04-collaboration.md) | 现行写互斥 vs 未来受控通道 |
 | 05 | [项目管理与本地迭代](../05-project-management.md) | 仓内 `pnpm pm:gh`、M1.8 派发与 Later PM |
 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) | 开发期 CodeGraph 与 Later 产品能力分开 |
-| 07 | [知识库与记忆](../07-knowledge-memory.md) | 五类上下文边界与 Later Knowledge |
+| 07 | [知识库与记忆](../07-knowledge-memory.md) | 项目经验与 Dream（Later Knowledge） |
 | 08 | [参考采纳索引](../08-references.md) | 上游方法原件与本地选择分开 |
 | 09 | [编排总览](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [子代理验收矩阵](../09-subagent-matrix.md) | M1.7 已交付 + M1.8 实施中 + M1.9 草案 |
 | 10 | [UI 设计画布与设计交接](../10-ui-design-canvas.md) | Later Canvas-Collab、冻结交接与人工签字 |
@@ -56,9 +56,9 @@ subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构�
 
 [放大 SVG](workspace-concurrency.svg) · [PNG](workspace-concurrency.png) · [Mermaid 源](workspace-concurrency.mmd) · [协作与并发正文](../04-collaboration.md)
 
-## F 图 5 · 上下文与知识五类关系
+## F 图 5 · 项目记忆与最佳实践闭环
 
-![上下文与知识五类边界：原话、工作底稿、正式知识、派生索引与失效退役](context-and-knowledge.png)
+![前台纠错、Dream 补查、独立验证和反例回流](context-and-knowledge.png)
 
 [放大 SVG](context-and-knowledge.svg) · [PNG](context-and-knowledge.png) · [Mermaid 源](context-and-knowledge.mmd) · [知识正文](../07-knowledge-memory.md)
 

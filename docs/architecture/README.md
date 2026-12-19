@@ -59,7 +59,7 @@
 | Host 接入 | 回环 HTTP/oRPC、两条 SSE、文件与附件守卫（已实现）；终端 WS 与局域网多成员认证（Later 目标） | 当前仅 `127.0.0.1` + `local` 作用域，不认证成员身份 |
 | 运行核心与可选流程 | 线程、队列、Run/Attempt、恢复、单层委派（已实现）；预设/底稿/历史索引（M1.8）、切换接管（M1.9 草案）、研发阶段插件（Later） | 普通对话无需研发流程，不挂载委派工具 |
 | 能力端口 | Codex / Pi RPC / Antigravity ACP 与本机 Git/FS（已实现）；CodeGraph 产品检索、浏览器、终端 PTY、PM 适配器（Later） | 外部执行器直连各自模型服务，Workloom 不建模型网关 |
-| 持久化 | `host-state.db` 与 `stateDir/attachments`（已实现）、工作区 Markdown + Git、Provider 原生会话；派生索引库 `knowledge-index.db`（Later Knowledge） | 索引与缓存可清空重建，不取代正文或主库事实；**评论、原始证据、审计与个人记忆不是缓存** |
+| 持久化 | `host-state.db` 与 `stateDir/attachments`（已实现）、工作区 Markdown + Git、Provider 原生会话；本机项目 Markdown 经验与派生索引库 `knowledge-index.db`（Later Knowledge） | 索引与缓存可清空重建，不取代正文或主库事实；**评论、原始证据、审计与个人记忆不是缓存** |
 
 ## 全局架构公理（Architectural Invariants）
 
@@ -67,7 +67,7 @@
 
 - **INV-01（单协调中心）**：单个 Host 拥有运行状态、数据库与权限裁决；前端仅为视图与交互壳，页面关闭时后台继续运行，刷新或重连只同步已发生事实，不重发执行命令；结果未知的外部写入须先对账。
 - **INV-02（流程按需显式启用）**：默认对话直接执行；协作委派、研发工作台、项目管理与离线整理均按需显式启用，不设全局强制门禁。
-- **INV-03（事实各有唯一来源）**：项目规则与知识以工作区 Markdown + Git 为唯一可写正文真源，原生对话历史归 Provider，`host-state.db` 持有运行与协调事实；索引、反链与快照缓存均属可重建派生视图，评论、原始证据与个人记忆不是缓存（个人记忆默认私有，须明确授权才共享）。
+- **INV-03（事实各有唯一来源）**：正式项目知识以当前工作区 Markdown + Git 为准；[ADR 0033](../decisions/0033-project-memory-and-dream.md) 规定非正式经验以本机项目 Markdown 为原件，同项目默认共享，不跨项目。项目经验与个人记忆分开，[写入沿用运行模式](../decisions/0034-memory-scope-and-dream-recovery.md)。原生对话历史归 Provider，`host-state.db` 持有运行与协调事实；索引、反链与快照缓存均属可重建派生视图，评论、原始证据与个人记忆不是缓存（个人记忆默认私有，须明确授权才共享）。
 - **INV-04（知识维护无审批，删除与业务取舍由人定）**：已有明确结论与授权内的文档更新及索引刷新直接执行，不设保存审批流；未决业务取舍由人决定；物理文件删除须经写前基线核对与一次明确确认。
 - **INV-05（动作完成 ≠ 业务验收）**：Provider 回合结束、成员任务完成、通知被父级消费、工具退出 0 或 CI 通过均不自动等于业务验收、合并、发布或关闭工作项；讨论、开发、验收与发布保留各自独立授权边界。
 
@@ -84,7 +84,7 @@
 | 04 | [协作、并发与审计](04-collaboration.md) | 现行写 Run 互斥与独立 Worktree、未来受控通道、评论锚点、资源归属与局域网演进 | M1.7 写互斥 + Later 多人协作 |
 | 05 | [项目管理与本地迭代](05-project-management.md) | 本仓 `pnpm pm:gh`、M1.8 自主交付验收、Later PM 插件、依赖就绪与 Feature 验收 | 本仓工具 + M1.8 已交付 + Later Workbench |
 | 06 | [代码图谱与影响分析](06-code-intelligence.md) | 开发期 CodeGraph MCP 与产品侧 0-Token 代码图谱/偏差视图的分界 | 仓内开发工具 + Later Knowledge |
-| 07 | [知识库与记忆](07-knowledge-memory.md) | 原话、底稿、正式知识、派生索引与失效退役的边界、四级查漏斗与 Controlled Dream | Later Knowledge（不阻断 M1） |
+| 07 | [知识库与记忆](07-knowledge-memory.md) | 项目经验与正式知识、按需查读、纠错、Dream 整理与跨任务复用 | Later Knowledge（不阻断 M1） |
 | 08 | [参考采纳索引](08-references.md) | 上游方法/参考项目与 Workloom 本地边界选择（含 `diagnosing-bugs` 等溯源） | 按需查阅，非实施阶段 |
 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | 跨线程不变量、三层架构与分期；细则分载 [委派](09-delegation.md)、[协作](09-collaboration.md) 与 [矩阵](09-subagent-matrix.md) | M1.7/M1.8 已交付 + M1.9 地基收口/草案 |
 | 10 | [UI 设计画布与设计交接](10-ui-design-canvas.md) | `design-studio`、`design-handoff` 冻结交接包、`html-to-layers` 与人工 UI 签字边界 | Later Canvas-Collab（尚未实现） |

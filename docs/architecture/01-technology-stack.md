@@ -82,7 +82,7 @@ tools/
    - 自 v3 起在连接上注册确定性 SQL 函数 `input_updated_payload`，`thread_inputs` 更新触发器经共享 `threadChangeSchema` 校验后记录事件；任意写入 `thread_inputs` 必须通过已注册该函数的 Host 连接，外部 SQLite 客户端只宜只读检查。
    - `thread_events` 承载快照投影所需的 `timelineByRun`、`systemMarkers`（含分支来源标记）及单线程 SSE 游标，不可仅按 SSE 补读窗口裁剪整表。
 2. **未来派生索引库 `knowledge-index.db`（Later Knowledge）**：
-   - 与 `host-state.db` 物理分离，走平级独立迁移链；仅保存可随时清空重建的 FTS5/CJK、别名与反链索引。
+   - 与 `host-state.db` 物理分离，走平级独立迁移链；从本机项目经验和当前 checkout 正式资料分别构建，只存可重建的全文与别名索引。反链按需从可见正文派生，首版不构建全量关系图。
    - 索引损坏或启动失败仅降级检索并后台单次自愈，不阻断 Host 对话与工作区直读，也不触碰主库事务与写锁。
 
 ### 项目检查协议与实现归属
@@ -96,10 +96,12 @@ tools/
 ## 协作编辑选型与边界
 
 - **设计画布（Later Canvas-Collab）**：按 [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 独立为 `tools/design-studio/`，只渲染 HTML/CSS 沙盒与静态 PNG 对比板，不引入矢量节点树（`.fig`/`.pen`、Skia/CanvasKit）、`tldraw`、`agentation` 或生产源码 AST 直写；详细选型见 [10 UI 设计画布](10-ui-design-canvas.md#技术栈选型)。
-- **文档编辑与多人协作（Later Knowledge / Later Canvas-Collab）**：项目知识正文始终以 Markdown 文件 + Git 为真源，人类通过预览、源码与 Diff 审查微调，Tiptap 仅用于 Composer，不建设 Markdown 富文本双向往返。单人首版不引入 Yjs；后续多人实时协作阶段再验证 **Yjs 13 + y-prosemirror 1.x** 兼容组合（不混用本地参考中的 Yjs 14 RC，见 [08 参考采纳索引](08-references.md#协作编辑本地包版本快照2026-11-17)）。
+- **文档编辑与多人协作（Later Knowledge / Later Canvas-Collab）**：正式知识以 Markdown 文件 + Git 为真源，本机项目经验独立保存为 Markdown，人类通过预览、源码与 Diff 审查微调，Tiptap 仅用于 Composer，不建设 Markdown 富文本双向往返。单人首版不引入 Yjs；后续多人实时协作阶段再验证 **Yjs 13 + y-prosemirror 1.x** 兼容组合（不混用本地参考中的 Yjs 14 RC，见 [08 参考采纳索引](08-references.md#协作编辑本地包版本快照2026-11-17)）。
 
 ## 中文全文索引不新增原生编译依赖
 
 *（Later Knowledge 目标选型，尚未实现）*
 
-未来接入 `knowledge-index.db` 时，优先验证 Node.js 写入 FTS5 前的轻量 JS 中文分词/CJK 辅助流预处理，写入与查询采用同一归一化规则，仅作用于派生索引而不改写 Markdown。FTS5 内置 `trigram` 不匹配少于 3 个 Unicode 字符的短词（如两字中文词），不能单独承担中文搜索。接入前须核验 `node:sqlite` 内置 SQLite 的 FTS5 支持并在真实中文/中英混合语料上实测，不引入需本机 C/C++ 编译的原生分词扩展或独立搜索服务。
+未来接入 `knowledge-index.db` 时，首选 Node.js `Intl.Segmenter` 中文分词与 FTS5，另保留路径、工具名等标识符的精确匹配，写入与查询采用一致的 NFKC 和大小写归一化，仅作用于派生索引而不改写 Markdown。FTS5 内置 `trigram` 不匹配少于 3 个 Unicode 字符的短词（如两字中文词），不能单独承担中文搜索。接入前须核验 `node:sqlite` 内置 SQLite 的 FTS5 支持并在真实中文/中英混合语料上实测，不引入需本机 C/C++ 编译的原生分词扩展或独立搜索服务。
+
+[项目记忆](07-knowledge-memory.md)以 Host 本地 MCP 提供搜索、分段读取、条件保存。复用 Effect Layer 装配文件、索引与运行端口；手动和空闲 Dream 共用普通 Agent 执行路径。Host 提供批次内来源，按[来源版本](../decisions/0034-memory-scope-and-dream-recovery.md)记录处理结果；重启按需重排，不引入独立调度服务。
