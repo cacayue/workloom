@@ -1,3 +1,29 @@
+export {
+  DELIVERABLE_RESPONSIBILITY_STATUSES,
+  RESPONSIBILITY_TRANSFER_ACTIONS,
+  RESPONSIBILITY_BLOCK_REASONS,
+  responsibilityAuthorizationSchema,
+  deliverableCandidateBaselineSchema,
+  deliverableResponsibilitySchema,
+  responsibilityHandoffReceiptSchema,
+  lateDelegationEvidenceSchema,
+  handoffReadQuerySchema,
+  handoffReadResponseSchema,
+  handoffTransferBodySchema,
+  handoffTransferResultSchema,
+  type DeliverableResponsibilityStatus,
+  type ResponsibilityTransferAction,
+  type ResponsibilityAuthorization,
+  type ResponsibilityBlockReason,
+  type DeliverableCandidateBaseline,
+  type DeliverableResponsibility,
+  type ResponsibilityHandoffReceipt,
+  type LateDelegationEvidence,
+  type HandoffReadQuery,
+  type HandoffReadResponse,
+  type HandoffTransferBody,
+  type HandoffTransferResult,
+} from "./responsibility.ts";
 export { boardReadSchema, boardWriteSchema, type BoardRead, type BoardWrite, type BoardBlock, type BoardView, type BoardSourceQuery, type BoardQuote } from "./working-board.ts";
 export { canSteerPrompt, isMaintenanceCommand, normalizeDeliveryMode } from "./send-eligibility.ts";
 export {
@@ -5,22 +31,34 @@ export {
   DELEGATION_TERMINAL_STATUSES,
   DELEGATION_STATUSES,
   DELEGATION_CONSUMPTION_STATES,
+  DELEGATION_RESULT_DISPOSITIONS,
+  DELEGATION_INTERRUPT_OUTCOMES,
   delegationStatusSchema,
   delegationConsumptionStateSchema,
+  delegationResultDispositionRecordSchema,
+  recordDelegationDispositionBodySchema,
   delegationTargetSchema,
   delegationPermissions, delegationSummarySchema,
   delegationNotDispatchedSchema,
   delegationListResponseSchema,
   delegationResultViewSchema,
   cancelDelegationResultSchema,
+  interruptDelegationBodySchema,
+  interruptDelegationResultSchema,
   type DelegationStatus,
   type DelegationConsumptionState,
+  type DelegationResultDisposition,
+  type DelegationResultDispositionRecord,
+  type RecordDelegationDispositionBody,
+  type DelegationInterruptOutcome,
   type DelegationTarget,
   type DelegationSummary,
   type DelegationNotDispatched,
   type DelegationListResponse,
   type DelegationResultView,
   type CancelDelegationResult,
+  type InterruptDelegationBody,
+  type InterruptDelegationResult,
 } from "./delegation.ts";
 export type * from "./attempt.ts";
 export type * from "./first-execution-context.ts";
@@ -38,7 +76,7 @@ export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./thread.ts";
 export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { threadSegmentQuerySchema } from "./thread-read.ts";
-export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./thread-contract.ts";
+export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
 export {
   THREAD_CONTEXT_MIME,
   threadReferencesSchema,
@@ -58,12 +96,10 @@ export {
   extractThreadRefsFromFragments,
   extractExecutionRefsFromFragments,
   toExecutionMentionRef,
+  executionMentionKey,
   findMentionTokenMatches,
-  reconcilePromptFragmentsForPartialEdit,
   validatePromptFragmentsConsistency,
   type PromptFragment,
-  type ReconcilePartialEditInput,
-  type ReconcilePartialEditResult,
 } from "./prompt-fragments.ts";
 export {
   attemptUsageSchema,
@@ -93,6 +129,8 @@ export {
   crewDetailSchema,
   presetCatalogQuerySchema,
   presetCatalogResponseSchema,
+  presetCatalogSnapshotSchema,
+  executionTargetKey,
   executionMentionRefSchema,
   executionMentionsSchema,
   executionMentionMarkerEntrySchema,
@@ -109,6 +147,7 @@ export {
   type CrewDetail,
   type PresetCatalogQuery,
   type PresetCatalogResponse,
+  type PresetCatalogSnapshot,
   type ExecutionMentionRef,
   type ExecutionMentionMarkerEntry,
 } from "./execution-presets.ts";

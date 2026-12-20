@@ -23,23 +23,70 @@ import { createOrchestrationFacade } from "../../runtime/orchestration-facade.ts
 import { MCP_PATH, McpSessionRegistry } from "../mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../orchestration-handlers.ts";
 import { createMcpServer } from "../orchestration-mcp-server.ts";
-import { assertOrchestrationToolSchemas, orchestrationTools } from "../orchestration-tools.ts";
+import { assertOrchestrationToolSchemas, boardTools, orchestrationTools, rootTools } from "../orchestration-tools.ts";
 
 it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill", "agent_presets", "board_read", "board_write"]);
-  for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
-  const { mount } = new McpSessionRegistry().issue("parent", "test");
+  expect(orchestrationTools.map(t => t.name)).toEqual([
+    "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
+    "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
+    "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write",
+  ]);
+  expect(rootTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+  expect(boardTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread"]);
+  for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) expect(tool.description.length).toBeLessThan(100);
+  const registry = new McpSessionRegistry();
+  const { mount } = registry.issue("parent", "test");
   expect(mount.staticInstructions).toContain("per authorized thread");
   expect(mount.staticInstructions).toContain("checkedThrough (include supplements)");
+  expect(mount.staticInstructions).toContain("agent_interrupt");
+  expect(mount.staticInstructions).toContain("agent_record_disposition");
+  expect(mount.staticInstructions).toContain("handoff_read");
+  expect(mount.staticInstructions).toContain("handoff_transfer");
+  expect(mount.staticInstructions).toContain("deliverableRef");
+  expect(orchestrationTools.find(tool => tool.name === "agent_spawn")?.inputSchema).toMatchObject({
+    properties: { deliverableRef: { type: "string" } }, required: ["prompt"],
+  });
   expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
-    properties: { expectedRunId: { type: "string" } }, required: ["childThreadId", "commandId", "prompt"],
+    properties: { expectedRunId: { type: "string" }, selection: { type: "object" }, deliverableRef: { type: "string" } },
+    required: ["childThreadId", "commandId", "prompt"],
+  });
+  expect(orchestrationTools.find(tool => tool.name === "agent_interrupt")?.inputSchema).toMatchObject({
+    properties: { handle: { type: "string" }, expectedRunId: { type: "string" }, requestKey: { type: "string" } },
+    required: ["handle", "expectedRunId"],
+  });
+  expect(orchestrationTools.find(tool => tool.name === "agent_record_disposition")?.inputSchema).toMatchObject({
+    properties: { handle: { type: "string" }, disposition: { type: "string" }, candidateRef: { type: "string" } },
+    required: ["handle", "disposition"],
+  });
+  expect(orchestrationTools.find(tool => tool.name === "handoff_transfer")?.inputSchema).toMatchObject({
+    properties: { deliverableRef: { type: "string" }, authorizationInputId: { type: "string" } },
+    required: ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"],
   });
   expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.instructionFingerprint).toBe("9c65b5e421e989e439ad02fc664bc132f53e1a96a1ff18b9341598c51271d74e");
+  expect(mount.staticInstructions).toContain("transferTargets");
+  expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
+  expect(mount.staticInstructions).toContain("transferred or closed deliverables");
+  expect(mount.instructionFingerprint).toBe("f5bda25d4b3846c90d7a07b7c3ad24661e8967d278aa2476a7007e019383ef5e");
+
+  const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
+  expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+  expect(rootMount.staticInstructions).toContain("handoff_read");
+  expect(rootMount.staticInstructions).toContain("handoff_transfer");
+  expect(rootMount.staticInstructions).not.toContain("agent_spawn");
+  expect(rootMount.staticInstructions).toContain("transferTargets");
+  expect(rootMount.instructionFingerprint).toBe("c44a66514d1dc8e721722ae5afe5a27efb1dd9c6e67463aebd026847c763851b");
+
+  const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
+  expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+  expect(boardMount.staticInstructions).toContain("Never read other threads");
+  expect(boardMount.staticInstructions).not.toContain("handoff_read");
+  expect(boardMount.staticInstructions).not.toContain("handoff_transfer");
+  expect(boardMount.staticInstructions).not.toContain("agent_spawn");
+  expect(boardMount.instructionFingerprint).toBe("8eb2ef9f92cd46cc9df454bea6aaf509d180d4ed637d8109519392c7583c77e1");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -59,7 +106,6 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     policy: { cwd, interactionMode: "default", runtimeMode: "read-only" } };
   const sessions = new McpSessionRegistry();
   const cleaned: string[] = [];
-  const kernel = createDelegationKernel(store, () => at, async row => { cleaned.push(row.id); }, () => {});
   let reachable = true;
   let enforced = true;
   const snapshot: ServerProvider = {
@@ -75,9 +121,14 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const release = yield* Deferred.make<void>();
   let blockModel = false;
   const evaluated: string[] = [];
+  let listSnapshotCalls = 0;
+  const scannedSkillCwds: string[] = [];
   const providers = {
-    listSnapshots: Effect.succeed([snapshot, { ...snapshot, instanceId: "off", enabled: false, status: "disabled" as const },
-      { ...snapshot, instanceId: "missing", installed: false, enabled: false, unavailableReason: "missing binary" }]),
+    listSnapshots: Effect.sync(() => {
+      listSnapshotCalls++;
+      return [snapshot, { ...snapshot, instanceId: "off", enabled: false, status: "disabled" as const },
+        { ...snapshot, instanceId: "missing", installed: false, enabled: false, unavailableReason: "missing binary" }];
+    }),
     resolveAdapter: (id: string) => id !== "test" && id !== "replacement" ? Effect.fail(new RunExecutorError({ code: "Runtime:ProviderNotFound", message: id }))
       : Effect.succeed({ instanceId: id, driverKind: "codex" as const, openSession: () => Effect.die("unexpected open"),
         getCapabilities: () => Effect.succeed({
@@ -95,6 +146,15 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
       return { selection: selection.model === "extra-0" ? selection : target, supportedRuntimeModes: ["read-only" as const] };
     },
   };
+  const kernel = createDelegationKernel(store, () => at, async row => { cleaned.push(row.id); }, () => {}, {
+    targetResolution: {
+      providers,
+      scanSkills: async (_instanceId, skillCwd) => {
+        scannedSkillCwds.push(skillCwd);
+        return [];
+      },
+    },
+  });
   const slots = createWorkspaceStore(db);
   const workspace = createWorkspace(slots, undefined, cwd);
   let creations = 0;
@@ -389,6 +449,20 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     delegationId: first.delegationId, childThreadId: first.childThreadId, checkout: { root: childRoot, head: checkout?.head },
   }]);
   expect(creations).toBe(1);
+  // Orthogonal 2-stage resolution: worktree spawn with missing Skill runs Stage 1 listSnapshots ONCE and Stage 2 scans the new worktree.
+  const snapshotsBeforeRollback = listSnapshotCalls;
+  const worktreesBeforeRollback = yield* run("worktree", "list", "--porcelain");
+  const missingSkillResult = yield* tool(gitToken, "agent_spawn", {
+    prompt: "inspect $missing-worktree-skill",
+    isolation: "worktree",
+    requestKey: "missing-skill-rollback",
+  });
+  expect(missingSkillResult).toMatchObject({ code: "skill_missing" });
+  expect(listSnapshotCalls - snapshotsBeforeRollback).toBe(1);
+  expect(scannedSkillCwds.at(-1)).toBeDefined();
+  expect(scannedSkillCwds.at(-1)).not.toBe(root);
+  expect(yield* run("worktree", "list", "--porcelain")).toBe(worktreesBeforeRollback);
+  expect(yield* tool(gitToken, "board_write", { action: "invalid" })).toEqual({ code: "invalid_arguments" });
   sessions.revoke(a.token);
   expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
   expect(yield* tool(b.token, "agent_ps")).toEqual([]);

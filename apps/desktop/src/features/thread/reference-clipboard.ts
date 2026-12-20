@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import {
+  executionTargetKey,
+  extractThreadRefsFromFragments,
   findMentionTokenMatches,
   parseThreadPaste,
   serializePromptFragments,
@@ -9,6 +11,7 @@ import {
   type PromptFragment,
   type ThreadSummary,
 } from "@workloom/contracts";
+import { extractPromptFragments } from "./composer-ergonomics";
 
 const webMime = "web " + THREAD_CONTEXT_MIME;
 
@@ -46,21 +49,26 @@ export function pastedContent(data: DataTransfer) {
 }
 
 export function chipReferences(doc?: JSONContent) {
-  const ids = new Set<string>();
-  for (const paragraph of doc?.content ?? []) {
-    for (const node of paragraph.content ?? []) {
-      if (node.type === "composerChip" && node.attrs?.kind === "thread") ids.add(node.attrs.value);
-    }
-  }
-  return Array.from(ids, threadId => ({ kind: "thread" as const, threadId }));
+  return extractThreadRefsFromFragments(extractPromptFragments(doc));
 }
 
 function mentionKeyAndMeta(entry: ExecutionMentionMarkerEntry) {
+  if (entry.kind === "target") {
+    const value = executionTargetKey(entry.target);
+    return {
+      key: `target:${value}`,
+      kind: "target" as const,
+      value,
+      target: JSON.stringify(entry.target),
+      label: entry.label || `${entry.target.instanceId}/${entry.target.model}`,
+    };
+  }
   const value = entry.kind === "preset" ? entry.presetId : entry.kind === "crew" ? entry.crewId : entry.childThreadId;
   return {
     key: `${entry.kind}:${value}`,
     kind: entry.kind,
     value,
+    target: undefined as string | undefined,
     label: entry.label || value,
   };
 }
@@ -120,6 +128,26 @@ export function queuedDocument(
         } else {
           pushTextLines(paragraphs, `@${fragment.label || value}`);
         }
+      } else if (fragment.kind === "target") {
+        const value = executionTargetKey(fragment.target);
+        const key = `target:${value}`;
+        const accepted = acceptedMentions.get(key);
+        if (accepted) {
+          placedMentions.add(key);
+          paragraphs.at(-1)!.push({
+            type: "composerChip",
+            attrs: {
+              kind: "target",
+              value,
+              target: JSON.stringify(fragment.target),
+              label: fragment.label || accepted.label,
+              ...(fragment.meta && { meta: fragment.meta }),
+              status: "active",
+            },
+          });
+        } else {
+          pushTextLines(paragraphs, `@${fragment.label || value}`);
+        }
       } else if (fragment.kind === "thread") {
         if (acceptedThreadIds.has(fragment.threadId)) {
           placedThreads.add(fragment.threadId);
@@ -146,7 +174,7 @@ export function queuedDocument(
     for (const [key, meta] of acceptedMentions) {
       if (!placedMentions.has(key)) {
         missingPrefix.push(
-          { type: "composerChip", attrs: { kind: meta.kind, value: meta.value, label: meta.label, status: "active" } },
+          { type: "composerChip", attrs: { kind: meta.kind, value: meta.value, ...(meta.target && { target: meta.target }), label: meta.label, status: "active" } },
           { type: "text", text: " " },
         );
       }
@@ -221,7 +249,7 @@ export function queuedDocument(
           if (earliestIdx === -1) break;
           if (earliestIdx > 0) lineNodes.push({ type: "text", text: rest.slice(0, earliestIdx) });
           const [matched] = remainingInlineMentions.splice(matchedPos, 1);
-          lineNodes.push({ type: "composerChip", attrs: { kind: matched!.kind, value: matched!.value, label: matched!.label, status: "active" } });
+          lineNodes.push({ type: "composerChip", attrs: { kind: matched!.kind, value: matched!.value, ...(matched!.target && { target: matched!.target }), label: matched!.label, status: "active" } });
           rest = rest.slice(earliestIdx + matchedToken.length);
         }
         if (rest) lineNodes.push({ type: "text", text: rest });
@@ -238,7 +266,7 @@ export function queuedDocument(
     ...ambiguousMentions,
     ...remainingInlineMentions,
   ].flatMap(m => [
-    { type: "composerChip", attrs: { kind: m.kind, value: m.value, label: m.label, status: "active" } },
+    { type: "composerChip", attrs: { kind: m.kind, value: m.value, ...(m.target && { target: m.target }), label: m.label, status: "active" } },
     { type: "text", text: " " },
   ]);
   for (const threadId of acceptedThreadIds) {

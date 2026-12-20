@@ -7,16 +7,17 @@ import { getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, type ExecutionMentionMarkerEntry, type PromptFragment, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
-import { chipReferences, queuedDocument } from "./reference-clipboard";
+import { queuedDocument } from "./reference-clipboard";
 import { extractExecutionMentionRefs, extractPromptFragments, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
+import { composerChips } from "./composer-target-validation";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
@@ -46,6 +47,7 @@ export function useConversationController({ model, actions, stream }: {
     onSettle: (id: string) => Promise<ThreadSummary | undefined>;
     onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
     onRestore: (id: string) => Promise<ThreadSummary | undefined>;
+    onDelete?: ((thread: ThreadSummary) => Promise<boolean> | void) | undefined;
     onForked?: (thread: ThreadSummary) => void;
     onPromoted: (draftId: string, thread: ThreadSummary) => void;
     renderReconnectError?: (error: unknown) => ReactNode;
@@ -119,6 +121,7 @@ export function useConversationController({ model, actions, stream }: {
   const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);
   const defaultBaseMode = (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode || rememberedMode;
   const presetBaseline = (localDraft ?? draft).presetBaseline;
+  const hasPresetBaseline = localDraft ? Boolean(localDraft.mainPresetId) : presetBaseline !== undefined;
   const baselineSelection = presetBaseline !== undefined ? presetBaseline?.selection
     : localDraft ? defaultBaseSelection : lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection;
   const previousMode = lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode;
@@ -174,11 +177,6 @@ export function useConversationController({ model, actions, stream }: {
   const ctx = running?.firstContext;
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
   const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running" && thread?.queueState !== "paused";
-  const delegationTarget = edit ? undefined : (localDraft ?? draft).delegationTarget;
-  function setDelegationTarget(target: ModelSelection | undefined) {
-    if (localDraft) editDraft(localDraft.id, { delegationTarget: target });
-    else if (id && !edit) updateThreadInput(id, input => ({ ...withoutCommand(input), delegationTarget: target }));
-  }
   const mainPresetId = localDraft ? (localDraft.mainPresetId ?? null) : null;
   function setMainPresetId(presetId: string | null, presetSelection?: ModelSelection) {
     if (!localDraft) return;
@@ -223,6 +221,9 @@ export function useConversationController({ model, actions, stream }: {
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const sendBlocked = !!(awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
       (!localDraft?.pending && !draft.pendingCommand && (slotInvalid || slotUnknown || !modeAllowed || !currentModel || staleOptions)));
+  const hasSteerBlockingChip = composerChips(chipDoc).some(
+    chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
+  );
   const action = (invert: boolean, text = prompt): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
@@ -231,7 +232,7 @@ export function useConversationController({ model, actions, stream }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: !delegationTarget && !chipDoc && !extractExecutionMentionRefs(chipDoc).length && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
+      steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
@@ -247,16 +248,10 @@ export function useConversationController({ model, actions, stream }: {
     if (id && item && canReviseQueued(item) && !edit) {
       if (actionFailure?.target === id && actionFailure.failure.editInputId) setFailure(null);
       setNotice(undefined);
-      let itemMentions: readonly ExecutionMentionMarkerEntry[] | undefined;
-      let itemFragments: readonly PromptFragment[] | undefined = item.promptFragments;
-      for (const { marker } of snapshot?.systemMarkers ?? []) {
-        if (marker.markerKind === "execution_mentions_attached" && marker.inputId === item.id) itemMentions = marker.mentions;
-        if (marker.markerKind === "prompt_fragments_recorded" && marker.inputId === item.id) itemFragments = marker.fragments;
-      }
       setQueueEdit(id, {
         inputId: key,
         prompt: item.prompt,
-        chipDoc: queuedDocument(item.prompt, item.references, itemMentions, itemFragments),
+        chipDoc: queuedDocument(item.prompt, item.references, item.executionMentions, item.promptFragments),
         attachments: [...item.attachments],
         originalAttachmentIds: item.attachments.map(ref => ref.id),
         originalPrompt: item.prompt,
@@ -334,8 +329,6 @@ export function useConversationController({ model, actions, stream }: {
         prompt: text,
         promptFragments: editFragments,
         attachments,
-        references: chipReferences(chipDoc),
-        executionMentions: extractExecutionMentionRefs(chipDoc),
       });
     }
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
@@ -356,14 +349,15 @@ export function useConversationController({ model, actions, stream }: {
     const optimisticMentions = executionMentions.map(ref => {
       if (ref.kind === "preset") return { kind: "preset" as const, presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
       if (ref.kind === "crew") return { kind: "crew" as const, crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
+      if (ref.kind === "target") {
+        const key = executionTargetKey(ref.target);
+        return { kind: "target" as const, target: ref.target, label: chipLabels.get(`target:${key}`) ?? `${ref.target.instanceId} / ${ref.target.model}` };
+      }
       return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
     });
     const command = draft.pendingCommand ?? (selection && {
       commandId: draft.commandId ?? crypto.randomUUID(), prompt: text, selection, policy: { runtimeMode: mode },
-      ...(delegationTarget && { delegationTarget }),
       ...(deliveryMode && { deliveryMode }), attachments,
-      ...(chipDoc && { references: chipReferences(chipDoc) }),
-      ...(executionMentions.length > 0 && { executionMentions }),
       ...(promptFragments?.length && { promptFragments }),
     });
     if (!command) return;
@@ -496,7 +490,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { chipDoc, delegationTarget, setDelegationTarget, mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

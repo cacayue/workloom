@@ -1,11 +1,13 @@
 import { publishThreadState } from "./thread-read-store.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
+import { buildRunAdoptionAndReceipt } from "./adoption-record.ts";
+import { settleDelegationCas } from "./delegation-store.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { CancellationStore, CancelTarget } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, runs, threadInputs, threads } from "./schema.ts";
+import { attempts, delegations, runs, threadInputs, threads } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 
 function matches(target: CancelTarget) {
@@ -36,6 +38,17 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
       if (!run || db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, runId)).get()) return false;
       db.update(runs).set({ status: "cancelled", finishedAt: at }).where(eq(runs.id, runId)).run();
       db.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, run.inputId)).run();
+      const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
+      if (child && !child.settledAt) {
+        const built = buildRunAdoptionAndReceipt(db, run, "cancelled", undefined, { boundAttemptId: null });
+        settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: child.boundAttemptId }, {
+          status: "interrupted",
+          errorCode: "queuedInterrupted",
+          errorMessage: "Queued Run interrupted before start.",
+          actualTargetJson: null,
+          ...(built.adoption && { adoption: built.adoption }),
+        }, at);
+      }
       db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run: { id: runId, inputId: run.inputId, threadId,
         createdAt: run.createdAt, firstContext: run.firstContextJson, status: "cancelled", finishedAt: at } }, at);

@@ -2,12 +2,16 @@ import type { WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
+import type { ResponsibilityStore } from "./responsibility.ts";
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
   AttemptDispatch,
   AttemptId,
   AttemptUsage,
+  CompactionEventPhase,
+  CompactionObservationCapability,
+  ContinuityMaterialMode,
   ExecutionMentionMarkerEntry,
   PresetSkillRef,
   PresetSourceVersion,
@@ -80,7 +84,7 @@ export interface SendCommandStore {
   /** Recheck the receipt, active run, and queue state in the same transaction as the acceptance writes. */
   readonly accept: (input: {
     readonly steerRunId?: string;
-    readonly followUp?: { parentThreadId: string; parentRunId: string };
+    readonly followUp?: { parentThreadId: string; parentRunId: string; agentFollowUp?: boolean };
     readonly command: SendCommandInput;
     /** SHA-256 fingerprint of the user-controlled payload (persisted in `command_receipts.payload_hash`). */
     readonly payloadFingerprint: string;
@@ -95,6 +99,13 @@ export interface ThreadReadStore {
   readonly history: ThreadHistory;
   readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
   readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
+  readonly hasAuthorizedReference?: (targetId: string, sourceId: string, target: ThreadBinding) => boolean;
+  readonly authorizedReferenceCutoff?: (
+    targetId: string,
+    sourceId: string,
+    target: ThreadBinding,
+    specificInputId?: string,
+  ) => { readonly maxEventRowId: number } | null;
   readonly threadIds: () => readonly string[];
   /** Undefined for a missing thread, null when the thread is idle. */
   readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;
@@ -142,10 +153,27 @@ import type { RunTimelineEntry } from "@workloom/contracts";
 export interface RuntimeExecutionStore {
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
+  recordCompaction?: (input: {
+    readonly threadId: ThreadId;
+    readonly instanceId: string;
+    readonly providerThreadId: ProviderThreadId;
+    readonly runId?: RunId;
+    readonly attemptId?: AttemptId;
+    readonly providerTurnId?: string;
+    readonly compactionId?: string;
+    readonly phase: CompactionEventPhase;
+    readonly capability: CompactionObservationCapability;
+    readonly summary?: string;
+    readonly errorMessage?: string;
+    readonly at: IsoDateTime;
+  }) => boolean;
   /** Persist whether an active Run is currently awaiting a live runtime request. */
   setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
-  readonly claimNext: (at: IsoDateTime) => {
+  readonly claimNext: (
+    at: IsoDateTime,
+    options?: { readonly isWriterBlockedForCwd?: (cwd: string) => boolean },
+  ) => {
     readonly runId: RunId;
     readonly threadId: ThreadId;
     readonly prompt: string;
@@ -165,6 +193,15 @@ export interface RuntimeExecutionStore {
     readonly attempt: DispatchIntent;
     readonly providerSessionId: ProviderSessionId;
     readonly correlationKey?: string;
+    readonly continuity?: {
+      readonly previousRunId?: RunId;
+      readonly previousInstanceId?: string;
+      readonly previousProviderThreadId?: ProviderThreadId;
+      readonly materialMode: ContinuityMaterialMode;
+      readonly sessionReused: boolean;
+      readonly coveredThroughInputId?: string | null;
+      readonly gapSummary?: string;
+    };
   }) => boolean;
   readonly recordFact: (input: {
     readonly runId: RunId;
@@ -197,6 +234,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
     result: { firstContext: FirstExecutionContext; binding: WorkspaceBinding } | { error: ErrorInfo },
     at: string,
     pending?: boolean,
+    options?: { readonly isWriterBlockedForCwd?: (cwd: string) => boolean },
   ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string, resolvedMentions?: readonly ExecutionMentionMarkerEntry[]) => string;
@@ -207,7 +245,14 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
    * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).
    * Receipts in `command_receipts` (`scope = 'resume'`) store the resumed kind in `payload_hash`; cross-thread `commandId` reuse returns `commandConflict`.
    */
-  readonly resumeThread: (threadId: string, commandId: string, prompt: string, at: string, pending: boolean) => ResumeResult;
+  readonly resumeThread: (
+    threadId: string,
+    commandId: string,
+    prompt: string,
+    at: string,
+    pending: boolean,
+    options?: { readonly writerExitUnconfirmed?: boolean },
+  ) => ResumeResult;
   /** Enqueue a circuit-broken `restart_auto` continuation (`scope = 'system'`, `payload_hash = 'restart_auto'`). */
   readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number, enabled: boolean) => "queued" | "skipped" | "limited";
 }
@@ -216,6 +261,7 @@ export interface RuntimeStores {
   board: WorkingBoardStore;
   delegations: DelegationStore;
   presets: ExecutionPresetsStore;
+  responsibilities?: ResponsibilityStore;
   commands: SendCommandStore;
   execution: HostExecutionStore;
   threads: ThreadReadStore;

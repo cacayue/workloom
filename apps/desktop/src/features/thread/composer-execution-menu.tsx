@@ -51,7 +51,7 @@ export function ComposerExecutionMenuSections({
     <>
       {presetMentions.length > 0 && (
         <section aria-label={t("executionPresetsHeading")}>
-          <p className="px-2.5 py-1 text-[11px] text-muted">{t("executionPresetsHeading")}</p>
+          <p className="px-2.5 py-1 text-[11px] font-medium text-muted">{t("executionPresetsHeading")}</p>
           <ul className="space-y-0.5">
             {presetMentions.map(item => {
               const ready = item.status === "ready";
@@ -101,7 +101,7 @@ export function ComposerExecutionMenuSections({
           aria-label={t("executionCrewsHeading")}
           className={presetMentions.length > 0 ? "border-t border-hairline pt-1" : undefined}
         >
-          <p className="px-2.5 py-1 text-[11px] text-muted">{t("executionCrewsHeading")}</p>
+          <p className="px-2.5 py-1 text-[11px] font-medium text-muted">{t("executionCrewsHeading")}</p>
           <ul className="space-y-0.5">
             {crewMentions.map(item => {
               const ready = item.status === "ready";
@@ -150,14 +150,16 @@ export function ComposerExecutionMenuSections({
           aria-label={t("executionMembersHeading")}
           className={presetMentions.length > 0 || crewMentions.length > 0 ? "border-t border-hairline pt-1" : undefined}
         >
-          <p className="px-2.5 py-1 text-[11px] text-muted">{t("executionMembersHeading")}</p>
+          <p className="px-2.5 py-1 text-[11px] font-medium text-muted">{t("executionMembersHeading")}</p>
           <ul className="space-y-0.5">
             {memberMentions.map(item => {
               const ready = item.status === "ready";
               const localIdx = ready ? readyMembers.findIndex(entry => entry.id === item.id) : -1;
               const globalIdx = localIdx >= 0 ? memberOffset + localIdx : -1;
               const selected = ready && globalIdx >= 0 && activeIndex === globalIdx;
-              const note = ready ? `${item.statusLabel} · ${t("executionMentionRoleMember")}` : mentionStatusLabel(item.status, item.reason, t);
+              const note = ready
+                ? (item.reason ? `${item.statusLabel} · ${item.reason}` : `${item.statusLabel} · ${t("executionMentionRoleMember")}`)
+                : mentionStatusLabel(item.status, item.reason, t);
               return (
                 <li key={item.id}>
                   <button

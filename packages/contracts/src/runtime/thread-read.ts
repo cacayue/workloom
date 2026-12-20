@@ -10,6 +10,7 @@ import { attemptSchema } from "./attempt.ts";
 import { ACTIVE_RUN_STATUSES, RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
+import { COMPACTION_EVENT_PHASES, COMPACTION_OBSERVATION_CAPABILITIES } from "../provider/provider-session.ts";
 import { executionMentionMarkerEntrySchema, executionMentionsSchema, presetSkillRefSchema } from "./execution-presets.ts";
 import { promptFragmentsSchema } from "./prompt-fragments.ts";
 import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
@@ -90,13 +91,32 @@ const historyInput = z.discriminatedUnion("sourceKind", [
   historyFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
   historyFields.extend({ sourceKind: z.literal("delegation_result"), delegationResults: z.array(delegationResultMetaSchema).min(1) }),
 ]);
+export const CONTINUITY_MATERIAL_MODES = ["continue", "delta", "rebuild"] as const;
+export type ContinuityMaterialMode = (typeof CONTINUITY_MATERIAL_MODES)[number];
+
+const runContinuitySummarySchema = z.object({
+  materialMode: z.enum(CONTINUITY_MATERIAL_MODES),
+  sessionReused: z.boolean(),
+  previousRunId: segmentId.exactOptional(),
+  previousInstanceId: segmentId.exactOptional(),
+  previousProviderThreadId: segmentId.exactOptional(),
+  coveredThroughInputId: segmentId.nullable().exactOptional(),
+  gapSummary: z.string().exactOptional(),
+});
+
 const historyRound = z.object({
   tasks: z.array(historyTask),
   resultAccess: z.enum(["native_lookup", "unavailable", "available", "partial_history"]),
-  threadId: segmentId, run: z.object({ id: segmentId, status: z.enum(RUN_STATUSES) }).nullable(),
+  threadId: segmentId, run: z.object({
+    id: segmentId,
+    status: z.enum(RUN_STATUSES),
+    selection: modelSelectionSchema.exactOptional(),
+    policy: requestedPolicySchema.exactOptional(),
+  }).nullable(),
   first: historyInput, supplements: z.array(historyInput),
   attempts: z.array(attemptSchema.pick({ id: true, instanceId: true, providerThreadId: true, native: true, dispatch: true })),
   adoption: executionAdoptionRecordSchema.exactOptional(),
+  continuity: runContinuitySummarySchema.exactOptional(),
 });
 export type HistoryRound = DeepReadonly<z.infer<typeof historyRound>>;
 
@@ -125,6 +145,14 @@ export const threadSegmentSchema = z.union([
 export type ThreadSegmentQuery = DeepReadonly<z.infer<typeof threadSegmentQuerySchema>>;
 export type ThreadSegment = DeepReadonly<z.infer<typeof threadSegmentSchema>>;
 
+export const mainPresetInputSchema = z.object({
+  preset: presetSourceVersionSchema,
+  skills: z.array(presetSkillRefSchema).exactOptional(),
+  refs: z.array(z.string().regex(/\S/)).exactOptional(),
+  prompt: z.string().exactOptional(),
+});
+export type MainPresetInput = DeepReadonly<z.infer<typeof mainPresetInputSchema>>;
+
 const inputState = z.object({
   id: z.string(), status: inputStatusSchema, position: sequence,
   deliveryMode: deliveryModeSchema, targetRunId: z.string().nullable(), updatedAt: timestamp,
@@ -133,6 +161,8 @@ const inputFields = inputState.extend({
   threadId: z.string(),
   references: threadReferencesSchema.exactOptional(),
   promptFragments: promptFragmentsSchema.exactOptional(),
+  executionMentions: z.array(executionMentionMarkerEntrySchema).exactOptional(),
+  mainPreset: mainPresetInputSchema.exactOptional(),
   createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
   policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
 });
@@ -149,9 +179,74 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
   z.object({ markerKind: z.literal("steer_released"), inputId: z.string(), commandId: z.string() }),
-  z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
+  z.object({
+    markerKind: z.literal("context_handoff"),
+    runId: z.string(),
+    attemptId: z.string().exactOptional(),
+    previousRunId: z.string().exactOptional(),
+    previousInstanceId: z.string().exactOptional(),
+    previousProviderThreadId: z.string().exactOptional(),
+    instanceId: z.string().exactOptional(),
+    providerThreadId: z.string().exactOptional(),
+    materialMode: z.enum(CONTINUITY_MATERIAL_MODES).exactOptional(),
+    sessionReused: z.boolean().exactOptional(),
+    coveredThroughInputId: z.string().nullable().exactOptional(),
+    gapSummary: z.string().exactOptional(),
+  }),
+  z.object({
+    markerKind: z.literal("context_compaction"),
+    instanceId: z.string(),
+    providerThreadId: z.string(),
+    runId: z.string().exactOptional(),
+    attemptId: z.string().exactOptional(),
+    compactionId: z.string().exactOptional(),
+    phase: z.enum(COMPACTION_EVENT_PHASES),
+    capability: z.enum(COMPACTION_OBSERVATION_CAPABILITIES),
+    summary: z.string().exactOptional(),
+    errorMessage: z.string().exactOptional(),
+  }),
   z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
   z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), requestKey: z.string().exactOptional(), presetId: z.string().exactOptional(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
+  // Legacy marker retained solely for read-decoding historical thread_events; never written for new sends.
+  z.object({
+    markerKind: z.literal("responsibility_authorization"),
+    inputId: z.string(),
+    deliverableRef: z.string(),
+    action: z.enum(["transfer", "complete", "terminate"]),
+    expectedVersion: z.number().int().min(0),
+    fromThreadId: z.string().nullable().exactOptional(),
+    toThreadId: z.string().exactOptional(),
+  }),
+  z.object({
+    markerKind: z.literal("responsibility_handoff"),
+    deliverableRef: z.string(),
+    version: z.int().positive(),
+    action: z.enum(["transfer", "complete", "terminate"]),
+    fromThreadId: z.string().nullable(),
+    toThreadId: z.string(),
+    operator: z.string(),
+    authorizationBasis: z.string(),
+  }),
+  z.object({
+    markerKind: z.literal("late_delegation_notice"),
+    deliverableRef: z.string(),
+    version: z.int().positive(),
+    delegationId: z.string(),
+    handle: z.string(),
+    originalParentThreadId: z.string(),
+    status: z.string(),
+  }),
+  z.object({
+    markerKind: z.literal("stale_responsibility_blocked"),
+    deliverableRef: z.string(),
+    expectedVersion: z.int().positive(),
+    currentOwnerThreadId: z.string().nullable(),
+    currentVersion: z.int().positive().nullable(),
+    source: z.enum(["queue_preflight", "manual_resume", "restart_auto", "claim_next", "steer"]),
+    inputId: z.string().exactOptional(),
+    runId: z.string().exactOptional(),
+  }),
+  // Legacy v14 markers retained solely for read-decoding historical thread_events; never written in v15+.
   z.object({ markerKind: z.literal("execution_mentions_attached"), inputId: z.string(), mentions: z.array(executionMentionMarkerEntrySchema) }),
   z.object({ markerKind: z.literal("prompt_fragments_recorded"), inputId: z.string(), fragments: promptFragmentsSchema }),
   z.object({

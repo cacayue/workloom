@@ -15,13 +15,16 @@ export function trustedPage(raw: string) {
 async function forward(request: Request, url: URL, host: Connection | undefined) {
   const from = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
-  if ((from !== null && from !== origin) || (site && site !== "same-origin")) return new Response(null, { status: 403 });
+  const previewAsset = request.method === "GET" && /^\/api\/workspace-preview\/[A-Za-z0-9_-]{32,}\//.test(url.pathname);
+  if (!previewAsset && ((from !== null && from !== origin) || (site && site !== "same-origin"))) return new Response(null, { status: 403 });
+  if (previewAsset && from !== null && from !== "null" && from !== origin) return new Response(null, { status: 403 });
   if (!host || host.signal.aborted) return new Response(null, { status: 503 });
   const headers = new Headers({ authorization: host.authorization });
   for (const name of ["accept", "content-type", "x-workloom-local", "x-attachment-name", "x-attachment-kind", "x-attachment-source"]) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  if (previewAsset && from === "null") headers.set("origin", "null");
   const init: RequestInit & { duplex: "half" } = {
     method: request.method, headers, body: request.body, duplex: "half", redirect: "error",
     signal: AbortSignal.any([request.signal, host.signal]),

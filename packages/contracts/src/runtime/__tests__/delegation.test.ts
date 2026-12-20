@@ -32,6 +32,9 @@ it("bounds context windows and accepts only explicit queue or steer follow-ups",
   for (const query of [{ offset: -1 }, { limit: 0 }, { limit: 51 }, { offset: 1.5 }])
     expect(threadSegmentQuerySchema.safeParse({ threadId: "child", ...query }).success).toBe(false);
   const body = { childThreadId: "child", commandId: "request", prompt: "review" };
+  expect(followUpBodySchema.parse({ ...body, deliverableRef: "deliv:bookshelf" })).toEqual({ ...body, deliverableRef: "deliv:bookshelf" });
+  expect(followUpBodySchema.safeParse({ ...body, deliverableRef: "" }).success).toBe(false);
+  expect(followUpBodySchema.safeParse({ ...body, deliverableRef: "   " }).success).toBe(false);
   expect(followUpBodySchema.safeParse({ ...body, deliveryMode: "auto" }).success).toBe(false);
   expect(followUpBodySchema.safeParse({ ...body, prompt: " " }).success).toBe(false);
 });

@@ -1,4 +1,4 @@
-import { describeSelectionOverride, optionEffort } from "./preset-selection";
+import { describeSelectionOverride, optionEffort } from "@/components/workbench/preset-selection";
 import { Popover } from "@base-ui/react/popover";
 import type { JSONContent } from "@tiptap/core";
 import {
@@ -12,11 +12,11 @@ import {
   type DelegationMemberSummary,
   type DelegationResultView,
   type DelegationSummary,
-  type DelegationTarget,
   type ExecutionMentionRef,
   type ModelSelection,
   type PresetRepairPath,
   type Project,
+  type PromptFragment,
   type RuntimeMode,
   type SaveAgentPresetBody,
   type SaveCrewBody,
@@ -35,6 +35,7 @@ import { UnifiedComposer } from "@/features/thread/composer";
 import {
   appendExecutionMentionChips,
   extractExecutionMentionRefs,
+  extractPromptFragments,
   findBrokenExecutionChips,
   removeExecutionMentionChip,
   serializeComposerDocText,
@@ -50,15 +51,16 @@ import type {
   ComposerSkillCandidate,
 } from "@/features/thread/composer-trigger";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
-import { DelegationTargetChip } from "@/features/thread/delegation-target-chip";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedMember } from "@/features/thread/member-projection";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
-import { SelectedCrewCard, type CrewMixSelection } from "./crew-popover";
-import { BrokenMentionRepairBar, MainThreadPresetBar, PresetsConversationStream, TemporaryOverrideBanner, type PresetWorkbenchEvent } from "./execution-preset-bars";
-import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
+import type { CrewMixSelection } from "@/features/thread/draft-store";
+import { SelectedCrewCard } from "@/components/workbench/selected-crew-card";
+import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "@/components/workbench/execution-preset-bars";
+import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "@/components/workbench/execution-team-dialog";
+import { PresetsConversationStream, type PresetWorkbenchEvent } from "./presets-conversation-stream";
 
 export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly title: string;
@@ -90,13 +92,14 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset>;
   readonly onDeletePreset: (presetId: string) => Promise<void>;
   readonly onSaveCrew: (body: SaveCrewBody) => Promise<Crew>;
+  readonly onDeleteCrew?: ((crewId: string) => Promise<void>) | undefined;
   readonly onSendMessage: (payload: {
     prompt: string;
     selection: ModelSelection;
     runtimeMode: RuntimeMode;
     mainPresetId?: string | undefined;
     mentions: readonly ExecutionMentionRef[];
-    delegationTarget?: DelegationTarget | undefined;
+    promptFragments?: readonly PromptFragment[] | undefined;
     overrideSummary?: string | undefined;
   }) => void;
   readonly initialDraft?: boolean | undefined;
@@ -111,7 +114,10 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly initialTeamModalSubview?: TeamModalSubview | undefined;
   readonly initialCrewAdjusting?: boolean | undefined;
   readonly initialMoreMenuPresetId?: string | undefined;
+  readonly initialMoreMenuCrewId?: string | undefined;
   readonly initialEditorPresetId?: string | undefined;
+  readonly initialEditorCrewId?: string | undefined;
+  readonly initialCrewConfirmDelete?: boolean | undefined;
   readonly initialEditorCreate?: boolean | undefined;
   readonly initialRepairContext?: PresetRepairPath | undefined;
   readonly initialSelectedMemberId?: string | undefined;
@@ -156,7 +162,6 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(props.initialRuntimeMode ?? baseMode);
   const [modelOpen, setModelOpen] = useState(false);
   const [mode, setMode] = useState<"queue" | "steer">("queue");
-  const [agent, setAgent] = useState<ComposerAgentCandidate | undefined>();
   const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>(() => ({
     root: {
       text: props.initialChipDoc ? serializeComposerDocText(props.initialChipDoc) : (props.initialText ?? ""),
@@ -202,8 +207,8 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     const summary = props.presetSummaries.find(s => s.id === preset.id);
     const prov = props.providers.find(p => p.instanceId === preset.selection.instanceId);
     const effort = optionEffort(preset.selection, props.providers);
-    const forbidden = !!(preset.projectId && preset.projectId !== props.project?.id);
-    const available = !forbidden && (summary?.available ?? true);
+    const available = summary?.available ?? true;
+    const forbidden = summary?.unavailableReason === "preset_forbidden";
     return {
       kind: "preset", id: preset.id, name: preset.name, description: preset.description,
       driver: prov?.driver, modelLabel: preset.selection.model,
@@ -211,7 +216,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
       status: forbidden ? "forbidden" : available ? "ready" : "unavailable",
       reason: forbidden ? t("executionMentionForbidden") : summary?.unavailableReason,
     };
-  }), [props.presetSummaries, props.presets, props.project?.id, props.providers, t]);
+  }), [props.presetSummaries, props.presets, props.providers, t]);
 
   const crewMentions = useMemo<ComposerCrewMentionCandidate[]>(() => props.crews.map(crew => ({
     kind: "crew", id: crew.id, name: crew.name, description: crew.description,
@@ -250,6 +255,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         ? { status: "active" }
         : { status: "unavailable", reason: memberReuseStatusMessage(member.reuse, t) };
     }
+    for (const ref of extractExecutionMentionRefs(draft.doc)) {
+      if (ref.kind === "target") continue;
+      const id = ref.kind === "preset" ? ref.presetId : ref.kind === "crew" ? ref.crewId : ref.childThreadId;
+      const key = `${ref.kind}:${id}`;
+      if (!map[key]) {
+        map[key] = { status: "missing", reason: t("executionMentionMissing") };
+      }
+    }
     for (const chip of findBrokenExecutionChips(draft.doc)) {
       const key = `${chip.kind}:${chip.id}`;
       if (!map[key]) map[key] = { status: "missing", reason: chip.reason ?? t("executionMentionMissing") };
@@ -257,7 +270,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     return map;
   }, [draft.doc, presetMentions, props.crews, props.members, props.presets, t]);
 
-  const brokenChips = !selectedTask ? findBrokenExecutionChips(draft.doc) : [];
+  const brokenChips = !selectedTask ? findBrokenExecutionChips(draft.doc, invalidExecutionRefs) : [];
   const canSendMain = !brokenChips.length && presetResolution?.status !== "blocked" && draft.text.trim().length > 0;
   const currentProvider = props.providers.find(p => p.instanceId === selection.instanceId);
   const supportedModes = currentProvider?.supportedRuntimeModes ?? ["read-only", "approval-required", "auto"];
@@ -318,17 +331,17 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     }
     if (!canSendMain) return;
     const mentions = extractExecutionMentionRefs(draft.doc);
+    const promptFragments = draft.doc ? extractPromptFragments(draft.doc) : undefined;
     props.onSendMessage({
       prompt: promptText,
       selection,
       runtimeMode,
       ...(mainPresetId && { mainPresetId }),
       mentions,
-      ...(agent && { delegationTarget: agent.selection }),
+      ...(promptFragments?.length && { promptFragments }),
       ...(overrideSummary && { overrideSummary }),
     });
     setIsDraft(false);
-    setAgent(undefined);
     setMainPresetId(null);
     setSelection(props.defaultSelection);
     setRuntimeMode(baseMode);
@@ -487,7 +500,6 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                     projectName: props.project?.name, fileState: props.fileState,
                     presetMentions, crewMentions, memberMentions, invalidExecutionRefs,
                     agents: props.agents, skills: props.availableSkills,
-                    onSelectAgent: setAgent,
                     onAddAttachment: () => setAttachments(prev => [...prev, `spec-${prev.length + 1}.md`]),
                     attachmentTray: attachments.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
@@ -510,12 +522,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                       </div>
                     ) : undefined,
                     onChange: (text, doc) => setDrafts(prev => ({ ...prev, root: { text, doc } })),
-                    onSubmit: (text, invert) => handleSubmit(!!invert, text),
-                    delegationBanner: agent && (
-                      <DelegationTargetChip target={agent.selection} driver={agent.driver}
-                        displayLabel={[agent.instanceLabel, agent.modelLabel, agent.optionLabel].filter(Boolean).join(" · ")}
-                        onClear={() => setAgent(undefined)} />
-                    ),
+                    onSubmit: (_, invert) => handleSubmit(!!invert),
                   }}
                   picker={{
                     providers: props.providers, selection, open: modelOpen, setOpen: setModelOpen,
@@ -598,7 +605,13 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         initialSubview={teamModal.subview}
         initialCrewAdjusting={props.initialCrewAdjusting}
         initialMoreMenuPresetId={props.initialMoreMenuPresetId}
+        initialMoreMenuCrewId={props.initialMoreMenuCrewId}
         initialPresetId={teamModal.presetId}
+        initialCrewId={props.initialEditorCrewId}
+        initialCrewConfirmDelete={props.initialCrewConfirmDelete}
+        referencedCrewIds={extractExecutionMentionRefs(draft.doc)
+          .filter((ref): ref is Extract<ExecutionMentionRef, { kind: "crew" }> => ref.kind === "crew")
+          .map(ref => ref.crewId)}
         initialCreate={teamModal.create}
         repairContext={teamModal.repair}
         presets={props.presets}
@@ -620,6 +633,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         onSavePreset={props.onSavePreset}
         onDeletePreset={props.onDeletePreset}
         onSaveCrew={props.onSaveCrew}
+        onDeleteCrew={
+          props.onDeleteCrew
+            ? async crewId => {
+                await props.onDeleteCrew!(crewId);
+                setCrewMix(prev => (prev.baseCrewId === crewId ? { baseCrewId: null, selectedPresetIds: [] } : prev));
+              }
+            : undefined
+        }
         onApplyToMainThread={isDraft ? selectMainPreset : undefined}
         onApplyToMessage={applyCrewToDraft}
       />

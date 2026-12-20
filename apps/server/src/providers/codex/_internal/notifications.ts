@@ -3,7 +3,7 @@ import { mapLimits } from "./usage-limits.ts";
 import type { ProviderSessionId } from "@workloom/contracts";
 import type { ProviderTurnRef } from "@workloom/provider-core";
 import * as Effect from "effect/Effect";
-import { type CodexServerNotification, isUnknownServerNotification } from "../protocol.ts";
+import { type CodexServerNotification, isObject, isUnknownServerNotification } from "../protocol.ts";
 import type { RuntimeRequests } from "./runtime-requests.ts";
 import { nowIso, type SessionEvents } from "./session-events.ts";
 import { mapCodexTurnTerminalOutcome, mapItemToToolCall, mapTurnErrorToErrorInfo, reasoningText } from "./transcript.ts";
@@ -62,6 +62,14 @@ function publishItem(options: Options, ref: ProviderTurnRef, text: TurnText, eve
 function publishItemLifecycle(options: Options, base: ProviderTurnRef & { at: string; providerSessionId: string },
   text: TurnText, item: Params<"item/started">["item"], started: boolean) {
   const providerTurnId = base.providerTurnId;
+  if (item.type === "contextCompaction") {
+    return options.events.publish({
+      ...base,
+      type: "compaction.updated",
+      compactionId: item.id,
+      phase: started ? "started" : "completed",
+    });
+  }
   if (item.type === "reasoning") {
     const previous = text.reasoning.get(item.id);
     const parts = { summary: [...(item.summary?.length ? item.summary : previous?.summary ?? [])],
@@ -136,7 +144,21 @@ function handleItem(options: Options, texts: Map<string, TurnText>, event: Known
 export function makeNotificationHandler(options: Options) {
   const texts = new Map<string, TurnText>();
   return (event: CodexServerNotification) => {
-    if (isUnknownServerNotification(event)) return Effect.void;
+    if (isUnknownServerNotification(event)) {
+      if (event.method === "thread/compacted" && isObject(event.params) && typeof event.params.threadId === "string") {
+        const providerThreadId = event.params.threadId;
+        const turnId = typeof event.params.turnId === "string" ? event.params.turnId : undefined;
+        return options.events.publish({
+          type: "compaction.updated",
+          providerSessionId: options.providerSessionId,
+          providerThreadId,
+          ...(turnId && { providerTurnId: turnId }),
+          phase: "completed",
+          at: nowIso(),
+        });
+      }
+      return Effect.void;
+    }
     switch (event.method) {
       case "account/rateLimits/updated":
         return options.applyUsageLimits?.(mapLimits(event.params)) ?? Effect.void;

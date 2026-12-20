@@ -2,7 +2,7 @@
 
 > 2026-12-15 由 [ADR 0032](0032-agent-led-orchestration.md) 修订第 2 条：共享底稿默认可用，由父子 Agent 按权限维护，用户只读。
 
-日期：2026-12-15。状态：已接受的目标架构，待实施。依据：用户确认按人主导的讨论与研发路径修订 M1.8、M1.9 及相关架构，只更新文档。两个里程碑仍为草案，实施工作项在各期启动时确认。
+日期：2026-12-15。状态：部分落地（M1.8 第 1–3 条主体已交付 `shipped`，长路径实机终审承接 [A2](../milestones/A2.md)；M1.9 第 4 条切换、压缩恢复与接管待实施）。依据：用户确认按人主导的讨论与研发路径修订 M1.8、M1.9 及相关架构，M1.8 落地工作项已完成交付，M1.9 核心实施工作项待复盘校准后确认。
 
 本决定修订（amends）[ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 的通信与人工介入范围、[ADR 0024](0024-general-subagent-delegation.md) 的后续分期及 [ADR 0025](0025-agent-presets-and-plan-dispatch.md) 的预设入口与续接范围。保留 [ADR 0007](0007-knowledge-and-native-session-ownership.md) 的原生历史归属、[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 的输入与因果账本、[ADR 0026](0026-project-review-policy.md) 的审查与终审边界及 [ADR 0027](0027-delegation-readonly-enforcement.md) 的只读执行规则。
 

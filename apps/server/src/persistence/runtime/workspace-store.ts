@@ -4,7 +4,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { attempts, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
+import { attempts, commandReceipts, delegationAuditEvents, delegations, deliverableResponsibilities, projects, runs, threadEvents,
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
@@ -62,6 +62,25 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       .where(and(inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
         or(eq(threads.projectId, id), sql`json_extract(${runs.firstContextJson}, '$.projectId') = ${id}`))).get();
     if (active) throw new RuntimeError("Workspace:Busy");
+  }
+  function assertNoActiveDeliverables(tx: WriteTxDb, treeIds: readonly string[]) {
+    const activeDeliverables = tx.select({
+      deliverableRef: deliverableResponsibilities.deliverableRef,
+      title: deliverableResponsibilities.title,
+    })
+      .from(deliverableResponsibilities)
+      .where(and(inArray(deliverableResponsibilities.ownerThreadId, treeIds), eq(deliverableResponsibilities.status, "active")))
+      .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
+      .all();
+    if (activeDeliverables.length === 0) return;
+    const deliverableTitles = activeDeliverables
+      .map(item => `「${item.title?.trim() || item.deliverableRef}」`)
+      .join("、");
+    throw new RuntimeError(
+      "Workspace:Busy",
+      `当前线程仍有未完成的交付：${deliverableTitles}。请先恢复该线程（或在同项目其他对话中），直接告诉 Agent 将这些交付移交或终止后再删除。`,
+      { deliverableCount: activeDeliverables.length, deliverableTitles },
+    );
   }
   return {
     recordFork: (sourceId, runId, turnNumber, childId, providerThreadId, context, at) => withWriteTx(db, db => {
@@ -145,6 +164,9 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     prepareDelete: (id, at) => withWriteTx(db, tx => {
       const row = getThread(id);
       if (row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
+      const treeIds = tx.select({ id: threads.id }).from(threads)
+        .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all().map(t => t.id);
+      assertNoActiveDeliverables(tx, treeIds);
       invalidateBoard(tx, row.parentThreadId ?? id, at);
       // Fence admission while the Host releases Provider scopes outside the transaction.
       return tx.update(threads).set({ archivedAt: at, updatedAt: at })
@@ -154,6 +176,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       const tree = tx.select().from(threads).where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all();
       if (!tree.some(t => t.id === id)) throw new RuntimeError("Thread:NotFound");
       const ids = tree.map(t => t.id);
+      assertNoActiveDeliverables(tx, ids);
       const owned = or(inArray(delegations.parentThreadId, ids), inArray(delegations.childThreadId, ids));
       if (tree.some(t => !t.archivedAt) || tx.select().from(delegations)
         .where(and(owned, or(sql`${delegations.settledAt} IS NULL`, eq(delegations.cleanupState, "pending")))).get())

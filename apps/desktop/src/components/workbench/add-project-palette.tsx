@@ -132,7 +132,7 @@ export function AddProjectPalette({
 
   useEffect(() => {
     if (open) queueMicrotask(() => inputRef.current?.focus());
-  }, [open, view]);
+  }, [open, view, browseQuery]);
 
   const isBrowseStale = browseState.targetDir !== split.directoryPath || browseState.token !== retryToken;
   const browseResult = isBrowseStale ? null : browseState.result;

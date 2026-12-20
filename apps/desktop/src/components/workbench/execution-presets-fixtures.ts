@@ -35,7 +35,7 @@ import {
 import type { ComposerAgentCandidate, ComposerFileCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 import type { MemberView } from "@/features/thread/delegation-member";
 import { provider as baseProvider } from "@/stories/workbench/story-data";
-import type { PresetWorkbenchEvent } from "./execution-preset-bars";
+import type { PresetWorkbenchEvent } from "@/stories/workbench/presets-conversation-stream";
 
 const NOW = "2026-12-16T08:00:00Z";
 const EARLIER = "2026-12-15T10:00:00Z";
@@ -254,7 +254,22 @@ export const INITIAL_CREWS: readonly Crew[] = [
   }),
 ];
 
-function buildPresetSummary(preset: AgentPreset, providers: readonly ServerProvider[]): AgentPresetSummary {
+function buildPresetSummary(
+  preset: AgentPreset,
+  providers: readonly ServerProvider[],
+  scopeProjectId: string | null = "orders",
+): AgentPresetSummary {
+  if (preset.projectId && scopeProjectId && preset.projectId !== scopeProjectId) {
+    return agentPresetSummarySchema.parse({
+      id: preset.id,
+      name: preset.name,
+      description: preset.description,
+      projectId: preset.projectId,
+      available: false,
+      unavailableReason: "preset_forbidden",
+      repairPath: { kind: "open_settings_presets" as const, presetId: preset.id, reason: "预设不在当前项目可见范围" },
+    });
+  }
   const prov = providers.find(p => p.instanceId === preset.selection.instanceId);
   const available = !!prov && prov.status === "ready" && prov.models.some(m => m.slug === preset.selection.model);
   return agentPresetSummarySchema.parse({
@@ -317,8 +332,9 @@ export function validateCatalogSnapshot(
   presets: readonly AgentPreset[],
   crews: readonly Crew[],
   providers: readonly ServerProvider[],
+  scopeProjectId: string | null = "orders",
 ) {
-  const presetSummaries = presets.map(p => buildPresetSummary(p, providers));
+  const presetSummaries = presets.map(p => buildPresetSummary(p, providers, scopeProjectId));
   const crewPairs = crews.map(c => buildCrewSummaryAndDetail(c, presets, providers));
   presetCatalogResponseSchema.parse({
     view: "catalog",
@@ -350,18 +366,24 @@ export function validateSavePreset(body: SaveAgentPresetBody, existing: readonly
   });
 }
 
-export function validateSaveCrew(body: SaveCrewBody): Crew {
+export function validateSaveCrew(body: SaveCrewBody, existing: readonly Crew[] = []): Crew {
   const parsedBody = presetsContract.saveCrew["~orpc"].inputSchema!.parse({ body }).body;
   const now = new Date().toISOString();
+  const prev = parsedBody.id ? existing.find(c => c.id === parsedBody.id) : undefined;
   return presetsContract.saveCrew["~orpc"].outputSchema!.parse({
-    id: parsedBody.id ?? `crew-${crypto.randomUUID().slice(0, 8)}`,
+    id: prev ? prev.id : (parsedBody.id ?? `crew-${crypto.randomUUID().slice(0, 8)}`),
     name: parsedBody.name,
     description: parsedBody.description,
     presetIds: parsedBody.presetIds,
     projectId: parsedBody.projectId ?? null,
-    createdAt: now,
+    createdAt: prev ? prev.createdAt : now,
     updatedAt: now,
   });
+}
+
+export function validateDeleteCrew(crewId: string): { crewId: string } {
+  const parsedParams = presetsContract.deleteCrew["~orpc"].inputSchema!.parse({ params: { crewId } }).params;
+  return presetsContract.deleteCrew["~orpc"].outputSchema!.parse({ crewId: parsedParams.crewId });
 }
 
 export function resolveStoryTarget(input: TargetResolutionInput, presets: readonly AgentPreset[], providers: readonly ServerProvider[], activeProjectId: string | null): TargetResolutionResult {
@@ -704,6 +726,19 @@ export const MENTIONS_SAMPLE_DOC: JSONContent = {
         { type: "text", text: " " },
         { type: "composerChip", attrs: { kind: "child_thread", label: "核对文件名扩展", value: "child-filename", meta: "空闲", status: "active" } },
         { type: "text", text: " 请先对照边界条件再给结论" },
+      ],
+    },
+  ],
+};
+
+export const CREW_MENTION_DRAFT_DOC: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "composerChip", attrs: { kind: "crew", label: "发布检查", value: "crew-release-check", status: "active" } },
+        { type: "text", text: " 请按发布清单复核本次改动" },
       ],
     },
   ],

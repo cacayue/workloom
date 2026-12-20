@@ -17,7 +17,12 @@ import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
 export interface ConversationExecutionContext {
+  readonly active: boolean;
   readonly isDraft: boolean;
+  readonly isEditing: boolean;
+  readonly isPending: boolean;
+  readonly hasPresetBaseline: boolean;
+  readonly targetCwdReady: boolean;
   readonly project: Project | undefined;
   readonly projects: readonly Project[];
   readonly providers: readonly ServerProvider[];
@@ -37,22 +42,28 @@ export interface ConversationExecutionContext {
 }
 
 export function Conversation(props: Parameters<typeof useConversationController>[0] & {
-  renderExecution?: ((ctx: ConversationExecutionContext) => ConnectedComposerExecution | undefined) | undefined;
+  useExecution?: ((ctx: ConversationExecutionContext | null) => ConnectedComposerExecution | undefined) | undefined;
 }) {
   const delegation = useContext(DelegationContext);
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
-  const { mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
+  const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const activeSlots = localDraft && project && slotsRead.isSuccess ? slots.filter(slot => !slot.readonly && usableSlot(slot, project)) : [];
   const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
+  const targetCwdReady = !binding?.projectId || !!targetCwd;
   const isRootThread = !thread?.parentThreadId && !thread?.readOnly;
-  const execution = !edit && isRootThread && !thread?.archivedAt
-    ? props.renderExecution?.({
+  const executionContext: ConversationExecutionContext | null = isRootThread && !thread?.archivedAt
+    ? {
+      active: props.model.active,
       isDraft: Boolean(localDraft),
+      isEditing: Boolean(edit),
+      isPending: Boolean(localDraft?.pending),
+      hasPresetBaseline,
+      targetCwdReady,
       project,
       projects,
       providers,
@@ -69,11 +80,12 @@ export function Conversation(props: Parameters<typeof useConversationController>
       setCrewMix,
       setPrompt,
       undoOverride,
-    })
-    : undefined;
+    }
+    : null;
+  const execution = props.useExecution?.(executionContext);
   const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
   const rejectedId = failure?.params?.referenceId;
-  const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.status === "unavailable"));
+  const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
   const composerMessage = rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const banners = (error || projectsFailed) ? (
     <>
@@ -104,7 +116,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
         projectName={project?.name}
-        runningThreads={localDraft && project ? props.model.threadRows.filter(row => row.projectId === project.id && row.activeRun?.status === "running").length : 0}
+        runningThreads={localDraft && project ? props.model.threadRows.filter(row => !row.archivedAt && row.projectId === project.id && row.activeRun?.status === "running").length : 0}
         workspaceBrief={<div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 font-mono-code text-xs text-secondary empty:hidden">
           {currentBranch && <span>{currentBranch}</span>}
           {activeSlots.length > 0 && <span>Worktree × {activeSlots.length}</span>}
@@ -125,7 +137,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} threadRows={props.model.threadRows} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
         }
         composerLead={
           <>
@@ -140,17 +152,25 @@ export function Conversation(props: Parameters<typeof useConversationController>
           <div className="flex flex-wrap items-center justify-center gap-2 text-center text-sm text-secondary">
             <span>{t("referenceArchived")} · {t("referenceReadonly")}</span>
             {isRootThread && props.model.initialThread?.archivedAt && (
-              project?.status === "archived" ? <span>{t("restoreProjectFirst")}</span> :
-              <Button size="sm" variant="outline" aria-label={t("namedAction", { action: t("restoreThread"), title: thread.title })}
-                disabled={settling || !!error || !snapshot || (!!thread.projectId && !project)}
-                onClick={() => void changeLifecycle()}>
-                {t("restoreThread")}
-              </Button>
+              <>
+                {project?.status === "archived" ? <span>{t("restoreProjectFirst")}</span> :
+                <Button size="sm" variant="outline" aria-label={t("namedAction", { action: t("restoreThread"), title: thread.title })}
+                  disabled={settling || !!error || !snapshot || (!!thread.projectId && !project)}
+                  onClick={() => void changeLifecycle()}>
+                  {t("restoreThread")}
+                </Button>}
+                {props.actions.onDelete && (
+                  <Button size="sm" variant="danger" aria-label={t("namedAction", { action: t("deleteThreadAction"), title: thread.title })}
+                    disabled={settling}
+                    onClick={() => void props.actions.onDelete?.(thread)}>
+                    {t("deleteThreadAction")}
+                  </Button>
+                )}
+              </>
             )}
           </div>
         ) :
-          <ConnectedComposer delegationTarget={composer.delegationTarget}
-            onDelegationTarget={edit || thread?.parentThreadId ? undefined : composer.setDelegationTarget}
+          <ConnectedComposer allowTargetMentions={isRootThread}
             execution={execution}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}

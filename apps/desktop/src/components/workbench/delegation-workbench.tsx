@@ -1,4 +1,4 @@
-import { delegationPermissions, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type DelegationTarget, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
+import { delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -8,50 +8,51 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import type { ComposerAgentCandidate, ComposerFileSearchState } from "@/features/thread/composer-trigger";
-import { DelegationConversation, type DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
-import { DelegationTargetChip } from "@/features/thread/delegation-target-chip";
 import {
   memberReuseStatusMessage,
-  projectDelegationMembers,
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
-import { UnifiedComposer, type UnifiedComposerTeamTrigger } from "@/features/thread/composer";
+import { UnifiedComposer } from "@/features/thread/composer";
+import { readyModels, resolveOptions, unsupportedOptions } from "@/features/thread/composer-options";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
-import { SelectedCrewCard, type SelectedCrewCardProps } from "./crew-popover";
+import { SelectedCrewCard, type SelectedCrewCardProps } from "./selected-crew-card";
 
-interface Props extends MemberActions {
+const EMPTY_TASKS: readonly DelegationSummary[] = [];
+const EMPTY_MEMBERS: readonly DelegationMemberSummary[] = [];
+const EMPTY_REQUESTS: DelegationRequests = [];
+const EMPTY_RESULTS: Readonly<Record<string, DelegationResultView>> = {};
+const EMPTY_CONVERSATIONS: Readonly<Record<string, MemberView>> = {};
+const EMPTY_CANCELLING: ReadonlySet<string> = new Set();
+
+export interface DelegationWorkbenchProps {
   title: string;
   project: Project | undefined;
   providers: readonly ServerProvider[];
-  model: ModelSelection | undefined;
-  tasks: readonly DelegationSummary[];
+  tasks?: readonly DelegationSummary[];
   members?: readonly DelegationMemberSummary[] | undefined;
-  events: readonly DelegationEvent[];
-  results: Readonly<Record<string, DelegationResultView>>;
-  conversations: Readonly<Record<string, MemberView>>;
-  cancellingIds: ReadonlySet<string>;
-  onCancel: (id: string) => void;
-  actionError?: React.ReactNode;
-  renderParent?: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
-  onMemberChange?: (id: string | undefined) => void;
-  onSend?: (text: string, target: DelegationTarget | undefined, selection: ModelSelection) => void;
-  agents: readonly ComposerAgentCandidate[];
-  fileState: ComposerFileSearchState;
+  results?: Readonly<Record<string, DelegationResultView>>;
+  conversations?: Readonly<Record<string, MemberView>>;
+  cancellingIds?: ReadonlySet<string>;
+  requests?: DelegationRequests;
   initialTask?: string | undefined;
-  requests: DelegationRequests;
-  initialText?: string | undefined;
-  initialAgent?: ComposerAgentCandidate | undefined;
-  team?: UnifiedComposerTeamTrigger;
+  actionError?: React.ReactNode;
+  showHeader?: boolean | undefined;
+  fullViewport?: boolean | undefined;
+  renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
+  onMemberChange?: (id: string | undefined) => void;
+  onFollowUp?: MemberActions["onFollowUp"] | undefined;
+  onInterrupt?: MemberActions["onInterrupt"] | undefined;
+  onRespond?: MemberActions["onRespond"] | undefined;
+  onRetry?: MemberActions["onRetry"] | undefined;
   board?: { entry: (compact: boolean) => React.ReactNode; panel: React.ReactNode; close: () => void };
   selectedCrew?: SelectedCrewCardProps | undefined;
 }
 
-export function DelegationWorkbench(props: Props) {
+export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const { t } = useTranslation("workbench");
   const container = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1024);
@@ -66,8 +67,15 @@ export function DelegationWorkbench(props: Props) {
   const [expanded, setExpanded] = useState(false);
   const inbox = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const { tasks, requests, title } = props;
-  const list = props.members ?? projectDelegationMembers(tasks[0]?.parentThreadId ?? "", tasks, props.conversations);
+  const {
+    title,
+    tasks = EMPTY_TASKS,
+    members: list = EMPTY_MEMBERS,
+    requests = EMPTY_REQUESTS,
+    results = EMPTY_RESULTS,
+    conversations = EMPTY_CONVERSATIONS,
+    cancellingIds = EMPTY_CANCELLING,
+  } = props;
   const selectedMember = resolveSelectedMember(list, selectedId);
   const selected = selectedMember ? representativeTaskForMember(selectedMember, tasks) : undefined;
   const active = list.filter(member => isDelegationActive(member.latestStatus));
@@ -86,7 +94,7 @@ export function DelegationWorkbench(props: Props) {
       return <RuntimeRequestView key={key} saved={answers.get(key)}
         onDraft={value => setAnswers(previous => new Map(previous).set(key, value))}
         source={task.title ?? task.role ?? task.handle} request={request}
-        onRespond={answer => props.onRespond(task.childThreadId, request.id, answer)} />;
+        onRespond={async answer => { await props.onRespond?.(task.childThreadId, request.id, answer); }} />;
     })}
   </RuntimeRequestDock>;
   const pendingButton = pending.length > 0 && <Button size="sm" className="text-amber" onClick={() => {
@@ -111,7 +119,7 @@ export function DelegationWorkbench(props: Props) {
   function memberRow(member: DelegationMemberSummary) {
     const task = representativeTaskForMember(member, tasks);
     if (!task) return null;
-    const state = resolveDelegationDisplayState(task, t, "member", requests, props.cancellingIds.has(task.id), member.reuse.canFollowUp);
+    const state = resolveDelegationDisplayState(task, t, "member", requests, cancellingIds.has(task.id), member.reuse.canFollowUp);
     const name = member.displayName;
     return <button key={member.childThreadId} type="button" aria-current={selectedMember?.childThreadId === member.childThreadId}
       className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover aria-current:bg-active"
@@ -148,9 +156,9 @@ export function DelegationWorkbench(props: Props) {
     </Popover.Portal>
   </Popover.Root>;
 
-  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.renderParent ? "h-full" : "h-dvh"}`}>
+  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
     <section aria-label={title} className={(selected || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(!props.renderParent || (board && narrow) || list.length > 0 && (narrow || !!selected || !!pending.length)) && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {(props.showHeader || (board && narrow) || list.length > 0 && (narrow || !!selected || !!pending.length)) && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         <h1 ref={!selected ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>
         {(!selected || !narrow) && pendingButton}
         {narrow && board && board.entry(true)}
@@ -161,8 +169,7 @@ export function DelegationWorkbench(props: Props) {
         {narrow && !selected && hasConfirmedCrew && props.selectedCrew && (
           <SelectedCrewCard compact {...props.selectedCrew} />
         )}
-        {props.renderParent ? props.renderParent((!selected || !narrow) && dock, switchTo) :
-          <ConversationPane {...props} onInspect={switchTo} dock={(!selected || !narrow) && dock} />}
+        {props.renderParent((!selected || !narrow) && dock, switchTo)}
         {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
           {board && board.entry(false)}
@@ -183,35 +190,80 @@ export function DelegationWorkbench(props: Props) {
         {!narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
       {selected && props.actionError}
-      <ConversationPane {...props} selected={selected} selectedMember={selectedMember} member onInspect={switchTo} dock={narrow && dock} />
+      {selected && (
+        <MemberFollowUpPane
+          project={props.project}
+          providers={props.providers}
+          results={results}
+          conversations={conversations}
+          requests={requests}
+          selected={selected}
+          selectedMember={selectedMember}
+          dock={narrow && dock}
+          onFollowUp={props.onFollowUp}
+          onInterrupt={props.onInterrupt}
+          onRetry={props.onRetry}
+        />
+      )}
     </section>
   </div>;
 }
 
-function ConversationPane({
-  project, providers, model, tasks, events, agents, fileState, results, conversations, cancellingIds,
-  onCancel, onFollowUp, onRetry, onSend, initialAgent, selected, selectedMember, onInspect, member, dock,
-  requests, team, initialText = "",
-}: Props & {
-  selected?: DelegationSummary | undefined;
+function MemberFollowUpPane({
+  project,
+  providers,
+  results,
+  conversations,
+  requests,
+  selected,
+  selectedMember,
+  dock,
+  onFollowUp,
+  onInterrupt,
+  onRetry,
+}: {
+  project: Project | undefined;
+  providers: readonly ServerProvider[];
+  results: Readonly<Record<string, DelegationResultView>>;
+  conversations: Readonly<Record<string, MemberView>>;
+  requests: DelegationRequests;
+  selected: DelegationSummary;
   selectedMember?: DelegationMemberSummary | undefined;
-  member?: boolean;
   dock: React.ReactNode;
-  onInspect: (id: string) => void;
+  onFollowUp?: MemberActions["onFollowUp"] | undefined;
+  onInterrupt?: MemberActions["onInterrupt"] | undefined;
+  onRetry?: MemberActions["onRetry"] | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const [agent, setAgent] = useState(initialAgent);
-  const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>({ root: { text: initialText } });
+  const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>({});
+  const [selectionDrafts, setSelectionDrafts] = useState<Record<string, ModelSelection | undefined>>({});
   const [steerTargets, setSteerTargets] = useState<Record<string, string | undefined>>({});
   const scroll = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<string, number>());
-  const view = selected && conversations[selected.childThreadId];
-  const thread = selected?.childThreadId ?? "root";
+  const thread = selected.childThreadId;
+  const view = conversations[thread];
   const draft = drafts[thread] ?? { text: "" };
-  const visible = selected ? requests.filter(({ task }) => task.childThreadId === thread) : requests;
-  const steerRunId = selected?.status === "running" && view?.status === "ready" &&
+  const baseSelection = selected.actualTarget ?? selectedMember?.actualTarget ?? selected.requestedTarget;
+  const currentSelection = selectionDrafts[thread] ?? baseSelection;
+  const visible = requests.filter(({ task }) => task.childThreadId === thread);
+  const normalizeSelection = (selection: ModelSelection | null | undefined) => {
+    if (!selection) return undefined;
+    const provider = providers.find(item => item.instanceId === selection.instanceId);
+    const model = provider && readyModels(provider).find(item => item.slug === selection.model);
+    return resolveOptions(selection, model);
+  };
+  const activeRunSelection = view?.status === "ready"
+    ? view.snapshot.runs.find(run => run.id === selected.boundRunId)?.firstContext?.selection
+    : undefined;
+  const activeTarget = normalizeSelection(activeRunSelection ?? selected.actualTarget);
+  const normalizedCurrent = normalizeSelection(currentSelection);
+  const sameSteerTarget = !normalizedCurrent || (
+    !!activeTarget && executionTargetKey(normalizedCurrent) === executionTargetKey(activeTarget)
+  );
+  const steerRunId = selected.status === "running" && view?.status === "ready" &&
+    sameSteerTarget &&
     view.snapshot.thread.activeRun?.runId === selected.boundRunId &&
-    providers.some(provider => provider.instanceId === selected.actualTarget?.instanceId && provider.supportsSteer)
+    providers.some(provider => provider.instanceId === activeTarget?.instanceId && provider.supportsSteer)
       ? selected.boundRunId : null;
   const pinned = steerTargets[thread];
   const mode = pinned ? "steer" : "queue";
@@ -219,12 +271,32 @@ function ConversationPane({
   function setMode(value: "queue" | "steer") {
     setSteerTargets(previous => ({ ...previous, [thread]: value === "steer" ? steerRunId ?? undefined : undefined }));
   }
-  const [selection, setSelection] = useState(model);
   const [modelOpen, setModelOpen] = useState(false);
   const [sending, setSending] = useState(false);
-  const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; commandId: string }>());
-  const locked = sending || !!selected && (view?.status !== "ready" || visible.length > 0);
-  const permission = selected ? delegationPermissions(selected).runtimeMode : "approval-required";
+  const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; selectionKey: string; commandId: string }>());
+  const locked = sending || view?.status !== "ready" || visible.length > 0;
+  const permission = delegationPermissions(selected).runtimeMode;
+  const effectiveProviders = providers.filter(provider => {
+    const modes = provider.supportedRuntimeModes;
+    if (modes && !modes.includes(permission)) return false;
+    if (permission === "read-only" && provider.canEnforceReadOnly === false) return false;
+    return true;
+  });
+  const targetUnavailable = selectedMember?.reuse.canFollowUp === false && selectedMember.reuse.reasonCode === "target_unavailable";
+  const canShowComposer = (selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) || targetUnavailable;
+  const switchedSelection = selectionDrafts[thread];
+  const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider => {
+    if (provider.instanceId !== switchedSelection.instanceId || provider.availability === "unavailable") return false;
+    const model = readyModels(provider).find(item => item.slug === switchedSelection.model);
+    return !!model && unsupportedOptions(switchedSelection, model).length === 0;
+  });
+  const needsTargetReselection = targetUnavailable && !hasValidReplacement;
+  const invalidSwitchedSelection = !!switchedSelection && !hasValidReplacement;
+  const unavailableReason = targetUnavailable && selectedMember
+    ? memberReuseStatusMessage(selectedMember.reuse, t)
+    : invalidSwitchedSelection
+      ? t("modelUnavailable")
+      : undefined;
 
   useLayoutEffect(() => {
     const node = scroll.current;
@@ -233,76 +305,92 @@ function ConversationPane({
     node.scrollTop = positions.get(thread) ?? 0;
     return () => { positions.set(thread, node.scrollTop); };
   }, [thread]);
+
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
     setDrafts(previous => ({ ...previous, [thread]: { text, doc } }));
   }
+
   async function submit(invert: boolean, prompt = draft.text) {
-    if (!prompt.trim() || locked) return;
-    if (selected) {
-      if (stale || (invert && !steerRunId)) return;
-      const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
-      setSending(true);
-      try {
-        const last = attempts.current.get(thread);
-        const commandId = last?.prompt === prompt && last.expectedRunId === expectedRunId ? last.commandId : crypto.randomUUID();
-        attempts.current.set(thread, { prompt, expectedRunId, commandId });
-        const accepted = await onFollowUp({ commandId, childThreadId: thread, prompt,
-          ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }) });
-        if (accepted === false) {
-          if (invert && expectedRunId) setMode("steer");
-          return;
-        }
-        attempts.current.delete(thread);
-        setMode("queue");
-      } finally {
-        setSending(false);
+    if (!prompt.trim() || locked || needsTargetReselection || invalidSwitchedSelection || !onFollowUp) return;
+    if (stale || (invert && !steerRunId)) return;
+    const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
+    const selectionKey = switchedSelection ? executionTargetKey(switchedSelection) : "";
+    setSending(true);
+    try {
+      const last = attempts.current.get(thread);
+      const commandId = last?.prompt === prompt && last.expectedRunId === expectedRunId && last.selectionKey === selectionKey ? last.commandId : crypto.randomUUID();
+      attempts.current.set(thread, { prompt, expectedRunId, selectionKey, commandId });
+      const accepted = await onFollowUp({
+        commandId,
+        childThreadId: thread,
+        prompt,
+        ...(switchedSelection && { selection: switchedSelection }),
+        ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
+      });
+      if (accepted === false) {
+        if (invert && expectedRunId) setMode("steer");
+        return;
       }
-    } else {
-      if (!selection || !onSend) return;
-      onSend(prompt, agent?.selection, selection);
-      setAgent(undefined);
+      attempts.current.delete(thread);
+      setMode("queue");
+    } finally {
+      setSending(false);
     }
     updateDraft("");
   }
 
-  if (member && !selected) return null;
   return (
     <DraftHeroLayout active={false}
       conversation={
         <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
-            {selected ? <DelegationMember key={thread} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
-              result={results[selected.id]} onRetry={onRetry} /> :
-              <DelegationConversation requests={requests} events={events} tasks={tasks} results={results} cancellingIds={cancellingIds}
-                onInspect={onInspect} onCancel={onCancel} />}
+            <DelegationMember key={thread} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
+              result={results[selected.id]} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
           </div>
         </div>
       }
-      composerLead={dock}
-      composer={selected && !(selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) ?
+      composerLead={<>
+        {dock}
+        {(needsTargetReselection || invalidSwitchedSelection) && unavailableReason && (
+          <output className="mx-auto block max-w-[792px] px-4 pb-1 text-center text-xs text-amber">
+            {unavailableReason}
+          </output>
+        )}
+      </>}
+      composer={!canShowComposer ?
         <p className="text-center text-sm text-muted">
           {selectedMember ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
         </p> :
-        <UnifiedComposer key={thread} team={member ? undefined : team}
+        <UnifiedComposer key={thread}
           editor={{
-            inputId: member ? "member-message-input" : "message-input",
+            inputId: "member-message-input",
             value: draft.text, initialText: draft.text, chipDoc: draft.doc, projectName: project?.name,
-            disabled: locked, fileState, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
-            ...(!selected && { agents, onSelectAgent: setAgent }),
-            delegationBanner: !selected && agent && <DelegationTargetChip target={agent.selection} driver={agent.driver}
-              displayLabel={[agent.instanceLabel, agent.modelLabel, agent.optionLabel].filter(Boolean).join(" · ")}
-              onClear={() => setAgent(undefined)} />,
+            disabled: locked, fileState: { status: "unbound" }, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
           }}
           picker={{
-            providers, emptyLabel: selected ? t("delegationActualUnknown") : undefined, selection: selected ? selected.actualTarget ?? selectedMember?.actualTarget ?? undefined : selection,
-            open: modelOpen, setOpen: setModelOpen, onChange: setSelection, disabled: !!selected, loading: false,
+            providers: effectiveProviders, emptyLabel: t("delegationActualUnknown"),
+            selection: currentSelection ?? undefined,
+            open: modelOpen, setOpen: setModelOpen,
+            onChange: next => {
+              setSelectionDrafts(previous => ({ ...previous, [thread]: next }));
+              const normalizedNext = normalizeSelection(next);
+              if (!activeTarget || !normalizedNext || executionTargetKey(normalizedNext) !== executionTargetKey(activeTarget)) {
+                setMode("queue");
+              }
+            },
+            disabled: locked, loading: false,
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}
           delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
             options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale,
               label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
-          primary={{ mode: locked || stale || !draft.text.trim() ? "blocked" : selected ? mode : "send",
-            ...(stale && { blockedReason: t("delegationSteerExpired") }), canSteer: !!steerRunId, onAction: submit }}
+          primary={{ mode: locked || stale || needsTargetReselection || invalidSwitchedSelection || !draft.text.trim() ? "blocked" : mode,
+            ...(stale
+              ? { blockedReason: t("delegationSteerExpired") }
+              : (needsTargetReselection || invalidSwitchedSelection) && unavailableReason
+                ? { blockedReason: unavailableReason }
+                : {}),
+            canSteer: !!steerRunId, onAction: submit }}
           context={{
             project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,

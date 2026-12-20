@@ -19,7 +19,13 @@ export function buildCodexClientOptions(
   cwd: string,
   mount?: ProviderOrchestrationMcpMount,
 ) {
-  const args = [...parseLaunchArgs(settings.launchArgs)];
+  const args = [
+    ...parseLaunchArgs(settings.launchArgs),
+    // Route all subagent collaboration strictly through Workloom orchestration MCP,
+    // preventing untraceable Codex-native subagents from bypassing read-only, disable, or depth bounds.
+    "-c", "features.multi_agent=false",
+    "-c", "features.multi_agent_v2=false",
+  ];
   const inject: Record<string, string> = {};
   if (settings.homePath) inject.CODEX_HOME = expandHomePath(settings.homePath);
   if (mount) {

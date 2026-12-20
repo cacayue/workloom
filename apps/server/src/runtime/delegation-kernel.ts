@@ -2,7 +2,7 @@ import type { TargetResolutionInput, TargetResolutionResult } from "@workloom/co
 import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
 import {
   createTargetResolver,
-  type TargetCandidateResult,
+  type ExecutionSpecStageResult,
   type TargetResolutionContext,
   type TargetResolutionDeps,
 } from "./target-resolution.ts";
@@ -25,17 +25,14 @@ interface DelegationKernelBase {
 
 interface DelegationKernelTargetVerifier {
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
-  resolveCandidate(
+  resolveExecutionSpec(
     input: Omit<TargetResolutionInput, "targetCwd"> & { targetCwd?: string },
     context?: Omit<TargetResolutionContext, "mode">,
-  ): Promise<TargetCandidateResult>;
-  resolveTarget(
-    input: TargetResolutionInput,
-    context?: Omit<TargetResolutionContext, "mode">,
-  ): Promise<TargetResolutionResult>;
-  verifyBeforeLaunch(
-    input: TargetResolutionInput,
-    context?: Omit<TargetResolutionContext, "mode">,
+  ): Promise<ExecutionSpecStageResult>;
+  verifyWorkspaceContext(
+    spec: ExecutionSpecStageResult,
+    targetCwd: string,
+    context?: Pick<TargetResolutionContext, "prompt" | "sourceCwd">,
   ): Promise<TargetResolutionResult>;
 }
 
@@ -105,34 +102,22 @@ export function createDelegationKernel(
   return {
     ...base,
     ...(options?.targetResolution?.resolvePreset && { resolvePreset: options.targetResolution.resolvePreset }),
-    resolveCandidate(
+    resolveExecutionSpec(
       input: Omit<TargetResolutionInput, "targetCwd"> & { targetCwd?: string },
       context: Omit<TargetResolutionContext, "mode"> = {},
-    ): Promise<TargetCandidateResult> {
-      return targetResolver.resolveCandidate(input, {
+    ): Promise<ExecutionSpecStageResult> {
+      return targetResolver.resolveExecutionSpec(input, {
         ...context,
         mode: "delegation",
         ...(context.parentInstanceId !== undefined && context.requireMcp === undefined && { requireMcp: true }),
       });
     },
-    resolveTarget(
-      input: TargetResolutionInput,
-      context: Omit<TargetResolutionContext, "mode"> = {},
+    verifyWorkspaceContext(
+      spec: ExecutionSpecStageResult,
+      targetCwd: string,
+      context: Pick<TargetResolutionContext, "prompt" | "sourceCwd"> = {},
     ): Promise<TargetResolutionResult> {
-      return targetResolver.resolve(input, {
-        ...context,
-        mode: "delegation",
-      });
-    },
-    verifyBeforeLaunch(
-      input: TargetResolutionInput,
-      context: Omit<TargetResolutionContext, "mode"> = {},
-    ): Promise<TargetResolutionResult> {
-      return targetResolver.resolve(input, {
-        ...context,
-        mode: "delegation",
-        ...(context.parentInstanceId !== undefined && context.requireMcp === undefined && { requireMcp: true }),
-      });
+      return targetResolver.verifyWorkspaceContext(spec, targetCwd, context);
     },
   };
 }

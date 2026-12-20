@@ -1,6 +1,6 @@
 import type { ProviderSessionEvent, ProviderTurnRef, ProviderSessionError } from "@workloom/provider-core";
 import { type ExecutorState, type ActiveAttempt, promoteToRunningLocked, projectItem, syncAwaitingRequest, settleAttemptLocked } from "./attempt-state.ts";
-import type { ThreadId, ProviderSessionId } from "@workloom/contracts";
+import type { ThreadId, ProviderSessionId, ProviderThreadId, CompactionObservationCapability } from "@workloom/contracts";
 import type { AttemptOwner } from "./session-manager.ts";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
@@ -10,7 +10,7 @@ import type * as Cause from "effect/Cause";
 type TurnScopedSessionEvent = ProviderSessionEvent & ProviderTurnRef;
 
 function isTurnScopedEvent(event: ProviderSessionEvent): event is TurnScopedSessionEvent {
-  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated") {
+  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated" || event.type === "compaction.updated") {
     return false;
   }
   if (event.type === "runtime_request.updated") {
@@ -19,7 +19,15 @@ function isTurnScopedEvent(event: ProviderSessionEvent): event is TurnScopedSess
   return true;
 }
 
-type EventInput = { threadId: ThreadId; providerSessionId: ProviderSessionId; owner: AttemptOwner | undefined; event: ProviderSessionEvent };
+type EventInput = {
+  threadId: ThreadId;
+  instanceId?: string;
+  providerSessionId: ProviderSessionId;
+  providerThreadId?: ProviderThreadId;
+  compactionObservation?: CompactionObservationCapability;
+  owner: AttemptOwner | undefined;
+  event: ProviderSessionEvent;
+};
 type RequestEvent = Extract<ProviderSessionEvent, { type: "runtime_request.updated" }>;
 
 function ownedAttempt(state: ExecutorState, input: Pick<EventInput, "threadId" | "providerSessionId" | "owner">) {
@@ -118,6 +126,74 @@ export function handleSessionEvent(state: ExecutorState, input: EventInput): Eff
     return handleRequest(state, input, active, event);
   }
   if (event.type === "session.notice") state.options.liveHub?.onNotice(threadId, event.notice);
+  if (event.type === "compaction.updated") {
+    const instanceId = active?.providerId ?? input.instanceId;
+    const capability = active?.compactionObservation ?? input.compactionObservation ?? "unknown";
+    const sessionMatchesEvent =
+      active !== undefined &&
+      active.providerThreadId === event.providerThreadId &&
+      (event.runId === undefined || event.runId === active.runId) &&
+      (event.attemptId === undefined || event.attemptId === active.attemptId) &&
+      (event.providerTurnId === undefined || active.providerTurnId === event.providerTurnId);
+
+    const attributedRunId = event.runId ?? (sessionMatchesEvent ? active.runId : undefined);
+    const attributedAttemptId = event.attemptId ?? (sessionMatchesEvent ? active.attemptId : undefined);
+
+    const recordEffect = instanceId
+      ? Effect.try(() =>
+        state.options.store.recordCompaction?.({
+          threadId,
+          instanceId,
+          providerThreadId: event.providerThreadId,
+          ...(attributedRunId && { runId: attributedRunId }),
+          ...(attributedAttemptId && { attemptId: attributedAttemptId }),
+          ...(event.providerTurnId && { providerTurnId: event.providerTurnId }),
+          ...(event.compactionId && { compactionId: event.compactionId }),
+          phase: event.phase,
+          capability,
+          ...(event.summary && { summary: event.summary }),
+          ...(event.errorMessage && { errorMessage: event.errorMessage }),
+          at: event.at,
+        }),
+      ).pipe(
+        Effect.catch(error =>
+          Effect.logWarning("记录上下文压缩事件失败", {
+            threadId,
+            instanceId,
+            providerThreadId: event.providerThreadId,
+            phase: event.phase,
+            error,
+          }).pipe(Effect.as(true)),
+        ),
+      )
+      : Effect.logWarning("压缩事件缺少实例身份，未能持久化", {
+        threadId,
+        providerThreadId: event.providerThreadId,
+        phase: event.phase,
+      }).pipe(Effect.as(true));
+
+    return Effect.gen(function* () {
+      const recorded = yield* recordEffect;
+      if (recorded !== false) {
+        const label = event.phase === "started" ? "上下文压缩已开始"
+          : event.phase === "completed" ? "上下文压缩已完成"
+          : event.phase === "cancelled" ? "上下文压缩已取消"
+          : "上下文压缩失败";
+        state.options.liveHub?.onNotice(threadId, {
+          noticeId: JSON.stringify(["compaction", event.providerThreadId, event.compactionId ?? event.providerTurnId ?? event.at, event.phase]),
+          source: "provider",
+          level: event.phase === "failed" ? "warning" : "info",
+          title: label,
+          message: event.errorMessage ?? event.summary ?? (instanceId ? `${label} (${instanceId})` : label),
+        });
+      }
+      yield* notifyStore(
+        state,
+        input,
+        sessionMatchesEvent ? { runId: active.runId, attemptId: active.attemptId } : undefined,
+      );
+    });
+  }
   if (!isTurnScopedEvent(event)) return notifyStore(state, input);
   const turn = { runId: event.runId, attemptId: event.attemptId };
   if (!active || !matchesTurn(active, event)) return notifyStore(state, input, turn);

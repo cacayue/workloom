@@ -1,5 +1,7 @@
 # ADR 0007：分离知识可见性与业务效力，采用原生会话历史
 
+> 2026-12-19：[ADR 0033](0033-project-memory-and-dream.md) 修订项目经验与正式知识的存放边界。以下保留原决定。
+
 状态：已接受的目标架构，尚未实现。决定来源：[Issue #26](https://github.com/cacayue/workloom/issues/26)，承接 [#23](https://github.com/cacayue/workloom/issues/23)；用户确认接受本次契约修订。
 
 本决定修订（amends）[ADR 0003](0003-agent-knowledge-without-approval.md) 的无审批维护边界，并细化（amends）[ADR 0002](0002-optional-flow-and-document-source.md) 的 D3 中恢复的数据来源。Host 对运行身份、权限裁决和恢复协调的所有权不变。

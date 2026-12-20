@@ -13,17 +13,20 @@ import {
   type TargetResolutionPresetSnapshot,
   type TargetResolutionResult,
 } from "@workloom/contracts";
+import type { ProviderInstance } from "@workloom/provider-core";
+import { verifyPermissionPolicy } from "./permission-policy.ts";
+import {
+  mergeSelectionInputs,
+  verifyDriverSelection,
+  type TargetResolutionProviderRegistry,
+} from "./provider-availability.ts";
 import {
   buildRequestedRefs,
   buildRequestedSkills,
-  mergeSelectionInputs,
-  verifyDriverSelection,
   verifyDriverSkills,
-  verifyPermissionPolicy,
   verifyTargetDirectory,
   verifyWorkspaceRefs,
-  type TargetResolutionProviderRegistry,
-} from "./driver-target-check.ts";
+} from "./workspace-skills-refs.ts";
 
 type PresetLookupResult =
   | { readonly status: "available"; readonly preset: TargetResolutionPresetSnapshot }
@@ -52,9 +55,11 @@ export interface TargetResolutionContext {
   readonly modeOptionIds?: readonly string[];
 }
 
-export interface TargetCandidateResult {
+export interface ExecutionSpecStageResult {
   readonly status: "ready" | "blocked";
+  readonly mode: "delegation" | "thread";
   readonly cwd: string;
+  readonly callerKind: TargetResolutionInput["callerKind"];
   readonly resolvedSelection?: ModelSelection;
   readonly resolvedPolicy?: {
     readonly cwd: string;
@@ -62,7 +67,14 @@ export interface TargetCandidateResult {
     readonly interactionMode: "default" | "plan";
     readonly maxRuntimeMode?: RuntimeMode;
   };
+  readonly preset?: TargetResolutionPresetSnapshot;
   readonly presetSource?: PresetSourceVersion;
+  readonly repairPath?: PresetRepairPath;
+  readonly instanceId: string;
+  readonly instance?: ProviderInstance;
+  readonly snapshot?: ServerProvider;
+  readonly explicit?: TargetResolutionInput["explicit"];
+  readonly inherited: TargetResolutionInput["inherited"];
   readonly issues: TargetResolutionIssue[];
   readonly canAgentReselect: boolean;
 }
@@ -152,10 +164,11 @@ async function resolvePresetInput(
 }
 
 export function createTargetResolver(deps: TargetResolutionDeps) {
-  async function resolveBaseCandidate(
+  /** Stage 1: Resolve preset, selection, provider availability, and permission policy without touching targetCwd. */
+  async function resolveExecutionSpec(
     rawInput: Omit<TargetResolutionInput, "targetCwd"> & { targetCwd?: string },
-    context: TargetResolutionContext,
-  ) {
+    context: TargetResolutionContext = {},
+  ): Promise<ExecutionSpecStageResult> {
     const cwd = rawInput.targetCwd ?? "";
     const mode = context.mode ?? "delegation";
     const presetResolution = await resolvePresetInput(rawInput, cwd, deps.resolvePreset, context.projectId);
@@ -193,35 +206,35 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
     });
     issues.push(...policyResult.issues);
 
-    return { mode, presetResolution, candidate, selectionResult, policyResult, issues };
-  }
-
-  async function resolveCandidate(
-    rawInput: Omit<TargetResolutionInput, "targetCwd"> & { targetCwd?: string },
-    context: TargetResolutionContext = {},
-  ): Promise<TargetCandidateResult> {
-    const { presetResolution, selectionResult, policyResult, issues } = await resolveBaseCandidate(rawInput, context);
     return {
       status: issues.length === 0 ? "ready" : "blocked",
-      cwd: rawInput.targetCwd ?? "",
+      mode,
+      cwd,
+      callerKind: rawInput.callerKind,
       ...(selectionResult.resolvedSelection && { resolvedSelection: selectionResult.resolvedSelection }),
       ...(policyResult.policy && { resolvedPolicy: policyResult.policy }),
+      ...(presetResolution.preset && { preset: presetResolution.preset }),
       ...(presetResolution.presetSource && { presetSource: presetResolution.presetSource }),
+      ...(presetResolution.repairPath && { repairPath: presetResolution.repairPath }),
+      instanceId: candidate.selection.instanceId,
+      ...(selectionResult.instance && { instance: selectionResult.instance }),
+      ...(selectionResult.snapshot && { snapshot: selectionResult.snapshot }),
+      ...(rawInput.explicit && { explicit: rawInput.explicit }),
+      inherited: rawInput.inherited,
       issues,
       canAgentReselect: rawInput.callerKind === "autonomous" && issues.length > 0,
     };
   }
 
-  async function resolve(
-    rawInput: TargetResolutionInput,
-    context: TargetResolutionContext = {},
+  /** Stage 2: Verify targetCwd directory, driver-scanned skills, and workspace refs against Stage 1 spec. */
+  async function verifyWorkspaceContext(
+    spec: ExecutionSpecStageResult,
+    targetCwd: string,
+    context: Pick<TargetResolutionContext, "prompt" | "sourceCwd"> = {},
   ): Promise<TargetResolutionResult> {
-    const input = targetResolutionInputSchema.parse(rawInput);
-    const { mode, presetResolution, candidate, selectionResult, policyResult, issues } =
-      await resolveBaseCandidate(input, context);
-
-    const accessMode = policyResult.policy?.runtimeMode ?? input.explicit?.runtimeMode ?? input.inherited.runtimeMode;
-    let dirCheck = await verifyTargetDirectory(input.targetCwd, accessMode);
+    const issues: TargetResolutionIssue[] = [...spec.issues];
+    const accessMode = spec.resolvedPolicy?.runtimeMode ?? spec.explicit?.runtimeMode ?? spec.inherited.runtimeMode;
+    let dirCheck = await verifyTargetDirectory(targetCwd, accessMode);
     if (dirCheck.ok && deps.verifyCwd) {
       try {
         await deps.verifyCwd(dirCheck.canonicalCwd, accessMode);
@@ -234,24 +247,24 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
     }
 
     const requestedSkills = buildRequestedSkills(
-      input.explicit?.skills,
-      presetResolution.preset?.skills,
-      [presetResolution.preset?.prompt, context.prompt],
+      spec.explicit?.skills,
+      spec.preset?.skills,
+      [spec.preset?.prompt, context.prompt],
       context.sourceCwd,
     );
-    const requestedRefs = buildRequestedRefs(input.explicit?.refs, presetResolution.preset?.refs);
+    const requestedRefs = buildRequestedRefs(spec.explicit?.refs, spec.preset?.refs);
 
     let skills: SkillVerification[] = [];
     let refs: RefVerification[] = [];
-    let effectiveCwd = input.targetCwd;
+    let effectiveCwd = targetCwd;
 
     if (!dirCheck.ok) {
       issues.push({
         code: "invalid_cwd",
-        item: input.targetCwd || "(empty)",
-        cwd: input.targetCwd,
-        message: `Target directory '${input.targetCwd}' is invalid: ${dirCheck.reason}`,
-        repairAction: `Ensure target directory '${input.targetCwd}' exists and grants required permissions`,
+        item: targetCwd || "(empty)",
+        cwd: targetCwd,
+        message: `Target directory '${targetCwd}' is invalid: ${dirCheck.reason}`,
+        repairAction: `Ensure target directory '${targetCwd}' exists and grants required permissions`,
       });
       skills = requestedSkills.map(item => ({
         name: item.name,
@@ -259,28 +272,28 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
         status: "unreadable",
         ...(item.scope !== undefined && { scope: item.scope }),
         ...(item.path !== undefined && { path: item.path }),
-        cwd: input.targetCwd,
+        cwd: targetCwd,
         reason: dirCheck.reason,
       }));
       refs = requestedRefs.map(item => ({
         ref: item.ref,
         source: item.source,
         status: "unreadable",
-        cwd: input.targetCwd,
+        cwd: targetCwd,
         reason: dirCheck.reason,
       }));
     } else {
       effectiveCwd = dirCheck.canonicalCwd;
-      if (selectionResult.instance || selectionResult.snapshot || deps.scanSkills) {
+      if (spec.instance || spec.snapshot || deps.scanSkills) {
         const skillCheck = await verifyDriverSkills({
           canonicalCwd: effectiveCwd,
-          mode,
+          mode: spec.mode,
           requested: requestedSkills,
-          ...(selectionResult.instance && { instance: selectionResult.instance }),
-          ...(selectionResult.snapshot && { snapshot: selectionResult.snapshot }),
+          ...(spec.instance && { instance: spec.instance }),
+          ...(spec.snapshot && { snapshot: spec.snapshot }),
           ...(deps.scanSkills && { scanSkills: deps.scanSkills }),
-          instanceId: candidate.selection.instanceId,
-          ...(presetResolution.repairPath && { repairPath: presetResolution.repairPath }),
+          instanceId: spec.instanceId,
+          ...(spec.repairPath && { repairPath: spec.repairPath }),
         });
         skills = skillCheck.verifications;
         issues.push(...skillCheck.issues);
@@ -292,14 +305,14 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
           ...(item.scope !== undefined && { scope: item.scope }),
           ...(item.path !== undefined && { path: item.path }),
           cwd: effectiveCwd,
-          reason: `Provider '${candidate.selection.instanceId}' is unavailable for skill verification`,
+          reason: `Provider '${spec.instanceId}' is unavailable for skill verification`,
         }));
       }
 
       const refCheck = await verifyWorkspaceRefs(
         effectiveCwd,
         requestedRefs,
-        presetResolution.repairPath,
+        spec.repairPath,
       );
       refs = refCheck.verifications;
       issues.push(...refCheck.issues);
@@ -308,20 +321,30 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
     const result: TargetResolutionResult = {
       status: issues.length === 0 ? "ready" : "blocked",
       cwd: effectiveCwd,
-      ...(selectionResult.resolvedSelection && { resolvedSelection: selectionResult.resolvedSelection }),
-      ...(dirCheck.ok && policyResult.policy && { resolvedPolicy: { ...policyResult.policy, cwd: effectiveCwd } }),
-      ...(presetResolution.presetSource && { presetSource: presetResolution.presetSource }),
+      ...(spec.resolvedSelection && { resolvedSelection: spec.resolvedSelection }),
+      ...(dirCheck.ok && spec.resolvedPolicy && { resolvedPolicy: { ...spec.resolvedPolicy, cwd: effectiveCwd } }),
+      ...(spec.presetSource && { presetSource: spec.presetSource }),
       skills,
       refs,
       issues,
-      canAgentReselect: input.callerKind === "autonomous" && issues.length > 0,
+      canAgentReselect: spec.callerKind === "autonomous" && issues.length > 0,
     };
 
     return targetResolutionResultSchema.parse(result);
   }
 
+  async function resolve(
+    rawInput: TargetResolutionInput,
+    context: TargetResolutionContext = {},
+  ): Promise<TargetResolutionResult> {
+    const input = targetResolutionInputSchema.parse(rawInput);
+    const spec = await resolveExecutionSpec(input, context);
+    return verifyWorkspaceContext(spec, input.targetCwd, context);
+  }
+
   return {
-    resolveCandidate,
+    resolveExecutionSpec,
+    verifyWorkspaceContext,
     resolve,
   };
 }

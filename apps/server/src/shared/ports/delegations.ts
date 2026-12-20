@@ -1,21 +1,46 @@
 import {
   DELEGATION_ACTIVE_STATUSES,
   DELEGATION_STATUSES,
+  type DelegationResultDispositionRecord,
   type DelegationResultMeta,
   type DelegationStatus,
   type DelegationTarget,
   type ExecutionAdoptionRecord,
   type FirstExecutionContext,
+  type InterruptDelegationResult,
+  type ModelSelection,
   type PresetSourceVersion,
+  type RecordDelegationDispositionBody,
+  type RuntimeMode,
 } from "@workloom/contracts";
 
 export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES };
 export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
 type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
 
+interface FrozenSelectedSkill {
+  readonly name: string;
+  readonly source: "explicit" | "preset" | "prompt";
+  readonly scope?: string;
+  readonly path?: string;
+}
+
+export interface FrozenDelegationAdoptionSnapshot {
+  readonly requestedTarget: ModelSelection;
+  readonly requestedRuntimeMode: RuntimeMode;
+  readonly presetSource?: PresetSourceVersion;
+  readonly presetPrompt?: string;
+  readonly selectedSkills?: readonly FrozenSelectedSkill[];
+  readonly refs?: readonly string[];
+  readonly cwd: string;
+  readonly reselectionReason?: string;
+}
+
 export interface DelegationRecord {
   readonly role?: string;
   readonly title?: string;
+  readonly deliverableRef?: string;
+  readonly taskSummary?: string;
   readonly runtimeMode: FirstExecutionContext["policy"]["runtimeMode"];
   readonly id: string;
   readonly parentThreadId: string;
@@ -45,6 +70,7 @@ export interface DelegationRecord {
   readonly readAt: string | null;
   readonly consumedByRunId: string | null;
   readonly consumedAt: string | null;
+  readonly resultDisposition?: DelegationResultDispositionRecord;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly settledAt: string | null;
@@ -72,6 +98,7 @@ export interface AdmitDelegationInput {
     readonly path?: string;
   }[];
   readonly refs?: readonly string[];
+  readonly deliverableRef?: string;
   readonly reselectionReason?: string;
   readonly maxActiveSlots?: number;
   readonly at: string;
@@ -111,5 +138,9 @@ export interface DelegationStore {
   readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
   activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
+  getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string, request?: { requestKey: string; presetId?: string }): void;
+  findInterruptReceipt?(delegationId: string, requestKey: string): InterruptDelegationResult | null;
+  recordInterruptReceipt?(result: InterruptDelegationResult, at: string, reason?: string): void;
+  recordResultDisposition?(delegationId: string, input: RecordDelegationDispositionBody, at: string, recordedByRunId?: string): DelegationResultDispositionRecord | null;
 }

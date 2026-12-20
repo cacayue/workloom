@@ -1,12 +1,13 @@
 import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
+  DELIVERABLE_RESPONSIBILITY_STATUSES, RESPONSIBILITY_TRANSFER_ACTIONS,
 } from "@workloom/contracts";
-import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, DeliverableCandidateBaseline, ExecutionAdoptionRecord, ExecutionMentionMarkerEntry, MainPresetInput, PresetSourceVersion, PromptFragment, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES } from "../../shared/ports/delegations.ts";
+import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES, type FrozenDelegationAdoptionSnapshot } from "../../shared/ports/delegations.ts";
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),
@@ -77,6 +78,9 @@ export const threadInputs = sqliteTable("thread_inputs", {
   selectionJson: text("selection_json", { mode: "json" }).$type<ThreadInput["selection"]>(),
   policyJson: text("policy_json", { mode: "json" }).$type<ThreadInput["policy"]>(),
   referencesJson: text("references_json", { mode: "json" }).$type<NonNullable<ThreadInput["references"]>>(),
+  promptFragmentsJson: text("prompt_fragments_json", { mode: "json" }).$type<readonly PromptFragment[]>(),
+  executionMentionsJson: text("execution_mentions_json", { mode: "json" }).$type<readonly ExecutionMentionMarkerEntry[]>(),
+  mainPresetJson: text("main_preset_json", { mode: "json" }).$type<MainPresetInput>(),
   attachmentsJson: text("attachments_json", { mode: "json" }).$type<ThreadInput["attachments"]>().notNull(),
   targetRunId: text("target_run_id").references((): AnySQLiteColumn => runs.id),
   expectedBindingJson: text("expected_binding_json", { mode: "json" }).$type<ThreadBinding | null>(),
@@ -191,6 +195,9 @@ export const delegations = sqliteTable("delegations", {
   title: text("title"),
   requestedTargetJson: text("requested_target_json").notNull(),
   actualTargetJson: text("actual_target_json"),
+  presetSourceJson: text("preset_source_json", { mode: "json" }).$type<PresetSourceVersion>(),
+  adoptionSnapshotJson: text("adoption_snapshot_json", { mode: "json" }).$type<FrozenDelegationAdoptionSnapshot>(),
+  adoptionSettledJson: text("adoption_settled_json", { mode: "json" }).$type<ExecutionAdoptionRecord>(),
   followUpInputId: text("follow_up_input_id").references(() => threadInputs.id),
   runtimeMode: text("runtime_mode", { enum: RUNTIME_MODES }).notNull().default("read-only"),
   childThreadId: text("child_thread_id").notNull().references(() => threads.id),
@@ -292,3 +299,62 @@ export const boardAccessCursors = sqliteTable("board_access_cursors", {
   rootId: text("root_id").notNull().primaryKey().references(() => threads.id, { onDelete: "cascade" }),
   cursor: integer("cursor").notNull(),
 }, () => [check("board_access_cursor_positive", sql`cursor > 0`)]);
+
+// Formal deliverable responsibility ledger decoupled from individual thread deletion.
+export const deliverableResponsibilities = sqliteTable("deliverable_responsibilities", {
+  deliverableRef: text("deliverable_ref").notNull().primaryKey(),
+  projectId: text("project_id"),
+  title: text("title"),
+  scopeBoundary: text("scope_boundary"),
+  ownerThreadId: text("owner_thread_id").notNull(),
+  version: integer("version").notNull(),
+  status: text("status", { enum: DELIVERABLE_RESPONSIBILITY_STATUSES }).notNull().default("active"),
+  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }).$type<DeliverableCandidateBaseline>(),
+  evidenceRefsJson: text("evidence_refs_json", { mode: "json" }).$type<string[]>().notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  closedAt: text("closed_at"),
+}, t => [
+  index("deliverable_responsibilities_owner").on(t.ownerThreadId, t.status),
+  index("deliverable_responsibilities_project").on(t.projectId, t.status),
+  check("deliverable_version_positive", sql`version > 0`),
+  check("deliverable_status_valid", sql`status IN ('active', 'completed', 'terminated')`),
+  check("deliverable_closed_at", sql`(status = 'active' AND closed_at IS NULL) OR (status IN ('completed', 'terminated') AND closed_at IS NOT NULL)`),
+]);
+
+// Append-only formal takeover/closure receipts fenced by (deliverable_ref, version) & request_key.
+export const responsibilityHandoffs = sqliteTable("responsibility_handoffs", {
+  id: text("id").notNull().primaryKey(),
+  deliverableRef: text("deliverable_ref").notNull().references(() => deliverableResponsibilities.deliverableRef),
+  version: integer("version").notNull(),
+  action: text("action", { enum: RESPONSIBILITY_TRANSFER_ACTIONS }).notNull(),
+  fromThreadId: text("from_thread_id"),
+  toThreadId: text("to_thread_id").notNull(),
+  authorizationInputId: text("authorization_input_id"),
+  authorizationBasis: text("authorization_basis").notNull(),
+  operator: text("operator").notNull(),
+  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }).$type<DeliverableCandidateBaseline>(),
+  evidenceRefsJson: text("evidence_refs_json", { mode: "json" }).$type<string[]>().notNull(),
+  requestKey: text("request_key").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t => [
+  uniqueIndex("responsibility_handoff_request").on(t.deliverableRef, t.requestKey),
+  uniqueIndex("responsibility_handoff_version").on(t.deliverableRef, t.version),
+  check("responsibility_handoff_version_positive", sql`version > 0`),
+  check("responsibility_handoff_action_valid", sql`action IN ('transfer', 'complete', 'terminate')`),
+]);
+
+// Explicit association between inputs/delegations and a deliverable responsibility version.
+export const deliverableAssociations = sqliteTable("deliverable_associations", {
+  entityKind: text("entity_kind", { enum: ["input", "delegation"] }).notNull(),
+  entityId: text("entity_id").notNull(),
+  deliverableRef: text("deliverable_ref").notNull(),
+  deliverableVersion: integer("deliverable_version").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t => [
+  primaryKey({ columns: [t.entityKind, t.entityId] }),
+  index("deliverable_associations_ref").on(t.deliverableRef, t.entityKind),
+  check("deliverable_assoc_kind", sql`entity_kind IN ('input', 'delegation')`),
+  check("deliverable_assoc_version", sql`deliverable_version > 0`),
+]);

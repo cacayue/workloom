@@ -6,6 +6,8 @@ import {
   type ThreadId,
   type RunId,
   type AttemptId,
+  type CompactionObservationCapability,
+  type ModelSelection,
   type ProviderInstanceId,
   type ProviderSessionId,
   type ProviderThreadId,
@@ -27,6 +29,7 @@ export interface ActiveAttempt {
   lastAnswer?: string;
   checkpointRoot?: string;
   readonly supportsSteer: boolean;
+  readonly compactionObservation?: CompactionObservationCapability;
   timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
   awaitingRequest: boolean;
@@ -35,6 +38,7 @@ export interface ActiveAttempt {
   readonly runId: RunId;
   readonly attemptId: AttemptId;
   readonly providerId: ProviderInstanceId;
+  readonly selection: ModelSelection;
   readonly providerSessionId: ProviderSessionId;
   readonly providerThreadId: ProviderThreadId;
   readonly lease: AttemptLease;
@@ -137,6 +141,7 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     state.options.liveHub?.onAttemptSettled(active);
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
-    state.options.onSettled?.(active.threadId);
+    const exitConfirmed = fact.kind === "terminal" || fact.kind === "notSent" || fact.kind === "rejected";
+    state.options.onSettled?.(active.threadId, exitConfirmed);
   });
 }

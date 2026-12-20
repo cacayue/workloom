@@ -6,6 +6,7 @@ export type InspectorErrorCode = "OUT_OF_SCOPE" | "TOO_LARGE" | "BINARY" | "NOT_
 export interface InspectorFileContent {
   readonly status: "loading" | "ready" | "error";
   readonly imageUrl?: string;
+  readonly previewUrl?: string;
   readonly downloadUrl?: string;
   readonly content?: string;
   readonly sizeBytes?: number;

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
@@ -30,7 +30,7 @@ import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
-export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
+export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
   modal: boolean;
   blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
@@ -39,6 +39,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   drafts: Readonly<Record<string, DraftSession>>;
   openNew: (withProject: boolean) => void;
   openForProject: (projectId: string | null) => void;
+  onProjectAdded?: (projectId: string) => void;
   onDiscard: (id: string) => void;
   expanded: boolean;
   toggleSidebar: () => void;
@@ -63,8 +64,11 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const [dialog, setDialog] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
+  const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
+  const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
 
   const [hover] = useState(() => PreviewCard.createHandle<HoverPayload>());
+  useEffect(() => { hover.close(); }, [activeId, hover]);
   const intent = useThreadIntentPrefetch();
   const [filter, setFilter] = useState<string | null>();
   const [rename, setRename] = useState<ThreadSummary | null>(null);
@@ -158,7 +162,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     || name(a).localeCompare(name(b)));
 
   const visibleDrafts = onlyArchived ? [] : Object.values(drafts).flatMap(draft => {
-    if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.delegationTarget && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length)) return [];
+    if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length)) return [];
     const title = draftTitle(draft);
     const { projectId } = draft.binding;
     if (filter !== undefined && projectId !== filter) return [];
@@ -226,7 +230,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectsById.get(filter ?? "")?.name ?? t("noProject")}</Button>}
-        {modal && index.lifecycleError && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError {...index.lifecycleError} /></div>}
+        {modal && activeLifecycleError && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></div>}
         {index.error && <div role="alert" className="px-2 py-1 text-[12px] text-danger"><DiagnosticError error={index.error} action="threads" /></div>}
 
         {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
@@ -321,7 +325,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       {dialog && <ProjectDialogs
         projects={index.projectList.data ?? []} onSettings={projectId => { setDialog(false); useUiStore.getState().openSettings({ section: "workspace", projectId }); }}
         onClose={() => setDialog(false)} onAdded={id => {
-          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setScope("all"); setFilter(undefined); setDialog(false);
+          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setScope("all"); setFilter(undefined); setDialog(false); onProjectAdded?.(id);
         }} />}
     </aside>
   );

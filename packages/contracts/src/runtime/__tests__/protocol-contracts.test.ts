@@ -7,11 +7,10 @@ import { threadChangesPageSchema } from "../thread-read.ts";
 import { queueActionSchema, resumeResultSchema } from "../thread-contract.ts";
 import { sendCommandBodySchema } from "../send-command.ts";
 import {
+  extractExecutionRefsFromFragments,
   findMentionTokenMatches,
-  reconcilePromptFragmentsForPartialEdit,
   serializePromptFragments,
 } from "../prompt-fragments.ts";
-import { threadMarkdown } from "../thread-reference.ts";
 import { normalizeDeliveryMode } from "../send-eligibility.ts";
 import { attachmentRefSchema, MAX_IMAGE_BYTES } from "../thread-input.ts";
 
@@ -96,127 +95,45 @@ it("accepts editable input fields and only nonnegative integral queue positions"
   for (const kind of ["cancel", "promote_to_steer"]) expect(queueActionSchema.parse({ kind })).toEqual({ kind });
 });
 
-it("reconciles partial queue edits consistently and rejects ambiguous mappings", () => {
+it("serializes and extracts all 4 execution mention fragment kinds including target", () => {
   const boundarySample = "请看 @AmberReview 和 user@Amber 与请看@Amber！";
-  expect(findMentionTokenMatches(boundarySample, "@Amber")).toEqual([boundarySample.lastIndexOf("@Amber")]);
+  expect(findMentionTokenMatches(boundarySample, "@Amber", "mention")).toEqual([boundarySample.lastIndexOf("@Amber")]);
 
-  const baseFragments = [
-    { kind: "text" as const, text: "普通 @Amber；真正 " },
+  const target = { instanceId: "codex-default", model: "gpt-5.4" };
+  const fragments = [
+    { kind: "text" as const, text: "并行查 " },
     { kind: "preset" as const, presetId: "preset-a", label: "Amber" },
-  ];
-  const basePrompt = "普通 @Amber；真正 @Amber";
-  const mentionA = [{ kind: "preset" as const, presetId: "preset-a", label: "Amber" }];
-  const mentionB = [{ kind: "preset" as const, presetId: "preset-b", label: "Amber" }];
-
-  // 1. Same-name ID swap retains the second chip slot and leaves plain-text @Amber untouched.
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: basePrompt,
-    oldReferences: [],
-    oldMentions: mentionA,
-    oldFragments: baseFragments,
-    nextPrompt: basePrompt,
-    nextReferences: [],
-    nextMentions: mentionB,
-  })).toEqual({
-    kind: "update",
-    fragments: [
-      { kind: "text", text: "普通 @Amber；真正 " },
-      { kind: "preset", presetId: "preset-b", label: "Amber" },
-    ],
-  });
-
-  // 2. Different-name replacement or adding a second same-name mention without promptFragments must conflict.
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: basePrompt,
-    oldReferences: [],
-    oldMentions: mentionA,
-    oldFragments: baseFragments,
-    nextPrompt: basePrompt,
-    nextReferences: [],
-    nextMentions: [{ kind: "preset", presetId: "preset-c", label: "Bob" }],
-  }).kind).toBe("conflict");
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: basePrompt,
-    oldReferences: [],
-    oldMentions: mentionA,
-    oldFragments: baseFragments,
-    nextPrompt: basePrompt,
-    nextReferences: [],
-    nextMentions: [...mentionA, ...mentionB],
-  }).kind).toBe("conflict");
-
-  // 3. Clearing executionMentions keeps file/thread chips intact while demoting the cleared mention to text.
-  const refMd = threadMarkdown({ threadId: "t-ref", title: "Ref" });
-  const mixedFragments = [
-    { kind: "text" as const, text: "看 " },
-    { kind: "file" as const, path: "src/demo.ts", label: "demo.ts" },
     { kind: "text" as const, text: " 和 " },
-    { kind: "thread" as const, threadId: "t-ref", label: "Ref" },
-    { kind: "text" as const, text: " 并 " },
-    { kind: "preset" as const, presetId: "preset-a", label: "Amber" },
+    { kind: "target" as const, target, label: "Codex / gpt-5.4" },
   ];
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: serializePromptFragments(mixedFragments),
-    oldReferences: [{ kind: "thread", threadId: "t-ref" }],
-    oldMentions: mentionA,
-    oldFragments: mixedFragments,
-    nextPrompt: serializePromptFragments(mixedFragments),
-    nextReferences: [{ kind: "thread", threadId: "t-ref" }],
-    nextMentions: [],
-  })).toEqual({
-    kind: "update",
-    fragments: [
-      { kind: "text", text: "看 " },
-      { kind: "file", path: "src/demo.ts", label: "demo.ts" },
-      { kind: "text", text: " 和 " },
-      { kind: "thread", threadId: "t-ref", label: "Ref" },
-      { kind: "text", text: " 并 @Amber" },
+  const prompt = serializePromptFragments(fragments);
+  expect(prompt).toBe("并行查 @Amber 和 @Codex / gpt-5.4");
+  expect(extractExecutionRefsFromFragments(fragments)).toEqual([
+    { kind: "preset", presetId: "preset-a" },
+    { kind: "target", target },
+  ]);
+  expect(sendCommandBodySchema.safeParse({
+    commandId: "cmd-target-chip",
+    prompt,
+    promptFragments: fragments,
+    executionMentions: [
+      { kind: "preset", presetId: "preset-a" },
+      { kind: "target", target },
     ],
-  });
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: `看 ${refMd}`,
-    oldReferences: [{ kind: "thread", threadId: "t-ref" }],
-    oldMentions: [],
-    oldFragments: [{ kind: "text", text: "看 " }, { kind: "thread", threadId: "t-ref", label: "Ref" }],
-    nextPrompt: `看 ${refMd}`,
-    nextReferences: [],
-    nextMentions: [],
-  })).toEqual({ kind: "update", fragments: [] });
-
-  // 4. Legacy records (no oldFragments): metadata-only keeps undefined; ambiguous same-name swap conflicts; unambiguous upgrades.
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: basePrompt,
-    oldReferences: [],
-    oldMentions: mentionA,
-    oldFragments: undefined,
-    nextPrompt: basePrompt,
-    nextReferences: [],
-    nextMentions: mentionA,
-  })).toEqual({ kind: "keep", fragments: undefined });
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: basePrompt,
-    oldReferences: [],
-    oldMentions: mentionA,
-    oldFragments: undefined,
-    nextPrompt: basePrompt,
-    nextReferences: [],
-    nextMentions: mentionB,
-  }).kind).toBe("conflict");
-  expect(reconcilePromptFragmentsForPartialEdit({
-    oldPrompt: "请看 @Amber",
-    oldReferences: [],
-    oldMentions: mentionA,
-    oldFragments: undefined,
-    nextPrompt: "请看 @Amber",
-    nextReferences: [],
-    nextMentions: mentionB,
-  })).toEqual({
-    kind: "update",
-    fragments: [
-      { kind: "text", text: "请看 " },
-      { kind: "preset", presetId: "preset-b", label: "Amber" },
-    ],
-  });
+  }).success).toBe(true);
+  // Single-truth: omitting redundant executionMentions/references when promptFragments is provided is valid.
+  expect(sendCommandBodySchema.safeParse({
+    commandId: "cmd-fragments-only",
+    prompt,
+    promptFragments: fragments,
+  }).success).toBe(true);
+  // Mismatched executionMentions against promptFragments is rejected.
+  expect(sendCommandBodySchema.safeParse({
+    commandId: "cmd-target-mismatch",
+    prompt,
+    promptFragments: fragments,
+    executionMentions: [{ kind: "preset", presetId: "preset-a" }],
+  }).success).toBe(false);
 });
 
 it("distinguishes released input, new continuation, refusal, and command conflict", () => {

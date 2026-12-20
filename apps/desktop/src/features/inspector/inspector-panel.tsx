@@ -11,6 +11,7 @@ import {
   FolderSearch,
   Globe,
   Image as ImageIcon,
+  RefreshCw,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -50,10 +51,13 @@ export interface InspectorPanelProps {
   readonly onClosePanel: () => void;
   readonly onChangeViewMode: (tabId: string, mode: InspectorFileViewMode) => void;
   readonly onRetryFile?: ((path: string) => void) | undefined;
+  readonly onReloadFile?: ((path: string) => void) | undefined;
   readonly onCopyPath?: ((path: string) => void) | undefined;
   readonly onRevealFile?: ((path: string) => void) | undefined;
   readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
+  readonly livePreviews?: ReactNode;
+  readonly activePreviewVisible?: boolean | undefined;
 }
 
 function TabIcon({ tab }: { readonly tab: InspectorTab }) {
@@ -78,10 +82,13 @@ export function InspectorPanel({
   onClosePanel,
   onChangeViewMode,
   onRetryFile,
+  onReloadFile,
   onCopyPath,
   onRevealFile,
   onQuickLaunch,
   renderMarkdown,
+  livePreviews,
+  activePreviewVisible = false,
 }: InspectorPanelProps) {
   const { t } = useTranslation("workbench");
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
@@ -237,6 +244,18 @@ export function InspectorPanel({
                 </fieldset>
               )}
 
+              {onReloadFile && activeFile.format === "html" && activeFile.viewMode === "preview" && (
+                <Tooltip content={t("inspectorRefreshPage")} side="bottom">
+                  <Button
+                    size="iconSm"
+                    aria-label={t("inspectorRefreshPage")}
+                    onClick={() => onReloadFile(activeFile.path)}
+                  >
+                    <RefreshCw aria-hidden="true" className="size-3.5" />
+                  </Button>
+                </Tooltip>
+              )}
+
               {onRevealFile && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
                 <Button size="iconSm" aria-label={t("inspectorReveal")} onClick={() => onRevealFile(activeFile.path)}>
                   <FolderSearch aria-hidden="true" className="size-3.5" />
@@ -259,19 +278,22 @@ export function InspectorPanel({
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {!activeTab ? (
-            <EmptyLauncher onQuickLaunch={onQuickLaunch} />
-          ) : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
-            <BrowserTabBody tab={activeTab} />
-          ) : (
-            <FileTabBody
-              tab={activeTab}
-              payload={activeFilePayload}
-              onRetry={() => onRetryFile?.(activeTab.path)}
-              onCopy={() => handleCopy(activeTab.path)}
-              renderMarkdown={renderMarkdown}
-            />
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {livePreviews}
+          {!activePreviewVisible && (
+            !activeTab ? (
+              <EmptyLauncher onQuickLaunch={onQuickLaunch} />
+            ) : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
+              <BrowserTabBody tab={activeTab} />
+            ) : (
+              <FileTabBody
+                tab={activeTab}
+                payload={activeFilePayload}
+                onRetry={() => onRetryFile?.(activeTab.path)}
+                onCopy={() => handleCopy(activeTab.path)}
+                renderMarkdown={renderMarkdown}
+              />
+            )
           )}
         </div>
       </div>

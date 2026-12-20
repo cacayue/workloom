@@ -7,8 +7,9 @@ import { vi } from "vitest";
 import { Effect } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { ProbeStageError } from "@workloom/provider-core";
-import { McpSessionRegistry } from "../../mcp/mcp-session-registry.ts";
-import { createOrchestrationHandler, reachable } from "../../mcp/orchestration-handlers.ts";
+import { McpSessionRegistry, STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
+import { formatHostContextBlock, stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
+import { reachable } from "../../mcp/orchestration-handlers.ts";
 import { orchestrationTools } from "../../mcp/orchestration-tools.ts";
 import { capabilities as agy } from "../antigravity/driver.ts";
 import { mcpServersFor, orchestrationPrompt } from "../antigravity/runtime.ts";
@@ -38,46 +39,26 @@ it("separates ACP HTTP support, model reachability and child enforcement", () =>
   expect(orchestrationPrompt("task")).toBe("task");
   expect(orchestrationPrompt("task", mount)).toBe(mount.staticInstructions + "\n\ntask");
   expect(orchestrationPrompt("task", { ...mount, staticInstructions: "" })).toBe("task");
+  const wrapped = orchestrationPrompt([
+    "<runtime_info>{\"harness\":\"antigravity\"}</runtime_info>",
+    formatHostContextBlock("thread_references", { sources: [] }).text,
+    formatHostContextBlock("context_continuity", { materialMode: "delta" }).text,
+    formatHostContextBlock("main_thread_preset", { presetId: "p1" }).text,
+    "真实用户原话",
+  ].join("\n\n"), mount);
+  let strippedAgy = wrapped;
+  for (const prefix of STATIC_ORCHESTRATION_PREFIXES) {
+    if (strippedAgy.startsWith(prefix + "\n\n")) {
+      strippedAgy = strippedAgy.slice(prefix.length + 2);
+      break;
+    }
+  }
+  expect(stripHostContextBlocks(strippedAgy)).toBe("真实用户原话");
   expect(mcpServersFor()).toEqual([]);
   expect(mcpServersFor(mount)).toEqual([{
     type: "http", name: mount.serverName, url: mount.endpointUrl,
     headers: [{ name: "Authorization", value: "Bearer " + mount.bearerToken }],
   }]);
-});
-
-it("rejects an unreachable parent and an explicitly read-only Antigravity child before admission", async () => {
-  const sessions = registry();
-  const credential = sessions.issue("parent", "agy");
-  credential.bind("session");
-  const target = { instanceId: "agy", model: "model" };
-  const unexpected = (): never => { throw new Error("unexpected delegation"); };
-  let parentReachable = false;
-  const call = createOrchestrationHandler({
-    sessions, board: { read: unexpected, view: unexpected, write: unexpected }, now: unexpected, readBody: unexpected,
-    store: {
-      rootCollaborationEnabled: () => true,
-      activeCaller: () => ({ runId: "run", context: {
-        projectId: null, worktreeId: null, checkout: null, selection: target,
-        policy: { cwd: "/workspace", runtimeMode: "approval-required", interactionMode: "default" },
-      } }),
-    },
-    kernel: {
-      admit: unexpected, getByHandle: unexpected, getByRequestKey: unexpected, ownsChild: unexpected, listByParent: unexpected,
-      readDelegationResult: unexpected, cancel: unexpected, cancelForThread: unexpected, recover: unexpected,
-    },
-    providers: {
-      listSnapshots: Effect.succeed([]),
-      resolveAdapter: instanceId => Effect.succeed({
-        instanceId, driverKind: "antigravity", openSession: unexpected,
-        getCapabilities: () => Effect.succeed({ ...agy, mcpToolsReachable: parentReachable }),
-      }),
-      resolveModel: async () => ({ selection: target, supportedRuntimeModes: agy.supportedRuntimeModes }),
-    },
-  });
-  const spawn = () => call(credential.mount.bearerToken, "agent_spawn", { target, prompt: "read", runtimeMode: "read-only" });
-  await expect(spawn()).rejects.toThrow("mcp_unavailable");
-  parentReachable = true;
-  await expect(spawn()).rejects.toMatchObject({ code: "scope_not_enforceable" });
 });
 
 it.effect("uses the shared lease only for unmounted Codex sessions", () => Effect.gen(function* () {
@@ -101,7 +82,10 @@ it.effect("isolates Codex credentials and injects the static prefix once per nat
   const runtime = yield* openReadySession(harness, { ...makeOpenInput(), orchestrationMcp: first.mount });
   const command = harness.commands[0];
   assert(command?._tag === "StandardCommand");
+  expect(command.args.join(" ")).toContain("features.multi_agent=false");
+  expect(command.args.join(" ")).toContain("features.multi_agent_v2=false");
   expect(command.args.join(" ")).toContain("mcp_servers.workloom_orchestration=");
+  expect(command.args.join(" ")).toContain('default_tools_approval_mode="approve"');
   expect(command.args.join(" ")).toContain(first.mount.endpointUrl);
   expect(command.args.join(" ")).not.toContain(first.mount.bearerToken);
   expect(command.options.env?.WORKLOOM_MCP_TOKEN).toBe(first.mount.bearerToken);

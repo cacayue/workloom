@@ -15,6 +15,7 @@ import {
 } from "./attempt-state.ts";
 import * as Effect from "effect/Effect";
 import { RunExecutorError } from "../shared/runtime-errors.ts";
+import type { ContinuityIntentMeta } from "./context-continuity.ts";
 import type { DispatchIntent } from "../shared/ports/runtime-stores.ts";
 import * as Semaphore from "effect/Semaphore";
 import * as Deferred from "effect/Deferred";
@@ -31,6 +32,7 @@ interface DispatchRunInput {
   readonly selection: ModelSelection;
   readonly policy: ProviderRuntimePolicy;
   readonly providerThreadId?: ProviderThreadId;
+  readonly continuity?: ContinuityIntentMeta;
 }
 
 export interface DispatchRunResult {
@@ -68,15 +70,15 @@ function prepareAttempt(
       catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
     }).pipe(Effect.tapError(failPreparation)) : input.policy;
     const sessions = state.options.sessions;
-    const enabled = !delegated && state.options.delegations?.rootCollaborationEnabled(input.threadId);
-    if (enabled && (!sessions?.endpointUrl || !reachable(capabilities))) {
-      return yield* Effect.fail(new RunExecutorError({ code: "Runtime:DispatchFailed:mcp_unavailable", message: "mcp_unavailable" }))
-        .pipe(Effect.tapError(failPreparation));
-    }
+    const isManagedChild = Boolean(delegated || state.options.delegations?.managedChild(input.threadId));
+    const enabled = !isManagedChild && state.options.delegations?.rootCollaborationEnabled(input.threadId) === true;
+    const mcpReady = Boolean(sessions?.endpointUrl && reachable(capabilities));
+    const mcpScope = isManagedChild ? "board" as const : enabled ? "parent" as const : "root" as const;
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
-        ...(sessions?.endpointUrl && reachable(capabilities) && { sessions, mcpScope: enabled ? "parent" : "board" }),
+        ...(capabilities.compactionObservation && { compactionObservation: capabilities.compactionObservation }),
+        ...(mcpReady && { sessions, mcpScope }),
         threadId: input.threadId,
         runId: input.runId,
         attemptId,
@@ -98,11 +100,13 @@ function prepareAttempt(
     const active: ActiveAttempt = {
       ...(checkpoint && { checkpointRoot: checkpoint }),
       supportsSteer: !!lease.runtime.steerTurn && capabilities.supportsSteer,
+      compactionObservation: capabilities.compactionObservation ?? "unknown",
       timeline: new Map(),
       threadId: input.threadId,
       runId: input.runId,
       attemptId,
       providerId: input.selection.instanceId,
+      selection: input.selection,
       providerSessionId: lease.providerSessionId,
       providerThreadId: lease.providerThreadId,
       lease,
@@ -115,10 +119,14 @@ function prepareAttempt(
       interruptSent: false,
     };
 
-    const recordIntent = storeOperation(() => state.options.store.recordIntent({ threadId: input.threadId, attempt: intent,
-      providerSessionId: lease.providerSessionId })).pipe(Effect.flatMap(recorded => recorded ? Effect.void : Effect.fail(
-        new RunExecutorError({ code: "Runtime:DispatchFailed", message: "Run 未认领或已派发" }),
-      )));
+    const recordIntent = storeOperation(() => state.options.store.recordIntent({
+      threadId: input.threadId,
+      attempt: intent,
+      providerSessionId: lease.providerSessionId,
+      ...(input.continuity && { continuity: input.continuity }),
+    })).pipe(Effect.flatMap(recorded => recorded ? Effect.void : Effect.fail(
+      new RunExecutorError({ code: "Runtime:DispatchFailed", message: "Run 未认领或已派发" }),
+    )));
     yield* recordIntent.pipe(
       Effect.tapError(failPreparation),
       Effect.onExit((exit) => (Exit.isFailure(exit) ? lease.release : Effect.void)),

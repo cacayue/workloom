@@ -2,7 +2,7 @@ import { SESSION_ERROR_CODES, type ResolvedProviderAttachment } from "@workloom/
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { type ExecutorState, type ActiveAttempt, mapSessionError, projectItem, syncAwaitingRequest } from "./attempt-state.ts";
-import type { ThreadId, AttemptId, RunId, CancelRunResult, PendingRequest, RuntimeRequestAnswer } from "@workloom/contracts";
+import { executionTargetKey, type ThreadId, type AttemptId, type RunId, type CancelRunResult, type ModelSelection, type PendingRequest, type RuntimeRequestAnswer } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import { RUN_EXECUTOR_ERROR_CODES, RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import * as Semaphore from "effect/Semaphore";
@@ -62,7 +62,7 @@ function requestInterrupt(state: ExecutorState, store: CancellationStore, active
 export async function cancelRun(state: ExecutorState, store: CancellationStore, threadId: ThreadId, runId: RunId): Promise<CancelRunResult> {
   const observed = store.read(threadId, runId);
   if (observed.status === "queued" && !observed.attemptId && store.cancelQueued(threadId, runId, state.now())) {
-    state.options.onSettled?.(threadId);
+    state.options.onSettled?.(threadId, true);
     return { runId, status: "cancelled" };
   }
   const previous = cancelResult(runId, observed);
@@ -97,10 +97,20 @@ function respondToRuntimeRequest(
   });
 }
 
-export function steerTarget(state: ExecutorState, threadId: ThreadId, instanceId?: string, expectedRunId?: RunId) {
+export function steerTarget(
+  state: ExecutorState,
+  threadId: ThreadId,
+  target?: ModelSelection | string,
+  expectedRunId?: RunId,
+) {
   return [...state.activeAttempts.values()].find(a => a.threadId === threadId &&
       (expectedRunId === undefined || a.runId === expectedRunId) &&
-      (!instanceId || a.providerId === instanceId) && a.status === "running" && !a.cancelRequested && a.supportsSteer)?.runId;
+      (target === undefined
+        ? true
+        : typeof target === "string"
+          ? a.providerId === target
+          : executionTargetKey(a.selection) === executionTargetKey(target)) &&
+      a.status === "running" && !a.cancelRequested && a.supportsSteer)?.runId;
 }
 
 export async function steer(state: ExecutorState, runId: RunId, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) {

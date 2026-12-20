@@ -1,19 +1,19 @@
 import { describeSelectionOverride } from "./preset-selection";
-import type { MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
+import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { type ComponentProps, useCallback, useEffect, useState } from "react";
+import { type ComponentProps, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@/components/ui/banner";
 import { Conversation, type ConversationExecutionContext } from "@/features/thread/Threads";
-import { slotsQuery, threads } from "@/features/thread/api";
+import { threads } from "@/features/thread/api";
 import {
   appendExecutionMentionChips,
+  extractExecutionMentionRefs,
   findBrokenExecutionChips,
   removeExecutionMentionChip,
   replaceCrewExecutionChips,
   type BrokenExecutionChipInfo,
 } from "@/features/thread/composer-ergonomics";
-import { selectDefaultModel } from "@/features/thread/composer-options";
 import type { ComposerFileCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 import { DelegationContext } from "@/features/thread/delegation-context";
 import type { MemberView } from "@/features/thread/delegation-member";
@@ -24,7 +24,6 @@ import {
 } from "@/features/thread/member-projection";
 import { formatApiFailure } from "@/features/thread/thread-failure";
 import { clearView, getView, useThreadView } from "@/features/thread/thread-store";
-import { useThreadSettings } from "@/features/thread/thread-settings";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
 import { WorkingBoardWorkbench } from "./working-board";
 import { DelegationWorkbench } from "./delegation-workbench";
@@ -44,8 +43,6 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   );
   const localDraft = useDraftStore(state => (draftId ? state.drafts[draftId] : undefined));
   const threadInput = useDraftStore(state => (threadId ? state.threadInputs[threadId] : undefined));
-  const lastRuntimeMode = useDraftStore(state => state.lastRuntimeMode);
-  const settings = useThreadSettings();
   const [taskId, setTaskId] = useState<string>();
   const [failure, setFailure] = useState("");
   const [cancelling, setCancelling] = useState(new Set<string>());
@@ -81,7 +78,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     return () => controller.abort();
   }, [active, count, revision, threadId, t]);
   const memberDirectory = useQuery<MemberDirectoryResponse>({
-    queryKey: ["delegation-members", threadId, revision, parent?.throughSeq, rows.length],
+    queryKey: ["delegation-members", threadId, revision, stream.delegationSeq, rows.length],
     enabled: !!(active && threadId && rows.length > 0),
     placeholderData: previous => (previous && previous.parentThreadId === threadId ? previous : undefined),
     queryFn: ({ signal }) => threads.members(threadId!, signal),
@@ -103,7 +100,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       member,
       sessionNonce,
       revision,
-      parent?.throughSeq,
+      stream.delegationSeq,
       cachedChild?.thread.activeRun?.status ?? null,
       cachedChild?.inputs?.length ?? 0,
     ],
@@ -175,63 +172,28 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const activeProjectId = threadId
     ? (parent?.thread.projectId ?? props.model.initialThread?.projectId ?? null)
     : (localDraft?.binding.projectId ?? null);
-  const activeWorktreeId = threadId
-    ? (parent?.thread.worktreeId ?? props.model.initialThread?.worktreeId ?? null)
-    : (localDraft?.binding.worktreeId ?? null);
   const activeProject = projectList.data?.find(item => item.id === activeProjectId);
-  const activeSlots = useQuery({
-    ...slotsQuery(activeProjectId ?? ""),
-    enabled: !!(active && activeProjectId && activeWorktreeId),
-  });
-  const activeSlot = activeSlots.data?.find(item => item.id === activeWorktreeId);
-  const activeTargetCwd = activeWorktreeId
-    ? (activeSlot?.checkoutPath ?? "")
-    : activeProjectId
-      ? (activeProject?.workspaceRoot ?? "")
-      : "";
+  const emptyMix: CrewMixSelection = { baseCrewId: null, selectedPresetIds: [] };
+  const activeCrewMix = (localDraft ? localDraft.crewMix : threadInput?.crewMix) ?? emptyMix;
+  const activeCrewIds = useMemo(
+    () => (activeCrewMix.baseCrewId ? [activeCrewMix.baseCrewId] : []),
+    [activeCrewMix.baseCrewId],
+  );
 
+  const membersReady = !threadId || (Boolean(parent) && (rows.length === 0 || memberDirectory.isSuccess));
   const catalog = useExecutionPresetsCatalog({
     scopeProjectId: activeProjectId,
     providers,
+    providersLoading: props.model.providersLoading,
     members: threadId ? members : [],
+    membersReady,
     tasks: threadId ? tasks : [],
     requests: threadId ? requests : [],
     cancellingIds: cancelling,
+    activeCrewIds,
     enabled: active,
   });
 
-  const draftMainPresetId = localDraft?.mainPresetId ?? null;
-  const activeMainPreset = draftMainPresetId ? catalog.presets.find(p => p.id === draftMainPresetId) : undefined;
-  const draftDefaultSelection = selectDefaultModel(providers, settings, activeProjectId);
-  const draftDefaultMode =
-    (activeProjectId && settings?.projectOverrides[activeProjectId]?.defaultRuntimeMode) ||
-    settings?.defaultRuntimeMode ||
-    lastRuntimeMode;
-  const draftEffectiveSelection = localDraft?.selection ?? activeMainPreset?.selection ?? draftDefaultSelection;
-  const draftEffectiveMode = localDraft?.runtimeMode ?? draftDefaultMode;
-  const draftOverrideSummary = describeSelectionOverride(
-    activeMainPreset?.selection ?? draftDefaultSelection,
-    draftEffectiveSelection,
-    draftDefaultMode,
-    draftEffectiveMode,
-    providers,
-    tWorkbench,
-  );
-  const mainPresetResolution = useMainPresetResolution({
-    mainPresetId: draftMainPresetId,
-    activeMainPreset,
-    selection: draftEffectiveSelection,
-    baselineSelection: draftDefaultSelection,
-    mode: draftEffectiveMode,
-    baselineMode: draftDefaultMode,
-    overrideSummary: draftOverrideSummary,
-    targetCwd: activeTargetCwd,
-    projectId: activeProjectId,
-    enabled: !!(active && localDraft && draftMainPresetId && !localDraft.pending),
-  });
-
-  const emptyMix: CrewMixSelection = { baseCrewId: null, selectedPresetIds: [] };
-  const activeCrewMix = (localDraft ? localDraft.crewMix : threadInput?.crewMix) ?? emptyMix;
   const isChildThread = Boolean(parent?.thread.parentThreadId || parent?.thread.readOnly);
   const selectedCrewProps = !isChildThread && activeCrewMix.selectedPresetIds.length > 0
     ? {
@@ -243,21 +205,39 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     }
     : undefined;
 
-  function renderExecution(ctx: ConversationExecutionContext) {
-    const mainPreset = ctx.mainPresetId ? catalog.presets.find(p => p.id === ctx.mainPresetId) : undefined;
-    const presetBaseline = mainPreset?.selection ?? ctx.baselineSelection;
-    const overrideSummary = describeSelectionOverride(
-      presetBaseline,
-      ctx.selection,
-      ctx.baselineMode,
-      ctx.mode,
-      ctx.providers,
-      tWorkbench,
-    );
-    const invalidExecutionRefs = catalog.computeInvalidRefs(ctx.chipDoc);
-    const brokenChips = findBrokenExecutionChips(ctx.chipDoc, invalidExecutionRefs);
+  function useExecution(ctx: ConversationExecutionContext | null) {
+    const mainPreset = ctx?.mainPresetId ? catalog.presets.find(p => p.id === ctx.mainPresetId) : undefined;
+    const presetBaseline = mainPreset?.selection ?? ctx?.baselineSelection;
+    const mainPresetResolution = useMainPresetResolution({
+      mainPresetId: ctx?.mainPresetId ?? null,
+      selection: ctx?.selection,
+      baselineSelection: presetBaseline,
+      mode: ctx?.mode ?? "approval-required",
+      baselineMode: ctx?.baselineMode ?? "approval-required",
+      providers: ctx?.providers ?? providers,
+      targetCwd: ctx?.targetCwd ?? "",
+      projectId: ctx?.project?.id ?? null,
+      enabled: Boolean(ctx && ctx.active && ctx.isDraft && !ctx.isPending && ctx.targetCwdReady && ctx.mainPresetId),
+    });
+
+    if (!ctx) return undefined;
+    const activeCtx = ctx;
+
+    const hasPresetOverrideBase = activeCtx.isDraft ? Boolean(activeCtx.mainPresetId) : activeCtx.hasPresetBaseline;
+    const overrideSummary = hasPresetOverrideBase && !activeCtx.isEditing
+      ? describeSelectionOverride(
+          presetBaseline,
+          activeCtx.selection,
+          activeCtx.baselineMode,
+          activeCtx.mode,
+          activeCtx.providers,
+          tWorkbench,
+        )
+      : null;
+    const invalidExecutionRefs = catalog.computeInvalidRefs(activeCtx.chipDoc);
+    const brokenChips = findBrokenExecutionChips(activeCtx.chipDoc, invalidExecutionRefs);
     const modalOpen = teamModal.scopeKey === scopeKey && teamModal.open;
-    const blocked = brokenChips.length > 0 || (ctx.isDraft && !!ctx.mainPresetId && mainPresetResolution.data?.status === "blocked");
+    const blocked = brokenChips.length > 0 || (activeCtx.isDraft && !!activeCtx.mainPresetId && mainPresetResolution.data?.status === "blocked");
 
     function handleRepairBroken(chip: BrokenExecutionChipInfo) {
       if (chip.kind === "preset") {
@@ -274,8 +254,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       } else if (chip.kind === "crew") {
         setTeamModal({ scopeKey, open: true, tab: "crew", subview: "list" });
       } else {
-        const updated = removeExecutionMentionChip(ctx.chipDoc, chip.kind, chip.id);
-        ctx.setPrompt(updated.text, updated.doc);
+        const updated = removeExecutionMentionChip(activeCtx.chipDoc, chip.kind, chip.id);
+        activeCtx.setPrompt(updated.text, updated.doc);
       }
     }
 
@@ -340,7 +320,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
               ctx.setPrompt(updated.text, updated.doc);
             }}
           />
-          {!ctx.isDraft && (
+          {!ctx.isDraft && !ctx.isEditing && hasPresetOverrideBase && (
             <TemporaryOverrideBanner
               className="mb-2"
               overrideSummary={overrideSummary}
@@ -360,11 +340,15 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           initialSubview={teamModal.subview}
           initialPresetId={teamModal.presetId}
           initialCreate={teamModal.create}
+          referencedCrewIds={extractExecutionMentionRefs(ctx.chipDoc)
+            .filter((ref): ref is Extract<ExecutionMentionRef, { kind: "crew" }> => ref.kind === "crew")
+            .map(ref => ref.crewId)}
           repairContext={teamModal.repair}
           presets={catalog.presets}
           presetSummaries={catalog.presetSummaries}
           crews={catalog.crews}
           crewDetails={catalog.crewDetails}
+          onLoadCrew={catalog.loadCrewDetail}
           catalogStatus={catalog.catalogStatus}
           catalogError={catalog.catalogError}
           onRetryCatalog={catalog.retryCatalog}
@@ -373,7 +357,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           activeProjectId={ctx.project?.id ?? null}
           activeMainPresetId={ctx.mainPresetId}
           currentSelection={ctx.selection}
-          skillCwd={activeTargetCwd}
+          skillCwd={ctx.targetCwd}
           availableSkills={skills}
           availableFiles={files}
           crewMix={ctx.crewMix}
@@ -387,6 +371,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           onSavePreset={catalog.savePreset}
           onDeletePreset={catalog.deletePreset}
           onSaveCrew={catalog.saveCrew}
+          onDeleteCrew={catalog.deleteCrew}
           onApplyToMainThread={ctx.isDraft ? (presetId => {
             const preset = presetId ? catalog.presets.find(p => p.id === presetId) : undefined;
             ctx.setMainPresetId(presetId, preset?.selection);
@@ -439,33 +424,18 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         title={tWorkbench("untitled")}
         providers={providers}
         project={activeProject}
-        model={undefined}
-        tasks={[]}
-        members={[]}
-        requests={[]}
-        results={{}}
-        conversations={{}}
-        cancellingIds={cancelling}
-        agents={[]}
-        events={[]}
-        fileState={{ status: "unbound" }}
         selectedCrew={selectedCrewProps}
-        onCancel={() => {}}
-        onRespond={async () => {}}
-        onFollowUp={async () => false}
-        onRetry={() => {}}
-        renderParent={() => <Conversation {...props} stream={stream} renderExecution={renderExecution} />}
+        renderParent={() => <Conversation {...props} stream={stream} useExecution={useExecution} />}
       />
     );
   }
   const workbench: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> = {
     title: parent?.thread.title ?? "", providers,
-    project: activeProject, model: undefined, tasks, members, requests, results,
+    project: activeProject, tasks, members, requests, results,
     conversations: member ? { [member]: view } : {}, cancellingIds: cancelling,
-    agents: [], events: [], fileState: { status: "unbound" },
     selectedCrew: selectedCrewProps,
     actionError: (failure || result.error || memberDirectory.error) && <Banner role="alert" tone="amber">{failure || message(result.error ?? memberDirectory.error)}</Banner>,
-    onMemberChange: id => { setFailure(""); setTaskId(id); }, onCancel: cancel,
+    onMemberChange: id => { setFailure(""); setTaskId(id); },
     onRetry: () => {
       if (member) clearView(member);
       setAuthSession(prev => ({ scope: selectionScope, nonce: prev.nonce + 1 }));
@@ -475,6 +445,21 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       await threads.respondRequest(id, requestId, body);
       setRevision(value => value + 1);
       if (id === member) child.refresh(true);
+    },
+    onInterrupt: async (delegationId, expectedRunId) => {
+      setFailure("");
+      try {
+        const outcome = await threads.interruptDelegation(threadId, delegationId, {
+          expectedRunId,
+          requestKey: crypto.randomUUID(),
+        });
+        setRevision(value => value + 1);
+        child.refresh(true);
+        return outcome;
+      } catch (error) {
+        setFailure(message(error));
+        return undefined;
+      }
     },
     onFollowUp: async command => {
       setFailure("");
@@ -487,7 +472,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         }
         setFailure(t("sendCommandConflict"));
       } catch (error) {
-        setFailure(message(error));
+        setFailure(error instanceof Error ? formatApiFailure(error, t, "memberFollowUp") : t("reconnect"));
         void memberDetail.refetch();
       }
       return false;
@@ -496,7 +481,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
       members, results, requests, cancellingIds: cancelling, onCancel: cancel, onInspect,
     }}>
-      <Conversation {...props} stream={stream} renderExecution={renderExecution} />
+      <Conversation {...props} stream={stream} useExecution={useExecution} />
     </DelegationContext.Provider>,
   };
   if (isChildThread || parent?.thread.archivedAt || props.model.initialThread?.archivedAt) return <DelegationWorkbench {...workbench} />;

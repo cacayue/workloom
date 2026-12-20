@@ -1,11 +1,11 @@
 import type { RetryInput } from "./use-turn-retry";
-import { type PromptFragment, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
+import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, type ResponsibilityAuthorization, skillReceiptSchema, type ThreadSummary } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { threads } from "./api";
 import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
-import { Brain, ChevronRight, CornerDownRight, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DelegationContext } from "./delegation-context";
 import { matchTask } from "./delegation-match";
@@ -22,6 +22,7 @@ import type { FindHit } from "./thread-find";
 import { Banner } from "@/components/ui/banner";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { SelectionDivider } from "./selection-divider";
+import { ResponsibilityAuthBadge, ResponsibilityMarkerBanners } from "./responsibility-readback";
 
 function recordedModel(providers: readonly ServerProvider[], selection: ModelSelection) {
   return providers.find(p => p.instanceId === selection.instanceId)?.models.find(m => m.slug === selection.model);
@@ -44,14 +45,22 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
         </Badge>
       )}
       {executionMentions?.map(entry => {
-        const id = entry.kind === "preset" ? entry.presetId : entry.kind === "crew" ? entry.crewId : entry.childThreadId;
-        const label = entry.label || id;
-        const Icon = entry.kind === "preset" ? Sparkles : entry.kind === "crew" ? Users : CornerDownRight;
+        const id = entry.kind === "preset"
+          ? entry.presetId
+          : entry.kind === "crew"
+            ? entry.crewId
+            : entry.kind === "target"
+              ? executionTargetKey(entry.target)
+              : entry.childThreadId;
+        const label = entry.label || (entry.kind === "target" ? `${entry.target.instanceId} / ${entry.target.model}` : id);
+        const Icon = entry.kind === "preset" ? Sparkles : entry.kind === "crew" ? Users : entry.kind === "target" ? Cpu : CornerDownRight;
         const roleText = entry.kind === "preset"
           ? t("executionMentionRolePreset")
           : entry.kind === "crew"
             ? t("executionMentionRoleCrew")
-            : t("executionMentionRoleMember");
+            : entry.kind === "target"
+              ? t("executionMentionRoleTarget")
+              : t("executionMentionRoleMember");
         const full = `@${label} · ${roleText}`;
         return (
           <Badge key={`${entry.kind}:${id}`} tone="blue">
@@ -88,6 +97,7 @@ type ConversationProps = {
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
+  threadRows?: readonly ThreadSummary[] | undefined;
   isStopping: (run: Run) => boolean;
   pendingMessage: {
     runId: string;
@@ -122,24 +132,30 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const branches = new Map<string, number>();
   const targets = new Map<string, ModelSelection>();
   const sources = new Map<string, ContinuationMeta>();
-  const executionMentionsByInput = new Map<string, readonly ExecutionMentionMarkerEntry[]>();
-  const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
-  const mainPresetByInput = new Map<string, string>();
+  const responsibilityAuths = new Map<string, ResponsibilityAuthorization>();
   for (const { marker } of snapshot.systemMarkers ?? []) {
     if (marker.markerKind === "delegation_requested") targets.set(marker.inputId, marker.target);
     if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
     if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation);
-    if (marker.markerKind === "execution_mentions_attached") executionMentionsByInput.set(marker.inputId, marker.mentions);
-    if (marker.markerKind === "prompt_fragments_recorded") fragmentsByInput.set(marker.inputId, marker.fragments);
-    if (marker.markerKind === "main_preset_applied") mainPresetByInput.set(marker.inputId, marker.preset.presetName);
+    if (marker.markerKind === "responsibility_authorization") {
+      responsibilityAuths.set(marker.inputId, {
+        deliverableRef: marker.deliverableRef,
+        action: marker.action,
+        expectedVersion: marker.expectedVersion,
+        ...(marker.fromThreadId !== undefined && { fromThreadId: marker.fromThreadId }),
+        ...(marker.toThreadId !== undefined && { toThreadId: marker.toThreadId }),
+      });
+    }
   }
   let previousSelection: ModelSelection | undefined;
   const visibleRuns = new Set(snapshot.runs.map(run => run.id));
   const turns = snapshot.runs.map((run, index) => {
+    const input = inputs.get(run.inputId);
     const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
-      previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId), target: targets.get(run.inputId),
-      fragments: fragmentsByInput.get(run.inputId),
-      executionMentions: executionMentionsByInput.get(run.inputId), mainPresetName: mainPresetByInput.get(run.inputId),
+      previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input, target: targets.get(run.inputId),
+      fragments: input?.promptFragments,
+      executionMentions: input?.executionMentions, mainPresetName: input?.mainPreset?.preset.presetName,
+      responsibilityAuth: responsibilityAuths.get(run.inputId),
       messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
       deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
@@ -155,7 +171,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ providers, notices, live, snapshot, threadRows = [], isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t } = useTranslation("workbench");
   const { history, runs } = snapshot;
   const groups = useMemo(() => groupTurns(snapshot), [snapshot]);
@@ -182,6 +198,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
+    <ResponsibilityMarkerBanners threadId={snapshot.thread.id} systemMarkers={snapshot.systemMarkers} threadRows={threadRows} />
   </>;
 }
 
@@ -280,10 +297,25 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
         onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
         forkReason={"finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
         details={<RunDetails run={run} attempts={attemptGroup} />}
-        onRetry={input && onRetry && "finishedAt" in run ? () => onRetry({
-          ...input, prompt: visiblePrompt(input.prompt), delegationTarget: turn.target,
-          executionMentions: turn.executionMentions, ...(turn.fragments && { promptFragments: turn.fragments }),
-        }) : undefined} />}
+        onRetry={input && onRetry && "finishedAt" in run ? () => {
+          const retryMentions: ExecutionMentionMarkerEntry[] = [...(turn.executionMentions ?? [])];
+          let legacyTargetAdded = false;
+          if (turn.target) {
+            const targetKey = executionTargetKey(turn.target);
+            if (!retryMentions.some(entry => entry.kind === "target" && executionTargetKey(entry.target) === targetKey)) {
+              retryMentions.push({ kind: "target", target: turn.target });
+              legacyTargetAdded = true;
+            }
+          }
+          const keepFragments = !legacyTargetAdded && Boolean(turn.fragments?.length);
+          const { promptFragments: _droppedFragments, ...retryBase } = input;
+          onRetry({
+            ...retryBase,
+            prompt: visiblePrompt(input.prompt),
+            ...(retryMentions.length > 0 && { executionMentions: retryMentions }),
+            ...(keepFragments && turn.fragments && { promptFragments: turn.fragments }),
+          });
+        } : undefined} />}
     </Fragment>];
   });
   const created = new Date(run.createdAt);
@@ -318,6 +350,9 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
         executionMentions={turn.executionMentions ?? pendingMessage?.executionMentions}
       />
+    )}
+    {sourceRunId === undefined && turn.responsibilityAuth && (
+      <ResponsibilityAuthBadge value={turn.responsibilityAuth} />
     )}
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}

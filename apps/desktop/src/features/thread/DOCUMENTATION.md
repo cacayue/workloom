@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
-last_verified_at: 2026-12-17
-recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx 或 ADR 0014 变更
+last_verified_at: 2026-12-18
+recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、responsibility-readback.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -12,9 +12,9 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。编辑走 editDraft；首发走 promoteDraft。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
 
-选用主线程预设时，[控制器](use-conversation-controller.ts)把模型、完整选项和默认权限记为本地输入基准。调整只改本轮选择。首发被拒保留草稿，回执未知保留冻结请求；匹配受理后把基准交给线程输入，不把临时选择记作模型偏好。刷新、撤销覆盖和下一轮发送均优先使用这份基准，不从已执行的 Run 反推。后续输入不携带主预设 ID。
+选用主线程预设时，[控制器](use-conversation-controller.ts)把模型、完整选项和默认权限记为本地输入基准。调整只改本轮选择，仅存在真实预设基准且不在队列编辑态时才在[工作台](../../components/workbench/managed-conversation.tsx)展示 `TemporaryOverrideBanner`（非 Preset 普通线程切模型/权限不误报临时覆盖）。首发被拒保留草稿，回执未知保留冻结请求；匹配受理后把基准交给线程输入，不把临时选择记作模型偏好。刷新、撤销覆盖和下一轮发送均优先使用这份基准，不从已执行的 Run 反推。后续输入不携带主预设 ID。
 
-升级前的旧草稿可能只有主预设 ID 和本轮选择。匹配首发回执后，[草稿交接](draft-store.ts)按回执输入 ID 查 `main_preset_applied`，仅在项目可见的预设 ID 与更新时间均匹配时恢复模型及完整选项。旧记录没有保存默认权限，按当前项目和设置取默认值。无法确认版本时记录 `presetBaseline: null`，不从首轮推断模型，提示重新选择。延迟回执不替换另写的正文和选择。
+升级前的旧草稿可能只有主预设 ID 和本轮选择。匹配首发回执后，[草稿交接](draft-store.ts)按回执输入 ID 从 `snapshot.inputs[].mainPreset` 读取主预设记录（SQLite v15 结构化列，不再扫描系统事件标记），仅在项目可见的预设 ID 与更新时间均匹配时恢复模型及完整选项。旧记录没有保存默认权限，按当前项目和设置取默认值。无法确认版本时记录 `presetBaseline: null`，不从首轮推断模型，提示重新选择。延迟回执不替换另写的正文和选择。删除 Crew 时通过 `clearDeletedCrewMix(crewId)` 同步清理草稿与线程输入中的临时混搭绑定，同时保留输入区 `@Crew` 红色失效胶囊阻断发送，交由用户移除或替换。
 
 [草稿迁移](draft-transfer.ts) 只在用户确认后合并编辑态内容和侧栏偏好。先按 Host 的项目、工作树、对话和附件核对目标；新草稿重新分配预留 ID。待确认命令、审批、模型权限和原生会话不随文件迁入。冲突另存，不调用发送入口。
 
@@ -36,31 +36,33 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 父子线程如何恢复
 
-[工作台](../../components/workbench/managed-conversation.tsx)订阅一次父线程，把同一条流交给[父会话控制器](use-conversation-controller.ts)和底稿；通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
+[工作台](../../components/workbench/managed-conversation.tsx)订阅一次父线程，把同一条流交给[父会话控制器](use-conversation-controller.ts)和底稿；通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时由 Story 夹具直接提供 `listMembers` / `readMemberDetail` 桩数据（[member-projection](member-projection.ts) 仅保留轻量展示辅助函数，不再维护平行回退投影）。
 
-共享底稿只读投影由 [useThreadStream](use-thread-stream.ts) 在当前订阅会话持有。收到 `sync.ready` 或在线 `boardChanged` 后，从 [threads.board](api.ts) 按此线程重新读取。断线、重同步、切换成员、撤权或读取失败时不沿用旧投影，已取消的请求不能覆盖新结果。正文不写入线程快照缓存或本地草稿。
+共享底稿只读投影由 [useThreadStream](use-thread-stream.ts) 在当前订阅会话持有。收到 `sync.ready` 或在线 `boardChanged` 后，从 [threads.board](api.ts) 按此线程重新读取并在线原子替换投影（无中间 `"refreshing"` 占位态）；当 `collaborationEnabled` 从 `true` 撤销为 `false`、断线、重同步、切换线程、撤权或读取失败时立即零延迟 `clearBoard()` 清除旧投影，已取消的请求不能覆盖新结果。正文不写入线程快照缓存或本地草稿。
 
-[预设编辑器](../../components/workbench/execution-preset-editor.tsx)保留整组选项。修改推理档位时按模型描述符写入 Pi、Antigravity 的 `thinking` 或 Codex 的 `reasoningEffort`，改名不重建选项。列表、点名菜单、主线程预设栏和临时覆盖共用[档位读法](../../components/workbench/preset-selection.ts)。项目 Skill 按当前 checkout 的相对路径、作用域与名称选中，用户级 Skill 保持原路径；同名但来源不同的条目不能顶替缺项。
+[预设与 Crew 查询](../../components/workbench/use-execution-presets.ts) 通过单一 `GET /api/presets/catalog` 快照与按需 `getCrew` 驱动（切线程无活跃 `baseCrewId` 时 0 次 `getCrew` 调用）；目录、成员或 Provider 尚在加载期时不将已有有效引用误标 `missing` / `unavailable`，并将 `target_unavailable` 的 `@child_thread` 保持为可选可原位换模型续接；[输入目标校验](composer-target-validation.ts)在相同查询键的窗口聚焦后台刷新期间保留已校验快照，避免闪烁或误锁发送（真实报错仍阻断并提供重试）。删除 Crew 成功后同步过滤 `requestedState`、从缓存 `catalog` 快照移除该 Crew 并清理各作用域 `crew` 详情查询后再失效重取，避免删除后 404 竞态。[预设编辑器](../../components/workbench/execution-preset-editor.tsx)保留整组选项。修改推理档位时按模型描述符写入 Pi、Antigravity 的 `thinking` 或 Codex 的 `reasoningEffort`，改名不重建选项。列表、点名菜单、主线程预设栏和临时覆盖共用[档位读法](../../components/workbench/preset-selection.ts)。项目 Skill 按当前 checkout 的相对路径、作用域与名称选中，用户级 Skill 保持原路径；同名但来源不同的条目不能顶替缺项。
 
-已有主对话的[工作底稿](../../components/workbench/working-board.tsx)在宽屏从成员列表上方打开，在窄屏从顶栏打开；未启用协作也可查看。已选 Crew 只读，配置仍在输入区。关闭或 Esc 还焦入口，对话输入框保留草稿。用户在对话中更正，已替代的决定默认收起。
+已有主对话的[工作底稿](../../components/workbench/working-board.tsx)在宽屏从成员列表上方打开，在窄屏从顶栏打开；未启用协作也可查看。已选 Crew（[selected-crew-card.tsx](../../components/workbench/selected-crew-card.tsx)）只读展示，配置与增删改收口在输入区统一弹窗（[execution-team-dialog.tsx](../../components/workbench/execution-team-dialog.tsx)、[crew-modal.tsx](../../components/workbench/crew-modal.tsx)、[crew-editor-view.tsx](../../components/workbench/crew-editor-view.tsx)）。关闭或 Esc 还焦入口，对话输入框保留草稿。用户在对话中更正，已替代的决定默认收起。
 
 署名来自最后写入线程，不代表发言人。只在展开时通过 [boardSource](api.ts) 按区块、来源线程、输入和受理序号取单条原文与时间；委派追问不猜操作者，缺时间不借用修订时间。在线失效和回合结束时只保留阅读位置，用新投影重新核对已展开的定位；失权处移除入口并提示，原文请求取消。断线或切线程清除位置和内容，重连从新投影开始。
 
 [流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
 
-[成员面板](../../components/workbench/delegation-workbench.tsx)按子线程保存草稿和选中插话的 Run。切换运行后旧选择失效，明确改选排队或重新选择插话再发送。提交时携带 expectedRunId，失败不清草稿；重试仅在正文、模式、目标一致时复用命令。未知送达的暂存取消后仍提示可能已送达。已确认的插话在原运行下显示一次；结算生成的结果 Run 与原运行同时可见时不另绘重复消息。
+[成员面板](../../components/workbench/delegation-workbench.tsx)按子线程保存草稿、原位替代选型和选中插话的 Run：成员进入 `target_unavailable` 时保留输入框与草稿，按成员既有权限上限严格筛选合规 Provider（不回退到越权或无法强制只读的 Provider）供原位换模型续发；比较活跃 Run 目标前规范化默认选项，同实例换模型或换档位时禁用插话并切回排队。切换运行后旧选择失效，明确改选排队或重新选择插话再发送。提交时携带 expectedRunId，失败不清草稿；重试仅在正文、模式、目标一致时复用命令。未知送达的暂存取消后仍提示可能已送达。已确认的插话在原运行下显示一次；结算生成的结果 Run 与原运行同时可见时不另绘重复消息。
 
-[成员页](delegation-member.tsx)读取失败后的重试只恢复视图。若是发送失败，先[区分重新执行与确认回执](../../../../../docs/product/glossary.md#重试重放与重连)。[双流实页记录](../../../../../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)只证明当时版本。
+[成员页](delegation-member.tsx)读取失败后的重试只恢复视图，并在存在 `resultDisposition` 时读回成果采用/否决/待核结论，同时提供针对当前活跃 `boundRunId` 的精确中断入口（调用 [threads.interruptDelegation](api.ts) 并按 `writerExitConfirmed` 诚实提示结果，不取消成员身份）。若是发送失败，先[区分重新执行与确认回执](../../../../../docs/product/glossary.md#重试重放与重连)。[双流实页记录](../../../../../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)只证明当时版本。
+
+正式移责不提供发送前预填表单、弹窗或审批卡：[Threads.tsx](Threads.tsx)、[use-conversation-controller.ts](use-conversation-controller.ts) 与 [ConnectedComposer](composer.tsx) 不附带 `responsibilityAuthorization`，Agent 在用户意图明确时一次调用 `handoff_transfer` 直接生效并落回执；[conversation-stream.tsx](conversation-stream.tsx) 与 [responsibility-readback.tsx](responsibility-readback.tsx) 保留对 Host 已落库 `responsibility_handoff`、`late_delegation_notice`、`stale_responsibility_blocked` 及历史 `responsibility_authorization` 系统标记的只读读回；[workbench-shell.tsx](../../components/workbench/workbench-shell.tsx) 传入已授权完整线程集合（含已归档线程），[responsibility-format.ts](responsibility-format.ts) 仅在命中已授权记录且 `archivedAt` 有值时区分标注“已归档”，未命中时使用中性提示「不可用线程 / Unavailable thread」，不越权读取也不泄露已删除标题。线程删除不增设侧栏永久删除快捷入口或移责弹窗：用户先沿原侧栏归档线程，在已归档只读栏触发「删除线程」直接调用 [threads.deleteThread](api.ts)；若线程仍持有未完成交付，Host 全量复核阻断并经顶部既有错误反馈栏（[DiagnosticError](../../components/workbench/diagnostic-error.tsx)）一次列清全部未完交付的人类可读标题与自然语言处置途径（点击「恢复线程」或在同项目其他对话中告知 Agent 移交或终止后再删），不含版本号、内部 ID、逐项签字或新审批。[useThreadIndex](thread-index.ts) 按 `threadId` 隔离存储生命周期错误并以单线程递增请求序号拦截迟到异步错误，避免某已归档线程的删除阻断提示串显到其他线程，并在恢复、删除成功或快照同步移除时清理对应错误。
 
 ## 刷新前后还能重放同一命令吗
 
-[回合重试](use-turn-retry.ts)用当前模型和权限新建命令。[对话流](conversation-stream.tsx)按原输入 ID 取最后一版点名及片段，连同线程引用、附件和显式委派目标重发。普通同名文本不参与解析；Crew 子集保留逐个预设 ID，整组带上原成员列表供 Host 核对。旧输入无片段则不猜位置。旧整组标记缺少成员列表时不新建重试命令，提示重新选择。若已有冻结命令，按原正文和命令 ID 交给 Host 查回执。
+[回合重试](use-turn-retry.ts)用当前模型和权限新建命令。[对话流](conversation-stream.tsx)按原输入 ID 取最后一版结构化点名（统一 4 类 `preset|crew|child_thread|target`，不再写入旧独立 `delegationTarget` 字段）及 `promptFragments`，连同线程引用与附件重发。普通同名文本不参与解析；Crew 子集保留逐个预设 ID，整组带上原成员列表供 Host 核对。旧输入无片段则不猜位置。旧整组记录缺少成员列表时不新建重试命令，提示重新选择。若已有冻结命令，按原正文和命令 ID 交给 Host 查回执。
 
 [编辑器续发](use-conversation-controller.ts)的 pendingCommand 与回合重试的 pendingRetries 分开保存。后者按线程和原输入 ID 冻结完整请求。回执未知时，刷新或更改编辑器也不重组命令；再点原回合只重放原请求，受理或明确拒绝后解除。先读回原输入、回执和运行；没有原命令时不能按同文重建并声称是重放。见[Host 受理边界](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)。
 
 普通线程收到 `Runtime:OutcomeUnknown` 时，冻结命令留在原线程。原 Run 结束、继续失败、取消暂存都不清原稿。[草稿仓储](draft-store.ts)从快照或实时流读到 [Host 的恢复记录](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)后，仅当本线程的 `pendingCommand.commandId` 仍与记录一致，才按发送已受理清理原稿。恢复记录可能指向非队首输入，不能按队首、正文、运行状态或 HTTP 回包顺序判断。
 
-[编辑器](tiptap-composer.tsx)区分受控内容回填和用户编辑。原生输入、粘贴、历史召回、修改附件和点名都会解除旧命令归属，包括全选后替换成同文。空框回车不会代点「停止运行」。[实机复验](../../../../../docs/work/m1.8-queue-draft.md)覆盖刷新、回包丢失和另写草稿。
+[编辑器](tiptap-composer.tsx)区分受控内容回填和用户编辑。原生输入、粘贴、历史召回、修改附件和点名都会解除旧命令归属，包括全选后替换成同文。空框回车不会代点「停止运行」。[模型选择器](composer.tsx)（主线程与托管成员输入区共用 `UnifiedComposer`）在选定模型/选项或从输入区打开后按 `Escape` 关闭时，立即通过 `editor.view.focus()` 同步归还输入焦点与 ProseMirror 选区并抑制退场动画结束后的二次 `finalFocus`，避免淡出期丢键或选区脱节，保留草稿与既有光标；点击外部控件、按 `Tab` 离焦或 IME 组合期间不抢焦。[实机复验](../../../../../docs/work/m1.8-queue-draft.md)覆盖刷新、回包丢失和另写草稿。
 
 ## 不能破坏的约束
 
@@ -70,6 +72,6 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 继续时若回包丢失，[控制器](use-conversation-controller.ts)按操作前的线程游标和暂存输入 ID 核对 `steer_released`，从实时流或快照看到匹配的新记录才撤下未确认提示。旧记录、其他线程和仅有运行状态变化都不算确认。草稿清理另按原命令判断。见[同队列复验](../../../../../docs/work/m1.8-result-notification.md)。
 
-队列重开编辑（[queuedDocument](reference-clipboard.ts)、[控制器](use-conversation-controller.ts)与[事件归并](thread-reducer.ts)）优先使用与当前正文及已受理 `references` / `executionMentions` 一致的持久化 `promptFragments` 原位重建芯片与普通文本（含多行 Unicode、`file`/`skill` 与混合线程引用）；无结构化片段的旧记录降级仅在非重名、非重叠且带词边界（`findMentionTokenMatches` 不误切 `@AmberReview` / `user@Amber`）下精确出现 1 次时行内绑定，遇多处或 0 处匹配时保持普通文本原样并前置芯片交由用户确认保存，绝不做首次名称猜测；保存时同步提交 `promptFragments`、`references` 与 `executionMentions`。
+队列重开编辑（[Threads.tsx](Threads.tsx)、[queuedDocument](reference-clipboard.ts)、[控制器](use-conversation-controller.ts)与[事件归并](thread-reducer.ts)）保持完整执行菜单、团队弹窗与失效芯片修复栏，优先使用与当前正文及已受理 `references` / `executionMentions` 一致的持久化 `promptFragments` 原位重建芯片与普通文本（含多行 Unicode、`file`/`skill` 与混合线程引用）；无结构化片段的旧记录降级仅在非重名、非重叠且带词边界（`findMentionTokenMatches` 不误切 `@AmberReview` / `user@Amber`）下精确出现 1 次时行内绑定，遇多处或 0 处匹配时保持普通文本原样并前置芯片交由用户确认保存，绝不做首次名称猜测；保存时同步提交 `promptFragments`、`references` 与 `executionMentions`。纯 `@file` / `$skill` 芯片不再无端禁用插话，仅 `@thread` 引用与执行点名（`preset`/`crew`/`child_thread`/`target`）及不支持插话的驱动保持安全排队。
 
 取消请求不等于执行已结束，最终状态以 Host 读回为准，见 [ADR 0014](../../../../../docs/decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md)。

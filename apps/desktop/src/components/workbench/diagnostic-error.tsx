@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { readDiagnosticError } from "@/api/error-message";
 import { Button } from "../ui/button";
 
-export function DiagnosticError({ error, action }: { error: unknown; action: "host" | "providers" | "threads" | "settle" | "unsettle" | "archive" | "restore" | "reconnect" | "providerList" | "providerRefresh" }) {
+export function DiagnosticError({ error, action }: { error: unknown; action: "host" | "providers" | "threads" | "settle" | "unsettle" | "archive" | "restore" | "delete" | "reconnect" | "providerList" | "providerRefresh" }) {
   const { t } = useTranslation("errors");
   const [copy, setCopy] = useState<{ text: string; status: "copied" | "copyFailed" }>();
   const { code, raw } = readDiagnosticError(error);

@@ -9,7 +9,12 @@ import { usableSlot } from "./composer-options";
 import { apiQuery } from "@/api/orpc-client";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
-type Lifecycle = "settle" | "unsettle" | "archive" | "restore";
+type Lifecycle = "settle" | "unsettle" | "archive" | "restore" | "delete";
+export interface ThreadLifecycleError {
+  readonly threadId: string;
+  readonly action: Lifecycle;
+  readonly error: unknown;
+}
 function mergeThreads(rows: readonly ThreadSummary[]) {
   const sorted = [...rows].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id));
   const unique = new Map<string, ThreadSummary>();
@@ -22,14 +27,46 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const [listedThreads, setThreads] = useState<readonly ThreadSummary[]>();
   const [error, setError] = useState<Error | null>(null);
   const pendingLifecycle = useRef(new Set<string>());
+  const lifecycleSeq = useRef(new Map<string, number>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [lifecycleError, setLifecycleError] = useState<{ action: Lifecycle; error: unknown } | null>(null);
+  const [lifecycleErrors, setLifecycleErrors] = useState<Readonly<Record<string, ThreadLifecycleError>>>({});
+  const clearLifecycleError = useCallback((id: string) => {
+    setLifecycleErrors(prev => {
+      if (!(id in prev)) return prev;
+      const { [id]: _, ...rest } = prev;
+      return rest;
+    });
+  }, []);
   const projectList = useQuery(projectsQuery());
   const projects = projectList.data ?? [];
   const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent) => {
-    if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
-    else if (event.type === "thread.upserted") setThreads(rows =>
-      mergeThreads([event.thread, ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
+    if (event.type === "threads.snapshot") {
+      setThreads(mergeThreads(event.threads));
+      setError(null);
+      const byId = new Map(event.threads.map(row => [row.id, row]));
+      setLifecycleErrors(prev => {
+        let changed = false;
+        const next: Record<string, ThreadLifecycleError> = {};
+        for (const [id, entry] of Object.entries(prev)) {
+          const row = byId.get(id);
+          if (!row || (entry.action === "delete" && !row.archivedAt)) {
+            changed = true;
+            continue;
+          }
+          next[id] = entry;
+        }
+        return changed ? next : prev;
+      });
+    } else if (event.type === "thread.upserted") {
+      setThreads(rows => mergeThreads([event.thread, ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
+      if (!event.thread.archivedAt) {
+        setLifecycleErrors(prev => {
+          if (prev[event.thread.id]?.action !== "delete") return prev;
+          const { [event.thread.id]: _, ...rest } = prev;
+          return rest;
+        });
+      }
+    }
   }, []);
   const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
     setThreads(rows => rows && mergeThreads(rows.map(row => {
@@ -102,18 +139,47 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     return () => clearTimeout(timer);
   }, [listedThreads, reclaimKeys, recordPromotion]);
 
-  async function changeLifecycle(id: string, action: Lifecycle) {
+  async function changeLifecycle(id: string, action: Exclude<Lifecycle, "delete">) {
     const pending = pendingLifecycle.current;
     if (pending.has(id)) return;
     pending.add(id);
     setSettlingIds(new Set(pending));
-    setLifecycleError(null);
+    const seq = (lifecycleSeq.current.get(id) ?? 0) + 1;
+    lifecycleSeq.current.set(id, seq);
+    clearLifecycleError(id);
     try {
       const updated = await threads[action](id);
       mergeCommandThread(updated, "lifecycle");
       return updated;
     } catch (error) {
-      setLifecycleError({ action, error });
+      if (lifecycleSeq.current.get(id) === seq) {
+        setLifecycleErrors(prev => ({ ...prev, [id]: { threadId: id, action, error } }));
+      }
+    } finally {
+      pending.delete(id);
+      setSettlingIds(new Set(pending));
+    }
+  }
+
+  async function deleteThread(id: string) {
+    const pending = pendingLifecycle.current;
+    if (pending.has(id)) return false;
+    pending.add(id);
+    setSettlingIds(new Set(pending));
+    const seq = (lifecycleSeq.current.get(id) ?? 0) + 1;
+    lifecycleSeq.current.set(id, seq);
+    clearLifecycleError(id);
+    try {
+      await threads.deleteThread(id);
+      setThreads(rows => rows?.filter(row => row.id !== id));
+      lifecycleSeq.current.delete(id);
+      clearLifecycleError(id);
+      return true;
+    } catch (error) {
+      if (lifecycleSeq.current.get(id) === seq) {
+        setLifecycleErrors(prev => ({ ...prev, [id]: { threadId: id, action: "delete", error } }));
+      }
+      return false;
     } finally {
       pending.delete(id);
       setSettlingIds(new Set(pending));
@@ -143,6 +209,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }] as const;
   }));
   return {
+    allRows,
     rows,
     archivedRows: allRows.filter(row => row.archivedAt),
     byId: new Map(allRows.map(row => [row.id, row])),
@@ -152,10 +219,11 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     seedThreadIfAbsent, mergeCommandThread,
     archive: (id: string) => changeLifecycle(id, "archive"),
     restore: (id: string) => changeLifecycle(id, "restore"),
+    deleteThread,
     settle: (id: string) => changeLifecycle(id, "settle"),
     unsettle: (id: string) => changeLifecycle(id, "unsettle"),
     settlingIds,
-    lifecycleError,
+    lifecycleErrors,
     loading: !listedThreads && !error,
     error,
   };

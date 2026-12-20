@@ -25,6 +25,9 @@ export function ProjectDialogs({
   const mutation = useMutation({
     mutationFn: (command: () => Promise<Project>) => command(),
     onSuccess: async (updated) => {
+      client.setQueryData<readonly Project[]>(projectsQuery().queryKey, (previous) =>
+        previous ? (previous.some(item => item.id === updated.id) ? previous : [...previous, updated]) : [updated],
+      );
       await Promise.all(
         [projectsQuery(), slotsQuery(updated.id)].map(({ queryKey }) =>
           client.invalidateQueries({ queryKey }),

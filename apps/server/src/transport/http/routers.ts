@@ -10,7 +10,6 @@ import { browseDirectories } from "../../runtime/filesystem.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { booleanQuery, integerQuery } from "./query.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import { ExecutionPresetError } from "../../runtime/execution-presets.ts";
 import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
 import { runtimeResponse } from "./error-mapper.ts";
 
@@ -25,23 +24,6 @@ function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
           : error.code === "invalid_arguments" ? "BAD_REQUEST"
           : "CONFLICT";
         throw new ORPCError(status, { data: { error: { code: error.code, message: error.message } } });
-      }
-      throw error;
-    }
-  });
-}
-
-function presetResponse<T>(action: () => T | Promise<T>): Promise<T> {
-  return runtimeResponse(async () => {
-    try {
-      return await action();
-    } catch (error) {
-      if (error instanceof ExecutionPresetError) {
-        const status = error.status === "not_found" ? "NOT_FOUND"
-          : error.status === "forbidden" ? "FORBIDDEN"
-          : error.status === "bad_request" ? "BAD_REQUEST"
-          : "CONFLICT";
-        throw new ORPCError(status, { data: { error: { code: error.errorCode, message: error.message } } });
       }
       throw error;
     }
@@ -166,24 +148,26 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     presets: {
+      getCatalog: presets.getCatalog.handler(({ input }) =>
+        runtimeResponse(() => host.presets.getCatalog(input.query?.projectId))),
       listPresets: presets.listPresets.handler(({ input }) =>
-        presetResponse(() => host.presets.listPresets(input.query?.projectId))),
+        runtimeResponse(() => host.presets.listPresets(input.query?.projectId))),
       getPreset: presets.getPreset.handler(({ input: { params, query } }) =>
-        presetResponse(() => host.presets.getPreset(params.presetId, query?.projectId))),
+        runtimeResponse(() => host.presets.getPreset(params.presetId, query?.projectId))),
       savePreset: presets.savePreset.handler(({ input: { body } }) =>
-        presetResponse(() => host.presets.savePreset(body))),
+        runtimeResponse(() => host.presets.savePreset(body))),
       deletePreset: presets.deletePreset.handler(({ input: { params } }) =>
-        presetResponse(() => host.presets.deletePreset(params.presetId))),
+        runtimeResponse(() => host.presets.deletePreset(params.presetId))),
       listCrews: presets.listCrews.handler(({ input }) =>
-        presetResponse(() => host.presets.listCrews(input.query?.projectId))),
+        runtimeResponse(() => host.presets.listCrews(input.query?.projectId))),
       getCrew: presets.getCrew.handler(({ input: { params, query } }) =>
-        presetResponse(() => host.presets.getCrew(params.crewId, query?.projectId))),
+        runtimeResponse(() => host.presets.getCrew(params.crewId, query?.projectId))),
       saveCrew: presets.saveCrew.handler(({ input: { body } }) =>
-        presetResponse(() => host.presets.saveCrew(body))),
+        runtimeResponse(() => host.presets.saveCrew(body))),
       deleteCrew: presets.deleteCrew.handler(({ input: { params } }) =>
-        presetResponse(() => host.presets.deleteCrew(params.crewId))),
+        runtimeResponse(() => host.presets.deleteCrew(params.crewId))),
       discoverCatalog: presets.discoverCatalog.handler(({ input: { query, body } }) =>
-        presetResponse(() => host.presets.discoverCatalog(body, query?.projectId))),
+        runtimeResponse(() => host.presets.discoverCatalog(body, query?.projectId))),
     },
     threads: {
       gitDiffPatch: threads.gitDiffPatch.handler(({ input: { params, query } }) => runtimeResponse(async () => gitDiffPatch(await host.workspaceImageRoot(params.threadId), query, params.threadId))),
@@ -232,15 +216,6 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
-      listDelegationTargets: threads.listDelegationTargets.handler(({ input }) => runtimeResponse(async () =>
-        (await host.orchestration.facade.listTargets(true, input.query?.parentMode)).map(target => ({
-          instanceId: target.instanceId, driver: target.driver, displayName: target.displayName,
-          supportedRuntimeModes: [...target.supportedRuntimeModes],
-          canEnforceReadOnly: target.canEnforceReadOnly,
-          available: target.available, mcpReachable: target.mcpReachable === true,
-          ...(target.unavailableReason && { unavailableReason: target.unavailableReason }),
-          models: target.models.map(({ slug }) => ({ slug })),
-        })))),
       boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),
       board: threads.board.handler(({ input: { params } }) => runtimeResponse(() => host.readBoard(params.threadId))),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
@@ -280,8 +255,16 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
             throw error;
           }
         })),
+      interruptDelegation: threads.interruptDelegation.handler(({ input: { params, body } }) =>
+        facadeResponse(() => host.orchestration.facade.interrupt(params.threadId, { delegationId: params.delegationId }, body))),
+      recordDelegationDisposition: threads.recordDelegationDisposition.handler(({ input: { params, body } }) =>
+        facadeResponse(() => host.orchestration.facade.recordDisposition(params.threadId, { delegationId: params.delegationId }, body))),
+      readHandoff: threads.readHandoff.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.readHandoff(params.threadId, body, { callerKind: "user" }))),
+      transferHandoff: threads.transferHandoff.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.transferHandoff(params.threadId, body, { callerKind: "user" }))),
       resolveTarget: threads.resolveTarget.handler(({ input: { body } }) =>
-        presetResponse(() => host.resolvePresetTarget(body))),
+        runtimeResponse(() => host.resolvePresetTarget(body))),
     },
   };
 }

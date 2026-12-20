@@ -1,5 +1,7 @@
 # ADR 0008：Host 采用物理双 SQLite 库与 Effect Layer 组合根边界
 
+> 2026-12-19：[ADR 0033](0033-project-memory-and-dream.md) 修订派生索引的输入与主库的协调职责。以下保留原决定。
+
 日期：2026-11-26。所属任务：[Issue #5](https://github.com/cacayue/workloom/issues/5)。
 状态：目标架构已接受。Phase 1 的 Host 主库与 Layer 装配已落地；Phase 2、Phase 3 仍按独立任务实施，不能据主库实现认定派生索引库已交付。
 

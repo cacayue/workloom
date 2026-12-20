@@ -10,6 +10,7 @@ import {
   type CrewSummary,
   type PresetCatalogQuery,
   type PresetCatalogResponse,
+  type PresetCatalogSnapshot,
   type PresetRepairPath,
   type SaveAgentPresetBody,
   type SaveCrewBody,
@@ -20,6 +21,7 @@ import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { ExecutionPresetsStore, Mutable } from "../shared/ports/execution-presets.ts";
 import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
+import { findInvalidModelOption, getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
 
 export type ExecutionPresetErrorStatus = "not_found" | "forbidden" | "bad_request" | "conflict";
 
@@ -51,27 +53,11 @@ function repairPath(reason: string, ids: { presetId?: string; crewId?: string })
 function evaluatePresetUnavailability(preset: AgentPreset, snapshots: readonly ServerProvider[]): string | undefined {
   const snapshot = snapshots.find(item => item.instanceId === preset.selection.instanceId);
   if (!snapshot) return "driver_not_registered";
-  const instanceReason = snapshot.unavailableReason ?? (
-    !snapshot.enabled ? "disabled"
-    : !snapshot.installed ? "not_installed"
-    : snapshot.availability === "unavailable" ? "unavailable"
-    : snapshot.status !== "ready" ? snapshot.status
-    : !snapshot.models.length ? "no_models"
-    : undefined
-  );
+  const instanceReason = getProviderSnapshotUnavailableReason(snapshot, { requireModels: true });
   if (instanceReason) return instanceReason;
   const model = snapshot.models.find(item => item.slug === preset.selection.model);
   if (!model) return "model_unavailable";
-  const seen = new Set<string>();
-  for (const { id, value } of preset.selection.options ?? []) {
-    const descriptor = model.capabilities?.optionDescriptors?.find(option => option.id === id);
-    if (!descriptor || seen.has(id)) return "option_unavailable";
-    seen.add(id);
-    const valid = descriptor.type === "select"
-      ? descriptor.options.some(choice => choice.id === value)
-      : typeof value === "boolean";
-    if (!valid) return "option_unavailable";
-  }
+  if (findInvalidModelOption(model, preset.selection.options)) return "option_unavailable";
   return undefined;
 }
 
@@ -178,7 +164,25 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
     if (project.status === "archived") throw new RuntimeError("Project:Archived");
   }
 
+  function buildCatalogParts(scopeProjectId: string | null | undefined, snapshots: readonly ServerProvider[]) {
+    const presets = store.listVisiblePresets(scopeProjectId);
+    const crews = store.listVisibleCrews(scopeProjectId);
+    const referencedIds = crews.flatMap(crew => crew.presetIds);
+    const presetsById = store.getPresetsByIds(referencedIds);
+    return {
+      presets,
+      presetSummaries: presets.map(preset => summarizePreset(preset, snapshots)),
+      crews: crews.map(crew => summarizeCrew(crew, scopeProjectId, presetsById, snapshots)),
+    };
+  }
+
   return {
+    async getCatalog(scopeProjectId?: string | null): Promise<Mutable<PresetCatalogSnapshot>> {
+      assertScopeProjectReadable(scopeProjectId);
+      const snapshots = await Effect.runPromise(listSnapshots);
+      return buildCatalogParts(scopeProjectId, snapshots);
+    },
+
     listPresets(scopeProjectId?: string | null): Mutable<AgentPreset>[] {
       assertScopeProjectReadable(scopeProjectId);
       return store.listVisiblePresets(scopeProjectId);
@@ -305,14 +309,11 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
         };
       }
 
-      const presets = store.listVisiblePresets(scopeProjectId);
-      const crews = store.listVisibleCrews(scopeProjectId);
-      const referencedIds = crews.flatMap(crew => crew.presetIds);
-      const presetsById = store.getPresetsByIds(referencedIds);
+      const { presetSummaries, crews } = buildCatalogParts(scopeProjectId, snapshots);
       return {
         view: "catalog",
-        presets: presets.map(preset => summarizePreset(preset, snapshots)),
-        crews: crews.map(crew => summarizeCrew(crew, scopeProjectId, presetsById, snapshots)),
+        presets: presetSummaries,
+        crews,
       };
     },
   };

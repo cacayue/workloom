@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { BoardQuote, BoardSourceQuery, BoardView, ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
+import { serializePromptFragments, type BoardQuote, type BoardSourceQuery, type BoardView, type ServerProvider, type ThreadIndexStreamEvent, type ThreadStreamEvent } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -225,7 +225,8 @@ it("pins member steers across Runs and preserves uncertain delivery after parkin
     const target = { instanceId: "codex", model: "test" };
     const take = () => Effect.runPromise(Queue.take(provider.started));
     expect((await post("launch", { threadId: "parent", commandId: "launch", prompt: "Delegate",
-      binding: { projectId: project.id, worktreeId: null }, selection: target, delegationTarget: target,
+      binding: { projectId: project.id, worktreeId: null }, selection: target,
+      executionMentions: [{ kind: "target", target }],
       policy: { runtimeMode: "auto" } })).status).toBe(200);
     await take();
     const mount = provider.opens[0]!.orchestrationMcp!;
@@ -313,7 +314,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
           binding: { projectId: project.id, worktreeId: null },
           prompt: "Delegate review",
           selection: { instanceId: "codex", model: "test" },
-          delegationTarget: { instanceId: "codex", model: "test" },
+          executionMentions: [{ kind: "target", target: { instanceId: "codex", model: "test" } }],
           policy: { runtimeMode: "auto" },
         }),
       });
@@ -522,6 +523,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const defaults = { selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" } };
     const launch = await httpJson(url, "/api/threads/launch", {
       method: "POST", body: JSON.stringify({ ...defaults, threadId: "board-root", commandId: "first",
+        collaborationEnabled: false,
         prompt: "Use A", binding: { projectId: project.id, worktreeId: null } }),
     });
     expect(launch.status).toBe(200);
@@ -540,12 +542,21 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       const directory = await waitFor(() => call("board_read"), r => !r.isError);
       return { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
     };
-    const boardOnly = async () => {
+    const boardOnly = async (scope: "root" | "board") => {
       const client = await connect();
       const mount = provider.opens.at(-1)!.orchestrationMcp!;
-      expect(mount.tools).toEqual(["board_read", "board_write"]);
+      if (scope === "root") {
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+        expect(mount.staticInstructions).toContain("handoff_read");
+      } else {
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+        expect(mount.staticInstructions).toContain("Never read other threads");
+        expect(mount.staticInstructions).not.toContain("handoff_read");
+        expect(mount.staticInstructions).not.toContain("handoff_transfer");
+        expect((await client.call("handoff_read", {})).data.code).toBe("caller_not_authorized");
+      }
       expect(mount.staticInstructions).not.toContain("agent_spawn");
-      expect(mount.staticInstructions).not.toContain("agent_read_thread");
+      expect(mount.staticInstructions).toContain("agent_read_thread");
       expect(mount.staticInstructions).toContain("vetoes, key findings and handoffs, not every turn");
       expect(mount.staticInstructions).toContain("Late evidence is a counterexample");
       expect(mount.staticInstructions).toContain("task result");
@@ -560,7 +571,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       return { status: response.status, body: await response.json() as BoardQuote };
     };
     const solo = await take();
-    const first = await boardOnly();
+    const first = await boardOnly("root");
     expect(first.directory).toMatchObject({ cursor: 0, blocks: [] });
     const initial = { kind: "decision", title: "Plan", markdown: "Use A", requestKey: "old",
       sources: [first.directory.currentInput], checkedThrough: [first.directory.currentInput] };
@@ -597,7 +608,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
     const childTurn = await take();
     const childPath = "/api/threads/" + childTurn.threadId;
-    const child = await boardOnly();
+    const child = await boardOnly("board");
     expect(child.directory).not.toHaveProperty("latestUserInput");
     expect(child.directory.blocks).toMatchObject([{ blockId: current.blockId, sources: [] }]);
     expect(child.directory.blocks[0]).not.toHaveProperty("supersedes");
@@ -806,3 +817,345 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(provider.opens).toHaveLength(3);
   });
 });
+
+it("serves unified preset catalog and resolves preset targets from Host DB with readonly slot enforcement", () =>
+  withHost(async ({ url, repo }) => {
+      const otherRepo = mkdtempSync(join(tmpdir(), "workloom-other-"));
+      const roBase = mkdtempSync(join(tmpdir(), "workloom-ro-slot-"));
+      const roWorktree = join(roBase, "ro");
+      try {
+        const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+          method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+        });
+        const { body: other } = await httpJson<{ id: string }>(url, "/api/projects", {
+          method: "POST", body: JSON.stringify({ name: "Other", workspaceRoot: otherRepo }),
+        });
+        execFileSync("git", ["-C", repo, "worktree", "add", "-b", "ro-slot", roWorktree], { stdio: "ignore" });
+        const slotRes = await httpJson<{ id: string; checkoutPath: string; readonly: boolean }>(
+          url, `/api/projects/${project.id}/worktree-slots`,
+          { method: "POST", body: JSON.stringify({ checkoutPath: roWorktree, readonly: true }) },
+        );
+        expect(slotRes.status).toBe(200);
+        expect(slotRes.body.readonly).toBe(true);
+
+        const globalPreset = await httpJson<{ id: string; updatedAt: string }>(url, "/api/presets", {
+          method: "PUT",
+          body: JSON.stringify({
+            name: "Reviewer",
+            description: "Global reviewer",
+            selection: { instanceId: "codex", model: "test" },
+            projectId: null,
+          }),
+        });
+        expect(globalPreset.status).toBe(200);
+        const privatePreset = await httpJson<{ id: string }>(url, "/api/presets", {
+          method: "PUT",
+          body: JSON.stringify({
+            name: "OtherPrivate",
+            description: "Other project only",
+            selection: { instanceId: "codex", model: "test" },
+            projectId: other.id,
+          }),
+        });
+        expect(privatePreset.status).toBe(200);
+        const crew = await httpJson<{ id: string }>(url, "/api/crews", {
+          method: "PUT",
+          body: JSON.stringify({
+            name: "Release",
+            description: "Release check",
+            presetIds: [globalPreset.body.id],
+            projectId: project.id,
+          }),
+        });
+        expect(crew.status).toBe(200);
+
+        const catalog = await httpJson<{
+          presets: { id: string }[];
+          presetSummaries: { id: string; available: boolean }[];
+          crews: { id: string; presetCount: number }[];
+        }>(url, `/api/presets/catalog?projectId=${encodeURIComponent(project.id)}`);
+        expect(catalog.status).toBe(200);
+        expect(catalog.body.presets.map(p => p.id)).toEqual([globalPreset.body.id]);
+        expect(catalog.body.presetSummaries).toEqual([expect.objectContaining({ id: globalPreset.body.id, available: true })]);
+        expect(catalog.body.crews).toEqual([expect.objectContaining({ id: crew.body.id, presetCount: 1 })]);
+
+        // Update preset name in DB, then send a stale client-side `preset` payload (which must be stripped by contract).
+        const renamed = await httpJson<{ id: string; name: string; updatedAt: string }>(url, "/api/presets", {
+          method: "PUT",
+          body: JSON.stringify({
+            id: globalPreset.body.id,
+            name: "Reviewer v2",
+            description: "Updated in DB",
+            selection: { instanceId: "codex", model: "test" },
+            projectId: null,
+          }),
+        });
+        expect(renamed.status).toBe(200);
+
+        // Readonly worktree slot: requesting read-only succeeds with resolvedPolicy.runtimeMode === "read-only" and fresh DB preset name.
+        const roReady = await httpJson<{
+          status: string;
+          presetSource?: { presetName: string };
+          resolvedPolicy?: { runtimeMode: string };
+        }>(url, "/api/presets/resolve-target", {
+          method: "POST",
+          body: JSON.stringify({
+            presetId: globalPreset.body.id,
+            preset: {
+              id: globalPreset.body.id,
+              name: "Stale Client Snapshot",
+              updatedAt: globalPreset.body.updatedAt,
+              selection: { instanceId: "codex", model: "nonexistent-model" },
+            },
+            explicit: { runtimeMode: "read-only" },
+            inherited: { selection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default" },
+            targetCwd: slotRes.body.checkoutPath,
+            projectId: project.id,
+            callerKind: "user_mention",
+          }),
+        });
+        expect(roReady.status).toBe(200);
+        expect(roReady.body.status).toBe("ready");
+        expect(roReady.body.presetSource?.presetName).toBe("Reviewer v2");
+        expect(roReady.body.resolvedPolicy?.runtimeMode).toBe("read-only");
+
+        // Readonly worktree slot: requesting non-read-only mode is blocked with scope_not_enforceable.
+        const roBlocked = await httpJson<{ status: string; issues: { code: string }[] }>(url, "/api/presets/resolve-target", {
+          method: "POST",
+          body: JSON.stringify({
+            presetId: globalPreset.body.id,
+            inherited: { selection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default" },
+            targetCwd: slotRes.body.checkoutPath,
+            projectId: project.id,
+            callerKind: "user_mention",
+          }),
+        });
+        expect(roBlocked.status).toBe(200);
+        expect(roBlocked.body.status).toBe("blocked");
+        expect(roBlocked.body.issues.map(i => i.code)).toContain("scope_not_enforceable");
+      } finally {
+        rmSync(otherRepo, { recursive: true, force: true });
+        rmSync(roBase, { recursive: true, force: true });
+      }
+    }));
+
+it("enforces Crew CRUD invariants (min 1 preset, 403 scope, 404 not found, DELETE isolation)", () =>
+  withHost(async ({ url, repo, provider }) => {
+    const otherRepo = mkdtempSync(join(tmpdir(), "workloom-crew-other-"));
+    try {
+      const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+        method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+      });
+      const { body: other } = await httpJson<{ id: string }>(url, "/api/projects", {
+        method: "POST", body: JSON.stringify({ name: "Other", workspaceRoot: otherRepo }),
+      });
+      const target = { instanceId: "codex", model: "test" };
+      const p1 = await httpJson<{ id: string }>(url, "/api/presets", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Arch", description: "Arch", selection: target, projectId: project.id }),
+      });
+      const p2 = await httpJson<{ id: string }>(url, "/api/presets", {
+        method: "PUT",
+        body: JSON.stringify({ name: "QA", description: "QA", selection: target, projectId: null }),
+      });
+      const otherPreset = await httpJson<{ id: string }>(url, "/api/presets", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Private", description: "Other", selection: target, projectId: other.id }),
+      });
+      expect(p1.status).toBe(200);
+      expect(p2.status).toBe(200);
+      expect(otherPreset.status).toBe(200);
+
+      // Empty presetIds rejected by contract (.min(1)).
+      const emptyCrew = await httpJson(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Empty", description: "", presetIds: [], projectId: project.id }),
+      });
+      expect(emptyCrew.status).toBe(400);
+
+      // Cross-project preset scope rejected with 403 Crew:ForbiddenPresetScope.
+      const forbiddenCrew = await httpJson<{ error: { code: string } }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Forbidden", description: "", presetIds: [otherPreset.body.id], projectId: project.id }),
+      });
+      expect(forbiddenCrew.status).toBe(403);
+      expect(forbiddenCrew.body.error.code).toBe("Crew:ForbiddenPresetScope");
+
+      // Updating a non-existent crew rejected with 404 Crew:NotFound.
+      const missingUpdate = await httpJson<{ error: { code: string } }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ id: "crew-does-not-exist", name: "Ghost", description: "", presetIds: [p1.body.id], projectId: project.id }),
+      });
+      expect(missingUpdate.status).toBe(404);
+      expect(missingUpdate.body.error.code).toBe("Crew:NotFound");
+
+      // Create & update Crew preserving createdAt.
+      const created = await httpJson<{ id: string; name: string; presetIds: string[]; createdAt: string }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Release v1", description: "Initial", presetIds: [p1.body.id], projectId: project.id }),
+      });
+      expect(created.status).toBe(200);
+      const updated = await httpJson<{ id: string; name: string; presetIds: string[]; createdAt: string }>(url, "/api/crews", {
+        method: "PUT",
+        body: JSON.stringify({ id: created.body.id, name: "Release v2", description: "Updated", presetIds: [p1.body.id, p2.body.id], projectId: project.id }),
+      });
+      expect(updated.status).toBe(200);
+      expect(updated.body.name).toBe("Release v2");
+      expect(updated.body.presetIds).toEqual([p1.body.id, p2.body.id]);
+      expect(updated.body.createdAt).toBe(created.body.createdAt);
+
+      // Launch a thread referencing this Crew so an in-flight Run / accepted input exists.
+      const launch = await httpJson(url, "/api/threads/launch", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "crew-delete-parent",
+          commandId: "launch-crew",
+          prompt: "@Release v2 check",
+          promptFragments: [{ kind: "crew", crewId: created.body.id, label: "Release v2" }, { kind: "text", text: " check" }],
+          executionMentions: [{ kind: "crew", crewId: created.body.id }],
+          binding: { projectId: project.id, worktreeId: null },
+          selection: target,
+          policy: { runtimeMode: "auto" },
+        }),
+      });
+      expect(launch.status).toBe(200);
+      await Effect.runPromise(Queue.take(provider.started));
+
+      // DELETE Crew succeeds and removes it from catalog/getCrew, while repeat DELETE returns 404 Crew:NotFound.
+      const deleted = await httpJson<{ crewId: string }>(url, `/api/crews/${created.body.id}`, { method: "DELETE" });
+      expect(deleted.status).toBe(200);
+      expect(deleted.body.crewId).toBe(created.body.id);
+
+      const deletedAgain = await httpJson<{ error: { code: string } }>(url, `/api/crews/${created.body.id}`, { method: "DELETE" });
+      expect(deletedAgain.status).toBe(404);
+      expect(deletedAgain.body.error.code).toBe("Crew:NotFound");
+
+      const getDeleted = await httpJson<{ error: { code: string } }>(url, `/api/crews/${created.body.id}?projectId=${encodeURIComponent(project.id)}`);
+      expect(getDeleted.status).toBe(404);
+      expect(getDeleted.body.error.code).toBe("Crew:NotFound");
+
+      const catalogAfterDelete = await httpJson<{ crews: { id: string }[] }>(url, `/api/presets/catalog?projectId=${encodeURIComponent(project.id)}`);
+      expect(catalogAfterDelete.status).toBe(200);
+      expect(catalogAfterDelete.body.crews.map(c => c.id)).not.toContain(created.body.id);
+
+      // Already-launched Run & accepted input stay intact; new sends referencing deleted Crew are rejected cleanly.
+      const snap = await httpJson<{ thread: { activeRun: { status: string } | null }; inputs: { id: string }[] }>(url, "/api/threads/crew-delete-parent");
+      expect(snap.status).toBe(200);
+      expect(snap.body.thread.activeRun?.status).toBe("running");
+      expect(snap.body.inputs).toHaveLength(1);
+
+      const sendAfterDelete = await httpJson<{ error: { code: string } }>(url, "/api/threads/crew-delete-parent/send", {
+        method: "POST",
+        body: JSON.stringify({
+          commandId: "send-after-delete",
+          prompt: "@Release v2 again",
+          promptFragments: [{ kind: "crew", crewId: created.body.id, label: "Release v2" }, { kind: "text", text: " again" }],
+          executionMentions: [{ kind: "crew", crewId: created.body.id }],
+          selection: target,
+          policy: { runtimeMode: "auto" },
+        }),
+      });
+      expect(sendAfterDelete.status).toBe(404);
+      expect(sendAfterDelete.body.error.code).toBe("Crew:NotFound");
+    } finally {
+      rmSync(otherRepo, { recursive: true, force: true });
+    }
+  }));
+
+  it("allows steering with @file and $skill promptFragments on steer-capable runs while keeping @thread references queued", () => withHost(async ({ url, repo, provider }) => {
+    const project = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name: "SteerFragments", workspaceRoot: repo }),
+    });
+    expect(project.status).toBe(200);
+    const target = { instanceId: "codex", model: "test" };
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        threadId: "ref-source",
+        commandId: "launch-ref",
+        prompt: "Reference source",
+        binding: { projectId: project.body.id, worktreeId: null },
+        selection: target,
+        policy: { runtimeMode: "auto" },
+      }),
+    })).status).toBe(200);
+    const refTurn = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(refTurn, "ref done");
+
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        threadId: "steer-main",
+        commandId: "launch-main",
+        prompt: "Initial work",
+        binding: { projectId: project.body.id, worktreeId: null },
+        selection: target,
+        policy: { runtimeMode: "auto" },
+      }),
+    })).status).toBe(200);
+    const mainTurn = await Effect.runPromise(Queue.take(provider.started));
+
+    // Wait until the active run transitions to running.
+    await waitFor(
+      () => httpJson<{ thread: { activeRun: { status: string; runId: string } | null } }>(url, "/api/threads/steer-main"),
+      res => res.body.thread.activeRun?.status === "running",
+    );
+
+    // @file + $skill promptFragments MUST be eligible to steer an active compatible Run.
+    const steerFileSkill = await httpJson<{ kind: string; receipt: { runId: string | null } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "steer-file-skill",
+        prompt: "Check @src/index.ts with $review",
+        promptFragments: [
+          { kind: "text", text: "Check " },
+          { kind: "file", path: "src/index.ts", label: "index.ts" },
+          { kind: "text", text: " with " },
+          { kind: "skill", name: "review" },
+        ],
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "steer",
+      }),
+    });
+    expect(steerFileSkill.status).toBe(200);
+    expect(steerFileSkill.body).toMatchObject({ kind: "accepted", receipt: { runId: mainTurn.runId } });
+    expect(provider.steers).toContain("Check @src/index.ts with $review");
+
+    // @thread reference still cannot steer (must queue on auto, reject explicit steer).
+    const threadRefFragments = [
+      { kind: "text" as const, text: "Read " },
+      { kind: "thread" as const, threadId: "ref-source", label: "Reference source" },
+    ];
+    const threadRefPrompt = serializePromptFragments(threadRefFragments);
+    const steerThreadRef = await httpJson<{ error: { code: string } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "steer-thread-ref",
+        prompt: threadRefPrompt,
+        promptFragments: threadRefFragments,
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "steer",
+      }),
+    });
+    expect(steerThreadRef.status).toBe(409);
+    expect(steerThreadRef.body.error.code).toBe("Runtime:SteerUnavailable");
+
+    const queueThreadRef = await httpJson<{ kind: string; receipt: { runId: string | null } }>(url, "/api/threads/steer-main/send", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "queue-thread-ref",
+        prompt: threadRefPrompt,
+        promptFragments: threadRefFragments,
+        selection: target,
+        policy: { runtimeMode: "auto" },
+        deliveryMode: "auto",
+      }),
+    });
+    expect(queueThreadRef.status).toBe(200);
+    expect(queueThreadRef.body).toMatchObject({ kind: "accepted", receipt: { runId: null } });
+
+    await provider.completeTurn(mainTurn, "done");
+  }));

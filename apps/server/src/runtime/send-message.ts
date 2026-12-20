@@ -1,5 +1,5 @@
 import { matchReceipt } from "../shared/send-receipt.ts";
-import { normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
+import { executionTargetKey, normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
@@ -13,10 +13,12 @@ function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["exe
       return ref.expectedPresetIds ? ["crew", ref.crewId, ref.expectedPresetIds] : `crew:${ref.crewId}`;
     case "child_thread":
       return `child_thread:${ref.childThreadId}`;
+    case "target":
+      return `target:${executionTargetKey(ref.target)}`;
   }
 }
 
-function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, delegationTarget, collaborationEnabled }: SendCommandPayload): string {
+function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, collaborationEnabled, deliverableRef }: SendCommandPayload): string {
   return fingerprintCommand([
     threadId,
     prompt,
@@ -24,18 +26,15 @@ function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, sele
     attachments ?? [],
     ...(expectedRunId !== undefined ? [["expectedRunId", expectedRunId]] : []),
     ...(promptFragments?.length ? [["promptFragments", promptFragments]] : []),
-  ], selection, policy, references, delegationTarget, collaborationEnabled, executionMentions);
+    ...(deliverableRef !== undefined ? [["deliverableRef", deliverableRef]] : []),
+  ], selection, policy, references, collaborationEnabled, executionMentions);
 }
 
-export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"], delegationTarget?: SendCommandPayload["delegationTarget"], collaborationEnabled?: boolean, executionMentions?: SendCommandPayload["executionMentions"]): string {
+export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"], collaborationEnabled?: boolean, executionMentions?: SendCommandPayload["executionMentions"]): string {
   if (collaborationEnabled !== undefined) payload = [...payload, ["collaborationEnabled", collaborationEnabled]];
   if (references?.length) payload = [...payload, ["references", ...references.map(ref => ref.threadId)]];
   if (executionMentions?.length) payload = [...payload, ["executionMentions", ...executionMentions.map(executionMentionFingerprintKey)]];
   if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
-  if (delegationTarget) {
-    const targetOptions = delegationTarget.options?.map(({ id, value }) => [id, value]) ?? [];
-    payload = [...payload, ["delegationTarget", delegationTarget.instanceId, delegationTarget.model, targetOptions]];
-  }
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");

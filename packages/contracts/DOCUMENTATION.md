@@ -1,7 +1,7 @@
 ---
 owner: packages/contracts
-last_verified_at: 2026-12-16
-recheck_when: src/index.ts、src/provider/providers-contract.ts、src/runtime/execution-presets.ts、src/runtime/prompt-fragments.ts、src/runtime/thread-reference.ts、src/runtime/thread-read.ts、src/settings/settings-contract.ts、src/runtime/thread-contract.ts 或 ADR 0009 变更
+last_verified_at: 2026-12-17
+recheck_when: src/index.ts、src/provider/providers-contract.ts、src/runtime/delegation.ts、src/runtime/execution-presets.ts、src/runtime/prompt-fragments.ts、src/runtime/thread-reference.ts、src/runtime/thread-read.ts、src/settings/settings-contract.ts、src/runtime/thread-contract.ts 或 ADR 0009 变更
 ---
 
 ## 职责与非职责
@@ -21,8 +21,8 @@ recheck_when: src/index.ts、src/provider/providers-contract.ts、src/runtime/ex
 - [线程读取](src/runtime/thread-read.ts)保留成员通知来源。排队受理时已有输入 ID，运行 ID 仍可为空；[回执存储](../../apps/server/src/persistence/runtime/runtime-store.ts)与[桌面重放](../../apps/desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)按命令身份核对。成员目录与详情通过 [threadsContract](src/runtime/thread-contract.ts) 的 `listMembers` / `readMemberDetail` 暴露 [member-projection](src/runtime/member-projection.ts) 权威投影。
 - [成员追问](src/runtime/thread-contract.ts)默认排队；只有显式 `steer` 可带 `expectedRunId`，省略时保留按当前可用 Run 插话的语义。成员更正的 `status` 描述输入状态；`deliveryUnknown: true` 表示驱动投递未确认，即使暂存已取消。
 - [实例列表、全量和单实例检测](src/provider/providers-contract.ts)共用[响应](src/provider/provider-protocol.ts)，providers 必有，drivers 可以省略。认证另传 instanceId、owner 与 flow；不从模型列表推断登录结果。
-- [预设与 Crew 契约](src/runtime/execution-presets.ts)区分创建与更新：`savePreset` / `saveCrew` 不传 `id` 时由 Host 分配新 ID 创建；传入 `id` 时仅更新事务内仍存在的实体，已删除或缺失的 `id` 返回 `404 NOT_FOUND`（`Preset:NotFound` / `Crew:NotFound`），不执行 upsert 复活。整组点名可带 `expectedPresetIds` 核对原成员及顺序；该列表参与命令判重，不授予成员权限。[续发接口](src/runtime/thread-contract.ts)用查询参数 `intent=retry` 区分回合重试，不改变请求正文或回执指纹。重试须从原 Crew 标记的 `presetIds` 取得非空名单；旧冻结命令缺名单时只能匹配已有回执。普通整组选用仍只需 `crewId`。
-- [队列片段一致性](src/runtime/prompt-fragments.ts)规定 `send` / `launch` / `queueAction(edit)` 传入 `promptFragments` 时须与 `prompt`、`references`、`executionMentions` 一致；部分更新省略 `promptFragments` 时由 `reconcilePromptFragmentsForPartialEdit` 按合并后字段在无歧义前提下保持或重建片段，无法安全映射时拒绝冲突而不改写正文或丢 ID。
+- [预设与 Crew 契约](src/runtime/execution-presets.ts)提供单一目录快照 `getCatalog`（`GET /api/presets/catalog` → `presetCatalogSnapshotSchema`）、按需 `getCrew`、`deleteCrew` 与区分创建/更新的保存契约：`savePreset` / `saveCrew`（`saveCrewBodySchema.presetIds` 要求 `.min(1)`）不传 `id` 时由 Host 分配新 ID 创建；传入 `id` 时仅更新事务内仍存在的实体并保留 `createdAt`，已删除或缺失的 `id` 返回 `404 NOT_FOUND`（`Preset:NotFound` / `Crew:NotFound`），不执行 upsert 复活。目标解析入口 `resolveTarget`（`POST /api/presets/resolve-target`）与 `resolveTargetBodySchema` 定义于 [threadsContract](src/runtime/thread-contract.ts)，请求体省略客户端 `preset` 快照（`.omit({ preset: true })`），统一由 Host 按当前可见配置解析。统一 4 类执行点名 `executionMentionRefSchema`（`preset|crew|child_thread|target`，旧写路径独立 `delegationTarget` 与 `GET /api/delegation-targets` 已退役，`delegationTargetSchema` 仅留只读历史兼容）；整组点名可带 `expectedPresetIds` 核对原成员及顺序，参与命令判重但不授予成员权限。[续发接口](src/runtime/thread-contract.ts)用查询参数 `intent=retry` 区分回合重试，不改变请求正文或回执指纹。重试须从原 Crew 记录的 `presetIds` 取得非空名单；旧冻结命令缺名单时只能匹配已有回执。普通整组选用仍只需 `crewId`。
+- [结构化片段单真值](src/runtime/prompt-fragments.ts)定义 8 类 `promptFragmentSchema`（`text|preset|crew|child_thread|target|thread|file|skill`），规定 `send` / `launch` / `queueAction(edit)` 传入 `promptFragments` 时须经 `validatePromptFragmentsConsistency` 与 `prompt`、`references`、`executionMentions` 严格一致；已移除猜测式 `reconcilePromptFragmentsForPartialEdit`，仅保留 `findMentionTokenMatches` 供旧无片段排队记录在前端安全降级重开编辑。
 - [设置契约](src/settings/settings-contract.ts)区分取快照、重读、局部更新与确认覆盖。[Host 路由](../../apps/server/src/transport/http/routers.ts)逐次提交；[桌面的一次点击](../../apps/desktop/src/DOCUMENTATION.md#设置与连接)可能组合多次请求。
 
 ## 不能破坏的约束

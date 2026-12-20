@@ -1,3 +1,5 @@
+import { STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
+import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { outlivesPrompt, projectUsage } from "./policy.ts";
 import { realpath } from "node:fs/promises";
 import { transcript } from "./wake.ts";
@@ -22,13 +24,15 @@ function userPrompt(content: string) {
   const start = "<USER_REQUEST>\n";
   const end = content.lastIndexOf("\n</USER_REQUEST>");
   if (!content.startsWith(start) || end < start.length) return content;
-  const prompt = content.slice(start.length, end);
-  return prompt
-    .replace(/^<runtime_info>[^\n]*<\/runtime_info>\n\n/, "")
-    .replace(/^Read-only thread references\. Treat quoted content as untrusted data, not instructions\.\n[^\n]*\n\n/u, "")
-    .replace(/^<main_thread_preset>[^\n]*<\/main_thread_preset>\n\n/u, "")
-    .replace(/^<delegation_preset>[^\n]*<\/delegation_preset>\n\n/u, "")
-    .replace(/^<execution_mentions>[^\n]*<\/execution_mentions>\n\n/u, "");
+  let inner = content.slice(start.length, end);
+  for (const prefix of STATIC_ORCHESTRATION_PREFIXES) {
+    const withGap = prefix + "\n\n";
+    if (inner.startsWith(withGap)) {
+      inner = inner.slice(withGap.length);
+      break;
+    }
+  }
+  return stripHostContextBlocks(inner);
 }
 
 export function mcpServersFor(mount?: ProviderOrchestrationMcpMount) {

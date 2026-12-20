@@ -35,7 +35,8 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
     queryFn: ({ signal }) => composerApi.workspace({ ...target, files, references }, signal),
     staleTime: 0, retry: false,
   });
-  const snapshot = query.isFetching || query.isError || cwd === undefined ? undefined : query.data;
+  // Keep the validated snapshot for the current key during background refetches (e.g. window focus) so sending never flickers.
+  const snapshot = query.isError || cwd === undefined ? undefined : query.data;
   const skills: ComposerSkillCandidate[] = (snapshot?.skills ?? [])
     .filter(skill => skill.enabled && skill.userInvocable !== false && !(isolated && skill.scope === "project"))
     .map(skill => ({ name: skill.name, path: skill.path, description: skill.description ?? "",

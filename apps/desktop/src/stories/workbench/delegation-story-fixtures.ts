@@ -1,10 +1,11 @@
 import {
   CODEX_REASONING_OPTION_ID,
   delegationNotDispatchedSchema,
+  delegationPermissions,
   delegationResultViewSchema,
   delegationSummarySchema,
   delegationTargetSchema,
-  threadsContract, threadLiveStreamEventSchema, type DelegationStatus, type DelegationConsumptionState,
+  threadsContract, threadLiveStreamEventSchema, type DelegationMemberSummary, type DelegationStatus, type DelegationConsumptionState,
   type ThreadSnapshotWithHistory, type PendingRequest,
   type DelegationResultView,
   type DelegationSummary,
@@ -269,5 +270,42 @@ export function delegationScenario(scene: DelegationScene) {
       reasonCode: "scope_not_enforceable", reasonMessage: "Selected driver cannot enforce the requested scope.", at: new Date(now).toISOString(),
     }) });
   }
-  return { tasks, snapshots, results, events };
+  const members: DelegationMemberSummary[] = tasks.map(task => ({
+    childThreadId: task.childThreadId,
+    parentThreadId: task.parentThreadId,
+    displayName: task.title ?? task.role ?? task.handle,
+    latestHandle: task.handle,
+    latestDelegationId: task.id,
+    latestStatus: task.status,
+    runtimeMode: task.runtimeMode ?? "read-only",
+    requestedTarget: task.requestedTarget,
+    actualTarget: task.actualTarget,
+    reuse: task.status === "cancelled"
+      ? { canFollowUp: false, reasonCode: "cancelled" }
+      : task.canFollowUp === false || !delegationPermissions(task).canFollowUp
+        ? { canFollowUp: false, reasonCode: "caller_not_authorized" }
+        : { canFollowUp: true },
+    taskCount: 1,
+    latestTaskAt: task.createdAt,
+    tasks: [{
+      delegationId: task.id,
+      handle: task.handle,
+      parentRunId: task.parentRunId,
+      followUpInputId: task.followUpInputId ?? null,
+      boundRunId: task.boundRunId,
+      boundAttemptId: task.boundAttemptId,
+      ...(task.role !== undefined && { role: task.role }),
+      ...(task.title !== undefined && { title: task.title }),
+      status: task.status,
+      requestedTarget: task.requestedTarget,
+      actualTarget: task.actualTarget,
+      runtimeMode: task.runtimeMode ?? "read-only",
+      resultReady: task.resultReady,
+      consumptionState: task.consumptionState,
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+      settledAt: task.settledAt,
+    }],
+  }));
+  return { tasks, members, snapshots, results, events };
 }

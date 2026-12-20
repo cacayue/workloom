@@ -1,14 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Schema } from "effect";
+import { z } from "zod";
 import { DelegationScopeError } from "../runtime/policy-resolver.ts";
 import { ToolError, type createOrchestrationHandler } from "./orchestration-handlers.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
-import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
+import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
 
-const rpc = Schema.Struct({
-  jsonrpc: Schema.Literal("2.0"), method: Schema.String,
-  id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
-  params: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+const rpcSchema = z.object({
+  jsonrpc: z.literal("2.0"),
+  method: z.string(),
+  id: z.union([z.string(), z.number()]).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
 });
 
 export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<typeof createOrchestrationHandler>) {
@@ -35,15 +36,17 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
     let raw: unknown;
     try { raw = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
     catch { return error(-32700, "Parse error"); }
-    if (!Schema.is(rpc)(raw)) return error(-32600, "Invalid Request");
-    const { method, params } = raw;
-    if (raw.id === undefined) return res.writeHead(202).end();
-    id = raw.id;
+    const parsedRpc = rpcSchema.safeParse(raw);
+    if (!parsedRpc.success) return error(-32600, "Invalid Request");
+    const { method, params } = parsedRpc.data;
+    if (parsedRpc.data.id === undefined) return res.writeHead(202).end();
+    id = parsedRpc.data.id;
     if (method === "initialize") return send({ result: {
       protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "workloom", version: "1" },
     } });
     if (method === "tools/list") {
-      const tools = sessions.lookup(token)?.scope === "parent" ? orchestrationTools : boardTools;
+      const scope = sessions.lookup(token)?.scope;
+      const tools = scope === "parent" ? orchestrationTools : scope === "root" ? rootTools : boardTools;
       return send({ result: { tools } });
     }
     if (method !== "tools/call") return error(-32601, "Method not found");
@@ -52,7 +55,7 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
       const value = await call(token, params.name, params.arguments ?? {});
       send({ result: { content: [{ type: "text", text: JSON.stringify(value) }] } });
     } catch (cause) {
-      if (Schema.isSchemaError(cause)) return error(-32602, "Invalid params");
+      if (cause instanceof z.ZodError) return error(-32602, "Invalid params");
       const code = cause instanceof ToolError ? cause.code : cause instanceof DelegationScopeError ? cause.code : undefined;
       if (!code) return error(-32603, "Internal error");
       const primary = cause instanceof ToolError

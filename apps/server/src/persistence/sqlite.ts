@@ -1,4 +1,10 @@
-import { threadChangeSchema } from "@workloom/contracts";
+import {
+  promptFragmentsSchema,
+  threadChangeSchema,
+  toExecutionMentionRef,
+  validatePromptFragmentsConsistency,
+  type ExecutionMentionMarkerEntry,
+} from "@workloom/contracts";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -67,6 +73,31 @@ function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000 }: 
     }
     db.function("input_updated_payload", { deterministic: true }, (id, status, position, deliveryMode, targetRunId, updatedAt) =>
       JSON.stringify(threadChangeSchema.parse({ kind: "inputUpdated", input: { id, status, position, deliveryMode, targetRunId, updatedAt } })));
+    db.function("validate_prompt_fragments_json", { deterministic: true }, (prompt, fragmentsJson, referencesJson, mentionsJson) => {
+      if (typeof prompt !== "string" || typeof fragmentsJson !== "string") return null;
+      try {
+        const parsedFragments = promptFragmentsSchema.safeParse(JSON.parse(fragmentsJson));
+        if (!parsedFragments.success || !parsedFragments.data.length) return null;
+        const references = typeof referencesJson === "string"
+          ? (JSON.parse(referencesJson) as readonly { readonly threadId: string }[])
+          : [];
+        const mentions = typeof mentionsJson === "string"
+          ? (JSON.parse(mentionsJson) as readonly ExecutionMentionMarkerEntry[]).map(toExecutionMentionRef)
+          : [];
+        return validatePromptFragmentsConsistency({
+          prompt,
+          promptFragments: parsedFragments.data,
+          references,
+          executionMentions: mentions,
+          checkReferences: true,
+          checkExecutionMentions: true,
+        }) === null
+          ? fragmentsJson
+          : null;
+      } catch {
+        return null;
+      }
+    });
     const database = drizzle({ client: db });
     migrate(database, { migrationsFolder });
     db.exec("PRAGMA foreign_keys = ON");

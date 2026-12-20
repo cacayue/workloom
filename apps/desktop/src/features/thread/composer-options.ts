@@ -1,10 +1,13 @@
 import type { TFunction } from "i18next";
-import { isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ServerProviderModel, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
+import { executionTargetKey, isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ServerProviderModel, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
 import { restoreModelOptions } from "./draft-store";
 
-export function findReasoningDescriptor(model: ServerProviderModel | undefined) {
+export function findReasoningDescriptor(
+  model: ServerProviderModel | undefined,
+): Extract<ProviderOptionDescriptor, { type: "select" }> | undefined {
   return model?.capabilities?.optionDescriptors?.find(
-    descriptor => descriptor.type === "select" && (descriptor.role === "reasoning" || isReasoningOptionId(descriptor.id)),
+    (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> =>
+      descriptor.type === "select" && (descriptor.role === "reasoning" || isReasoningOptionId(descriptor.id)),
   );
 }
 
@@ -12,7 +15,7 @@ export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecu
   return queued.map(item => ({
     ...item,
     attachmentCount: item.attachments.length,
-    ...(item.references?.length || isMaintenanceCommand(item.prompt) || (item.selection && item.selection.instanceId !== ctx?.selection.instanceId)
+    ...(item.references?.length || item.executionMentions?.length || isMaintenanceCommand(item.prompt) || (item.selection && (!ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)))
       || (item.policy?.runtimeMode && item.policy.runtimeMode !== ctx?.policy.runtimeMode)
       || (item.policy?.interactionMode && item.policy.interactionMode !== ctx?.policy.interactionMode)
       ? { steerDisabledReason: steerUnavailableReason }

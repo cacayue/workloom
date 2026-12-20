@@ -1,7 +1,8 @@
 import type {
-  BoardSourceQuery, RuntimeMode, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
+  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
-  ExecutionMentionRef, PromptFragment, SaveAgentPresetBody, SaveCrewBody, TargetResolutionInput,
+  ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
+  InterruptDelegationBody,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
 
@@ -14,11 +15,11 @@ export interface FollowUpCommand {
   prompt: string;
   selection: ModelSelection;
   policy: RequestedPolicy;
-  delegationTarget?: ModelSelection;
   deliveryMode?: DeliveryMode;
   references?: NonNullable<LaunchThreadBody["references"]>;
   executionMentions?: readonly ExecutionMentionRef[];
   promptFragments?: readonly PromptFragment[];
+  deliverableRef?: string;
   attachments: AttachmentRef[];
 }
 
@@ -33,7 +34,6 @@ export const threads = {
     }
   },
   board: (threadId: string, signal: AbortSignal) => api.threads.board({ params: { threadId } }, { signal }),
-  targets: (parentMode: RuntimeMode, signal: AbortSignal) => api.threads.listDelegationTargets({ query: { parentMode } }, { signal }),
   delegations: (threadId: string, signal: AbortSignal) =>
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
   members: (threadId: string, signal: AbortSignal) =>
@@ -44,18 +44,26 @@ export const threads = {
     api.threads.readDelegationResult({ params: { threadId, delegationId }, query: { boundRunId } }, { signal }),
   cancelDelegation: (threadId: string, delegationId: string) =>
     api.threads.cancelDelegation({ params: { threadId, delegationId } }),
+  interruptDelegation: (threadId: string, delegationId: string, body: InterruptDelegationBody) =>
+    api.threads.interruptDelegation({ params: { threadId, delegationId }, body }),
   followUp: (threadId: string, body: FollowUpBody) => api.threads.sendFollowUp({ params: { threadId }, body }),
   reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
-  launch: ({ selection, delegationTarget, ...body }: LaunchThreadBody) => api.threads.launch({
-    body: { ...body, ...(delegationTarget && { delegationTarget: wireSelection(delegationTarget) }), ...(selection && { selection: wireSelection(selection) }) },
+  launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
+    body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
   }),
   snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) =>
     api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (threadId: string, { selection, delegationTarget, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry") =>
-    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: { ...body, ...(promptFragments?.length && { promptFragments: [...promptFragments] }), ...(executionMentions?.length && { executionMentions: [...executionMentions] }), ...(delegationTarget && { delegationTarget: wireSelection(delegationTarget) }), selection: wireSelection(selection) } }),
+  send: (threadId: string, { selection, executionMentions, promptFragments, deliverableRef, ...body }: FollowUpCommand, intent?: "retry") =>
+    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
+      ...body,
+      ...(promptFragments?.length && { promptFragments: [...promptFragments] }),
+      ...(executionMentions?.length && { executionMentions: [...executionMentions] }),
+      ...(deliverableRef !== undefined && { deliverableRef }),
+      selection: wireSelection(selection),
+    } }),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
   resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
@@ -66,18 +74,17 @@ export const threads = {
   unsettle: (id: string) => api.threads.unsettle({ params: { threadId: id } }),
   archive: (id: string) => api.threads.archive({ params: { threadId: id } }),
   restore: (id: string) => api.threads.restore({ params: { threadId: id } }),
+  deleteThread: (id: string) => api.threads.deleteThread({ params: { threadId: id } }),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
-  resolveTarget: (body: TargetResolutionInput & { projectId?: string | null }, signal?: AbortSignal) =>
+  resolveTarget: (body: ResolveTargetBody, signal?: AbortSignal) =>
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),
 };
 
 export const presetsApi = {
-  listPresets: (projectId: string | null, signal?: AbortSignal) =>
-    api.presets.listPresets({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
+  getCatalog: (projectId: string | null, signal?: AbortSignal) =>
+    api.presets.getCatalog({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   getPreset: (presetId: string, projectId: string | null, signal: AbortSignal) =>
     api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "preset", presetId } }, { signal }),
-  discoverCatalog: (projectId: string | null, signal?: AbortSignal) =>
-    api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "catalog" } }, signal ? { signal } : undefined),
   getCrew: (crewId: string, projectId: string | null, signal?: AbortSignal) =>
     api.presets.getCrew({ params: { crewId }, query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   savePreset: (body: SaveAgentPresetBody) => api.presets.savePreset({

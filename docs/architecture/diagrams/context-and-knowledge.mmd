@@ -1,5 +1,5 @@
 ---
-title: 上下文与知识五类关系：原话、底稿、正式知识、派生索引与失效退役
+title: 项目记忆与最佳实践闭环 · 目标架构
 config:
   theme: base
   themeVariables:
@@ -15,42 +15,25 @@ config:
     wrappingWidth: 270
 ---
 flowchart TB
-  subgraph L_RAW["1. 原话（已实现底座 + M1.8 回查）"]
-    RAW["Provider 原生会话<br/>+ thread_inputs / Attempt 轻引用<br/>仅证明当时说过什么"]
-  end
-
-  subgraph L_BOARD["2. 工作底稿（M1.8 已接线）"]
-    BOARD["按可见范围读取 · 用户在对话中更正<br/>本次主线程共识、被否方案与待答问题<br/>不派工 · 不授权 · 不替代正式知识"]
-  end
-
-  subgraph L_KNOW["3. 正式知识（正文归 Git · 对账为目标）"]
-    MD["项目 Git 仓库 Markdown<br/>唯一现行领域正文 · 术语表 · 冻结 ADR<br/>+ 轻量工作笔记（非 AGENTS.md）"]
-    STATE[("host-state.db 协调真源<br/>人类决定与同步记录 · Flag · SHA-256 凭据")]
-  end
-
-  subgraph L_IDX["4. 派生索引（Later Knowledge · 可清空重建）"]
-    IDX[("knowledge-index.db<br/>按 repo+checkout 隔离<br/>FTS5/CJK · 显式别名 · 出链/反链 · T0 只读快照")]
-  end
-
-  subgraph L_RET["5. 失效与退役（Later 目标）"]
-    RET["① 摘除过期工作笔记<br/>② 冻结历史件标替代去向退出默认召回<br/>③ 物理删档须基线核验 + 人工一次确认<br/>严禁按低命中自动删停强制规范"]
-  end
-
-  RAW -.->|"按 attempt 只读追溯"| BOARD
-  RAW -.->|"争议时按需只读查原话"| MD
-  BOARD -.->|"成熟结论按规则沉淀"| MD
-  STATE <-->|"决定同步对账 / 哈希失效降级"| MD
-  MD -->|"0-Token 监听刷新（不触碰主库）"| IDX
-  MD -->|"修订超 2 跳坍缩 / 退役"| RET
-  RET -.->|"退出默认检索（历史留 Git）"| IDX
-
-  classDef raw fill:#f8fafc,stroke:#64748b,color:#1e293b;
-  classDef board fill:#fffbeb,stroke:#d97706,color:#78350f;
-  classDef truth fill:#ecfdf5,stroke:#15803d,color:#14532d;
-  classDef derived fill:#eff6ff,stroke:#2563eb,color:#172033;
-  classDef retire fill:#fef2f2,stroke:#dc2626,color:#7f1d1d;
-  class RAW raw;
-  class BOARD board;
-  class MD,STATE truth;
-  class IDX derived;
-  class RET retire;
+  SRC["已接线：用户输入、原生历史、工作底稿<br/>定位原尝试 · 缺失明示"]
+  MEM["本机项目经验 · Markdown<br/>项目共享 · 保留范围与依据"]
+  DREAM["Dream · 手动或项目空闲<br/>增量补查、去重、核对反例"]
+  TEST["另一任务验证候选实践<br/>核对适用条件和例外"]
+  DOC["当前分支的 Git 正式知识<br/>获授权后更新已有条款"]
+  IDX["可重建索引 · 按需查读原件"]
+  USE["后续真实任务<br/>记录实际行动与结果"]
+  SRC -->|前台纠正| MEM
+  SRC -->|新增或变更材料| DREAM
+  MEM <-->|核对与修订| DREAM
+  DREAM -->|提出局部改动| TEST
+  TEST -->|验证通过且取舍已定| DOC
+  DOC --> IDX
+  MEM --> IDX
+  IDX --> USE
+  USE -->|反例回到原条目| DREAM
+  classDef existing fill:#f8fafc,stroke:#64748b,color:#1e293b;
+  classDef practice fill:#ecfdf5,stroke:#15803d,color:#14532d;
+  classDef review fill:#fff7ed,stroke:#c2410c,color:#7c2d12;
+  class SRC existing;
+  class MEM,DOC,USE practice;
+  class DREAM,TEST review;

@@ -24,6 +24,7 @@ export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
   mcpToolsReachable: true,
   canEnforceReadOnly: false,
+  compactionObservation: "unknown",
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: false,

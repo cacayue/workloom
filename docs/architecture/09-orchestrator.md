@@ -2,7 +2,7 @@
 
 **阶段与现状分界**：
 - **已交付底座（M1.6 / M1.7 `shipped`）**：[ADR 0018](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md) 单车道运行内核（L0）与 [M1.7](../milestones/M1.7.md#交付记录) 单 Host、单层（`max_depth = 1`）、纯异步星型托管委派 35 项核心能力（产品候选 `9620271b` 已独立验真交付，含 8 个 Host 本地 MCP 协作工具、共享目录单活跃写 Run 互斥、独立 Worktree 并行开发、子级追问、L0 待办复用与成员协作工作台实页接线）。
-- **实施与规划**：[M1.8](../milestones/M1.8.md) [F1 历史回查](02-runtime-and-providers.md#线程历史索引与回查)本地候选已通过独立验真。F2–F6（执行预设与 Crew、目标与方法重验、当前父线程内续问、共享 Board、自主编排实机验收）按各项区分已接线能力与待验业务；[M1.9](../milestones/M1.9.md)（主/子线程执行者切换、上下文恢复与明确责任接管）为草案待校准（依据 [ADR 0032](../decisions/0032-agent-led-orchestration.md) 与 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）；[A2](../milestones/A2.md) 为编排器完成后的人工终审（[ADR 0026](../decisions/0026-project-review-policy.md)）。
+- **已交付扩展与前置地基（M1.8 `shipped` + M1.9 R1–R7 地基重构）**：[M1.8](../milestones/M1.8.md) 已完成 [F1 历史回查](02-runtime-and-providers.md#线程历史索引与回查)、F2–F6 核心能力（执行预设与 Crew、两步目标与 Skill 重验、当前父线程内续问、共享 Board 与请求键查账）及阅读位置恢复，6 项长路径实机与体验终审承接至 [A2](../milestones/A2.md)，3 项长期治理议题剥离至 [Governance](../milestones/Governance.md)。[M1.9](../milestones/M1.9.md) 已收口 R1–R7 前置地基重构（SQLite v15 结构化存储、`promptFragments` 单真值、两阶段目标解析拆层、前后端职责边界收敛与 Crew CRUD）；其核心特性（主/子线程执行者切换、上下文恢复与明确责任接管）仍为草案待校准（依据 [ADR 0032](../decisions/0032-agent-led-orchestration.md) 与 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）；[A2](../milestones/A2.md) 为编排器完成后的人工终审（[ADR 0026](../decisions/0026-project-review-policy.md)）。
 
 **从一个人和一个主线程开始。** 人可直接指定执行者，也可授权主 Agent 在限定范围内分工；简单问题直接答，值得并行时才增加成员。Host 管身份、权限、执行、回执、写互斥与恢复；人和 Agent 决定如何调查、何时转实施、用哪些 Skill、如何判断交付。
 
@@ -19,8 +19,8 @@
 跨线程协作严格遵守 [总览全局公理](README.md#全局架构公理architectural-invariants)：
 
 - **INV-01（单协调中心）**：Host 持有父子谱系、槽位、写互斥、取消裁决与结果归属；前端重连按父/子各线程各自的 `throughSeq` 独立追平，不重发命令。
-- **INV-02（委派按需启用）**：普通单人对话不挂载委派 MCP、不建团队；仅当用户启用协作或进入对应工作台时才开放受权委派。M1.8 的线程 Board 默认可用，读写能力与委派权限分开，不自动注入内容。
-- **INV-03（事实各有来源）**：`host-state.db` 保留输入、回执、运行关联、委派账本、待决请求与底稿修订；对话正文归 Provider 原生会话；代码与文档以实际工作区和 Git 为准。不自动改写 Plan，不另建平行文件总线。
+- **INV-02（委派按需发生、默认可追溯）**：简单单人问题直接答复、不自动建团队；主线程默认允许按需调用 Workloom 可追溯委派（无需额外设置开关或审批，也不靠关键词强制派发），显式传入 `collaborationEnabled: false` 或托管子线程（`max_depth = 1`）严格禁用委派并隔离驱动原生子代理。M1.8 的线程 Board 默认可用，读写能力与委派权限分开，不自动注入内容。
+- **INV-03（事实各有来源）**：`host-state.db`（SQLite v15）保留输入、回执、运行关联、委派账本、待决请求、预设/Crew 与底稿修订；其中 `thread_inputs` 以结构化列（`prompt_fragments_json`、`execution_mentions_json`、`main_preset_json`）持久化提示片段、点名与主预设事实，`delegations` 以结构化列（`preset_source_json`、`adoption_snapshot_json`、`adoption_settled_json`）持久化预设来源与采用账本，不再借用系统事件标记字段保存状态。对话正文归 Provider 原生会话；代码与文档以实际工作区和 Git 为准。不自动改写 Plan，不另建平行文件总线。
 - **INV-04（人的决定）**：业务取舍由人决定；原生审批与敏感问题仅由有权用户对单笔有效请求裁决，父 Agent 仅可按已有决定回答非敏感普通提问。
 - **INV-05（协作完成 ≠ 业务验收）**：成员空闲、任务返回、复核通过或父级已消费通知均不自动代表任务完成、主 Agent 采纳、业务验收通过、关闭 Issue 或发布。
 
@@ -35,7 +35,7 @@ flowchart TB
     U -->|显式协作（委派与预设工具 / 桌面入口）| H
     H["L1 · Host 协作编排（OrchestrationFacade / DelegationKernel）<br/>鉴权、槽位、动态目标、单活跃写互斥、取消 CAS 与结果归属"]
     H -->|托管子线程| K
-    H <--> D[("host-state.db<br/>thread_inputs · runs · attempts · thread_events<br/>delegations · delegation_audit_events · board_revisions")]
+    H <--> D[("host-state.db (SQLite v15)<br/>thread_inputs · runs · attempts · thread_events<br/>delegations · delegation_audit_events<br/>agent_presets · crews · board_revisions · board_access_cursors")]
     K <--> D
     H -->|并行写隔离 & 决策复用| X["独立 Git Worktree + L0 PendingRequest"]
     K["L0 · 单车道运行内核<br/>命令幂等、队列/插话、事件游标与恢复"]
@@ -101,8 +101,8 @@ flowchart TB
 | --- | --- | --- |
 | [M1.6](../milestones/M1.6.md) | 已交付 | 三驱动独立执行、统一输入与按目标发现 Skill；不挂载协作工具 |
 | [M1.7](../milestones/M1.7.md) | 已交付（`9620271b`） | 单层纯异步星型托管委派 35 项：8 工具 MCP、自主/点名派发、权限与工作树隔离、追问、L0 审批复用与成员工作台实页 |
-| [M1.8](../milestones/M1.8.md) | 实施中，按[工作项](../work/)核对各项验收 | 线程历史回查、执行预设与 Crew、目标/方法重验、当前父线程内续问、共享 Board、自主编排实机验收、长期内存优化 |
-| [M1.9](../milestones/M1.9.md) | 草案待校准 | 主/子线程执行者切换、跨压缩上下文恢复与显式交付责任接管 |
+| [M1.8](../milestones/M1.8.md) | 已交付（`shipped`，实机/体验项承接 A2） | 线程历史回查、执行预设与 Crew、两步目标/Skill 重验、当前父线程内续问、共享 Board、请求键查账与阅读位置恢复；3 项治理议题转入 [Governance](../milestones/Governance.md) |
+| [M1.9](../milestones/M1.9.md) | 地基重构收口 / 草案待校准 | 已收口 R1–R7 前置地基重构（SQLite v15 结构化存储、`promptFragments` 单真值、目标解析拆层与 Crew CRUD）；主/子线程执行者切换、跨压缩上下文恢复与显式交付责任接管待校准 |
 | [A2](../milestones/A2.md) | 后续人工终审 | 达到下述完成条件后，由人在真实项目中完成讨论与研发交付两条终审路径 |
 
 ### 编排器完成条件
@@ -136,7 +136,7 @@ flowchart TB
 ## 实施验收场景（目标）
 
 - **M1.7（已交付，证据见 [m1.7-runtime-policy-recovery.md](../work/m1.7-runtime-policy-recovery.md) 与 [m1.7-f4b-delegation-ui-wiring-and-4a-verify.md](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)）**：覆盖[矩阵 A–G 35 项](09-subagent-matrix.md)的自主/点名派发、跨三驱动实调、共享目录写互斥与独立 Worktree 并行开发、只读禁写、追问返工、L0 审批与同号待办竞答、父级读后中断重读及取消/清理。
-- **M1.8（实施中）**：按 [H 域](09-subagent-matrix.md#h-执行预设与计划派发) 与 [I 域](09-subagent-matrix.md#i-从讨论到派发) 验证历史回查、预设起步、子线程续问、Board 纠偏与自主交付。
+- **M1.8（已交付，长路径实机与体验终审承接 [A2](../milestones/A2.md)）**：[H 域](09-subagent-matrix.md#h-执行预设与计划派发) 与 [I 域](09-subagent-matrix.md#i-从讨论到派发) 对应的历史回查、预设起步、两步目标重验、子线程续问、Board 纠偏与请求键查账均已接线并通过切片验真，6 项长路径/人工体验终审承接至 A2。
 - **M1.9（草案待校准）**：按 [J 域](09-subagent-matrix.md#j-从切换到接管) 验证主/子线程换执行者、多次压缩、不同驱动压缩通知差异与并发接管。
 
 > 非规范性背景调研：[2026-12-09 多 Agent 编排蓝图](../refs/2026-12-09-multi-agent-orchestration-principles/README.md) · [2026-12-13 同类编排器调研](../refs/2026-12-13-peer-orchestrator-architecture-survey/README.md)。
