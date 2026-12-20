@@ -2,6 +2,7 @@
 milestone: M1.9
 feature: foundation
 status: done
+ref: https://github.com/cacayue/workloom/issues/446
 ---
 
 # [Docs] 项目记忆架构修订与 Dream 最佳实践闭环计划
