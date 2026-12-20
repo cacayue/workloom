@@ -39,6 +39,8 @@ export interface FrozenDelegationAdoptionSnapshot {
 export interface DelegationRecord {
   readonly role?: string;
   readonly title?: string;
+  readonly deliverableRef?: string;
+  readonly taskSummary?: string;
   readonly runtimeMode: FirstExecutionContext["policy"]["runtimeMode"];
   readonly id: string;
   readonly parentThreadId: string;

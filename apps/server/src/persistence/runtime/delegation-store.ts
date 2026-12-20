@@ -2,7 +2,7 @@ import { DELEGATION_ACTIVE_STATUSES, type DelegationFilters, type DelegationReco
 import { matchesDelegation, toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type RequestedPolicy, type Run, type RuntimeMode } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
@@ -24,6 +24,7 @@ import {
   boardRevisions,
   delegationAuditEvents,
   delegations,
+  deliverableAssociations,
   runs,
   threadInputs,
   worktreeSlots,
@@ -129,15 +130,80 @@ function readLatestDispositions(db: SqliteDb, delegationIds: readonly string[]):
   return result;
 }
 
+const MAX_TASK_SUMMARY_CHARS = 160;
+
+function summarizeTaskPrompt(prompt: string | null | undefined): string | undefined {
+  if (!prompt) return undefined;
+  const normalized = prompt.replace(/\s+/g, " ").trim();
+  if (!normalized) return undefined;
+  if (normalized.length <= MAX_TASK_SUMMARY_CHARS) return normalized;
+  return normalized.slice(0, MAX_TASK_SUMMARY_CHARS - 1).trimEnd() + "…";
+}
+
+function readDeliverableRefs(db: SqliteDb, delegationIds: readonly string[]): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!delegationIds.length) return result;
+  const rows = db.select({
+    entityId: deliverableAssociations.entityId,
+    deliverableRef: deliverableAssociations.deliverableRef,
+  }).from(deliverableAssociations)
+    .where(and(
+      eq(deliverableAssociations.entityKind, "delegation"),
+      inArray(deliverableAssociations.entityId, [...delegationIds]),
+    ))
+    .all();
+  for (const row of rows) {
+    if (row.deliverableRef) result.set(row.entityId, row.deliverableRef);
+  }
+  return result;
+}
+
+function readDelegationTaskSummaries(db: SqliteDb, rows: readonly Row[]): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!rows.length) return result;
+  const runIds = [...new Set(rows.flatMap(row => (!row.followUpInputId && row.boundRunId ? [row.boundRunId] : [])))];
+  const runInputById = runIds.length
+    ? new Map(
+      db.select({ id: runs.id, inputId: runs.inputId }).from(runs)
+        .where(inArray(runs.id, runIds)).all()
+        .map(item => [item.id, item.inputId] as const),
+    )
+    : new Map<string, string>();
+  const inputIdByDelegation = new Map<string, string>();
+  for (const row of rows) {
+    const inputId = row.followUpInputId ?? (row.boundRunId ? runInputById.get(row.boundRunId) : undefined);
+    if (inputId) inputIdByDelegation.set(row.id, inputId);
+  }
+  const inputIds = [...new Set(inputIdByDelegation.values())];
+  if (!inputIds.length) return result;
+  const promptByInputId = new Map(
+    db.select({ id: threadInputs.id, prompt: threadInputs.prompt }).from(threadInputs)
+      .where(inArray(threadInputs.id, inputIds)).all()
+      .map(item => [item.id, item.prompt] as const),
+  );
+  for (const [delegationId, inputId] of inputIdByDelegation) {
+    const summary = summarizeTaskPrompt(promptByInputId.get(inputId));
+    if (summary) result.set(delegationId, summary);
+  }
+  return result;
+}
+
 export function enrichDelegationRecords(db: SqliteDb, rows: readonly Row[]): DelegationRecord[] {
   if (!rows.length) return [];
+  const delegationIds = rows.map(row => row.id);
   const adoptions = readDelegationAdoptions(db, rows);
-  const dispositions = readLatestDispositions(db, rows.map(row => row.id));
+  const dispositions = readLatestDispositions(db, delegationIds);
+  const deliverableRefs = readDeliverableRefs(db, delegationIds);
+  const taskSummaries = readDelegationTaskSummaries(db, rows);
   return rows.map(row => {
     const meta = adoptions.get(row.id);
     const resultDisposition = dispositions.get(row.id);
+    const deliverableRef = deliverableRefs.get(row.id);
+    const taskSummary = taskSummaries.get(row.id);
     return {
       ...toDelegationRecord(row),
+      ...(deliverableRef && { deliverableRef }),
+      ...(taskSummary && { taskSummary }),
       ...(meta?.presetId && { presetId: meta.presetId }),
       ...(meta?.presetSource && { presetSource: meta.presetSource }),
       ...(meta?.adoption && { adoption: meta.adoption }),
@@ -180,12 +246,16 @@ function audit(tx: WriteTxDb, key: DelegationResultMeta, eventKind: string, at: 
 }
 
 function batchFields(rows: Row[]) {
+  const formatHandle = (row: Row) => {
+    const label = row.title?.trim() || row.role?.trim();
+    return label ? `${row.shortHandle} (${label})` : row.shortHandle;
+  };
   return {
     delegationId: rows[0]!.id,
     delegationMetaJson: rows.map(binding),
     prompt: rows.map(row =>
-      row.status === "blocked" ? `${row.shortHandle}: 子成员提问，请用 agent_ps 查看，普通问题可用 agent_answer 回答。` :
-      `[${row.runtimeMode}] ${row.shortHandle}: ${row.status}`).join("\n"),
+      row.status === "blocked" ? `${formatHandle(row)}: 子成员提问，请用 agent_ps 查看，普通问题可用 agent_answer 回答。` :
+      `[${row.runtimeMode}] ${formatHandle(row)}: ${row.status}`).join("\n"),
   };
 }
 
@@ -468,9 +538,16 @@ export function recordFollowUp(tx: WriteTxDb, input: {
     status: delegations.status,
     cancelRequestedAt: delegations.cancelRequestedAt,
     followUpInputId: delegations.followUpInputId,
-  }).from(delegations).where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.childThreadId, childThreadId))).all();
+    role: delegations.role,
+    title: delegations.title,
+  }).from(delegations)
+    .where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.childThreadId, childThreadId)))
+    .orderBy(asc(delegations.createdAt), asc(delegations.id))
+    .all();
   if (!existing.length || isMemberCancelled(existing))
     throw new RuntimeError("Thread:ReadOnly");
+  const inheritedRole = [...existing].reverse().find(item => item.role?.trim())?.role ?? undefined;
+  const inheritedTitle = [...existing].reverse().find(item => item.title?.trim())?.title ?? undefined;
   if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
     throw new DelegationAdmissionError("scope_not_enforceable");
   const inputRow = tx.select({ prompt: threadInputs.prompt }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
@@ -482,6 +559,8 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   const row = tx.insert(delegations).values({
     runtimeMode: input.runtimeMode,
     id: randomUUID(), parentThreadId, parentRunId, childThreadId, depth: 1,
+    ...(inheritedRole && { role: inheritedRole }),
+    ...(inheritedTitle && { title: inheritedTitle }),
     requestKey: "follow-up:" + inputId, payloadHash: input.payloadHash,
     followUpInputId: inputId, boundRunId: input.runId, shortHandle: allocateShortHandle(tx, parentThreadId),
     status: "queued", requestedTargetJson: JSON.stringify(input.selection),

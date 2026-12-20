@@ -115,6 +115,8 @@ function buildCollaborationRecoverySummary(
       runtimeMode: row.runtimeMode,
       ...(row.role && { role: row.role }),
       ...(row.title && { title: row.title }),
+      ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
+      ...(row.taskSummary && { taskSummary: row.taskSummary }),
       actualTarget: row.actualTarget,
       requestedTarget: row.requestedTarget,
     };
@@ -168,7 +170,7 @@ function buildCollaborationRecoverySummary(
   }
 
   return {
-    note: "Do not respawn in-flight, unread, or rereadable delegations. readAt/consumedAt prove technical read only, never business adoption or workspace implementation; verify actual candidate and decisions.",
+    note: "Do not respawn in-flight, unread, or rereadable delegations. Verify handle, title/role/deliverableRef/taskSummary, and boundRunId before agent_interrupt so partial pauses never stop unrelated delegations; a bare continue after model switch does not lift an explicit pause. readAt/consumedAt prove technical read only, never business adoption or workspace implementation; verify actual candidate and decisions.",
     totalDelegations: records.length,
     shownDelegations: selected.length,
     counts,

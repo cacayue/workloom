@@ -62,7 +62,7 @@ const argumentHints: Record<string, string> = {
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
   agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."}}.',
   agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
-  agent_interrupt: 'Use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt one specific active Run.',
+  agent_interrupt: 'First verify handle, title/taskSummary/deliverableRef, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
   agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
   handoff_read: 'Use {} to list responsibilities, or pass {"deliverableRef":"..."}, {"ownerThreadId":"..."} or {"includeCandidate":true} to inspect the authoritative candidate.',
   handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}.',
@@ -399,14 +399,16 @@ export function createOrchestrationHandler(deps: Dependencies) {
           const member = membersByChild.get(row.childThreadId);
           const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
           const rowCheckout = checkoutsById.get(row.id);
+          const rowCwd = normalizeCheckoutCwd(rowCheckout?.root ?? row.adoption?.cwd);
           const queueWait = describeCheckoutQueueWait(
             row.status,
             row.runtimeMode,
-            normalizeCheckoutCwd(rowCheckout?.root ?? row.adoption?.cwd),
+            rowCwd,
             context.policy.runtimeMode,
             parentCwd,
             activeSiblingWriterCwds,
           );
+          const writerExitUnconfirmed = row.runtimeMode !== "read-only" && facade.isWriterBlocked(rowCheckout?.root ?? row.adoption?.cwd);
           return {
             ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
             delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
@@ -415,7 +417,10 @@ export function createOrchestrationHandler(deps: Dependencies) {
             consumedAt: row.consumedAt,
             ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
             handle: row.handle, role: row.role, title: row.title,
+            ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
+            ...(row.taskSummary && { taskSummary: row.taskSummary }),
             status: row.status,
+            ...(writerExitUnconfirmed && { writerExitConfirmed: false }),
             ...(queueWait && queueWait),
             requestedTarget: row.requestedTarget,
             actualTarget: row.actualTarget,
