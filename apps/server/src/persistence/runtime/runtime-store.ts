@@ -1,5 +1,5 @@
 import { recordFollowUp } from "./delegation-store.ts";
-import { bindDeliverableAssociation, checkInputResponsibilityStale } from "./responsibility-store.ts";
+import { bindDeliverableAssociation, checkInputResponsibilityStale, checkParentRunResponsibilityStale } from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
@@ -35,6 +35,7 @@ function queueRun(
   payloadHash: string,
   resolvedExecution: ResolvedExecutionMetadata | undefined,
   at: string,
+  deliverableOwnerThreadId = command.threadId,
 ) {
   const { scope, commandId, threadId, prompt } = command;
   const inputId = randomUUID();
@@ -44,7 +45,7 @@ function queueRun(
     attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
     expectedBindingJson: normalizeThreadBinding(firstContext), createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
   if (command.deliverableRef) {
-    bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, threadId, at);
+    bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, deliverableOwnerThreadId, at);
   }
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
   const receipt = { scope, commandId, threadId, inputId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
@@ -104,6 +105,21 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Thread:ReadOnly");
       if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
+      const deliverableOwnerThreadId = followUp?.parentThreadId ?? threadId;
+      if (followUp && !command.deliverableRef) {
+        const inheritedStale = checkParentRunResponsibilityStale(
+          db,
+          followUp.parentRunId,
+          followUp.parentThreadId,
+          firstContext.policy.runtimeMode,
+        );
+        if (inheritedStale.stale) {
+          throw new RuntimeError(
+            "Runtime:PolicyNotAllowed",
+            `交付物 ${inheritedStale.deliverableRef} 责任已移交或结案，禁止向旧责任可写成员派发或插话。`,
+          );
+        }
+      }
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
@@ -145,7 +161,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           ...executionInputColumns(command, resolvedExecution),
           attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         if (command.deliverableRef) {
-          bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, threadId, at);
+          bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, deliverableOwnerThreadId, at);
         }
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
@@ -154,7 +170,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
       if (command.deliveryMode === "steer") throw new RuntimeError("Runtime:SteerUnavailable");
-      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
+      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at, deliverableOwnerThreadId);
       bind(run.inputId, run.id);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       const updated = db.update(threads).set({ collaborationEnabled, settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;

@@ -35,6 +35,8 @@ import { appendThreadEvent } from "./thread-events.ts";
 import {
   bindDeliverableAssociation,
   checkDelegationResponsibilityStale,
+  checkDeliverableAssociationStale,
+  readDirectInputAssociation,
   reconcileQueuedDelegationNotifications,
   recordLateTransferredDelegation,
   resolveInputAssociation,
@@ -575,7 +577,8 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   if (input.agentFollowUp) {
     audit(tx, { delegationId: row.id, boundRunId: row.boundRunId!, boundAttemptId: row.boundAttemptId }, "agent_follow_up", at, { inputId });
   }
-  const inheritedAssoc = resolveInputAssociation(tx, source.inputId);
+  const explicitAssoc = readDirectInputAssociation(tx, inputId);
+  const inheritedAssoc = explicitAssoc ?? resolveInputAssociation(tx, source.inputId);
   if (inheritedAssoc) {
     bindDeliverableAssociation(tx, "delegation", row.id, inheritedAssoc.deliverableRef, parentThreadId, at, inheritedAssoc.deliverableVersion);
   }
@@ -950,6 +953,15 @@ export function createDelegationStore(db: SqliteDb) {
           const parentRunRow = tx.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, input.parentRunId)).get();
           const inherited = parentRunRow ? resolveInputAssociation(tx, parentRunRow.inputId) : null;
           if (inherited) {
+            if (input.requestedRuntimeMode !== "read-only") {
+              const stale = checkDeliverableAssociationStale(tx, inherited, input.parentThreadId);
+              if (stale.stale) {
+                throw new RuntimeError(
+                  "Runtime:PolicyNotAllowed",
+                  `交付物 ${stale.deliverableRef} 责任已移交或结案，禁止派生旧责任可写成员。`,
+                );
+              }
+            }
             bindDeliverableAssociation(tx, "delegation", delegationId, inherited.deliverableRef, input.parentThreadId, input.at, inherited.deliverableVersion);
           }
         }

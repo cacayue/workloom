@@ -211,6 +211,14 @@ function readEntityAssociation(
     .get() ?? null;
 }
 
+export function readDirectInputAssociation(
+  db: SqliteDb,
+  inputId: string,
+): ResolvedDeliverableAssociation | null {
+  const direct = readEntityAssociation(db, "input", inputId);
+  return direct ? { deliverableRef: direct.deliverableRef, deliverableVersion: direct.deliverableVersion } : null;
+}
+
 export function bindDeliverableAssociation(
   tx: WriteTxDb,
   entityKind: "input" | "delegation",
@@ -341,6 +349,27 @@ export function resolveInputAssociation(
     break;
   }
   return null;
+}
+
+export function checkDeliverableAssociationStale(
+  db: SqliteDb,
+  assoc: ResolvedDeliverableAssociation | null,
+  ownerThreadId: string,
+): StaleResponsibilityCheck {
+  return checkAssociationStale(db, assoc, ownerThreadId);
+}
+
+export function checkParentRunResponsibilityStale(
+  db: SqliteDb,
+  parentRunId: string,
+  parentThreadId: string,
+  runtimeMode?: RuntimeMode,
+): StaleResponsibilityCheck {
+  if (runtimeMode === "read-only") return { stale: false };
+  const parentRun = db.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, parentRunId)).get();
+  if (!parentRun) return { stale: false };
+  const assoc = resolveInputAssociation(db, parentRun.inputId);
+  return checkAssociationStale(db, assoc, parentThreadId);
 }
 
 export function checkDelegationResponsibilityStale(
