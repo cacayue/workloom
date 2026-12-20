@@ -625,22 +625,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ...(providerThreadId !== undefined && { targetProviderThreadId: providerThreadId }),
           loadMaterial: () => {
             const isManagedChild = !!delegations.managedChild(claim.threadId);
-            let responsibilityState = null;
-            if (!isManagedChild && responsibilities && !threadSnapshot?.thread.readOnly && !threadSnapshot?.thread.parentThreadId) {
-              try {
-                responsibilityState = responsibilities.read(
-                  { includeClosed: true },
-                  {
-                    callerThreadId: claim.threadId,
-                    callerKind: "agent",
-                    projectId: context.projectId,
-                    worktreeId: context.worktreeId,
-                  },
-                );
-              } catch {
-                responsibilityState = null;
-              }
-            }
+            const responsibilityState = !isManagedChild && responsibilities &&
+              threadSnapshot && !threadSnapshot.thread.readOnly && threadSnapshot.thread.parentThreadId === null
+              ? responsibilities.read({ includeClosed: true }, {
+                  callerThreadId: claim.threadId,
+                  callerKind: "agent",
+                  projectId: context.projectId,
+                  worktreeId: context.worktreeId,
+                })
+              : null;
             return {
               board: board.view(claim.threadId),
               pendingRequests: executor.listPendingRequests(claim.threadId),
