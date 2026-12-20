@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | 当前已落地代码与写入入口 | [现行代码领域地图](codebase-domain-map.md) · 各源码目录 `DOCUMENTATION.md` | 描述已接线现状（As-Is），不推断未实现规划 |
 | 用户动作、操作后果与界面规则 | [产品规则](../product/README.md) · [术语表](../product/glossary.md) · [界面地图](../../ui-design/README.md#界面地图) | 布局、Token 与签字 Story 归 `ui-design/` |
-| 各领域架构与契约（当前 vs 目标） | 本目录 `01`–`10` 专题正文（见下表） | 专题内显式区分「当前实现」与「目标架构」 |
+| 各领域架构与契约（当前 vs 目标） | 本目录 `01`–`11` 专题正文（见下表） | 专题内显式区分「当前实现」与「目标架构」 |
 | 交付范围与分期口径 | [产品路线图](../../ROADMAP.md) · [里程碑](../milestones/) | 架构不记进度；路线图由本地 PM 确定性生成 |
 | 某版本实测、签字与盲区证据 | [本地工作项](../work/) | 不把目标描述当成已通过验收或现行缺陷 |
 | 关键取舍理由与重议条件 | [架构决策记录（ADR）](../decisions/README.md) | 仅记录重大权衡；旧 ADR 保留身份与修订反链 |
@@ -88,6 +88,7 @@
 | 08 | [参考采纳索引](08-references.md) | 上游方法/参考项目与 Workloom 本地边界选择（含 `diagnosing-bugs` 等溯源） | 按需查阅，非实施阶段 |
 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | 跨线程不变量、三层架构与分期；细则分载 [委派](09-delegation.md)、[协作](09-collaboration.md) 与 [矩阵](09-subagent-matrix.md) | M1.7/M1.8 已交付 + M1.9 地基收口/草案 |
 | 10 | [UI 设计画布与设计交接](10-ui-design-canvas.md) | `design-studio`、`design-handoff` 冻结交接包、`html-to-layers` 与人工 UI 签字边界 | Later Canvas-Collab（尚未实现） |
+| 11 | [对话执行可观测性](11-observability.md) · [事实目录](11-facts.md) | 事实归属、采集隔离、因果投影与录制授权 | M1.10 目标设计；目录标注现状 |
 
 UI 视觉规范、双主题（Loom Atelier：`Loom Obsidian` / `Loom Vellum`）与令牌契约唯一维护于 [DESIGN.md](../../ui-design/DESIGN.md)，画面与组件在 [Storybook 离线评审包](../../ui-design/README.md) 核验。
 

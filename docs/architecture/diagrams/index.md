@@ -2,7 +2,7 @@
 template: doc
 theme: paper
 title: Workloom 架构阅读目录与核心图示
-subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构）
+subtitle: 文档 00–11 · 六组同步核心图（当前实现与目标架构）
 ---
 本页聚合 Workloom 现行架构文档与同步导出的六组核心图示。每张图均标明「当前实现（As-Is）」或「目标架构（Target / Later）」，以所属专题正文为唯一维护源，进度以 [ROADMAP.md](../../../ROADMAP.md) 与 `pnpm pm:status` 为准。
 
@@ -23,6 +23,7 @@ subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构�
 | 08 | [参考采纳索引](../08-references.md) | 上游方法原件与本地选择分开 |
 | 09 | [编排总览](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [子代理验收矩阵](../09-subagent-matrix.md) | M1.7 已交付 + M1.8 实施中 + M1.9 草案 |
 | 10 | [UI 设计画布与设计交接](../10-ui-design-canvas.md) | Later Canvas-Collab、冻结交接与人工签字 |
+| 11 | [对话执行可观测性](../11-observability.md) · [事实目录](../11-facts.md) | M1.10 目标设计与现状核对 |
 
 ## B 图 1 · 当前实现与目标架构
 
