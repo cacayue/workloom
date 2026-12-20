@@ -29,5 +29,9 @@ export function resolveThreadTitle(
       : t("responsibilityAuthUnavailableThread");
   }
   const title = matched.title.trim() || t("untitled");
-  return isCurrent ? t("responsibilityAuthCurrentThread", { title }) : title;
+  const isArchived = Boolean(matched.archivedAt);
+  if (isCurrent && isArchived) return t("responsibilityAuthCurrentArchivedThread", { title });
+  if (isCurrent) return t("responsibilityAuthCurrentThread", { title });
+  if (isArchived) return t("responsibilityAuthArchivedThread", { title });
+  return title;
 }

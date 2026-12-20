@@ -361,6 +361,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
 
   return {
     checkout,
+    isWriterBlocked: (cwd: string | null | undefined) => Boolean(cwd && isWriterBlockedForCwd?.(cwd)),
     ownsChild: (parentThreadId: string, childThreadId: string) => kernel.ownsChild(parentThreadId, childThreadId),
     isAuthorizedReference: (targetThreadId: string, sourceThreadId: string) => isAuthorizedReference?.(targetThreadId, sourceThreadId) === true,
     async answer(parent: ParentCaller, input: {
@@ -922,6 +923,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
           delegationId: row.id,
           handle: row.shortHandle,
           childThreadId: row.childThreadId,
+          ...(row.role && { role: row.role }),
+          ...(row.title && { title: row.title }),
+          ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
+          ...(row.taskSummary && { taskSummary: row.taskSummary }),
           expectedRunId: body.expectedRunId,
           actualRunId,
           outcome,

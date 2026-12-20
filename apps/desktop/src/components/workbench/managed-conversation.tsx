@@ -472,7 +472,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         }
         setFailure(t("sendCommandConflict"));
       } catch (error) {
-        setFailure(message(error));
+        setFailure(error instanceof Error ? formatApiFailure(error, t, "memberFollowUp") : t("reconnect"));
         void memberDetail.refetch();
       }
       return false;

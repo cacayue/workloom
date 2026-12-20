@@ -48,7 +48,8 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
     properties: { deliverableRef: { type: "string" } }, required: ["prompt"],
   });
   expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
-    properties: { expectedRunId: { type: "string" }, selection: { type: "object" } }, required: ["childThreadId", "commandId", "prompt"],
+    properties: { expectedRunId: { type: "string" }, selection: { type: "object" }, deliverableRef: { type: "string" } },
+    required: ["childThreadId", "commandId", "prompt"],
   });
   expect(orchestrationTools.find(tool => tool.name === "agent_interrupt")?.inputSchema).toMatchObject({
     properties: { handle: { type: "string" }, expectedRunId: { type: "string" }, requestKey: { type: "string" } },
@@ -68,7 +69,8 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   });
   expect(mount.staticInstructions).toContain("transferTargets");
   expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
-  expect(mount.instructionFingerprint).toBe("80d71b3cc40dc846617aa21544a923bfded684977c75de5a64e94bf7ed2e460e");
+  expect(mount.staticInstructions).toContain("transferred or closed deliverables");
+  expect(mount.instructionFingerprint).toBe("f5bda25d4b3846c90d7a07b7c3ad24661e8967d278aa2476a7007e019383ef5e");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);

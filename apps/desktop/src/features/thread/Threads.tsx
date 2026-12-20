@@ -116,7 +116,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
         projectName={project?.name}
-        runningThreads={localDraft && project ? props.model.threadRows.filter(row => row.projectId === project.id && row.activeRun?.status === "running").length : 0}
+        runningThreads={localDraft && project ? props.model.threadRows.filter(row => !row.archivedAt && row.projectId === project.id && row.activeRun?.status === "running").length : 0}
         workspaceBrief={<div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 font-mono-code text-xs text-secondary empty:hidden">
           {currentBranch && <span>{currentBranch}</span>}
           {activeSlots.length > 0 && <span>Worktree × {activeSlots.length}</span>}

@@ -625,6 +625,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ...(providerThreadId !== undefined && { targetProviderThreadId: providerThreadId }),
           loadMaterial: () => {
             const isManagedChild = !!delegations.managedChild(claim.threadId);
+            const responsibilityState = !isManagedChild && responsibilities &&
+              threadSnapshot && !threadSnapshot.thread.readOnly && threadSnapshot.thread.parentThreadId === null
+              ? responsibilities.read({ includeClosed: true }, {
+                  callerThreadId: claim.threadId,
+                  callerKind: "agent",
+                  projectId: context.projectId,
+                  worktreeId: context.worktreeId,
+                })
+              : null;
             return {
               board: board.view(claim.threadId),
               pendingRequests: executor.listPendingRequests(claim.threadId),
@@ -632,6 +641,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
                 collaborationRecords: delegations.listByParent(claim.threadId),
                 listPendingRequests: executor.listPendingRequests,
               }),
+              ...(responsibilityState && { responsibilityState }),
             };
           },
         }));
@@ -820,6 +830,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     type HandoffCaller = {
       readonly callerKind: "agent" | "user";
       readonly callerRunId?: string;
+      readonly verifiedDelegationIds?: ReadonlySet<string>;
+      readonly onTargetsPresented?: (delegationIds: readonly string[]) => void;
       readonly recheck?: () => void;
     };
     const resolveCheckoutBinding = (threadId: string) => {
@@ -961,6 +973,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           sourceThreadId,
           deliverableRef: body.deliverableRef,
           ...(body.associatedDelegationIds && { associatedDelegationIds: body.associatedDelegationIds }),
+          ...(body.associatedInputIds && { associatedInputIds: body.associatedInputIds }),
           candidateCheckoutPaths,
         });
         for (const child of relevantChildren) {
@@ -991,7 +1004,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 
       await authorizeMutation(callerThreadId);
       caller.recheck?.();
-      return responsibilities.transfer(
+      const result = responsibilities.transfer(
         body,
         now(),
         {
@@ -999,6 +1012,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           callerKind: caller.callerKind,
           ...(caller.callerRunId && { callerRunId: caller.callerRunId }),
           operator,
+          ...(caller.verifiedDelegationIds && { verifiedDelegationIds: caller.verifiedDelegationIds }),
+          ...(caller.onTargetsPresented && { onTargetsPresented: caller.onTargetsPresented }),
           ...(caller.recheck && { recheck: caller.recheck }),
         },
         {
@@ -1008,6 +1023,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ...candidateCheck,
         },
       );
+      if (result.kind === "transferred" && accepting) Queue.offerUnsafe(wake, undefined);
+      return result;
     };
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
