@@ -1,6 +1,6 @@
 # 07 面向人和 Agent 的项目知识库与记忆
 
-**目标架构 · [Later Knowledge](../milestones/Later-Knowledge.md)，已确认、未实施。** [ADR 0033](../decisions/0033-project-memory-and-dream.md) · [ADR 0034](../decisions/0034-memory-scope-and-dream-recovery.md) · [开发计划与验收](../plans/2026-12-19-project-memory/PLAN.md) · [架构总览](README.md)
+**目标架构 · [M1.11](../milestones/M1.11.md)，已确认、未实施。** [ADR 0033](../decisions/0033-project-memory-and-dream.md) · [ADR 0034](../decisions/0034-memory-scope-and-dream-recovery.md) · [开发计划与验收](../plans/2026-12-19-project-memory/PLAN.md) · [架构总览](README.md)
 
 用户昨天纠正“超时不能证明未受理”，今天换线程问“没回复，要不要再派一次？” Agent 应当找到适用经验，核对当前分支契约与原请求状态，再决定下一步。后续发现例外，要能修正同一处经验。**首版包括手动和空闲 Dream，以及最佳实践被另一任务验证或反驳的全过程。** 自动整理默认关闭，日常读写独立可用。
 

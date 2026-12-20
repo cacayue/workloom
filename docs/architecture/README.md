@@ -99,7 +99,9 @@ UI 视觉规范、双主题（Loom Atelier：`Loom Obsidian` / `Loom Vellum`）�
 | --- | --- | --- | --- |
 | **M1.1–M1.7** | 已交付底座 | [M1.6](../milestones/M1.6.md) · [M1.6.1](../milestones/M1.6.1.md) · [M1.7](../milestones/M1.7.md) | 本机单 Host 对话、三驱动独立执行、Linux 桌面安装与单层异步星型托管委派已交付 |
 | **M1.8** | 已交付（`shipped`） | [M1.8](../milestones/M1.8.md) | F1–F6（历史回查、预设/Crew、目标重验、子线程续问、共享 Board、请求键查账）及[切回阅读位置](../work/m1.8-f7-reading-restore.md)主体已交付；6 项长路径/实机体验终审承接至 [A2](../milestones/A2.md)；[长期内存](../work/m1.8-f7-a-desktop-memory.md)、[场景知识](../work/m1.8-scenario-knowledge.md)与[交接契约](../work/m1.8-handoff-contract.md)剥离至 [Governance](../milestones/Governance.md) |
-| **M1.9（Now）** | 地基重构收口 / 草案待校准 | [M1.9](../milestones/M1.9.md) | R1–R7 前置地基重构（SQLite v15 结构化存储、`promptFragments` 单真值、目标解析拆层、前后端边界收敛与 Crew CRUD）收口；主/子线程执行者切换、上下文恢复与明确责任接管草案待校准 |
+| **M1.9** | 例外收口 | [M1.9](../milestones/M1.9.md) | 执行者切换、上下文恢复与责任接管已合入 dev，剩余复验交 A2 |
+| **M1.10（Now）** | 已锁定 | [M1.10](../milestones/M1.10.md) | 对话全链路监控，默认采集与按需诊断 |
+| **M1.11（Next）** | 草案 | [M1.11](../milestones/M1.11.md) | 项目记忆与 Dream |
 | **A2（Later）** | 人工终审 | [A2](../milestones/A2.md) | 满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后，由人在真实项目中完成讨论与研发两条路径终审 |
 | **Later 主题** | 远期方向 | [Knowledge](../milestones/Later-Knowledge.md) · [Workbench](../milestones/Later-Workbench.md) · [Canvas-Collab](../milestones/Later-Canvas-Collab.md) | 知识库与代码图谱、插件装配与 PM 工作台、UI 设计画布回嵌与局域网多人协作；均按后续实证立项 |
 

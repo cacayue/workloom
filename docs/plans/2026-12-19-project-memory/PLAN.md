@@ -1,6 +1,6 @@
 # Workloom 项目记忆与 Dream 开发计划
 
-2026-12-19 · **方案已确认，仅规划，未启动开发。** 归属 [Later Knowledge](../../milestones/Later-Knowledge.md)，不追加到 M1.9。[架构](../../architecture/07-knowledge-memory.md) · [ADR 0033](../../decisions/0033-project-memory-and-dream.md) · [ADR 0034](../../decisions/0034-memory-scope-and-dream-recovery.md) · [技术依据](research/README.md) · [图文概览](review.html)
+2026-12-19 · **方案已确认，仅规划，未启动开发。** 归属 [M1.11 草案](../../milestones/M1.11.md)，不追加到 M1.9。[架构](../../architecture/07-knowledge-memory.md) · [ADR 0033](../../decisions/0033-project-memory-and-dream.md) · [ADR 0034](../../decisions/0034-memory-scope-and-dream-recovery.md) · [技术依据](research/README.md) · [图文概览](review.html)
 
 ## 首版要改变什么
 
