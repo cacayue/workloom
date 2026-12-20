@@ -26,6 +26,7 @@ import {
   delegationAuditEvents,
   delegations,
   deliverableAssociations,
+  deliverableResponsibilities,
   projects,
   runs,
   threadEvents,
@@ -2396,3 +2397,494 @@ it.live("B4: keeps unconfirmed writer locked until credible session/process exit
     });
     expect(readUnbound.transferTargets).toBeUndefined();
   })));
+
+  it.live("E15-follow-up: blocks unattributed follow-up on writable child with transferred/closed deliverables while preserving sibling, read-only, explicit active reuse, replay, and anti-steer-laundering", () =>
+    Effect.scoped(Effect.gen(function* () {
+      const root = mkdtempSync(join(tmpdir(), "wl-e15-followup-"));
+      yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(root, { recursive: true, force: true })));
+      const repo = join(root, "repo");
+      mkdirSync(repo);
+      execFileSync("git", ["init", "-q", "-b", "main", repo]);
+      execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"]);
+
+      let nextSession = 0;
+      const startedByThread = new Map<string, Queue.Queue<ProviderTurnInput>>();
+      const startedQueue = (threadId: string) => {
+        let q = startedByThread.get(threadId);
+        if (!q) {
+          q = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
+          startedByThread.set(threadId, q);
+        }
+        return q;
+      };
+      const queuesByThread = new Map<string, { sessionId: string; events: Queue.Queue<ProviderSessionEvent, Cause.Done> }>();
+      const mountByThread = new Map<string, { endpointUrl: string; bearerToken: string; tools: readonly string[] }>();
+      const steerCalls: { threadId: string; prompt: string }[] = [];
+
+      const adapter: ProviderAdapter = {
+        instanceId: "codex",
+        driverKind: "codex",
+        getCapabilities: () => Effect.succeed({
+          supportsResume: true, supportsInterrupt: true, supportsSteer: true, supportsRollback: false,
+          supportsFork: false, supportsModelSelection: true, supportsUnload: false,
+          supportsEventSubscription: true, supportedRuntimeModes: ["read-only", "auto", "full-access"],
+          supportsMcpConfig: true, mcpToolsReachable: true, canEnforceReadOnly: true,
+        }),
+        openSession: input => {
+          const sessionId = `e15-session-${++nextSession}`;
+          const events = Effect.runSync(Queue.unbounded<ProviderSessionEvent, Cause.Done>());
+          return Effect.succeed({
+            instanceId: "codex",
+            driverKind: "codex",
+            providerSessionId: sessionId,
+            subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(events) }),
+            ensureThread: ensureInput => {
+              queuesByThread.set(ensureInput.threadId, { sessionId, events });
+              if (input.orchestrationMcp) mountByThread.set(ensureInput.threadId, input.orchestrationMcp);
+              return Effect.succeed("thread-" + ensureInput.threadId);
+            },
+            resumeThread: () => Effect.void,
+            startTurn: turnInput => {
+              queuesByThread.set(turnInput.threadId, { sessionId, events });
+              if (input.orchestrationMcp) mountByThread.set(turnInput.threadId, input.orchestrationMcp);
+              return Queue.offer(startedQueue(turnInput.threadId), turnInput).pipe(Effect.as("turn-" + turnInput.runId));
+            },
+            steerTurn: steerInput => Effect.sync(() => {
+              steerCalls.push({ threadId: steerInput.threadId, prompt: steerInput.prompt });
+            }),
+            interruptTurn: interruptInput => Queue.offer(events, {
+              ...interruptInput,
+              providerSessionId: sessionId,
+              at: new Date().toISOString(),
+              type: "turn.terminal",
+              status: "interrupted",
+            }).pipe(Effect.asVoid),
+            respondToRuntimeRequest: () => Effect.void,
+            readThreadSnapshot: snapInput => Effect.succeed({
+              threadId: snapInput.threadId,
+              providerThreadId: snapInput.providerThreadId,
+              capturedAt: "2026-12-18T00:00:00Z",
+              title: "Thread",
+              latestTurn: null,
+              messages: [],
+              toolCalls: [],
+              pendingRequests: [],
+            }),
+          });
+        },
+      };
+
+      const snapshot = Effect.succeed<ServerProvider>({
+        instanceId: "codex", driver: "codex", installed: true, enabled: true, version: null, status: "ready",
+        auth: { status: "authenticated" }, checkedAt: "2026-12-18T00:00:00Z", supportedRuntimeModes: ["auto", "read-only", "full-access"],
+        models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
+        skills: [],
+        slashCommands: [],
+      });
+      const driver: ProviderDriver<unknown> = {
+        driverKind: "codex",
+        metadata: { displayName: "Codex", hasDefaultInstance: true },
+        defaultConfig: () => ({}),
+        create: input => Effect.succeed({
+          instanceId: input.instanceId, driverKind: "codex", enabled: true, displayName: "Codex", adapter,
+          continuationIdentity: { driverKind: "codex", continuationKey: "test" },
+          snapshot: { getSnapshot: snapshot, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
+        }),
+      };
+
+      const { url } = yield* createHostProgram(runtimePaths({ WORKLOOM_HOME: root }, repo), 0, driver);
+      yield* Effect.promise(async () => {
+        const project = await post(url, "/api/projects", { name: "WorkloomMobile-seq2", workspaceRoot: repo });
+        const takeTurn = (threadId: string) => Effect.runPromise(Queue.take(startedQueue(threadId)));
+        const waitRunning = async (threadId: string, turn: ProviderTurnInput) => {
+          const abort = new AbortController();
+          try {
+            const snap0 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+            const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap0.throughSeq}`, abort.signal);
+            const isRunningWithStart = (snap: { runs?: { id: string; status: string }[]; attempts?: { runId: string; native?: { startedAt?: string | null } }[] }) =>
+              snap.runs?.some(r => r.id === turn.runId && r.status === "running") &&
+              snap.attempts?.some(a => a.runId === turn.runId && Boolean(a.native?.startedAt));
+            if (!snap0.runs?.some((r: { id: string; status: string }) => r.id === turn.runId && r.status === "running")) {
+              while (true) {
+                const frame = await next();
+                if (frame.type === "sync.event" && frame.entry.change.kind === "runUpdated" &&
+                    frame.entry.change.run.id === turn.runId && frame.entry.change.run.status === "running") {
+                  break;
+                }
+              }
+            }
+            const entry = queuesByThread.get(threadId)!;
+            const at = new Date().toISOString();
+            await Effect.runPromise(Queue.offer(entry.events, {
+              ...turn,
+              type: "turn.started",
+              providerTurnId: "turn-" + turn.runId,
+              providerSessionId: entry.sessionId,
+              startedAt: at,
+              at,
+            }));
+            const snap1 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+            if (isRunningWithStart(snap1)) return;
+            while (true) {
+              const frame = await next();
+              if (frame.type === "sync.event" && frame.entry.change.kind === "attemptUpdated" &&
+                  frame.entry.change.attempt.runId === turn.runId && frame.entry.change.attempt.native?.startedAt) {
+                return;
+              }
+            }
+          } finally {
+            abort.abort();
+          }
+        };
+        const waitRunSettled = async (threadId: string, runId: string) => {
+          const abort = new AbortController();
+          try {
+            const snap0 = await fetch(url + "/api/threads/" + threadId).then(r => r.json());
+            if (snap0.runs?.some((r: { id: string; finishedAt?: string }) => r.id === runId && Boolean(r.finishedAt))) return;
+            const next = await readFrames(url + `/api/threads/${threadId}/stream?afterSeq=${snap0.throughSeq}`, abort.signal);
+            while (true) {
+              const frame = await next();
+              if (frame.type === "sync.event" && frame.entry.change.kind === "runUpdated" &&
+                  frame.entry.change.run.id === runId && "finishedAt" in frame.entry.change.run) {
+                return;
+              }
+            }
+          } finally {
+            abort.abort();
+          }
+        };
+        const settleTurn = async (threadId: string, turn: ProviderTurnInput) => {
+          const entry = queuesByThread.get(threadId)!;
+          const settled = waitRunSettled(threadId, turn.runId);
+          await Effect.runPromise(Queue.offer(entry.events, {
+            ...turn,
+            type: "turn.terminal",
+            providerTurnId: "turn-" + turn.runId,
+            providerSessionId: entry.sessionId,
+            at: new Date().toISOString(),
+            status: "completed",
+          }));
+          await settled;
+        };
+        const mcpCall = async (mount: { endpointUrl: string; bearerToken: string }, name: string, args: object = {}) => {
+          const res = await fetch(mount.endpointUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: "Bearer " + mount.bearerToken },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+          });
+          expect(res.status).toBe(200);
+          const rpc = await res.json() as { result?: { content?: { text: string }[]; isError?: boolean } };
+          return {
+            isError: rpc.result?.isError === true,
+            data: JSON.parse(rpc.result!.content![0]!.text),
+          };
+        };
+
+        // Launch 乙 (thread-b) and 甲 (thread-a)
+        await post(url, "/api/threads/launch", {
+          threadId: "thread-b", commandId: "launch-b", prompt: "你是乙，先待命",
+          collaborationEnabled: false, selection: TEST_SELECTION, policy: { runtimeMode: "auto" },
+          binding: { projectId: project.id, worktreeId: null },
+        });
+        const turnB0 = await takeTurn("thread-b");
+        await waitRunning("thread-b", turnB0);
+        await settleTurn("thread-b", turnB0);
+
+        await post(url, "/api/threads/launch", {
+          threadId: "thread-a", commandId: "launch-a", prompt: "你是甲，安排首屏布局与记录逻辑",
+          collaborationEnabled: true, selection: TEST_SELECTION, policy: { runtimeMode: "auto" },
+          binding: { projectId: project.id, worktreeId: null },
+        });
+        const turnA1 = await takeTurn("thread-a");
+        await waitRunning("thread-a", turnA1);
+        const mountA = mountByThread.get("thread-a")!;
+
+        // Spawn same-directory writable sibling d1 (layout), writable d2 (record logic), and read-only d3 (audit)
+        const d1 = await mcpCall(mountA, "agent_spawn", {
+          prompt: "首屏布局", runtimeMode: "auto", isolation: "worktree", requestKey: "rk-d1", title: "首屏布局",
+        });
+        const d2 = await mcpCall(mountA, "agent_spawn", {
+          prompt: "记录逻辑", runtimeMode: "auto", isolation: "worktree", requestKey: "rk-d2", title: "记录逻辑",
+        });
+        const dRo = await mcpCall(mountA, "agent_spawn", {
+          prompt: "只读核对记录逻辑", runtimeMode: "read-only", requestKey: "rk-dro", title: "记录逻辑核对",
+        });
+        expect(d1.isError).toBe(false);
+        expect(d2.isError).toBe(false);
+        expect(dRo.isError).toBe(false);
+
+        const childLayout: string = d1.data.childThreadId;
+        const childRecord: string = d2.data.childThreadId;
+        const childRo: string = dRo.data.childThreadId;
+        const d2Id: string = d2.data.delegationId;
+        const dRoId: string = dRo.data.delegationId;
+
+        for (const tid of [childLayout, childRecord, childRo]) {
+          const t = await takeTurn(tid);
+          await waitRunning(tid, t);
+          await settleTurn(tid, t);
+        }
+        // Verify delegations via agent_ps and read candidate baseline, then transfer v1-record-logic to 乙 associating d2 & dRo
+        expect((await mcpCall(mountA, "agent_ps", { includeTerminal: true })).isError).toBe(false);
+        const readA1 = await mcpCall(mountA, "handoff_read", { includeCandidate: true });
+        expect(readA1.isError).toBe(false);
+        const transfer = await mcpCall(mountA, "handoff_transfer", {
+          deliverableRef: "v1-record-logic",
+          fromThreadId: "thread-a",
+          toThreadId: "thread-b",
+          expectedVersion: 0,
+          requestKey: "rk-move-record",
+          authorizationBasis: "以后记录逻辑的交付责任正式移交给乙，首屏布局留给甲。",
+          candidateBaseline: readA1.data.currentCandidate,
+          associatedDelegationIds: [d2Id, dRoId],
+        });
+        expect(transfer.isError).toBe(false);
+        expect(transfer.data.kind).toBe("transferred");
+
+        await settleTurn("thread-a", turnA1);
+        // Drain the queued delegation callback on thread-a so thread-a is idle before closing v1-closed
+        const turnACallback = await takeTurn("thread-a");
+        await waitRunning("thread-a", turnACallback);
+        await settleTurn("thread-a", turnACallback);
+
+        // Also register two active deliverables owned by 甲 (deliv:bookshelf, deliv:other) and one closed deliverable (v1-closed)
+        for (const ref of ["deliv:bookshelf", "deliv:other", "v1-closed"]) {
+          const reg = await post(url, "/api/threads/thread-a/handoff/transfer", {
+            deliverableRef: ref, fromThreadId: "thread-a", toThreadId: "thread-a",
+            expectedVersion: 0, requestKey: `rk-reg-${ref}`, authorizationBasis: `register ${ref}`,
+            candidateBaseline: readA1.data.currentCandidate,
+          });
+          expect(reg.kind).toBe("transferred");
+        }
+        const closeClosed = await post(url, "/api/threads/thread-a/handoff/transfer", {
+          deliverableRef: "v1-closed", action: "complete",
+          expectedVersion: 1, requestKey: "rk-close-v1-closed", authorizationBasis: "complete v1-closed",
+          candidateBaseline: readA1.data.currentCandidate,
+        });
+        expect(closeClosed.kind).toBe("transferred");
+
+        // NEW round on 甲 (no deliverableRef on parent input): exact real-world counterexample
+        await post(url, "/api/threads/thread-a/send", {
+          commandId: "round-2-a",
+          prompt: "请让刚才负责记录逻辑的那位成员把 app.js 补全一下撤销重算逻辑。",
+          selection: TEST_SELECTION,
+          policy: { runtimeMode: "auto" },
+        });
+        const turnA2 = await takeTurn("thread-a");
+        await waitRunning("thread-a", turnA2);
+        const mountA2 = mountByThread.get("thread-a")!;
+
+        // 1. Reading handoff_read does NOT grant write authority!
+        const readList = await mcpCall(mountA2, "handoff_read", {});
+        expect(readList.isError).toBe(false);
+
+        // 2. Unattributed agent_follow_up to writable childRecord is REJECTED with actionable read-only guidance
+        const unattributed = await mcpCall(mountA2, "agent_follow_up", {
+          childThreadId: childRecord,
+          commandId: "fu-unattributed",
+          prompt: "补全撤销重算逻辑",
+          deliveryMode: "queue",
+        });
+        expect(unattributed.isError).toBe(true);
+        expect(unattributed.data.code).toBe("Runtime:PolicyNotAllowed");
+        expect(unattributed.data.hint).toContain("v1-record-logic");
+        expect(unattributed.data.hint).toContain("handoff_read");
+
+        // 3. Normal HTTP entry POST /api/threads/thread-a/follow-up without deliverableRef is ALSO rejected
+        const httpUnattributed = await fetch(url + "/api/threads/thread-a/follow-up", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            childThreadId: childRecord,
+            commandId: "fu-http-unattributed",
+            prompt: "补全撤销重算逻辑",
+            deliveryMode: "queue",
+          }),
+        });
+        expect(httpUnattributed.ok).toBe(false);
+
+        // 4. Stale / unowned / invalid / closed deliverableRef are ALL rejected
+        for (const [cmdId, ref] of [
+          ["fu-stale-ref", "v1-record-logic"],
+          ["fu-missing-ref", "deliv:missing"],
+          ["fu-closed-ref", "v1-closed"],
+        ] as const) {
+          const res = await mcpCall(mountA2, "agent_follow_up", {
+            childThreadId: childRecord,
+            commandId: cmdId,
+            prompt: "try write",
+            deliveryMode: "queue",
+            deliverableRef: ref,
+          });
+          expect(res.isError).toBe(true);
+          expect(res.data.code).toBe("Runtime:PolicyNotAllowed");
+        }
+
+        // 5. Untransferred sibling (childLayout) and read-only member (childRo) still succeed without deliverableRef
+        const siblingFollowUp = await mcpCall(mountA2, "agent_follow_up", {
+          childThreadId: childLayout,
+          commandId: "fu-layout-ok",
+          prompt: "继续调整首屏布局",
+          deliveryMode: "queue",
+        });
+        expect(siblingFollowUp.isError).toBe(false);
+        expect(siblingFollowUp.data.kind).toBe("accepted");
+        const layoutTurn2 = await takeTurn(childLayout);
+        await waitRunning(childLayout, layoutTurn2);
+        await settleTurn(childLayout, layoutTurn2);
+
+        const roFollowUp = await mcpCall(mountA2, "agent_follow_up", {
+          childThreadId: childRo,
+          commandId: "fu-ro-ok",
+          prompt: "只读核对历史方案差异",
+          deliveryMode: "queue",
+        });
+        expect(roFollowUp.isError).toBe(false);
+        expect(roFollowUp.data.kind).toBe("accepted");
+        const roTurn2 = await takeTurn(childRo);
+        await waitRunning(childRo, roTurn2);
+        await settleTurn(childRo, roTurn2);
+
+        // 6. Explicit active deliverableRef owned by 甲 allows reusing childRecord + preserves commandId replay & conflict detection
+        const reuseBody = {
+          childThreadId: childRecord,
+          commandId: "fu-bookshelf-1",
+          prompt: "复用该成员实现书架模块",
+          deliveryMode: "queue" as const,
+          deliverableRef: "deliv:bookshelf",
+        };
+        const reused = await mcpCall(mountA2, "agent_follow_up", reuseBody);
+        expect(reused.isError).toBe(false);
+        expect(reused.data.kind).toBe("accepted");
+
+        const replayed = await mcpCall(mountA2, "agent_follow_up", reuseBody);
+        expect(replayed.isError).toBe(false);
+        expect(replayed.data).toEqual(reused.data);
+
+        const conflict = await mcpCall(mountA2, "agent_follow_up", {
+          ...reuseBody,
+          deliverableRef: "deliv:other",
+        });
+        expect(conflict.isError).toBe(false);
+        expect(conflict.data).toEqual({ kind: "commandConflict" });
+
+        // 7. While childRecord is running deliv:bookshelf:
+        //    - Steering with ANOTHER active deliverableRef (deliv:other) is REJECTED (anti-laundering)
+        //    - Steering with the SAME active deliverableRef (deliv:bookshelf) is ACCEPTED
+        const recordTurn2 = await takeTurn(childRecord);
+        await waitRunning(childRecord, recordTurn2);
+
+        const crossSteer = await mcpCall(mountA2, "agent_follow_up", {
+          childThreadId: childRecord,
+          commandId: "fu-steer-launder",
+          prompt: "试图借 deliv:other 对正在跑的 Run 插话",
+          deliveryMode: "steer",
+          expectedRunId: recordTurn2.runId,
+          deliverableRef: "deliv:other",
+        });
+        expect(crossSteer.isError).toBe(true);
+        expect(crossSteer.data.code).toBe("Runtime:PolicyNotAllowed");
+
+        const sameSteer = await mcpCall(mountA2, "agent_follow_up", {
+          childThreadId: childRecord,
+          commandId: "fu-steer-same",
+          prompt: "同交付物 deliv:bookshelf 合法插话",
+          deliveryMode: "steer",
+          expectedRunId: recordTurn2.runId,
+          deliverableRef: "deliv:bookshelf",
+        });
+        expect(sameSteer.isError).toBe(false);
+        expect(sameSteer.data.kind).toBe("accepted");
+        expect(steerCalls.some(call => call.threadId === childRecord && call.prompt.includes("deliv:bookshelf"))).toBe(true);
+
+        await settleTurn(childRecord, recordTurn2);
+        await settleTurn("thread-a", turnA2);
+      });
+    })), 15_000);
+
+  it.live("E15-store: blocks queued follow-up on pre-execution recheck after transfer and blocks promote_to_steer / stale-run steer laundering", () =>
+    Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+      const responsibilities = createResponsibilityStore(db);
+      const commands = createSendCommandStore(db);
+      const execution = createRuntimeExecutionStore(db);
+      const cwd = "/workspace/e15-store";
+
+      seedThread(db, "thread-a", "proj-e15");
+      seedThread(db, "thread-b", "proj-e15");
+      seedThread(db, "child-w", "proj-e15", { readOnly: true, parentThreadId: "thread-a" });
+
+      seedUserInputAndRun(db, { inputId: "inp-a-1", runId: "run-a-1", threadId: "thread-a", projectId: "proj-e15", cwd, status: "running" });
+      seedUserInputAndRun(db, { inputId: "inp-c-1", runId: "run-c-1", threadId: "child-w", projectId: "proj-e15", cwd, status: "running" });
+      db.insert(delegations).values({
+        id: "del-c-1", parentThreadId: "thread-a", parentRunId: "run-a-1", childThreadId: "child-w",
+        boundRunId: "run-c-1", shortHandle: "d1", requestKey: "rk-c-1", depth: 1, status: "running",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "h1", createdAt: AT, updatedAt: AT,
+      }).run();
+
+      for (const ref of ["deliv:alpha", "deliv:beta"]) {
+        expect(responsibilities.transfer({
+          deliverableRef: ref, fromThreadId: "thread-a", toThreadId: "thread-a",
+          expectedVersion: 0, requestKey: `rk-reg-${ref}`, authorizationBasis: `reg ${ref}`,
+        }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+      }
+      db.insert(deliverableAssociations).values({
+        entityKind: "delegation", entityId: "del-c-1", deliverableRef: "deliv:alpha", deliverableVersion: 1, createdAt: AT,
+      }).run();
+
+      const childCtx = makeContext(cwd, "proj-e15", "auto");
+      const binding = { projectId: "proj-e15", worktreeId: null };
+      const checkedBinding = { binding, project: null, slot: null };
+
+      // 1. Steering an active run of deliv:alpha with deliv:beta is rejected
+      expect(() => commands.accept({
+        followUp: { parentThreadId: "thread-a", parentRunId: "run-a-1", agentFollowUp: true },
+        steerRunId: "run-c-1",
+        command: {
+          scope: "local", commandId: "cmd-steer-cross", threadId: "child-w",
+          prompt: "cross steer", deliveryMode: "steer", deliverableRef: "deliv:beta",
+          selection: TEST_SELECTION, policy: { runtimeMode: "auto", interactionMode: "default" },
+        },
+        payloadFingerprint: "fp-steer-cross",
+        firstContext: childCtx,
+        checkedBinding,
+        at: AT,
+      })).toThrow(/Runtime:PolicyNotAllowed/);
+
+      // 2. Queuing a follow-up with valid active deliv:beta succeeds, persists associations, and cannot promote_to_steer onto deliv:alpha's active run
+      const queued = commands.accept({
+        followUp: { parentThreadId: "thread-a", parentRunId: "run-a-1", agentFollowUp: true },
+        command: {
+          scope: "local", commandId: "cmd-queue-beta", threadId: "child-w",
+          prompt: "queued beta work", deliveryMode: "queue", deliverableRef: "deliv:beta",
+          selection: TEST_SELECTION, policy: { runtimeMode: "auto", interactionMode: "default" },
+        },
+        payloadFingerprint: "fp-queue-beta",
+        firstContext: childCtx,
+        checkedBinding,
+        at: AT,
+      });
+      expect(queued.kind).toBe("accepted");
+      const queuedInputId = queued.kind === "accepted" ? queued.receipt.inputId : "";
+
+      expect(() => execution.mutateInput("child-w", queuedInputId, { kind: "promote_to_steer" }, "run-c-1", AT))
+        .toThrow(/Runtime:PolicyNotAllowed/);
+
+      // 3. Finish run-c-1 and run-a-1, then advance deliv:beta ownership to thread-b BEFORE queued follow-up executes -> pre-execution recheck blocks & cancels it!
+      db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-c-1")).run();
+      db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-a-1")).run();
+      db.update(delegations).set({ status: "completed", settledAt: AT }).where(eq(delegations.id, "del-c-1")).run();
+      db.update(deliverableResponsibilities).set({ ownerThreadId: "thread-b", version: 2, updatedAt: AT })
+        .where(eq(deliverableResponsibilities.deliverableRef, "deliv:beta")).run();
+
+      const next = execution.nextInput();
+      expect(next?.id).toBe(queuedInputId);
+      const claimed = execution.finishPreflight(next!, {
+        firstContext: childCtx,
+        binding: { binding, project: null, slot: null },
+      }, AT, false);
+      expect(claimed).toBeNull();
+      const cancelledInput = db.select().from(threadInputs).where(eq(threadInputs.id, queuedInputId)).get();
+      expect(cancelledInput?.status).toBe("cancelled");
+      expect(cancelledInput?.lastPreflightErrorJson?.code).toBe("Runtime:PolicyNotAllowed");
+    })));

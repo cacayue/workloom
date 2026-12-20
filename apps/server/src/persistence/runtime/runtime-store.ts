@@ -1,5 +1,13 @@
 import { recordFollowUp } from "./delegation-store.ts";
-import { bindDeliverableAssociation, checkInputResponsibilityStale, checkParentRunResponsibilityStale } from "./responsibility-store.ts";
+import {
+  assertDeliverableWritableByOwner,
+  bindDeliverableAssociation,
+  checkDeliverableAssociationStale,
+  checkInputResponsibilityStale,
+  findChildStaleDeliverables,
+  resolveInputAssociation,
+  resolveParentRunAssociation,
+} from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
@@ -106,20 +114,33 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const deliverableOwnerThreadId = followUp?.parentThreadId ?? threadId;
-      if (followUp && !command.deliverableRef) {
-        const inheritedStale = checkParentRunResponsibilityStale(
-          db,
-          followUp.parentRunId,
-          followUp.parentThreadId,
-          firstContext.policy.runtimeMode,
-        );
-        if (inheritedStale.stale) {
+      if (command.deliverableRef) {
+        assertDeliverableWritableByOwner(db, command.deliverableRef, deliverableOwnerThreadId);
+      }
+      const isWritableFollowUp = Boolean(followUp && firstContext.policy.runtimeMode !== "read-only");
+      const activeParentAssoc = (() => {
+        if (!followUp || !isWritableFollowUp || command.deliverableRef) return null;
+        const parentAssoc = resolveParentRunAssociation(db, followUp.parentRunId);
+        const parentStale = checkDeliverableAssociationStale(db, parentAssoc, followUp.parentThreadId);
+        if (parentStale.stale) {
           throw new RuntimeError(
             "Runtime:PolicyNotAllowed",
-            `交付物 ${inheritedStale.deliverableRef} 责任已移交或结案，禁止向旧责任可写成员派发或插话。`,
+            `交付物 ${parentStale.deliverableRef} 责任已移交或结案，禁止向旧责任可写成员派发或插话。`,
           );
         }
-      }
+        const inheritedAttribution = followUp.agentFollowUp ? parentAssoc : null;
+        if (!inheritedAttribution) {
+          const childStale = findChildStaleDeliverables(db, followUp.parentThreadId, threadId);
+          if (childStale.length > 0) {
+            const refs = childStale.map(item => item.deliverableRef).join("、");
+            throw new RuntimeError(
+              "Runtime:PolicyNotAllowed",
+              `该可写成员曾关联已移交或已结案的交付物（${refs}），新续问未提供当前父线程持有的有效 deliverableRef，已拒绝写入。请先用 handoff_read / agent_read_result / agent_read_thread 做只读核对，或确认归属后显式传入父线程当前有效的 deliverableRef（无预登记的无关新任务请另派新成员）。`,
+            );
+          }
+        }
+        return inheritedAttribution;
+      })();
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
@@ -146,8 +167,22 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         if (command.deliveryMode === "steer" && active && activeStale.stale) {
           throw new RuntimeError("Runtime:PolicyNotAllowed", `交付物 ${activeStale.deliverableRef} 责任已移交或结案，禁止向旧责任运行插话。`);
         }
+        const effectiveSteerDeliverableRef = command.deliverableRef ?? activeParentAssoc?.deliverableRef;
+        const activeAssocMismatch = Boolean(
+          active &&
+          active.firstContextJson.policy.runtimeMode !== "read-only" &&
+          effectiveSteerDeliverableRef &&
+          resolveInputAssociation(db, active.inputId)?.deliverableRef !== effectiveSteerDeliverableRef,
+        );
+        if (command.deliveryMode === "steer" && activeAssocMismatch) {
+          throw new RuntimeError(
+            "Runtime:PolicyNotAllowed",
+            `目标运行未绑定同一有效交付物 ${effectiveSteerDeliverableRef}，禁止用其他 deliverableRef 对旧运行插话。请改用 queue 排队新任务或先中断旧运行。`,
+          );
+        }
         const target = active &&
           !activeStale.stale &&
+          !activeAssocMismatch &&
           isDeepStrictEqual(active.firstContextJson.policy, firstContext.policy) &&
           executionTargetKey(active.firstContextJson.selection) === executionTargetKey(firstContext.selection)
           ? active.id : undefined;

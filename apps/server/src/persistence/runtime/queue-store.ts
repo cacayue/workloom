@@ -1,5 +1,5 @@
 import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
-import { checkInputResponsibilityStale, reconcileQueuedDelegationNotifications } from "./responsibility-store.ts";
+import { checkInputResponsibilityStale, reconcileQueuedDelegationNotifications, resolveInputAssociation } from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -341,6 +341,17 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
             },
           }, at);
           return { staleError: message };
+        }
+        if (target && targetRuntimeMode !== "read-only") {
+          const rowAssoc = resolveInputAssociation(db, row.id);
+          if (rowAssoc) {
+            const targetAssoc = resolveInputAssociation(db, target.inputId);
+            if (!targetAssoc || targetAssoc.deliverableRef !== rowAssoc.deliverableRef) {
+              return {
+                staleError: `目标运行未绑定同一有效交付物 ${rowAssoc.deliverableRef}，禁止用其他 deliverableRef 对旧运行转插话。`,
+              };
+            }
+          }
         }
         if (!target || row.referencesJson?.length || hasSteerBlockingTarget(db, threadId, row) || !canSteerPrompt(row.prompt) ||
           (row.selectionJson && executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||

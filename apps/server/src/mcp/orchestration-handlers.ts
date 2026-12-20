@@ -60,7 +60,7 @@ const argumentHints: Record<string, string> = {
   agent_spawn: 'Use {"prompt":"...","presetId":"...","deliverableRef":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
   agent_ps: 'Use {} to list tasks or {"requestKey":"..."} for an exact lookup in this parent thread.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
-  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."}}.',
+  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."},"deliverableRef":"..."}.',
   agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
   agent_interrupt: 'First verify handle, title/taskSummary/deliverableRef, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
   agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
@@ -523,7 +523,15 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (error instanceof z.ZodError && Object.hasOwn(argumentHints, name)) {
         throw new ToolError("invalid_arguments", argumentHints[name], zodIssueField(error));
       }
-      if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
+      if (error instanceof RuntimeError) {
+        const hint = error.code === "Runtime:PolicyNotAllowed" && error.referenceId && error.referenceId !== error.code
+          ? error.referenceId
+          : undefined;
+        throw new ToolError(
+          error.code === "Thread:NotFound" ? "not_found" : error.code,
+          hint,
+        );
+      }
       if (error instanceof OrchestrationFacadeError) {
         const hasMessage = error.message !== "" && error.message !== error.code;
         const includeDetails = error.diagnostics !== undefined || (detailedFacadeErrorCodes.has(error.code) && hasMessage);

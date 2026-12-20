@@ -209,6 +209,7 @@ export const followUpBodySchema = z.object({
   deliveryMode: z.enum(["queue", "steer"]).exactOptional(),
   expectedRunId: nonBlank.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
+  deliverableRef: nonBlank.exactOptional(),
 }).refine(body => body.expectedRunId === undefined || body.deliveryMode === "steer", {
   path: ["expectedRunId"], message: "Only steer can target a specific Run",
 });

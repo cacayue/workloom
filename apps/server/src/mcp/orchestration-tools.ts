@@ -99,11 +99,12 @@ export const orchestrationTools = [
     requestKey: string, handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" },
   }) },
   { name: "agent_read_result", description: "Read with handle from spawn, e.g. {\"handle\":\"d1\"}, not delegationId.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
-  { name: "agent_follow_up", description: "Queue or steer a child follow-up; pass selection to switch model within existing permissions.", inputSchema: object({
+  { name: "agent_follow_up", description: "Queue or steer a child follow-up; pass selection or deliverableRef within existing permissions.", inputSchema: object({
     childThreadId: string, commandId: string, prompt: string,
     deliveryMode: { type: "string", enum: ["queue", "steer"] },
     expectedRunId: string,
     selection: target,
+    deliverableRef: string,
   }, ["childThreadId", "commandId", "prompt"]) },
   readThreadTool,
   { name: "agent_answer", description: "Answer non-secret child questions from agent_ps. Approvals require a human.", inputSchema: object({

@@ -351,25 +351,80 @@ export function resolveInputAssociation(
   return null;
 }
 
+export function assertDeliverableWritableByOwner(
+  db: SqliteDb,
+  deliverableRef: string,
+  ownerThreadId: string,
+): ResolvedDeliverableAssociation {
+  const resp = db.select().from(deliverableResponsibilities)
+    .where(eq(deliverableResponsibilities.deliverableRef, deliverableRef)).get();
+  if (!resp || resp.status !== "active" || resp.ownerThreadId !== ownerThreadId) {
+    throw new RuntimeError("Runtime:PolicyNotAllowed", `当前线程未持有交付物 ${deliverableRef} 的有效写入责任。`);
+  }
+  return { deliverableRef: resp.deliverableRef, deliverableVersion: resp.version };
+}
+
+export function resolveParentRunAssociation(
+  db: SqliteDb,
+  parentRunId: string,
+): ResolvedDeliverableAssociation | null {
+  const parentRun = db.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, parentRunId)).get();
+  return parentRun ? resolveInputAssociation(db, parentRun.inputId) : null;
+}
+
+export function findChildStaleDeliverables(
+  db: SqliteDb,
+  parentThreadId: string,
+  childThreadId: string,
+): Extract<StaleResponsibilityCheck, { readonly stale: true }>[] {
+  const seen = new Map<string, Extract<StaleResponsibilityCheck, { readonly stale: true }>>();
+  const recordIfStale = (assoc: ResolvedDeliverableAssociation | null) => {
+    if (!assoc || seen.has(assoc.deliverableRef)) return;
+    const stale = checkAssociationStale(db, assoc, parentThreadId);
+    if (stale.stale) seen.set(stale.deliverableRef, stale);
+  };
+
+  const childDelegations = db.select({
+    id: delegations.id,
+    parentRunId: delegations.parentRunId,
+    followUpInputId: delegations.followUpInputId,
+  }).from(delegations)
+    .where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.childThreadId, childThreadId)))
+    .orderBy(asc(delegations.createdAt), asc(delegations.id))
+    .all();
+
+  for (const del of childDelegations) {
+    recordIfStale(resolveDelegationAssociation(db, del));
+    if (del.followUpInputId) {
+      recordIfStale(readDirectInputAssociation(db, del.followUpInputId));
+    }
+  }
+
+  const directChildInputs = db.select({
+    deliverableRef: deliverableAssociations.deliverableRef,
+    deliverableVersion: deliverableAssociations.deliverableVersion,
+  }).from(deliverableAssociations)
+    .innerJoin(threadInputs, eq(threadInputs.id, deliverableAssociations.entityId))
+    .where(and(
+      eq(deliverableAssociations.entityKind, "input"),
+      eq(threadInputs.threadId, childThreadId),
+    ))
+    .orderBy(asc(deliverableAssociations.createdAt), asc(deliverableAssociations.deliverableRef))
+    .all();
+
+  for (const assoc of directChildInputs) {
+    recordIfStale(assoc);
+  }
+
+  return [...seen.values()];
+}
+
 export function checkDeliverableAssociationStale(
   db: SqliteDb,
   assoc: ResolvedDeliverableAssociation | null,
   ownerThreadId: string,
 ): StaleResponsibilityCheck {
   return checkAssociationStale(db, assoc, ownerThreadId);
-}
-
-export function checkParentRunResponsibilityStale(
-  db: SqliteDb,
-  parentRunId: string,
-  parentThreadId: string,
-  runtimeMode?: RuntimeMode,
-): StaleResponsibilityCheck {
-  if (runtimeMode === "read-only") return { stale: false };
-  const parentRun = db.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, parentRunId)).get();
-  if (!parentRun) return { stale: false };
-  const assoc = resolveInputAssociation(db, parentRun.inputId);
-  return checkAssociationStale(db, assoc, parentThreadId);
 }
 
 export function checkDelegationResponsibilityStale(
