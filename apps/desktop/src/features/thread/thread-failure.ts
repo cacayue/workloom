@@ -81,7 +81,7 @@ function resolveErrorCodeKey(
   return Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
 }
 
-export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
+export function formatApiFailure(error: Error, t: TFunction<"errors">, action?: "memberFollowUp"): string {
   if (!(error instanceof ApiClientError)) return error.message;
   const { code, message, params } = error.errorInfo;
   if (!code) return message;
@@ -97,6 +97,9 @@ export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
     }
   }
   const key = resolveErrorCodeKey(code, params);
+  if (action === "memberFollowUp" && key === "codePolicyDeliverableResponsibilityStale") {
+    return `${t("codeMemberFollowUpStale")} (${code})`;
+  }
   const reason = key ? t(key, { replace: params }) : message;
   return `${reason} (${code})`;
 }
