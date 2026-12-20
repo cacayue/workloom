@@ -4,7 +4,7 @@
 
 **第一次只给测试者看[任务卡](verification/README.md)。** 从进入 Workloom 到自己找到并试用成果，观察哪里犹豫、哪里被迫停下。测试的是 Workloom 的工作流程，胎动记录只是让结果可核对的任务。下文供观察者使用。独立复验结果见[实机记录与剩余条件](../../../artifacts/issue-444/run/v1-matrix.md)，真人试用另行记录。
 
-前三轮由 [A2](../../milestones/A2.md#承接自-m19-的真人首次体验) 观察者执行。M1.9 直接执行下方独立技术复验，无需等待真人试用。
+前三轮由 [A2](../../milestones/A2.md#承接自-m19-的真人首次体验) 观察者执行。A2 承接 M1.9 未完成项，独立执行下方独立技术复验，无需等待真人试用。
 
 ## 第一轮：不提示路线
 
@@ -44,7 +44,7 @@
 
 主线程另派独立 CUA 复验 [V1-A](../../work/m1.9-v1-a-discussion-verification.md)、[V1-B](../../work/m1.9-v1-b-development-takeover-verification.md)、[专项异常](verification/04-exception-scenarios.md)和[跨阶段续接](verification/03-development-journey.md#跨阶段续接复验)。CUA 可证明操作和状态，不能替真人判断是否好找、好懂、顺手。真人体验也不替代缺失的底层证据。
 
-## 进入 A2 的条件
+## A2 人工签字前的技术条件
 
 按[追踪表](verification/07-traceability.md)核对同一 Workloom 集成候选的 SPEC-01–11、A1–A8、B1–B10、E01–E26 及 B7 后跨阶段复验。覆盖[完整矩阵](../../architecture/09-subagent-matrix.md)适用项、J1–J4 与[编排器完成条件](../../architecture/09-orchestrator.md#编排器完成条件)。换版重验受影响路径，旧业务场景不能证明本次交互和计数。
 
