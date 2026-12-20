@@ -820,6 +820,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     type HandoffCaller = {
       readonly callerKind: "agent" | "user";
       readonly callerRunId?: string;
+      readonly verifiedDelegationIds?: ReadonlySet<string>;
+      readonly onTargetsPresented?: (delegationIds: readonly string[]) => void;
       readonly recheck?: () => void;
     };
     const resolveCheckoutBinding = (threadId: string) => {
@@ -999,6 +1001,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           callerKind: caller.callerKind,
           ...(caller.callerRunId && { callerRunId: caller.callerRunId }),
           operator,
+          ...(caller.verifiedDelegationIds && { verifiedDelegationIds: caller.verifiedDelegationIds }),
+          ...(caller.onTargetsPresented && { onTargetsPresented: caller.onTargetsPresented }),
           ...(caller.recheck && { recheck: caller.recheck }),
         },
         {

@@ -148,7 +148,13 @@ type Dependencies = {
     readonly transfer: (
       threadId: string,
       body: HandoffTransferBody,
-      caller?: { readonly callerKind: "agent" | "user"; readonly callerRunId?: string; readonly recheck?: () => void },
+      caller?: {
+        readonly callerKind: "agent" | "user";
+        readonly callerRunId?: string;
+        readonly verifiedDelegationIds?: ReadonlySet<string>;
+        readonly onTargetsPresented?: (delegationIds: readonly string[]) => void;
+        readonly recheck?: () => void;
+      },
     ) => Promise<HandoffTransferResult>;
   };
 };
@@ -188,6 +194,24 @@ export class ToolError extends Error {
 
 export function createOrchestrationHandler(deps: Dependencies) {
   const { sessions, store, facade } = deps;
+  const MAX_VERIFIED_RUNS = 256;
+  const verifiedDelegationsByRun = new Map<string, Set<string>>();
+  const verificationKey = (threadId: string, runId: string) => `${threadId}:${runId}`;
+  const recordVerifiedDelegations = (threadId: string, runId: string, ids: Iterable<string>) => {
+    const collected = [...ids];
+    if (!collected.length) return;
+    const key = verificationKey(threadId, runId);
+    let set = verifiedDelegationsByRun.get(key);
+    if (!set) {
+      if (verifiedDelegationsByRun.size >= MAX_VERIFIED_RUNS) {
+        const oldest = verifiedDelegationsByRun.keys().next().value;
+        if (oldest !== undefined) verifiedDelegationsByRun.delete(oldest);
+      }
+      set = new Set<string>();
+      verifiedDelegationsByRun.set(key, set);
+    }
+    for (const id of collected) set.add(id);
+  };
   return async (token: string, name: string, args: unknown) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
@@ -238,8 +262,17 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (!parsed.success) {
           throw new ToolError("invalid_arguments", argumentHints.handoff_transfer, zodIssueField(parsed.error));
         }
-        const result = await deps.handoff.transfer(parentThreadId, parsed.data, agentCaller);
+        const presentedDelegationIds: string[] = [];
+        const verifiedDelegationIds = verifiedDelegationsByRun.get(verificationKey(parentThreadId, caller.runId));
+        const result = await deps.handoff.transfer(parentThreadId, parsed.data, {
+          ...agentCaller,
+          ...(verifiedDelegationIds && { verifiedDelegationIds }),
+          onTargetsPresented: ids => { presentedDelegationIds.push(...ids); },
+        });
         recheck();
+        if (presentedDelegationIds.length > 0) {
+          recordVerifiedDelegations(parentThreadId, caller.runId, presentedDelegationIds);
+        }
         return result;
       } catch (error) {
         if (error instanceof RuntimeError) {
@@ -386,6 +419,8 @@ export function createOrchestrationHandler(deps: Dependencies) {
         });
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
         if (match && !membersByChild.has(match.childThreadId)) return [];
+        recheck();
+        recordVerifiedDelegations(parentThreadId, parentRunId, items.map(row => row.id));
         const parentCwd = normalizeCheckoutCwd(context.policy.cwd);
         const checkoutsById = new Map(items.map(row => [row.id, facade.checkout(row.childThreadId, row.boundRunId)]));
         const activeSiblingWriterCwds = new Set<string>();

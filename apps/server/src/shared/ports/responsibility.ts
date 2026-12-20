@@ -24,6 +24,8 @@ export interface ResponsibilityTransferAuth {
   readonly callerRunId?: string;
   readonly operator: string;
   readonly authorizedPeerThreadIds?: ReadonlySet<string>;
+  readonly verifiedDelegationIds?: ReadonlySet<string>;
+  readonly onTargetsPresented?: (delegationIds: readonly string[]) => void;
   readonly recheck?: () => void;
 }
 

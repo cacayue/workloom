@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type {
   DeliverableResponsibility,
   DelegationResultMeta,
@@ -620,11 +620,118 @@ function findSpawnedDelegationsForInput(
     .all();
 }
 
+interface AuthoritativeDelegationTarget {
+  readonly id: string;
+  readonly shortHandle: string;
+  readonly title?: string;
+  readonly role?: string;
+  readonly status: string;
+  readonly runtimeMode: string;
+  readonly taskSummary?: string;
+  readonly boundDeliverable?: string;
+}
+
+const MAX_TARGET_SUMMARY_CHARS = 160;
+
+function summarizeTargetPrompt(prompt: string | null | undefined): string | undefined {
+  if (!prompt) return undefined;
+  const normalized = prompt.replace(/\s+/g, " ").trim();
+  if (!normalized) return undefined;
+  if (normalized.length <= MAX_TARGET_SUMMARY_CHARS) return normalized;
+  return normalized.slice(0, MAX_TARGET_SUMMARY_CHARS - 1).trimEnd() + "…";
+}
+
+function readAuthoritativeDelegationTargets(
+  tx: WriteTxDb,
+  parentThreadId: string,
+): AuthoritativeDelegationTarget[] {
+  const rows = tx.select({
+    id: delegations.id,
+    shortHandle: delegations.shortHandle,
+    title: delegations.title,
+    role: delegations.role,
+    status: delegations.status,
+    runtimeMode: delegations.runtimeMode,
+    followUpInputId: delegations.followUpInputId,
+    boundRunId: delegations.boundRunId,
+  }).from(delegations)
+    .where(eq(delegations.parentThreadId, parentThreadId))
+    .orderBy(asc(delegations.createdAt), asc(delegations.id))
+    .all();
+  if (!rows.length) return [];
+
+  const delegationIds = rows.map(row => row.id);
+  const assocRows = tx.select({
+    entityId: deliverableAssociations.entityId,
+    deliverableRef: deliverableAssociations.deliverableRef,
+    deliverableVersion: deliverableAssociations.deliverableVersion,
+  }).from(deliverableAssociations)
+    .where(and(
+      eq(deliverableAssociations.entityKind, "delegation"),
+      inArray(deliverableAssociations.entityId, delegationIds),
+    ))
+    .all();
+  const boundById = new Map<string, string>();
+  for (const assoc of assocRows) {
+    boundById.set(assoc.entityId, `${assoc.deliverableRef}@v${assoc.deliverableVersion}`);
+  }
+
+  const runIds = [...new Set(rows.flatMap(row => (!row.followUpInputId && row.boundRunId ? [row.boundRunId] : [])))];
+  const runInputById = runIds.length
+    ? new Map(
+      tx.select({ id: runs.id, inputId: runs.inputId }).from(runs)
+        .where(inArray(runs.id, runIds)).all()
+        .map(item => [item.id, item.inputId] as const),
+    )
+    : new Map<string, string>();
+  const inputIdByDelegation = new Map<string, string>();
+  for (const row of rows) {
+    const inputId = row.followUpInputId ?? (row.boundRunId ? runInputById.get(row.boundRunId) : undefined);
+    if (inputId) inputIdByDelegation.set(row.id, inputId);
+  }
+  const inputIds = [...new Set(inputIdByDelegation.values())];
+  const promptByInputId = inputIds.length
+    ? new Map(
+      tx.select({ id: threadInputs.id, prompt: threadInputs.prompt }).from(threadInputs)
+        .where(inArray(threadInputs.id, inputIds)).all()
+        .map(item => [item.id, item.prompt] as const),
+    )
+    : new Map<string, string>();
+
+  return rows.map(row => {
+    const title = row.title?.trim() || undefined;
+    const role = row.role?.trim() || undefined;
+    const inputId = inputIdByDelegation.get(row.id);
+    const taskSummary = inputId ? summarizeTargetPrompt(promptByInputId.get(inputId)) : undefined;
+    const boundDeliverable = boundById.get(row.id);
+    return {
+      id: row.id,
+      shortHandle: row.shortHandle,
+      ...(title && { title }),
+      ...(role && { role }),
+      status: row.status,
+      runtimeMode: row.runtimeMode,
+      ...(taskSummary && { taskSummary }),
+      ...(boundDeliverable && { boundDeliverable }),
+    };
+  });
+}
+
+function formatAuthoritativeDelegationLine(item: AuthoritativeDelegationTarget): string {
+  const parts = [`- ${item.shortHandle} (${item.id})`, `状态: ${item.status} [${item.runtimeMode}]`];
+  if (item.title) parts.push(`标题: ${item.title}`);
+  if (item.role) parts.push(`角色: ${item.role}`);
+  if (item.boundDeliverable) parts.push(`已绑定交付: ${item.boundDeliverable}`);
+  if (item.taskSummary) parts.push(`摘要: ${item.taskSummary}`);
+  return parts.join(" | ");
+}
+
 function validateTransferAssociations(
   tx: WriteTxDb,
   input: HandoffTransferBody,
   expectedOwnerThreadId: string | null,
   priorVersion: number,
+  auth: ResponsibilityTransferAuth,
 ): string | null {
   const associatedDelegationSet = new Set(input.associatedDelegationIds ?? []);
   for (const delegationId of associatedDelegationSet) {
@@ -660,20 +767,82 @@ function validateTransferAssociations(
     if (existing && (existing.deliverableRef !== input.deliverableRef || existing.deliverableVersion !== priorVersion)) {
       return `关联输入 ${inputId} 已绑定交付物 ${existing.deliverableRef}@v${existing.deliverableVersion}，存在关联冲突。`;
     }
+    const spawned = findSpawnedDelegationsForInput(tx, inputId, inp.threadId);
+    const unboundSpawned = spawned.filter(del => del.status !== "cancelled" && !readEntityAssociation(tx, "delegation", del.id));
     if (associatedDelegationSet.size > 0) {
-      const spawned = findSpawnedDelegationsForInput(tx, inputId, inp.threadId);
-      const unincludedSiblings = spawned.filter(del => {
-        if (del.status === "cancelled") return false;
-        if (associatedDelegationSet.has(del.id)) return false;
-        return !readEntityAssociation(tx, "delegation", del.id);
-      });
+      const unincludedSiblings = unboundSpawned.filter(del => !associatedDelegationSet.has(del.id));
       if (unincludedSiblings.length > 0) {
         const siblingLabels = unincludedSiblings.map(del => `${del.shortHandle}(${del.id})`).join("、");
+        if (auth.callerKind === "agent" && auth.callerThreadId === inp.threadId) {
+          const authoritative = readAuthoritativeDelegationTargets(tx, inp.threadId);
+          const nonCancelled = authoritative.filter(item => item.status !== "cancelled");
+          auth.onTargetsPresented?.(authoritative.map(item => item.id));
+          return [
+            `关联输入 ${inputId} 同时派生了未列入 associatedDelegationIds 的其他委派（${siblingLabels}）；绑定该共同父输入会导致未移交委派一并转走（本次移交未生效）。`,
+            `权威委派清单：\n${nonCancelled.map(formatAuthoritativeDelegationLine).join("\n")}`,
+            `仅移交部分委派时请移除该共同父输入并只传目标 associatedDelegationIds；仅在整轮所有派生委派都归属本次移交时才可同时关联该父输入与全部派生委派 ID，确认后直接重新调用 handoff_transfer 提交。`,
+          ].join("\n");
+        }
         return `关联输入 ${inputId} 同时派生了未列入 associatedDelegationIds 的其他委派（${siblingLabels}）；绑定该共同父输入会导致未移交委派一并转走。仅移交部分委派时请移除该共同父输入并只传 associatedDelegationIds；仅在整轮所有派生委派都归属本次移交时才可同时关联该父输入。`;
       }
+    } else if (auth.callerKind === "agent" && unboundSpawned.length >= 2) {
+      if (auth.callerThreadId === inp.threadId) {
+        const authoritative = readAuthoritativeDelegationTargets(tx, inp.threadId);
+        const nonCancelled = authoritative.filter(item => item.status !== "cancelled");
+        auth.onTargetsPresented?.(authoritative.map(item => item.id));
+        return [
+          `关联输入 ${inputId} 派生了多个未绑定委派，仅传共同父输入而未列 associatedDelegationIds 存在歧义并会导致全部派生委派一并转走（本次移交未生效）。`,
+          `权威委派清单：\n${nonCancelled.map(formatAuthoritativeDelegationLine).join("\n")}`,
+          `仅移交部分委派时请移除该共同父输入并只传目标 associatedDelegationIds；若确需整轮整体移交，请保留该父输入并在 associatedDelegationIds 中显式列出全部目标委派 ID 后重新调用 handoff_transfer 提交。`,
+        ].join("\n");
+      }
+      return `关联输入 ${inputId} 派生了多个未绑定委派，仅传共同父输入而未列 associatedDelegationIds 存在歧义；仅移交部分委派时请移除该父输入并只传目标 associatedDelegationIds，整轮整体移交时请同时显式列出全部派生委派 ID。`;
     }
   }
   return null;
+}
+
+function verifyAgentDelegationTargets(
+  tx: WriteTxDb,
+  input: HandoffTransferBody,
+  action: ResponsibilityTransferAction,
+  sourceThreadId: string | null,
+  auth: ResponsibilityTransferAuth,
+): string | null {
+  if (auth.callerKind !== "agent" || !sourceThreadId || auth.callerThreadId !== sourceThreadId) return null;
+  const authoritative = readAuthoritativeDelegationTargets(tx, sourceThreadId);
+  const nonCancelled = authoritative.filter(item => item.status !== "cancelled");
+  if (nonCancelled.length < 2) return null;
+
+  const requestedIds = input.associatedDelegationIds ?? [];
+  const requestedInputIds = input.associatedInputIds ?? [];
+  if (action === "complete" || action === "terminate") {
+    if (requestedIds.length === 0 && requestedInputIds.length === 0) return null;
+  } else if (requestedIds.length === 0 && requestedInputIds.length === 0) {
+    const unboundNonCancelled = nonCancelled.filter(item => !item.boundDeliverable);
+    if (unboundNonCancelled.length < 2) return null;
+  }
+
+  const verifiedIds = auth.verifiedDelegationIds;
+  const isVerified = requestedIds.length > 0
+    ? requestedIds.every(id => verifiedIds?.has(id) === true)
+    : nonCancelled.every(item => verifiedIds?.has(item.id) === true);
+  if (isVerified) return null;
+
+  auth.onTargetsPresented?.(authoritative.map(item => item.id));
+  const byId = new Map(authoritative.map(item => [item.id, item]));
+  const requestedSummary = requestedIds.length > 0
+    ? `本次请求尝试关联的委派：\n${requestedIds.map(id => {
+      const target = byId.get(id);
+      return target ? formatAuthoritativeDelegationLine(target) : `- (${id})`;
+    }).join("\n")}`
+    : "本次请求未指定 associatedDelegationIds。";
+  return [
+    `当前线程存在多个未取消委派且本轮尚未核对权威目标身份，本次移交未生效（无副作用）。`,
+    requestedSummary,
+    `当前线程权威委派清单：\n${nonCancelled.map(formatAuthoritativeDelegationLine).join("\n")}`,
+    `请对照上方权威委派清单核对交付物 ${input.deliverableRef} 实际对应的 delegationId 与范围（仅移交部分委派时勿附带共同父输入），确认无误后在当前轮次直接重新调用 handoff_transfer 提交。`,
+  ].join("\n");
 }
 
 function recordTransferAssociations(
@@ -1296,7 +1465,8 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             message: traceCheck.reason,
           };
         }
-        const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version);
+        const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version, auth)
+          ?? verifyAgentDelegationTargets(tx, input, action, existingRow.ownerThreadId, auth);
         if (assocErr) {
           return {
             kind: "conflict",
@@ -1465,7 +1635,8 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
             message: traceCheck.reason,
           };
         }
-        const assocErr = validateTransferAssociations(tx, input, fromThread.id, 1);
+        const assocErr = validateTransferAssociations(tx, input, fromThread.id, 1, auth)
+          ?? verifyAgentDelegationTargets(tx, input, "transfer", fromThread.id, auth);
         if (assocErr) {
           return {
             kind: "conflict",
@@ -1616,7 +1787,8 @@ export function createResponsibilityStore(db: SqliteDb): ResponsibilityStore {
           message: traceCheck.reason,
         };
       }
-      const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version);
+      const assocErr = validateTransferAssociations(tx, input, existingRow.ownerThreadId, existingRow.version, auth)
+        ?? verifyAgentDelegationTargets(tx, input, "transfer", existingRow.ownerThreadId, auth);
       if (assocErr) {
         return {
           kind: "conflict",
