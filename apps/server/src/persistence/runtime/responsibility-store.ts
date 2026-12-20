@@ -549,13 +549,85 @@ export function reconcileQueuedDelegationNotifications(
   return { changed, cancelledInputIds, ...(firstStale && { firstStale }) };
 }
 
+function findSpawnedDelegationsForInput(
+  tx: WriteTxDb,
+  inputId: string,
+  threadId: string,
+): { readonly id: string; readonly shortHandle: string; readonly status: string }[] {
+  const descendantRunIds = new Set<string>();
+  const frontierRunIds: string[] = [];
+  const directRuns = tx.select({ id: runs.id }).from(runs)
+    .where(and(eq(runs.inputId, inputId), eq(runs.threadId, threadId)))
+    .all();
+  for (const r of directRuns) {
+    if (!descendantRunIds.has(r.id)) {
+      descendantRunIds.add(r.id);
+      frontierRunIds.push(r.id);
+    }
+  }
+  if (frontierRunIds.length > 0) {
+    const allContinuations = tx.select({
+      id: threadInputs.id,
+      continuationJson: threadInputs.continuationJson,
+    }).from(threadInputs)
+      .where(and(
+        eq(threadInputs.threadId, threadId),
+        eq(threadInputs.sourceKind, "continuation"),
+      ))
+      .all();
+    const contBySourceRun = new Map<string, string[]>();
+    for (const ci of allContinuations) {
+      const src = ci.continuationJson?.sourceRunId;
+      if (!src) continue;
+      const list = contBySourceRun.get(src);
+      if (list) list.push(ci.id);
+      else contBySourceRun.set(src, [ci.id]);
+    }
+    const visitedContinuationInputs = new Set<string>([inputId]);
+    while (frontierRunIds.length > 0) {
+      const batch = frontierRunIds.splice(0, frontierRunIds.length);
+      const newInputIds: string[] = [];
+      for (const runId of batch) {
+        for (const ciId of contBySourceRun.get(runId) ?? []) {
+          if (!visitedContinuationInputs.has(ciId)) {
+            visitedContinuationInputs.add(ciId);
+            newInputIds.push(ciId);
+          }
+        }
+      }
+      if (!newInputIds.length) break;
+      const nextRuns = tx.select({ id: runs.id }).from(runs)
+        .where(and(eq(runs.threadId, threadId), inArray(runs.inputId, newInputIds)))
+        .all();
+      for (const r of nextRuns) {
+        if (!descendantRunIds.has(r.id)) {
+          descendantRunIds.add(r.id);
+          frontierRunIds.push(r.id);
+        }
+      }
+    }
+  }
+  if (descendantRunIds.size === 0) return [];
+  return tx.select({
+    id: delegations.id,
+    shortHandle: delegations.shortHandle,
+    status: delegations.status,
+  }).from(delegations)
+    .where(and(
+      eq(delegations.parentThreadId, threadId),
+      inArray(delegations.parentRunId, [...descendantRunIds]),
+    ))
+    .all();
+}
+
 function validateTransferAssociations(
   tx: WriteTxDb,
   input: HandoffTransferBody,
   expectedOwnerThreadId: string | null,
   priorVersion: number,
 ): string | null {
-  for (const delegationId of input.associatedDelegationIds ?? []) {
+  const associatedDelegationSet = new Set(input.associatedDelegationIds ?? []);
+  for (const delegationId of associatedDelegationSet) {
     const del = tx.select({ id: delegations.id, parentThreadId: delegations.parentThreadId })
       .from(delegations).where(eq(delegations.id, delegationId)).get();
     if (!del) return `关联委派 ${delegationId} 不存在。`;
@@ -568,9 +640,15 @@ function validateTransferAssociations(
     }
   }
   for (const inputId of input.associatedInputIds ?? []) {
-    const inp = tx.select({ id: threadInputs.id, threadId: threadInputs.threadId })
-      .from(threadInputs).where(eq(threadInputs.id, inputId)).get();
+    const inp = tx.select({
+      id: threadInputs.id,
+      threadId: threadInputs.threadId,
+      sourceKind: threadInputs.sourceKind,
+    }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
     if (!inp) return `关联输入 ${inputId} 不存在。`;
+    if (inp.sourceKind === "delegation_result") {
+      return `关联输入 ${inputId} 是系统委派回执合并通知，不能直接绑定交付责任；请改为在 associatedDelegationIds 中列出具体委派 ID。`;
+    }
     if (expectedOwnerThreadId && inp.threadId !== expectedOwnerThreadId) {
       const inpThread = tx.select({ parentThreadId: threads.parentThreadId, readOnly: threads.readOnly }).from(threads)
         .where(eq(threads.id, inp.threadId)).get();
@@ -581,6 +659,18 @@ function validateTransferAssociations(
     const existing = readEntityAssociation(tx, "input", inputId);
     if (existing && (existing.deliverableRef !== input.deliverableRef || existing.deliverableVersion !== priorVersion)) {
       return `关联输入 ${inputId} 已绑定交付物 ${existing.deliverableRef}@v${existing.deliverableVersion}，存在关联冲突。`;
+    }
+    if (associatedDelegationSet.size > 0) {
+      const spawned = findSpawnedDelegationsForInput(tx, inputId, inp.threadId);
+      const unincludedSiblings = spawned.filter(del => {
+        if (del.status === "cancelled") return false;
+        if (associatedDelegationSet.has(del.id)) return false;
+        return !readEntityAssociation(tx, "delegation", del.id);
+      });
+      if (unincludedSiblings.length > 0) {
+        const siblingLabels = unincludedSiblings.map(del => `${del.shortHandle}(${del.id})`).join("、");
+        return `关联输入 ${inputId} 同时派生了未列入 associatedDelegationIds 的其他委派（${siblingLabels}）；绑定该共同父输入会导致未移交委派一并转走。仅移交部分委派时请移除该共同父输入并只传 associatedDelegationIds；仅在整轮所有派生委派都归属本次移交时才可同时关联该父输入。`;
+      }
     }
   }
   return null;

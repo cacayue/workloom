@@ -65,7 +65,7 @@ const argumentHints: Record<string, string> = {
   agent_interrupt: 'First verify handle, title/taskSummary/deliverableRef, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
   agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
   handoff_read: 'Use {} to list responsibilities, or pass {"deliverableRef":"..."}, {"ownerThreadId":"..."} or {"includeCandidate":true} to inspect the authoritative candidate.',
-  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}.',
+  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}. Omit shared parent inputs from associatedInputIds when transferring only a subset of delegations.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
@@ -408,7 +408,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
             parentCwd,
             activeSiblingWriterCwds,
           );
-          const writerExitUnconfirmed = row.runtimeMode !== "read-only" && facade.isWriterBlocked(rowCheckout?.root ?? row.adoption?.cwd);
+          const checkoutWriterBlocked = row.runtimeMode !== "read-only" && facade.isWriterBlocked(rowCheckout?.root ?? row.adoption?.cwd);
           return {
             ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
             delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
@@ -420,7 +420,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
             ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
             ...(row.taskSummary && { taskSummary: row.taskSummary }),
             status: row.status,
-            ...(writerExitUnconfirmed && { writerExitConfirmed: false }),
+            ...(checkoutWriterBlocked && { checkoutWriterBlocked: true }),
             ...(queueWait && queueWait),
             requestedTarget: row.requestedTarget,
             actualTarget: row.actualTarget,

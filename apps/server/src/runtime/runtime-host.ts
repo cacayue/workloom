@@ -991,7 +991,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 
       await authorizeMutation(callerThreadId);
       caller.recheck?.();
-      return responsibilities.transfer(
+      const result = responsibilities.transfer(
         body,
         now(),
         {
@@ -1008,6 +1008,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ...candidateCheck,
         },
       );
+      if (result.kind === "transferred" && accepting) Queue.offerUnsafe(wake, undefined);
+      return result;
     };
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
