@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { it } from "@effect/vitest";
 import { type Cause, Effect, Queue, Stream } from "effect";
 import { expect } from "vitest";
-import type { FirstExecutionContext, HandoffReadResponse, HandoffTransferResult, ServerProvider } from "@workloom/contracts";
+import { POLICY_NOT_ALLOWED_REASONS, type FirstExecutionContext, type HandoffReadResponse, type HandoffTransferResult, type ServerProvider } from "@workloom/contracts";
 import type { ProviderAdapter, ProviderDriver, ProviderOpenSessionInput, ProviderSessionEvent, ProviderTurnInput } from "@workloom/provider-core";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
@@ -39,6 +39,8 @@ import { createDelegationKernel } from "../delegation-kernel.ts";
 import { createOrchestrationFacade } from "../orchestration-facade.ts";
 import { createSendMessageUseCase } from "../send-message.ts";
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
+import { errorEnvelope, mapHttpError } from "../../transport/http/error-mapper.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { finishTurn, post, readFrames, withHost } from "./host-harness.testkit.ts";
 import { eq } from "drizzle-orm";
 
@@ -2702,6 +2704,13 @@ it.live("B4: keeps unconfirmed writer locked until credible session/process exit
           }),
         });
         expect(httpUnattributed.ok).toBe(false);
+        expect(httpUnattributed.status).toBe(409);
+        const httpUnattributedBody = await httpUnattributed.json() as {
+          error: { code: string; params?: { reason?: string; referenceId?: string } };
+        };
+        expect(httpUnattributedBody.error.code).toBe("Runtime:PolicyNotAllowed");
+        expect(httpUnattributedBody.error.params?.reason).toBe(POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale);
+        expect(httpUnattributedBody.error.params?.referenceId).toBeUndefined();
 
         // 4. Stale / unowned / invalid / closed deliverableRef are ALL rejected
         for (const [cmdId, ref] of [
@@ -2887,4 +2896,240 @@ it.live("B4: keeps unconfirmed writer locked until credible session/process exit
       const cancelledInput = db.select().from(threadInputs).where(eq(threadInputs.id, queuedInputId)).get();
       expect(cancelledInput?.status).toBe("cancelled");
       expect(cancelledInput?.lastPreflightErrorJson?.code).toBe("Runtime:PolicyNotAllowed");
+    })));
+
+  it.live("E15-http-policy: separates stale-responsibility PolicyNotAllowed from permission-mode PolicyNotAllowed without leaking raw referenceId over HTTP", () =>
+    Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+      const responsibilities = createResponsibilityStore(db);
+      const commands = createSendCommandStore(db);
+      const cwd = "/workspace/e15-http-policy";
+
+      seedThread(db, "thread-a", "proj-e15-http");
+      seedThread(db, "thread-b", "proj-e15-http");
+      seedThread(db, "child-w", "proj-e15-http", { readOnly: true, parentThreadId: "thread-a" });
+      seedUserInputAndRun(db, { inputId: "inp-a-1", runId: "run-a-1", threadId: "thread-a", projectId: "proj-e15-http", cwd, status: "succeeded" });
+      seedUserInputAndRun(db, { inputId: "inp-c-1", runId: "run-c-1", threadId: "child-w", projectId: "proj-e15-http", cwd, status: "succeeded" });
+      db.insert(delegations).values({
+        id: "del-c-1", parentThreadId: "thread-a", parentRunId: "run-a-1", childThreadId: "child-w",
+        boundRunId: "run-c-1", shortHandle: "d1", requestKey: "rk-c-1", depth: 1, status: "completed",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "h1", createdAt: AT, updatedAt: AT, settledAt: AT,
+      }).run();
+
+      expect(responsibilities.transfer({
+        deliverableRef: "deliv:handed-off", fromThreadId: "thread-a", toThreadId: "thread-b",
+        expectedVersion: 0, requestKey: "rk-handoff", authorizationBasis: "handoff del-c-1",
+        associatedDelegationIds: ["del-c-1"],
+      }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+
+      const childCtx = makeContext(cwd, "proj-e15-http", "auto");
+      const binding = { projectId: "proj-e15-http", worktreeId: null };
+      const checkedBinding = { binding, project: null, slot: null };
+
+      // 1. Stale-responsibility member follow-up carries structured reason over HTTP, strips raw referenceId from HTTP, and keeps referenceId on RuntimeError for MCP
+      let staleErr: unknown;
+      try {
+        commands.accept({
+          followUp: { parentThreadId: "thread-a", parentRunId: "run-a-1" },
+          command: {
+            scope: "local", commandId: "cmd-member-pane-stale", threadId: "child-w",
+            prompt: "继续修改", deliveryMode: "queue",
+            selection: TEST_SELECTION, policy: { runtimeMode: "auto", interactionMode: "default" },
+          },
+          payloadFingerprint: "fp-member-pane-stale",
+          firstContext: childCtx,
+          checkedBinding,
+          at: AT,
+        });
+      } catch (error) {
+        staleErr = error;
+      }
+      expect(staleErr).toBeInstanceOf(RuntimeError);
+      expect((staleErr as RuntimeError).referenceId).toContain("deliv:handed-off");
+      const staleEnvelope = errorEnvelope(mapHttpError(staleErr));
+      expect(staleEnvelope.error.code).toBe("Runtime:PolicyNotAllowed");
+      expect(staleEnvelope.error.params?.reason).toBe(POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale);
+      expect(staleEnvelope.error.params?.referenceId).toBeUndefined();
+
+      // 2. Permission-mode PolicyNotAllowed (non-handoff) must NOT be misclassified as stale responsibility
+      let policyErr: unknown;
+      try {
+        commands.accept({
+          followUp: { parentThreadId: "thread-a", parentRunId: "run-a-1" },
+          command: {
+            scope: "local", commandId: "cmd-policy-mismatch", threadId: "child-w",
+            prompt: "越权模式", deliveryMode: "queue",
+            selection: TEST_SELECTION, policy: { runtimeMode: "read-only", interactionMode: "default" },
+          },
+          payloadFingerprint: "fp-policy-mismatch",
+          firstContext: makeContext(cwd, "proj-e15-http", "read-only"),
+          checkedBinding,
+          at: AT,
+        });
+      } catch (error) {
+        policyErr = error;
+      }
+      expect(policyErr).toBeInstanceOf(RuntimeError);
+      const policyEnvelope = errorEnvelope(mapHttpError(policyErr));
+      expect(policyEnvelope.error.code).toBe("Runtime:PolicyNotAllowed");
+      expect(policyEnvelope.error.params?.reason).toBeUndefined();
+      expect(policyEnvelope.error.params?.referenceId).toBeUndefined();
+
+      // 3. Raw PolicyNotAllowed with diagnostic referenceId (e.g. driver policy boundary) must not leak referenceId over HTTP
+      const driverPolicyEnvelope = errorEnvelope(mapHttpError(
+        new RuntimeError("Runtime:PolicyNotAllowed", "目标驱动无法维持成员既有运行权限边界，已保留草稿。"),
+      ));
+      expect(driverPolicyEnvelope.error.code).toBe("Runtime:PolicyNotAllowed");
+      expect(driverPolicyEnvelope.error.params?.reason).toBeUndefined();
+      expect(driverPolicyEnvelope.error.params?.referenceId).toBeUndefined();
+    })));
+
+  it.live("E15-queued-handoff-guard: blocks handoff when associated isolated-worktree member has queued unattributed follow-up without retroactive binding, while preserving independent, read-only, and sibling work", () =>
+    Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+      const responsibilities = createResponsibilityStore(db);
+      const commands = createSendCommandStore(db);
+      const execution = createRuntimeExecutionStore(db);
+      const mainCwd = "/workspace/e15-queued-main";
+      const childWCwd = "/workspace/e15-queued-wt-w";
+      const childOtherCwd = "/workspace/e15-queued-wt-other";
+      const childRoCwd = "/workspace/e15-queued-wt-ro";
+
+      db.insert(projects).values({
+        id: "proj-q", name: "ProjQ", workspaceRoot: mainCwd, status: "active",
+      }).run();
+      seedThread(db, "thread-a", "proj-q");
+      seedThread(db, "thread-b", "proj-q");
+      seedThread(db, "child-w", "proj-q", { readOnly: true, parentThreadId: "thread-a" });
+      seedThread(db, "child-other", "proj-q", { readOnly: true, parentThreadId: "thread-a" });
+      seedThread(db, "child-ro", "proj-q", { readOnly: true, parentThreadId: "thread-a" });
+
+      seedUserInputAndRun(db, { inputId: "inp-a-1", runId: "run-a-1", threadId: "thread-a", projectId: "proj-q", cwd: mainCwd, status: "succeeded" });
+      // child-w has d2 (running initially so follow-up queues with boundRunId: null, then d2 completes!)
+      seedUserInputAndRun(db, { inputId: "inp-w-2", runId: "run-w-2", threadId: "child-w", projectId: "proj-q", cwd: childWCwd, status: "running" });
+      db.insert(delegations).values({
+        id: "del-w-2", parentThreadId: "thread-a", parentRunId: "run-a-1", childThreadId: "child-w",
+        boundRunId: "run-w-2", shortHandle: "d2", requestKey: "rk-w-2", depth: 1, status: "running",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "hw2", createdAt: AT, updatedAt: AT,
+        adoptionSnapshotJson: { requestedTarget: TEST_SELECTION, requestedRuntimeMode: "auto", cwd: childWCwd },
+      }).run();
+
+      // Unrelated member child-other in its own isolated worktree with a queued unattributed follow-up
+      seedUserInputAndRun(db, { inputId: "inp-o-1", runId: "run-o-1", threadId: "child-other", projectId: "proj-q", cwd: childOtherCwd, status: "running" });
+      db.insert(delegations).values({
+        id: "del-o-1", parentThreadId: "thread-a", parentRunId: "run-a-1", childThreadId: "child-other",
+        boundRunId: "run-o-1", shortHandle: "d1", requestKey: "rk-o-1", depth: 1, status: "running",
+        runtimeMode: "auto", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "ho1", createdAt: AT, updatedAt: AT,
+        adoptionSnapshotJson: { requestedTarget: TEST_SELECTION, requestedRuntimeMode: "auto", cwd: childOtherCwd },
+      }).run();
+
+      // Read-only member child-ro with an active run
+      seedUserInputAndRun(db, { inputId: "inp-ro-1", runId: "run-ro-1", threadId: "child-ro", projectId: "proj-q", cwd: childRoCwd, status: "running" });
+      db.insert(delegations).values({
+        id: "del-ro-1", parentThreadId: "thread-a", parentRunId: "run-a-1", childThreadId: "child-ro",
+        boundRunId: "run-ro-1", shortHandle: "d3", requestKey: "rk-ro-1", depth: 1, status: "running",
+        runtimeMode: "read-only", requestedTargetJson: JSON.stringify(TEST_SELECTION), payloadHash: "hro1", createdAt: AT, updatedAt: AT,
+        adoptionSnapshotJson: { requestedTarget: TEST_SELECTION, requestedRuntimeMode: "read-only", cwd: childRoCwd },
+      }).run();
+
+      // Register an unrelated active deliverable deliv:other owned by thread-a
+      expect(responsibilities.transfer({
+        deliverableRef: "deliv:other", fromThreadId: "thread-a", toThreadId: "thread-a",
+        expectedVersion: 0, requestKey: "rk-reg-other", authorizationBasis: "register deliv:other",
+        candidateBaseline: { checkoutPath: mainCwd, branch: "main", headCommit: "0".repeat(40) },
+      }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" }).kind).toBe("transferred");
+
+      const childWCtx = makeContext(childWCwd, "proj-q", "auto");
+      const childOtherCtx = makeContext(childOtherCwd, "proj-q", "auto");
+
+      // Queue an unattributed follow-up on child-w while d2 is running -> boundRunId: null, status: "queued"
+      const queuedUnattributed = commands.accept({
+        followUp: { parentThreadId: "thread-a", parentRunId: "run-a-1" },
+        command: {
+          scope: "local", commandId: "cmd-w-queued-unattr", threadId: "child-w",
+          prompt: "未定归属排队续问", deliveryMode: "queue",
+          selection: TEST_SELECTION, policy: { runtimeMode: "auto", interactionMode: "default" },
+        },
+        payloadFingerprint: "fp-w-queued-unattr",
+        firstContext: childWCtx,
+        at: AT,
+      });
+      expect(queuedUnattributed.kind).toBe("accepted");
+      const unattrInputId = queuedUnattributed.kind === "accepted" ? queuedUnattributed.receipt.inputId : "";
+
+      // Also queue an explicitly attributed follow-up for deliv:other on child-w (boundRunId: null, status: "queued")
+      const queuedOtherDeliverable = commands.accept({
+        followUp: { parentThreadId: "thread-a", parentRunId: "run-a-1", agentFollowUp: true },
+        command: {
+          scope: "local", commandId: "cmd-w-queued-other-deliv", threadId: "child-w",
+          prompt: "明确归属 deliv:other 的独立任务", deliveryMode: "queue", deliverableRef: "deliv:other",
+          selection: TEST_SELECTION, policy: { runtimeMode: "auto", interactionMode: "default" },
+        },
+        payloadFingerprint: "fp-w-queued-other-deliv",
+        firstContext: childWCtx,
+        at: AT,
+      });
+      expect(queuedOtherDeliverable.kind).toBe("accepted");
+      const otherDelivInputId = queuedOtherDeliverable.kind === "accepted" ? queuedOtherDeliverable.receipt.inputId : "";
+
+      // Also queue an unattributed follow-up on child-other (different isolated worktree)
+      const queuedSibling = commands.accept({
+        followUp: { parentThreadId: "thread-a", parentRunId: "run-a-1" },
+        command: {
+          scope: "local", commandId: "cmd-other-queued", threadId: "child-other",
+          prompt: "其他独立成员排队", deliveryMode: "queue",
+          selection: TEST_SELECTION, policy: { runtimeMode: "auto", interactionMode: "default" },
+        },
+        payloadFingerprint: "fp-other-queued",
+        firstContext: childOtherCtx,
+        at: AT,
+      });
+      expect(queuedSibling.kind).toBe("accepted");
+
+      // Now d2 completes on child-w (and d1 completes on child-other): readActiveRun(child-w) is now null!
+      db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-w-2")).run();
+      db.update(delegations).set({ status: "completed", settledAt: AT }).where(eq(delegations.id, "del-w-2")).run();
+      db.update(runs).set({ status: "succeeded", finishedAt: AT }).where(eq(runs.id, "run-o-1")).run();
+      db.update(delegations).set({ status: "completed", settledAt: AT }).where(eq(delegations.id, "del-o-1")).run();
+
+      const mainBaseline = { checkoutPath: mainCwd, branch: "main", headCommit: "0".repeat(40) };
+
+      // 1. Transferring d2 on main-repo baseline MUST be blocked with writer_active because child-w has queued unattributed follow-up!
+      const blocked = responsibilities.transfer({
+        deliverableRef: "deliv:d2", fromThreadId: "thread-a", toThreadId: "thread-b",
+        expectedVersion: 0, requestKey: "rk-d2-blocked", authorizationBasis: "handoff d2",
+        associatedDelegationIds: ["del-w-2"],
+        candidateBaseline: mainBaseline,
+      }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" });
+      expect(blocked.kind).toBe("blocked");
+      if (blocked.kind === "blocked") {
+        expect(blocked.reason).toBe("writer_active");
+      }
+
+      // Verify the queued unattributed follow-up was NOT retroactively bound to deliv:d2
+      const unattrDel = db.select().from(delegations).where(eq(delegations.followUpInputId, unattrInputId)).get()!;
+      expect(db.select().from(deliverableAssociations).where(eq(deliverableAssociations.entityId, unattrDel.id)).get()).toBeUndefined();
+      expect(db.select().from(deliverableAssociations).where(eq(deliverableAssociations.entityId, unattrInputId)).get()).toBeUndefined();
+
+      // 2. Cancel ONLY the unattributed queued follow-up on child-w.
+      // Notice: child-w STILL has queued deliv:other (explicitly attributed), child-other STILL has queued unattributed follow-up,
+      // and child-ro STILL has an active read-only run!
+      execution.mutateInput("child-w", unattrInputId, { kind: "cancel" }, undefined, AT);
+
+      // 3. Retry transferring d2 -> NOW SUCCEEDS! Neither explicitly attributed deliv:other, nor child-other, nor child-ro blocks it!
+      const transferred = responsibilities.transfer({
+        deliverableRef: "deliv:d2", fromThreadId: "thread-a", toThreadId: "thread-b",
+        expectedVersion: 0, requestKey: "rk-d2-retry", authorizationBasis: "handoff d2 after resolving queued write",
+        associatedDelegationIds: ["del-w-2"],
+        candidateBaseline: mainBaseline,
+      }, AT, { callerThreadId: "thread-a", callerKind: "user", operator: "user" });
+      expect(transferred.kind).toBe("transferred");
+
+      // Cancelled unattributed follow-up remains unassociated (never inferred as deliv:d2)
+      expect(db.select().from(deliverableAssociations).where(eq(deliverableAssociations.entityId, unattrDel.id)).get()).toBeUndefined();
+
+      // 4. The explicitly attributed queued follow-up for deliv:other on child-w is NOT killed by d2's handoff and can be claimed!
+      const otherDelivDel = db.select().from(delegations).where(eq(delegations.followUpInputId, otherDelivInputId)).get()!;
+      const staleCheckOther = checkInputResponsibilityStale(db, otherDelivInputId, "child-w", undefined, otherDelivDel, "auto");
+      expect(staleCheckOther.stale).toBe(false);
     })));

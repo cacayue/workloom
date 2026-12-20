@@ -1,4 +1,4 @@
-import { RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
+import { POLICY_NOT_ALLOWED_REASONS, RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
 
@@ -68,6 +68,19 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.CancelUnconfirmed]: "codeCancelUnconfirmed",
 } as const satisfies Record<RuntimeErrorCode | `Client:${string}` | `Http:${string}` | "Server:InternalError" | "Runtime:ExecutionFailed", string>;
 
+function resolveErrorCodeKey(
+  code: string,
+  params?: Readonly<Record<string, string | number>>,
+): (typeof codeKeys)[keyof typeof codeKeys] | "codePolicyDeliverableResponsibilityStale" | undefined {
+  if (
+    code === RUNTIME_ERROR_CODES.PolicyNotAllowed &&
+    params?.reason === POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale
+  ) {
+    return "codePolicyDeliverableResponsibilityStale";
+  }
+  return Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
+}
+
 export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   if (!(error instanceof ApiClientError)) return error.message;
   const { code, message, params } = error.errorInfo;
@@ -83,7 +96,8 @@ export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
       return params.referenceId.trim();
     }
   }
-  const reason = Object.hasOwn(codeKeys, code) ? t(codeKeys[code as keyof typeof codeKeys], { replace: params }) : message;
+  const key = resolveErrorCodeKey(code, params);
+  const reason = key ? t(key, { replace: params }) : message;
   return `${reason} (${code})`;
 }
 
@@ -110,7 +124,7 @@ export function toThreadFailure(kind: ThreadFailureKind, error: unknown): Thread
 export function formatThreadFailure({ kind, code, detail, params }: ThreadFailure, t: TFunction<"errors">): string {
   const action = t(kind);
   if (!code) return detail ?? action;
-  const reason = Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
+  const reason = resolveErrorCodeKey(code, params);
   const translated = reason ? t(reason, { replace: params }) : detail;
   return translated ? t("withCodeReason", { action, code, reason: translated }) : t("withCode", { action, code });
 }

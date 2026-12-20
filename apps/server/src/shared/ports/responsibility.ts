@@ -46,7 +46,7 @@ export interface RelevantChildWriter {
   readonly childThreadId: string;
   readonly childCwd: string | null;
   readonly isActive: boolean;
-  readonly reason: "associated_deliverable" | "same_checkout" | "undetermined_checkout";
+  readonly reason: "associated_deliverable" | "unattributed_member_writer" | "same_checkout" | "undetermined_checkout";
 }
 
 export interface ResponsibilityStore {
@@ -67,6 +67,7 @@ export interface ResponsibilityStore {
     readonly sourceThreadId: string;
     readonly deliverableRef: string;
     readonly associatedDelegationIds?: readonly string[];
+    readonly associatedInputIds?: readonly string[];
     readonly candidateCheckoutPaths: readonly string[];
   }) => readonly RelevantChildWriter[];
   readonly transfer: (

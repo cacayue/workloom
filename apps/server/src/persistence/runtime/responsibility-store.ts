@@ -2,17 +2,18 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import type {
-  DeliverableResponsibility,
-  DelegationResultMeta,
-  HandoffReadQuery,
-  HandoffReadResponse,
-  HandoffTransferBody,
-  HandoffTransferResult,
-  LateDelegationEvidence,
-  ResponsibilityHandoffReceipt,
-  ResponsibilityTransferAction,
-  RuntimeMode,
+import {
+  POLICY_NOT_ALLOWED_REASONS,
+  type DeliverableResponsibility,
+  type DelegationResultMeta,
+  type HandoffReadQuery,
+  type HandoffReadResponse,
+  type HandoffTransferBody,
+  type HandoffTransferResult,
+  type LateDelegationEvidence,
+  type ResponsibilityHandoffReceipt,
+  type ResponsibilityTransferAction,
+  type RuntimeMode,
 } from "@workloom/contracts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import type {
@@ -233,7 +234,11 @@ export function bindDeliverableAssociation(
     const resp = tx.select().from(deliverableResponsibilities)
       .where(eq(deliverableResponsibilities.deliverableRef, deliverableRef)).get();
     if (!resp || resp.status !== "active" || resp.ownerThreadId !== ownerThreadId) {
-      throw new RuntimeError("Runtime:PolicyNotAllowed", `当前线程未持有交付物 ${deliverableRef} 的有效写入责任。`);
+      throw new RuntimeError(
+        "Runtime:PolicyNotAllowed",
+        `当前线程未持有交付物 ${deliverableRef} 的有效写入责任。`,
+        { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
+      );
     }
     version = resp.version;
   }
@@ -359,7 +364,11 @@ export function assertDeliverableWritableByOwner(
   const resp = db.select().from(deliverableResponsibilities)
     .where(eq(deliverableResponsibilities.deliverableRef, deliverableRef)).get();
   if (!resp || resp.status !== "active" || resp.ownerThreadId !== ownerThreadId) {
-    throw new RuntimeError("Runtime:PolicyNotAllowed", `当前线程未持有交付物 ${deliverableRef} 的有效写入责任。`);
+    throw new RuntimeError(
+      "Runtime:PolicyNotAllowed",
+      `当前线程未持有交付物 ${deliverableRef} 的有效写入责任。`,
+      { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
+    );
   }
   return { deliverableRef: resp.deliverableRef, deliverableVersion: resp.version };
 }
@@ -1164,6 +1173,7 @@ function classifyRelevantChildWriters(
     readonly sourceThreadId: string;
     readonly deliverableRef: string;
     readonly associatedDelegationIds?: readonly string[];
+    readonly associatedInputIds?: readonly string[];
     readonly candidateCheckoutPaths: readonly (string | null | undefined)[];
   },
 ): RelevantChildWriter[] {
@@ -1178,16 +1188,47 @@ function classifyRelevantChildWriters(
     .where(eq(delegations.parentThreadId, input.sourceThreadId))
     .all();
 
+  const resolvedAssocs = new Map<string, ResolvedDeliverableAssociation | null>();
+  const associatedChildThreadIds = new Set<string>();
+  const writableChildThreadIds = new Set<string>();
+  for (const del of childDelegations) {
+    if (del.runtimeMode === "read-only") continue;
+    writableChildThreadIds.add(del.childThreadId);
+    const assoc = resolveDelegationAssociation(db, del)
+      ?? (del.followUpInputId ? readDirectInputAssociation(db, del.followUpInputId) : null);
+    resolvedAssocs.set(del.id, assoc);
+    if (explicitSet.has(del.id) || assoc?.deliverableRef === input.deliverableRef) {
+      associatedChildThreadIds.add(del.childThreadId);
+    }
+  }
+  if (input.associatedInputIds?.length && writableChildThreadIds.size > 0) {
+    const inputRows = db.select({ threadId: threadInputs.threadId })
+      .from(threadInputs)
+      .where(inArray(threadInputs.id, [...input.associatedInputIds]))
+      .all();
+    for (const row of inputRows) {
+      if (writableChildThreadIds.has(row.threadId)) associatedChildThreadIds.add(row.threadId);
+    }
+  }
+
   const relevant: RelevantChildWriter[] = [];
   for (const del of childDelegations) {
     if (del.runtimeMode === "read-only") continue;
-    const isActive = activeStatuses.has(del.status) || readActiveRun(db, del.childThreadId) !== null;
-    const assoc = resolveDelegationAssociation(db, del);
+    const isDelActive = activeStatuses.has(del.status);
+    const isActive = isDelActive || readActiveRun(db, del.childThreadId) !== null;
+    const assoc = resolvedAssocs.get(del.id) ?? null;
     const childCwd = resolveChildDelegationCwd(db, del);
     const isExplicitOrSameDeliverable = explicitSet.has(del.id) || assoc?.deliverableRef === input.deliverableRef;
+    const isUnattributedOnAssociatedMember =
+      associatedChildThreadIds.has(del.childThreadId) &&
+      !isExplicitOrSameDeliverable &&
+      assoc === null &&
+      isDelActive;
     let reason: RelevantChildWriter["reason"] | null = null;
     if (isExplicitOrSameDeliverable) {
       reason = "associated_deliverable";
+    } else if (isUnattributedOnAssociatedMember) {
+      reason = "unattributed_member_writer";
     } else if (!childCwd || protectedCwds.size === 0) {
       reason = "undetermined_checkout";
     } else if (protectedCwds.has(childCwd)) {
@@ -1233,6 +1274,7 @@ function checkAssociatedWritersIdle(
     sourceThreadId,
     deliverableRef: input.deliverableRef,
     ...(input.associatedDelegationIds && { associatedDelegationIds: input.associatedDelegationIds }),
+    ...(input.associatedInputIds && { associatedInputIds: input.associatedInputIds }),
     candidateCheckoutPaths: [
       preflight.verifiedCandidate?.checkoutPath,
       preflight.candidateCheckoutPath,
@@ -1244,14 +1286,18 @@ function checkAssociatedWritersIdle(
     if (!writer.isActive) continue;
     const detail = writer.reason === "associated_deliverable"
       ? `原责任线程的关联写者成员 ${writer.handle} 仍在运行`
-      : writer.reason === "same_checkout"
-        ? `原责任线程同工作目录的写者成员 ${writer.handle} 仍在运行`
-        : `原责任线程的可写成员 ${writer.handle} 仍在运行且无法确认独立工作副本`;
+      : writer.reason === "unattributed_member_writer"
+        ? `原责任线程被移交成员 ${writer.handle} 仍有未定归属的在途或排队写入`
+        : writer.reason === "same_checkout"
+          ? `原责任线程同工作目录的写者成员 ${writer.handle} 仍在运行`
+          : `原责任线程的可写成员 ${writer.handle} 仍在运行且无法确认独立工作副本`;
     return {
       kind: "blocked",
       reason: "writer_active",
       current: currentProjected,
-      message: `${detail}，请先中断并确认写者退出后再操作。`,
+      message: writer.reason === "unattributed_member_writer"
+        ? `${detail}，请先处理（取消、确认或等待完成）后再重试。`
+        : `${detail}，请先中断并确认写者退出后再操作。`,
     };
   }
   return null;

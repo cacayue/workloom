@@ -3,7 +3,7 @@ import { checkInputResponsibilityStale, reconcileQueuedDelegationNotifications, 
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, POLICY_NOT_ALLOWED_REASONS, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency, type PolicyNotAllowedReason } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -216,7 +216,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => {
-      const outcome = withWriteTx(db, (db): { readonly prompt: string } | { readonly staleError: string } => {
+      const outcome = withWriteTx(db, (db): { readonly prompt: string } | { readonly staleError: string; readonly staleReason?: PolicyNotAllowedReason } => {
       const targetThread = db.select({ archivedAt: threads.archivedAt, readOnly: threads.readOnly, collaborationEnabled: threads.collaborationEnabled })
         .from(threads).where(eq(threads.id, threadId)).get();
       if (targetThread?.archivedAt != null) throw new RuntimeError("Thread:Archived");
@@ -340,7 +340,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
               ...(steerRunId && { runId: steerRunId }),
             },
           }, at);
-          return { staleError: message };
+          return { staleError: message, staleReason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale };
         }
         if (target && targetRuntimeMode !== "read-only") {
           const rowAssoc = resolveInputAssociation(db, row.id);
@@ -375,7 +375,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       return { prompt: row.prompt };
       });
       if ("staleError" in outcome) {
-        throw new RuntimeError("Runtime:PolicyNotAllowed", outcome.staleError);
+        throw new RuntimeError(
+          "Runtime:PolicyNotAllowed",
+          outcome.staleError,
+          outcome.staleReason ? { reason: outcome.staleReason } : undefined,
+        );
       }
       return outcome.prompt;
     },

@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { ExecutionPresetError } from "../../runtime/execution-presets.ts";
 import { isRunExecutorBaseCode, RunExecutorError, RuntimeError } from "../../shared/runtime-errors.ts";
-import { errorEnvelopeSchema, type ErrorEnvelope } from "@workloom/contracts";
+import { RUNTIME_ERROR_CODES, errorEnvelopeSchema, type ErrorEnvelope } from "@workloom/contracts";
 
 export function errorEnvelope(error: ORPCError<string, unknown>): ErrorEnvelope {
   const parsed = errorEnvelopeSchema.safeParse(error.data);
@@ -34,8 +34,9 @@ export function mapHttpError(error: unknown) {
     return new ORPCError(status, { data: { error: { code: error.errorCode, message: error.message } } });
   }
   if (!(error instanceof RuntimeError)) return new ORPCError("INTERNAL_SERVER_ERROR");
-  const mergedParams = error.referenceId || error.params
-    ? { ...error.params, ...(error.referenceId && { referenceId: error.referenceId }) }
+  const includeReferenceId = Boolean(error.referenceId) && error.code !== RUNTIME_ERROR_CODES.PolicyNotAllowed;
+  const mergedParams = includeReferenceId || error.params
+    ? { ...error.params, ...(includeReferenceId && error.referenceId ? { referenceId: error.referenceId } : {}) }
     : undefined;
   return new ORPCError(error.status === 400 ? "BAD_REQUEST" : error.status === 404 ? "NOT_FOUND" : "CONFLICT", {
     data: { error: { code: error.code, message: error.message, ...(mergedParams && { params: mergedParams }) } },

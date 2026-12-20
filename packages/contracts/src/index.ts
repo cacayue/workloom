@@ -1,6 +1,14 @@
 export { healthContract } from "./shared/health.ts";
 export * from "./provider/index.ts";
-export { RUNTIME_ERROR_CODES, type RuntimeErrorCode, errorEnvelopeSchema, type ErrorInfo, type ErrorEnvelope } from "./shared/error.ts";
+export {
+  RUNTIME_ERROR_CODES,
+  type RuntimeErrorCode,
+  POLICY_NOT_ALLOWED_REASONS,
+  type PolicyNotAllowedReason,
+  errorEnvelopeSchema,
+  type ErrorInfo,
+  type ErrorEnvelope,
+} from "./shared/error.ts";
 export type { IsoDateTime, NonNegativeInt, ProjectId } from "./shared/primitives.ts";
 
 export * from "./runtime/index.ts";

@@ -963,6 +963,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           sourceThreadId,
           deliverableRef: body.deliverableRef,
           ...(body.associatedDelegationIds && { associatedDelegationIds: body.associatedDelegationIds }),
+          ...(body.associatedInputIds && { associatedInputIds: body.associatedInputIds }),
           candidateCheckoutPaths,
         });
         for (const child of relevantChildren) {

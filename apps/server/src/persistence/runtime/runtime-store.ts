@@ -13,7 +13,7 @@ import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { deriveThreadTitle, executionTargetKey, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
+import { POLICY_NOT_ALLOWED_REASONS, deriveThreadTitle, executionTargetKey, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
 import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
@@ -126,6 +126,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           throw new RuntimeError(
             "Runtime:PolicyNotAllowed",
             `交付物 ${parentStale.deliverableRef} 责任已移交或结案，禁止向旧责任可写成员派发或插话。`,
+            { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
           );
         }
         const inheritedAttribution = followUp.agentFollowUp ? parentAssoc : null;
@@ -136,6 +137,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
             throw new RuntimeError(
               "Runtime:PolicyNotAllowed",
               `该可写成员曾关联已移交或已结案的交付物（${refs}），新续问未提供当前父线程持有的有效 deliverableRef，已拒绝写入。请先用 handoff_read / agent_read_result / agent_read_thread 做只读核对，或确认归属后显式传入父线程当前有效的 deliverableRef（无预登记的无关新任务请另派新成员）。`,
+              { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
             );
           }
         }
@@ -165,7 +167,11 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           ? checkInputResponsibilityStale(db, active.inputId, threadId, active.id, null, active.firstContextJson.policy.runtimeMode)
           : { stale: false as const };
         if (command.deliveryMode === "steer" && active && activeStale.stale) {
-          throw new RuntimeError("Runtime:PolicyNotAllowed", `交付物 ${activeStale.deliverableRef} 责任已移交或结案，禁止向旧责任运行插话。`);
+          throw new RuntimeError(
+            "Runtime:PolicyNotAllowed",
+            `交付物 ${activeStale.deliverableRef} 责任已移交或结案，禁止向旧责任运行插话。`,
+            { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
+          );
         }
         const effectiveSteerDeliverableRef = command.deliverableRef ?? activeParentAssoc?.deliverableRef;
         const activeAssocMismatch = Boolean(
