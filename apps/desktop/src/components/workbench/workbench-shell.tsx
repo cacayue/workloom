@@ -384,7 +384,7 @@ export function WorkbenchShell() {
             )}
             {activeId && <ThreadSettings.Provider value={settings}><Conversation key={tabs.handoffKey}
               model={{ lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
-                threadRows: index.rows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
+                threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
                 providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending,
                 ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}

@@ -209,6 +209,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }] as const;
   }));
   return {
+    allRows,
     rows,
     archivedRows: allRows.filter(row => row.archivedAt),
     byId: new Map(allRows.map(row => [row.id, row])),
