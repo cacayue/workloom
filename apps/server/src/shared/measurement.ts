@@ -1,0 +1,38 @@
+import { z } from "zod";
+
+// Only locally issued opaque correlation keys, never provider payloads or user labels.
+const key = z.uuid();
+const point = z.strictObject({
+  requestId: key,
+  spanId: key,
+  generation: key,
+  monotonicMs: z.number().nonnegative(),
+  receivedAtMs: z.int().nonnegative(),
+  sourceAtMs: z.int().nonnegative().optional(),
+  edge: z.enum(["start", "end"]),
+});
+
+export const measurementPoint = z.discriminatedUnion("source", [
+  point.extend({ source: z.literal("desktop"), stage: z.enum(["request", "visible"]) }),
+  point.extend({ source: z.literal("host"), stage: z.enum(["request", "approval", "delegation", "reconnect"]) }),
+  point.extend({ source: z.literal("runtime"), stage: z.enum(["queue", "dispatch", "settlement"]) }),
+  point.extend({ source: z.literal("provider"), stage: z.enum(["activity", "first_token", "first_text", "tool"]) }),
+  point.extend({ source: z.literal("persistence"), stage: z.enum(["write_wait", "commit"]) }),
+]);
+
+type Point = z.infer<typeof measurementPoint>;
+
+export type CaptureLoss = "queue_full" | "writer_unavailable" | "write_failed" | "expired";
+
+// One span per occurrence. A shared request links processes but never aligns clocks.
+export function localDuration(start: Point | undefined, end: Point | undefined) {
+  if (!start) return { gap: "missing_start" } as const;
+  if (!end) return { gap: "missing_end" } as const;
+  if (start.edge !== "start" || end.edge !== "end" || start.requestId !== end.requestId ||
+      start.spanId !== end.spanId || start.source !== end.source || start.stage !== end.stage) {
+    return { gap: "unpaired" } as const;
+  }
+  if (start.generation !== end.generation) return { gap: "clock_domain_changed" } as const;
+  if (end.monotonicMs < start.monotonicMs) return { gap: "clock_reversed" } as const;
+  return { durationMs: end.monotonicMs - start.monotonicMs };
+}
