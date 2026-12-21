@@ -255,6 +255,8 @@ export const delegations = sqliteTable("delegations", {
 ]);
 
 export const delegationHistory = sqliteTable("delegation_history", {
+  parentAttemptId: text("parent_attempt_id"),
+  readKey: text("read_key"),
   version: integer("version").notNull().default(1),
   seq: integer("seq").primaryKey({ autoIncrement: true }),
   delegationId: text("delegation_id").notNull().references(() => delegations.id, { onDelete: "cascade" }),
@@ -268,6 +270,7 @@ export const delegationHistory = sqliteTable("delegation_history", {
   endedAt: text("ended_at"),
   reason: text("reason", { enum: ["consumed", "transferred", "cancelled", "invalidated"] }),
 }, t => [
+  uniqueIndex("delegation_history_replay").on(t.delegationId, t.readKey),
   index("delegation_history_result").on(t.delegationId, t.seq),
   index("delegation_history_batch").on(t.inputId, t.endedAt),
 ]);

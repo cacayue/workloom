@@ -776,13 +776,13 @@ export function createDelegationStore(db: SqliteDb) {
       return withReadTx(db.$client, () => readDelegationAdoptionSnapshot(db, runId, inputId));
     },
 
-    readDelegationResult: (key: DelegationResultMeta, at: string, runId: string) => withWriteTx(db, tx => {
+    readDelegationResult: (key: DelegationResultMeta, at: string, runId: string, parentAttemptId?: string, readKey?: string) => withWriteTx(db, tx => {
       const row = tx.select().from(delegations).where(matches(key)).get();
       if (!row?.settledAt) return null;
       const reader = tx.select().from(runs).where(and(eq(runs.id, runId),
         eq(runs.threadId, row.parentThreadId), eq(runs.status, "running"))).get();
       if (!reader) return null;
-      recordResultAction(tx, row, "read", runId, at);
+      recordResultAction(tx, row, "read", runId, at, parentAttemptId, readKey);
       if (row.consumedAt || row.readByRunId === runId) return enrichDelegationRecord(tx, row);
       const updated = tx.update(delegations).set({ readAt: row.readAt ?? at, readByRunId: runId })
         .where(matches(key)).returning().get()!;

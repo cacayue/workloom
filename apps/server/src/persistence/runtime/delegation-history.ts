@@ -9,8 +9,10 @@ function identity(row: Member) {
   return { delegationId: row.id, boundRunId: row.boundRunId, boundAttemptId: row.boundAttemptId };
 }
 
-export function recordResultAction(tx: WriteTxDb, row: Member, kind: "read" | "consume", parentRunId: string, at: string) {
-  tx.insert(history).values({ ...identity(row), kind, parentRunId, at }).run();
+export function recordResultAction(tx: WriteTxDb, row: Member, kind: "read" | "consume", parentRunId: string, at: string,
+  parentAttemptId?: string, readKey?: string) {
+  tx.insert(history).values({ ...identity(row), kind, parentRunId, at, parentAttemptId, readKey })
+    .onConflictDoNothing({ target: [history.delegationId, history.readKey] }).run();
 }
 
 export function endNotification(tx: WriteTxDb, row: Member, reason: Reason, at: string) {
