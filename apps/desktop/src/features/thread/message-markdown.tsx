@@ -21,9 +21,11 @@ import { createMarkdownSplitter } from "./markdown-stream-blocks";
 import { decodeThreadLink } from "@workloom/contracts";
 import { VerifiedThreadLink } from "./verified-thread-link";
 import { MarkdownLinks } from "./markdown-links";
+import { useReplyMeasurement, type ReplyIdentity } from "./use-reply-measurement";
 
 const noFiles: readonly string[] = [];
-type BodyProps = { basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[] };
+type BodyProps = { basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
+  reply?: ReplyIdentity | undefined; collapsed?: boolean };
 const BodyContext = createContext<BodyProps>({ text: "", threadId: "", files: [] });
 const components: Components = {
   a: function Link({ href, children }) {
@@ -69,10 +71,11 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
 }, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
-function MessageBody({ text, streaming, threadId, files, reveal }: BodyProps) {
+function MessageBody({ text, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
   const [split] = useState(createMarkdownSplitter);
   const parts = useMemo(() => split(text), [split, text]);
-  return <div className="space-y-2">{parts.blocks.map((block, index) =>
+  const body = useReplyMeasurement(threadId, reply, !!streaming, !!collapsed, text);
+  return <div ref={body} className="space-y-2">{parts.blocks.map((block, index) =>
     <MessageMarkdown key={index} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
 }
 
@@ -81,16 +84,16 @@ function LongReply(props: BodyProps) {
   const [manual, setManual] = useState<boolean>();
   const open = props.reveal || (manual ?? !collapse);
   const { t } = useTranslation("workbench");
-  return <><div className={open ? "" : "max-h-64 overflow-hidden"}><MessageBody {...props} /></div>
+  return <><div className={open ? "" : "max-h-64 overflow-hidden"}><MessageBody {...props} collapsed={!open} /></div>
     <Button size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button></>;
 }
 
 export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false) {
+export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity) {
   const key = `${instance}:${messageId}`;
   const Body = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25) ? LongReply : MessageBody;
-  const body = <Body reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} />;
+  const body = <Body reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} reply={reply} />;
   if (role === "user") return <CollapsibleUserBubble reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <div key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}

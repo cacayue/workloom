@@ -1,3 +1,4 @@
+import { admit, replayReceipt } from "./send-measurement.ts";
 import type { AttachmentRef } from "@workloom/contracts";
 import type { FirstExecutionContext, IsoDateTime, LaunchThreadResult, ThreadId } from "@workloom/contracts";
 import type { LaunchCommand, ResolvedExecutionMetadata, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
@@ -11,7 +12,7 @@ export function createLaunchThreadUseCase(deps: {
   store: Pick<SendCommandStore, "replayLaunch" | "acceptLaunch">;
   now: () => IsoDateTime;
 }) {
-  return async (command: LaunchCommand): Promise<LaunchThreadResult> => {
+  return (command: LaunchCommand): Promise<LaunchThreadResult> => admit("launch", command, async () => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const { binding, threadId, prompt, selection } = command;
     const payloadFingerprint = fingerprintCommand([
@@ -26,7 +27,11 @@ export function createLaunchThreadUseCase(deps: {
       ...(command.attachments?.length ? [command.attachments] : []),
       ...(command.deliverableRef !== undefined ? [["deliverableRef", command.deliverableRef]] : []),
     ], selection, command.policy, command.references, command.collaborationEnabled, command.executionMentions);
-    const replay = () => deps.store.replayLaunch(command, payloadFingerprint);
+    const replay = () => {
+      const existing = deps.store.replayLaunch(command, payloadFingerprint);
+      if (existing?.kind === "accepted") replayReceipt("launch", existing.receipt);
+      return existing;
+    };
     const existing = replay();
     if (existing) return existing;
 
@@ -50,5 +55,5 @@ export function createLaunchThreadUseCase(deps: {
       else await created.rollback();
     }
     return result;
-  };
+  });
 }

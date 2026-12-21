@@ -1,3 +1,4 @@
+import { attemptLinks, measureRun } from "./run-measurement.ts";
 import { SESSION_ERROR_CODES, type ResolvedProviderAttachment } from "@workloom/provider-core";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
@@ -166,12 +167,12 @@ export async function respondToPendingRequest(state: ExecutorState, threadId: Th
       return yield* Effect.fail(new RuntimeError("Runtime:InvalidResponse"));
     validateAgent?.();
     if (!validResponse(request, body)) return yield* Effect.fail(new RuntimeError("Runtime:InvalidResponse"));
-    const result = yield* Effect.result(respondToRuntimeRequest(state, {
+    const result = yield* Effect.result(measureRun(state.options.measurement, "answer", attemptLinks(active), respondToRuntimeRequest(state, {
       threadId, attemptId: active.attemptId, response: { requestId, ...answer },
-    }).pipe(Effect.timeout("15 seconds")));
+    }).pipe(Effect.timeout("15 seconds"))));
     const removeRequest = () => {
       if (active.requests.get(requestId) !== request) return;
-      projectItem(state, active, "request", requestId, state.now(), true);
+      projectItem(state, active, "request", requestId, state.now(), true, result._tag === "Success" ? request.kind : undefined);
       active.requests.delete(requestId);
       syncAwaitingRequest(state, active);
       state.options.onPendingRequestsChanged?.(active.threadId);

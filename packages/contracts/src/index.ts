@@ -19,3 +19,4 @@ export type * from "./settings/server-settings.ts";
 
 export * from "./workspace/index.ts";
 export * from "./settings/settings-contract.ts";
+export { desktopMeasurementBatch, type DesktopMeasurementPoint } from "./shared/desktop-measurement.ts";

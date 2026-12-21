@@ -43,7 +43,7 @@ function matchesTurn(active: ActiveAttempt, event: ProviderTurnRef) {
 
 function projectRequest(state: ExecutorState, active: ActiveAttempt, event: RequestEvent) {
   const request = event.request;
-  projectItem(state, active, "request", request.id, event.at, request.status !== "pending");
+  projectItem(state, active, "request", request.id, event.at, request.status !== "pending", request.kind);
   const before = active.requests.size;
   if (request.status === "pending") {
     const pending = { ...request, attemptId: active.attemptId, status: "pending" as const };
@@ -63,6 +63,7 @@ function applyRequest(state: ExecutorState, active: ActiveAttempt, event: Reques
     if (event.scope === "turn") {
       if (!matchesTurn(active, event) || event.request.providerTurnId !== event.providerTurnId ||
           (active.providerTurnId !== undefined && active.providerTurnId !== event.providerTurnId)) return;
+      active.observation?.activity(event.at);
       yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at);
       yield* Deferred.succeed(active.interruptReady, true);
     } else if (event.request.providerTurnId !== null && event.request.providerTurnId !== active.providerTurnId) return;
@@ -73,10 +74,11 @@ function applyRequest(state: ExecutorState, active: ActiveAttempt, event: Reques
 function projectTurnItem(state: ExecutorState, active: ActiveAttempt, event: TurnScopedSessionEvent) {
   switch (event.type) {
     case "reasoning.updated": return projectItem(state, active, "reasoning", event.reasoning.reasoningId, event.at, !event.reasoning.streaming);
-    case "tool_call.updated": return projectItem(state, active, "tool_call", event.toolCall.toolCallId, event.at, event.toolCall.status !== "running");
+    case "tool_call.updated": return projectItem(state, active, "tool_call", event.toolCall.toolCallId, event.at, event.toolCall.status !== "running", "tool");
     case "command_output.delta": return projectItem(state, active, "tool_call", event.toolCallId, event.at, false);
     case "message.updated":
       if (event.message.role === "assistant" && event.message.providerTurnId === event.providerTurnId) {
+        active.observation?.assistant(event.at, event.message.text);
         active.lastAnswer = event.message.text;
         projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
       }
@@ -98,6 +100,10 @@ function applyTurn(state: ExecutorState, active: ActiveAttempt, event: TurnScope
       try { state.options.store.recordAttemptUsage?.({ runId: active.runId, attemptId: active.attemptId, usage: event.usage }); }
       catch { /* non-fatal: usage telemetry must not interrupt turn execution */ }
       return;
+    }
+    if (event.type !== "turn.terminal" && (event.type !== "message.updated" ||
+        (event.message.role === "assistant" && event.message.providerTurnId === event.providerTurnId))) {
+      active.observation?.activity(event.at);
     }
     projectTurnItem(state, active, event);
     state.options.liveHub?.onSessionEvent({ threadId: active.threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });

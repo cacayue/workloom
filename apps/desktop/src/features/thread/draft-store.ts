@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, executionTargetKey, extractExecutionRefsFromFragments, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
+import { withSendClick, type SendClick } from "@/api/send-measurement";
 import { presetsApi, threads, type FollowUpCommand } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
@@ -335,13 +336,13 @@ export function bindUnboundDraft(draftId: string | undefined, projectId: string)
   return true;
 }
 
-function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode) {
+function beginPromotion(id: string, commandId: string, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode) {
   const { drafts } = getState();
   const draft = drafts[id];
   if (!draft || draft.phase !== "editing" || !draftHasUserContent(draft)) return;
   const promptFragments = draft.chipDoc ? extractPromptFragments(draft.chipDoc) : undefined;
   const pending = draft.pending ?? {
-    commandId: crypto.randomUUID(),
+    commandId,
     threadId: draft.reservedThreadId,
     binding: draft.isolateInWorktree && draft.binding.projectId && draft.isolateBaseBranch
       ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
@@ -446,23 +447,29 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
   onPromoted(id, thread);
 }
 
-export async function promoteDraft(id: string, onPromoted: OnPromoted, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot) {
-  const payload = beginPromotion(id, selection, runtimeMode);
-  if (!payload) return;
-  let result: LaunchThreadResult;
-  try {
-    result = await threads.launch(payload);
-  } catch (error) {
-    const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
-    const recovery = error instanceof ApiClientError && error.errorInfo.params?.referenceId ? "edit" : launchRecovery({ kind: "error", code });
-    rollbackPromotion(id, payload.commandId, toThreadFailure(recovery === "retryOriginal" ? "promoteUnconfirmed" : "promoteRejected", error), recovery);
-    return;
+export async function promoteDraft(id: string, onPromoted: OnPromoted, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot, source: "user" | "reconcile" = "user") {
+  const draft = getState().drafts[id];
+  if (!draft) return;
+  const commandId = draft.pending?.commandId ?? crypto.randomUUID();
+  async function launch(click?: SendClick) {
+    const payload = beginPromotion(id, commandId, selection, runtimeMode);
+    if (!payload) return;
+    let result: LaunchThreadResult;
+    try {
+      result = await threads.launch(payload, click);
+    } catch (error) {
+      const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
+      const recovery = error instanceof ApiClientError && error.errorInfo.params?.referenceId ? "edit" : launchRecovery({ kind: "error", code });
+      rollbackPromotion(id, payload.commandId, toThreadFailure(recovery === "retryOriginal" ? "promoteUnconfirmed" : "promoteRejected", error), recovery);
+      return;
+    }
+    if (result.kind === "commandConflict") {
+      rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, launchRecovery(result));
+      return;
+    }
+    await finalizePromotion(id, payload, result, onPromoted, readSnapshot);
   }
-  if (result.kind === "commandConflict") {
-    rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, launchRecovery(result));
-    return;
-  }
-  await finalizePromotion(id, payload, result, onPromoted, readSnapshot);
+  return source === "reconcile" ? launch() : withSendClick(draft.reservedThreadId, commandId, !!draft.pending, launch);
 }
 
 export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
@@ -470,7 +477,7 @@ export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromot
   for (const draft of Object.values(getState().drafts)) {
     const pending = draft.pending;
     if (!pending || draft.phase !== "editing" || !ids.has(draft.reservedThreadId)) continue;
-    void promoteDraft(draft.id, onPromoted, undefined, undefined, readSnapshot);
+    void promoteDraft(draft.id, onPromoted, undefined, undefined, readSnapshot, "reconcile");
   }
 }
 

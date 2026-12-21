@@ -86,7 +86,7 @@ export const createHostProgram = (
       const runtimeHostLayer = makeRuntimeHostLayer(scope => {
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
       }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,
-        kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths, processMonitor).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+        kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths, processMonitor, measurement).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
       const transport = yield* makeHttpTransport(providerDrivers, port, session, measurement).pipe(Effect.provide(context));

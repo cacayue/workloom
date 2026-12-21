@@ -5,6 +5,7 @@ import type {
   InterruptDelegationBody,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
+import { measureSend, type SendClick } from "@/api/send-measurement";
 
 export function wireSelection({ instanceId, model, options }: ModelSelection) {
   return { instanceId, model, ...(options && { options: [...options] }) };
@@ -47,24 +48,26 @@ export const threads = {
     api.threads.cancelDelegation({ params: { threadId, delegationId } }),
   interruptDelegation: (threadId: string, delegationId: string, body: InterruptDelegationBody) =>
     api.threads.interruptDelegation({ params: { threadId, delegationId }, body }),
-  followUp: (threadId: string, body: FollowUpBody) => api.threads.sendFollowUp({ params: { threadId }, body }),
+  followUp: (threadId: string, body: FollowUpBody, click?: SendClick) =>
+    measureSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
   reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
-  launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
-    body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
-  }),
+  launch: ({ selection, ...body }: LaunchThreadBody, click?: SendClick) =>
+    measureSend(body.threadId, body.commandId, click, options => api.threads.launch({
+      body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
+    }, options)),
   snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) =>
     api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (threadId: string, { selection, executionMentions, promptFragments, deliverableRef, ...body }: FollowUpCommand, intent?: "retry") =>
-    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
+  send: (threadId: string, { selection, executionMentions, promptFragments, deliverableRef, ...body }: FollowUpCommand, intent?: "retry", click?: SendClick) =>
+    measureSend(threadId, body.commandId, click, options => api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
       ...body,
       ...(promptFragments?.length && { promptFragments: [...promptFragments] }),
       ...(executionMentions?.length && { executionMentions: [...executionMentions] }),
       ...(deliverableRef !== undefined && { deliverableRef }),
       selection: wireSelection(selection),
-    } }),
+    } }, options)),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
   resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),

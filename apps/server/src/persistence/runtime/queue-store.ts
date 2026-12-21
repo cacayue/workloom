@@ -1,3 +1,4 @@
+import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
 import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
 import { checkInputResponsibilityStale, reconcileQueuedDelegationNotifications, resolveInputAssociation } from "./responsibility-store.ts";
@@ -118,7 +119,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   };
   return {
     nextInput,
-    finishPreflight: (head, result, at, pending = false, options) => withWriteTx(db, db => {
+    finishPreflight: (head, result, at, pending = false, options) => observedWrite(db, (db, decided) => {
       if (!isDeepStrictEqual(nextInput(), head)) return null;
       const { threadId } = head;
       let prompt = head.prompt;
@@ -199,6 +200,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         db.update(inputs).set({ lastPreflightErrorJson: result.error, updatedAt: at }).where(eq(inputs.id, head.id)).run();
         db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
         publishThreadState(db, threadId, at);
+        decided({ source: "runtime", stage: "preflight_paused" }, { threadId, inputId: head.id, reason: result.error.code ?? "unknown" });
         return null;
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;

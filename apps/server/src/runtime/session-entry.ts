@@ -1,3 +1,5 @@
+import { attemptLinks, measureRun } from "./run-measurement.ts";
+import type { MeasurementRecorder } from "../shared/measurement-context.ts";
 import type { McpScope, McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import { SESSION_ERROR_CODES, type SessionErrorCode, type ProviderOpenSessionInput, type ProviderAdapter, type ProviderSessionRuntime, ProviderSessionError } from "@workloom/provider-core";
 import type { ThreadId, RunId, AttemptId, ProviderThreadId, CompactionObservationCapability } from "@workloom/contracts";
@@ -11,6 +13,7 @@ import * as Stream from "effect/Stream";
 import { isDeepStrictEqual } from "node:util";
 
 export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & {
+  readonly measurement?: MeasurementRecorder;
   readonly sessions?: McpSessionRegistry;
   readonly mcpScope?: McpScope;
   readonly adapter: ProviderAdapter;
@@ -159,11 +162,12 @@ function openEntry(
 
       const credential = input.sessions?.issue(input.threadId, input.selection.instanceId, resumeId, input.mcpScope);
       const setup = Effect.gen(function*() {
-        const runtime = yield* input.adapter.openSession({
+        const links = attemptLinks(input);
+        const runtime = yield* measureRun(input.measurement, "session_open", links, input.adapter.openSession({
           ...(credential && { orchestrationMcp: credential.mount }),
           selection: input.selection,
           policy: input.policy,
-        });
+        }));
 
         if (credential) {
           yield* Effect.addFinalizer(() => Effect.sync(credential.revoke));
@@ -176,7 +180,7 @@ function openEntry(
         if (resumeId === undefined) {
           providerThreadId = yield* runtime.ensureThread({ threadId });
         } else {
-          yield* runtime.resumeThread({ threadId, providerThreadId: resumeId });
+          yield* measureRun(input.measurement, "session_resume", links, runtime.resumeThread({ threadId, providerThreadId: resumeId }));
           providerThreadId = resumeId;
         }
 
@@ -277,9 +281,11 @@ export function prepareEntry(
 
     const sameMount = input.sessions ? current.mcpToken && input.sessions.lookup(current.mcpToken)?.scope === (input.mcpScope ?? "parent") : !current.mcpToken;
     if (sameMount && !current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
-      if (isDeepStrictEqual(current.selection, selection)) return current;
-      const entry = yield* transitionSelection(input, current);
-      if (entry) return entry;
+      const entry = isDeepStrictEqual(current.selection, selection) ? current : yield* transitionSelection(input, current);
+      if (entry) {
+        input.measurement?.observe({ source: "runtime", stage: "session_reuse" }, attemptLinks(input));
+        return entry;
+      }
     }
 
     const resumeId = current.providerThreadId;

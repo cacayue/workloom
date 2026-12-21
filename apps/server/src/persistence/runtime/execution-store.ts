@@ -1,3 +1,4 @@
+import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
 import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
@@ -315,7 +316,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(attempts).set({ usageJson: usage })
         .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
     }),
-    recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, providerTurnId, compactionId, phase, capability, summary, errorMessage, at }) => withWriteTx(db, db => {
+    recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, providerTurnId, compactionId, phase, capability, summary, errorMessage, at }) => observedWrite(db, (db, decided) => {
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return false;
 
       let resolvedRunId: string | undefined;
@@ -438,6 +439,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           ...(errorMessage && { errorMessage }),
         },
       }, at);
+      decided({ source: "runtime", stage: "compaction" },
+        { threadId, runId: resolvedRunId, attemptId: resolvedAttemptId, reason: phase }, Date.parse(at));
       return true;
     }, { source: "runtime", stage: "record_compaction_tx" }),
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {

@@ -1,10 +1,11 @@
+import { observe } from "../../shared/measurement-context.ts";
 import type { TransportMeasurement } from "../../shared/measurement.ts";
 import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
 import { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
-import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
+import { desktopMeasurementBatch, THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
@@ -80,6 +81,23 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
               res.setHeader("cache-control", "no-store");
             }
             guardWrite(req);
+            if (measurement && req.method === "POST" && req.url === "/api/measurements/desktop") {
+              const chunks: Buffer[] = [];
+              let size = 0;
+              for await (const chunk of req) {
+                size += chunk.length;
+                if (size > 32768) throw new ORPCError("PAYLOAD_TOO_LARGE");
+                chunks.push(chunk);
+              }
+              let body: unknown;
+              try { body = JSON.parse(Buffer.concat(chunks).toString()); }
+              catch { throw new ORPCError("BAD_REQUEST"); }
+              const batch = desktopMeasurementBatch.safeParse(body);
+              if (!batch.success) throw new ORPCError("BAD_REQUEST");
+              measurement.desktop(batch.data);
+              res.writeHead(204).end();
+              return;
+            }
             if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
             if (/^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
@@ -134,7 +152,14 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
               res.once("close", cleanup);
               return;
             }
-            const result = await handler.handle(req, res, { context: { signal: controller.signal } });
+            const send = measurement && req.method === "POST" && /^\/api\/threads\/(launch|[^/]+\/(?:send|follow-up))(?:\?|$)/.test(req.url ?? "");
+            let validation = send ? measurement.start({ source: "host", stage: "validation" }) : undefined;
+            const validated = validation && (() => { validation?.(); validation = undefined; });
+            const result = await handler.handle(req, res, { context: { signal: controller.signal, validated } });
+            if (validation) {
+              validation();
+              if (res.statusCode === 400) observe({ source: "runtime", stage: "invalid_input" });
+            }
             if (!result.matched) throw new ORPCError("NOT_FOUND");
           } catch (cause) {
             if (res.headersSent || res.destroyed) { res.destroy(); return; }
@@ -144,14 +169,17 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
           }
         })();
       };
-      const server = createServer(measurement ? (req, res) => measurement.request(() => {
-        const path = req.url?.split("?")[0] ?? "";
-        const reconnect = threadStreamRoute.test(path) || path === THREAD_INDEX_STREAM_PATH;
-        const stage = reconnect ? "reconnect" : path === MCP_PATH ? "mcp" : "request";
-        const end = measurement.start({ source: "host", stage });
-        if (!reconnect) res.once("finish", end);
-        handle(req, res, reconnect ? end : undefined);
-      }) : handle);
+      const server = createServer(measurement ? (req, res) => {
+        if (req.url === "/api/measurements/desktop") return handle(req, res);
+        measurement.request(() => {
+          const path = req.url?.split("?")[0] ?? "";
+          const reconnect = threadStreamRoute.test(path) || path === THREAD_INDEX_STREAM_PATH;
+          const stage = reconnect ? "reconnect" : path === MCP_PATH ? "mcp" : "request";
+          const end = measurement.start({ source: "host", stage });
+          if (!reconnect) res.once("finish", end);
+          handle(req, res, reconnect ? end : undefined);
+        }, req.headers["x-workloom-request-id"]);
+      } : handle);
       server.once("error", reject);
       server.listen(port, hostname, () => {
         console.log("Host build:", buildId ?? "unknown", "instance:", instance);

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
 import { ServerConversation } from "./conversation-stream";
 import { api } from "@/api/orpc-client";
+import type { SendClick } from "@/api/send-measurement";
 import { useQuery } from "@tanstack/react-query";
 import { groupRuns } from "./stream-merge";
 
@@ -20,7 +21,7 @@ export type MemberView =
 
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
-  onFollowUp: (command: FollowUpBody) => void | Promise<boolean>;
+  onFollowUp: (command: FollowUpBody, click?: SendClick) => void | Promise<boolean>;
   onInterrupt?: (delegationId: string, expectedRunId: string) => Promise<InterruptDelegationResult | undefined>;
   onRetry: (id: string) => void;
 }

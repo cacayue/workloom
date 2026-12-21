@@ -1,3 +1,5 @@
+import { begin, observe } from "../shared/measurement-context.ts";
+import { admit, rejectionCode, replayReceipt } from "./send-measurement.ts";
 import { matchReceipt } from "../shared/send-receipt.ts";
 import { executionTargetKey, normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
@@ -51,38 +53,49 @@ export function createSendMessageUseCase(deps: {
   now: () => IsoDateTime;
 }) {
   return async (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => {
-    await deps.authorizeThreadAccess(command.scope, command.threadId);
-    const payloadFingerprint = computeSendPayloadFingerprint(command);
-    const replay = () => {
-      const stored = deps.store.lookup(command);
-      return stored && matchReceipt(stored, command.threadId, payloadFingerprint);
-    };
-    const checkAdmission = () => {
-      const existing = replay();
+    const result = await admit("send", command, async (): Promise<ReturnType<SendCommandStore["accept"]>> => {
+      await deps.authorizeThreadAccess(command.scope, command.threadId);
+      const payloadFingerprint = computeSendPayloadFingerprint(command);
+      const replay = () => {
+        const stored = deps.store.lookup(command);
+        const result = stored && matchReceipt(stored, command.threadId, payloadFingerprint);
+        if (result?.kind === "accepted") replayReceipt("send", result.receipt);
+        return result;
+      };
+      const checkAdmission = () => {
+        const existing = replay();
+        if (existing) return existing;
+        if (deps.hasPendingRequests?.(command.threadId)) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+      };
+      const existing = checkAdmission();
       if (existing) return existing;
-      if (deps.hasPendingRequests?.(command.threadId)) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
-    };
-    const existing = checkAdmission();
-    if (existing) return existing;
-    let workspace: Awaited<ReturnType<typeof deps.prepare>>;
-    try {
-      workspace = await deps.prepare(command);
-      if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
-    } catch (error) {
-      const concurrent = replay();
+      let workspace: Awaited<ReturnType<typeof deps.prepare>>;
+      try {
+        workspace = await deps.prepare(command);
+        if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
+      } catch (error) {
+        const concurrent = replay();
+        if (concurrent) return concurrent;
+        throw error;
+      }
+      const concurrent = checkAdmission();
       if (concurrent) return concurrent;
-      throw error;
-    }
-    const concurrent = checkAdmission();
-    if (concurrent) return concurrent;
-    await deps.authorizeThreadAccess(command.scope, command.threadId);
-    const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
+      await deps.authorizeThreadAccess(command.scope, command.threadId);
+      return deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
+    });
     if (result.kind !== "accepted") return result;
     if (result.steerRunId) {
+      const { threadId, commandId, inputId } = result.receipt;
+      const links = { threadId, commandId, inputId, runId: result.steerRunId };
+      const end = begin({ source: "runtime", stage: "steer" }, links);
       try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments); }
       catch (error) {
+        observe({ source: "runtime", stage: "steer_failed" }, { ...links, reason: rejectionCode(error) });
         if (normalizeDeliveryMode(command.deliveryMode) !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
+        observe({ source: "runtime", stage: "queued" }, { threadId, commandId, inputId });
         return { kind: "accepted", receipt: { ...result.receipt, runId: null } };
+      } finally {
+        end();
       }
     }
     return { kind: "accepted", receipt: result.receipt };

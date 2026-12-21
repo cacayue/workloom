@@ -9,6 +9,7 @@ import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
+import { withSendClick } from "@/api/send-measurement";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
@@ -338,71 +339,75 @@ export function useConversationController({ model, actions, stream }: {
       return;
     }
     if (!thread || !id) return;
-    const executionMentions = extractExecutionMentionRefs(chipDoc);
-    const promptFragments = chipDoc ? extractPromptFragments(chipDoc) : undefined;
-    const chipLabels = new Map(
-      (chipDoc?.content ?? [])
-        .flatMap(b => b.content ?? [])
-        .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
-        .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
-    );
-    const optimisticMentions = executionMentions.map(ref => {
-      if (ref.kind === "preset") return { kind: "preset" as const, presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
-      if (ref.kind === "crew") return { kind: "crew" as const, crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
-      if (ref.kind === "target") {
-        const key = executionTargetKey(ref.target);
-        return { kind: "target" as const, target: ref.target, label: chipLabels.get(`target:${key}`) ?? `${ref.target.instanceId} / ${ref.target.model}` };
-      }
-      return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
-    });
-    const command = draft.pendingCommand ?? (selection && {
-      commandId: draft.commandId ?? crypto.randomUUID(), prompt: text, selection, policy: { runtimeMode: mode },
-      ...(deliveryMode && { deliveryMode }), attachments,
-      ...(promptFragments?.length && { promptFragments }),
-    });
-    if (!command) return;
-    setPending("send");
-    setFailure(null);
-    const message = {
-      ...optimisticMessage(command.commandId, command.prompt),
-      attachments: command.attachments,
-      ...(optimisticMentions.length > 0 && { executionMentions: optimisticMentions }),
-    };
-    updateThreadInput(id, input => ({ ...withoutCommand(input), selection: command.selection, pendingCommand: command,
-      ...(!command.deliveryMode && { pendingMessage: message }) }));
-    try {
-      const result = await threads.send(id, command);
-      if (useDraftStore.getState().threadInputs[id]?.pendingCommand?.commandId !== command.commandId) return;
-      if (result.kind === "accepted") {
-        setNotice(undefined);
-        const { runId } = result.receipt;
-        const latest = getView(id);
-        commitAcceptedSend(id, { commandId: command.commandId, deliveryMode: command.deliveryMode,
-          runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions });
-      } else {
-        updateThreadInput(id, withoutCommand);
-        setFailure({ kind: "sendCommandConflict" });
-      }
-    } catch (error) {
-      if (useDraftStore.getState().threadInputs[id]?.pendingCommand?.commandId !== command.commandId) return;
-      const rejected = isSendRejected(error);
-      updateThreadInput(id, input => {
-        if (rejected) return withoutCommand(input);
-        if (input.pendingMessage?.runId !== command.commandId) return input;
-        const next = { ...input };
-        delete next.pendingMessage;
-        return next;
+    const existingId = draft.pendingCommand?.commandId ?? draft.commandId;
+    const commandId = existingId ?? crypto.randomUUID();
+    return withSendClick(id, commandId, !!existingId, async click => {
+      const executionMentions = extractExecutionMentionRefs(chipDoc);
+      const promptFragments = chipDoc ? extractPromptFragments(chipDoc) : undefined;
+      const chipLabels = new Map(
+        (chipDoc?.content ?? [])
+          .flatMap(b => b.content ?? [])
+          .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
+          .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
+      );
+      const optimisticMentions = executionMentions.map(ref => {
+        if (ref.kind === "preset") return { kind: "preset" as const, presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
+        if (ref.kind === "crew") return { kind: "crew" as const, crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
+        if (ref.kind === "target") {
+          const key = executionTargetKey(ref.target);
+          return { kind: "target" as const, target: ref.target, label: chipLabels.get(`target:${key}`) ?? `${ref.target.instanceId} / ${ref.target.model}` };
+        }
+        return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
       });
-      if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
-        setBlockedSlot({ id, projectId: thread.projectId, worktreeId: thread.worktreeId });
-        if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });
-      } else {
-        setFailure(toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error));
+      const command = draft.pendingCommand ?? (selection && {
+        commandId, prompt: text, selection, policy: { runtimeMode: mode },
+        ...(deliveryMode && { deliveryMode }), attachments,
+        ...(promptFragments?.length && { promptFragments }),
+      });
+      if (!command) return;
+      setPending("send");
+      setFailure(null);
+      const message = {
+        ...optimisticMessage(command.commandId, command.prompt),
+        attachments: command.attachments,
+        ...(optimisticMentions.length > 0 && { executionMentions: optimisticMentions }),
+      };
+      updateThreadInput(id, input => ({ ...withoutCommand(input), selection: command.selection, pendingCommand: command,
+        ...(!command.deliveryMode && { pendingMessage: message }) }));
+      try {
+        const result = await threads.send(id, command, undefined, click);
+        if (useDraftStore.getState().threadInputs[id]?.pendingCommand?.commandId !== command.commandId) return;
+        if (result.kind === "accepted") {
+          setNotice(undefined);
+          const { runId } = result.receipt;
+          const latest = getView(id);
+          commitAcceptedSend(id, { commandId: command.commandId, deliveryMode: command.deliveryMode,
+            runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions });
+        } else {
+          updateThreadInput(id, withoutCommand);
+          setFailure({ kind: "sendCommandConflict" });
+        }
+      } catch (error) {
+        if (useDraftStore.getState().threadInputs[id]?.pendingCommand?.commandId !== command.commandId) return;
+        const rejected = isSendRejected(error);
+        updateThreadInput(id, input => {
+          if (rejected) return withoutCommand(input);
+          if (input.pendingMessage?.runId !== command.commandId) return input;
+          const next = { ...input };
+          delete next.pendingMessage;
+          return next;
+        });
+        if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
+          setBlockedSlot({ id, projectId: thread.projectId, worktreeId: thread.worktreeId });
+          if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });
+        } else {
+          setFailure(toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error));
+        }
+      } finally {
+        refresh(true);
+        setPending(undefined);
       }
-    } finally {
-      refresh(true);
-      setPending(undefined);
-    }
+    });
   }
 
   async function stop() {
