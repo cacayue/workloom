@@ -22,7 +22,7 @@ import {
   resolveInputAssociation,
 } from "./responsibility-store.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
-import { delegations, commandReceipts, attempts, threadEvents, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -380,15 +380,15 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         }
       }
 
-      const existingRows = db.select({ payloadJson: threadEvents.payloadJson, createdAt: threadEvents.createdAt })
-        .from(threadEvents)
+      const existingRows = db.select({ payloadJson: continuityFacts.basisJson, createdAt: continuityFacts.createdAt })
+        .from(continuityFacts)
         .where(and(
-          eq(threadEvents.threadId, threadId),
-          eq(threadEvents.eventType, "systemMarkerRecorded"),
-          sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'context_compaction'`,
-          sql`json_extract(${threadEvents.payloadJson}, '$.marker.instanceId') = ${instanceId}`,
-          sql`json_extract(${threadEvents.payloadJson}, '$.marker.providerThreadId') = ${providerThreadId}`,
-          sql`json_extract(${threadEvents.payloadJson}, '$.marker.phase') = ${phase}`,
+          eq(continuityFacts.threadId, threadId),
+          inArray(continuityFacts.version, [0, 1]),
+          sql`json_extract(${continuityFacts.basisJson}, '$.marker.markerKind') = 'context_compaction'`,
+          sql`json_extract(${continuityFacts.basisJson}, '$.marker.instanceId') = ${instanceId}`,
+          sql`json_extract(${continuityFacts.basisJson}, '$.marker.providerThreadId') = ${providerThreadId}`,
+          sql`json_extract(${continuityFacts.basisJson}, '$.marker.phase') = ${phase}`,
         ))
         .all();
 
@@ -605,7 +605,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             ...(continuity.coveredThroughInputId !== undefined && { coveredThroughInputId: continuity.coveredThroughInputId }),
             ...(continuity.gapSummary && { gapSummary: continuity.gapSummary }),
           },
-        }, at);
+        }, at, continuity.basis);
       }
       appendThreadEvent(db, threadId, { kind: "bindingUpdated", binding }, at);
       appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt }, at);

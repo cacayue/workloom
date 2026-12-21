@@ -17,7 +17,7 @@ import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, mi
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, delegations, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -61,7 +61,7 @@ export function toRun(row: typeof runs.$inferSelect): Run {
 function readAttempts(db: SqliteDb, threadId: string) {
   return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
     .where(and(eq(runs.threadId, threadId)))
-    .orderBy(attempts.dispatchedAt, attempts.id).all().map(({ attempt }) => rowToAttempt(attempt));
+    .orderBy(sql`${attempts}.rowid`).all().map(({ attempt }) => rowToAttempt(attempt));
 }
 
 export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["activeRun"] {
@@ -180,6 +180,13 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         .orderBy(threadEvents.seq).all()
         .map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }))
         .filter(({ marker }) => !RETIRED_MARKER_KINDS.has(marker.markerKind));
+      const visible = new Set(systemMarkers.map(entry => entry.seq));
+      for (const fact of db.select().from(continuityFacts).where(and(
+        eq(continuityFacts.threadId, threadId), inArray(continuityFacts.version, [0, 1]),
+      )).all()) {
+        if (!visible.has(fact.seq)) systemMarkers.push({ seq: fact.seq, marker: JSON.parse(fact.basisJson).marker });
+      }
+      systemMarkers.sort((a, b) => a.seq - b.seq);
       const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
       const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
@@ -205,13 +212,17 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
         runs: threadRuns,
         ...(delegationSummary && { delegations: delegationSummary }),
-        throughSeq: db.select({ seq: sql<number>`coalesce(max(${threadEvents.seq}), 0)`.mapWith(Number) }).from(threadEvents)
-          .where(eq(threadEvents.threadId, threadId)).get()?.seq ?? 0,
+        throughSeq: db.select().from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.highWater ?? 0,
       };
     }),
     changes: ({ threadId, afterSeq, limit }) => withReadTx(db.$client, () => {
       const scope = eq(threadEvents.threadId, threadId);
       const { lo, hi } = db.select({ lo: min(threadEvents.seq), hi: max(threadEvents.seq) }).from(threadEvents).where(scope).get() ?? { lo: null, hi: null };
+      if (hi === null) {
+        const clock = db.select({ seq: threadClocks.highWater }).from(threadClocks).where(eq(threadClocks.threadId, threadId)).get();
+        if (afterSeq !== (clock?.seq ?? 0)) return { resyncRequired: true };
+        return { resyncRequired: false, events: [], nextAfterSeq: afterSeq };
+      }
       if (afterSeq < (lo === null ? 0 : lo - 1) || afterSeq > (hi ?? 0)) return { resyncRequired: true };
       const events = db.select().from(threadEvents).where(and(scope, gt(threadEvents.seq, afterSeq)))
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({

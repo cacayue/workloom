@@ -63,6 +63,7 @@ export const threadProviderBindings = sqliteTable("thread_provider_bindings", {
 ]);
 
 export const threadInputs = sqliteTable("thread_inputs", {
+  retryOfInputId: text("retry_of_input_id"),
   id: text("id").primaryKey().notNull(),
   threadId: text("thread_id").notNull().references(() => threads.id),
   sourceKind: text("source_kind", { enum: INPUT_SOURCE_KINDS }).notNull(),
@@ -170,6 +171,29 @@ export const attempts = sqliteTable("attempts", {
   check("native_end", sql`native_ended_at IS NULL OR native_outcome IS NOT NULL`),
   check("native_error", sql`(native_error_code IS NULL AND native_error_message IS NULL) OR (native_outcome IS 'failed' AND native_error_message IS NOT NULL)`),
 ]);
+
+export const threadClocks = sqliteTable("thread_clocks", {
+  threadId: text("thread_id").primaryKey().references(() => threads.id, { onDelete: "cascade" }),
+  highWater: integer("high_water").notNull(),
+});
+
+export const continuityAnchors = sqliteTable("continuity_anchors", {
+  threadId: text("thread_id").notNull().references(() => threads.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  subjectId: text("subject_id").notNull(),
+  version: integer("version").notNull(),
+  firstSeq: integer("first_seq"),
+  lastSeq: integer("last_seq").notNull(),
+  steerSeq: integer("steer_seq"),
+}, t => [primaryKey({ columns: [t.threadId, t.kind, t.subjectId] })]);
+
+export const continuityFacts = sqliteTable("continuity_facts", {
+  threadId: text("thread_id").notNull().references(() => threads.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  version: integer("version").notNull(),
+  createdAt: text("created_at").notNull(),
+  basisJson: text("basis_json").notNull(),
+}, t => [primaryKey({ columns: [t.threadId, t.seq] })]);
 
 export const threadEvents = sqliteTable("thread_events", {
   threadId: text("thread_id").notNull().references(() => threads.id),

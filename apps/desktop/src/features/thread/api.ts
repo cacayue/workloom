@@ -12,6 +12,7 @@ export function wireSelection({ instanceId, model, options }: ModelSelection) {
 
 export interface FollowUpCommand {
   commandId: string;
+  retryOfInputId?: string;
   prompt: string;
   selection: ModelSelection;
   policy: RequestedPolicy;
