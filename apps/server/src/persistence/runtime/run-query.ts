@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { projectMeasurements } from "../../shared/run-projection.ts";
 import { continuityFacts, deliveryFacts } from "./run-continuity.ts";
-import { readMeasurements, rejectionOwner } from "../measurement-reader.ts";
+import { readMeasurements, rejectionOwner, transportMeasurements } from "../measurement-reader.ts";
 
 type Target = { by: "command" | "thread" | "input" | "run"; id: string };
 type Authorize = (scope: string, threadId: ThreadId) => void | Promise<void>;
@@ -110,6 +110,12 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     add("sync", sync.filter(r => by === "thread" || runIds.has(r.run_id) || inputIds.has(r.input_id) || runIds.has(r.marker_run_id)), "seq");
     const attemptRuns = new Map(attempts.map(a => [a.id, a.run_id]));
     const commandInputs = new Map(commands.map(c => [c.command_id, c.input_id]));
+    if (by === "thread") {
+      for (const { point } of rows) {
+        if (point.source === "runtime" && point.stage === "rejected" && point.threadId === owner && point.commandId)
+          commandIds.add(point.commandId);
+      }
+    }
     const matched = rows.filter(({ point: p }) => {
       if (p.source !== "runtime" && p.source !== "provider" && p.source !== "desktop") return false;
       if (p.threadId && p.threadId !== owner || p.inputId && !inputIds.has(p.inputId) || p.runId && !runIds.has(p.runId) ||
@@ -120,6 +126,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       return (by === "thread" && p.threadId === owner) || !!(p.commandId && commandIds.has(p.commandId) ||
         p.inputId || p.runId || "attemptId" in p && p.attemptId);
     });
+    const transportExpiry = transportMeasurements(directory, now, matched, gaps);
     for (const r of matched) anchors.set("point:" + r.id, r.point.generation + ":" + r.point.eventId);
     const { events, timings, firstTokens, clickToVisible } = projectMeasurements(matched.map(r => r.point));
     entries.push(...events);
@@ -151,7 +158,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     const page = [...pending];
     const next = randomUUID();
 
-    const expiry = setTimeout(() => cache.delete(next), Math.min(300_000, Math.max(0, expires - Date.now()))).unref();
+    const expiry = setTimeout(() => cache.delete(next), Math.min(300_000, Math.max(0, Math.min(expires, transportExpiry) - Date.now()))).unref();
     cache.set(next, { expiry, target: identity, entries: current, pending: page.slice(limit), anchors, seq });
     if (cache.size > 4) {
       const oldest = cache.keys().next().value!;

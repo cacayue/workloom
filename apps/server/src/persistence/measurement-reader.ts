@@ -58,3 +58,53 @@ export function readMeasurements(directory: string | undefined, now: number, tar
   }
   return { rows, gaps, expires };
 }
+
+// Only a validated Runtime observation can bind a Host request to an authorized
+// object. Never join a client-supplied request ID across generations or owners.
+export function transportMeasurements(directory: string | undefined, now: number,
+  matched: { id: number; point: Point }[], gaps: Set<string>) {
+  const bindings = new Map<string, Set<number>>();
+  const trusted = new Map(matched.map(({ id, point }) => [id, point.eventId]));
+  for (const { id, point } of matched) {
+    if (point.source !== "runtime" || !point.threadId ||
+        !["admission", "answer", "rejected", "accepted", "replay", "queued"].includes(point.stage)) continue;
+    const key = point.generation + ":" + point.requestId;
+    const ids = bindings.get(key) ?? new Set<number>();
+    ids.add(id);
+    bindings.set(key, ids);
+  }
+  let expiry = now + day;
+  if (!directory || !bindings.size) return expiry;
+  try {
+    using db = new DatabaseSync(join(directory, "measurements.db"), { readOnly: true });
+    const groups = new Map<string, { starts: number; valid: boolean; rows: typeof matched }>();
+    const query = db.prepare(`SELECT id, stored, event_version eventVersion, generation, event_id eventId,
+      request_id requestId, span_id spanId, source, stage, edge, monotonic_ms monotonicMs, received_ms receivedAtMs
+      FROM points WHERE stored > ? AND source IN ('runtime','host','persistence')
+      AND generation || ':' || request_id IN (SELECT value FROM json_each(?)) ORDER BY id`);
+    for (const { id, stored, ...fields } of query.iterate(now - day, JSON.stringify([...bindings.keys()]))) {
+      const key = fields.generation + ":" + fields.requestId;
+      const ids = bindings.get(key)!;
+      const group = groups.get(key) ?? { starts: 0, valid: true, rows: [] as typeof matched };
+      groups.set(key, group);
+      if (fields.source === "runtime") {
+        if (trusted.get(Number(id)) !== fields.eventId) group.valid = false;
+        ids.delete(Number(id));
+        continue;
+      }
+      if (fields.source === "host" && fields.stage === "request" && fields.edge === "start") group.starts++;
+      const parsed = measurementPoint.safeParse(fields);
+      if (!parsed.success) { gaps.add("unsupported_point"); continue; }
+      expiry = Math.min(expiry, Number(stored) + day);
+      group.rows.push({ id: Number(id), point: parsed.data });
+    }
+    if (groups.size !== bindings.size) gaps.add("transport_unresolved");
+    for (const [key, group] of groups) {
+      if (!group.valid || group.starts !== 1 || bindings.get(key)!.size) gaps.add("transport_unresolved");
+      else matched.push(...group.rows);
+    }
+  } catch {
+    gaps.add("measurement_unavailable");
+  }
+  return expiry;
+}
