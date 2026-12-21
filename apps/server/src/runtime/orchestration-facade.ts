@@ -838,7 +838,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
     async readResult(
       parentThreadId: string,
       key: ReadDelegationKey,
-      mode: "readonly_view" | { parentRunId: string; recheck: () => void },
+      mode: "readonly_view" | { parentRunId: string; parentAttemptId?: string; readKey?: string; recheck: () => void },
     ): Promise<DelegationResultView> {
       const row = resolveOwned(parentThreadId, key);
       if (!row) reject("not_found");
@@ -875,7 +875,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
           delegationId: row.id,
           boundRunId: row.boundRunId,
           boundAttemptId: row.boundAttemptId,
-        }, now(), mode.parentRunId) ?? reject("not_found")
+        }, now(), mode.parentRunId, mode.parentAttemptId, mode.readKey) ?? reject("not_found")
         : row;
       const error = effective.errorCode ?? effective.errorMessage ?? (effective.status === "completed" && !body ? "artifact_unreadable" : undefined);
       return {

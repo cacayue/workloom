@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
@@ -212,7 +213,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
     }
     for (const id of collected) set.add(id);
   };
-  return async (token: string, name: string, args: unknown) => {
+  return async (token: string, name: string, args: unknown, rpcId?: string | number) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
     if (name === "board_read" || name === "board_write") {
@@ -340,7 +341,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
       return caller;
     }
-    const { runId: parentRunId, context } = authorize();
+    const { runId: parentRunId, attemptId, context } = authorize();
     function recheck() {
       if (authorize().runId !== parentRunId) reject("caller_not_authorized");
     }
@@ -517,7 +518,13 @@ export function createOrchestrationHandler(deps: Dependencies) {
       return await facade.readResult(
         parentThreadId,
         { handle, ...(boundRunId !== undefined && { boundRunId }) },
-        { parentRunId, recheck },
+        {
+          parentRunId, recheck,
+          ...(attemptId && { parentAttemptId: attemptId }),
+          // Scope replay to this mount; never persist bearer tokens or client-supplied RPC strings.
+          ...(rpcId !== undefined && { readKey: createHash("sha256")
+            .update(JSON.stringify([session.sessionKey, parentRunId, attemptId, rpcId])).digest("hex") }),
+        },
       );
     } catch (error) {
       if (error instanceof z.ZodError && Object.hasOwn(argumentHints, name)) {

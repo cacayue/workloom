@@ -120,7 +120,7 @@ export interface DelegationStore {
   managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
   rootCollaborationEnabled(threadId: string): boolean | undefined;
   activeCaller(threadId: string, sessionId: string, instanceId: string): {
-    runId: string; context: FirstExecutionContext;
+    runId: string; attemptId?: string; context: FirstExecutionContext;
   } | undefined;
   admit(input: AdmitDelegationInput): AdmitDelegationResult;
   getById(id: string): DelegationRecord | null;
@@ -135,7 +135,7 @@ export interface DelegationStore {
   finishCleanup(id: string, at: string): void;
   pendingCleanup(): { delegation: DelegationRecord; cwd: string }[];
   recoverDelegations(at: string): void;
-  readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
+  readDelegationResult(key: DelegationResultMeta, at: string, runId: string, parentAttemptId?: string, readKey?: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
   activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
   getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
