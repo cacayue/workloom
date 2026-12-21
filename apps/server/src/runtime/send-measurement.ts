@@ -22,24 +22,29 @@ export function rejectCommand(operation: Operation, { commandId, threadId }: Com
   observe({ source: "runtime", stage: "rejected" }, { operation, commandId, threadId, reason: rejectionCode(error) });
 }
 
-export function replayReceipt(operation: Operation, { commandId, threadId, inputId, runId }: CommandReceipt) {
-  observe({ source: "runtime", stage: "replay" }, { operation, commandId, threadId, inputId, runId: runId ?? undefined });
+export function replayReceipt(operation: Operation, { commandId, threadId, inputId, runId }: CommandReceipt, reason?: string) {
+  observe({ source: "runtime", stage: "replay" }, { operation, commandId, threadId, inputId, runId: runId ?? undefined, reason });
 }
 
 // Stop at the receipt: a subsequent steer delivery failure is not a rejected command.
-export async function admit<T extends AcceptSendResult>(operation: Operation, command: Command, action: () => Promise<T>) {
+export async function admit<T extends AcceptSendResult>(operation: Operation, command: Command, action: (committed: () => void) => Promise<T>) {
   const { commandId, threadId } = command;
   const end = begin({ source: "runtime", stage: "admission" }, { operation, commandId, threadId });
+  let pending = true;
+  const committed = () => {
+    pending = false;
+    end();
+  };
   try {
-    const result = await action();
+    const result = await action(committed);
     if (result.kind === "commandConflict") {
       observe({ source: "runtime", stage: "rejected" }, { operation, commandId, threadId, reason: "command_conflict" });
     }
     return result;
   } catch (error) {
-    rejectCommand(operation, command, error);
+    if (pending) rejectCommand(operation, command, error);
     throw error;
   } finally {
-    end();
+    if (pending) end();
   }
 }

@@ -52,38 +52,47 @@ export function createSendMessageUseCase(deps: {
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
-  return async (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => {
-    const result = await admit("send", command, async (): Promise<ReturnType<SendCommandStore["accept"]>> => {
-      await deps.authorizeThreadAccess(command.scope, command.threadId);
-      const payloadFingerprint = computeSendPayloadFingerprint(command);
-      const replay = () => {
-        const stored = deps.store.lookup(command);
-        const result = stored && matchReceipt(stored, command.threadId, payloadFingerprint);
-        if (result?.kind === "accepted") replayReceipt("send", result.receipt);
-        return result;
-      };
-      const checkAdmission = () => {
-        const existing = replay();
-        if (existing) return existing;
-        if (deps.hasPendingRequests?.(command.threadId)) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
-      };
-      const existing = checkAdmission();
-      if (existing) return existing;
-      let workspace: Awaited<ReturnType<typeof deps.prepare>>;
+  return (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => admit("send", command, async committed => {
+    await deps.authorizeThreadAccess(command.scope, command.threadId);
+    const payloadFingerprint = computeSendPayloadFingerprint(command);
+    const replay = () => {
+      const stored = deps.store.lookup(command);
+      if (!stored) return null;
       try {
-        workspace = await deps.prepare(command);
-        if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
+        const result = matchReceipt(stored, command.threadId, payloadFingerprint);
+        if (result.kind === "accepted") replayReceipt("send", result.receipt);
+        return result;
       } catch (error) {
-        const concurrent = replay();
-        if (concurrent) return concurrent;
+        // A matching steer receipt can already carry a failed or uncertain delivery.
+        if (error instanceof RuntimeError && (error.code === "Runtime:OutcomeUnknown" || error.code === "Runtime:SteerUnavailable")) {
+          committed();
+          replayReceipt("send", stored.receipt, error.code);
+        }
         throw error;
       }
-      const concurrent = checkAdmission();
+    };
+    const checkAdmission = () => {
+      const existing = replay();
+      if (existing) return existing;
+      if (deps.hasPendingRequests?.(command.threadId)) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+    };
+    const existing = checkAdmission();
+    if (existing) return existing;
+    let workspace: Awaited<ReturnType<typeof deps.prepare>>;
+    try {
+      workspace = await deps.prepare(command);
+      if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
+    } catch (error) {
+      const concurrent = replay();
       if (concurrent) return concurrent;
-      await deps.authorizeThreadAccess(command.scope, command.threadId);
-      return deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
-    });
+      throw error;
+    }
+    const concurrent = checkAdmission();
+    if (concurrent) return concurrent;
+    await deps.authorizeThreadAccess(command.scope, command.threadId);
+    const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
+    committed();
     if (result.steerRunId) {
       const { threadId, commandId, inputId } = result.receipt;
       const links = { threadId, commandId, inputId, runId: result.steerRunId };
@@ -99,5 +108,5 @@ export function createSendMessageUseCase(deps: {
       }
     }
     return { kind: "accepted", receipt: result.receipt };
-  };
+  });
 }
