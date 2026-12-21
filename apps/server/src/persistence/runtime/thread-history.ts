@@ -6,7 +6,7 @@ import { historyTasks } from "./history-tasks.ts";
 import { timelineProjection } from "./thread-events.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { toThreadInput } from "./input-row.ts";
-import { attempts, runs, threadEvents as events, threadInputs as inputs, threads } from "./schema.ts";
+import { attempts, runs, continuityAnchors, continuityFacts, threadInputs as inputs, threads } from "./schema.ts";
 
 type HistoryEntry = HistoryRound["first"];
 
@@ -37,6 +37,20 @@ function inputReadFilter(options?: ThreadHistoryReadOptions) {
   return and(cutoff, excludeDelegation);
 }
 
+function readAnchors(db: SqliteDb, threadId: string) {
+  const anchorById = new Map<string, { accepted: number | null; latest: number | null; steered: number | null }>();
+  const attemptDispatchSeq = new Map<string, number>();
+  for (const row of db.select().from(continuityAnchors).where(and(
+    eq(continuityAnchors.threadId, threadId), inArray(continuityAnchors.version, [0, 1]),
+  )).all()) {
+    if (row.kind === "inputUpdated") anchorById.set(row.subjectId, {
+      accepted: row.firstSeq, latest: row.lastSeq || null, steered: row.steerSeq,
+    });
+    if (row.kind === "attemptUpdated" && row.firstSeq !== null) attemptDispatchSeq.set(row.subjectId, row.firstSeq);
+  }
+  return { anchorById, attemptDispatchSeq };
+}
+
 function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" | "expand", options?: ThreadHistoryReadOptions) {
   if (!ids.length) return [];
   const runRows = db.select({
@@ -59,35 +73,23 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
   const attemptRows = db.select().from(attempts).where(inArray(attempts.runId, runIds))
     .orderBy(sql`rowid`).all().map(rowToAttempt);
 
-  // Input events carry state, not prompt text. Only the confirmed steer transition
-  // denotes delivery; a first input is marked dispatched before provider startup.
-  const eventInput = sql<string>`json_extract(${events.payloadJson}, '$.input.id')`;
-  const anchors = db.select({
-    id: eventInput,
-    accepted: sql<number>`min(${events.seq})`.mapWith(Number),
-    steered: sql<number | null>`min(case when json_extract(${events.payloadJson}, '$.input.status') = 'dispatched'
-      and json_extract(${events.payloadJson}, '$.input.deliveryMode') = 'steer' then ${events.seq} end)`.mapWith(Number),
-  }).from(events).where(and(eq(events.threadId, threadId), eq(events.eventType, "inputUpdated"),
-    inArray(eventInput, [...byId.keys()]))).groupBy(eventInput).all();
-  const anchor = new Map(anchors.map(row => [row.id, row]));
-  const dispatched = db.select({ id: events.attemptId, seq: sql<number>`min(${events.seq})`.mapWith(Number) }).from(events)
-    .where(and(eq(events.threadId, threadId), eq(events.eventType, "attemptUpdated"), inArray(events.runId, runIds)))
-    .groupBy(events.attemptId).all();
-  const dispatchSeq = new Map(dispatched.map(row => [row.id, row.seq]));
+  const { anchorById: anchor, attemptDispatchSeq: dispatchSeq } = readAnchors(db, threadId);
   const continuityByRun = new Map<string, NonNullable<HistoryRound["continuity"]>>();
   if (runIds.length) {
-    const handoffRows = db.select({ payloadJson: events.payloadJson }).from(events)
+    const handoffRows = db.select({ payloadJson: continuityFacts.basisJson }).from(continuityFacts)
       .where(and(
-        eq(events.threadId, threadId),
-        eq(events.eventType, "systemMarkerRecorded"),
-        sql`json_extract(${events.payloadJson}, '$.marker.markerKind') = 'context_handoff'`,
-        inArray(sql<string>`json_extract(${events.payloadJson}, '$.marker.runId')`, runIds),
-      )).orderBy(events.seq).all();
+        eq(continuityFacts.threadId, threadId),
+        inArray(continuityFacts.version, [0, 1]),
+        sql`json_extract(${continuityFacts.basisJson}, '$.marker.markerKind') = 'context_handoff'`,
+        inArray(sql<string>`json_extract(${continuityFacts.basisJson}, '$.marker.runId')`, runIds),
+      )).orderBy(continuityFacts.seq).all();
     for (const row of handoffRows) {
       try {
-        const marker = JSON.parse(row.payloadJson)?.marker;
+        const { marker, basis } = JSON.parse(row.payloadJson);
         if (marker?.markerKind === "context_handoff" && typeof marker.runId === "string" && marker.materialMode && typeof marker.sessionReused === "boolean") {
           continuityByRun.set(marker.runId, {
+            ...(!options?.excludeDelegationResults && options?.maxEventRowId === undefined && basis && { basis }),
+            ...(marker.attemptId && { attemptId: marker.attemptId }),
             materialMode: marker.materialMode,
             sessionReused: marker.sessionReused,
             ...(marker.previousRunId && { previousRunId: marker.previousRunId }),
@@ -136,7 +138,7 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
       if (input.sourceKind === "continuation")
         return { ...fields, sourceKind: input.sourceKind, continuation: input.continuation };
       const instruction = tasks.instruction.get(input.id);
-      if (!instruction) return { ...fields, sourceKind: "user" };
+      if (!instruction) return { ...fields, sourceKind: "user", ...(input.retryOfInputId && { retryOfInputId: input.retryOfInputId }) };
       linked.add(instruction.delegationId);
       return { ...fields, ...instruction };
     }
@@ -239,37 +241,7 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       const runIds = runRows.map(run => run.id);
       const tasks = inputModels.length ? historyTasks(db, threadId, inputModels, runIds) : { instruction: new Map(), byId: new Map() };
 
-      const eventInput = sql<string>`json_extract(${events.payloadJson}, '$.input.id')`;
-      const inputIds = inputModels.map(item => item.id);
-      const anchors = inputIds.length
-        ? db.select({
-          id: eventInput,
-          accepted: sql<number>`min(${events.seq})`.mapWith(Number),
-          latest: sql<number>`max(${events.seq})`.mapWith(Number),
-          steered: sql<number | null>`min(case when json_extract(${events.payloadJson}, '$.input.status') = 'dispatched'
-            and json_extract(${events.payloadJson}, '$.input.deliveryMode') = 'steer' then ${events.seq} end)`.mapWith(Number),
-        }).from(events).where(and(
-          eq(events.threadId, threadId),
-          eq(events.eventType, "inputUpdated"),
-          inArray(eventInput, inputIds),
-        )).groupBy(eventInput).all()
-        : [];
-      const anchorById = new Map(anchors.map(row => [row.id, row]));
-
-      const dispatched = runIds.length
-        ? db.select({ id: events.attemptId, seq: sql<number>`min(${events.seq})`.mapWith(Number) })
-          .from(events)
-          .where(and(
-            eq(events.threadId, threadId),
-            eq(events.eventType, "attemptUpdated"),
-            inArray(events.runId, runIds),
-          )).groupBy(events.attemptId).all()
-        : [];
-      const attemptDispatchSeq = new Map<string, number>();
-      for (const row of dispatched) {
-        if (row.id !== null) attemptDispatchSeq.set(row.id, row.seq);
-      }
-
+      const { anchorById, attemptDispatchSeq } = readAnchors(db, threadId);
       const ledgerInputs = rawInputs.map((entry, idx) => {
         const inputModel = inputModels[idx]!;
         const anchor = anchorById.get(inputModel.id);
@@ -293,7 +265,17 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
         };
       });
 
-      return { inputs: ledgerInputs, attemptDispatchSeq };
+      // A confirmed dispatch covers only the excerpts actually retained after budgeting.
+      const briefedByAttempt = new Map<string, Set<string>>();
+      const choices = db.select({ json: continuityFacts.basisJson }).from(continuityFacts).where(and(
+        eq(continuityFacts.threadId, threadId), eq(continuityFacts.version, 1),
+        sql`json_extract(${continuityFacts.basisJson}, '$.basis.version') = 1`,
+      )).all();
+      for (const row of choices) {
+        const { marker, basis } = JSON.parse(row.json);
+        briefedByAttempt.set(marker.attemptId, new Set(basis.inputs.map((item: HistoryEntry) => item.inputId)));
+      }
+      return { inputs: ledgerInputs, attemptDispatchSeq, briefedByAttempt };
     }),
   };
 }
