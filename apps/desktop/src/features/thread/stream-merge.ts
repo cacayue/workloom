@@ -1,5 +1,6 @@
 import { timelineItemKey, type Attempt, type Run, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { DisplayMessage } from "./message-markdown";
+import { messageDelivery } from "@/api/send-measurement";
 
 export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
   const { history, attempts } = snapshot;
@@ -67,7 +68,7 @@ export function mergeTurn(threadId: string, run: Run, history: {
   for (const message of current?.streamingMessages ?? []) {
     if (!current) continue;
     const index = messages.findIndex(m => m.instance === current.providerId && m.role === "assistant" && m.messageId === message.messageId);
-    const item = { ...message, streaming: true, threadId, instance: current.providerId };
+    const item = { ...message, streaming: true, threadId, instance: current.providerId, delivery: messageDelivery(message) };
     if (index < 0) messages.push(item);
     else if (active) messages[index] = item;
   }

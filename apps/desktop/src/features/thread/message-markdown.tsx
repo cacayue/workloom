@@ -74,7 +74,7 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
 function MessageBody({ text, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
   const [split] = useState(createMarkdownSplitter);
   const parts = useMemo(() => split(text), [split, text]);
-  const body = useReplyMeasurement(threadId, reply, !!streaming, !!collapsed, text);
+  const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
   return <div ref={body} className="space-y-2">{parts.blocks.map((block, index) =>
     <MessageMarkdown key={index} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
 }
@@ -88,7 +88,7 @@ function LongReply(props: BodyProps) {
     <Button size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button></>;
 }
 
-export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
+export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
 export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity) {
   const key = `${instance}:${messageId}`;

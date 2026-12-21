@@ -265,7 +265,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     id: message.role + "_message:" + message.messageId, message,
     process: message.role === "assistant" && !/(?:^|\n)\s*(?:`{3,}|~{3,})(?:mermaid|html|htm)\b/i.test(message.text),
     node: renderMessage(message, paths, multiple ? model : undefined, hit?.item === message.role + "_message:" + message.messageId,
-      message.role === "assistant" ? { inputId: run.inputId, runId: run.id } : undefined),
+      message.role === "assistant" ? { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" } : undefined),
   });
   rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const unmatched = new Set(tasks);

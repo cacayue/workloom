@@ -1,6 +1,6 @@
 import { ApiClientError } from "@/api/orpc-client";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
-import { replyReceived, snapshotReceived } from "@/api/send-measurement";
+import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
@@ -164,6 +164,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         try { event = decodeSseFrame(threadStreamEventSchema, frame.data); }
         catch (cause) { setError({ cause }); void read(); return; }
         if ("threadId" in event && event.threadId !== id || event.type === "live.snapshot" && event.snapshot && event.snapshot.threadId !== id) return;
+        receiveFrame(event);
         const activeRunId = previous.snapshot.thread.activeRun?.runId;
         const incomingRunId = event.type === "live.snapshot" ? event.snapshot?.runId : "runId" in event ? event.runId : undefined;
         if (event.type === "live.snapshot" && event.snapshot && activeRunId !== incomingRunId &&
@@ -205,8 +206,9 @@ export function useThreadStream(id: string | undefined, active: boolean) {
               ? (previous.delegationSeq ?? 0) + 1
               : previous.delegationSeq ?? 0;
             const restored = buffered && buffered.runId === snapshot.thread.activeRun?.runId ? buffered : null;
-            if (!ready && change.kind === "runUpdated") replyReceived(snapshot, change.run.id, "replay");
-            if (restored?.streamingMessages.some(item => item.text.trim())) replyReceived(snapshot, restored.runId, "replay");
+            if (!ready && change.kind === "runUpdated") replayReceived(id!, change.run.inputId, change.run.id);
+            if (!ready && change.kind === "inputUpdated") replayReceived(id!, change.input.id);
+            if (restored) liveReceived(snapshot, restored);
             putView({ ...previous, delegationSeq, snapshot, ...(restored && { live: restored, notices: restored.notices ?? previous.notices ?? [] }) });
             if (restored) {
               buffered = null;
@@ -236,15 +238,13 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         } else if (event.type === "live.terminal") {
           putView({ ...previous, settling: event }); accept(previous.snapshot, event.runId); void read();
         } else if (event.type === "live.snapshot") {
-          if (event.snapshot?.streamingMessages.some(item => item.text.trim())) replyReceived(previous.snapshot, event.snapshot.runId, "replay");
+          if (event.snapshot) liveReceived(previous.snapshot, event.snapshot);
           putView({ ...previous, live: event.snapshot, ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
           setLiveThread(id);
         } else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
         else if (event.type !== "live.heartbeat") {
           const live = reduceLive(previous.live ?? null, event);
-          if (event.type === "live.message" && live && live !== previous.live && event.message.text.trim()) {
-            replyReceived(previous.snapshot, event.runId, "stream");
-          }
+          if (event.type === "live.message" && live && live !== previous.live) liveReceived(previous.snapshot, live, event.message);
           putView({ ...previous, live });
         }
       };

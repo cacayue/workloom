@@ -1,22 +1,23 @@
 import { useLayoutEffect, useRef } from "react";
 import { renderReply } from "@/api/send-measurement";
 
-export type ReplyIdentity = { runId: string; inputId: string };
+export type ReplyIdentity = { runId: string; inputId: string; delivery: "stream" | "snapshot" | undefined };
 
 // React commit and viewport exposure are separate observations. Keep the observer
 // across token updates, but dispose it when folding, changing pages or unmounting.
 export function useReplyMeasurement(threadId: string, reply: ReplyIdentity | undefined,
-  streaming: boolean, collapsed: boolean, text: string) {
+  collapsed: boolean, text: string) {
   const body = useRef<HTMLDivElement>(null);
   const inputId = reply?.inputId;
   const runId = reply?.runId;
-  const hasText = !!reply && /\S/.test(text);
+  const delivery = reply?.delivery;
+  const hasText = !!delivery && /\S/.test(text);
   useLayoutEffect(() => {
     const element = body.current;
-    if (!element || !inputId || !runId || !hasText) return;
-    const visible = renderReply(threadId, inputId, runId, streaming);
+    if (!element || !inputId || !runId || !delivery || !hasText) return;
+    const visible = renderReply(threadId, inputId, runId, delivery);
     if (visible && !collapsed) return watchExposure(element, visible);
-  }, [threadId, inputId, runId, streaming, collapsed, hasText]);
+  }, [threadId, inputId, runId, delivery, collapsed, hasText]);
   return body;
 }
 
@@ -42,6 +43,7 @@ function watchExposure(element: HTMLElement, visible: () => void) {
     });
   }, { threshold: [0, 0.001] });
   function refresh() {
+    cancelAnimationFrame(frame);
     observer.disconnect();
     observer.observe(element);
   }
