@@ -17,7 +17,7 @@ import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, mi
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { attempts, delegations, runs, threadClocks, responsibilityHandoffs, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -184,7 +184,18 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       for (const fact of db.select().from(continuityFacts).where(and(
         eq(continuityFacts.threadId, threadId), inArray(continuityFacts.version, [0, 1]),
       )).all()) {
-        if (!visible.has(fact.seq)) systemMarkers.push({ seq: fact.seq, marker: JSON.parse(fact.basisJson).marker });
+        if (visible.has(fact.seq)) continue;
+        const { marker } = JSON.parse(fact.basisJson);
+        if (marker.markerKind === "responsibility_handoff") {
+          const h = responsibilityHandoffs;
+          const receipt = db.select({ action: h.action, fromThreadId: h.fromThreadId, toThreadId: h.toThreadId,
+            operator: h.operator, authorizationBasis: h.authorizationBasis }).from(h).where(and(
+              eq(h.deliverableRef, marker.deliverableRef), eq(h.version, marker.version),
+            )).get();
+          if (!receipt) continue;
+          Object.assign(marker, receipt);
+        }
+        systemMarkers.push({ seq: fact.seq, marker });
       }
       systemMarkers.sort((a, b) => a.seq - b.seq);
       const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
