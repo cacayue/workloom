@@ -15,8 +15,8 @@ const point = z.strictObject({
 
 export const measurementPoint = z.discriminatedUnion("source", [
   point.extend({ source: z.literal("desktop"), stage: z.enum(["request", "visible"]) }),
-  point.extend({ source: z.literal("host"), stage: z.enum(["request", "approval", "delegation", "reconnect"]) }),
-  point.extend({ source: z.literal("runtime"), stage: z.enum(["queue", "dispatch", "settlement"]) }),
+  point.extend({ source: z.literal("host"), stage: z.enum(["startup", "request", "approval", "delegation", "reconnect", "mcp"]) }),
+  point.extend({ source: z.literal("runtime"), stage: z.enum(["queue", "dispatch", "settlement", "recovery", "compaction", "identity"]) }),
   point.extend({ source: z.literal("provider"), stage: z.enum(["activity", "first_token", "first_text", "tool"]) }),
   point.extend({ source: z.literal("persistence"), stage: z.enum(["write_wait", "commit"]) }),
 ]);

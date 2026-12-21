@@ -97,7 +97,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     }
     for (const threadId of affected) touch(threadId, at);
     return candidates;
-  });
+  }, { source: "runtime", stage: "recovery" });
   const latestRun = (threadId: string) => db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
   function blocked(threadId: string, pending: boolean) {
     const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
@@ -439,7 +439,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         },
       }, at);
       return true;
-    }),
+    }, { source: "runtime", stage: "compaction" }),
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;
       const items = timelineProjection(db, threadId, runId)[runId];
@@ -555,7 +555,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         }
       }
       return null;
-    }),
+    }, { source: "runtime", stage: "queue" }),
     failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
       const run = getRun(runId);
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
@@ -611,7 +611,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt }, at);
       touch(threadId, at);
       return true;
-    }),
+    }, { source: "runtime", stage: "dispatch" }),
     recordFact: ({ runId, attemptId, fact, at, resultBody }) => withWriteTx(db, db => {
       const row = db.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).get();
       if (!row || row.dispatchKind !== "possiblyDelivered" || row.nativeOutcome !== null) return;
@@ -670,7 +670,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       }
       if (child && status !== "running") settleSteeredFollowUps(db, runId, at);
       touch(run.threadId, at);
-    }),
+    }, { source: "runtime", stage: fact.kind === "identified" ? "identity" : "settlement" }),
     enqueueRestart: (source, prompt, cutoff, limit, enabled) => withWriteTx(db, db => {
       if (!enabled) return "skipped";
       const { runId, threadId, finishedAt: at } = source;

@@ -1,3 +1,4 @@
+import { createHostMeasurement, type HostMeasurement } from "./persistence/host-measurement.ts";
 import type { ProviderDriver } from "@workloom/provider-core";
 import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { runtimePaths } from "./shared/runtime-paths.ts";
@@ -30,12 +31,12 @@ function defaultProviderInstances(
     .map(info => [info.driverKind, { driver: info.driverKind, displayName: info.displayName, enabled: true }] as const);
 }
 
-function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined) {
+function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined, measurement?: HostMeasurement) {
   return Effect.gen(function* () {
     const db = yield* HostStateDb;
     const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
     const cursor = db.$client.prepare("SELECT coalesce(thread_clocks.high_water,0) AS seq FROM threads LEFT JOIN thread_clocks ON thread_clocks.thread_id=threads.id WHERE threads.id=?");
-    return yield* createHttpTransportServer({ drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
+    return yield* createHttpTransportServer({ measurement, drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
       const row = cursor.get(id);
       return row && Number(row.seq);
     } });
@@ -47,8 +48,14 @@ export const createHostProgram = (
   port = Number(process.env.PORT ?? 3775),
   drivers?: ProviderDriver<unknown> | readonly ProviderDriver<unknown>[],
   session?: string,
+  isolatedMeasurementDirectory?: string,
 ) =>
   Effect.gen(function* () {
+    const measurement = isolatedMeasurementDirectory
+      ? yield* Effect.acquireRelease(Effect.sync(() => createHostMeasurement(isolatedMeasurementDirectory)),
+        observer => Effect.sync(observer.stop))
+      : undefined;
+    const ready = measurement?.start({ source: "host", stage: "startup" });
     yield* ownHostState(paths.stateDir);
     const node = yield* Layer.build(NodeServices.layer);
     const base = yield* ChildProcessSpawner.ChildProcessSpawner.pipe(Effect.provide(node));
@@ -75,13 +82,15 @@ export const createHostProgram = (
         cwd: providerHost.paths.cwd,
         defaultModelSelection: settings.defaultModelSelection,
       });
-      const stateDbLayer = makeHostStateDbLayer(paths.dbPath);
+      const stateDbLayer = makeHostStateDbLayer(paths.dbPath, undefined, measurement);
       const runtimeHostLayer = makeRuntimeHostLayer(scope => {
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
       }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,
         kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths, processMonitor).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
-      return yield* makeHttpTransport(providerDrivers, port, session).pipe(Effect.provide(context));
+      const transport = yield* makeHttpTransport(providerDrivers, port, session, measurement).pipe(Effect.provide(context));
+      ready?.();
+      return { ...transport, measurementStatus: measurement?.snapshot };
     }).pipe(Effect.provide(settingsLayer), Effect.provide(node));
   });

@@ -1,3 +1,4 @@
+import { databaseMeasurements, type HostMeasurement } from "./host-measurement.ts";
 import {
   promptFragmentsSchema,
   threadChangeSchema,
@@ -20,21 +21,29 @@ export function onWriteCommit(db: DatabaseSync, notify: () => void) {
   return () => listeners.delete(notify);
 }
 
+type WritePhase = Parameters<HostMeasurement["committed"]>[4];
+
 function transaction(mode: "IMMEDIATE" | "DEFERRED") {
-  return function <T>(db: DatabaseSync, fn: () => T & (T extends PromiseLike<unknown> ? never : unknown)): T {
+  return function <T>(db: DatabaseSync, fn: () => T & (T extends PromiseLike<unknown> ? never : unknown), phase?: WritePhase): T {
+    const observer = mode === "IMMEDIATE" ? databaseMeasurements.get(db) : undefined;
+    const from = observer ? performance.now() : 0;
     db.exec(`BEGIN ${mode}`);
+    const acquired = observer ? performance.now() : 0;
+    let committing = 0;
     let result: T;
     try {
       result = fn();
       if (result != null && typeof Reflect.get(Object(result), "then") === "function") {
         throw new TypeError("SQLite transactions require a synchronous callback");
       }
+      if (observer) committing = performance.now();
       db.exec("COMMIT");
     } catch (error) {
       try { if (db.isTransaction) db.exec("ROLLBACK"); }
       catch (rollbackError) { console.error("SQLite rollback failed", rollbackError); }
       throw error;
     }
+    if (observer) observer.committed(from, acquired, committing, performance.now(), phase);
     if (mode === "IMMEDIATE") for (const notify of commits.get(db) ?? []) {
       try { notify(); } catch (error) { console.error("Thread commit notification failed", error); }
     }
@@ -45,8 +54,8 @@ function transaction(mode: "IMMEDIATE" | "DEFERRED") {
 const writeTransaction = transaction("IMMEDIATE");
 declare const writeTransactionBrand: unique symbol;
 export type WriteTxDb = SqliteDb & { readonly [writeTransactionBrand]: true };
-export function withWriteTx<T>(db: SqliteDb, fn: (tx: WriteTxDb) => T & (T extends PromiseLike<unknown> ? never : unknown)): T {
-  return writeTransaction<T>(db.$client, () => fn(db as WriteTxDb));
+export function withWriteTx<T>(db: SqliteDb, fn: (tx: WriteTxDb) => T & (T extends PromiseLike<unknown> ? never : unknown), phase?: WritePhase): T {
+  return writeTransaction<T>(db.$client, () => fn(db as WriteTxDb), phase);
 }
 export const withReadTx = transaction("DEFERRED");
 export interface SqliteDatabaseOptions {

@@ -11,6 +11,7 @@ function serve(directory: string) {
   const db = new DatabaseSync(join(directory, "measurements.db"));
   const pageSize = Number(db.prepare("PRAGMA page_size").get()?.page_size);
   db.exec(`PRAGMA max_page_count = ${Math.floor(capacity / pageSize)};
+    PRAGMA busy_timeout = 250;
     PRAGMA journal_mode = MEMORY;
     PRAGMA secure_delete = ON;`);
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
