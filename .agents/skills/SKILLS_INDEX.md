@@ -3,7 +3,7 @@
 - [plan](plan/SKILL.md)：澄清目标、拆票与规划。
 - [build](build/SKILL.md)：按授权实现已定方案。
 - [verify](verify/SKILL.md)：对照规格验证候选。
-- [evolve](evolve/SKILL.md)：从重复漏检修正治理。
+- [evolve](evolve/SKILL.md)：复盘重复漏检并提出治理修订。
 - [debug](debug/SKILL.md)：定位未知根因。
 
 - [development-handoff](tools/development-handoff/SKILL.md)

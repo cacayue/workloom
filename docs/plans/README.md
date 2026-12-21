@@ -6,7 +6,7 @@
 
 - [项目记忆与 Dream 最佳实践闭环（M1.11 草案，已确认，仅规划）](2026-12-19-project-memory/PLAN.md) · [Dream 取证与恢复](2026-12-19-project-memory/03-dream.md) · [技术依据](2026-12-19-project-memory/research/README.md) · [图文概览](2026-12-19-project-memory/review.html)
 
-- [Agent 执行指引减法：AGENTS.md、Skills 与 Git Hooks（Later，待评审）](2026-12-18-agent-guidance/PLAN.md)
+- [Agent 执行指引减法：AGENTS.md、Skills 与 Git Hooks（Later，待评审）](2026-12-18-agent-guidance/PLAN.md) · [Skill 全链路优化计划](2026-12-18-agent-guidance/skill-chain.md)
 
 - [M1.9 工作连续性：执行、协作、责任与集成验收（例外收口，剩余复验转 A2）](2026-12-17-m1.9-continuity/PLAN.md) · [三轮技术调研](2026-12-17-m1.9-continuity/research/README.md)
 
