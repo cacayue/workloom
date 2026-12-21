@@ -76,10 +76,10 @@ function serve(directory: string) {
 
 if (parentPort && workerData?.kind === "isolated-measurements") serve(workerData.directory);
 
-// An absent directory disables capture. Only the isolated experiment supplies one.
+// Only the isolated experiment creates a writer.
 export function createMeasurementWriter(directory: string, schema: typeof measurementPoint) {
   const pending: Point[] = [];
-  let scheduled = false;
+  let scheduled: NodeJS.Timeout | undefined;
   let inFlight = 0;
   let duplicates = 0;
   const unconfirmed = new Map<string, number>();
@@ -94,6 +94,7 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
   function stop() {
     const current = worker;
     worker = undefined;
+    clearTimeout(scheduled);
     // An in-flight transaction may have committed before its acknowledgement arrived.
     for (const { source } of pending.splice(0, inFlight)) {
       unconfirmed.set(source, (unconfirmed.get(source) ?? 0) + 1);
@@ -103,7 +104,7 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
     void current?.terminate();
   }
   function flush() {
-    scheduled = false;
+    scheduled = undefined;
     if (!worker || !ready || inFlight || !pending.length) return;
     inFlight = Math.min(64, pending.length);
     try {
@@ -141,8 +142,13 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
     }
   }
   return {
+    // Avoid allocating identifiers and serializing points after loss of the writer.
+    dropIfUnavailable(source: Point["source"], n: number) {
+      if (worker) return false;
+      count(source, "writer_unavailable", n);
+      return true;
+    },
     record(value: unknown) {
-      if (!directory) return;
       try {
         const parsed = schema.safeParse(value);
         if (!parsed.success) return count("unknown", "invalid_point");
@@ -150,10 +156,9 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
         if (!worker) return count(source, "writer_unavailable");
         if (pending.length >= 1024) return count(source, "queue_full");
         pending.push(parsed.data);
-        // Coalesce synchronous transaction points before crossing the worker boundary.
+        // Batch neighbouring transactions too; slow storage never schedules extra flushes.
         if (ready && !inFlight && !scheduled) {
-          scheduled = true;
-          queueMicrotask(flush);
+          scheduled = setTimeout(flush, 12).unref();
         }
       } catch {
         stop();

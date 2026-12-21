@@ -15,7 +15,11 @@ export function createHostMeasurement(directory: string) {
   const generation = randomUUID();
   const current = new AsyncLocalStorage<string>();
   const totals = new Map<string, { count: number; elapsedMs: number }>();
-  function start(phase: Phase, from = performance.now(), requestId = current.getStore() ?? randomUUID()) {
+  function start(phase: Phase, from = performance.now(), requestId?: string) {
+    if (writer.dropIfUnavailable(phase.source, 1)) {
+      return () => { writer.dropIfUnavailable(phase.source, 1); };
+    }
+    requestId ??= current.getStore() ?? randomUUID();
     const first: Point = { ...phase, eventVersion: 1, requestId, generation, spanId: randomUUID(), edge: "start",
       eventId: randomUUID(), monotonicMs: from, receivedAtMs: Date.now() };
     writer.record(first);
@@ -32,6 +36,10 @@ export function createHostMeasurement(directory: string) {
   return {
     start,
     committed(from: number, acquired: number, committing: number, done: number, phase?: Phase) {
+      if (writer.dropIfUnavailable("persistence", 4)) {
+        if (phase) writer.dropIfUnavailable(phase.source, 2);
+        return;
+      }
       const id = current.getStore() ?? randomUUID();
       start({ source: "persistence", stage: "write_wait" }, from, id)(acquired);
       start({ source: "persistence", stage: "commit" }, committing, id)(done);
