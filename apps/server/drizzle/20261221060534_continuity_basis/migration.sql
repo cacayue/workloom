@@ -78,9 +78,10 @@ FROM ordered WHERE event_type IN ('inputUpdated','attemptUpdated') AND json_vali
 GROUP BY 1,2,3 HAVING subject_id IS NOT NULL;
 --> statement-breakpoint
 INSERT INTO continuity_facts(thread_id,seq,version,created_at,basis_json)
-SELECT thread_id,seq,0,created_at,json_object('marker',json_remove(json_extract(payload_json,'$.marker'),'$.summary','$.errorMessage'))
+SELECT thread_id,seq,0,created_at,json_object('marker',json_remove(json_extract(payload_json,'$.marker'),
+ '$.summary','$.errorMessage','$.operator','$.authorizationBasis','$.action','$.fromThreadId','$.toThreadId'))
 FROM thread_events WHERE event_type='systemMarkerRecorded' AND json_valid(payload_json)
- AND json_extract(payload_json,'$.marker.markerKind') IN ('context_handoff','context_compaction');
+ AND json_extract(payload_json,'$.marker.markerKind') IN ('context_handoff','context_compaction','responsibility_handoff','late_delegation_notice','stale_responsibility_blocked');
 --> statement-breakpoint
 -- An update after upgrade must not become a missing legacy acceptance or dispatch.
 INSERT OR IGNORE INTO continuity_anchors(thread_id,kind,subject_id,version,first_seq,last_seq)
