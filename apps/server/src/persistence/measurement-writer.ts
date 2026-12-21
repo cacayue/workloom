@@ -6,6 +6,14 @@ import type { measurementPoint, Point, CaptureLoss } from "../shared/measurement
 const day = 86_400_000;
 const capacity = 64 * 1024 * 1024;
 
+// Only validated identifiers and controlled classifications share the point’s lifetime.
+function correlation(point: Point) {
+  if (point.source === "desktop") return JSON.stringify({ commandId: point.commandId, threadId: point.threadId, inputId: point.inputId, runId: point.runId, delivery: point.delivery });
+  if (point.source !== "runtime" && point.source !== "provider") return null;
+  const { commandId, threadId, inputId, runId, attemptId, reason, operation } = point;
+  return JSON.stringify({ commandId, threadId, inputId, runId, attemptId, reason, operation });
+}
+
 function serve(directory: string) {
   const port = parentPort!;
   const db = new DatabaseSync(join(directory, "measurements.db"));
@@ -24,11 +32,14 @@ function serve(directory: string) {
       CREATE INDEX points_age ON points(stored);
       PRAGMA user_version = 3;
       COMMIT;`);
-  } else if (version !== 3) throw new Error("Unsupported measurement version");
+  }
+  if (version === 0 || version === 3) {
+    db.exec("BEGIN; ALTER TABLE points ADD COLUMN links TEXT; PRAGMA user_version = 4; COMMIT;");
+  } else if (version !== 4) throw new Error("Unsupported measurement version");
 
   const expire = db.prepare("DELETE FROM points WHERE stored <= ?");
   const insert = db.prepare(`INSERT INTO points(stored,event_version,generation,event_id,request_id,span_id,source,
-    stage,edge,monotonic_ms,received_ms,source_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+    stage,edge,monotonic_ms,received_ms,source_ms,links) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(generation,event_id) DO NOTHING`);
   const evict = db.prepare("DELETE FROM points WHERE id IN (SELECT id FROM points ORDER BY id LIMIT 256)");
   function clean() {
@@ -48,7 +59,7 @@ function serve(directory: string) {
     db.exec("BEGIN IMMEDIATE");
     try {
       const changes = batch.map(p => Number(insert.run(Date.now(), p.eventVersion, p.generation, p.eventId, p.requestId,
-        p.spanId, p.source, p.stage, p.edge, p.monotonicMs, p.receivedAtMs, p.sourceAtMs ?? null).changes));
+        p.spanId, p.source, p.stage, p.edge, p.monotonicMs, p.receivedAtMs, p.sourceAtMs ?? null, correlation(p)).changes));
       db.exec("COMMIT");
       return changes;
     } catch (error) {

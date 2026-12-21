@@ -1,6 +1,6 @@
 ---
 owner: apps/desktop/src/features/thread
-last_verified_at: 2026-12-18
+last_verified_at: 2026-12-22
 recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、responsibility-readback.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
 ---
 
@@ -63,6 +63,14 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 普通线程收到 `Runtime:OutcomeUnknown` 时，冻结命令留在原线程。原 Run 结束、继续失败、取消暂存都不清原稿。[草稿仓储](draft-store.ts)从快照或实时流读到 [Host 的恢复记录](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)后，仅当本线程的 `pendingCommand.commandId` 仍与记录一致，才按发送已受理清理原稿。恢复记录可能指向非队首输入，不能按队首、正文、运行状态或 HTTP 回包顺序判断。
 
 [编辑器](tiptap-composer.tsx)区分受控内容回填和用户编辑。原生输入、粘贴、历史召回、修改附件和点名都会解除旧命令归属，包括全选后替换成同文。空框回车不会代点「停止运行」。[模型选择器](composer.tsx)（主线程与托管成员输入区共用 `UnifiedComposer`）在选定模型/选项或从输入区打开后按 `Escape` 关闭时，立即通过 `editor.view.focus()` 同步归还输入焦点与 ProseMirror 选区并抑制退场动画结束后的二次 `finalFocus`，避免淡出期丢键或选区脱节，保留草稿与既有光标；点击外部控件、按 `Tab` 离焦或 IME 组合期间不抢焦。[实机复验](../../../../../docs/work/m1.8-queue-draft.md)覆盖刷新、回包丢失和另写草稿。
+
+## 怎样核对一次发送的桌面耗时
+
+仅在隔离环境为 Desktop 设置 `VITE_WORKLOOM_MEASUREMENTS=1` 并开启 Host 限期测量。按 [F2B](../../../../../docs/work/m1.10-f2b.md) 从发送按钮或键盘提交，核对[发送测量](../../api/send-measurement.ts)的同代单调时间。点击到请求发出是准备时间；准备中断不记网络请求，网络失败不代表 Host 未受理。冻结命令重送生成新请求键，原命令不变；自动查回执不补记点击。
+
+桌面按当前页面实际发起的命令及回执绑定输入，再按 Run 的输入标识关联回答。回执前到达的帧只暂存测点，匹配后才上报。排队输入等自己的 Run，插话不借用原 Run 的回答。限期关联只在内存中保留，原始请求和回答各最多 128 项，24 小时到期；刷新页面后不从历史重建首次呈现。
+
+[订阅](use-thread-stream.ts)分别记录首段非空实时正文（`stream`）、同步就绪前的输入或运行变更补发（`replay`）和快照（`snapshot`）。补发和快照本身都不证明正文可见。[呈现测量](use-reply-measurement.ts)在助手正文提交时记 `render`，只在前台获焦、正文展开且实际进入视口时记一次 `visible`。两者保留呈现来源；切回前台、折叠后再展开或历史接替不重置已有记录。可见不代表已读。
 
 ## 不能破坏的约束
 

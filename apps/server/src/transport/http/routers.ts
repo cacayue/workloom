@@ -31,7 +31,7 @@ function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
   });
 }
 
-type RequestContext = { signal: AbortSignal };
+type RequestContext = { signal: AbortSignal; validated?: (() => void) | undefined };
 
 function providerResponse(read: Effect.Effect<readonly ServerProvider[], unknown>, drivers: readonly ProviderDriverInfo[], signal: AbortSignal) {
   return runtimeResponse(() => Effect.runPromise(Effect.gen(function* () {
@@ -179,8 +179,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         ...(query.afterUpdatedAt && query.afterId && { after: { updatedAt: query.afterUpdatedAt, threadId: query.afterId } }),
       }))),
       forkFromRun: threads.forkFromRun.handler(({ input: { params, body } }) => runtimeResponse(() => host.forkFromRun(params.threadId, params.runId, body.targetThreadId))),
-      launch: threads.launch.handler(({ input: { body } }) =>
-        runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }))),
+      launch: threads.launch.handler(({ input: { body }, context }) => {
+        context.validated?.();
+        return runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }));
+      }),
       reference: threads.reference.handler(({ input: { params, query }, context }) =>
         runtimeResponse(() => host.readReference(params.threadId, query.sourceId, query.inputId, context.signal))),
       snapshot: threads.snapshot.handler(({ input: { params, query }, context }) => runtimeResponse(async () => {
@@ -206,8 +208,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.setBinding(params.threadId, body))),
       rename: threads.rename.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.rename(params.threadId, body.title))),
-      send: threads.send.handler(({ input: { params, query, body }, context }) =>
-        runtimeResponse(() => host.sendMessage({ ...params, ...body, ...query, scope: LOCAL_COMMAND_SCOPE }, context.signal))),
+      send: threads.send.handler(({ input: { params, query, body }, context }) => {
+        context.validated?.();
+        return runtimeResponse(() => host.sendMessage({ ...params, ...body, ...query, scope: LOCAL_COMMAND_SCOPE }, context.signal));
+      }),
       deleteThread: threads.deleteThread.handler(({ input: { params } }) => runtimeResponse(() => host.deleteThread(params.threadId))),
       archive: threads.archive.handler(({ input: { params } }) => runtimeResponse(() => host.archive(params.threadId))),
       restore: threads.restore.handler(({ input: { params } }) => runtimeResponse(() => host.restore(params.threadId))),
@@ -220,8 +224,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body, context.signal))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
-      sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body } }) =>
-        facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
+      sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body }, context }) => {
+        context.validated?.();
+        return facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body));
+      }),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
       boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),

@@ -1,3 +1,5 @@
+import { begin, observe } from "../shared/measurement-context.ts";
+import { admit, rejectionCode, replayReceipt } from "./send-measurement.ts";
 import { matchReceipt } from "../shared/send-receipt.ts";
 import { executionTargetKey, normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
@@ -50,12 +52,24 @@ export function createSendMessageUseCase(deps: {
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
-  return async (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => {
+  return (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => admit("send", command, async committed => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const payloadFingerprint = computeSendPayloadFingerprint(command);
     const replay = () => {
       const stored = deps.store.lookup(command);
-      return stored && matchReceipt(stored, command.threadId, payloadFingerprint);
+      if (!stored) return null;
+      try {
+        const result = matchReceipt(stored, command.threadId, payloadFingerprint);
+        if (result.kind === "accepted") replayReceipt("send", result.receipt);
+        return result;
+      } catch (error) {
+        // A matching steer receipt can already carry a failed or uncertain delivery.
+        if (error instanceof RuntimeError && (error.code === "Runtime:OutcomeUnknown" || error.code === "Runtime:SteerUnavailable")) {
+          committed();
+          replayReceipt("send", stored.receipt, error.code);
+        }
+        throw error;
+      }
     };
     const checkAdmission = () => {
       const existing = replay();
@@ -78,13 +92,21 @@ export function createSendMessageUseCase(deps: {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
+    committed();
     if (result.steerRunId) {
+      const { threadId, commandId, inputId } = result.receipt;
+      const links = { threadId, commandId, inputId, runId: result.steerRunId };
+      const end = begin({ source: "runtime", stage: "steer" }, links);
       try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments); }
       catch (error) {
+        observe({ source: "runtime", stage: "steer_failed" }, { ...links, reason: rejectionCode(error) });
         if (normalizeDeliveryMode(command.deliveryMode) !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
+        observe({ source: "runtime", stage: "queued" }, { threadId, commandId, inputId });
         return { kind: "accepted", receipt: { ...result.receipt, runId: null } };
+      } finally {
+        end();
       }
     }
     return { kind: "accepted", receipt: result.receipt };
-  };
+  });
 }

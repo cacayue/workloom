@@ -1,3 +1,4 @@
+import { attemptLinks, measureRun, measureAttempt } from "./run-measurement.ts";
 import { reachable } from "../mcp/orchestration-handlers.ts";
 import { resolveDelegationPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
@@ -49,11 +50,15 @@ function prepareAttempt(
 ) {
   return Effect.gen(function* () {
     const attemptId = state.makeAttemptId();
+    const { measurement } = state.options;
+    const links = { threadId: input.threadId, runId: input.runId, attemptId };
 
     const root = input.checkpointRoot;
-    const checkpoint = root && (yield* Effect.promise(() => captureCheckpoint(root, input.threadId, input.runId, "before"))) ? root : undefined;
+    const checkpoint = root && (yield* measureRun(measurement, "checkpoint_before", links,
+      Effect.promise(() => captureCheckpoint(root, input.threadId, input.runId, "before")))) ? root : undefined;
     const failPreparation = (error: RunExecutorError) => Effect.gen(function* () {
-      if (checkpoint) yield* Effect.promise(() => captureCheckpoint(checkpoint, input.threadId, input.runId, "after"));
+      if (checkpoint) yield* measureRun(measurement, "checkpoint_after", links,
+        Effect.promise(() => captureCheckpoint(checkpoint, input.threadId, input.runId, "after")));
       state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) });
     });
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));
@@ -77,6 +82,7 @@ function prepareAttempt(
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
+        ...(measurement && { measurement }),
         ...(capabilities.compactionObservation && { compactionObservation: capabilities.compactionObservation }),
         ...(mcpReady && { sessions, mcpScope }),
         threadId: input.threadId,
@@ -92,13 +98,14 @@ function prepareAttempt(
         Effect.tapError(failPreparation));
 
     // Opening a provider session may take time. Recheck references before recording dispatch intent.
-    const blocks = yield* input.blocks.pipe(Effect.onExit(exit => Exit.isFailure(exit) ? lease.release : Effect.void));
+    const blocks = yield* measureRun(measurement, "context", links, input.blocks).pipe(Effect.onExit(exit => Exit.isFailure(exit) ? lease.release : Effect.void));
     const dispatchedAt = state.now();
     const intent: DispatchIntent = { id: attemptId, runId: input.runId, instanceId: input.selection.instanceId,
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
       native: { kind: "unobserved" } };
     const active: ActiveAttempt = {
       ...(checkpoint && { checkpointRoot: checkpoint }),
+      ...(measurement && { observation: measureAttempt(measurement, links) }),
       supportsSteer: !!lease.runtime.steerTurn && capabilities.supportsSteer,
       compactionObservation: capabilities.compactionObservation ?? "unknown",
       timeline: new Map(),
@@ -132,6 +139,7 @@ function prepareAttempt(
       Effect.onExit((exit) => (Exit.isFailure(exit) ? lease.release : Effect.void)),
     );
 
+    measurement?.observe({ source: "runtime", stage: "intent" }, links, Date.parse(dispatchedAt));
     state.activeAttempts.set(attemptId, active);
     state.options.liveHub?.onAttemptDispatched({ threadId: input.threadId, runId: input.runId, attemptId, providerId: active.providerId, startedAt: dispatchedAt });
 
@@ -171,7 +179,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
   return Effect.gen(function* () {
     const { active, blocks } = yield* prepareAttempt(state, input);
     const { attemptId, lease } = active;
-    const startTurnResult = yield* Effect.exit(
+    const startTurnResult = yield* Effect.exit(measureRun(state.options.measurement, "dispatch", attemptLinks(active),
       lease.runtime
         .startTurn({
           threadId: input.threadId,
@@ -188,7 +196,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
           }), ...blocks],
         })
         .pipe(Effect.mapError((error) => mapSessionError(error, "Runtime:DispatchFailed"))),
-    );
+    ));
 
     if (Exit.isFailure(startTurnResult)) return yield* rejectStart(state, active, startTurnResult.cause);
 

@@ -2,6 +2,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { createORPCClient } from "@orpc/client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import { requestStarted, type SendContext } from "./send-measurement";
 import { settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, usageContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
 
 export class ApiClientError extends Error {
@@ -38,19 +39,22 @@ const procedures = new Map<string, Procedure>([
   ...Object.entries(threadsContract).map(([key, value]) => [`threads.${key}`, value] as const),
 ]);
 
-export const api: ContractRouterClient<typeof contract> = createORPCClient(new OpenAPILink(contract, {
+export const api: ContractRouterClient<typeof contract, SendContext> = createORPCClient(new OpenAPILink<SendContext>(contract, {
   url: () => window.location.origin,
   headers: { "X-Workloom-Local": "1" },
-  fetch: async (request, init, _options, path) => {
+  fetch: async (request, init, options, path) => {
     let response: Response;
     let body: string;
+    const finish = requestStarted(request, options.context);
     try {
       response = await fetch(request, init);
       body = await response.text();
     } catch (error) {
+      finish?.("network_failure");
       if (isAbort(error)) throw error;
       throw new ApiClientError({ code: "Client:NetworkError", message: error instanceof Error ? error.message : "网络请求失败" });
     }
+    finish?.("response");
     let data: unknown;
     try { data = JSON.parse(body); } catch {
       throw new ApiClientError({

@@ -1,3 +1,4 @@
+import { observedWrite } from "./observed-write.ts";
 import { recordFollowUp } from "./delegation-store.ts";
 import {
   assertDeliverableWritableByOwner,
@@ -18,10 +19,14 @@ import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
-import { type SqliteDb, type WriteTxDb, withReadTx, withWriteTx } from "../sqlite.ts";
+import { type SqliteDb, type WriteTxDb, withReadTx } from "../sqlite.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
+
+function receiptLinks(operation: "launch" | "send", { threadId, commandId, inputId, runId }: CommandReceipt) {
+  return { operation, threadId, commandId, inputId, runId: runId ?? undefined };
+}
 
 function executionInputColumns(
   command: Pick<SendCommandInput, "executionMentions" | "promptFragments">,
@@ -84,9 +89,12 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   return {
     lookup,
     replayLaunch: (key, fingerprint) => withReadTx(db.$client, () => readLaunch(key, fingerprint)),
-    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => withWriteTx(db, db => {
+    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => observedWrite(db, (db, decided) => {
       const existing = readLaunch(command, payloadFingerprint);
-      if (existing) return existing;
+      if (existing) {
+        if (existing.kind === "accepted") decided({ source: "runtime", stage: "replay" }, receiptLinks("launch", existing.receipt));
+        return existing;
+      }
       const { threadId, binding, prompt } = command;
       if (findThread(threadId)) throw new RuntimeError("Thread:AlreadyExists");
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
@@ -99,12 +107,17 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const thread = threadSummary(db, row);
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      decided({ source: "runtime", stage: "accepted" }, receiptLinks("launch", receipt));
       return { kind: "accepted", receipt, thread } as const;
     }),
-    accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => withWriteTx(db, db => {
+    accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => observedWrite(db, (db, decided) => {
       const { threadId } = command;
       const stored = lookup(command);
-      if (stored) return matchReceipt(stored, threadId, payloadFingerprint);
+      if (stored) {
+        const existing = matchReceipt(stored, threadId, payloadFingerprint);
+        if (existing.kind === "accepted") decided({ source: "runtime", stage: "replay" }, receiptLinks("send", existing.receipt));
+        return existing;
+      }
       const thread = findThread(threadId);
       if (!thread) throw new RuntimeError("Thread:NotFound");
       if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
@@ -212,6 +225,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (changed || thread.settledAt !== null) publishThreadState(db, threadId, at);
         bind(inputId, null);
+        decided({ source: "runtime", stage: target ? "accepted" : "queued" }, receiptLinks("send", receipt));
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
       if (command.deliveryMode === "steer") throw new RuntimeError("Runtime:SteerUnavailable");
@@ -220,6 +234,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       const updated = db.update(threads).set({ collaborationEnabled, settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
       if (changed || thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);
+      decided({ source: "runtime", stage: "accepted" }, receiptLinks("send", receipt));
       return { kind: "accepted", receipt } as const;
     }),
   };

@@ -461,10 +461,10 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         return undefined;
       }
     },
-    onFollowUp: async command => {
+    onFollowUp: async (command, click) => {
       setFailure("");
       try {
-        const response = await threads.followUp(threadId, command);
+        const response = await threads.followUp(threadId, command, click);
         if (response.kind === "accepted") {
           setRevision(value => value + 1);
           child.refresh(true);

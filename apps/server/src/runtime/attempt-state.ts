@@ -1,3 +1,4 @@
+import { attemptLinks, measureRun, type measureAttempt } from "./run-measurement.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
@@ -26,6 +27,7 @@ import * as Effect from "effect/Effect";
 import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
 export interface ActiveAttempt {
+  readonly observation?: ReturnType<typeof measureAttempt>;
   lastAnswer?: string;
   checkpointRoot?: string;
   readonly supportsSteer: boolean;
@@ -94,10 +96,13 @@ export function promoteToRunningLocked(state: ExecutorState, active: ActiveAttem
   });
 }
 
-export function projectItem(state: ExecutorState, active: ActiveAttempt, kind: RunTimelineEntry["kind"], refId: string, at: string, done: boolean) {
+export function projectItem(state: ExecutorState, active: ActiveAttempt, kind: RunTimelineEntry["kind"], refId: string, at: string, done: boolean,
+  wait?: "tool" | "approval" | "user_input") {
   const key = timelineItemKey({ kind, refId });
   const old = active.timeline.get(key);
-  if (old && (!done || old.finishedAt)) return;
+  if (old?.finishedAt) return;
+  if (wait) active.observation?.wait(key, wait, done, at);
+  if (old && !done) return;
   const entry = { ...(old ?? { kind, refId, seq: active.timeline.size + 1, startedAt: at }), ...(done && { finishedAt: at }) };
   active.timeline.set(key, state.options.store.recordTimelineItem?.(active.runId, entry) ?? entry);
   state.options.liveHub?.updateTimeline(active, [...active.timeline.values()]);
@@ -118,9 +123,21 @@ export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt)
 export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
   return Effect.gen(function* () {
     if (active.status === "terminal") return;
+    const { measurement } = state.options;
+    const links = attemptLinks(active);
+    if (fact.kind === "terminal") {
+      measurement?.observe({ source: "runtime", stage: "terminal" }, { ...links, reason: fact.outcome },
+        fact.endedAt ? Date.parse(fact.endedAt) : undefined);
+    } else {
+      const reason = fact.kind === "possiblyDelivered" ? "outcome_unknown" : fact.kind === "notSent" ? "not_sent" : "rejected";
+      measurement?.observe({ source: "runtime", stage: "backfill" }, { ...links, reason });
+    }
+    const settled = measurement?.begin({ source: "runtime", stage: "settlement" }, links);
+    active.observation?.backfill();
     for (const e of active.timeline.values()) if (!e.finishedAt)
       projectItem(state, active, e.kind, e.refId, at, true);
-    if (active.checkpointRoot) yield* Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after"));
+    if (active.checkpointRoot) yield* measureRun(measurement, "checkpoint_after", links,
+      Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after")));
     if (active.requests.size) {
       active.requests.clear();
       state.options.onPendingRequestsChanged?.(active.threadId);
@@ -136,6 +153,7 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     }
     yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact,
       ...(resultBody && { resultBody }) }));
+    settled?.();
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);

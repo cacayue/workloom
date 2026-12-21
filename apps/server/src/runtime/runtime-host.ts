@@ -1,3 +1,6 @@
+import { type MeasurementRecorder, begin } from "../shared/measurement-context.ts";
+import { rejectCommand, rejectionCode } from "./send-measurement.ts";
+import { measureRun } from "./run-measurement.ts";
 import { formatHostContextBlock } from "../shared/host-context-blocks.ts";
 import { buildContinuityPlan } from "./context-continuity.ts";
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
@@ -44,7 +47,7 @@ import { createTargetResolver } from "./target-resolution.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
-function normalizeCommandFragments<T extends SendCommandInput>(command: T): T {
+function normalizeCommandFragments<T extends SendCommandInput>(command: T, operation: "launch" | "send"): T {
   let next = command;
   if (command.promptFragments?.length) {
     const references = command.references ?? extractThreadRefsFromFragments(command.promptFragments);
@@ -56,7 +59,9 @@ function normalizeCommandFragments<T extends SendCommandInput>(command: T): T {
     };
   }
   if (next.executionMentions?.length && next.collaborationEnabled === false) {
-    throw new RuntimeError("Runtime:PolicyNotAllowed");
+    const error = new RuntimeError("Runtime:PolicyNotAllowed");
+    rejectCommand(operation, command, error);
+    throw error;
   }
   return next;
 }
@@ -119,7 +124,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
   } catch { return undefined; }
 }
 
-function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor) {
+function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder) {
   return Effect.gen(function* () {
     const { board, delegations, presets: presetsStore, responsibilities, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
@@ -280,6 +285,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({
         store, sessions, delegations, now, resolveAdapter, liveHub,
+        ...(measurement && { measurement }),
         onPendingRequestsChanged: id => {
           const parent = delegations.managedChild(id)?.parentThreadId;
           if (parent) Queue.offerUnsafe(wake, undefined);
@@ -545,7 +551,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       prepare: async command => {
         // Receipt replay precedes prepare, so only new follow-ups need a live target.
         if (checkAdmission) await checkAdmission();
-        return prepare(command, workspaceStore.readBinding(command.threadId, "send"));
+        const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "send" });
+        try { return await prepare(command, workspaceStore.readBinding(command.threadId, "send")); }
+        finally { end(); }
       }, store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
@@ -557,8 +565,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
       },
     } });
-    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
-      prepare(command, workspaceStore.resolveBinding(command.binding), true), store: {
+    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: async command => {
+      const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "launch" });
+      try { return await prepare(command, workspaceStore.resolveBinding(command.binding), true); }
+      finally { end(); }
+    }, store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => {
         requireOpen();
@@ -571,7 +582,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (ready) return { claim: ready, recheck: true };
       const head = yield* storeOperation(() => store.nextInput());
       if (!head) return null;
-      const claim = yield* checkoutGate.withPermit(Effect.gen(function* () {
+      const claim = yield* measureRun(measurement, "preflight", { threadId: head.threadId, inputId: head.id },
+        checkoutGate.withPermit(Effect.gen(function* () {
         const prepared = yield* Effect.exit(Effect.gen(function* () {
           const binding = yield* storeOperation(() => workspaceStore.readBinding(head.threadId));
           // Keep user-queued inputs pinned to their requested target, while letting delegation callbacks
@@ -589,13 +601,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ? { firstContext: prepared.value.firstContext, binding: prepared.value.checkedBinding }
           : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
           now(), executor.listPendingRequests(head.threadId).length > 0, { isWriterBlockedForCwd }));
-      }));
+      })));
       return { claim, recheck: false };
     });
     type Claim = NonNullable<ReturnType<typeof store.claimNext>>;
     function dispatch(claim: Claim, recheck: boolean) {
       const context = claim.firstContext;
+      const links = { threadId: claim.threadId, inputId: claim.inputId, runId: claim.runId };
       return Effect.gen(function* () {
+        measurement?.observe({ source: "runtime", stage: "scheduled" }, links);
         if (recheck) {
           const current = yield* storeOperation(() => workspaceStore.readBinding(claim.threadId));
           if (current.binding.projectId !== context.projectId || current.binding.worktreeId !== context.worktreeId)
@@ -606,6 +620,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (context.policy.runtimeMode !== "read-only" && isWriterBlockedForCwd(context.policy.cwd)) {
           throw new RuntimeError("Workspace:Busy", "原写者退出状态未确认，已阻止并发写入。");
         }
+        const ledgerRead = measurement?.begin({ source: "runtime", stage: "ledger" }, links);
         const threadSnapshot = yield* storeOperation(() => readStore.snapshot(claim.threadId));
         const hasPriorAttempts = threadSnapshot?.attempts.some(a => a.runId !== claim.runId) === true;
         const threadLedger = hasPriorAttempts
@@ -613,10 +628,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           : null;
         const delegationSnapshot = yield* storeOperation(() =>
           delegations.getAdoptionSnapshot?.(claim.runId, claim.inputId) ?? null);
+        ledgerRead?.();
         const providerThreadId = threadSnapshot?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
         )?.providerThreadId;
-        const continuityPlan = yield* storeOperation(() => buildContinuityPlan({
+        const continuityPlan = yield* measureRun(measurement, "context", links, storeOperation(() => buildContinuityPlan({
           snapshot: threadSnapshot,
           ledger: threadLedger,
           currentRunId: claim.runId,
@@ -644,7 +660,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
               ...(responsibilityState && { responsibilityState }),
             };
           },
-        }));
+        })));
         const blocks = Effect.promise(async signal => [
           ...(await referenceBlocks(claim, readReference, readStore, workspaceStore, signal)),
           ...(continuityPlan?.block ? [continuityPlan.block] : []),
@@ -658,6 +674,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {
         if (Cause.hasInterruptsOnly(cause)) return yield* Effect.failCause(cause);
         const error = Cause.squash(cause);
+        measurement?.observe({ source: "runtime", stage: "dispatch_failed" }, { ...links, reason: rejectionCode(error) });
         yield* Effect.logError("派发失败", { runId: claim.runId, cause });
         yield* storeOperation(() => store.failPreparation({ runId: claim.runId, at: now(),
           error: { message: error instanceof Error ? error.message : String(error), ...(error instanceof RuntimeError && { code: error.code }) } }));
@@ -746,17 +763,23 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     async function sendManaged(command: SendCommandInput, signal?: AbortSignal,
       caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }, checkAdmission?: () => Promise<void>) {
-      await authorizeThreadAccess(command.scope, command.threadId);
-      const child = delegations.managedChild(command.threadId);
-      if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
-      if (command.collaborationEnabled !== undefined || command.references?.length || command.executionMentions?.length ||
-          command.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target") ||
-          (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
-          (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode))
-        throw new RuntimeError("Runtime:PolicyNotAllowed");
-      const effectiveSelection = command.selection
-        ? await validateManagedSelection(child, command.selection)
-        : child.context.selection;
+      const { child, effectiveSelection } = await (async () => {
+        await authorizeThreadAccess(command.scope, command.threadId);
+        const child = delegations.managedChild(command.threadId);
+        if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
+        if (command.collaborationEnabled !== undefined || command.references?.length || command.executionMentions?.length ||
+            command.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target") ||
+            (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
+            (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode))
+          throw new RuntimeError("Runtime:PolicyNotAllowed");
+        const effectiveSelection = command.selection
+          ? await validateManagedSelection(child, command.selection)
+          : child.context.selection;
+        return { child, effectiveSelection };
+      })().catch(error => {
+        rejectCommand("send", command, error);
+        throw error;
+      });
       const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
         ...(caller && { agentFollowUp: true, recheck: caller.recheck }),
@@ -1228,14 +1251,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       usageSummary: readStore.usageSummary,
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
-        command = normalizeCommandFragments(command);
+        command = normalizeCommandFragments(command, "launch");
         const result = await guarded(1, () => launch(command));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },
       async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal) {
         requireOpen();
-        command = normalizeCommandFragments(command);
+        command = normalizeCommandFragments(command, "send");
         if (delegations.managedChild(command.threadId)) {
           return sendManaged(command, signal);
         }
@@ -1248,6 +1271,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 }
 
 export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
-export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor) {
-  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces, resolveDriverDisplayName, paths, processMonitor));
+export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces, resolveDriverDisplayName, paths, processMonitor, measurement));
 }

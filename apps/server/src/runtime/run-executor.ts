@@ -1,3 +1,4 @@
+import type { MeasurementRecorder } from "../shared/measurement-context.ts";
 import type { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
@@ -34,6 +35,7 @@ import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attemp
 
 
 export interface RunExecutorOptions {
+  readonly measurement?: MeasurementRecorder;
   readonly sessions?: McpSessionRegistry;
   readonly delegations?: DelegationStore;
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;

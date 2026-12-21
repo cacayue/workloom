@@ -6,6 +6,7 @@ import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { withSendClick } from "@/api/send-measurement";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
@@ -320,13 +321,13 @@ function MemberFollowUpPane({
       const last = attempts.current.get(thread);
       const commandId = last?.prompt === prompt && last.expectedRunId === expectedRunId && last.selectionKey === selectionKey ? last.commandId : crypto.randomUUID();
       attempts.current.set(thread, { prompt, expectedRunId, selectionKey, commandId });
-      const accepted = await onFollowUp({
+      const accepted = await withSendClick(thread, commandId, last?.commandId === commandId, async click => onFollowUp({
         commandId,
         childThreadId: thread,
         prompt,
         ...(switchedSelection && { selection: switchedSelection }),
         ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
-      });
+      }, click));
       if (accepted === false) {
         if (invert && expectedRunId) setMode("steer");
         return;
