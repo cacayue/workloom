@@ -1,12 +1,13 @@
+import type { HistoryRound } from "@workloom/contracts";
 import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type RunTimelineEntry, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
 import { and, desc, ne, eq, sql } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
 import { boardCursor } from "./board-cursor.ts";
-import { boardAccessCursors, delegations, runs, threadEvents } from "./schema.ts";
+import { boardAccessCursors, delegations, runs, threadClocks, threadEvents, continuityFacts } from "./schema.ts";
 
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
-export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime) {
+export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime, basis?: NonNullable<HistoryRound["continuity"]>["basis"]) {
   if (change.kind === "runUpdated" && change.run.status === "queued" && change.run.firstContext) {
     const previous = db.select().from(runs).where(and(eq(runs.threadId, threadId), ne(runs.id, change.run.id)))
       .orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
@@ -16,8 +17,18 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
         previousRunId: previous.id, runId: change.run.id } }, at);
     }
   }
-  const { seq } = db.select({ seq: sql<number>`coalesce(max(${threadEvents.seq}), 0) + 1` })
-    .from(threadEvents).where(eq(threadEvents.threadId, threadId)).get()!;
+  const seq = (db.select({ value: threadClocks.highWater })
+    .from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.value ?? 0) + 1;
+  if (change.kind === "systemMarkerRecorded" &&
+    (change.marker.markerKind === "context_handoff" || change.marker.markerKind === "context_compaction")) {
+    const marker = { ...change.marker };
+    if (marker.markerKind === "context_compaction") {
+      delete marker.summary;
+      delete marker.errorMessage;
+    }
+    db.insert(continuityFacts).values({ threadId, seq, version: 1, createdAt: at,
+      basisJson: JSON.stringify({ marker, basis }) }).run();
+  }
   db.insert(threadEvents).values({ threadId, seq, eventType: change.kind, createdAt: at,
     runId: change.kind === "timelineItemRecorded" ? change.runId : change.kind === "runUpdated" ? change.run.id : change.kind === "attemptUpdated" ? change.attempt.runId : null,
     attemptId: change.kind === "attemptUpdated" ? change.attempt.id : null, payloadJson: JSON.stringify(change),

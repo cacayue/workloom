@@ -20,6 +20,7 @@ const nonBlank = z.string().regex(/\S/);
 export const sendCommandBodySchema = z.object({
   scope: z.literal(LOCAL_COMMAND_SCOPE).exactOptional(),
   commandId: nonBlank,
+  retryOfInputId: nonBlank.exactOptional(),
   // The receipt fingerprints the original prompt, including whitespace.
   prompt: z.string(),
   promptFragments: promptFragmentsSchema.exactOptional(),
@@ -44,7 +45,7 @@ export const sendCommandBodySchema = z.object({
 });
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "collaborationEnabled" | "deliverableRef"> & {
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "retryOfInputId" | "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "collaborationEnabled" | "deliverableRef"> & {
   threadId: string;
   /** Only the managed follow-up route accepts a pinned steer target. */
   expectedRunId?: string;

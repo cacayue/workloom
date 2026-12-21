@@ -13,7 +13,7 @@ function newRetry(input: RetryInput, selection: ModelSelection, runtimeMode: Run
       ? { kind: entry.kind, crewId: entry.crewId, expectedPresetIds: entry.presetIds }
       : toExecutionMentionRef(entry));
   return {
-    commandId: crypto.randomUUID(),
+    commandId: crypto.randomUUID(), retryOfInputId: input.id,
     prompt: input.prompt,
     ...(input.promptFragments?.length && { promptFragments: input.promptFragments }),
     ...(input.references && { references: [...input.references] }),
