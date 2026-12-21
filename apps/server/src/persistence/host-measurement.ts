@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { localDuration, type Point } from "../shared/measurement.ts";
+import { localDuration, measurementPoint, type Point } from "../shared/measurement.ts";
 import { createMeasurementWriter } from "./measurement-writer.ts";
 
 type Boundary = Extract<Point, { source: "host" | "persistence" | "runtime" }>;
@@ -11,7 +11,7 @@ export const databaseMeasurements = new WeakMap<DatabaseSync, HostMeasurement>()
 
 // A request links transport and nested work. Background work gets its own local identity.
 export function createHostMeasurement(directory: string) {
-  const writer = createMeasurementWriter(directory);
+  const writer = createMeasurementWriter(directory, measurementPoint);
   const generation = randomUUID();
   const current = new AsyncLocalStorage<string>();
   const totals = new Map<string, { count: number; elapsedMs: number }>();
@@ -25,10 +25,8 @@ export function createHostMeasurement(directory: string) {
       const interval = localDuration(first, last);
       if (interval.durationMs === undefined) return;
       const key = phase.source + ":" + phase.stage;
-      const total = totals.get(key) ?? { count: 0, elapsedMs: 0 };
-      total.count++;
-      total.elapsedMs += interval.durationMs;
-      totals.set(key, total);
+      const prior = totals.get(key);
+      totals.set(key, { count: (prior?.count ?? 0) + 1, elapsedMs: (prior?.elapsedMs ?? 0) + interval.durationMs });
     };
   }
   return {

@@ -1,7 +1,7 @@
 import { Worker, parentPort, workerData } from "node:worker_threads";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { measurementPoint, type Point, type CaptureLoss } from "../shared/measurement.ts";
+import type { measurementPoint, Point, CaptureLoss } from "../shared/measurement.ts";
 
 const day = 86_400_000;
 const capacity = 64 * 1024 * 1024;
@@ -77,8 +77,9 @@ function serve(directory: string) {
 if (parentPort && workerData?.kind === "isolated-measurements") serve(workerData.directory);
 
 // An absent directory disables capture. Only the isolated experiment supplies one.
-export function createMeasurementWriter(directory?: string) {
+export function createMeasurementWriter(directory: string, schema: typeof measurementPoint) {
   const pending: Point[] = [];
+  let scheduled = false;
   let inFlight = 0;
   let duplicates = 0;
   const unconfirmed = new Map<string, number>();
@@ -102,6 +103,7 @@ export function createMeasurementWriter(directory?: string) {
     void current?.terminate();
   }
   function flush() {
+    scheduled = false;
     if (!worker || !ready || inFlight || !pending.length) return;
     inFlight = Math.min(64, pending.length);
     try {
@@ -142,13 +144,17 @@ export function createMeasurementWriter(directory?: string) {
     record(value: unknown) {
       if (!directory) return;
       try {
-        const parsed = measurementPoint.safeParse(value);
+        const parsed = schema.safeParse(value);
         if (!parsed.success) return count("unknown", "invalid_point");
         const source = parsed.data.source;
         if (!worker) return count(source, "writer_unavailable");
         if (pending.length >= 1024) return count(source, "queue_full");
         pending.push(parsed.data);
-        flush();
+        // Coalesce synchronous transaction points before crossing the worker boundary.
+        if (ready && !inFlight && !scheduled) {
+          scheduled = true;
+          queueMicrotask(flush);
+        }
       } catch {
         stop();
       }
