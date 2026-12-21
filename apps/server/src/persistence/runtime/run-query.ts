@@ -2,7 +2,8 @@ import { LOCAL_COMMAND_SCOPE, type ThreadId } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { projectMeasurements } from "../../shared/run-projection.ts";
-import { readMeasurements } from "../measurement-reader.ts";
+import { continuityFacts, deliveryFacts } from "./run-continuity.ts";
+import { readMeasurements, rejectionOwner } from "../measurement-reader.ts";
 
 type Target = { by: "command" | "thread" | "input" | "run"; id: string };
 type Authorize = (scope: string, threadId: ThreadId) => void | Promise<void>;
@@ -14,35 +15,67 @@ function denied(): never { throw new Error("Run details unavailable"); }
 
 export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory?: string) {
   const all = (sql: string, ...args: string[]) => db.prepare(sql).all(...args);
-  const cache = new Map<string, { target: string; entries: Map<string, string>; pending: string[]; anchors: Map<string, string>; seq: number }>();
+  const cache = new Map<string, { expiry: NodeJS.Timeout; target: string; entries: Map<string, string>; pending: string[]; anchors: Map<string, string>; seq: number }>();
   return async function queryRunDetails(target: Target, cursor?: string, limit = 100) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new RangeError("Invalid page size");
     const { by, id } = target;
-    const now = Date.now();
-    const { rows, gaps } = readMeasurements(directory, now);
-    const receipt = by === "command" ? all("SELECT thread_id,input_id FROM command_receipts WHERE scope=? AND command_id=?", scope, id)[0] : undefined;
-    const rejected = rows.filter(({ point: p }) => p.source === "runtime" && p.stage === "rejected" && p.commandId === id);
-    const owners = new Set(rejected.map(({ point: p }) => p.source === "runtime" ? p.threadId : undefined));
-    const owner = by === "thread" ? id : by === "command" ? receipt?.thread_id ?? (owners.size === 1 ? [...owners][0] : undefined)
-      : by === "input" ? all("SELECT thread_id FROM thread_inputs WHERE id=?", id)[0]?.thread_id
-      : by === "run" ? all("SELECT thread_id FROM runs WHERE id=?", id)[0]?.thread_id : undefined;
-    if (typeof owner !== "string" || !all("SELECT id FROM threads WHERE id=?", owner).length) denied();
+    function locate() {
+      const receipt = by === "command" ? all("SELECT thread_id,input_id FROM command_receipts WHERE scope=? AND command_id=?", scope, id)[0] : undefined;
+      const owner = by === "thread" ? id : by === "command" ? receipt?.thread_id ?? rejectionOwner(directory, id, Date.now())
+        : by === "input" ? all("SELECT thread_id FROM thread_inputs WHERE id=?", id)[0]?.thread_id
+        : by === "run" ? all("SELECT thread_id FROM runs WHERE id=?", id)[0]?.thread_id : undefined;
+      if (typeof owner !== "string" || !all("SELECT id FROM threads WHERE id=?", owner).length) denied();
+      return { owner, input: by === "input" ? id : receipt?.input_id };
+    }
+    const { owner, input } = locate();
     await authorize(scope, owner as ThreadId);
-    const input = by === "input" ? id : receipt?.input_id;
-    const inputs = all("SELECT id,status,source_kind,created_at,updated_at,target_run_id FROM thread_inputs WHERE thread_id=?", owner);
+    // Resolve membership with keys only. After the last await, verify it again before reading details.
+    const membership = () => all(`WITH selected AS (
+        SELECT id FROM runs WHERE thread_id=? AND (id=? OR input_id=? OR id IN
+          (SELECT target_run_id FROM thread_inputs WHERE thread_id=? AND id=?))
+      ) SELECT id,parent_thread_id,child_thread_id FROM delegations d
+      WHERE (parent_thread_id=? OR child_thread_id=?) AND (?='thread' OR
+        parent_run_id IN selected OR bound_run_id IN selected OR EXISTS (
+          SELECT 1 FROM delegation_history h WHERE h.delegation_id=d.id AND
+          (h.parent_run_id IN selected OR h.bound_run_id IN selected OR h.input_id=?)))
+      ORDER BY id`, owner, by === "run" ? id : "", String(input ?? ""), owner, String(input ?? ""),
+      owner, owner, by, String(input ?? ""));
+    const members = membership();
+    const related = new Set(members.map(link => String(link.parent_thread_id === owner ? link.child_thread_id : link.parent_thread_id)));
+    for (const thread of related) await authorize(scope, thread as ThreadId);
+    if (related.size) await authorize(scope, owner as ThreadId);
+    const latest = locate();
+    if (latest.owner !== owner || latest.input !== input || JSON.stringify(members) !== JSON.stringify(membership())) denied();
+    const now = Date.now();
+    const inputs = all(`SELECT i.id,i.status,i.source_kind,i.created_at,i.updated_at,i.target_run_id,i.retry_of_input_id,i.delivery_mode,
+      CASE WHEN json_valid(i.last_preflight_error_json) THEN json_extract(i.last_preflight_error_json,'$.code')='Runtime:OutcomeUnknown' END uncertain,
+      a.version anchor_version,CASE WHEN a.version IN (0,1) THEN a.first_seq END accepted_seq,
+      CASE WHEN a.version IN (0,1) THEN a.steer_seq END steer_seq
+      FROM thread_inputs i LEFT JOIN continuity_anchors a ON a.thread_id=i.thread_id AND a.kind='inputUpdated'
+        AND a.subject_id=i.id WHERE i.thread_id=? ORDER BY i.rowid`, owner);
+    const targetRun = inputs.find(i => i.id === input)?.target_run_id;
     const runs = all("SELECT id,input_id,status,created_at,started_at,finished_at,awaiting_request FROM runs WHERE thread_id=?", owner)
       .filter(r => by === "thread" || (by === "run" ? r.id === id : r.input_id === input ||
-        inputs.some(i => i.id === input && i.target_run_id === r.id)));
+        targetRun === r.id));
     const runIds = new Set(runs.map(r => r.id));
-    const selected = inputs.filter(i => by === "thread" || i.id === input || runIds.has(i.target_run_id) || runs.some(r => r.input_id === i.id));
+    const roots = new Set(runs.map(r => r.input_id));
+    const selected = inputs.filter(i => by === "thread" || i.id === input || runIds.has(i.target_run_id) || roots.has(i.id));
     const inputIds = new Set(selected.map(i => i.id));
     const commands = all("SELECT command_id,input_id,run_id,created_at FROM command_receipts WHERE thread_id=? AND scope=?", owner, scope)
       .filter(c => inputIds.has(c.input_id));
     const commandIds = new Set(commands.map(c => c.command_id));
     if (by === "command") commandIds.add(id);
-    const attempts = all(`SELECT a.id,a.run_id,a.dispatched_at,a.dispatch_kind,a.dispatch_decided_at,a.lost_at
-      FROM attempts a JOIN runs r ON r.id=a.run_id WHERE r.thread_id=?`, owner).filter(a => runIds.has(a.run_id));
+    const attempts = all(`SELECT a.id,a.run_id,a.dispatched_at,a.dispatch_kind,a.dispatch_decided_at,a.lost_at,
+      a.provider_turn_id IS NOT NULL observed,c.version anchor_version,CASE WHEN c.version IN (0,1) THEN c.first_seq END dispatch_seq
+      FROM attempts a JOIN runs r ON r.id=a.run_id LEFT JOIN continuity_anchors c ON c.thread_id=r.thread_id
+      AND c.kind='attemptUpdated' AND c.subject_id=a.id WHERE r.thread_id=? ORDER BY a.rowid`, owner).filter(a => runIds.has(a.run_id));
     const attemptIds = new Set(attempts.map(a => a.id));
+    const { rows, gaps, expires } = readMeasurements(directory, now, {
+      thread: owner, whole: by === "thread", commands: [...commandIds].map(String), inputs: [...inputIds].map(String),
+      runs: [...runIds].map(String), attempts: [...attemptIds].map(String),
+    });
+    deliveryFacts(selected, runs, attempts, gaps);
+    const { changes, facts } = continuityFacts(db, owner, runs, by === "thread", gaps);
     const entries: Entry[] = [];
     const add = (kind: string, facts: Row[], key = "id") => {
       for (const fact of facts) entries.push({ key: kind + ":" + String(fact[key]), fact });
@@ -51,47 +84,59 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     add("input", selected);
     add("run", runs);
     add("attempt", attempts);
+    add("selection", changes);
+    add("continuity", facts, "seq");
     const anchors = new Map<string, string>();
     const links = all(`SELECT id,parent_thread_id,child_thread_id,parent_run_id,bound_run_id,status,history_version
-      FROM delegations WHERE parent_thread_id=? OR child_thread_id=? ORDER BY id`, owner, owner);
-    const related = new Set<string>();
+      FROM delegations WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`, JSON.stringify(members.map(m => m.id)));
     for (const link of links) {
-      const history = all(`SELECT seq,version,delegation_id,bound_run_id,bound_attempt_id,kind,at,parent_run_id,
+      const history = all(`SELECT seq,version,read_key,delegation_id,bound_run_id,bound_attempt_id,kind,at,parent_run_id,
         parent_attempt_id,input_id,claimed_at,ended_at,reason FROM delegation_history WHERE delegation_id=? ORDER BY seq`, String(link.id));
-      if (by !== "thread" && !runIds.has(link.parent_run_id) && !runIds.has(link.bound_run_id) &&
-          !history.some(h => runIds.has(h.parent_run_id) || inputIds.has(h.input_id) || runIds.has(h.bound_run_id))) continue;
-      related.add(String(link.parent_thread_id === owner ? link.child_thread_id : link.parent_thread_id));
       add("delegation", [link]);
       if (link.history_version !== 1) gaps.add("unknown_before_upgrade");
-      for (const h of history) {
+      for (const { read_key, ...h } of history) {
         if (h.version !== 1) { gaps.add("unsupported_history"); continue; }
         add("history", [h], "seq");
-        anchors.set("history:" + String(h.seq), JSON.stringify([link.id, h.at, h.kind]));
+        anchors.set("history:" + String(h.seq), JSON.stringify([link.id, read_key, h.at, h.kind, h.bound_run_id, h.bound_attempt_id, h.input_id, h.parent_attempt_id, h.kind === "read" || h.kind === "consume" ? h.parent_run_id : null]));
       }
     }
     const seq = Number(all("SELECT high_water FROM thread_clocks WHERE thread_id=?", owner)[0]?.high_water ?? 0);
-    const sync = all("SELECT seq,event_type,run_id,attempt_id,created_at FROM thread_events WHERE thread_id=? ORDER BY seq", owner);
+    const sync = all(`SELECT seq,event_type,run_id,attempt_id,created_at,
+      CASE WHEN event_type='inputUpdated' AND json_valid(payload_json) THEN json_extract(payload_json,'$.input.id') END input_id,
+      CASE WHEN event_type='systemMarkerRecorded' AND json_valid(payload_json) THEN json_extract(payload_json,'$.marker.runId') END marker_run_id
+      FROM thread_events WHERE thread_id=? ORDER BY seq`, owner);
     if (sync.length !== seq || sync.some((r, i) => r.seq !== i + 1)) gaps.add("sync_gap");
-    for (const event of sync) anchors.set("sync:" + String(event.seq), String(event.created_at));
-    add("sync", sync.filter(r => by === "thread" || runIds.has(r.run_id)), "seq");
-    const direct = new Set(rows.filter(({ point: p }) => {
+    for (const event of sync) anchors.set("sync:" + String(event.seq), JSON.stringify(event));
+    add("sync", sync.filter(r => by === "thread" || runIds.has(r.run_id) || inputIds.has(r.input_id) || runIds.has(r.marker_run_id)), "seq");
+    const attemptRuns = new Map(attempts.map(a => [a.id, a.run_id]));
+    const commandInputs = new Map(commands.map(c => [c.command_id, c.input_id]));
+    const matched = rows.filter(({ point: p }) => {
       if (p.source !== "runtime" && p.source !== "provider" && p.source !== "desktop") return false;
       if (p.threadId && p.threadId !== owner || p.inputId && !inputIds.has(p.inputId) || p.runId && !runIds.has(p.runId) ||
           "attemptId" in p && p.attemptId && !attemptIds.has(p.attemptId)) return false;
+      if (p.commandId && !commandIds.has(p.commandId) && !(p.source === "runtime" && p.stage === "rejected" && p.threadId === owner)) return false;
+      if (p.commandId && p.inputId && commandInputs.get(p.commandId) !== p.inputId) return false;
+      if ("attemptId" in p && p.attemptId && p.runId && attemptRuns.get(p.attemptId) !== p.runId) return false;
       return (by === "thread" && p.threadId === owner) || !!(p.commandId && commandIds.has(p.commandId) ||
         p.inputId || p.runId || "attemptId" in p && p.attemptId);
-    }));
-    const requests = new Set([...direct].map(r => r.point.requestId));
-    const matched = rows.filter(r => requests.has(r.point.requestId) &&
-      (r.point.source === "host" || r.point.source === "persistence" || direct.has(r)));
+    });
     for (const r of matched) anchors.set("point:" + r.id, r.point.generation + ":" + r.point.eventId);
-    const { events, timings, firstTokens } = projectMeasurements(matched.map(r => r.point));
+    const { events, timings, firstTokens, clickToVisible } = projectMeasurements(matched.map(r => r.point));
     entries.push(...events);
     if (!events.length || selected.some(i => Date.parse(String(i.created_at)) <= now - 86_400_000)) gaps.add("expired_or_missing");
-    for (const thread of related) await authorize(scope, thread as ThreadId);
+    if (by === "command" && !input && !matched.some(({ point: p }) => p.source === "runtime" &&
+      p.stage === "rejected" && p.commandId === id && p.threadId === owner)) denied();
     const identity = JSON.stringify([by, id, owner, ...related]);
     const old = cursor ? cache.get(cursor) : undefined;
-    const current = new Map(entries.map(e => [e.key, JSON.stringify(e)]));
+    // Immutable events use their anchors. Only mutable business rows need a revision.
+    const current = new Map<string, string>();
+    for (const e of entries) {
+      if ("point" in e) current.set(e.key, e.evidence + ":" + ("gap" in e ? e.gap : ""));
+      else if (e.key.startsWith("sync:")) current.set(e.key, "");
+      else if (e.key.startsWith("history:")) current.set(e.key,
+        JSON.stringify([e.fact.parent_run_id, e.fact.claimed_at, e.fact.ended_at, e.fact.reason]));
+      else current.set(e.key, JSON.stringify(Object.values(e.fact)));
+    }
     const valid = old && old.target === identity && old.seq <= seq &&
       [...old.entries.keys()].every(key => current.has(key)) &&
       [...old.anchors].every(([key, value]) => anchors.get(key) === value) &&
@@ -105,10 +150,16 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     }
     const page = [...pending];
     const next = randomUUID();
-    cache.set(next, { target: identity, entries: current, pending: page.slice(limit), anchors, seq });
-    if (cache.size > 32) cache.delete(cache.keys().next().value!);
+
+    const expiry = setTimeout(() => cache.delete(next), Math.min(300_000, Math.max(0, expires - Date.now()))).unref();
+    cache.set(next, { expiry, target: identity, entries: current, pending: page.slice(limit), anchors, seq });
+    if (cache.size > 4) {
+      const oldest = cache.keys().next().value!;
+      clearTimeout(cache.get(oldest)!.expiry);
+      cache.delete(oldest);
+    }
     return { mode: valid ? "upsert" : "replace", cursor: next, throughSeq: seq, hasMore: page.length > limit,
-      entries: page.slice(0, limit).map(key => index.get(key)!), gaps: [...gaps], timings,
+      entries: page.slice(0, limit).map(key => index.get(key)!), gaps: [...gaps], timings, clickToVisible,
       firstToken: attempts.map(a => ({ attemptId: a.id, evidence: firstTokens.has(String(a.id)) ? "measured" : "unknown" })) };
   };
 }
