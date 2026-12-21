@@ -64,11 +64,17 @@ WHEN NEW.event_type IN ('inputUpdated','attemptUpdated') BEGIN
  last_seq=excluded.last_seq, steer_seq=COALESCE(steer_seq,excluded.steer_seq);
 END;
 --> statement-breakpoint
+-- Only an unbroken prefix proves that the first surviving update was the original one.
+WITH ordered AS (
+ SELECT thread_id,seq,event_type,attempt_id,payload_json,
+        row_number() OVER (PARTITION BY thread_id ORDER BY seq) AS ordinal
+ FROM thread_events
+)
 INSERT INTO continuity_anchors(thread_id,kind,subject_id,version,first_seq,last_seq,steer_seq)
 SELECT thread_id,event_type,CASE WHEN event_type='inputUpdated' THEN json_extract(payload_json,'$.input.id') ELSE attempt_id END AS subject_id,
- 0,MIN(seq),MAX(seq),MIN(CASE WHEN json_extract(payload_json,'$.input.status')='dispatched'
+ 0,MIN(CASE WHEN seq=ordinal THEN seq END),MAX(seq),MIN(CASE WHEN seq=ordinal AND json_extract(payload_json,'$.input.status')='dispatched'
  AND json_extract(payload_json,'$.input.deliveryMode')='steer' THEN seq END)
-FROM thread_events WHERE event_type IN ('inputUpdated','attemptUpdated') AND json_valid(payload_json)
+FROM ordered WHERE event_type IN ('inputUpdated','attemptUpdated') AND json_valid(payload_json)
 GROUP BY 1,2,3 HAVING subject_id IS NOT NULL;
 --> statement-breakpoint
 INSERT INTO continuity_facts(thread_id,seq,version,created_at,basis_json)

@@ -34,7 +34,7 @@ function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, sessio
   return Effect.gen(function* () {
     const db = yield* HostStateDb;
     const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
-    const cursor = db.$client.prepare("SELECT (SELECT coalesce(max(seq),0) FROM thread_events WHERE thread_id=threads.id) AS seq FROM threads WHERE id=?");
+    const cursor = db.$client.prepare("SELECT coalesce(thread_clocks.high_water,0) AS seq FROM threads LEFT JOIN thread_clocks ON thread_clocks.thread_id=threads.id WHERE threads.id=?");
     return yield* createHttpTransportServer({ drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
       const row = cursor.get(id);
       return row && Number(row.seq);
