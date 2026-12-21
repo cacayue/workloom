@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
 import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
 
@@ -55,6 +55,7 @@ export type McpScope = keyof typeof profiles;
 export const MCP_PATH = "/mcp/orchestration";
 
 export interface McpIdentity {
+  readonly sessionKey: string;
   readonly threadId: string;
   readonly scope: McpScope;
   readonly instanceId: string;
@@ -75,7 +76,7 @@ export class McpSessionRegistry {
     const { fingerprint, tools, instructions: prefix } = profiles[scope];
     const key = (id: string) => JSON.stringify([threadId, instanceId, id]);
     const bearerToken = randomBytes(32).toString("base64url");
-    const identity = { threadId, scope, instanceId, createdAt: Date.now() };
+    const identity = { sessionKey: randomUUID(), threadId, scope, instanceId, createdAt: Date.now() };
     this.sessions.set(bearerToken, identity);
     const mount: ProviderOrchestrationMcpMount = {
       serverName: "workloom_orchestration", endpointUrl: this.endpointUrl, bearerToken, tools,

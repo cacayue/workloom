@@ -1,3 +1,4 @@
+import type { HistoryRound } from "@workloom/contracts";
 import type { WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
@@ -194,6 +195,7 @@ export interface RuntimeExecutionStore {
     readonly providerSessionId: ProviderSessionId;
     readonly correlationKey?: string;
     readonly continuity?: {
+      readonly basis?: NonNullable<NonNullable<HistoryRound["continuity"]>["basis"]>;
       readonly previousRunId?: RunId;
       readonly previousInstanceId?: string;
       readonly previousProviderThreadId?: ProviderThreadId;

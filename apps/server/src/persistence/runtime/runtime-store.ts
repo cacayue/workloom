@@ -38,7 +38,7 @@ function executionInputColumns(
 
 function queueRun(
   db: WriteTxDb,
-  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments" | "deliverableRef">,
+  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "retryOfInputId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments" | "deliverableRef">,
   firstContext: FirstExecutionContext,
   payloadHash: string,
   resolvedExecution: ResolvedExecutionMetadata | undefined,
@@ -47,7 +47,7 @@ function queueRun(
 ) {
   const { scope, commandId, threadId, prompt } = command;
   const inputId = randomUUID();
-  db.insert(threadInputs).values({ id: inputId, threadId, prompt, sourceKind: "user",
+  db.insert(threadInputs).values({ id: inputId, threadId, prompt, retryOfInputId: command.retryOfInputId, sourceKind: "user",
     continuationJson: null, deliveryMode: normalizeDeliveryMode(command.deliveryMode),
     referencesJson: command.references, ...executionInputColumns(command, resolvedExecution),
     attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
@@ -153,6 +153,10 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Runtime:ThreadBindingChanged");
       }
 
+      if (command.retryOfInputId && (command.intent !== "retry" || !db.select({ id: threadInputs.id }).from(threadInputs)
+        .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, command.retryOfInputId))).get())) {
+        throw new RuntimeError("Runtime:PolicyNotAllowed", "重试来源必须是本线程的输入。");
+      }
       checkReferences(db, command, normalizeThreadBinding(thread));
       const collaborationEnabled = command.collaborationEnabled ?? (command.executionMentions?.length ? true : undefined);
       const changed = collaborationEnabled !== undefined && collaborationEnabled !== thread.collaborationEnabled;
@@ -195,7 +199,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         if (command.deliveryMode === "steer" && !target) throw new RuntimeError("Runtime:SteerUnavailable");
         const inputId = randomUUID();
         const receipt = { scope: command.scope, commandId: command.commandId, threadId, inputId, runId: target ?? null, acceptedAt: at };
-        db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, sourceKind: "user",
+        db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, retryOfInputId: command.retryOfInputId, sourceKind: "user",
           deliveryMode: target ? normalizeDeliveryMode(command.deliveryMode) : "queue", status: "queued", targetRunId: target ?? null,
           position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
           selectionJson: command.selection, policyJson: command.policy, referencesJson: command.references,

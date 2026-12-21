@@ -2,17 +2,17 @@
 
 [观察契约](11-observability.md) · [数据与恢复](../plans/2026-12-17-conversation-observability/02-recording.md)
 
-当前实现按 d102096d 静态核对，[表结构](../../apps/server/src/persistence/runtime/schema.ts)只证明字段存在，不保证所有驱动填充。下表按原记录定位；右列为目标。主库事实按业务生命周期保存，同步流允许裁剪，A 为限期测量，C 为另行授权正文。后两者均不参与业务恢复。
+以 d102096d 为基线，接续与重试已按 F1A 更新，[表结构](../../apps/server/src/persistence/runtime/schema.ts)只证明字段存在，不保证所有驱动填充。下表按原记录定位；右列为目标。主库事实按业务生命周期保存，同步流允许裁剪，A 为限期测量，C 为另行授权正文。后两者均不参与业务恢复。
 
 | 事实与负责人 | 当前记录及关联依据 | 缺口与验收去向 |
 |---|---|---|
 | 命令受理 · Host | command_receipts 的 scope、commandId、载荷指纹、输入及可空运行引用 | 回执不代表实际执行；无 Run 的拒绝以操作测量查，F2 |
 | 输入与插话 · Runtime | thread_inputs 的来源、模式、目标、状态、位置、配置与引用；runs.inputId 关联启动输入 | 当前状态不等于投递历史；验证未知、恢复与顺序，F1 |
-| 续跑与重试 · Runtime | [续跑来源](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md)在 continuationJson；显式重试另建输入 | 逐入口核实重试来源，缺失不连边，F1 |
+| 续跑与重试 · Runtime | [续跑来源](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md)在 continuationJson；显式重试另建输入，retryOfInputId 指向同线程原输入 | 逐入口核实重试来源，缺失不连边，F1 |
 | 运行 · Runtime | runs 的创建、起止、状态、等待、首上下文、结果与错误 | 当前等待不代表历次区间；预检、排队原因补 A，F2 |
 | 派发 · Provider 适配 | attempts 的派发裁决、原生身份、终态观察、失联、取消、可选 usage | 原生结束与 Host 结算分列；缺用量不填零，F2 |
 | 工具与审批 · Runtime | [时间线写入](../../apps/server/src/persistence/runtime/execution-store.ts#L439)按 Run、kind、refId 归并，条目落同步流 | 核对真实结束与结算补齐；诊断区间限期保留，F2 |
-| 接续与压缩 · Runtime | [历史读取](../../apps/server/src/persistence/runtime/thread-history.ts#L77)依赖交接标记和事件顺序，[接续选择](../../apps/server/src/runtime/context-continuity.ts#L397)读取压缩依据 | 影响恢复的覆盖位置、顺序与有效断点若不能重建，随业务保存，F1 |
+| 接续与压缩 · Runtime | [历史读取](../../apps/server/src/persistence/runtime/thread-history.ts#L77)读取 continuity_anchors 和 continuity_facts，[接续选择](../../apps/server/src/runtime/context-continuity.ts#L397)读取压缩依据 | 按尝试保留覆盖位置、实际选入的输入和有效断点；确认投递单独查 attempts |
 | 委派 · Orchestrator | delegations 绑定父 Run、成员线程、成员 Run 与 Attempt；追问可能更换绑定 | 按当时的结果身份查，不能用最新绑定替代历史，F1/F4 |
 | 通知 · Orchestrator | notifiedInputId 与批次输入；[移交撤出](../../apps/server/src/persistence/runtime/responsibility-store.ts#L624)清除关联并重组有效批次 | 保存逐项结束原因和领取时成员，F1 |
 | 读取与消费 · Orchestrator | [读取更新](../../apps/server/src/persistence/runtime/delegation-store.ts#L780)保留首次时间、更新读者；消费另记 Run 和时间 | 甲读失败、乙重读消费后，当前行不能证明两次读取；保留逐次业务证据，F1 |

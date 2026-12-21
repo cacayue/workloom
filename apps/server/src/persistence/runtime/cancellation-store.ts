@@ -1,3 +1,4 @@
+import { cancelNotificationBatch } from "./delegation-history.ts";
 import { publishThreadState } from "./thread-read-store.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { buildRunAdoptionAndReceipt } from "./adoption-record.ts";
@@ -38,6 +39,7 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
       if (!run || db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, runId)).get()) return false;
       db.update(runs).set({ status: "cancelled", finishedAt: at }).where(eq(runs.id, runId)).run();
       db.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, run.inputId)).run();
+      cancelNotificationBatch(db, run.inputId, at);
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
       if (child && !child.settledAt) {
         const built = buildRunAdoptionAndReceipt(db, run, "cancelled", undefined, { boundAttemptId: null });

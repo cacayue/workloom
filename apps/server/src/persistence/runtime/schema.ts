@@ -63,6 +63,7 @@ export const threadProviderBindings = sqliteTable("thread_provider_bindings", {
 ]);
 
 export const threadInputs = sqliteTable("thread_inputs", {
+  retryOfInputId: text("retry_of_input_id"),
   id: text("id").primaryKey().notNull(),
   threadId: text("thread_id").notNull().references(() => threads.id),
   sourceKind: text("source_kind", { enum: INPUT_SOURCE_KINDS }).notNull(),
@@ -171,6 +172,29 @@ export const attempts = sqliteTable("attempts", {
   check("native_error", sql`(native_error_code IS NULL AND native_error_message IS NULL) OR (native_outcome IS 'failed' AND native_error_message IS NOT NULL)`),
 ]);
 
+export const threadClocks = sqliteTable("thread_clocks", {
+  threadId: text("thread_id").primaryKey().references(() => threads.id, { onDelete: "cascade" }),
+  highWater: integer("high_water").notNull(),
+});
+
+export const continuityAnchors = sqliteTable("continuity_anchors", {
+  threadId: text("thread_id").notNull().references(() => threads.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  subjectId: text("subject_id").notNull(),
+  version: integer("version").notNull(),
+  firstSeq: integer("first_seq"),
+  lastSeq: integer("last_seq").notNull(),
+  steerSeq: integer("steer_seq"),
+}, t => [primaryKey({ columns: [t.threadId, t.kind, t.subjectId] })]);
+
+export const continuityFacts = sqliteTable("continuity_facts", {
+  threadId: text("thread_id").notNull().references(() => threads.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  version: integer("version").notNull(),
+  createdAt: text("created_at").notNull(),
+  basisJson: text("basis_json").notNull(),
+}, t => [primaryKey({ columns: [t.threadId, t.seq] })]);
+
 export const threadEvents = sqliteTable("thread_events", {
   threadId: text("thread_id").notNull().references(() => threads.id),
   seq: integer("seq").notNull(),
@@ -184,6 +208,7 @@ export const threadEvents = sqliteTable("thread_events", {
 ]);
 
 export const delegations = sqliteTable("delegations", {
+  historyVersion: integer("history_version"),
   id: text("id").notNull().primaryKey(),
   parentThreadId: text("parent_thread_id").notNull().references(() => threads.id),
   parentRunId: text("parent_run_id").notNull().references(() => runs.id),
@@ -227,6 +252,27 @@ export const delegations = sqliteTable("delegations", {
   check("delegation_depth", sql`depth = 1`),
   check("delegation_status", sql`status IN ('queued','starting','running','blocked','recovering','awaiting_restart_continuation','completed','failed','child_exited','interrupted','cancelled')`),
   check("delegation_cleanup_state", sql`cleanup_state IN ('none','pending','done')`),
+]);
+
+export const delegationHistory = sqliteTable("delegation_history", {
+  parentAttemptId: text("parent_attempt_id"),
+  readKey: text("read_key"),
+  version: integer("version").notNull().default(1),
+  seq: integer("seq").primaryKey({ autoIncrement: true }),
+  delegationId: text("delegation_id").notNull().references(() => delegations.id, { onDelete: "cascade" }),
+  boundRunId: text("bound_run_id"),
+  boundAttemptId: text("bound_attempt_id"),
+  kind: text("kind", { enum: ["read", "consume", "question", "result"] }).notNull(),
+  at: text("at").notNull(),
+  parentRunId: text("parent_run_id"),
+  inputId: text("input_id"),
+  claimedAt: text("claimed_at"),
+  endedAt: text("ended_at"),
+  reason: text("reason", { enum: ["consumed", "transferred", "cancelled", "invalidated"] }),
+}, t => [
+  uniqueIndex("delegation_history_replay").on(t.delegationId, t.readKey),
+  index("delegation_history_result").on(t.delegationId, t.seq),
+  index("delegation_history_batch").on(t.inputId, t.endedAt),
 ]);
 
 export const delegationAuditEvents = sqliteTable("delegation_audit_events", {

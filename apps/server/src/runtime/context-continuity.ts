@@ -1,3 +1,4 @@
+import type { HistoryRound } from "@workloom/contracts";
 import {
   DELEGATION_ACTIVE_STATUSES,
   type BoardView,
@@ -190,6 +191,7 @@ function buildCollaborationRecoverySummary(
 }
 
 export interface ContinuityIntentMeta {
+  readonly basis?: NonNullable<NonNullable<HistoryRound["continuity"]>["basis"]>;
   readonly previousRunId?: RunId;
   readonly previousInstanceId?: string;
   readonly previousProviderThreadId?: ProviderThreadId;
@@ -484,9 +486,7 @@ export function buildContinuityPlan(input: {
 
   const priorAttempts = snapshot.attempts.filter(attempt => attempt.runId !== currentRunId);
   const previousAttempt = priorAttempts.at(-1);
-  const previousRun = previousAttempt
-    ? priorRuns.find(run => run.id === previousAttempt.runId) ?? priorRuns.at(-1)
-    : priorRuns.at(-1);
+  const previousRun = previousAttempt && priorRuns.find(run => run.id === previousAttempt.runId);
 
   const isRootThread = !snapshot.thread.readOnly && snapshot.thread.parentThreadId === null;
   const responsibilityMarkers: readonly ResponsibilityMarkerEntry[] = isRootThread
@@ -500,6 +500,7 @@ export function buildContinuityPlan(input: {
   if ((!previousRun || !previousAttempt) && responsibilityMarkers.length === 0) {
     return {
       continuity: {
+        basis: { version: 1, inputs: [], nonContiguousDeliveredIds: [], compactionSeq: null },
         materialMode: "continue",
         sessionReused: false,
         coveredThroughInputId: null,
@@ -580,6 +581,7 @@ export function buildContinuityPlan(input: {
     readonly materialMode: ContinuityMaterialMode;
   }
 
+  const briefedThrough = new Map<string, number>();
   let latestConfirmedSync: ConfirmedSyncPoint | undefined;
   if (targetProviderThreadId !== undefined && postCompactionTargetAttempts.length > 0) {
     const handoffEntries: readonly { readonly seq: number; readonly marker: HandoffMarker }[] =
@@ -597,6 +599,9 @@ export function buildContinuityPlan(input: {
         (entry.marker.attemptId === undefined && a.runId === entry.marker.runId),
       );
       if (!attempt) continue;
+      const included = ledger?.briefedByAttempt?.get(attempt.id);
+      if (ledger?.briefedByAttempt && !included) continue;
+      for (const id of included ?? []) briefedThrough.set(id, entry.seq);
       const syncRun = runById.get(attempt.runId);
       const syncOrdinal = syncRun ? ordinalByInputId.get(syncRun.inputId) : undefined;
       if (syncOrdinal === undefined) continue;
@@ -644,6 +649,10 @@ export function buildContinuityPlan(input: {
     if (entry.ledgerOrdinal >= latestConfirmedSync.inputOrdinal) return false;
     // Active/unresolved queued items (including parked OutcomeUnknown) are never treated as settled/briefed.
     if (entry.input.status === "queued" || delivery === "queued") return false;
+    if (ledger?.briefedByAttempt) {
+      const seq = briefedThrough.get(entry.input.id);
+      return seq !== undefined && entry.lastEventSeq !== null && entry.lastEventSeq <= seq;
+    }
     if (entry.lastEventSeq !== null) {
       if (entry.lastEventSeq > latestConfirmedSync.seq) return false;
     } else if (entry.input.updatedAt > latestConfirmedSync.attempt.dispatchedAt) {
@@ -751,6 +760,15 @@ export function buildContinuityPlan(input: {
         : "continue";
 
   const continuity: ContinuityIntentMeta = {
+    basis: {
+      version: 1,
+      ...(previousAttempt && { previousAttemptId: previousAttempt.id }),
+      inputs: unbriefedEntries.map(({ entry, delivery }) => ({
+        inputId: entry.input.id, sourceKind: entry.sourceKind, delivery, acceptedSeq: entry.acceptedSeq,
+      })),
+      nonContiguousDeliveredIds,
+      compactionSeq: latestCompaction?.seq ?? null,
+    },
     ...(previousRun && { previousRunId: previousRun.id }),
     ...(previousAttempt && {
       previousInstanceId: previousAttempt.instanceId,
@@ -984,5 +1002,12 @@ export function buildContinuityPlan(input: {
     });
   }
 
-  return { continuity, block };
+  const included = new Set(boundedChanges.map(item => item.inputId));
+  return {
+    continuity: {
+      ...continuity,
+      basis: { ...continuity.basis!, inputs: continuity.basis!.inputs.filter(item => included.has(item.inputId)) },
+    },
+    block,
+  };
 }

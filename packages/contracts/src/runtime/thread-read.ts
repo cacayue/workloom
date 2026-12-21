@@ -86,7 +86,7 @@ const historyFields = z.object({
   delivery: z.enum(["queued", "withdrawn", "rejected", "notSent", "unknown", "delivered"]),
 });
 const historyInput = z.discriminatedUnion("sourceKind", [
-  historyFields.extend({ sourceKind: z.literal("user") }),
+  historyFields.extend({ retryOfInputId: segmentId.exactOptional(), sourceKind: z.literal("user") }),
   historyFields.extend({ sourceKind: z.enum(["delegation", "delegation_follow_up"]), delegationId: segmentId }),
   historyFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
   historyFields.extend({ sourceKind: z.literal("delegation_result"), delegationResults: z.array(delegationResultMetaSchema).min(1) }),
@@ -95,6 +95,14 @@ export const CONTINUITY_MATERIAL_MODES = ["continue", "delta", "rebuild"] as con
 export type ContinuityMaterialMode = (typeof CONTINUITY_MATERIAL_MODES)[number];
 
 const runContinuitySummarySchema = z.object({
+  attemptId: segmentId.exactOptional(),
+  basis: z.object({
+    version: z.literal(1),
+    previousAttemptId: segmentId.exactOptional(),
+    inputs: z.array(z.object({ inputId: segmentId, sourceKind: z.string(), delivery: z.string(), acceptedSeq: sequence.nullable() })),
+    nonContiguousDeliveredIds: z.array(segmentId),
+    compactionSeq: sequence.nullable(),
+  }).exactOptional(),
   materialMode: z.enum(CONTINUITY_MATERIAL_MODES),
   sessionReused: z.boolean(),
   previousRunId: segmentId.exactOptional(),
@@ -167,7 +175,7 @@ const inputFields = inputState.extend({
   policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
 });
 const threadInputSchema = z.discriminatedUnion("sourceKind", [
-  inputFields.extend({ sourceKind: z.literal("user"), continuation: z.null() }),
+  inputFields.extend({ retryOfInputId: segmentId.exactOptional(), sourceKind: z.literal("user"), continuation: z.null() }),
   inputFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
   inputFields.extend({ sourceKind: z.literal("delegation_result"), continuation: z.null(), delegationResult: delegationResultMetaSchema, delegationResults: z.array(delegationResultMetaSchema).min(1) }),
 ]);

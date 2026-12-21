@@ -52,7 +52,7 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
     if (method !== "tools/call") return error(-32601, "Method not found");
     if (typeof params?.name !== "string") return error(-32602, "Invalid params");
     try {
-      const value = await call(token, params.name, params.arguments ?? {});
+      const value = await call(token, params.name, params.arguments ?? {}, id);
       send({ result: { content: [{ type: "text", text: JSON.stringify(value) }] } });
     } catch (cause) {
       if (cause instanceof z.ZodError) return error(-32602, "Invalid params");

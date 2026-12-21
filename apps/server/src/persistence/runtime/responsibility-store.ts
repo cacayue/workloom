@@ -1,3 +1,4 @@
+import { endNotification } from "./delegation-history.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
@@ -621,6 +622,7 @@ export function reconcileQueuedDelegationNotifications(
     changed = true;
 
     for (const { row, stale } of staleEntries) {
+      endNotification(tx, row, "transferred", at);
       tx.update(delegations).set({ notifiedInputId: null, updatedAt: at })
         .where(and(eq(delegations.id, row.id), eq(delegations.notifiedInputId, input.id))).run();
       recordLateTransferredDelegation(tx, row, stale, at);

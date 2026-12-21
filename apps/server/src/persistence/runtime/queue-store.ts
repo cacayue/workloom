@@ -1,3 +1,4 @@
+import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
 import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
 import { checkInputResponsibilityStale, reconcileQueuedDelegationNotifications, resolveInputAssociation } from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
@@ -151,6 +152,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       )).get() : undefined;
       if (thread.readOnly && !child) {
         db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, head.id)).run();
+        cancelNotificationBatch(db, head.id, at);
         return null;
       }
       if (child && !("error" in result) && result.firstContext.policy.runtimeMode !== child.runtimeMode)
@@ -167,6 +169,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         head.policy?.runtimeMode;
       const stale = checkInputResponsibilityStale(db, head.id, threadId, undefined, child ?? null, effectiveRuntimeMode);
       if (stale.stale) {
+        cancelNotificationBatch(db, head.id, at);
         db.update(inputs).set({
           status: "cancelled",
           lastPreflightErrorJson: {
@@ -213,6 +216,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       if (!available) return null;
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
+      if (head.sourceKind === "delegation_result") claimNotifications(db, head.id, run.id, at);
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => {
@@ -364,6 +368,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         if (action.kind === "reorder") rows.splice(action.position, 0, row);
         else {
           db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run();
+          cancelNotificationBatch(db, id, at);
           if (managed) cancelPendingFollowUp(db, id, at);
         }
         updatePositions(rows, at);
