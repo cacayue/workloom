@@ -3,6 +3,7 @@ import { z } from "zod";
 // Only locally issued opaque correlation keys, never provider payloads or user labels.
 const key = z.uuid();
 const point = z.strictObject({
+  eventId: key,
   requestId: key,
   spanId: key,
   generation: key,
@@ -20,7 +21,7 @@ export const measurementPoint = z.discriminatedUnion("source", [
   point.extend({ source: z.literal("persistence"), stage: z.enum(["write_wait", "commit"]) }),
 ]);
 
-type Point = z.infer<typeof measurementPoint>;
+export type Point = z.infer<typeof measurementPoint>;
 
 export type CaptureLoss = "queue_full" | "writer_unavailable" | "write_failed" | "expired";
 

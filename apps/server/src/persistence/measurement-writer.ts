@@ -1,7 +1,7 @@
 import { Worker, parentPort, workerData } from "node:worker_threads";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { measurementPoint, type CaptureLoss } from "../shared/measurement.ts";
+import { measurementPoint, type Point, type CaptureLoss } from "../shared/measurement.ts";
 
 const day = 86_400_000;
 const capacity = 64 * 1024 * 1024;
@@ -16,34 +16,53 @@ function serve(directory: string) {
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
   if (version === 0) {
     db.exec(`BEGIN;
-      CREATE TABLE points (id INTEGER PRIMARY KEY, stored INTEGER NOT NULL, payload TEXT NOT NULL);
+      CREATE TABLE points (id INTEGER PRIMARY KEY, stored INTEGER NOT NULL, generation TEXT NOT NULL,
+        event_id TEXT NOT NULL, request_id TEXT NOT NULL, span_id TEXT NOT NULL, source TEXT NOT NULL,
+        stage TEXT NOT NULL, edge TEXT NOT NULL, monotonic_ms REAL NOT NULL, received_ms INTEGER NOT NULL,
+        source_ms INTEGER, UNIQUE(generation, event_id));
       CREATE INDEX points_age ON points(stored);
-      PRAGMA user_version = 1;
+      PRAGMA user_version = 2;
       COMMIT;`);
-  } else if (version !== 1) throw new Error("Unsupported measurement version");
+  } else if (version !== 2) throw new Error("Unsupported measurement version");
 
   const expire = db.prepare("DELETE FROM points WHERE stored <= ?");
-  const insert = db.prepare("INSERT INTO points(stored, payload) VALUES (?, ?)");
+  const insert = db.prepare(`INSERT INTO points(stored,generation,event_id,request_id,span_id,source,
+    stage,edge,monotonic_ms,received_ms,source_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(generation,event_id) DO NOTHING`);
   const evict = db.prepare("DELETE FROM points WHERE id IN (SELECT id FROM points ORDER BY id LIMIT 256)");
   function clean() {
     const expired = Number(expire.run(Date.now() - day).changes);
     if (expired) port.postMessage({ expired });
   }
   clean();
+  port.postMessage({ ready: true });
   setInterval(clean, 1000).unref();
-  port.on("message", (payload: string) => {
+  function write(batch: Point[]) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const changes = batch.map(p => Number(insert.run(Date.now(), p.generation, p.eventId, p.requestId,
+        p.spanId, p.source, p.stage, p.edge, p.monotonicMs, p.receivedAtMs, p.sourceAtMs ?? null).changes));
+      db.exec("COMMIT");
+      return changes;
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  port.on("message", (batch: Point[]) => {
     try {
       try {
-        insert.run(Date.now(), payload);
+        port.postMessage({ changes: write(batch) });
       } catch (error) {
+        // SQLITE_FULL: reclaim the oldest rows once, never retry indefinitely.
         if (!(error instanceof Error && "errcode" in error && error.errcode === 13)) throw error;
         const expired = Number(evict.run().changes);
         if (expired) port.postMessage({ expired });
-        insert.run(Date.now(), payload);
+        port.postMessage({ changes: write(batch) });
       }
-      port.postMessage({ written: true });
     } catch {
-      port.postMessage({ written: false });
+      port.postMessage({ changes: batch.map(() => -1) });
     }
   });
 }
@@ -52,7 +71,10 @@ if (parentPort && workerData?.kind === "isolated-measurements") serve(workerData
 
 // An absent directory disables capture. Only the isolated experiment supplies one.
 export function createMeasurementWriter(directory?: string) {
-  const pending: string[] = [];
+  const pending: Point[] = [];
+  let inFlight = 0;
+  let duplicates = 0;
+  let ready = false;
   const losses = new Map<string, number>();
   let worker: Worker | undefined;
   let written = 0;
@@ -63,8 +85,17 @@ export function createMeasurementWriter(directory?: string) {
   function stop() {
     const current = worker;
     worker = undefined;
-    for (const source of pending.splice(0)) count(source, "writer_unavailable");
+    for (const point of pending.splice(0)) count(point.source, "writer_unavailable");
     void current?.terminate();
+  }
+  function flush() {
+    if (!worker || !ready || inFlight || !pending.length) return;
+    inFlight = Math.min(64, pending.length);
+    try {
+      worker.postMessage(pending.slice(0, inFlight));
+    } catch {
+      stop();
+    }
   }
   if (directory) {
     try {
@@ -73,12 +104,20 @@ export function createMeasurementWriter(directory?: string) {
         workerData: { kind: "isolated-measurements", directory },
       });
       worker.on("error", stop).on("exit", stop);
-      worker.on("message", (ack: { expired: number } | { written: boolean }) => {
+      worker.on("message", (ack: { expired: number } | { changes: number[] } | { ready: true }) => {
+        if (!worker) return;
         if ("expired" in ack) return count("storage", "expired", ack.expired);
-        const source = pending.shift();
-        if (!source) return;
-        if (ack.written) written++;
-        else count(source, "write_failed");
+        if ("ready" in ack) ready = true;
+        else {
+          const batch = pending.splice(0, inFlight);
+          inFlight = 0;
+          ack.changes.forEach((n, i) => {
+            if (n === 1) written++;
+            else if (n === 0) duplicates++;
+            else count(batch[i]!.source, "write_failed");
+          });
+        }
+        flush();
       });
       worker.unref();
     } catch {
@@ -94,14 +133,14 @@ export function createMeasurementWriter(directory?: string) {
         const source = parsed.data.source;
         if (!worker) return count(source, "writer_unavailable");
         if (pending.length >= 1024) return count(source, "queue_full");
-        pending.push(source);
-        worker.postMessage(JSON.stringify(parsed.data));
+        pending.push(parsed.data);
+        flush();
       } catch {
         stop();
       }
     },
-    snapshot: () => ({ enabled: !!directory, available: !!worker, pending: pending.length,
-      written, losses: Object.fromEntries(losses) }),
+    snapshot: () => ({ enabled: !!directory, available: !!worker && ready, pending: pending.length,
+      written, duplicates, losses: Object.fromEntries(losses) }),
     stop,
   };
 }
