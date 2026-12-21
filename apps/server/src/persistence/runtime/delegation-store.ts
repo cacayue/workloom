@@ -1,3 +1,4 @@
+import { endNotification, enqueueNotification, recordResultAction, readDelegationHistory } from "./delegation-history.ts";
 import { DELEGATION_ACTIVE_STATUSES, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
 import { matchesDelegation, toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
@@ -339,7 +340,7 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
     // Responsibility for this deliverable has moved or closed:
     // keep delegation ownership intact, remove only this delegation from any queued parent batch,
     // never wake old owner with write authority, and idempotently record read-only late notice for current owner.
-    withdraw(tx, row, at);
+    withdraw(tx, row, at, "transferred");
     tx.update(delegations).set({ notifiedInputId: null, updatedAt: at })
       .where(and(eq(delegations.id, row.id), isNotNull(delegations.notifiedInputId))).run();
     recordLateTransferredDelegation(tx, row, stale, at);
@@ -401,10 +402,12 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
       createdAt: at, updatedAt: at,
     }).run();
   }
+  enqueueNotification(tx, row, id, at);
   tx.update(delegations).set({ notifiedInputId: id }).where(eq(delegations.id, row.id)).run();
 }
 
-function withdraw(tx: WriteTxDb, row: Row, at: string) {
+function withdraw(tx: WriteTxDb, row: Row, at: string, reason: Parameters<typeof endNotification>[2] = "invalidated") {
+  endNotification(tx, row, reason, at);
   const id = row.notifiedInputId;
   if (!id) return;
   const input = tx.select().from(threadInputs).where(and(eq(threadInputs.id, id), eq(threadInputs.status, "queued"))).get();
@@ -505,7 +508,8 @@ export function markDelegationConsumed(tx: WriteTxDb, key: DelegationResultMeta,
     .where(and(matches(key), eq(delegations.parentThreadId, consumer.threadId),
       isNotNull(delegations.readAt), eq(delegations.readByRunId, runId), isNull(delegations.consumedAt))).returning().get();
   if (!updated) return false;
-  withdraw(tx, updated, at);
+  recordResultAction(tx, updated, "consume", runId, at);
+  withdraw(tx, updated, at, "consumed");
   publishDelegationEvent(tx, updated, at);
   return true;
 }
@@ -597,11 +601,11 @@ function cancelTask(tx: WriteTxDb, id: string, at: string) {
   if (!row) {
     const current = tx.select().from(delegations).where(eq(delegations.id, id)).get();
     if (!current) return null;
-    withdraw(tx, current, at);
+    withdraw(tx, current, at, "cancelled");
     if (current.status !== "cancelled" && current.boundRunId) audit(tx, binding(current), "late_cancel", at, {});
     return enrichDelegationRecord(tx, current);
   }
-  withdraw(tx, row, at);
+  withdraw(tx, row, at, "cancelled");
   if (row.boundRunId) withdrawRestart(tx, row.childThreadId, row.boundRunId, at);
   const inputId = row.boundRunId
     ? tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get()?.inputId : row.followUpInputId;
@@ -777,6 +781,7 @@ export function createDelegationStore(db: SqliteDb) {
       const reader = tx.select().from(runs).where(and(eq(runs.id, runId),
         eq(runs.threadId, row.parentThreadId), eq(runs.status, "running"))).get();
       if (!reader) return null;
+      recordResultAction(tx, row, "read", runId, at);
       if (row.consumedAt || row.readByRunId === runId) return enrichDelegationRecord(tx, row);
       const updated = tx.update(delegations).set({ readAt: row.readAt ?? at, readByRunId: runId })
         .where(matches(key)).returning().get()!;
@@ -973,6 +978,8 @@ export function createDelegationStore(db: SqliteDb) {
         return { kind: "admitted", delegation: enrichDelegationRecord(tx, inserted) } as const;
       });
     },
+
+    readHistory: (id: string) => readDelegationHistory(db, id),
 
     getById(id: string): DelegationRecord | null {
       return withReadTx(db.$client, () => {

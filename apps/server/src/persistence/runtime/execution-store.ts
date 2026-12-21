@@ -1,3 +1,4 @@
+import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
 import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
@@ -67,10 +68,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   }
   const settleActiveRuns = (at: string) => withWriteTx(db, db => {
     recoverPendingCancellations(db, at);
-    db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
+    const cancelled = db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
       .where(and(eq(threadInputs.status, "queued"), or(
         sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
-        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])))))).run();
+        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])))))).returning({ id: threadInputs.id }).all();
+    for (const input of cancelled) cancelNotificationBatch(db, input.id, at);
     for (const row of db.select().from(threadInputs).where(and(eq(threadInputs.status, "queued"), sql`${threadInputs.targetRunId} IS NOT NULL`)).all()) {
       pauseUnknownSteer(db, row.id, row.threadId, at);
     }
@@ -204,6 +206,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           childForHead?.runtimeMode ?? head.policyJson?.runtimeMode,
         );
         if (staleHead.stale) {
+          cancelNotificationBatch(db, head.id, at);
           const message = `交付物 ${staleHead.deliverableRef} 责任已移交或结案，已拒绝旧责任恢复。`;
           db.update(threadInputs).set({
             status: "cancelled",
@@ -489,6 +492,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           next.firstContext.policy.runtimeMode,
         );
         if (stale.stale) {
+          cancelNotificationBatch(db, next.inputId, at);
           db.update(threadInputs).set({
             status: "cancelled",
             lastPreflightErrorJson: {
@@ -535,6 +539,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
           .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
         if (claimed.changes) {
+          if (next.sourceKind === "delegation_result") claimNotifications(db, next.inputId, next.runId, at);
           const starting = db.update(delegations).set({ status: "starting", updatedAt: at })
             .where(and(eq(delegations.boundRunId, next.runId), eq(delegations.status, "queued"))).returning().get();
           if (starting) publishDelegationEvent(db, starting, at);
