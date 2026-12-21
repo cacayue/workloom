@@ -563,6 +563,7 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   const followUpCwd = childCwd ?? "";
   const followUpSkills = extractSkillMentions(inputRow?.prompt ?? "").map(name => ({ name, source: "prompt" as const }));
   const row = tx.insert(delegations).values({
+    historyVersion: 1,
     runtimeMode: input.runtimeMode,
     id: randomUUID(), parentThreadId, parentRunId, childThreadId, depth: 1,
     ...(inheritedRole && { role: inheritedRole }),
@@ -920,6 +921,7 @@ export function createDelegationStore(db: SqliteDb) {
         };
 
         const inserted = tx.insert(delegations).values({
+          historyVersion: 1,
           id: delegationId, runtimeMode,
           parentThreadId: input.parentThreadId,
           parentRunId: input.parentRunId,

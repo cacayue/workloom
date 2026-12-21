@@ -1,7 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
-import type { delegations } from "./schema.ts";
-import { delegationHistory as history } from "./delegation-history-schema.ts";
+import { delegations, delegationHistory as history } from "./schema.ts";
 
 type Member = typeof delegations.$inferSelect;
 type Reason = NonNullable<typeof history.$inferSelect.reason>;
@@ -34,7 +33,11 @@ export function claimNotifications(tx: WriteTxDb, inputId: string, parentRunId: 
 }
 
 export function readDelegationHistory(db: SqliteDb, delegationId: string) {
-  return db.select().from(history).where(eq(history.delegationId, delegationId)).orderBy(history.seq).all();
+  const owner = db.select({ version: delegations.historyVersion }).from(delegations)
+    .where(eq(delegations.id, delegationId)).get();
+  if (!owner) return null;
+  const entries = db.select().from(history).where(eq(history.delegationId, delegationId)).orderBy(history.seq).all();
+  return { coverage: owner.version === 1 ? "from_creation" : "unknown_before_upgrade", entries } as const;
 }
 
 export function cancelNotificationBatch(tx: WriteTxDb, inputId: string, at: string) {
