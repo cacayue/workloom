@@ -978,7 +978,7 @@ export function createDelegationStore(db: SqliteDb) {
         publishDelegationEvent(tx, inserted, input.at);
 
         return { kind: "admitted", delegation: enrichDelegationRecord(tx, inserted) } as const;
-      });
+      }, { source: "host", stage: "admit_delegation_tx" });
     },
 
     readHistory: (id: string) => readDelegationHistory(db, id),

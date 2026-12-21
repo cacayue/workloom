@@ -1,3 +1,4 @@
+import { databaseMeasurements, type HostMeasurement } from "./host-measurement.ts";
 import { copyFileSync, existsSync, mkdtempSync, unlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -51,6 +52,11 @@ function archiveLegacyDatabase(path: string) {
   }
 }
 
-export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder) {
-  return Layer.effect(HostStateDb, Effect.sync(() => archiveLegacyDatabase(dbPath)).pipe(Effect.andThen(openSqliteDatabaseScoped({ dbPath, migrationsFolder }))));
+export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder, measurement?: HostMeasurement) {
+  return Layer.effect(HostStateDb, Effect.gen(function* () {
+    archiveLegacyDatabase(dbPath);
+    const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+    if (measurement) databaseMeasurements.set(db.$client, measurement);
+    return db;
+  }));
 }

@@ -1,10 +1,11 @@
+import type { TransportMeasurement } from "../../shared/measurement.ts";
 import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
 import { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
 import { Effect } from "effect";
@@ -30,6 +31,7 @@ const SSE_MAX_BUFFERED_BYTES = 1024 * 1024;
 const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
 
 interface TransportOptions {
+  measurement?: TransportMeasurement | undefined;
   drivers: ProviderDriverRegistry;
   bus: ThreadEventBus;
   reads: Pick<ThreadReadStore, "changes" | "list">;
@@ -39,14 +41,14 @@ interface TransportOptions {
   session: string | undefined;
 }
 
-export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
+export const createHttpTransportServer = ({ measurement, drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
   const mcp = createMcpServer(host.orchestration.sessions, host.orchestration.call);
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
   const enrich = (thread: ThreadSummary) => ({ ...thread, ...host.threadCounts(thread.id) });
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
+  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService, measurement), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const instance = randomUUID();
@@ -59,7 +61,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
   let closing: Promise<void> | undefined;
   const server = yield* Effect.acquireRelease(
     Effect.tryPromise(() => new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
-      const server = createServer((req, res) => {
+      const handle = (req: IncomingMessage, res: ServerResponse, connected?: () => void) => {
         const controller = new AbortController();
         res.on("close", () => { if (!res.writableEnded) controller.abort(); });
         void (async () => {
@@ -125,6 +127,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
                 unsubscribe = () => bus.index.delete(upsert);
               }
               if (res.destroyed) { unsubscribe(); return; }
+              connected?.();
               streams.add(res);
               const heartbeat = setInterval(() => send({ type: id ? "live.heartbeat" : "threads.heartbeat", at: new Date().toISOString() }), 15_000);
               const cleanup = () => { clearInterval(heartbeat); unsubscribe(); streams.delete(res); };
@@ -140,7 +143,15 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
             res.end(JSON.stringify(errorEnvelope(error)));
           }
         })();
-      });
+      };
+      const server = createServer(measurement ? (req, res) => measurement.request(() => {
+        const path = req.url?.split("?")[0] ?? "";
+        const reconnect = threadStreamRoute.test(path) || path === THREAD_INDEX_STREAM_PATH;
+        const stage = reconnect ? "reconnect" : path === MCP_PATH ? "mcp" : "request";
+        const end = measurement.start({ source: "host", stage });
+        if (!reconnect) res.once("finish", end);
+        handle(req, res, reconnect ? end : undefined);
+      }) : handle);
       server.once("error", reject);
       server.listen(port, hostname, () => {
         console.log("Host build:", buildId ?? "unknown", "instance:", instance);

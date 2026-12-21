@@ -83,11 +83,16 @@ export async function gitDiffSummary(root: string | undefined, query: DiffQuery,
   }
   const refs = await range(root, query, threadId);
   if (!refs) return { kind: "unavailable" as const };
+  return summarizeRange(root, query, refs, signal);
+}
+
+export async function summarizeRange(root: string, query: DiffQuery, refs: string[], signal?: AbortSignal) {
   const specs = paths(query.path);
   const working = query.scope === "working";
+  const files = new Map<string, DiffFileStat>();
+  if (query.scope === "turn" && refs[0] === refs[1]) return summaryResult(query, refs, files);
   const entries = (await git(root, working ? ["status", "--porcelain=v1", "-z", "-unormal", ...specs]
     : ["diff", "--name-status", "-z", ...refs, ...specs], undefined, signal)).split("\0");
-  const files = new Map<string, DiffFileStat>();
   for (let i = 0; entries[i]; i++) {
     const entry = entries[i]!;
     const code = working ? entry.slice(0, 2) : entry;
@@ -116,6 +121,10 @@ export async function gitDiffSummary(root: string | undefined, query: DiffQuery,
     const data = await readNew(root, file.path, MiB).catch(() => undefined);
     if (data) Object.assign(file, data.includes(0) ? { isBinary: true } : { additions: data.length ? data.toString().split("\n").length - Number(data.at(-1) === 10) : 0, deletions: 0 });
   }
+  return summaryResult(query, refs, files);
+}
+
+function summaryResult(query: DiffQuery, refs: string[], files: Map<string, DiffFileStat>) {
   const list = [...files.values()];
   const summary: RunDiffSummary = { source: query.scope === "turn" ? "checkpoint" : "git-working",
     ...(query.scope === "turn" && query.runId && { runId: query.runId, baseRef: refs[0]!, headRef: refs[1]! }), files: list.slice(0, 200), total: {
