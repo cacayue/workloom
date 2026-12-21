@@ -36,7 +36,13 @@ function serve(directory: string) {
   }
   clean();
   port.postMessage({ ready: true });
-  setInterval(clean, 1000).unref();
+  setInterval(() => {
+    try {
+      clean();
+    } catch {
+      port.postMessage({ cleanupFailed: true });
+    }
+  }, 1000).unref();
   function write(batch: Point[]) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -104,8 +110,9 @@ export function createMeasurementWriter(directory?: string) {
         workerData: { kind: "isolated-measurements", directory },
       });
       worker.on("error", stop).on("exit", stop);
-      worker.on("message", (ack: { expired: number } | { changes: number[] } | { ready: true }) => {
+      worker.on("message", (ack: { expired: number } | { changes: number[] } | { ready: true } | { cleanupFailed: true }) => {
         if (!worker) return;
+        if ("cleanupFailed" in ack) return count("storage", "cleanup_failed");
         if ("expired" in ack) return count("storage", "expired", ack.expired);
         if ("ready" in ack) ready = true;
         else {

@@ -23,7 +23,7 @@ export const measurementPoint = z.discriminatedUnion("source", [
 
 export type Point = z.infer<typeof measurementPoint>;
 
-export type CaptureLoss = "queue_full" | "writer_unavailable" | "write_failed" | "expired";
+export type CaptureLoss = "queue_full" | "writer_unavailable" | "write_failed" | "expired" | "cleanup_failed";
 
 // One span per occurrence. A shared request links processes but never aligns clocks.
 export function localDuration(start: Point | undefined, end: Point | undefined) {
