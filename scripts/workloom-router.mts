@@ -18,14 +18,18 @@ import {
   withLock,
   type Options,
 } from "./router-runtime.mts";
-import { classifySkillRequest, loadSkillInvocations } from "./skill-invocation.mts";
+import { buildTestPolicy, classifySkillRequest, loadSkillInvocations } from "./skill-invocation.mts";
 
 export { ensureServerReady, evaluateGroups, resolveSlotModel };
 
 type Context = Partial<Pick<ReturnType<typeof collectFlowContext>, "track" | "files" | "branch" | "issue" | "isWorktree" | "directPackages">>;
-type Skill = { rubric: string; primary_path: string };
-type Graph = { lanes: Record<string, { rubric: string; skills: Record<string, Skill> }>; gates: Record<string, string>; orthogonal_addons: Record<string, Skill>; next: Record<string, string[]> };
+type Rubric = string | string[];
+type Skill = { rubric: Rubric; primary_path: string };
+type Graph = { lanes: Record<string, { rubric: Rubric; skills: Record<string, Skill> }>; gates: Record<string, Rubric>; orthogonal_addons: Record<string, Skill>; next: Record<string, string[]> };
 type Decision = Record<string, unknown> & { mode?: string; latency_ms: number; confidence?: number; gates?: Record<string, boolean> | null; route?: (Record<string, unknown> & { addons?: string[]; confidence?: number }) | null };
+
+const toHypotheses = (rubric: Rubric) => (Array.isArray(rubric) ? rubric : [rubric]);
+const cleanBenchContext: Context = { branch: null, isWorktree: false, issue: null, files: [], directPackages: [] };
 
 const graph: Graph = read(path.join(src, "routing-graph.json"));
 const choices = Object.entries(graph.lanes).flatMap(([lane, entry]) =>
@@ -67,45 +71,58 @@ export async function route(text: string, { model, context = collectFlowContext(
   });
 
   const directFix = context.track === "DIRECT_FIX" && Boolean(context.files?.length);
-  const { interrupted, bypass, direct, excluded, gates: textGates } = classifySkillRequest(text, catalogSkills, directFix);
+  const { interrupted, bypass, direct, excluded, gates: textGates, test_policy: textTestPolicy } = classifySkillRequest(text, catalogSkills, directFix);
   if (interrupted) return finish("wait_what");
   if (bypass) {
-    return finish("direct_bypass", textGates, direct ? { skill: direct.skill, primary_path: direct.primary_path } : null);
+    return finish("direct_bypass", textGates, direct ? { skill: direct.skill, primary_path: direct.primary_path } : null, { test_policy: textTestPolicy });
   }
 
   const gateKeys = Object.keys(graph.gates), laneKeys = Object.keys(graph.lanes);
   const addonKeys = Object.keys(graph.orthogonal_addons);
-  const hypotheses = [Object.values(graph.gates), Object.values(graph.lanes).map(l => l.rubric),
-    choices.map(c => c.rubric), Object.values(graph.orthogonal_addons).map(a => a.rubric)];
-  const result = await evaluateGroups(hypotheses.map(h => ({ premise: text, hypotheses: h })), { slot: "route", model, signal });
-  if (!result.ok) return finish("fallback_unavailable", textGates, null, { reason: result.reason });
-  const [gateRaw, laneRaw, skillRaw, addonRaw] = result.groups as [number[], number[], number[], number[]];
+  const uniqueHypotheses = [
+    ...new Set([
+      ...Object.values(graph.gates).flatMap(toHypotheses),
+      ...Object.values(graph.lanes).flatMap(l => toHypotheses(l.rubric)),
+      ...choices.flatMap(c => toHypotheses(c.rubric)),
+      ...Object.values(graph.orthogonal_addons).flatMap(a => toHypotheses(a.rubric)),
+    ]),
+  ];
+  const result = await evaluateGroups([{ premise: text, hypotheses: uniqueHypotheses }], { slot: "route", model, signal });
+  if (!result.ok) return finish("fallback_unavailable", textGates, null, { reason: result.reason, test_policy: textTestPolicy });
+  const scoreMap = new Map(uniqueHypotheses.map((hypothesis, idx) => [hypothesis, result.groups[0]![idx]!]));
+  const maxScore = (rubric: Rubric) => Math.max(...toHypotheses(rubric).map(hypothesis => scoreMap.get(hypothesis)!));
   const threshold = thresholds(model);
-  const gateScores = Object.fromEntries(gateKeys.map((key, idx) => [key, gateRaw[idx]!]));
+  const gateScores = Object.fromEntries(gateKeys.map(key => [key, maxScore(graph.gates[key]!)]));
   const gates = Object.fromEntries(gateKeys.map(key => [key, gateScores[key]! >= threshold.conf]));
   gates.read_only ||= textGates.read_only;
   gates.ui_signoff ||= textGates.ui_signoff;
   gates.needs_issue ||= !gates.read_only && textGates.needs_issue;
-  gates.test_auth = !gates.read_only && textGates.test_auth && gateScores.test_auth! >= threshold.test_auth_yes;
+  const workloomTestChoice = choices.find(c => c.skill === "workloom-test");
+  const workloomTestScore = workloomTestChoice ? maxScore(workloomTestChoice.rubric) : 0;
+  const modelTestIntent = gateScores.test_auth! >= threshold.test_auth_yes && workloomTestScore >= threshold.test_auth_yes;
+  const testPolicy = buildTestPolicy(textTestPolicy.intent && modelTestIntent, textTestPolicy.directory, Boolean(gates.read_only));
+  gates.test_auth = testPolicy.route_workloom_test;
 
-  const ranked = choices.flatMap(({ lane, skill, primary_path }, index) => {
+  const laneScores = Object.fromEntries(laneKeys.map(key => [key, maxScore(graph.lanes[key]!.rubric)]));
+  const ranked = choices.flatMap(({ lane, skill, primary_path, rubric }) => {
     if (excluded.has(primary_path) || (skill === "workloom-test" && !gates.test_auth)) return [];
-    const laneScore = laneRaw[laneKeys.indexOf(lane)]!;
-    return [{ lane, skill, primary_path, confidence: Math.min(1, skillRaw[index]! * (0.98 + 0.02 * laneScore)) }];
+    const laneScore = laneScores[lane]!;
+    return [{ lane, skill, primary_path, confidence: Math.min(1, maxScore(rubric) * (0.98 + 0.02 * laneScore)) }];
   }).sort((a, b) => b.confidence - a.confidence);
 
   const best = gates.ui_signoff ? ranked.find(item => item.skill === "workloom-ui-design") : ranked[0];
-  if (!best) return finish("uncertain", gates);
+  if (!best) return finish("uncertain", gates, null, { test_policy: testPolicy });
   const runnerUp = ranked.find(item => item !== best);
   const margin = best.confidence - (runnerUp?.confidence ?? 0);
-  const addons = addonKeys.filter((key, idx) => !excluded.has(graph.orthogonal_addons[key]!.primary_path) && addonRaw[idx]! >= threshold.conf);
+  const addons = addonKeys.filter(key => !excluded.has(graph.orthogonal_addons[key]!.primary_path) && maxScore(graph.orthogonal_addons[key]!.rubric) >= threshold.conf);
   gates.needs_issue ||= !gates.read_only && (gates.test_auth || gates.ui_signoff);
-  const accepted = gates.ui_signoff || (best.confidence >= threshold.conf && margin >= threshold.margin);
+  const desktopBlocked = testPolicy.blocked_reason === "desktop_4a_only";
+  const accepted = gates.ui_signoff || (!desktopBlocked && best.confidence >= threshold.conf && margin >= threshold.margin);
   return finish(
     accepted ? "routed" : "uncertain",
     gates,
     { ...best, margin, addons },
-    accepted ? {} : { top2: ranked.slice(0, 2) },
+    { test_policy: testPolicy, ...(accepted ? {} : { top2: ranked.slice(0, 2) }) },
   );
 }
 
@@ -136,14 +153,13 @@ async function bench(model?: string, signal?: AbortSignal) {
   let high = 0;
   let highCorrect = 0;
   let redViolations = 0;
-  const workspace = collectFlowContext();
   for (const item of cases) {
     if (signal?.aborted) throw signal.reason;
     const res: Decision = item.stage
       ? await next(item.stage, item.text, { model, signal })
       : await route(item.text, { model, signal, context: item.context
           ? { ...item.context, ...evaluateCommitGuard(item.context.branch, item.context.files, []) }
-          : workspace });
+          : cleanBenchContext });
     let ok = true;
     for (const [key, want] of Object.entries(item.expect)) {
       const got = key === "addon" ? res.route?.addons?.find(x => x === want) : (res[key] ?? res.gates?.[key] ?? res.route?.[key]);
