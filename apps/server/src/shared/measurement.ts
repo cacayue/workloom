@@ -37,3 +37,8 @@ export function localDuration(start: Point | undefined, end: Point | undefined) 
   if (end.monotonicMs < start.monotonicMs) return { gap: "clock_reversed" } as const;
   return { durationMs: end.monotonicMs - start.monotonicMs };
 }
+
+export interface TransportMeasurement {
+  request(fn: () => void): void;
+  start(phase: Pick<Extract<Point, { source: "host" }>, "source" | "stage">): () => void;
+}

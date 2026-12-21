@@ -1,4 +1,4 @@
-import type { HostMeasurement } from "../../persistence/host-measurement.ts";
+import type { TransportMeasurement } from "../../shared/measurement.ts";
 import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
 import { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
 import { randomUUID } from "node:crypto";
@@ -31,7 +31,7 @@ const SSE_MAX_BUFFERED_BYTES = 1024 * 1024;
 const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
 
 interface TransportOptions {
-  measurement?: HostMeasurement | undefined;
+  measurement?: TransportMeasurement | undefined;
   drivers: ProviderDriverRegistry;
   bus: ThreadEventBus;
   reads: Pick<ThreadReadStore, "changes" | "list">;
