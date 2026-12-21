@@ -3,6 +3,7 @@ import { z } from "zod";
 // Only locally issued opaque correlation keys, never provider payloads or user labels.
 const key = z.uuid();
 const point = z.strictObject({
+  eventVersion: z.literal(1),
   eventId: key,
   requestId: key,
   spanId: key,
@@ -15,8 +16,8 @@ const point = z.strictObject({
 
 export const measurementPoint = z.discriminatedUnion("source", [
   point.extend({ source: z.literal("desktop"), stage: z.enum(["request", "visible"]) }),
-  point.extend({ source: z.literal("host"), stage: z.enum(["startup", "request", "approval", "delegation", "reconnect", "mcp"]) }),
-  point.extend({ source: z.literal("runtime"), stage: z.enum(["queue", "dispatch", "settlement", "recovery", "compaction", "identity"]) }),
+  point.extend({ source: z.literal("host"), stage: z.enum(["startup", "request", "approval", "admit_delegation_tx", "reconnect", "mcp"]) }),
+  point.extend({ source: z.literal("runtime"), stage: z.enum(["claim_next_tx", "record_intent_tx", "record_settlement_tx", "settle_active_tx", "record_compaction_tx", "record_identity_tx"]) }),
   point.extend({ source: z.literal("provider"), stage: z.enum(["activity", "first_token", "first_text", "tool"]) }),
   point.extend({ source: z.literal("persistence"), stage: z.enum(["write_wait", "commit"]) }),
 ]);

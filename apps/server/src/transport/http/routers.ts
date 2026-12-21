@@ -1,3 +1,4 @@
+import type { TransportMeasurement } from "../../shared/measurement.ts";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
@@ -43,7 +44,7 @@ function providerResponse(read: Effect.Effect<readonly ServerProvider[], unknown
   }), { signal }));
 }
 
-export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service) {
+export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service, measurement?: TransportMeasurement) {
   const resolver: EditableConfigResolver = drivers;
   const validate = drivers.validateSettings.bind(drivers);
   const settings = implement(settingsContract).$context<RequestContext>();
@@ -193,7 +194,14 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       })),
       changes: threads.changes.handler(({ input: { params, query } }) => runtimeResponse(() => host.threadRead.changes({ threadId: params.threadId, afterSeq: integerQuery(query.afterSeq, 0), limit: integerQuery(query.limit, 100) }))),
       respondRequest: threads.respondRequest.handler(({ input: { params, body }, context }) =>
-        runtimeResponse(() => host.respondRequest(params.threadId, params.requestId, body, context.signal))),
+        runtimeResponse(async () => {
+          const end = body.kind === "approval" ? measurement?.start({ source: "host", stage: "approval" }) : undefined;
+          try {
+            return await host.respondRequest(params.threadId, params.requestId, body, context.signal);
+          } finally {
+            end?.();
+          }
+        })),
       setBinding: threads.setBinding.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.setBinding(params.threadId, body))),
       rename: threads.rename.handler(({ input: { params, body } }) =>

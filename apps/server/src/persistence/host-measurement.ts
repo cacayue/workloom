@@ -16,7 +16,7 @@ export function createHostMeasurement(directory: string) {
   const current = new AsyncLocalStorage<string>();
   const totals = new Map<string, { count: number; elapsedMs: number }>();
   function start(phase: Phase, from = performance.now(), requestId = current.getStore() ?? randomUUID()) {
-    const first: Point = { ...phase, requestId, generation, spanId: randomUUID(), edge: "start",
+    const first: Point = { ...phase, eventVersion: 1, requestId, generation, spanId: randomUUID(), edge: "start",
       eventId: randomUUID(), monotonicMs: from, receivedAtMs: Date.now() };
     writer.record(first);
     return (to = performance.now()) => {

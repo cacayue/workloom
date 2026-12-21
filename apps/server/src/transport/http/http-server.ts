@@ -48,7 +48,7 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
   const enrich = (thread: ThreadSummary) => ({ ...thread, ...host.threadCounts(thread.id) });
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
+  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService, measurement), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const instance = randomUUID();
@@ -147,8 +147,7 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
       const server = createServer(measurement ? (req, res) => measurement.request(() => {
         const path = req.url?.split("?")[0] ?? "";
         const reconnect = threadStreamRoute.test(path) || path === THREAD_INDEX_STREAM_PATH;
-        const stage = reconnect ? "reconnect" : path === MCP_PATH ? "mcp"
-          : /^\/api\/threads\/[^/]+\/requests\/[^/]+\/respond$/.test(path) ? "approval" : "request";
+        const stage = reconnect ? "reconnect" : path === MCP_PATH ? "mcp" : "request";
         const end = measurement.start({ source: "host", stage });
         if (!reconnect) res.once("finish", end);
         handle(req, res, reconnect ? end : undefined);

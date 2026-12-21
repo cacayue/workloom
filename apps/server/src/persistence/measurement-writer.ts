@@ -17,18 +17,18 @@ function serve(directory: string) {
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
   if (version === 0) {
     db.exec(`BEGIN;
-      CREATE TABLE points (id INTEGER PRIMARY KEY, stored INTEGER NOT NULL, generation TEXT NOT NULL,
+      CREATE TABLE points (id INTEGER PRIMARY KEY, stored INTEGER NOT NULL, event_version INTEGER NOT NULL, generation TEXT NOT NULL,
         event_id TEXT NOT NULL, request_id TEXT NOT NULL, span_id TEXT NOT NULL, source TEXT NOT NULL,
         stage TEXT NOT NULL, edge TEXT NOT NULL, monotonic_ms REAL NOT NULL, received_ms INTEGER NOT NULL,
         source_ms INTEGER, UNIQUE(generation, event_id));
       CREATE INDEX points_age ON points(stored);
-      PRAGMA user_version = 2;
+      PRAGMA user_version = 3;
       COMMIT;`);
-  } else if (version !== 2) throw new Error("Unsupported measurement version");
+  } else if (version !== 3) throw new Error("Unsupported measurement version");
 
   const expire = db.prepare("DELETE FROM points WHERE stored <= ?");
-  const insert = db.prepare(`INSERT INTO points(stored,generation,event_id,request_id,span_id,source,
-    stage,edge,monotonic_ms,received_ms,source_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+  const insert = db.prepare(`INSERT INTO points(stored,event_version,generation,event_id,request_id,span_id,source,
+    stage,edge,monotonic_ms,received_ms,source_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(generation,event_id) DO NOTHING`);
   const evict = db.prepare("DELETE FROM points WHERE id IN (SELECT id FROM points ORDER BY id LIMIT 256)");
   function clean() {
@@ -47,7 +47,7 @@ function serve(directory: string) {
   function write(batch: Point[]) {
     db.exec("BEGIN IMMEDIATE");
     try {
-      const changes = batch.map(p => Number(insert.run(Date.now(), p.generation, p.eventId, p.requestId,
+      const changes = batch.map(p => Number(insert.run(Date.now(), p.eventVersion, p.generation, p.eventId, p.requestId,
         p.spanId, p.source, p.stage, p.edge, p.monotonicMs, p.receivedAtMs, p.sourceAtMs ?? null).changes));
       db.exec("COMMIT");
       return changes;
@@ -81,6 +81,7 @@ export function createMeasurementWriter(directory?: string) {
   const pending: Point[] = [];
   let inFlight = 0;
   let duplicates = 0;
+  const unconfirmed = new Map<string, number>();
   let ready = false;
   const losses = new Map<string, number>();
   let worker: Worker | undefined;
@@ -92,6 +93,11 @@ export function createMeasurementWriter(directory?: string) {
   function stop() {
     const current = worker;
     worker = undefined;
+    // An in-flight transaction may have committed before its acknowledgement arrived.
+    for (const { source } of pending.splice(0, inFlight)) {
+      unconfirmed.set(source, (unconfirmed.get(source) ?? 0) + 1);
+    }
+    inFlight = 0;
     for (const point of pending.splice(0)) count(point.source, "writer_unavailable");
     void current?.terminate();
   }
@@ -148,7 +154,7 @@ export function createMeasurementWriter(directory?: string) {
       }
     },
     snapshot: () => ({ enabled: !!directory, available: !!worker && ready, pending: pending.length,
-      written, duplicates, losses: Object.fromEntries(losses) }),
+      written, duplicates, unconfirmed: Object.fromEntries(unconfirmed), losses: Object.fromEntries(losses) }),
     stop,
   };
 }
