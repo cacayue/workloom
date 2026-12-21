@@ -35,6 +35,10 @@ export function createHostMeasurement(directory: string) {
   }
   return {
     start,
+    // Startup points use the same bounded queue; no worker competes with Host recovery.
+    hostReady() {
+      setImmediate(writer.open).unref();
+    },
     committed(from: number, acquired: number, committing: number, done: number, phase?: Phase) {
       if (writer.dropIfUnavailable("persistence", 4)) {
         if (phase) writer.dropIfUnavailable(phase.source, 2);

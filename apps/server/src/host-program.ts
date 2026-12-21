@@ -91,6 +91,7 @@ export const createHostProgram = (
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
       const transport = yield* makeHttpTransport(providerDrivers, port, session, measurement).pipe(Effect.provide(context));
       ready?.();
+      measurement?.hostReady();
       return { ...transport, measurementStatus: measurement?.snapshot };
     }).pipe(Effect.provide(settingsLayer), Effect.provide(node));
   });

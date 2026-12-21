@@ -83,6 +83,7 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
   let inFlight = 0;
   let duplicates = 0;
   const unconfirmed = new Map<string, number>();
+  let stopped = false;
   let ready = false;
   const losses = new Map<string, number>();
   let worker: Worker | undefined;
@@ -92,6 +93,7 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
     losses.set(key, (losses.get(key) ?? 0) + n);
   }
   function stop() {
+    stopped = true;
     const current = worker;
     worker = undefined;
     clearTimeout(scheduled);
@@ -113,7 +115,8 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
       stop();
     }
   }
-  if (directory) {
+  function open() {
+    if (stopped || worker) return;
     try {
       worker = new Worker(new URL(import.meta.url), {
         execArgv: [],
@@ -142,9 +145,10 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
     }
   }
   return {
+    open,
     // Avoid allocating identifiers and serializing points after loss of the writer.
     dropIfUnavailable(source: Point["source"], n: number) {
-      if (worker) return false;
+      if (!stopped) return false;
       count(source, "writer_unavailable", n);
       return true;
     },
@@ -153,7 +157,7 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
         const parsed = schema.safeParse(value);
         if (!parsed.success) return count("unknown", "invalid_point");
         const source = parsed.data.source;
-        if (!worker) return count(source, "writer_unavailable");
+        if (stopped) return count(source, "writer_unavailable");
         if (pending.length >= 1024) return count(source, "queue_full");
         pending.push(parsed.data);
         // Batch neighbouring transactions too; slow storage never schedules extra flushes.
