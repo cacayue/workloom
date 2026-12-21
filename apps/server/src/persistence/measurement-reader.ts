@@ -77,7 +77,7 @@ export function transportMeasurements(directory: string | undefined, now: number
   if (!directory || !bindings.size) return expiry;
   try {
     using db = new DatabaseSync(join(directory, "measurements.db"), { readOnly: true });
-    const groups = new Map<string, { starts: number; valid: boolean; rows: typeof matched }>();
+    const groups = new Map<string, { valid: boolean; rows: typeof matched }>();
     const query = db.prepare(`SELECT id, stored, event_version eventVersion, generation, event_id eventId,
       request_id requestId, span_id spanId, source, stage, edge, monotonic_ms monotonicMs, received_ms receivedAtMs
       FROM points WHERE stored > ? AND source IN ('runtime','host','persistence')
@@ -85,22 +85,29 @@ export function transportMeasurements(directory: string | undefined, now: number
     for (const { id, stored, ...fields } of query.iterate(now - day, JSON.stringify([...bindings.keys()]))) {
       const key = fields.generation + ":" + fields.requestId;
       const ids = bindings.get(key)!;
-      const group = groups.get(key) ?? { starts: 0, valid: true, rows: [] as typeof matched };
+      const group = groups.get(key) ?? { valid: true, rows: [] as typeof matched };
       groups.set(key, group);
       if (fields.source === "runtime") {
         if (trusted.get(Number(id)) !== fields.eventId) group.valid = false;
         ids.delete(Number(id));
         continue;
       }
-      if (fields.source === "host" && fields.stage === "request" && fields.edge === "start") group.starts++;
       const parsed = measurementPoint.safeParse(fields);
-      if (!parsed.success) { gaps.add("unsupported_point"); continue; }
+      if (!parsed.success) { group.valid = false; gaps.add("unsupported_point"); continue; }
       expiry = Math.min(expiry, Number(stored) + day);
       group.rows.push({ id: Number(id), point: parsed.data });
     }
     if (groups.size !== bindings.size) gaps.add("transport_unresolved");
     for (const [key, group] of groups) {
-      if (!group.valid || group.starts !== 1 || bindings.get(key)!.size) gaps.add("transport_unresolved");
+      // A second request may have lost its start. Require one complete envelope
+      // and reject conflicting spans even when only their end survived.
+      const edges = group.rows.filter(({ point }) => point.source === "host" && point.stage === "request");
+      const start = edges[0]?.point;
+      const end = edges[1]?.point;
+      if (!group.valid || bindings.get(key)!.size || edges.length !== 2 ||
+          start?.edge !== "start" || end?.edge !== "end" || start.spanId !== end.spanId ||
+          group.rows.some(({ point }) => point.monotonicMs < start.monotonicMs || point.monotonicMs > end.monotonicMs))
+        gaps.add("transport_unresolved");
       else matched.push(...group.rows);
     }
   } catch {
