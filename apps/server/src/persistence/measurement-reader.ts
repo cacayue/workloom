@@ -64,7 +64,7 @@ export function readMeasurements(directory: string | undefined, now: number, tar
 export function transportMeasurements(directory: string | undefined, now: number,
   matched: { id: number; point: Point }[], gaps: Set<string>) {
   const bindings = new Map<string, Set<number>>();
-  const trusted = new Map(matched.map(({ id, point }) => [id, point.eventId]));
+  const trusted = new Map(matched.map(({ id, point }) => [id, point]));
   for (const { id, point } of matched) {
     if (point.source !== "runtime" || !point.threadId ||
         !["admission", "answer", "rejected", "accepted", "replay", "queued"].includes(point.stage)) continue;
@@ -77,7 +77,7 @@ export function transportMeasurements(directory: string | undefined, now: number
   if (!directory || !bindings.size) return expiry;
   try {
     using db = new DatabaseSync(join(directory, "measurements.db"), { readOnly: true });
-    const groups = new Map<string, { valid: boolean; rows: typeof matched }>();
+    const groups = new Map<string, { valid: boolean; runtime: Point[]; rows: typeof matched }>();
     const query = db.prepare(`SELECT id, stored, event_version eventVersion, generation, event_id eventId,
       request_id requestId, span_id spanId, source, stage, edge, monotonic_ms monotonicMs, received_ms receivedAtMs
       FROM points WHERE stored > ? AND source IN ('runtime','host','persistence')
@@ -85,10 +85,12 @@ export function transportMeasurements(directory: string | undefined, now: number
     for (const { id, stored, ...fields } of query.iterate(now - day, JSON.stringify([...bindings.keys()]))) {
       const key = fields.generation + ":" + fields.requestId;
       const ids = bindings.get(key)!;
-      const group = groups.get(key) ?? { valid: true, rows: [] as typeof matched };
+      const group = groups.get(key) ?? { valid: true, runtime: [] as Point[], rows: [] as typeof matched };
       groups.set(key, group);
       if (fields.source === "runtime") {
-        if (trusted.get(Number(id)) !== fields.eventId) group.valid = false;
+        const binding = trusted.get(Number(id));
+        if (!binding || binding.eventId !== fields.eventId) group.valid = false;
+        else group.runtime.push(binding);
         ids.delete(Number(id));
         continue;
       }
@@ -104,9 +106,12 @@ export function transportMeasurements(directory: string | undefined, now: number
       const edges = group.rows.filter(({ point }) => point.source === "host" && point.stage === "request");
       const start = edges[0]?.point;
       const end = edges[1]?.point;
+      // The authorized observations must themselves belong to this envelope.
+      const outside = (point: Point) => !start || !end ||
+        point.monotonicMs < start.monotonicMs || point.monotonicMs > end.monotonicMs;
       if (!group.valid || bindings.get(key)!.size || edges.length !== 2 ||
           start?.edge !== "start" || end?.edge !== "end" || start.spanId !== end.spanId ||
-          group.rows.some(({ point }) => point.monotonicMs < start.monotonicMs || point.monotonicMs > end.monotonicMs))
+          group.runtime.some(outside) || group.rows.some(({ point }) => outside(point)))
         gaps.add("transport_unresolved");
       else matched.push(...group.rows);
     }
