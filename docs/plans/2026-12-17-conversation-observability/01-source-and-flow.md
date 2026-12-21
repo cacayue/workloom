@@ -141,7 +141,7 @@
 
 **分开读取三种证据。** [技术消费](../../../packages/contracts/src/runtime/delegation.ts#L32)有等待读取、处理中、已消费、中断后可重读四态。[成果处置](../../../apps/server/src/persistence/runtime/delegation-store.ts#L1028)已有 `result_disposition` 审计，按记录区分 pending_review、adopted、rejected；未记录不等于待审。读取已有处置，不重复造表。执行配置的 [adoption](../../../apps/server/src/persistence/runtime/adoption-record.ts#L95) 也不代表成果已采用。人工验收只认对应版本的签字依据。
 
-**P0-A 提案。** 编排模块在改变业务事实的同一事务中，复用[委派审计记录](../../../apps/server/src/persistence/runtime/delegation-store.ts#L177)追加下表中的最小关联，不保存正文。保留现有当前值供业务使用；读回的历史不参与重新调度。监控停用时这些业务记录仍然成立。
+**P0-A 实现。** 编排模块在业务事务内写入[委派历史](../../../apps/server/src/persistence/runtime/delegation-history.ts)。通知的领取、退出更新同一成员项，读取和消费分别追加，原审计继续保存成果处置。读取按委派与挂载会话、父运行、尝试、RPC ID 组成的请求身份去重，不保存原始请求号和正文。保留现有当前值供业务使用；读回的历史不参与重新调度。监控停用时这些业务记录仍然成立。
 
 | 事实 | 需要保留的证据 | 重放规则 |
 |---|---|---|
