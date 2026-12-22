@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>运行详情独立验收 · e4a8a37a</title>
+<style>body{font:17px/1.7 system-ui;background:#f3f5f7;color:#193347;margin:4% auto;max-width:980px}section{background:white;padding:1em 2em;margin:1em}img{width:49%}a{color:#096959}</style>
+<section><h1>#455 / #456 · e4a8a37a 独立验收</h1>开发版与 Story 局部通过，联合验收未放行。A2 68368105。</section>
+<section><h2>实际挂载 · 通过</h2>隔离 Host b30f8aa4，healthz 200，dev 实例一致，18 项迁移名依序匹配。外部执行器用受控样本，按线程取挂载，HTTP JSON-RPC tools/list 与 tools/call。首次可写任务同目录排队，改为只读执行策略并发。
+<p>parent/root/board 清单与挂载逐项同序，16/6/4，末项 agent_query_run_details 只读。自身均 replace 1 条；父查独立根、独立根查父、成员查父同缺失均 not_found。父查成员成功，成员复用父游标 replace + cursor_reset；另有 measurement_disabled、expired_or_missing。CLI run 与父查成员首屏均水位 9、1 条；同连接 data_version 3→3。</p>
+<a href="../verify-cli/verification.md">沿用 8c1da551 同生产源码证据</a>：撤权后旧游标拒绝、重启重置、B/C 共唤醒、E 撤出、D 去重、追问独立绑定及业务计数。旧套件失败记录不代表本候选。</section>
+<section><h2>双主题 Story · 通过</h2>Chrome 1280×800。定位 member-C 后重开成员成果：B 两读一消，C 零读零消，D 一行。重新查询后返回消息，再开执行时间轴，均无成员数据。
+<p><img src="lightmembers.png"> <img src="darkmembers.png"><img src="lightreopen.png"> <img src="darkreopen.png"></p>
+B1 同账号隔离待证明，B2 未放行。Desktop 待人工签字、接线后再做三端同次发送。</section>
