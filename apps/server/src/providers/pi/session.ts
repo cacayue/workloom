@@ -2,7 +2,7 @@ import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { mkdir, open, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { type Cause, Effect, Queue, Scope, Stream } from "effect";
-import { isRuntimeModeAbove } from "@workloom/contracts";
+import { isRuntimeModeAbove, type RuntimeMode } from "@workloom/contracts";
 import {
   selectionReasoningEffort,
   type ProviderOpenSessionInput,
@@ -84,14 +84,14 @@ async function prompt(input: ProviderTurnInput, rpc: Rpc) {
   return { message, images };
 }
 
+export const executionModes: readonly RuntimeMode[] = ["read-only", "approval-required", "full-access"];
+
 export function openSession(config: Launch, input: ProviderOpenSessionInput) {
   return Effect.gen(function* () {
     const { selection, policy } = input;
     const { runtimeMode, cwd } = policy;
     if (
-      !["read-only", "approval-required", "full-access"].includes(
-        runtimeMode,
-      ) ||
+      !executionModes.includes(runtimeMode) ||
       isRuntimeModeAbove(runtimeMode, policy.maxRuntimeMode)
     )
       return yield* Effect.fail(failure("Pi 不支持此权限模式"));

@@ -14,7 +14,7 @@ import {
   type ProviderDriver,
 } from "@workloom/provider-core";
 import { connect, list, record, task, type Launch, type Rpc } from "./rpc.ts";
-import { openSession } from "./session.ts";
+import { executionModes, openSession } from "./session.ts";
 
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
@@ -30,7 +30,7 @@ export const capabilities: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default"],
-  supportedRuntimeModes: ["read-only", "approval-required", "full-access"],
+  supportedRuntimeModes: executionModes,
 };
 
 async function skills(rpc: Rpc, cwd: string): Promise<ServerProvider["skills"]> {

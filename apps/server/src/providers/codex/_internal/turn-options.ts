@@ -1,5 +1,5 @@
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { RuntimeMode } from "@workloom/contracts";
+import { RUNTIME_MODES, type RuntimeMode } from "@workloom/contracts";
 
 // Codex silently truncates each additionalContext entry over 1,000 tokens (UTF-8 bytes / 4).
 const CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES = 4_000;
@@ -63,31 +63,23 @@ export interface CodexExecutionPolicy {
     | { readonly type: "dangerFullAccess" };
 }
 
+const workspaceWrite = (approvalsReviewer: CodexExecutionPolicy["approvalsReviewer"]): CodexExecutionPolicy => ({
+  approvalsReviewer,
+  approvalPolicy: "on-request",
+  sandbox: "workspace-write",
+  sandboxPolicy: { type: "workspaceWrite" },
+});
+
+const policies = {
+  "read-only": { approvalsReviewer: "user", approvalPolicy: "never", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } },
+  "approval-required": { approvalsReviewer: "user", approvalPolicy: "untrusted", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } },
+  "auto-accept-edits": workspaceWrite("user"),
+  auto: workspaceWrite("auto_review"),
+  "full-access": { approvalsReviewer: "user", approvalPolicy: "never", sandbox: "danger-full-access", sandboxPolicy: { type: "dangerFullAccess" } },
+} satisfies Record<RuntimeMode, CodexExecutionPolicy>;
+
+export const executionModes = RUNTIME_MODES.filter(mode => Object.hasOwn(policies, mode));
+
 export function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): CodexExecutionPolicy {
-  switch (mode) {
-    case "read-only":
-      return { approvalsReviewer: "user", approvalPolicy: "never", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } };
-    case "approval-required":
-      return {
-        approvalsReviewer: "user",
-        approvalPolicy: "untrusted",
-        sandbox: "read-only",
-        sandboxPolicy: { type: "readOnly" },
-      };
-    case "auto-accept-edits":
-    case "auto":
-      return {
-        approvalsReviewer: mode === "auto" ? "auto_review" : "user",
-        approvalPolicy: "on-request",
-        sandbox: "workspace-write",
-        sandboxPolicy: { type: "workspaceWrite" },
-      };
-    case "full-access":
-      return {
-        approvalsReviewer: "user",
-        approvalPolicy: "never",
-        sandbox: "danger-full-access",
-        sandboxPolicy: { type: "dangerFullAccess" },
-      };
-  }
+  return policies[mode];
 }

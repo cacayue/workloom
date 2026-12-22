@@ -22,7 +22,7 @@ import {
   type ProviderReadThreadSnapshotInput,
   type ProviderAdapter,
 } from "@workloom/provider-core";
-import { type CodexExecutionPolicy, buildAdditionalContext, mapRuntimeModeToCodexPolicy } from "./_internal/turn-options.ts";
+import { type CodexExecutionPolicy, buildAdditionalContext, executionModes, mapRuntimeModeToCodexPolicy } from "./_internal/turn-options.ts";
 import type { CodexAppServerClient } from "./app-server-client.ts";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
@@ -78,13 +78,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default", "plan"],
-  supportedRuntimeModes: [
-    "read-only",
-    "approval-required",
-    "auto-accept-edits",
-    "auto",
-    "full-access",
-  ],
+  supportedRuntimeModes: executionModes,
 };
 
 const makeSessionRuntime = (options: {

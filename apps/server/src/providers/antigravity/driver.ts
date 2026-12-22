@@ -18,7 +18,7 @@ import { homedir } from "node:os";
 import { loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
 import { approvalMode, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
-import { openSession } from "./runtime.ts";
+import { executionModes, openSession } from "./runtime.ts";
 import { connect, failure } from "../acp/session.ts";
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
@@ -34,7 +34,7 @@ export const capabilities: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default"],
-  supportedRuntimeModes: ["approval-required"],
+  supportedRuntimeModes: executionModes,
 };
 
 const configSchema = editableProviderConfigSchema.pick({
