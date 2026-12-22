@@ -19,7 +19,7 @@ import { homedir } from "node:os";
 import { executionModes, loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
 import { approvalMode, configure, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
-import { openSession } from "./runtime.ts";
+import { openSession, readLocalHistory } from "./runtime.ts";
 import { connect, failure } from "../acp/session.ts";
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
@@ -200,6 +200,7 @@ export function antigravityDriver(
             getCapabilities: () => Effect.succeed(capabilities),
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
+            readLocalHistory: cwd => readLocalHistory(launch, cwd),
             openSession: (open) => openSession(launch, open),
           },
         };

@@ -192,11 +192,16 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (signal?.aborted) return null;
         const instance = findEnabled(binding.instanceId);
         if (!instance) return null;
+        const thread = { threadId, providerThreadId: binding.providerThreadId };
+        if (instance.adapter.readLocalHistory) {
+          const read = instance.adapter.readLocalHistory(cwd ?? defaultCwd);
+          return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });
+        }
         const historyPolicy = { cwd: cwd ?? defaultCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
         const read = Effect.scoped(Effect.gen(function* () {
           const selection = yield* selectionFor(instance, "history").pipe(Effect.timeout(instanceProbeTimeoutMs()));
           return yield* instance.adapter.openSession({ selection, policy: historyPolicy }).pipe(
-            Effect.flatMap(session => session.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })),
+            Effect.flatMap(session => session.readThreadSnapshot(thread)),
             Effect.timeout("15 seconds"),
           );
         }));

@@ -284,58 +284,69 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             ? Effect.void
             : Effect.fail(failure("审批已失效或不支持此决定")),
         ),
-      readThreadSnapshot: (thread) =>
-        Effect.tryPromise({
-          try: async () => {
-            await checkBinding(
-              config.root,
-              thread.providerThreadId,
-              thread.threadId,
-              cwd,
-            );
-            const steps = await transcript(
-              await realpath(nativeRoot),
-              thread.providerThreadId,
-              false,
-            );
-            if (!steps) throw Error();
-            let ordinal = 0,
-              index = 0;
-            const messages: ProviderThreadSnapshot["messages"][number][] = [];
-            for (const step of steps) {
-              if (step.type === "USER_INPUT") {
-                ordinal++;
-                index = 0;
-              }
-              if (
-                !ordinal ||
-                !step.content ||
-                !["USER_INPUT", "PLANNER_RESPONSE"].includes(step.type)
-              )
-                continue;
-              const providerTurnId = thread.providerThreadId + ":" + ordinal;
-              const role = step.type === "USER_INPUT" ? "user" : "assistant";
-              messages.push({
-                providerTurnId,
-                messageId:
-                  providerTurnId + ":" + (role === "user" ? "user" : index++),
-                role,
-                text: role === "user" ? userPrompt(step.content) : step.content,
-              });
-            }
-            return {
-              ...thread,
-              title: null,
-              capturedAt: new Date().toISOString(),
-              latestTurn,
-              messages,
-              pendingRequests: [...(active?.pending.values() ?? [])],
-              toolCalls: [],
-            };
-          },
-          catch: () => failure("原生会话历史不可用"),
-        }),
+      readThreadSnapshot: readLocalHistory(config, cwd, () => ({
+        latestTurn, pendingRequests: [...(active?.pending.values() ?? [])],
+      })),
     };
     return runtime;
+  });
+}
+
+export function readLocalHistory(
+  config: Launch,
+  cwd: string,
+  current?: () => Pick<ProviderThreadSnapshot, "latestTurn" | "pendingRequests">,
+): ProviderSessionRuntime["readThreadSnapshot"] {
+  return (thread) => Effect.tryPromise({
+    try: async () => {
+      if (!isAbsolute(cwd)) throw Error();
+      await checkBinding(
+        config.root,
+        thread.providerThreadId,
+        thread.threadId,
+        cwd,
+      );
+      const steps = await transcript(
+        await realpath(nativeRoot),
+        thread.providerThreadId,
+        false,
+      );
+      if (!steps) throw Error();
+      let ordinal = 0,
+        index = 0;
+      const messages: ProviderThreadSnapshot["messages"][number][] = [];
+      for (const step of steps) {
+        if (step.type === "USER_INPUT") {
+          ordinal++;
+          index = 0;
+        }
+        if (
+          !ordinal ||
+          !step.content ||
+          !["USER_INPUT", "PLANNER_RESPONSE"].includes(step.type)
+        )
+          continue;
+        const providerTurnId = thread.providerThreadId + ":" + ordinal;
+        const role = step.type === "USER_INPUT" ? "user" : "assistant";
+        messages.push({
+          providerTurnId,
+          messageId:
+            providerTurnId + ":" + (role === "user" ? "user" : index++),
+          role,
+          text: role === "user" ? userPrompt(step.content) : step.content,
+        });
+      }
+      const live = current?.();
+      return {
+        ...thread,
+        title: null,
+        capturedAt: new Date().toISOString(),
+        latestTurn: live?.latestTurn ?? null,
+        messages,
+        pendingRequests: live?.pendingRequests ?? [],
+        toolCalls: [],
+      };
+    },
+    catch: () => failure("原生会话历史不可用"),
   });
 }
