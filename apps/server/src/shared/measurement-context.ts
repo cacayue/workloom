@@ -14,6 +14,10 @@ export function withMeasurementContext<T>(recorder: Recorder | undefined, fn: ()
   return recorder ? context.run(recorder, fn) : fn();
 }
 
+export function hasMeasurementRecorder() {
+  return context.getStore() !== undefined;
+}
+
 export function observe(phase: Phase, links?: Links, sourceAtMs?: number) {
   context.getStore()?.observe(phase, links, sourceAtMs);
 }

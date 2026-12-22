@@ -8,8 +8,8 @@ import { getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
-import { ApiClientError } from "@/api/orpc-client";
+import { RUNTIME_ERROR_CODES, executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
@@ -490,9 +490,18 @@ export function useConversationController({ model, actions, stream }: {
     else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), selection }));
   }
   const pendingMessage = draft.pendingMessage;
-  const failure = localDraft ? localDraft.failure : visibleActionFailure(
+  const recordedFailure = localDraft ? localDraft.failure : visibleActionFailure(
     actionFailure?.target === currentTarget ? actionFailure?.failure : undefined, snapshot, staleEdit ? undefined : edit?.inputId,
   );
+  const rejectedModel = recordedFailure?.code === RUNTIME_ERROR_CODES.ModelUnavailable ? recordedFailure.commandId : undefined;
+  // Keep the rejection, but do not ask the user to sign in again after recovery.
+  const failure = rejectedModel && recordedFailure?.params?.reason === "unauthenticated" &&
+    currentProvider?.auth.status === "authenticated" && currentModel && modeAllowed && !staleOptions
+    ? { kind: recordedFailure.kind, commandId: rejectedModel, params: recordedFailure.params }
+    : recordedFailure;
+  useEffect(() => {
+    if (rejectedModel) void client.invalidateQueries({ queryKey: apiQuery.providers.list.key() });
+  }, [client, rejectedModel]);
   const composerHint = presetBaseline === null && !selection ? t("presetBaselineUnknown")
     : staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;

@@ -90,7 +90,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
   const message = rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const commandId = failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
-  const composerMessage = commandId ? <>
+  const composerMessage = commandId && failure?.params?.inspection !== "unavailable" ? <>
     <Banner tone="danger"><div className="flex items-center justify-between gap-2">
       <div className="min-w-0">{message || t("inspectReceipt")}</div>
       <InspectionAction target={{ by: "command", id: commandId }} />
