@@ -32,7 +32,7 @@
 
 ## 开工评审 · df370221
 
-F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调用。开发 Host 复用已有回环 HTTP、来源守卫与 oRPC，三个入口共用 `runDetailsQuerySchema` 和 `runDetailsPageSchema`。打包 Desktop 经私有 IPC 交握且端口随机，不能把会话交给 CLI；打包版只读连接须先验证同账号 Agent 隔离并获批。常规启动未指定隔离测量目录，须显示 `measurement_disabled`。有测量的联合旅程使用第二批隔离启动方式，不把隔离结果当默认启用。
+F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调用。开发 Host 复用已有回环 HTTP、来源守卫与 oRPC，三个入口共用 `runDetailsQuerySchema` 和 `runDetailsPageSchema`。打包 Desktop 经私有 IPC 交握且端口随机，不能把会话交给 CLI；打包版首期仅 Linux deb，须验证执行器强隔离与 Desktop 逐连接确认，确认界面独立签字。常规启动未指定隔离测量目录，须显示 `measurement_disabled`。有测量的联合旅程使用第二批隔离启动方式，不把隔离结果当默认启用。
 
 ### 查询与续页
 
