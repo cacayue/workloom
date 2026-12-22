@@ -1,7 +1,7 @@
 import { createRunQuery } from "./persistence/runtime/run-query.ts";
 import { createHostMeasurement, type HostMeasurement } from "./persistence/host-measurement.ts";
 import type { ProviderDriver } from "@workloom/provider-core";
-import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, type ThreadId } from "@workloom/contracts";
 import { runtimePaths } from "./shared/runtime-paths.ts";
 import { NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
@@ -50,6 +50,7 @@ export const createHostProgram = (
   drivers?: ProviderDriver<unknown> | readonly ProviderDriver<unknown>[],
   session?: string,
   isolatedMeasurementDirectory?: string,
+  authorizeObject?: (scope: string, threadId: ThreadId) => void | Promise<void>,
 ) =>
   Effect.gen(function* () {
     const measurement = isolatedMeasurementDirectory
@@ -84,8 +85,9 @@ export const createHostProgram = (
         defaultModelSelection: settings.defaultModelSelection,
       });
       const stateDbLayer = makeHostStateDbLayer(paths.dbPath, undefined, measurement);
-      const authorize = (scope: string) => {
+      const authorize = (scope: string, threadId: ThreadId) => {
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
+        return authorizeObject?.(scope, threadId);
       };
       const runtimeHostLayer = makeRuntimeHostLayer(authorize, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,
         kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths, processMonitor, measurement).pipe(Layer.provide(sqliteRuntimeStoresLayer));

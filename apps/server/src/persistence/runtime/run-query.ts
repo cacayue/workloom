@@ -24,11 +24,33 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       const owner = by === "thread" ? id : by === "command" ? receipt?.thread_id ?? rejectionOwner(directory, id, Date.now())
         : by === "input" ? all("SELECT thread_id FROM thread_inputs WHERE id=?", id)[0]?.thread_id
         : by === "run" ? all("SELECT thread_id FROM runs WHERE id=?", id)[0]?.thread_id : undefined;
-      if (typeof owner !== "string" || !all("SELECT id FROM threads WHERE id=?", owner).length) denied();
-      return { owner, input: by === "input" ? id : receipt?.input_id };
+      if (typeof owner !== "string") denied();
+      const exists = all("SELECT id FROM threads WHERE id=?", owner).length > 0;
+      if (!exists && (by !== "command" || receipt)) denied();
+      return { owner, exists, input: by === "input" ? id : receipt?.input_id };
     }
-    const { owner, input } = locate();
+    const { owner, input, exists } = locate();
     await authorize(scope, owner as ThreadId);
+    // A launch can fail before the thread exists. The Host has one local principal;
+    // authorize the original target, then return only the exact command's rejection.
+    if (!exists) {
+      const current = locate();
+      if (current.exists || current.owner !== owner) denied();
+      const { rows, expires } = readMeasurements(directory, Date.now(), {
+        thread: owner, whole: false, commands: [id], inputs: [], runs: [], attempts: [],
+      });
+      const refusals: Entry[] = [];
+      for (const { point } of rows) {
+        if (point.source !== "runtime" || point.stage !== "rejected" || point.operation !== "launch" ||
+            point.commandId !== id || point.threadId !== owner || point.edge !== "point" ||
+            point.inputId || point.runId || point.attemptId || !point.reason) continue;
+        refusals.push({ key: "rejection:" + point.eventId,
+          fact: { stage: point.stage, reason: point.reason, observed_at_ms: point.receivedAtMs } });
+      }
+      if (!refusals.length) denied();
+      return paginate(JSON.stringify(["launch_rejection", id, owner]), refusals, new Map(), 0, [], new Set(),
+        expires, projectMeasurements([]), []);
+    }
     // Resolve membership with keys only. After the last await, verify it again before reading details.
     const membership = () => all(`WITH selected AS (
         SELECT id FROM runs WHERE thread_id=? AND (id=? OR input_id=? OR id IN
@@ -43,9 +65,12 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     const members = membership();
     const related = new Set(members.map(link => String(link.parent_thread_id === owner ? link.child_thread_id : link.parent_thread_id)));
     for (const thread of related) await authorize(scope, thread as ThreadId);
-    if (related.size) await authorize(scope, owner as ThreadId);
+    if (related.size) {
+      await authorize(scope, owner as ThreadId);
+      for (const thread of related) if (!all("SELECT id FROM threads WHERE id=?", thread).length) denied();
+    }
     const latest = locate();
-    if (latest.owner !== owner || latest.input !== input || JSON.stringify(members) !== JSON.stringify(membership())) denied();
+    if (!latest.exists || latest.owner !== owner || latest.input !== input || JSON.stringify(members) !== JSON.stringify(membership())) denied();
     const now = Date.now();
     const inputs = all(`SELECT i.id,i.status,i.source_kind,i.created_at,i.updated_at,i.target_run_id,i.retry_of_input_id,i.delivery_mode,
       CASE WHEN json_valid(i.last_preflight_error_json) THEN json_extract(i.last_preflight_error_json,'$.code')='Runtime:OutcomeUnknown' END uncertain,
@@ -128,45 +153,52 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     });
     const transportExpiry = transportMeasurements(directory, now, matched, gaps);
     for (const r of matched) anchors.set("point:" + r.id, r.point.generation + ":" + r.point.eventId);
-    const { events, timings, firstTokens, clickToVisible } = projectMeasurements(matched.map(r => r.point));
+    const projection = projectMeasurements(matched.map(r => r.point));
+    const { events } = projection;
     entries.push(...events);
     if (!events.length || selected.some(i => Date.parse(String(i.created_at)) <= now - 86_400_000)) gaps.add("expired_or_missing");
     if (by === "command" && !input && !matched.some(({ point: p }) => p.source === "runtime" &&
       p.stage === "rejected" && p.commandId === id && p.threadId === owner)) denied();
     const identity = JSON.stringify([by, id, owner, ...related]);
-    const old = cursor ? cache.get(cursor) : undefined;
-    // Immutable events use their anchors. Only mutable business rows need a revision.
-    const current = new Map<string, string>();
-    for (const e of entries) {
-      if ("point" in e) current.set(e.key, e.evidence + ":" + ("gap" in e ? e.gap : ""));
-      else if (e.key.startsWith("sync:")) current.set(e.key, "");
-      else if (e.key.startsWith("history:")) current.set(e.key,
-        JSON.stringify([e.fact.parent_run_id, e.fact.claimed_at, e.fact.ended_at, e.fact.reason]));
-      else current.set(e.key, JSON.stringify(Object.values(e.fact)));
-    }
-    const valid = old && old.target === identity && old.seq <= seq &&
-      [...old.entries.keys()].every(key => current.has(key)) &&
-      [...old.anchors].every(([key, value]) => anchors.get(key) === value) &&
-      (seq === old.seq || sync.filter(r => Number(r.seq) > old.seq).length === seq - old.seq);
-    if (cursor && !valid) gaps.add("cursor_reset");
-    // Keep identities, never replay cached data after a permission or retention change.
-    const pending = new Set(valid ? old.pending : []);
-    const index = new Map(entries.map(entry => [entry.key, entry]));
-    for (const [key, value] of current) {
-      if (!valid || old.entries.get(key) !== value) pending.add(key);
-    }
-    const page = [...pending];
-    const next = randomUUID();
+    return paginate(identity, entries, anchors, seq, sync, gaps, Math.min(expires, transportExpiry), projection, attempts);
 
-    const expiry = setTimeout(() => cache.delete(next), Math.min(300_000, Math.max(0, Math.min(expires, transportExpiry) - Date.now()))).unref();
-    cache.set(next, { expiry, target: identity, entries: current, pending: page.slice(limit), anchors, seq });
-    if (cache.size > 4) {
-      const oldest = cache.keys().next().value!;
-      clearTimeout(cache.get(oldest)!.expiry);
-      cache.delete(oldest);
+    function paginate(identity: string, entries: Entry[], anchors: Map<string, string>, seq: number,
+      sync: Row[], gaps: Set<string>, expires: number,
+      { timings, firstTokens, clickToVisible }: ReturnType<typeof projectMeasurements>, attempts: Row[]) {
+      const old = cursor ? cache.get(cursor) : undefined;
+      // Immutable events use their anchors. Only mutable business rows need a revision.
+      const current = new Map<string, string>();
+      for (const e of entries) {
+        if ("point" in e) current.set(e.key, e.evidence + ":" + ("gap" in e ? e.gap : ""));
+        else if (e.key.startsWith("sync:")) current.set(e.key, "");
+        else if (e.key.startsWith("history:")) current.set(e.key,
+          JSON.stringify([e.fact.parent_run_id, e.fact.claimed_at, e.fact.ended_at, e.fact.reason]));
+        else current.set(e.key, JSON.stringify(Object.values(e.fact)));
+      }
+      const valid = old && old.target === identity && old.seq <= seq &&
+        [...old.entries.keys()].every(key => current.has(key)) &&
+        [...old.anchors].every(([key, value]) => anchors.get(key) === value) &&
+        (seq === old.seq || sync.filter(r => Number(r.seq) > old.seq).length === seq - old.seq);
+      if (cursor && !valid) gaps.add("cursor_reset");
+      // Keep identities, never replay cached data after a permission or retention change.
+      const pending = new Set(valid ? old.pending : []);
+      const index = new Map(entries.map(entry => [entry.key, entry]));
+      for (const [key, value] of current) {
+        if (!valid || old.entries.get(key) !== value) pending.add(key);
+      }
+      const page = [...pending];
+      const next = randomUUID();
+
+      const expiry = setTimeout(() => cache.delete(next), Math.min(300_000, Math.max(0, expires - Date.now()))).unref();
+      cache.set(next, { expiry, target: identity, entries: current, pending: page.slice(limit), anchors, seq });
+      if (cache.size > 4) {
+        const oldest = cache.keys().next().value!;
+        clearTimeout(cache.get(oldest)!.expiry);
+        cache.delete(oldest);
+      }
+      return { mode: valid ? "upsert" : "replace", cursor: next, throughSeq: seq, hasMore: page.length > limit,
+        entries: page.slice(0, limit).map(key => index.get(key)!), gaps: [...gaps], timings, clickToVisible,
+        firstToken: attempts.map(a => ({ attemptId: a.id, evidence: firstTokens.has(String(a.id)) ? "measured" : "unknown" })) };
     }
-    return { mode: valid ? "upsert" : "replace", cursor: next, throughSeq: seq, hasMore: page.length > limit,
-      entries: page.slice(0, limit).map(key => index.get(key)!), gaps: [...gaps], timings, clickToVisible,
-      firstToken: attempts.map(a => ({ attemptId: a.id, evidence: firstTokens.has(String(a.id)) ? "measured" : "unknown" })) };
   };
 }
