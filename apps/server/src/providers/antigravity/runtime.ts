@@ -18,7 +18,7 @@ import { checkBinding } from "./paths.ts";
 import { nativeRoot, authenticated, type Launch } from "./profile.ts";
 import { failure } from "../acp/session.ts";
 import { begin } from "../acp/turn.ts";
-import { approvalMode, configure } from "./models.ts";
+import { isCompatibleSessionMode, configure } from "./models.ts";
 import { observe } from "./outcome.ts";
 function userPrompt(content: string) {
   const start = "<USER_REQUEST>\n";
@@ -128,8 +128,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             ),
           ),
         );
-        if (!approvalMode(session))
-          return yield* Effect.fail(failure("无法确认原生审批模式"));
+        if (!isCompatibleSessionMode(session))
+          return yield* Effect.fail(failure("原生 ACP 会话模式不兼容"));
         yield* configure(
           client,
           session.sessionId,

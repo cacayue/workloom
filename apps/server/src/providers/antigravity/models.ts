@@ -17,15 +17,16 @@ function choices(option?: SessionConfigOption) {
       )
     : [];
 }
-export function approvalMode(session: {
+export function isCompatibleSessionMode(session: {
   modes?: { currentModeId: string } | null;
   configOptions?: Options | null;
 }) {
   const mode = session.configOptions?.find((o) => o.category === "mode");
-  return (
-    (session.modes?.currentModeId ??
-      (mode?.type === "select" ? mode.currentValue : undefined)) === "default"
-  );
+  // Both launch policies use ACP default. Reject conflicting protocol fields.
+  const current = session.modes?.currentModeId;
+  const configured = mode?.type === "select" ? mode.currentValue : undefined;
+  return (current ?? configured) === "default" &&
+    (configured === undefined || configured === "default");
 }
 export function models(options: Options): ServerProviderModel[] {
   const model = modelOption(options);
@@ -89,6 +90,11 @@ export function configure(
       )
         return yield* Effect.fail(error);
     }
+    const finalModel = modelOption(options);
+    const finalThinking = thoughtOption(options);
+    if (finalModel?.type !== "select" || finalModel.currentValue !== model ||
+        (thinking && (finalThinking?.type !== "select" || finalThinking.currentValue !== thinking)))
+      return yield* Effect.fail(failure("原生模型或思考档位与请求不一致"));
     return options;
   });
 }

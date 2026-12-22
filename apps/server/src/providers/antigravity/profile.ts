@@ -3,7 +3,7 @@ import { access, constants, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { homedir } from "node:os";
 import { join, basename, delimiter, isAbsolute } from "node:path";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import { connect, failure, type Spawn } from "../acp/session.ts";
 export const nativeRoot = join(homedir(), ".gemini", "antigravity-cli");
 export const loginRequired = failure("请先登录本机 agy，再重新检测");
@@ -30,20 +30,44 @@ const removedEnvironmentKeys = new Set([
 ]);
 export type Launch = Pick<Spawn, "spawner" | "binary" | "env"> & {
   root: string;
+  version?: string | null;
 };
-// ACP reports "default" even with auto-approval. Only the process launch
-// distinguishes these policies. Full access needs separate release approval.
-const launches: readonly { mode: RuntimeMode; approved: boolean; args: readonly string[] }[] = [
-  { mode: "approval-required", approved: true, args: ["acp"] },
-  { mode: "full-access", approved: false, args: ["acp", "--dangerously-skip-permissions"] },
-];
-const approvedLaunches = launches.filter(entry => entry.approved);
-export const executionModes = approvedLaunches.map(entry => entry.mode);
+// Release approval is version-specific. CLI help alone cannot prove permission semantics.
+const fullAccessReleases = new Set(["1.6.2"]);
+const skipPermissions = "--dangerously-skip-permissions";
+const launches = [
+  { mode: "approval-required", args: ["acp"] },
+  { mode: "full-access", args: ["acp", skipPermissions] },
+] as const;
+const executionModes = launches.map(entry => entry.mode);
+
+function supportsAutoApproval(input: Spawn) {
+  return Effect.scoped(Effect.gen(function* () {
+    const child = yield* input.spawner.spawn(ChildProcess.make(input.binary, ["acp", "--help"], {
+      cwd: input.cwd, env: input.env, extendEnv: false, forceKillAfter: "2 seconds",
+    }));
+    const read = (stream: typeof child.stdout) => stream.pipe(
+      Stream.decodeText(),
+      Stream.runFold(() => "", (text, chunk) => text + chunk.slice(0, 65536 - text.length)),
+    );
+    const [out, err, code] = yield* Effect.all([read(child.stdout), read(child.stderr), child.exitCode], { concurrency: "unbounded" });
+    return code === 0 && [out, err].some(text =>
+      text.split("\n").some(line => line.trim().split(/\s+/, 1)[0] === skipPermissions));
+  })).pipe(Effect.timeout("3 seconds"), Effect.catch(() => Effect.succeed(false)));
+}
+
+export function discoverModes(input: Spawn, version: string | null | undefined) {
+  return Effect.gen(function* () {
+    const supported = yield* supportsAutoApproval(input);
+    const approved = !!version && fullAccessReleases.has(version);
+    return executionModes.filter(mode => mode !== "full-access" || (supported && approved));
+  });
+}
 
 export function prepare(config: Launch, cwd?: string, mode: RuntimeMode = "approval-required") {
   return Effect.gen(function* () {
-    const policy = approvedLaunches.find(entry => entry.mode === mode);
-    if (!policy) return yield* Effect.fail(failure("Antigravity 未开放此权限模式"));
+    const policy = launches.find(entry => entry.mode === mode);
+    if (!policy) return yield* Effect.fail(failure("Antigravity 不支持此权限模式"));
     const base: NodeJS.ProcessEnv = {
       ...process.env,
       ...config.env,
@@ -101,6 +125,8 @@ export function prepare(config: Launch, cwd?: string, mode: RuntimeMode = "appro
         TMP: temp,
       },
     };
+    if (mode === "full-access" && !(yield* discoverModes(launch, config.version)).includes(mode))
+      return yield* Effect.fail(failure("当前 agy 版本未获完全访问批准或无法确认启动参数"));
     return launch;
   });
 }
@@ -133,6 +159,8 @@ export function authenticated(config: Launch, cwd: string, mode: RuntimeMode) {
     const input = yield* prepare(config, cwd, mode);
     if (!(yield* signedIn(input))) return yield* Effect.fail(loginRequired);
     const connection = yield* connect(input);
+    if (mode === "full-access" && connection.hello.agentInfo?.version !== config.version)
+      return yield* Effect.fail(failure("agy 版本已变化，请刷新实例后重试"));
     return { ...connection, cwd: input.cwd };
   });
 }
