@@ -12,7 +12,10 @@ mkdirSync(output, { recursive: true });
 const projectDir = mkdtempSync(join(output, "stage-"));
 const host = join(projectDir, "host");
 const pkg = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
-const distribution = process.argv.includes("--linux");
+const candidate = process.argv.find(arg => arg.startsWith("--deb-candidate="))?.slice("--deb-candidate=".length);
+if (candidate !== undefined && !/^\d+\.\d+\.\d+-[a-z]+\d*\.\d+$/.test(candidate))
+  throw new Error("Expected a prerelease version such as 1.10.0-a2.1");
+const distribution = candidate !== undefined || process.argv.includes("--linux");
 const release = "1.6.2";
 const electronDist = dirname(createRequire(import.meta.url)("electron"));
 cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
@@ -56,7 +59,7 @@ function secureDistribution(directory: string) {
 }
 
 // Keep both versions for local upgrade verification. Neither target publishes artifacts.
-for (const version of distribution ? [release + "-rc.1", release] : [release]) {
+for (const version of candidate ? [candidate] : distribution ? [release + "-rc.1", release] : [release]) {
   const debName = `workloom_${version}_amd64.deb`;
   writeFileSync(join(projectDir, "package.json"), JSON.stringify({
     name: "workloom", version, type: "module", main: "main.js", desktopName: "workloom.desktop",
@@ -65,7 +68,7 @@ for (const version of distribution ? [release + "-rc.1", release] : [release]) {
   }));
   await builder.build({
     projectDir, publish: "never",
-    targets: builder.Platform.LINUX.createTarget(distribution ? ["deb", "AppImage"] : ["dir"], builder.Arch.x64),
+    targets: builder.Platform.LINUX.createTarget(candidate ? ["deb"] : distribution ? ["deb", "AppImage"] : ["dir"], builder.Arch.x64),
     config: {
       appId: "io.workloom.desktop", productName: "Workloom", electronVersion: pkg.devDependencies.electron, electronDist,
       npmRebuild: false, toolsets: { appimage: "1.0.3" },
