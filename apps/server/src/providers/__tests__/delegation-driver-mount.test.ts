@@ -162,7 +162,7 @@ it.live("registers all mounted Pi tools, authenticates calls and removes the pri
     expect(readFileSync(path, "utf8")).not.toContain(mount.bearerToken);
     yield* Effect.promise(async () => {
       const extension = await import(pathToFileURL(path).href);
-      type Tool = { name: string; description: string; parameters: object; execute(id: string, args: object): Promise<unknown> };
+      type Tool = { name: string; description: string; parameters: object; annotations?: object; outputSchema?: object; execute(id: string, args: object): Promise<unknown> };
       const registerTool = vi.fn<(tool: Tool) => void>();
       const post = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () =>
         Response.json({ result: { content: [{ type: "text", text: "[]" }] } }));
@@ -170,7 +170,11 @@ it.live("registers all mounted Pi tools, authenticates calls and removes the pri
         vi.stubGlobal("fetch", post);
         vi.stubEnv("WORKLOOM_MCP_TOKEN", mount.bearerToken);
         extension.default({ registerTool, on: () => {} });
-        expect(registerTool.mock.calls.map(([tool]) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters }))).toEqual(orchestrationTools);
+        expect(registerTool.mock.calls.map(([tool]) => ({
+          name: tool.name, description: tool.description, inputSchema: tool.parameters,
+          ...("annotations" in tool && { annotations: tool.annotations }),
+          ...("outputSchema" in tool && { outputSchema: tool.outputSchema }),
+        }))).toEqual(orchestrationTools);
         for (const [tool] of registerTool.mock.calls) {
           await tool.execute("call", {});
           expect(post).toHaveBeenLastCalledWith(mount.endpointUrl, expect.objectContaining({

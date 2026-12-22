@@ -1423,7 +1423,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
       await settled;
     };
 
-    // 1. Launch collaborating parent thread-a -> scope "parent" (all 15 tools)
+    // 1. Launch collaborating parent thread-a -> scope "parent" (all 16 tools)
     await post(url, "/api/threads/launch", {
       threadId: "thread-a",
       commandId: "launch-a",
@@ -1440,7 +1440,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     expect(listA.result?.tools?.map(t => t.name)).toEqual([
       "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
       "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
-      "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write",
+      "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write", "agent_query_run_details",
     ]);
 
     // 2. Normal dispatch requires NO pre-registration or v0 self-transfer; passing an unregistered deliverableRef is still rejected
@@ -1457,7 +1457,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     });
     expect(unownedSpawn.isError).toBe(true);
 
-    // Normal agent_spawn without deliverableRef succeeds -> child starts with scope "board" (3 tools only)
+    // Normal agent_spawn without deliverableRef succeeds -> child starts with scope "board" (4 tools only)
     const spawned = await mcpCall(mountA, "agent_spawn", {
       prompt: "research export",
       runtimeMode: "read-only",
@@ -1472,7 +1472,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     await waitRunning(childThreadId, childTurn1);
     const mountChild = mountByThread.get(childThreadId)!;
     const listChild = await mcpRpc(mountChild, "tools/list");
-    expect(listChild.result?.tools?.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread"]);
+    expect(listChild.result?.tools?.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread", "agent_query_run_details"]);
 
     // Managed child ("board") CAN self-read own rounds, CANNOT read parent/other threads, CANNOT call handoff_* or agent_*
     const childSelfRead = await mcpCall(mountChild, "agent_read_thread", { threadId: childThreadId, view: "rounds" });
@@ -1541,7 +1541,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     await waitRunning("thread-a", turnACallback);
     await settleTurn("thread-a", turnACallback);
 
-    // 5. Launch non-managed root thread-b (collaborationEnabled: false) referencing thread-a -> scope "root" (5 tools only)
+    // 5. Launch non-managed root thread-b (collaborationEnabled: false) referencing thread-a -> scope "root" (6 tools only)
     await post(url, "/api/threads/launch", {
       threadId: "thread-b",
       commandId: "launch-b-research",
@@ -1557,7 +1557,7 @@ it.live("exposes M1.9 MCP tools by strict scope, runs direct single-call A->B v0
     const mountB = mountByThread.get("thread-b")!;
     const listB = await mcpRpc(mountB, "tools/list");
     expect(listB.result?.tools?.map(t => t.name)).toEqual([
-      "board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer",
+      "board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details",
     ]);
 
     // Non-managed root cannot invoke orchestration tools

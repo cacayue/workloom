@@ -419,11 +419,11 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     const childTurn = await Effect.runPromise(Queue.take(provider.started));
     const opened = provider.opens.at(-1);
     expect(opened?.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
-    expect(opened?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+    expect(opened?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "agent_query_run_details"]);
     await provider.completeTurn(childTurn);
     const solo = await Effect.runPromise(Queue.take(provider.started));
     expect(solo.prompt).toBe("Solo");
-    expect(provider.opens.at(-1)?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+    expect(provider.opens.at(-1)?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"]);
     await provider.completeTurn(solo);
   }, launch);
 });
@@ -451,7 +451,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(launched.status).toBe(200);
       const plainTurn = await Effect.runPromise(Queue.take(provider.started));
-      expect(provider.opens[0]?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+      expect(provider.opens[0]?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"]);
       await provider.completeTurn(plainTurn);
 
       const plainList = await waitFor(
@@ -1418,7 +1418,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     const defaults = { selection: { instanceId: "codex", model: "test" }, binding: { projectId: project.id, worktreeId: null } };
 
-    // 1) Natural root thread (no collaborationEnabled, no executionMentions): mounts parent scope (15 tools), allows direct spawn, never fabricates not_dispatched on plain-text @Agent.
+    // 1) Natural root thread (no collaborationEnabled, no executionMentions): mounts parent scope (16 tools), allows direct spawn, never fabricates not_dispatched on plain-text @Agent.
     const natural = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
       method: "POST",
       body: JSON.stringify({
@@ -1434,7 +1434,7 @@ it("enables traceable parent delegation by default on natural root threads while
     const natTurn = await Effect.runPromise(Queue.take(provider.started));
     const natMount = provider.opens.at(-1)?.orchestrationMcp;
     expect(natMount?.tools).toContain("agent_spawn");
-    expect(natMount?.tools.length).toBe(15);
+    expect(natMount?.tools.length).toBe(16);
     expect(natMount?.staticInstructions).toContain("never driver-native subagents");
 
     const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount!.endpointUrl, natMount!.bearerToken, name, args);
@@ -1464,7 +1464,7 @@ it("enables traceable parent delegation by default on natural root threads while
     await provider.completeTurn(natTurn);
     const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
     const childMount = provider.opens.at(-1)?.orchestrationMcp;
-    expect(childMount?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+    expect(childMount?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "agent_query_run_details"]);
     expect((await mcpCall(childMount!.endpointUrl, childMount!.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(childTurn1);
     const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
@@ -1494,7 +1494,7 @@ it("enables traceable parent delegation by default on natural root threads while
     const roChild = await Effect.runPromise(Queue.take(provider.started));
     await provider.completeTurn(roChild);
 
-    // 3) Explicit collaborationEnabled: false keeps root scope (5 tools only) and blocks agent_spawn.
+    // 3) Explicit collaborationEnabled: false keeps root scope (6 tools only) and blocks agent_spawn.
     const opensBeforeDis = provider.opens.length;
     const disabled = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
       method: "POST",
@@ -1514,9 +1514,9 @@ it("enables traceable parent delegation by default on natural root threads while
       await provider.completeTurn(disTurn);
       disTurn = await Effect.runPromise(Queue.take(provider.started));
     }
-    const disMount = provider.opens.slice(opensBeforeDis).find(open => open.orchestrationMcp?.tools.length === 5)?.orchestrationMcp
+    const disMount = provider.opens.slice(opensBeforeDis).find(open => open.orchestrationMcp?.tools.length === 6)?.orchestrationMcp
       ?? provider.opens.at(-1)!.orchestrationMcp!;
-    expect(disMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+    expect(disMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"]);
     expect(disMount.staticInstructions).not.toContain("agent_spawn");
     expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(disTurn);

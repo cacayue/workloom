@@ -546,10 +546,10 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       const client = await connect();
       const mount = provider.opens.at(-1)!.orchestrationMcp!;
       if (scope === "root") {
-        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"]);
         expect(mount.staticInstructions).toContain("handoff_read");
       } else {
-        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "agent_query_run_details"]);
         expect(mount.staticInstructions).toContain("Never read other threads");
         expect(mount.staticInstructions).not.toContain("handoff_read");
         expect(mount.staticInstructions).not.toContain("handoff_transfer");
