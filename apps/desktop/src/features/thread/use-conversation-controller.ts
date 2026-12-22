@@ -479,7 +479,7 @@ export function useConversationController({ model, actions, stream }: {
   const selectedModel = rawSelection?.model;
   useEffect(() => {
     const key = JSON.stringify([instanceId, selectedModel]);
-    if (optionProbe.current !== key || (currentModel && !currentModel.optionsPending)) optionProbe.current = undefined;
+    if (optionProbe.current !== key || !currentModel?.optionsPending) optionProbe.current = undefined;
     if (!active || !instanceId || !selectedModel || !currentModel?.optionsPending || optionProbe.current === key) return;
     // A restored selection needs the same probe as a click. Do not retry on each catalog update.
     optionProbe.current = key;
