@@ -36,6 +36,7 @@ export function readyModels(provider: ServerProvider) {
 }
 
 export function unsupportedOptions(selection: ModelSelection | undefined, model: ServerProviderModel | undefined) {
+  if (model?.optionsPending) return [];
   return selection?.options?.filter(entry => {
     const option = model?.capabilities?.optionDescriptors?.find(item => item.id === entry.id);
     return option?.type === "boolean" ? typeof entry.value !== "boolean" :
@@ -45,7 +46,9 @@ export function unsupportedOptions(selection: ModelSelection | undefined, model:
 
 // Never normalize a stale choice into a different value before the user can correct it.
 export function resolveOptions(selection: ModelSelection, model: ServerProviderModel | undefined) {
-  return unsupportedOptions(selection, model).length ? selection : normalizeModelSelection(selection, model);
+  // Keep the explicit value until the Host can validate this model’s own descriptor.
+  if (model?.optionsPending || unsupportedOptions(selection, model).length) return selection;
+  return normalizeModelSelection(selection, model);
 }
 
 export function selectDefaultModel(providers: readonly ServerProvider[], settings?: SettingsSnapshot["settings"], projectId?: string | null): ModelSelection | undefined {
