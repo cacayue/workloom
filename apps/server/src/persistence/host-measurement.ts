@@ -56,6 +56,7 @@ export function createHostMeasurement(directory: string) {
   const requestKey = z.uuid();
   return {
     ...recorder,
+    waitForRejections: writer.waitForRejections,
     desktop(points: readonly DesktopMeasurementPoint[]) {
       const receivedAtMs = Date.now();
       for (const point of points) writer.record({ ...point, receivedAtMs });

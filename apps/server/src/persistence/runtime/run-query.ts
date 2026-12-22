@@ -4,6 +4,7 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { projectMeasurements } from "../../shared/run-projection.ts";
 import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { databaseMeasurements } from "../host-measurement.ts";
 import { collaborationFacts } from "./run-collaboration.ts";
 import { continuityFacts, deliveryFacts } from "./run-continuity.ts";
 import { readMeasurements, rejectionOwner, transportMeasurements } from "../measurement-reader.ts";
@@ -45,6 +46,10 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
   return async function queryRunDetails(target, cursor, limit = 100, reader) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new RangeError("Invalid page size");
     const { by, id } = target;
+    // A rejected command may have no receipt. Settle prior refusals before
+    // resolving its owner, then authorize against the current state as usual.
+    const settling = by === "command" && databaseMeasurements.get(db)?.waitForRejections();
+    if (settling) await settling;
     function locate() {
       const receipt = by === "command" ? all("SELECT thread_id,input_id FROM command_receipts WHERE scope=? AND command_id=?", scope, id)[0] : undefined;
       const owner = by === "thread" ? id : by === "command" ? receipt?.thread_id ?? rejectionOwner(directory, id, Date.now())
