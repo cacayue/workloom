@@ -89,7 +89,7 @@ const makeSessionRuntime = (options: {
   readonly openInput: ProviderOpenSessionInput;
   readonly policy: CodexExecutionPolicy;
   readonly client: CodexAppServerClient;
-  readonly canReuse?: Effect.Effect<boolean> | undefined;
+  readonly canDispatch: Effect.Effect<boolean>;
 }): Effect.Effect<ProviderSessionRuntime, never, Scope.Scope> =>
   Effect.gen(function* () {
     const sessionEvents = yield* makeSessionEvents(options.providerSessionId);
@@ -170,11 +170,11 @@ const makeSessionRuntime = (options: {
         );
 
     // Session acquisition may precede a long context build or a busy intent write.
-    const checkProcess = options.canReuse?.pipe(Effect.flatMap(valid => valid ? Effect.void :
+    const checkProcess = options.canDispatch.pipe(Effect.flatMap(valid => valid ? Effect.void :
       Effect.fail(codexSessionError("codex.process_changed", {
         message: "Codex 进程或可执行文件已变化，本次请求未发送。请重试。",
         dispatchDecision: "notSent",
-      })))) ?? Effect.void;
+      }))));
 
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
       const turnOptions = codexTurnOptions(activeSelection);
@@ -309,7 +309,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
       const connection = !mount && options.acquireClient
         ? options.acquireClient(openInput.policy.cwd)
         : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
-      const { client, canReuse } = yield* connection.pipe(
+      const { client, alive, canDispatch, canReuse } = yield* connection.pipe(
           Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
       const runtime = yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,
@@ -318,7 +318,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
         providerSessionId,
         openInput,
         policy,
-        canReuse,
+        canDispatch: canDispatch ?? Effect.sync(alive),
         client,
       });
       return canReuse ? { ...runtime, canReuse } : runtime;

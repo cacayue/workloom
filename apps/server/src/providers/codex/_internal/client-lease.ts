@@ -26,11 +26,17 @@ export function openClient(
       Effect.mapError(cause => new ProbeStageError("initialize", cause)));
     let alive = true;
     yield* client.awaitTermination.pipe(Effect.ensuring(Effect.sync(() => { alive = false; })), Effect.ignore, Effect.forkScoped);
-    const canReuse = Effect.promise(async () => alive && identity !== undefined && identity === await readIdentity());
-    return { client, initialize, alive: () => alive, canReuse };
+    // A spawner can resolve an executable outside PATH. Its live connection can serve
+    // the initial request, but without an identity it must never be reused.
+    const canDispatch = Effect.promise(async () => identity === await readIdentity() && alive);
+    const canReuse = identity === undefined ? Effect.succeed(false) : canDispatch;
+    return { client, initialize, alive: () => alive, canDispatch, canReuse };
   });
 }
-type Connection = Omit<Effect.Success<ReturnType<typeof openClient>>, "canReuse"> & { canReuse?: Effect.Effect<boolean> };
+type Connection = Omit<Effect.Success<ReturnType<typeof openClient>>, "canReuse" | "canDispatch"> & {
+  canReuse?: Effect.Effect<boolean>;
+  canDispatch?: Effect.Effect<boolean>;
+};
 export type AcquireClient = (cwd: string) => Effect.Effect<Connection, ProbeStageError, Scope.Scope>;
 
 export function makeCodexLease(instanceId: string, settings: CodexSettings, env: Readonly<Record<string, string>>, options: CreateCodexDriverOptions) {
