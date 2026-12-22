@@ -5,6 +5,8 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { threads } from "./api";
 import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
+import { InspectionAction } from "./run-inspection";
+import { InspectionLocation } from "./live-run-inspection";
 import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DelegationContext } from "./delegation-context";
@@ -199,6 +201,7 @@ function ConversationStream({ providers, notices, live, snapshot, threadRows = [
       onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
     <ResponsibilityMarkerBanners threadId={snapshot.thread.id} systemMarkers={snapshot.systemMarkers} threadRows={threadRows} />
+    <InspectionLocation />
   </>;
 }
 
@@ -284,6 +287,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   const answer = rows.findLast(row => row.message?.role === "assistant");
   const process = rows.filter(row => row !== answer && row.process && (!tasks.length || !row.message));
   const duration = runElapsed(run, t);
+  const inspection = <InspectionAction target={{ by: "run", id: run.id }} />;
   const content = rows.flatMap(row => {
     if (row === process[0]) return [<TurnProcessFold key="process" running={!("finishedAt" in run)} count={process.length} duration={duration} onOpenChange={setExpanded} reveal={process.some(step => step.id === hit?.item)}>
       {details.isFetching && <output>{t("loading")}</output>}
@@ -297,7 +301,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
         branchCount={turn.branchCount}
         onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
         forkReason={"finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
-        details={<RunDetails run={run} attempts={attemptGroup} />}
+        details={<><RunDetails run={run} attempts={attemptGroup} />{inspection}</>}
         onRetry={input && onRetry && "finishedAt" in run ? () => {
           const retryMentions: ExecutionMentionMarkerEntry[] = [...(turn.executionMentions ?? [])];
           let legacyTargetAdded = false;
@@ -331,7 +335,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     userEchoes.splice(echo, 1);
     return false;
   });
-  return <section data-run-id={run.id} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
+  return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
     {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{created.toLocaleString(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
@@ -358,7 +362,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}
-    {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
+    {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} detailsAction={!answer && inspection} />}
     {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
       events={rejected.map(record => ({ kind: "rejected", record }))} />}
     {content}

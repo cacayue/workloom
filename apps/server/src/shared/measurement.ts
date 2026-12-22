@@ -55,5 +55,6 @@ export function localDuration(start: Point | undefined, end: Point | undefined) 
 export interface TransportMeasurement {
   request(fn: () => void, key: unknown): void;
   desktop(points: readonly DesktopMeasurementPoint[]): void;
+  prepareMcp(): () => void;
   start(phase: Pick<Extract<Point, { source: "host" }>, "source" | "stage">): () => void;
 }

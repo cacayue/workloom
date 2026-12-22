@@ -11,7 +11,6 @@ import { defaultServerSettings, type ServerProvider } from "@workloom/contracts"
 import type {
   ProviderAdapter,
   ProviderDriver,
-  ProviderOpenSessionInput,
   ProviderSessionEvent,
   ProviderTurnInput,
 } from "@workloom/provider-core";
@@ -23,6 +22,7 @@ import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { createProviderHost } from "../../providers/provider-host.ts";
 import { makeProviderRegistryLayer, ProviderRegistry } from "../../providers/provider-registry.ts";
+import { expectedMcpTools, trackMcpTurns } from "./host-harness.testkit.ts";
 
 async function workspaceSkills(cwd: string) {
   const root = join(cwd, ".agents/skills");
@@ -46,10 +46,8 @@ async function workspaceSkills(cwd: string) {
 
 function makeDelegationProvider(firstProbe?: Promise<void>) {
   const closed = Effect.runSync(Queue.unbounded<string>());
-  const opens: ProviderOpenSessionInput[] = [];
-  const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
+  const { started, startTurn, sessionByThread, mountFor } = trackMcpTurns();
   const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
-  const sessionByThread = new Map<string, string>();
   const reportsByThread = new Map<string, { turnId: string; text: string }>();
   let sessionCounter = 0;
 
@@ -86,7 +84,6 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
         reportsByThread.delete(owner);
         Queue.offerUnsafe(closed, owner);
       }));
-      opens.push(input);
       const sessionId = `session-${++sessionCounter}`;
       const q = queueFor(input.policy.cwd + ":" + sessionId);
       return {
@@ -97,15 +94,13 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
         ensureThread: req => Effect.sync(() => {
           owner = req.threadId;
           eventsByThread.set(req.threadId, q);
-          sessionByThread.set(req.threadId, sessionId);
           return "native-" + req.threadId;
         }),
         resumeThread: req => Effect.sync(() => {
           owner = req.threadId;
           eventsByThread.set(req.threadId, q);
-          sessionByThread.set(req.threadId, sessionId);
         }),
-        startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
+        startTurn: req => startTurn(sessionId, input, req),
         interruptTurn: req => Queue.offer(queueFor(req.threadId), {
           ...req,
           providerSessionId: sessionId,
@@ -205,13 +200,13 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
       ...turn,
       type: "turn.terminal",
       providerTurnId: turnId,
-      providerSessionId: sessionByThread.get(turn.threadId) ?? "session",
+      providerSessionId: sessionByThread.get(turn.threadId)!.id,
       at: new Date().toISOString(),
       status,
     }));
   }
 
-  return { driver, opens, started, closed, completeTurn, hiddenModels };
+  return { driver, started, sessionByThread, mountFor, closed, completeTurn, hiddenModels };
 }
 
 type HostContext = { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
@@ -299,7 +294,7 @@ it("recovers a lost spawn receipt by requestKey across MCP reconnect and Host re
   const connect = async (provider: HostContext["provider"]) => {
     const turn = await Effect.runPromise(Queue.take(provider.started));
     expect(turn.threadId).toBe(threadId);
-    const mount = provider.opens[0]!.orchestrationMcp!;
+    const mount = provider.mountFor(turn.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), r => !r.isError);
     return { mount, call };
@@ -388,7 +383,7 @@ it("restores opt-in after Host restart and dispatches without a named target", a
         prompt: "Start", binding: { projectId: project.id, worktreeId: null } }),
     })).status).toBe(200);
     const turn = await Effect.runPromise(Queue.take(provider.started));
-    expect(provider.opens[0]?.orchestrationMcp?.staticInstructions).toContain("agent_targets");
+    expect(provider.mountFor(turn.threadId).staticInstructions).toContain("agent_targets");
     await provider.completeTurn(turn);
     await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, path), r => r.body.runs[0]?.status === "succeeded");
   };
@@ -399,8 +394,7 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     expect((await send("Continue")).status).toBe(200);
     const turn = await Effect.runPromise(Queue.take(provider.started));
     expect(turn.prompt).toBe("Continue");
-    const mount = provider.opens.at(-1)?.orchestrationMcp;
-    if (!mount) throw new Error("missing restored mount");
+    const mount = provider.mountFor(turn.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     const targets = await waitFor(() => call("agent_targets"), r => !r.isError);
     expect(targets.data).toContainEqual(expect.objectContaining({ instanceId: "codex", available: true, supportedRuntimeModes: ["read-only", "auto"] }));
@@ -417,13 +411,13 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     expect((await httpJson(url, path)).body).toMatchObject({ thread: { collaborationEnabled: false } });
     await provider.completeTurn(turn);
     const childTurn = await Effect.runPromise(Queue.take(provider.started));
-    const opened = provider.opens.at(-1);
-    expect(opened?.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
-    expect(opened?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+    const opened = provider.sessionByThread.get(childTurn.threadId)!.input;
+    expect(opened.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
+    expect(opened.orchestrationMcp?.tools).toEqual(expectedMcpTools.board);
     await provider.completeTurn(childTurn);
     const solo = await Effect.runPromise(Queue.take(provider.started));
     expect(solo.prompt).toBe("Solo");
-    expect(provider.opens.at(-1)?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+    expect(provider.mountFor(solo.threadId).tools).toEqual(expectedMcpTools.root);
     await provider.completeTurn(solo);
   }, launch);
 });
@@ -451,7 +445,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(launched.status).toBe(200);
       const plainTurn = await Effect.runPromise(Queue.take(provider.started));
-      expect(provider.opens[0]?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+      expect(provider.mountFor(plainTurn.threadId).tools).toEqual(expectedMcpTools.root);
       await provider.completeTurn(plainTurn);
 
       const plainList = await waitFor(
@@ -478,8 +472,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(explicitLaunch.status).toBe(200);
       const turn1 = await Effect.runPromise(Queue.take(provider.started));
-      const mcpMount = provider.opens.at(-1)?.orchestrationMcp;
-      expect(mcpMount).toBeDefined();
+      expect(provider.sessionByThread.get(turn1.threadId)?.input.orchestrationMcp).toBeDefined();
       expect(turn1.prompt).toBe("Review this module @Codex / test");
       expect(turn1.prompt).not.toContain("\n\n@Agent ");
       expect(turn1.hostInstructions?.find(block => block.key === "execution_mentions")?.text).toContain('"kind":"target"');
@@ -523,9 +516,9 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(sendRejected.status).toBe(200);
       const turn2 = await Effect.runPromise(Queue.take(provider.started));
-      const mcpMount2 = provider.opens.at(-1)?.orchestrationMcp ?? mcpMount!;
+      const mcpMount = provider.mountFor(turn2.threadId);
       const rejCall = await waitFor(
-        () => mcpCall(mcpMount2.endpointUrl, mcpMount2.bearerToken, "agent_spawn", {
+        () => mcpCall(mcpMount.endpointUrl, mcpMount.bearerToken, "agent_spawn", {
           target: { instanceId: "missing-driver", model: "unknown" },
           prompt: "Review",
         }),
@@ -577,8 +570,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         }),
       });
       const parentTurn = await Effect.runPromise(Queue.take(provider.started));
-      const mcpMount = provider.opens.at(-1)?.orchestrationMcp;
-      if (!mcpMount) throw new Error("Expected orchestrationMcp mount");
+      const mcpMount = provider.mountFor(parentTurn.threadId);
 
       // Spawn d1 (will complete) and d2 (will be cancelled via desktop).
       const s1 = await waitFor(
@@ -707,7 +699,7 @@ it("reclaims active children on DELETE and archive without terminating a sibling
       }) });
       expect(res.status).toBe(200);
       const parent = await Effect.runPromise(Queue.take(provider.started));
-      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const mount = provider.mountFor(parent.threadId);
       async function spawn(requestKey: string) {
         const result = await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
           { prompt: requestKey, requestKey, runtimeMode: "read-only" }), res => !res.isError);
@@ -766,7 +758,7 @@ it("binds spawn to the current input, freezes Crew membership and records autono
         commandId, selection, prompt: "@Reviewer", executionMentions, collaborationEnabled: true,
       });
       const turn = await Effect.runPromise(Queue.take(provider.started));
-      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const mount = provider.mountFor(turn.threadId);
       const spawn = (args: Record<string, unknown>) => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
         { prompt: "Review", runtimeMode: "read-only", requestKey: "same", ...args });
       await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {}), res => !res.isError);
@@ -817,7 +809,7 @@ it("admits a named preset and a separate target independently, never as a cross-
     const context = turn.hostInstructions?.find(block => block.key === "execution_mentions")?.text;
     expect(context).toContain(presetId);
     expect(context).toContain(target.model);
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(turn.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), r => !r.isError);
     const spawn = (args: object) => call("agent_spawn", { prompt: "Review", runtimeMode: "read-only", ...args });
@@ -853,7 +845,7 @@ it("fences MCP follow-ups by the active input across queue edits and continuatio
     await post("/api/threads/launch", { threadId: "owner", commandId: "launch", prompt: "Start", selection,
       collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } });
     const call = (name: string, args = {}) => {
-      const mount = provider.opens.findLast(open => open.orchestrationMcp?.tools.includes("agent_follow_up"))!.orchestrationMcp!;
+      const mount = provider.mountFor("owner");
       return mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     };
     const activeParent = async () => {
@@ -955,8 +947,8 @@ it("requires the exact project Skill in the actual worktree, including legacy ed
         executionMentions: ids.map(presetId => ({ kind: "preset", presetId })) }),
     });
     expect(launched.status).toBe(200);
-    await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const parentTurn = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.mountFor(parentTurn.threadId);
     const spawn = (presetId: string) => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
       { presetId, prompt: "Review", isolation: "worktree", requestKey: presetId });
     await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {}), res => !res.isError);
@@ -998,8 +990,8 @@ it("rechecks named recipients on a new input but replays an accepted retry after
     const path = "/api/threads/" + threadId;
     await create("threads/launch", { commandId: "launch", threadId, selection, prompt: "Start",
       binding: { projectId, worktreeId: null }, collaborationEnabled: true }, "POST");
-    await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const parentTurn = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.mountFor(parentTurn.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), res => !res.isError);
     const spawned = await call("agent_spawn", { prompt: "Review", title: "Reviewer", runtimeMode: "read-only" });
@@ -1085,7 +1077,7 @@ it("preserves bare target chips on models with default optionDescriptors across 
       { kind: "target", target: bareOther, label: "codex / other" },
     ]);
 
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(parentTurn.threadId);
     const spawned = await waitFor(
       () => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn", {
         target: bareReasoned,
@@ -1148,7 +1140,7 @@ it("allows @child_thread mention when target_unavailable for in-place model swit
       collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null },
     })).status).toBe(200);
     const parentTurn1 = await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(parentTurn1.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), r => !r.isError);
 
@@ -1366,7 +1358,7 @@ it("allows following up both a named child and a newly spawned child under mixed
       collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null },
     })).status).toBe(200);
     const parentTurn1 = await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(parentTurn1.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), r => !r.isError);
 
@@ -1392,7 +1384,7 @@ it("allows following up both a named child and a newly spawned child under mixed
     })).status).toBe(200);
     const parentTurn2 = await Effect.runPromise(Queue.take(provider.started));
     expect(parentTurn2.threadId).toBe("mixed-parent");
-    const mixedMount = provider.opens.findLast(open => open.orchestrationMcp?.tools.includes("agent_follow_up"))!.orchestrationMcp!;
+    const mixedMount = provider.mountFor(parentTurn2.threadId);
     const callMixed = (name: string, args = {}) => mcpCall(mixedMount.endpointUrl, mixedMount.bearerToken, name, args);
     await waitFor(() => callMixed("agent_targets"), r => !r.isError);
 
@@ -1418,7 +1410,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     const defaults = { selection: { instanceId: "codex", model: "test" }, binding: { projectId: project.id, worktreeId: null } };
 
-    // 1) Natural root thread (no collaborationEnabled, no executionMentions): mounts parent scope (15 tools), allows direct spawn, never fabricates not_dispatched on plain-text @Agent.
+    // 1) A natural root mounts parent scope and can spawn without a structured mention.
     const natural = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
       method: "POST",
       body: JSON.stringify({
@@ -1432,12 +1424,11 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(natural.status).toBe(200);
     expect(natural.body.thread.collaborationEnabled).toBe(true);
     const natTurn = await Effect.runPromise(Queue.take(provider.started));
-    const natMount = provider.opens.at(-1)?.orchestrationMcp;
-    expect(natMount?.tools).toContain("agent_spawn");
-    expect(natMount?.tools.length).toBe(15);
-    expect(natMount?.staticInstructions).toContain("never driver-native subagents");
+    const natMount = provider.mountFor(natTurn.threadId);
+    expect(natMount.tools).toEqual(expectedMcpTools.parent);
+    expect(natMount.staticInstructions).toContain("never driver-native subagents");
 
-    const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount!.endpointUrl, natMount!.bearerToken, name, args);
+    const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount.endpointUrl, natMount.bearerToken, name, args);
     const memberA = await waitFor(() => callNat("agent_spawn", { prompt: "首屏布局", title: "首屏布局", requestKey: "layout" }), r => !r.isError);
     const memberB = await callNat("agent_spawn", { prompt: "记录逻辑", title: "记录逻辑", requestKey: "logic" });
     expect(memberA.isError).toBe(false);
@@ -1463,9 +1454,9 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(listNat.body.notDispatched).toEqual([]);
     await provider.completeTurn(natTurn);
     const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
-    const childMount = provider.opens.at(-1)?.orchestrationMcp;
-    expect(childMount?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
-    expect((await mcpCall(childMount!.endpointUrl, childMount!.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
+    const childMount = provider.mountFor(childTurn1.threadId);
+    expect(childMount.tools).toEqual(expectedMcpTools.board);
+    expect((await mcpCall(childMount.endpointUrl, childMount.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(childTurn1);
     const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
     await provider.completeTurn(childTurn2);
@@ -1483,7 +1474,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     expect(roLaunch.status).toBe(200);
     const roTurn = await Effect.runPromise(Queue.take(provider.started));
-    const roMount = provider.opens.at(-1)!.orchestrationMcp!;
+    const roMount = provider.mountFor(roTurn.threadId);
     const roCall = (name: string, args: Record<string, unknown> = {}) => mcpCall(roMount.endpointUrl, roMount.bearerToken, name, args);
     const roDenied = await waitFor(() => roCall("agent_spawn", { prompt: "write", runtimeMode: "auto", requestKey: "escalate" }), r => r.data.code !== "caller_not_authorized");
     expect(roDenied.isError).toBe(true);
@@ -1494,8 +1485,7 @@ it("enables traceable parent delegation by default on natural root threads while
     const roChild = await Effect.runPromise(Queue.take(provider.started));
     await provider.completeTurn(roChild);
 
-    // 3) Explicit collaborationEnabled: false keeps root scope (5 tools only) and blocks agent_spawn.
-    const opensBeforeDis = provider.opens.length;
+    // 3) Disabling collaboration keeps root scope and blocks agent_spawn.
     const disabled = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
       method: "POST",
       body: JSON.stringify({
@@ -1514,9 +1504,8 @@ it("enables traceable parent delegation by default on natural root threads while
       await provider.completeTurn(disTurn);
       disTurn = await Effect.runPromise(Queue.take(provider.started));
     }
-    const disMount = provider.opens.slice(opensBeforeDis).find(open => open.orchestrationMcp?.tools.length === 5)?.orchestrationMcp
-      ?? provider.opens.at(-1)!.orchestrationMcp!;
-    expect(disMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+    const disMount = provider.mountFor(disTurn.threadId);
+    expect(disMount.tools).toEqual(expectedMcpTools.root);
     expect(disMount.staticInstructions).not.toContain("agent_spawn");
     expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(disTurn);

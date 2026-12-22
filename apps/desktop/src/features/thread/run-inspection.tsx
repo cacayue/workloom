@@ -1,0 +1,210 @@
+import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
+import { Activity, ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import { StatusDot } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { clock, facts, mergeInspectionPage, originalMessage, stageName, summary, type InspectionOrigin, type Locate } from "./run-evidence";
+import { ContextHistory, MemberHistory } from "./run-relationships";
+import { RunTimeline } from "./run-timeline";
+
+type Trigger = { target: RunDetailsQuery; triggerRef?: Ref<HTMLButtonElement> };
+const OpenInspection = createContext<((origin: InspectionOrigin) => void) | null>(null);
+type Props = {
+  read: (query: RunDetailsQuery, signal: AbortSignal) => Promise<RunDetailsPage | "unavailable">;
+  onLocate?: Locate;
+} & (Trigger | {
+  children: ReactNode;
+  revision: string;
+  locationRef: RefObject<HTMLButtonElement | null>;
+  onBegin: (origin: InspectionOrigin) => void;
+});
+type View = "timeline" | "context" | "members";
+type State = RunDetailsPage | "unavailable" | "error" | "loading";
+
+const reasons = {
+  measurement_disabled: "inspectDisabled", collaboration_incomplete: "inspectIncomplete",
+  expired_or_missing: "inspectExpired", sync_gap: "inspectSyncGap", cursor_reset: "inspectCursorReset",
+  transport_unresolved: "inspectTransport", unknown_before_upgrade: "inspectLegacy", legacy_continuity: "inspectLegacy",
+  input_anchor_incomplete: "inspectAnchor", attempt_anchor_incomplete: "inspectAnchor", handoff_incomplete: "inspectAnchor",
+} as const;
+
+function InspectionBody({ page, target, locate }: {
+  page: RunDetailsPage; target: RunDetailsQuery; locate: Locate | undefined;
+}) {
+  const { t } = useTranslation("workbench");
+  const [view, setView] = useState<View>("timeline");
+  const { status, tone, run, approval, last, observations, refusal } = summary(page, target, t);
+  const gaps = new Set(page.gaps.map(gap => Object.hasOwn(reasons, gap) ? t(reasons[gap as keyof typeof reasons]) : t("inspectGap")));
+  const runId = run?.id;
+  const showViews = target.by !== "thread" && (!!run || observations.length > 0);
+  return <>
+    <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6">
+      <div className="min-w-0 space-y-1">
+        <h2 className="flex items-center gap-2 text-heading"><StatusDot tone={tone} />{status}</h2>
+        {last && <p className="text-meta text-secondary">{t(page.hasMore ? "inspectLoadedLatest" : "inspectLatest", { stage: stageName(last.point.stage, t) })}
+          {" · "}<code>{clock(last.point.receivedAtMs)}</code></p>}
+        {!run && refusal && <p className="break-words text-meta text-secondary">
+          {refusal.reason === "Runtime:ModelUnavailable" ? t("modelUnavailable") : <code>{refusal.reason}</code>}
+          {typeof refusal.observed_at_ms === "number" && <> · {t("inspectObserved")} <code>{clock(refusal.observed_at_ms)}</code></>}
+        </p>}
+      </div>
+      {approval && locate && typeof runId === "string" &&
+        <Button variant="outline" onClick={() => locate({ kind: "approval", id: runId,
+          attemptId: typeof run?.wait_attempt_id === "string" ? run.wait_attempt_id : null })}>
+          {t("inspectApproval")} <ArrowUpRight aria-hidden="true" />
+        </Button>}
+    </div>
+    {showViews && <div className="mt-4 px-4 sm:px-6">
+      <SegmentedControl<View> aria-label={t("inspectViews")} value={view} onValueChange={setView} fullWidth
+        options={[{ value: "timeline", label: t("inspectTimeline") }, { value: "context", label: t("inspectContext") },
+          { value: "members", label: t("inspectMembers") }]} />
+    </div>}
+    <div key={view} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+      {gaps.size > 0 && <p className="break-words text-meta text-amber">{t("inspectGaps")} · {[...gaps].join(" · ")}</p>}
+      {target.by === "thread" && facts(page, "run").map(item => {
+        const id = item.id;
+        return typeof id === "string" && <div className="flex flex-wrap items-center justify-between gap-1" key={id}>
+          <code className="break-all text-meta">{id}</code>
+          {locate && <Button size="xs" onClick={() => locate({ kind: "run", id })}>{t("runDetails")} <ArrowUpRight aria-hidden="true" /></Button>}
+        </div>;
+      })}
+      {showViews && (view === "timeline" ? <RunTimeline page={page} observations={observations} />
+        : view === "context" ? <ContextHistory page={page} locate={locate} />
+        : <MemberHistory page={page} locate={locate} />)}
+      {(run || !refusal) && <p className="break-all text-meta text-secondary">
+        {run || target.by === "run" ? t("runIdLabel") : t(target.by === "input" ? "inspectInput" : target.by === "thread" ? "inspectThread" : "inspectCommand")} <code>{run?.id ?? target.id}</code>
+      </p>}
+    </div>
+  </>;
+}
+
+export function InspectionAction({ target, triggerRef }: Trigger) {
+  const open = useContext(OpenInspection);
+  const { t } = useTranslation("workbench");
+  const { by, id } = target;
+  // The queue can disappear just after focus returns, if the thread stream trails the detail query.
+  const followDispatch = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || by !== "input") return;
+    return () => {
+      if (document.activeElement !== button) return;
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) originalMessage({ target: { by, id }, button })?.focus();
+      });
+    };
+  }, [by, id]);
+  const compact = target.by !== "run";
+  const label = t(compact ? "inspectInspect" : "inspectTimeline");
+  return open && <Button ref={triggerRef ?? followDispatch} size={compact ? "iconSm" : "sm"} variant={compact ? "ghost" : "outline"}
+    className="font-sans" aria-label={label} title={label} onClick={event => open({ target, button: event.currentTarget })}>
+    <Activity className="size-3.5" aria-hidden="true" />{!compact && label}
+  </Button>;
+}
+
+function InspectionEntry(props: Props) {
+  const { t } = useTranslation("workbench");
+  const [target, setTarget] = useState<RunDetailsQuery>();
+  const [state, setState] = useState<State>("loading");
+  const [loading, setLoading] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const origin = useRef<InspectionOrigin | null>(null);
+  const previous = useRef<RunDetailsPage | undefined>(undefined);
+  const page = typeof state === "object" ? state : undefined;
+  const revision = "revision" in props ? props.revision : undefined;
+  const live = revision !== undefined && state !== "unavailable" && !!target;
+
+  function close() {
+    request.current?.abort();
+    request.current = null;
+    previous.current = undefined;
+    setTarget(undefined);
+    setState("loading");
+    setLoading(false);
+  }
+
+  function finalFocus() {
+    const link = "locationRef" in props ? props.locationRef.current : null;
+    const element = link ?? (origin.current && originalMessage(origin.current));
+    element?.scrollIntoView({ block: "nearest" });
+    return element;
+  }
+
+  async function load(query: RunDetailsQuery) {
+    if (request.current) return;
+    const current = new AbortController();
+    request.current = current;
+    setLoading(true);
+    const last = previous.current;
+    if (!last) setState("loading");
+    try {
+      const next = await props.read(last ? { ...query, cursor: last.cursor } : query, current.signal);
+      if (current.signal.aborted) return;
+      previous.current = next === "unavailable" ? undefined : mergeInspectionPage(last, next);
+      setState(previous.current ?? "unavailable");
+    } catch {
+      if (!current.signal.aborted) setState("error");
+    } finally {
+      if (!current.signal.aborted) {
+        request.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  useEffect(() => () => request.current?.abort(), []);
+  const refresh = useEffectEvent(() => {
+    if (target && state !== "unavailable" && !document.hidden) void load(target);
+  });
+  useEffect(() => {
+    if (revision !== undefined) refresh();
+  }, [revision]);
+  // A member read, a new measurement or a permission change need not advance the thread sequence.
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(refresh, 3000);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [live]);
+
+  return <OpenInspection.Provider value={from => {
+    origin.current = from;
+    if ("onBegin" in props) props.onBegin(from);
+    setTarget(from.target);
+    void load(from.target);
+  }}>
+    {"children" in props ? props.children : <InspectionAction {...props} />}
+    <Dialog open={!!target} onOpenChange={next => { if (!next) close(); }} finalFocus={finalFocus}
+      title={t("runDetails")} size="lg" chrome="centered">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-4 py-2.5 sm:px-6">
+        <h1 className="text-page-title">{t("runDetails")}</h1>
+        <div className="flex items-center gap-1">
+          {target && page && !page.hasMore && <Button size="icon" aria-label={t("inspectRetry")} title={t("inspectRetry")}
+            disabled={loading} onClick={() => void load(target)}><RefreshCw aria-hidden="true" /></Button>}
+          <DialogClose render={<Button size="sm" />}><ArrowLeft aria-hidden="true" />{t("inspectBack")}</DialogClose>
+        </div>
+      </header>
+      {target && page && (page.entries.length > 0 || page.gaps.length > 0) ?
+        <InspectionBody target={target} page={page} locate={props.onLocate && (source => { close(); props.onLocate?.(source); })} /> :
+        <div className="flex flex-col items-center gap-4 px-4 py-12 text-body text-secondary">
+          <output>{state === "loading" ? t("inspectReading") : state === "error" ? t("inspectError") :
+            state === "unavailable" ? t("inspectUnavailable") : t("inspectEmpty")}</output>
+          {target && state === "error" && <Button variant="outline" onClick={() => void load(target)}>{t("inspectRetry")}</Button>}
+        </div>}
+      {target && page?.hasMore && <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-hairline px-4 py-2 text-meta text-secondary sm:px-6">
+        <output>{t(loading ? "inspectReading" : "inspectPartial")}</output>
+        <Button variant="outline" disabled={loading} onClick={() => void load(target)}>{t("inspectNext")}</Button>
+      </footer>}
+    </Dialog>
+  </OpenInspection.Provider>;
+}
+
+export function RunInspection(props: Props) {
+  return <InspectionEntry key={"target" in props ? JSON.stringify([props.target.by, props.target.id]) : "conversation"} {...props} />;
+}

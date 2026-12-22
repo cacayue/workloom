@@ -90,6 +90,7 @@ if (parentPort && workerData?.kind === "isolated-measurements") serve(workerData
 // Only the isolated experiment creates a writer.
 export function createMeasurementWriter(directory: string, schema: typeof measurementPoint) {
   const pending: Point[] = [];
+  const readers = new Map<() => void, Point>();
   let scheduled: NodeJS.Timeout | undefined;
   let inFlight = 0;
   let duplicates = 0;
@@ -114,6 +115,8 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
     }
     inFlight = 0;
     for (const point of pending.splice(0)) count(point.source, "writer_unavailable");
+    for (const resume of readers.keys()) resume();
+    readers.clear();
     void current?.terminate();
   }
   function flush() {
@@ -147,6 +150,11 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
             else if (n === 0) duplicates++;
             else count(batch[i]!.source, "write_failed");
           });
+          for (const [resume, point] of readers) {
+            if (!batch.includes(point)) continue;
+            readers.delete(resume);
+            resume();
+          }
         }
         flush();
       });
@@ -157,6 +165,12 @@ export function createMeasurementWriter(directory: string, schema: typeof measur
   }
   return {
     open,
+    // The queue is FIFO. Wait only through the last rejection already queued;
+    // a failed batch also wakes readers, which use committed evidence only.
+    waitForRejections() {
+      const point = pending.findLast(p => p.source === "runtime" && p.stage === "rejected");
+      if (point) return new Promise<void>(resume => readers.set(resume, point));
+    },
     // Avoid allocating identifiers and serializing points after loss of the writer.
     dropIfUnavailable(source: Point["source"], n: number) {
       if (!stopped) return false;

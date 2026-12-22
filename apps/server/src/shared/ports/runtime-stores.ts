@@ -1,5 +1,5 @@
 import type { HistoryRound } from "@workloom/contracts";
-import type { WorkingBoardStore } from "./working-board.ts";
+import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
@@ -260,6 +260,9 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 }
 
 export interface RuntimeStores {
+  authorizeAgent(caller: BoardCaller): {
+    rootId: string; runId: string; attemptId: string; members: ReadonlySet<string>;
+  };
   board: WorkingBoardStore;
   delegations: DelegationStore;
   presets: ExecutionPresetsStore;

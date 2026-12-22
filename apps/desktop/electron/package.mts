@@ -12,7 +12,10 @@ mkdirSync(output, { recursive: true });
 const projectDir = mkdtempSync(join(output, "stage-"));
 const host = join(projectDir, "host");
 const pkg = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
-const distribution = process.argv.includes("--linux");
+const candidate = process.argv.find(arg => arg.startsWith("--deb-candidate="))?.slice("--deb-candidate=".length);
+if (candidate !== undefined && !/^\d+\.\d+\.\d+-[a-z]+\d*\.\d+$/.test(candidate))
+  throw new Error("Expected a prerelease version such as 1.10.0-a2.1");
+const distribution = candidate !== undefined || process.argv.includes("--linux");
 const release = "1.6.2";
 const electronDist = dirname(createRequire(import.meta.url)("electron"));
 cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
@@ -25,7 +28,11 @@ cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
 
 // Keep the Pi extension as an actual module: Pi loads it by its absolute path.
 await build({
-  entryPoints: [join(server, "main.js")], outfile: join(host, "bin/main.js"),
+  entryPoints: {
+    main: join(server, "main.js"),
+    ...(candidate && { "run-details": join(server, "../scripts/run-details-deb.mts") }),
+  },
+  outdir: join(host, "bin"),
   bundle: true, platform: "node", format: "esm", target: "node24", minifyWhitespace: true,
   banner: { js: "import {createRequire as nodeRequire} from 'node:module';const require=nodeRequire(import.meta.url);" },
   plugins: [{
@@ -56,7 +63,7 @@ function secureDistribution(directory: string) {
 }
 
 // Keep both versions for local upgrade verification. Neither target publishes artifacts.
-for (const version of distribution ? [release + "-rc.1", release] : [release]) {
+for (const version of candidate ? [candidate] : distribution ? [release + "-rc.1", release] : [release]) {
   const debName = `workloom_${version}_amd64.deb`;
   writeFileSync(join(projectDir, "package.json"), JSON.stringify({
     name: "workloom", version, type: "module", main: "main.js", desktopName: "workloom.desktop",
@@ -65,7 +72,7 @@ for (const version of distribution ? [release + "-rc.1", release] : [release]) {
   }));
   await builder.build({
     projectDir, publish: "never",
-    targets: builder.Platform.LINUX.createTarget(distribution ? ["deb", "AppImage"] : ["dir"], builder.Arch.x64),
+    targets: builder.Platform.LINUX.createTarget(candidate ? ["deb"] : distribution ? ["deb", "AppImage"] : ["dir"], builder.Arch.x64),
     config: {
       appId: "io.workloom.desktop", productName: "Workloom", electronVersion: pkg.devDependencies.electron, electronDist,
       npmRebuild: false, toolsets: { appimage: "1.0.3" },
@@ -79,6 +86,14 @@ for (const version of distribution ? [release + "-rc.1", release] : [release]) {
         if (distribution) {
           const launcher = readFileSync(join(desktop, "electron/AppRun"), "utf8");
           writeFileSync(join(appOutDir, "AppRun"), launcher.replaceAll("@DEB_PACKAGE@", debName), { mode: 0o755 });
+        }
+        if (candidate) {
+          writeFileSync(join(appOutDir, "workloom-run-details"), `#!/bin/sh
+set -eu
+appdir=$(dirname "$(readlink -f -- "$0")")
+export ELECTRON_RUN_AS_NODE=1
+exec "$appdir/workloom" "$appdir/resources/host/bin/run-details.js" "$@"
+`, { mode: 0o755 });
         }
         secureDistribution(appOutDir);
       },

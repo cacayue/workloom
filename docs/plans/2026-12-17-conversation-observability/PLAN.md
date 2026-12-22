@@ -1,10 +1,10 @@
 # Workloom Agent 工作连续性与执行可观测性
 
-2026-12-17 建立 · 2026-12-20 拆分 · 前期调研 · 代码基线 `milestone/m1.9@67e92f9a` · **A 默认、C 按需；已排入 [M1.10](../../milestones/M1.10.md)，前两批已合入，第三批待开发授权。**
+2026-12-17 建立 · 2026-12-20 拆分 · 前期调研 · 代码基线 `milestone/m1.9@67e92f9a` · **A 默认、C 按需；已排入 [M1.10](../../milestones/M1.10.md)，前两批已合入，第三批分入口验收中，Desktop 接线待人工签字。**
 
 用户从原对话的「运行详情」进入，先看一次发送卡在哪一步，再沿同一项工作追问：换模型后接上了哪些输入？成员结果被谁读取、是否采用？当前由哪个线程负责交付？次日重开，应能从同一组记录查回这些答案和仍缺的证据。
 
-[图文评审页](review.html) · [源码案例与采集链路](01-source-and-flow.md) · [数据、权限与恢复](02-recording.md) · [界面、指标与交付验收](03-delivery.md) · [第一批执行计划](04-batch-one.md) · [第二批执行计划](05-batch-two.md) · [第三批：UI、CLI、MCP 与成果追踪](06-batch-three.md)
+[图文评审页](review.html) · [源码案例与采集链路](01-source-and-flow.md) · [数据、权限与恢复](02-recording.md) · [界面、指标与交付验收](03-delivery.md) · [第一批执行计划](04-batch-one.md) · [第二批执行计划](05-batch-two.md) · [第三批：UI、CLI、MCP 与成果追踪](06-batch-three.md) · [本机 Host 接入与 MCP 权限测试重构](07-host-access-and-mcp.md)
 
 [架构专题](../../architecture/11-observability.md) · [事实目录](../../architecture/11-facts.md) · [本地工作项](../../milestones/M1.10.md#交付计划)
 

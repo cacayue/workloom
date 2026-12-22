@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
-import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
+import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestScope, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
 import {
@@ -92,7 +92,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     {pending.map(item => {
       const { task, request } = item;
       const key = requestKey(item);
-      return <RuntimeRequestView key={key} saved={answers.get(key)}
+      return <RuntimeRequestView key={key} threadId={task.childThreadId} saved={answers.get(key)}
         onDraft={value => setAnswers(previous => new Map(previous).set(key, value))}
         source={task.title ?? task.role ?? task.handle} request={request}
         onRespond={async answer => { await props.onRespond?.(task.childThreadId, request.id, answer); }} />;
@@ -157,7 +157,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     </Popover.Portal>
   </Popover.Root>;
 
-  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
+  return <RuntimeRequestScope><div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
     <section aria-label={title} className={(selected || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
       {(props.showHeader || (board && narrow) || list.length > 0 && (narrow || !!selected || !!pending.length)) && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         <h1 ref={!selected ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>
@@ -207,7 +207,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
         />
       )}
     </section>
-  </div>;
+  </div></RuntimeRequestScope>;
 }
 
 function MemberFollowUpPane({

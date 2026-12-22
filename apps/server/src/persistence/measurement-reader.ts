@@ -47,6 +47,7 @@ export function readMeasurements(directory: string | undefined, now: number, tar
       try {
         const parsed = measurementPoint.safeParse({ ...JSON.parse(String(links)), ...fields });
         if (!parsed.success) { gaps.add("unsupported_point"); continue; }
+        if (Object.values(parsed.data).includes(undefined)) { gaps.add("invalid_point"); continue; }
         expires = Math.min(expires, Number(stored) + day);
         rows.push({ id: Number(id), point: parsed.data });
       } catch {

@@ -20,6 +20,7 @@ import { createSendCommandStore } from "../../persistence/runtime/runtime-store.
 import { RunExecutorError } from "../../shared/runtime-errors.ts";
 import { createDelegationKernel } from "../../runtime/delegation-kernel.ts";
 import { createOrchestrationFacade } from "../../runtime/orchestration-facade.ts";
+import { expectedMcpTools } from "../../runtime/__tests__/host-harness.testkit.ts";
 import { MCP_PATH, McpSessionRegistry } from "../mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../orchestration-handlers.ts";
 import { createMcpServer } from "../orchestration-mcp-server.ts";
@@ -27,13 +28,9 @@ import { assertOrchestrationToolSchemas, boardTools, orchestrationTools, rootToo
 
 it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual([
-    "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
-    "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
-    "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write",
-  ]);
-  expect(rootTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
-  expect(boardTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread"]);
+  expect(orchestrationTools.map(t => t.name)).toEqual(expectedMcpTools.parent);
+  expect(rootTools.map(t => t.name)).toEqual(expectedMcpTools.root);
+  expect(boardTools.map(t => t.name)).toEqual(expectedMcpTools.board);
   for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) expect(tool.description.length).toBeLessThan(100);
   const registry = new McpSessionRegistry();
   const { mount } = registry.issue("parent", "test");
@@ -70,23 +67,23 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(mount.staticInstructions).toContain("transferTargets");
   expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
   expect(mount.staticInstructions).toContain("transferred or closed deliverables");
-  expect(mount.instructionFingerprint).toBe("f5bda25d4b3846c90d7a07b7c3ad24661e8967d278aa2476a7007e019383ef5e");
+  expect(mount.instructionFingerprint).toBe("fb0d982ac602327980407c541c8caba0096e17bb9a9bb558f1df268231776843");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
-  expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+  expect(rootMount.tools).toEqual(expectedMcpTools.root);
   expect(rootMount.staticInstructions).toContain("handoff_read");
   expect(rootMount.staticInstructions).toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
   expect(rootMount.staticInstructions).toContain("transferTargets");
-  expect(rootMount.instructionFingerprint).toBe("c44a66514d1dc8e721722ae5afe5a27efb1dd9c6e67463aebd026847c763851b");
+  expect(rootMount.instructionFingerprint).toBe("75452a355c0e3ab68543ce35b3564f61e9603e708a2e14d8f41a2b0a373b9c60");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
-  expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+  expect(boardMount.tools).toEqual(expectedMcpTools.board);
   expect(boardMount.staticInstructions).toContain("Never read other threads");
   expect(boardMount.staticInstructions).not.toContain("handoff_read");
   expect(boardMount.staticInstructions).not.toContain("handoff_transfer");
   expect(boardMount.staticInstructions).not.toContain("agent_spawn");
-  expect(boardMount.instructionFingerprint).toBe("8eb2ef9f92cd46cc9df454bea6aaf509d180d4ed637d8109519392c7583c77e1");
+  expect(boardMount.instructionFingerprint).toBe("89b180aca9d0777653c1e08f568a729b454da1a09e74fe6406c9131f315140f8");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {

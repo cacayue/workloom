@@ -11,6 +11,7 @@ export type WindowAction = keyof typeof windowActions;
 export type DesktopCommand = "new" | "settings" | "sidebar" | "surface" | { threadId: string };
 
 export type DesktopBridge = {
+  measurements: boolean;
   chooseDirectory: () => Promise<string | null>;
   revealFile: (threadId: string, path: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;

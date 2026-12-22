@@ -1,4 +1,4 @@
-import { DELEGATION_RESULT_DISPOSITIONS, RESPONSIBILITY_TRANSFER_ACTIONS, RUNTIME_MODES } from "@workloom/contracts";
+import { DELEGATION_RESULT_DISPOSITIONS, RESPONSIBILITY_TRANSFER_ACTIONS, RUNTIME_MODES, runDetailsPageSchema, runDetailsQuerySchema } from "@workloom/contracts";
 
 const string = { type: "string" };
 const object = (properties: object, required: string[] = []) => ({ type: "object", properties, required });
@@ -23,6 +23,17 @@ const readThreadTool = {
     threadId: string, offset: { type: "integer" }, limit: { type: "integer" },
     view: { type: "string", enum: ["rounds", "input"] }, inputId: string, beforeInputId: string,
   }, ["threadId"]),
+} as const;
+
+const runDetailsTool = {
+  name: "agent_query_run_details",
+  description: "Read authorized send, waits and result history. Page by cursor; limit 1–500 (default 100).",
+  annotations: { readOnlyHint: true, openWorldHint: false },
+  inputSchema: object({
+    by: { type: "string", enum: runDetailsQuerySchema.shape.by.options },
+    id: string, cursor: string, limit: { type: "integer" },
+  }, ["by", "id"]),
+  outputSchema: runDetailsPageSchema.toJSONSchema(),
 } as const;
 
 const handoffTools = [
@@ -75,12 +86,14 @@ const sharedBoardTools = [
 export const boardTools = [
   ...sharedBoardTools,
   readThreadTool,
+  runDetailsTool,
 ] as const;
 
 export const rootTools = [
   ...sharedBoardTools,
   readThreadTool,
   ...handoffTools,
+  runDetailsTool,
 ] as const;
 
 export const orchestrationTools = [
@@ -125,6 +138,7 @@ export const orchestrationTools = [
   }) },
   ...handoffTools,
   ...sharedBoardTools,
+  runDetailsTool,
 ] as const;
 
 function check(schema: unknown) {

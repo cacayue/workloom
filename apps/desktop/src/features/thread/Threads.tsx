@@ -10,6 +10,8 @@ import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
+import { InspectionAction } from "./run-inspection";
+import { InspectionLocation, LiveRunInspection } from "./live-run-inspection";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import type { CrewMixSelection } from "./draft-store";
 import { slotLabel, usableSlot, toQueueTrayItems } from "./composer-options";
@@ -86,7 +88,15 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
   const rejectedId = failure?.params?.referenceId;
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
-  const composerMessage = rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
+  const message = rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
+  const commandId = failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
+  const composerMessage = commandId ? <>
+    <Banner tone="danger"><div className="flex items-center justify-between gap-2">
+      <div className="min-w-0">{message || t("inspectReceipt")}</div>
+      <InspectionAction target={{ by: "command", id: commandId }} />
+    </div></Banner>
+    {localDraft && <InspectionLocation />}
+  </> : message;
   const banners = (error || projectsFailed) ? (
     <>
       {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
@@ -96,6 +106,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   return (
+    <LiveRunInspection threadId={id ?? localDraft?.reservedThreadId}
+      revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
     <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && !thread.archivedAt && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
@@ -179,6 +191,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} motionSuppressed={motionSuppressed} tray={thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+              renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
               onResumeQueue={!activeRun && !isSettled ? () => void mutate() : undefined}
               onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
@@ -192,5 +205,6 @@ export function Conversation(props: Parameters<typeof useConversationController>
         }
       />
     </article>
+    </LiveRunInspection>
   );
 }

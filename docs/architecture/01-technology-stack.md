@@ -51,6 +51,16 @@ Effect 限定在服务端基础设施与资源编排层：
   - 浏览器与渲染进程不持有 Provider 密钥，不直接访问工作目录或执行 Shell；
   - 关闭窗口、切换页面或刷新浏览器不向 Provider 发送停止指令；重开仅按游标补读状态。
 
+### 本机客户端接入
+
+**当前实现**：[打包入口](../../apps/server/src/main.ts)由 Electron 经私有 IPC 传入会话，Host 在随机回环端口监听。开发版 [CLI](../../apps/server/scripts/run-details.mts) 访问已运行的回环 Host。知道端口不等于持有桌面会话。
+
+**目标架构（权限边界已确认，尚未开放）**：Host 的启动、恢复和退出仍归原宿主。客户端只发现并连接既有实例，核对实例、协议版本和访问范围；发现失败不能代启动或转连其他实例。首个能力只开放[运行详情](11-observability.md#查询与运行详情)，不转发完整业务 API。连接中断不停止业务，重连重新授权。
+
+首期仅 Linux deb。Desktop 保留私有会话；CLI 通过本机授权取得独立的运行详情只读会话，最长两分钟，命令结束即撤销。MCP 仅使用已绑定的 Agent 会话。Host 每页重验身份与对象权限，三种凭据不可互换。
+
+本批采用应用层授权，不加外层沙箱，不要求每次连接弹窗。端点可达不代表获权；能使用同一本机授权材料的进程可能以 CLI 身份操作，短期会话不能证明是人发起。验证与回退见[重构计划](../plans/2026-12-17-conversation-observability/07-host-access-and-mcp.md)。
+
 ## 目标代码边界
 
 当前实际目录结构以 [现行代码领域地图 · 按目录反查](codebase-domain-map.md#4-按目录反查领域职责) 为准（`apps/desktop`、`apps/server`、`packages/contracts`、`packages/provider-core`）。以下仅说明未来随真实需求演进时的目标拆分边界，**不是当前已存在目录**：

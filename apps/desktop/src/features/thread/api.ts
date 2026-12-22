@@ -2,7 +2,7 @@ import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
-  InterruptDelegationBody,
+  InterruptDelegationBody, RunDetailsQuery,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
 import { measureSend, type SendClick } from "@/api/send-measurement";
@@ -27,6 +27,14 @@ export interface FollowUpCommand {
 
 export const HISTORY_PAGE = 24;
 export const threads = {
+  async runDetails(body: RunDetailsQuery, signal: AbortSignal) {
+    try {
+      return await api.runDetails.query({ body }, { signal });
+    } catch (error) {
+      if (error instanceof ApiClientError && (error.status === 401 || error.status === 403 || error.status === 404)) return "unavailable" as const;
+      throw error;
+    }
+  },
   async boardSource(threadId: string, body: BoardSourceQuery, signal: AbortSignal) {
     try {
       return await api.threads.boardSource({ params: { threadId }, body }, { signal });

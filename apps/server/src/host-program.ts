@@ -20,7 +20,8 @@ import { ProviderDriverRegistry } from "./providers/driver-registry.ts";
 import { createProviderHost } from "./providers/provider-host.ts";
 import { makeProviderRegistryLayer } from "./providers/provider-registry.ts";
 import { resolveScratchDirectory } from "./runtime/scratch-directory.ts";
-import { makeRuntimeHostLayer } from "./runtime/runtime-host.ts";
+import { makeRuntimeHostLayer, RuntimeHost } from "./runtime/runtime-host.ts";
+import type { QueryRunDetails } from "./shared/ports/run-details.ts";
 import { SettingsService, makeSettingsLayer } from "./settings/settings-service.ts";
 import { createHttpTransportServer } from "./transport/http/http-server.ts";
 
@@ -31,12 +32,13 @@ function defaultProviderInstances(
     .map(info => [info.driverKind, { driver: info.driverKind, displayName: info.displayName, enabled: info.hasDefaultInstance }] as const);
 }
 
-function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined, measurement?: HostMeasurement) {
+function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined,
+  queryRunDetails: QueryRunDetails, measurement?: HostMeasurement) {
   return Effect.gen(function* () {
     const db = yield* HostStateDb;
     const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
     const cursor = db.$client.prepare("SELECT coalesce(thread_clocks.high_water,0) AS seq FROM threads LEFT JOIN thread_clocks ON thread_clocks.thread_id=threads.id WHERE threads.id=?");
-    return yield* createHttpTransportServer({ measurement, drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
+    return yield* createHttpTransportServer({ queryRunDetails, measurement, drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
       const row = cursor.get(id);
       return row && Number(row.seq);
     } });
@@ -92,10 +94,12 @@ export const createHostProgram = (
         kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths, processMonitor, measurement).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
-      const transport = yield* makeHttpTransport(providerDrivers, port, session, measurement).pipe(Effect.provide(context));
+      const db = yield* HostStateDb.pipe(Effect.provide(context));
+      const host = yield* RuntimeHost.pipe(Effect.provide(context));
+      const queryRunDetails = createRunQuery(db.$client, authorize, isolatedMeasurementDirectory, host.pendingRequestKinds);
+      const transport = yield* makeHttpTransport(providerDrivers, port, session, queryRunDetails, measurement).pipe(Effect.provide(context));
       ready?.();
       measurement?.hostReady();
-      const db = yield* HostStateDb.pipe(Effect.provide(context));
-      return { ...transport, queryRunDetails: createRunQuery(db.$client, authorize, isolatedMeasurementDirectory), measurementStatus: measurement?.snapshot };
+      return { ...transport, queryRunDetails, measurementStatus: measurement?.snapshot };
     }).pipe(Effect.provide(settingsLayer), Effect.provide(node));
   });

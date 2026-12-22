@@ -19,6 +19,7 @@ export type ThreadFailureKind =
 
 export interface ThreadFailure {
   kind: ThreadFailureKind;
+  commandId?: string;
   code?: string;
   detail?: string;
   params?: Readonly<Record<string, string | number>>;

@@ -400,9 +400,8 @@ export function useConversationController({ model, actions, stream }: {
         if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
           setBlockedSlot({ id, projectId: thread.projectId, worktreeId: thread.worktreeId });
           if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });
-        } else {
-          setFailure(toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error));
         }
+        setFailure({ ...toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error), commandId });
       } finally {
         refresh(true);
         setPending(undefined);

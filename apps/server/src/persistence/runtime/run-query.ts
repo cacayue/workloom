@@ -1,17 +1,20 @@
-import { LOCAL_COMMAND_SCOPE, type ThreadId } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, runDetailsPageSchema, type ThreadId } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { projectMeasurements } from "../../shared/run-projection.ts";
+import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { databaseMeasurements } from "../host-measurement.ts";
+import { collaborationFacts } from "./run-collaboration.ts";
 import { continuityFacts, deliveryFacts } from "./run-continuity.ts";
 import { readMeasurements, rejectionOwner, transportMeasurements } from "../measurement-reader.ts";
 
-type Target = { by: "command" | "thread" | "input" | "run"; id: string };
 type Authorize = (scope: string, threadId: ThreadId) => void | Promise<void>;
 type Row = Record<string, SQLOutputValue>;
 type Entry = { key: string; fact: Row } | ReturnType<typeof projectMeasurements>["events"][number];
 const scope = LOCAL_COMMAND_SCOPE;
 
-function denied(): never { throw new Error("Run details unavailable"); }
+function denied(): never { throw new RuntimeError("Run:NotFound"); }
 
 // Creating a thread later cannot grant access to earlier failed launches,
 // even when a retry used the same command. Suppress the entire failed request.
@@ -31,12 +34,22 @@ function restrictRejections(rows: ReturnType<typeof readMeasurements>["rows"], o
   return { refusals, visible: rows.filter(({ point }) => !hidden.has(point.requestId)) };
 }
 
-export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory?: string) {
+type Pending = (threadId: ThreadId) => { attemptId: string | undefined; kind: "approval" | "user_input" }[];
+
+export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory?: string, pending?: Pending): QueryRunDetails {
   const all = (sql: string, ...args: string[]) => db.prepare(sql).all(...args);
+  async function authorizeObject(id: string) {
+    try { await authorize(scope, id as ThreadId); }
+    catch { denied(); }
+  }
   const cache = new Map<string, { expiry: NodeJS.Timeout; target: string; entries: Map<string, string>; pending: string[]; anchors: Map<string, string>; seq: number }>();
-  return async function queryRunDetails(target: Target, cursor?: string, limit = 100) {
+  return async function queryRunDetails(target, cursor, limit = 100, reader) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new RangeError("Invalid page size");
     const { by, id } = target;
+    // A rejected command may have no receipt. Settle prior refusals before
+    // resolving its owner, then authorize against the current state as usual.
+    const settling = by === "command" && databaseMeasurements.get(db)?.waitForRejections();
+    if (settling) await settling;
     function locate() {
       const receipt = by === "command" ? all("SELECT thread_id,input_id FROM command_receipts WHERE scope=? AND command_id=?", scope, id)[0] : undefined;
       const owner = by === "thread" ? id : by === "command" ? receipt?.thread_id ?? rejectionOwner(directory, id, Date.now())
@@ -48,7 +61,11 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       return { owner, exists, input: by === "input" ? id : receipt?.input_id };
     }
     const { owner, input, exists } = locate();
-    await authorize(scope, owner as ThreadId);
+    if (reader) {
+      if (!exists || !reader.canRead(owner)) denied();
+      if (owner !== reader.threadId) await authorizeObject(reader.threadId);
+    }
+    await authorizeObject(owner);
     // A launch can fail before the thread exists. The Host has one local principal;
     // authorize the original target, then return only the exact command's rejection.
     if (!exists) {
@@ -68,18 +85,27 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
           (SELECT target_run_id FROM thread_inputs WHERE thread_id=? AND id=?))
       ) SELECT id,parent_thread_id,child_thread_id FROM delegations d
       WHERE (parent_thread_id=? OR child_thread_id=?) AND (?='thread' OR
-        parent_run_id IN selected OR bound_run_id IN selected OR EXISTS (
+        parent_run_id IN selected OR bound_run_id IN selected OR follow_up_input_id=? OR EXISTS (
           SELECT 1 FROM delegation_history h WHERE h.delegation_id=d.id AND
-          (h.parent_run_id IN selected OR h.bound_run_id IN selected OR h.input_id=?)))
+          (h.parent_run_id IN selected OR h.bound_run_id IN selected OR h.input_id=? OR
+            h.input_id IN (SELECT input_id FROM runs WHERE id IN selected))) OR EXISTS (
+          SELECT 1 FROM delegation_audit_events a WHERE a.delegation_id=d.id AND
+            a.event_kind='result_disposition' AND a.run_id IN selected))
       ORDER BY id`, owner, by === "run" ? id : "", String(input ?? ""), owner, String(input ?? ""),
-      owner, owner, by, String(input ?? ""));
+      owner, owner, by, String(input ?? ""), String(input ?? ""))
+      .filter(link => !reader || reader.canRead(otherThread(link)));
+    function otherThread(link: Row) {
+      return String(link.parent_thread_id === owner ? link.child_thread_id : link.parent_thread_id);
+    }
     const members = membership();
-    const related = new Set(members.map(link => String(link.parent_thread_id === owner ? link.child_thread_id : link.parent_thread_id)));
-    for (const thread of related) await authorize(scope, thread as ThreadId);
+    const related = new Set(members.map(otherThread));
+    for (const thread of related) await authorizeObject(thread);
     if (related.size) {
-      await authorize(scope, owner as ThreadId);
+      await authorizeObject(owner);
       for (const thread of related) if (!all("SELECT id FROM threads WHERE id=?", thread).length) denied();
     }
+    reader?.recheck();
+    if (reader && !reader.canRead(owner)) denied();
     const latest = locate();
     if (!latest.exists || latest.owner !== owner || latest.input !== input || JSON.stringify(members) !== JSON.stringify(membership())) denied();
     const now = Date.now();
@@ -106,6 +132,14 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       FROM attempts a JOIN runs r ON r.id=a.run_id LEFT JOIN continuity_anchors c ON c.thread_id=r.thread_id
       AND c.kind='attemptUpdated' AND c.subject_id=a.id WHERE r.thread_id=? ORDER BY a.rowid`, owner).filter(a => runIds.has(a.run_id));
     const attemptIds = new Set(attempts.map(a => a.id));
+    for (const run of runs) {
+      if (!run.awaiting_request) continue;
+      const requests = (pending?.(owner as ThreadId) ?? []).filter(request =>
+        attempts.some(a => a.run_id === run.id && a.id === request.attemptId));
+      const kinds = new Set(requests.map(request => request.kind));
+      run.wait_kind = kinds.size > 1 ? "both" : requests[0]?.kind ?? "unknown";
+      run.wait_attempt_id = requests[0]?.attemptId ?? null;
+    }
     const { rows, gaps, expires } = readMeasurements(directory, now, {
       thread: owner, whole: by === "thread", commands: [...commandIds].map(String), inputs: [...inputIds].map(String),
       runs: [...runIds].map(String), attempts: [...attemptIds].map(String),
@@ -123,19 +157,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     add("selection", changes);
     add("continuity", facts, "seq");
     const anchors = new Map<string, string>();
-    const links = all(`SELECT id,parent_thread_id,child_thread_id,parent_run_id,bound_run_id,status,history_version
-      FROM delegations WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`, JSON.stringify(members.map(m => m.id)));
-    for (const link of links) {
-      const history = all(`SELECT seq,version,read_key,delegation_id,bound_run_id,bound_attempt_id,kind,at,parent_run_id,
-        parent_attempt_id,input_id,claimed_at,ended_at,reason FROM delegation_history WHERE delegation_id=? ORDER BY seq`, String(link.id));
-      add("delegation", [link]);
-      if (link.history_version !== 1) gaps.add("unknown_before_upgrade");
-      for (const { read_key, ...h } of history) {
-        if (h.version !== 1) { gaps.add("unsupported_history"); continue; }
-        add("history", [h], "seq");
-        anchors.set("history:" + String(h.seq), JSON.stringify([link.id, read_key, h.at, h.kind, h.bound_run_id, h.bound_attempt_id, h.input_id, h.parent_attempt_id, h.kind === "read" || h.kind === "consume" ? h.parent_run_id : null]));
-      }
-    }
+    entries.push(...collaborationFacts(db, members, gaps, anchors));
     const seq = Number(all("SELECT high_water FROM thread_clocks WHERE thread_id=?", owner)[0]?.high_water ?? 0);
     const sync = all(`SELECT seq,event_type,run_id,attempt_id,created_at,
       CASE WHEN event_type='inputUpdated' AND json_valid(payload_json) THEN json_extract(payload_json,'$.input.id') END input_id,
@@ -146,7 +168,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     add("sync", sync.filter(r => by === "thread" || runIds.has(r.run_id) || inputIds.has(r.input_id) || runIds.has(r.marker_run_id)), "seq");
     const attemptRuns = new Map(attempts.map(a => [a.id, a.run_id]));
     const commandInputs = new Map(commands.map(c => [c.command_id, c.input_id]));
-    const { refusals, visible } = restrictRejections(rows, owner, by === "command" ? id : undefined);
+    const { refusals, visible } = restrictRejections(rows, owner, !reader && by === "command" ? id : undefined);
     entries.push(...refusals);
     if (by === "thread") {
       for (const { point } of visible) {
@@ -186,7 +208,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     if ((!events.length && !refusals.length) || selected.some(i => Date.parse(String(i.created_at)) <= now - 86_400_000)) gaps.add("expired_or_missing");
     if (by === "command" && !input && !refusals.length && !matched.some(({ point: p }) => p.source === "runtime" &&
       p.stage === "rejected" && p.commandId === id && p.threadId === owner)) denied();
-    const identity = JSON.stringify([by, id, owner, ...related]);
+    const identity = JSON.stringify([reader?.key ?? scope, by, id, owner, ...related]);
     return paginate(identity, entries, anchors, seq, sync, gaps, Math.min(expires, transportExpiry), projection, attempts);
 
     function paginate(identity: string, entries: Entry[], anchors: Map<string, string>, seq: number,
@@ -223,9 +245,9 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
         clearTimeout(cache.get(oldest)!.expiry);
         cache.delete(oldest);
       }
-      return { mode: valid ? "upsert" : "replace", cursor: next, throughSeq: seq, hasMore: page.length > limit,
+      return runDetailsPageSchema.parse({ mode: valid ? "upsert" : "replace", cursor: next, throughSeq: seq, hasMore: page.length > limit,
         entries: page.slice(0, limit).map(key => index.get(key)!), gaps: [...gaps], timings, clickToVisible,
-        firstToken: attempts.map(a => ({ attemptId: a.id, evidence: firstTokens.has(String(a.id)) ? "measured" : "unknown" })) };
+        firstToken: attempts.map(a => ({ attemptId: a.id, evidence: firstTokens.has(String(a.id)) ? "measured" : "unknown" })) });
     }
   };
 }

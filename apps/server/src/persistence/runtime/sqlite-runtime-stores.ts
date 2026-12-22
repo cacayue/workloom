@@ -1,3 +1,4 @@
+import { authorizeBoard } from "./board-access.ts";
 import { createBoardStore } from "./board-store.ts";
 import { createDelegationStore } from "./delegation-store.ts";
 import { createExecutionPresetsStore } from "./execution-presets-store.ts";
@@ -14,6 +15,7 @@ import { RuntimeStores } from "../../shared/ports/runtime-stores.ts";
 export const sqliteRuntimeStoresLayer = Layer.effect(RuntimeStores, Effect.gen(function* () {
   const db = yield* HostStateDb;
   return { board: createBoardStore(db), delegations: createDelegationStore(db), presets: createExecutionPresetsStore(db), responsibilities: createResponsibilityStore(db), commands: createSendCommandStore(db), execution: createRuntimeExecutionStore(db),
+    authorizeAgent: caller => authorizeBoard(db, caller),
     threads: createThreadReadStore(db),
     workspace: createWorkspaceStore(db), cancellation: createCancellationStore(db) };
 }));
