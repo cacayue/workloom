@@ -154,7 +154,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
           commandIds.add(point.commandId);
       }
     }
-    const matched = visible.filter(({ point: p }) => {
+    const candidates = visible.filter(({ point: p }) => {
       if (p.source !== "runtime" && p.source !== "provider" && p.source !== "desktop") return false;
       if (p.threadId && p.threadId !== owner || p.inputId && !inputIds.has(p.inputId) || p.runId && !runIds.has(p.runId) ||
           "attemptId" in p && p.attemptId && !attemptIds.has(p.attemptId)) return false;
@@ -163,6 +163,20 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       if ("attemptId" in p && p.attemptId && p.runId && attemptRuns.get(p.attemptId) !== p.runId) return false;
       return (by === "thread" && p.threadId === owner) || !!(p.commandId && commandIds.has(p.commandId) ||
         p.inputId || p.runId || "attemptId" in p && p.attemptId);
+    });
+    // Retention may remove a refusal and leave only its trailing admission end.
+    // A later receipt for the same command does not identify that request.
+    const admissionKey = ({ point: p }: typeof candidates[number]) =>
+      JSON.stringify([p.generation, p.requestId, p.operation, p.commandId, p.threadId]);
+    const anchorsByRequest = new Set(candidates.filter(({ point: p }) => p.source === "runtime" &&
+      (p.stage === "accepted" || p.stage === "replay" || p.stage === "rejected" ||
+        p.stage === "admission" && p.edge === "start")).map(admissionKey));
+    const matched = candidates.filter(row => {
+      const p = row.point;
+      if (p.source !== "runtime" || p.stage !== "admission" || p.edge !== "end" ||
+          anchorsByRequest.has(admissionKey(row))) return true;
+      gaps.add("transport_unresolved");
+      return false;
     });
     const transportExpiry = transportMeasurements(directory, now, matched, gaps);
     for (const r of matched) anchors.set("point:" + r.id, r.point.generation + ":" + r.point.eventId);
