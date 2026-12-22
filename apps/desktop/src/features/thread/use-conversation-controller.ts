@@ -325,9 +325,11 @@ export function useConversationController({ model, actions, stream }: {
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
     if (operation === "edit_save" && edit) {
+      const original = queued.find(item => item.id === edit.inputId);
       const editFragments = chipDoc ? extractPromptFragments(chipDoc) : [];
       return mutate(edit.inputId, {
         kind: "edit",
+        ...(original?.sourceKind === "user" && !original.selection && selection && { selection }),
         prompt: text,
         promptFragments: editFragments,
         attachments,

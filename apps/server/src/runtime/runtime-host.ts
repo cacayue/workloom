@@ -596,6 +596,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const claim = yield* measureRun(measurement, "preflight", { threadId: head.threadId, inputId: head.id },
         checkoutGate.withPermit(Effect.gen(function* () {
         const prepared = yield* Effect.exit(Effect.gen(function* () {
+          if (head.sourceKind === "user" && !head.selection) {
+            return yield* Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
+          }
           const binding = yield* storeOperation(() => workspaceStore.readBinding(head.threadId));
           // Keep user-queued inputs pinned to their requested target, while letting delegation callbacks
           // wake the thread's current effective executor and sync latest permissions without widening stricter bounds.

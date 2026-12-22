@@ -14,6 +14,7 @@ export function findReasoningDescriptor(
 export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecutionContext | undefined, steerUnavailableReason: string) {
   return queued.map(item => ({
     ...item,
+    needsModel: item.sourceKind === "user" && !item.selection,
     attachmentCount: item.attachments.length,
     ...(item.references?.length || item.executionMentions?.length || isMaintenanceCommand(item.prompt) || !item.selection || !ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)
       || item.policy?.runtimeMode !== ctx.policy.runtimeMode
