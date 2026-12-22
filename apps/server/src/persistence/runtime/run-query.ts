@@ -167,7 +167,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     // Retention may remove a refusal and leave only its trailing admission end.
     // A later receipt for the same command does not identify that request.
     const admissionKey = ({ point: p }: typeof candidates[number]) =>
-      JSON.stringify([p.generation, p.requestId, p.operation, p.commandId, p.threadId]);
+      p.source === "runtime" ? JSON.stringify([p.generation, p.requestId, p.operation, p.commandId, p.threadId]) : undefined;
     const anchorsByRequest = new Set(candidates.filter(({ point: p }) => p.source === "runtime" &&
       (p.stage === "accepted" || p.stage === "replay" || p.stage === "rejected" ||
         p.stage === "admission" && p.edge === "start")).map(admissionKey));
