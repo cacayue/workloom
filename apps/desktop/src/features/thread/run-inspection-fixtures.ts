@@ -2,7 +2,7 @@ import { runDetailsPageSchema, runDetailsQuerySchema, type Run, type RunDetailsP
 import type { Fact, Observation } from "./run-evidence";
 
 export type Scene = "done" | "running" | "approval" | "failed" | "rejected" | "receipt" | "queued" | "steer" | "revoked" |
-  "loading" | "offline" | "empty" | "disabled" | "gaps" | "long" | "members" | "unavailable";
+  "loading" | "offline" | "empty" | "disabled" | "gaps" | "long" | "members" | "withdrawn" | "unavailable";
 const base = Date.parse("2026-12-22T02:24:00.000Z");
 const at = (ms: number) => new Date(base + ms).toISOString();
 const key = (n: number) => "4a63a6ee-ee29-4bd3-9122-" + String(n).padStart(12, "0");
@@ -22,13 +22,24 @@ export const relatedRuns = new Map<string, Run>([
     status: "succeeded", startedAt: at(1300), finishedAt: at(3700), result: {} }],
 ]);
 
-function resultHistory() {
+export const previousContext = runDetailsPageSchema.parse({
+  mode: "replace", throughSeq: 11, cursor: key(9), hasMore: false, gaps: [], firstToken: [], timings: [], clickToVisible: [],
+  entries: [
+    { key: "input:input-previous", fact: { id: "input-previous", delivery: "delivered" } },
+    { key: "continuity:8", fact: { marker_kind: "context_handoff", version: 1, seq: 8, run_id: "run-previous",
+      material_mode: "rebuild", session_reused: 0, covered_through_input_id: "input-earlier", non_contiguous_count: 0 } },
+  ],
+});
+
+function resultHistory(withdrawn: boolean) {
   const parent = { parent_thread_id: "parent", parent_run_id: "run-A", history_version: 1, settled_at: at(3700) };
   const entries = ["B", "C"].flatMap((member, index) => {
     const link = { bound_run_id: "run-" + member, bound_attempt_id: "attempt-" + member };
     const id = "task-" + member;
     const notification = { ...link, delegation_id: id, kind: "result", at: at(3800 + index * 100), input_id: "batch-1",
-      version: 1, claimed_at: at(4000), parent_run_id: "run-D", wake_run_id: "run-D" };
+      version: 1, ...(withdrawn && index ? { reason: "invalidated", ended_at: at(5300), wait_ms: 1400 } :
+        { claimed_at: at(17000), parent_run_id: "run-D", wake_run_id: "run-D",
+          ...(index ? {} : { reason: "consumed", ended_at: at(18600), wait_ms: 14800 }) }) };
     return [
       { key: "delegation:" + id, fact: { ...link, ...parent, id, child_thread_id: "member-" + member,
         status: "completed", read_count: index ? 0 : 2, consume_count: index ? 0 : 1, disposition: index ? null : "pending_review" } },
@@ -37,10 +48,10 @@ function resultHistory() {
   });
   const actions = ["read", "read", "consume"].map((kind, i) => ({ key: "history:" + (i + 2), fact: {
     version: 1, seq: i + 2, delegation_id: "task-B", bound_run_id: "run-B", bound_attempt_id: "attempt-B",
-    parent_run_id: "run-D", kind, at: at(4600 + 500 * i),
+    parent_run_id: "run-D", kind, at: at(17600 + 500 * i),
   } }));
   return [...entries, ...actions, { key: "disposition:1", fact: {
-    id: "1", delegation_id: "task-B", disposition: "pending_review", created_at: at(6000), recorded_by_run_id: "run-D",
+    id: "1", delegation_id: "task-B", disposition: "pending_review", created_at: at(19000), recorded_by_run_id: "run-D",
   } }, ...["A", "B", "C", "D"].map((id, i) => ({ key: "collaborationRun:run-" + id, fact: {
     id: "run-" + id, thread_id: i === 1 || i === 2 ? "member-" + id : "parent", status: "succeeded",
     elapsed_ms: [16400, 2590, 2400, 3400][i]!, total_tokens: [2048, 610, 720, 896][i]!, usage_status: "known", attempt_count: 1,
@@ -49,16 +60,19 @@ function resultHistory() {
 
 export function inspectionFixture(scene: Scene) {
   const queued = scene === "queued" || scene === "steer";
+  const team = scene === "members" || scene === "revoked" || scene === "withdrawn";
   const target = runDetailsQuerySchema.parse(scene === "rejected" || scene === "receipt" ? { by: "command", id: commandId } :
-    queued ? { by: "input", id: inputId } : { by: "run", id: scene === "members" || scene === "revoked" ? "run-A" : runId });
+    queued ? { by: "input", id: inputId } : { by: "run", id: team ? "run-A" : runId });
   const id = target.id;
   let reads = 0;
+  let denied = scene === "unavailable" || scene === "receipt";
   async function read(query: RunDetailsQuery) {
     const { cursor } = runDetailsQuerySchema.parse(query);
     reads++;
     if (scene === "loading") return new Promise<RunDetailsPage>(() => {});
     if (scene === "offline" && reads === 1) throw new Error("offline");
-    if (scene === "unavailable" || scene === "receipt" || (scene === "revoked" && cursor)) return "unavailable" as const;
+    if (scene === "revoked" && cursor) denied = true;
+    if (denied) return "unavailable" as const;
     const page: RunDetailsPage = { mode: cursor ? "upsert" : "replace", throughSeq: 37, entries: [], firstToken: [],
       timings: [], clickToVisible: [], hasMore: false, cursor: key(100 + reads), gaps: [] };
     const add = (key: string, fact: Fact) => page.entries.push({ key, fact });
@@ -84,7 +98,7 @@ export function inspectionFixture(scene: Scene) {
     add("continuity:14", { version: 1, seq: 14, run_id: id, attempt_id: attemptId, marker_kind: "context_handoff",
       previous_run_id: "run-previous", material_mode: "delta", session_reused: 1, covered_through_input_id: "input-previous",
       non_contiguous_count: 2, compaction_seq: 12 });
-    if (scene === "members" || scene === "revoked") page.entries.push(...resultHistory());
+    if (team) page.entries.push(...resultHistory(scene === "withdrawn"));
     if (scene === "gaps") {
       page.gaps = ["expired_or_missing", "transport_unresolved", "sync_gap"];
       return runDetailsPageSchema.parse(page);
@@ -123,6 +137,8 @@ export function inspectionFixture(scene: Scene) {
       span("approval", 5300, 13900);
       span("tool", 8200, 11700);
       page.timings.push({ generation, runId: id, attemptId, source: "runtime", stage: "combined_wait", wallMs: 10150 });
+      page.timings.push({ generation, runId: id, attemptId, source: "provider", stage: "tool", wallMs: 7950,
+        workMs: scene === "long" ? 61000 : 10000 });
       point("first_text", "provider", 14500);
       point("visible", "desktop", 14700);
       page.clickToVisible = [{ generation: key(7), requestId, runId: id, commandId, durationMs: 14820, delivery: "stream" }];

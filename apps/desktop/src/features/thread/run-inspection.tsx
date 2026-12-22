@@ -1,6 +1,6 @@
 import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
 import { Activity, ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ type Props = {
   target: RunDetailsQuery;
   read: (query: RunDetailsQuery) => Promise<RunDetailsPage | "unavailable">;
   onLocate?: Locate;
+  triggerRef?: Ref<HTMLButtonElement>;
 };
 type View = "timeline" | "context" | "members";
 type State = RunDetailsPage | "unavailable" | "error" | "loading";
@@ -38,7 +39,7 @@ function InspectionBody({ page, target, locate }: {
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6">
       <div className="min-w-0 space-y-1">
         <h2 className="flex items-center gap-2 text-heading"><StatusDot tone={tone} />{status}</h2>
-        {last && <p className="text-meta text-secondary">{t("inspectLatest", { stage: stageName(last.point.stage, t) })}
+        {last && <p className="text-meta text-secondary">{t(page.hasMore ? "inspectLoadedLatest" : "inspectLatest", { stage: stageName(last.point.stage, t) })}
           {" · "}<code>{clock(last.point.receivedAtMs)}</code></p>}
         {!run && refusal && <p className="break-words text-meta text-secondary">
           {refusal.reason === "Runtime:ModelUnavailable" ? t("modelUnavailable") : <code>{refusal.reason}</code>}
@@ -74,7 +75,7 @@ function InspectionBody({ page, target, locate }: {
   </>;
 }
 
-function InspectionEntry({ target, read, onLocate }: Props) {
+function InspectionEntry({ target, read, onLocate, triggerRef }: Props) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>("loading");
@@ -112,7 +113,7 @@ function InspectionEntry({ target, read, onLocate }: Props) {
   }
 
   return <>
-    <Button size={compact ? "iconSm" : "sm"} variant={compact ? "ghost" : "outline"}
+    <Button ref={triggerRef} size={compact ? "iconSm" : "sm"} variant={compact ? "ghost" : "outline"}
       className="font-sans" aria-label={label} title={label} onClick={() => { setOpen(true); void load(); }}>
       <Activity className="size-3.5" aria-hidden="true" />{!compact && label}
     </Button>

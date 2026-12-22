@@ -26,7 +26,7 @@ export function ContextHistory({ page, locate }: Props) {
   };
   return <div className="space-y-4 text-body">
     {changes.length > 0 && <p className="text-amber">{t("inspectConfig")}</p>}
-    {!context.length && <p className="text-secondary">{t("inspectNoContext")}</p>}
+    {!context.length && <p className="text-secondary">{t(page.hasMore ? "inspectContinueReading" : "inspectNoContext")}</p>}
     {context.map(row => {
       const id = row.previous_run_id;
       const phase = row.phase;
@@ -75,7 +75,9 @@ function MemberEvent({ fact }: { fact: Fact }) {
     </p>
     {fact.claimed_at && <p>{time(fact.claimed_at)} · {t("inspectClaim")} <code>{fact.parent_run_id}</code>
       {fact.wake_run_id && <> · {t("inspectWake")} <code>{fact.wake_run_id}</code></>}</p>}
-    {fact.ended_at && <p>{time(fact.ended_at)} · {t("inspectEnded")}
+    {fact.ended_at && <p>{time(fact.ended_at)} · {t(fact.reason === "transferred" ? "inspectTransferred" :
+      fact.reason === "cancelled" ? "inspectCancelled" : fact.reason === "invalidated" ? "inspectInvalidated" :
+      fact.reason === "consumed" ? "inspectConsumed" : "inspectEnded")}
       {typeof fact.wait_ms === "number" && <code> · {elapsed(fact.wait_ms)}</code>}</p>}
   </li>;
 }
@@ -89,7 +91,7 @@ export function MemberHistory({ page, locate }: Props) {
   const result = (value: Fact[string] | undefined) => t(value === "adopted" ? "delegationDispositionAdopted" :
     value === "rejected" ? "delegationDispositionRejected" :
     value === "pending_review" ? "delegationDispositionPending" : "inspectUndecided");
-  if (!links.length) return <p className="text-body text-secondary">{t("inspectNoMembers")}</p>;
+  if (!links.length) return <p className="text-body text-secondary">{t(page.hasMore ? "inspectContinueReading" : "inspectNoMembers")}</p>;
   return <div className="divide-y divide-hairline text-ui">
     {links.map(link => {
       const id = link.child_thread_id;

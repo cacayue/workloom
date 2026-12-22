@@ -80,15 +80,17 @@ export function RunTimeline({ page, observations }: { page: RunDetailsPage; obse
     clocks.get(generation)!.push(event);
   }
   const waits = page.timings.filter(row => row.stage === "combined_wait");
+  const tools = page.timings.filter(row => row.stage === "tool");
+  const missing = t(page.hasMore ? "inspectNotLoaded" : "inspectNotMeasured");
   const visible = page.clickToVisible;
-  return <div className="space-y-5">
-    <dl className="grid grid-cols-2 gap-x-3 border-b border-hairline pb-4 text-meta text-secondary">
+  return <div className="space-y-4">
+    <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-hairline pb-3 text-meta text-secondary">
       <div><dt>{t("inspectWait")}</dt>
         <dd className="mt-1 text-heading text-primary">
           {waits.length ? waits.map(row => <p key={JSON.stringify([row.generation, row.runId, row.attemptId])}>
             <span className="font-mono-code tabular-nums">{elapsed(row.wallMs)}</span>
             {waits.length > 1 && <code className="block break-all text-meta">{row.attemptId ?? row.generation}</code>}
-          </p>) : t("inspectNotMeasured")}
+          </p>) : missing}
         </dd>
         {waits.length > 0 && <dd className="mt-1">{t("inspectUnion")}</dd>}
       </div>
@@ -97,14 +99,20 @@ export function RunTimeline({ page, observations }: { page: RunDetailsPage; obse
           {visible.length ? visible.map(row => <p key={row.requestId}>
             {row.durationMs !== undefined ? <span className="font-mono-code tabular-nums">{elapsed(row.durationMs)}</span> : t("inspectNotMeasured")}
             {visible.length > 1 && <code className="block break-all text-meta">{row.requestId}</code>}
-          </p>) : t("inspectNotMeasured")}
+          </p>) : missing}
         </dd>
         {visible.length > 0 && <dd className="mt-1">{t("inspectDesktop")}</dd>}
       </div>
+      {tools.map(row => <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1"
+        key={JSON.stringify([row.generation, row.runId, row.attemptId])}>
+        <dt>{t("inspectTool")}{tools.length > 1 && <code className="break-all"> {row.attemptId ?? row.generation}</code>}</dt>
+        <dd>{t("inspectWall")} <code className="text-primary">{elapsed(row.wallMs)}</code></dd>
+        <dd>{t("inspectWork")} <code className="text-primary">{row.workMs === undefined ? t("inspectUnknown") : elapsed(row.workMs)}</code></dd>
+      </div>)}
     </dl>
     {observations.some(e => primary.has(e.point.stage) && e.point.source !== "desktop")
       ? [...clocks].map(([generation, events], i) => <ClockTracks key={generation} events={events} index={clocks.size > 1 ? i + 1 : 0} />)
-      : <p className="text-body text-secondary">{t("inspectNoTiming")}</p>}
+      : <p className="text-body text-secondary">{t(page.hasMore ? "inspectContinueReading" : "inspectNoTiming")}</p>}
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-hairline pt-4 text-meta text-secondary sm:grid-cols-4">
       {["activity", "first_token", "first_text", "visible"].map(stage => {
         const matches = observations.filter(e => e.point.stage === stage);
@@ -116,7 +124,7 @@ export function RunTimeline({ page, observations }: { page: RunDetailsPage; obse
               <span className="block text-secondary">{t(point.sourceAtMs === undefined ? "inspectHost" :
                 point.source === "desktop" ? "inspectDesktop" : "inspectProvider")}</span>
             </p>) : stage === "first_token" && page.firstToken.some(token => token.evidence === "measured") ?
-              t("inspectMeasured") : t(stage === "first_token" ? "inspectUnknown" : "inspectNotMeasured")}
+              t("inspectMeasured") : stage === "first_token" && !page.hasMore ? t("inspectUnknown") : missing}
           </dd>
         </div>;
       })}

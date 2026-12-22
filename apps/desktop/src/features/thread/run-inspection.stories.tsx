@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Run } from "@workloom/contracts";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { userEvent, within } from "storybook/test";
 import { Banner } from "@/components/ui/banner";
@@ -11,7 +11,8 @@ import { approval } from "@/stories/workbench/story-data";
 import { AssistantTurnFooter, CollapsibleUserBubble } from "./assistant-turn-footer";
 import { QueueTray } from "./queue-tray";
 import { RunInspection } from "./run-inspection";
-import { inspectionFixture, relatedRuns, type Scene } from "./run-inspection-fixtures";
+import { inspectionFixture, previousContext, relatedRuns, type Scene } from "./run-inspection-fixtures";
+import { ContextHistory } from "./run-relationships";
 import { RuntimeRequestView } from "./runtime-request-card";
 import { RunDetails, RunRow } from "./turn-run-details";
 import type { Locate } from "./run-evidence";
@@ -20,6 +21,7 @@ function Conversation({ scene = "done" }: { scene?: Scene }) {
   const { t, i18n: locale } = useTranslation("workbench");
   const fixture = useMemo(() => inspectionFixture(scene), [scene]);
   const [location, setLocation] = useState<Parameters<Locate>[0]>();
+  const originButton = useRef<HTMLButtonElement>(null);
   const [startedAt] = useState(() => new Date(Date.now() - 4100).toISOString());
   const { target } = fixture;
   const en = locale.language === "en";
@@ -32,7 +34,10 @@ function Conversation({ scene = "done" }: { scene?: Scene }) {
   const run: Run = active ? { ...origin, status: "running", createdAt: startedAt, startedAt }
     : scene === "failed" ? { ...origin, status: "failed", finishedAt, error: { message: t("inspectFailed") } }
     : { ...origin, status: "succeeded", finishedAt, result: {} };
-  const entry = <RunInspection {...fixture} onLocate={setLocation} />;
+  const entry = <RunInspection triggerRef={originButton} target={target} read={query => {
+    setLocation(undefined);
+    return fixture.read(query);
+  }} onLocate={setLocation} />;
   const related = location && relatedRuns.get(location.id);
   return <TooltipProvider>
     <main className="min-h-dvh bg-canvas px-4 py-12 text-body text-primary">
@@ -55,8 +60,14 @@ function Conversation({ scene = "done" }: { scene?: Scene }) {
             </div>}
         {location && <section className="space-y-2 border-t border-hairline pt-4">
           {location.kind === "approval" ? <RuntimeRequestView disabled request={approval} onRespond={async () => {}} /> :
-            related && <><h2 className="text-section">{related.threadId}</h2><RunDetails run={related} attempts={[]} /></>}
-          <Button variant="outline" onClick={() => setLocation(undefined)}>{t("inspectBack")}</Button>
+            related && <><h2 className="text-section">{location.kind === "run" ? t("inspectPrevious") : related.threadId}</h2>
+              <RunDetails run={related} attempts={[]} />
+              {location.kind === "run" && <ContextHistory page={previousContext} locate={undefined} />}
+            </>}
+          <Button variant="outline" onClick={() => {
+            setLocation(undefined);
+            originButton.current?.focus();
+          }}>{t("inspectBack")}</Button>
         </section>}
       </div>
     </main>
@@ -105,6 +116,18 @@ export const ModelSwitch: Story = { play: async () => {
   await userEvent.click(await within(document.body).findByRole("radio", { name: i18n.t("inspectContext") }));
 } };
 export const MemberResults: Story = { args: { scene: "members" }, play: openMembers };
+export const PartialWithdrawal: Story = { args: { scene: "withdrawn" }, play: async () => {
+  await openMembers();
+  const ui = within(document.body);
+  await userEvent.click(await ui.findByRole("button", { name: name => name.includes(i18n.t("inspectUnread")) }));
+} };
+export const MemberBeforeRevocation: Story = { args: { scene: "revoked" }, play: async () => {
+  await openMembers();
+  const ui = within(document.body);
+  const [, member] = await ui.findAllByRole("button", { name: i18n.t("inspectMember") });
+  await userEvent.click(member!);
+  await ui.findByRole("heading", { name: "member-C" });
+} };
 export const RevokedOnRefresh: Story = { args: { scene: "revoked" }, play: async () => {
   await openMembers();
   const ui = within(document.body);
