@@ -13,20 +13,20 @@
 
 ## 切片与依赖
 
-### A1 · 恢复精确契约（本批阻塞项）
+### A1 · 恢复精确契约（42ab07ce 完成）
 
-测试负责人先取得修改 [orchestration-mcp-server.test.ts](../../../apps/server/src/mcp/__tests__/orchestration-mcp-server.test.ts) 的明确授权。审查唯一新增工具 agent_query_run_details 在 parent、root、board 的顺序和只读描述，核对静态指令与描述符差量，再同步三份固定指纹及完整清单。保留所有禁止项。先跑原失败用例到末尾，再用独立 /var/tmp 临时目录跑根检查和完整套件。发现其他失败按原路径处理。
+[主测试](../../../apps/server/src/mcp/__tests__/orchestration-mcp-server.test.ts)已同步三种角色的完整清单和固定指纹。唯一新增工具为 agent_query_run_details，保留禁止项。原失败用例及完整套件通过。
 
-### A2 · 让权限预期只有一个维护点（A1 后独立审查）
+### A2 · 集中角色权限预期（68368105 完成）
 
-- 生产定义仍由 orchestration-tools.ts 管理。测试侧拟新增 apps/server/src/mcp/__tests__/tool-profiles.testkit.ts，独立声明三个角色的有序工具名；不得从被测注册表生成预期。固定指纹只由主测试审核，工具定义或静态指令变更仍须复核。
-- 在上述主测试及 apps/server/src/runtime/__tests__/ 下的 orchestration-facade.test.ts、delegation-control-plane-sse.test.ts、responsibility-handoff.test.ts 引用同一预期，保留逐项全等比较。按启动时的线程与会话定位挂载，删除按工具数量寻找角色的逻辑。角色越权、撤权、旧游标和工具调用仍从真实入口验证。
-- Pi 的 delegation-driver-mount.test.ts 保持完整描述符转发检查，不复制角色清单。新增描述符字段改变驱动契约时仍需单独审核。
-- 单独申请上述测试文件的结构调整与新建权限。验收时证明漏挂、多挂、顺序改变、错误角色均会被发现；移除旧副本后再查散落的数量和选择器。若无法保持检测能力，保留 A1，不放宽门禁。A2 不阻塞原有功能验收。
+- 生产定义仍归 orchestration-tools.ts。测试仅维护 [expectedMcpTools](../../../apps/server/src/runtime/__tests__/host-harness.testkit.ts) 的三份有序预期，独立于生产注册表。主测试保留固定指纹，工具或静态指令变更仍须审核。
+- 运行时套件按实际线程定位挂载并比较完整清单。Pi 继续检查描述符转发。复用现有文件和用例，不新增测试。隔离验证中漏挂、多挂、错序、错角色均触发原断言；恢复后根检查 6/6、39 文件 344/344 通过。
 
-### B1 · 先确认谁可以连接（可与 A 并行）
+### B1 · 先确认谁可以连接（68368105 评审，B2 未放行）
 
-Host 负责人核对发布包、系统用户与执行器沙箱。**同一系统账号不等于可信用户操作。** 仅靠目录 0700、套接字 0600，无法阻止同账号且能执行 Shell 的 Agent 使用 CLI。既有开发版回环也不能作为身份凭证。
+Linux x86_64 隔离实验中，目录 0700、Unix 流套接字 0600，清空环境的同账号子进程仍可连接；SO_PEERCRED 可识别子进程，但双方 UID/GID 相同。实验只使用自建空端点，不代表取得 Desktop 会话。[执行器进程组](../../../apps/server/src/process/agent-scope.ts)不切换用户，[Codex 完整访问](../../../apps/server/src/providers/codex/_internal/turn-options.ts)允许不经逐次确认执行。不能以用户目录权限证明调用者是人。已安装的 1.6.2 不是本候选。
+
+建议首期仅 Linux deb，先验证所有可执行 Shell 的路径与本机端点、确认通道之间有独立系统账号或等价强制隔离。平台、隔离方式和交互确认待用户裁决。
 
 推荐由 Desktop 在用户发起连接时确认目标实例与只读范围，授权仅绑定当前连接，断开或 Host 重启即失效。不得靠客户端自报身份、环境标记或可复制的长期令牌。先验证同账号执行器不能静默取得 local；若操作系统或运行隔离无法提供可靠边界，停在设计评审。是否接受交互确认、支持哪些平台和权限证明方式由用户裁决；涉及新界面另走同构 Story 签字。
 
