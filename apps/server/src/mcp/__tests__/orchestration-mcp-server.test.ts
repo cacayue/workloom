@@ -20,6 +20,7 @@ import { createSendCommandStore } from "../../persistence/runtime/runtime-store.
 import { RunExecutorError } from "../../shared/runtime-errors.ts";
 import { createDelegationKernel } from "../../runtime/delegation-kernel.ts";
 import { createOrchestrationFacade } from "../../runtime/orchestration-facade.ts";
+import { expectedMcpTools } from "../../runtime/__tests__/host-harness.testkit.ts";
 import { MCP_PATH, McpSessionRegistry } from "../mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../orchestration-handlers.ts";
 import { createMcpServer } from "../orchestration-mcp-server.ts";
@@ -27,13 +28,9 @@ import { assertOrchestrationToolSchemas, boardTools, orchestrationTools, rootToo
 
 it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual([
-    "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
-    "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
-    "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write", "agent_query_run_details",
-  ]);
-  expect(rootTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"]);
-  expect(boardTools.map(t => t.name)).toEqual(["board_read", "board_write", "agent_read_thread", "agent_query_run_details"]);
+  expect(orchestrationTools.map(t => t.name)).toEqual(expectedMcpTools.parent);
+  expect(rootTools.map(t => t.name)).toEqual(expectedMcpTools.root);
+  expect(boardTools.map(t => t.name)).toEqual(expectedMcpTools.board);
   for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) expect(tool.description.length).toBeLessThan(100);
   const registry = new McpSessionRegistry();
   const { mount } = registry.issue("parent", "test");
@@ -73,7 +70,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(mount.instructionFingerprint).toBe("fb0d982ac602327980407c541c8caba0096e17bb9a9bb558f1df268231776843");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
-  expect(rootMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"]);
+  expect(rootMount.tools).toEqual(expectedMcpTools.root);
   expect(rootMount.staticInstructions).toContain("handoff_read");
   expect(rootMount.staticInstructions).toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
@@ -81,7 +78,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(rootMount.instructionFingerprint).toBe("75452a355c0e3ab68543ce35b3564f61e9603e708a2e14d8f41a2b0a373b9c60");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
-  expect(boardMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "agent_query_run_details"]);
+  expect(boardMount.tools).toEqual(expectedMcpTools.board);
   expect(boardMount.staticInstructions).toContain("Never read other threads");
   expect(boardMount.staticInstructions).not.toContain("handoff_read");
   expect(boardMount.staticInstructions).not.toContain("handoff_transfer");

@@ -1,5 +1,5 @@
 import { get, type IncomingMessage } from "node:http";
-import type { ProviderTurnInput } from "@workloom/provider-core";
+import type { ProviderOpenSessionInput, ProviderTurnInput } from "@workloom/provider-core";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +8,32 @@ import { Deferred, Effect, Queue } from "effect";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { fakeProvider } from "./fake-provider.testkit.ts";
+
+// Keep role permissions and ordering independent of the production registry.
+export const expectedMcpTools = {
+  parent: [
+    "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
+    "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
+    "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write", "agent_query_run_details",
+  ],
+  root: ["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"],
+  board: ["board_read", "board_write", "agent_read_thread", "agent_query_run_details"],
+} as const;
+
+export function trackMcpTurns() {
+  const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
+  const sessionByThread = new Map<string, { id: string; input: ProviderOpenSessionInput }>();
+  function startTurn(id: string, input: ProviderOpenSessionInput, turn: ProviderTurnInput) {
+    sessionByThread.set(turn.threadId, { id, input });
+    return Queue.offer(started, turn).pipe(Effect.as("turn-" + turn.runId));
+  }
+  function mountFor(threadId: string) {
+    const mount = sessionByThread.get(threadId)?.input.orchestrationMcp;
+    if (!mount) throw new Error(`Missing orchestrationMcp mount for ${threadId}`);
+    return mount;
+  }
+  return { started, startTurn, sessionByThread, mountFor };
+}
 
 export function withHost<T>(use: (host: { url: string; repo: string; provider: ReturnType<typeof fakeProvider> }) => Promise<T>, supportsSteer = false, supportsMcp = false) {
   const root = mkdtempSync(join(tmpdir(), "workloom-host-"));

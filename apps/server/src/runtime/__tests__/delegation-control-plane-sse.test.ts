@@ -15,15 +15,14 @@ import type {
 import { ProviderSessionError } from "@workloom/provider-core";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
-import { readFrames } from "./host-harness.testkit.ts";
+import { expectedMcpTools, readFrames, trackMcpTurns } from "./host-harness.testkit.ts";
 
 function makeDelegationProvider() {
   const steers: string[] = [];
   const steerFailures: ProviderSessionError[] = [];
   const opens: ProviderOpenSessionInput[] = [];
-  const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
+  const { started, startTurn, sessionByThread, mountFor } = trackMcpTurns();
   const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
-  const sessionByThread = new Map<string, string>();
   const reportsByThread = new Map<string, { turnId: string; text: string }[]>();
   let sessionCounter = 0;
 
@@ -64,19 +63,17 @@ function makeDelegationProvider() {
         subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(q) }),
         ensureThread: req => Effect.sync(() => {
           eventsByThread.set(req.threadId, q);
-          sessionByThread.set(req.threadId, sessionId);
           return "native-" + req.threadId;
         }),
         resumeThread: req => Effect.sync(() => {
           eventsByThread.set(req.threadId, q);
-          sessionByThread.set(req.threadId, sessionId);
         }),
         steerTurn: req => Effect.suspend(() => {
           steers.push(req.prompt);
           const failure = steerFailures.shift();
           return failure ? Effect.fail(failure) : Effect.void;
         }),
-        startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
+        startTurn: req => startTurn(sessionId, input, req),
         interruptTurn: req => Queue.offer(queueFor(req.threadId), {
           ...req,
           providerSessionId: sessionId,
@@ -140,7 +137,7 @@ function makeDelegationProvider() {
     if (reportText !== undefined) {
       await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
         ...turn, type: "message.updated", providerTurnId: turnId,
-        providerSessionId: sessionByThread.get(turn.threadId) ?? "session", at: new Date().toISOString(),
+        providerSessionId: sessionByThread.get(turn.threadId)!.id, at: new Date().toISOString(),
         message: { messageId: "msg-" + turnId, providerTurnId: turnId, role: "assistant", text: reportText },
       }));
       reportsByThread.set(turn.threadId, [...(reportsByThread.get(turn.threadId) ?? []), { turnId, text: reportText }]);
@@ -149,13 +146,13 @@ function makeDelegationProvider() {
       ...turn,
       type: "turn.terminal",
       providerTurnId: turnId,
-      providerSessionId: sessionByThread.get(turn.threadId) ?? "session",
+      providerSessionId: sessionByThread.get(turn.threadId)!.id,
       at: new Date().toISOString(),
       status: "completed",
     }));
   }
 
-  return { driver, opens, started, completeTurn, steers, steerFailures };
+  return { driver, opens, started, mountFor, completeTurn, steers, steerFailures };
 }
 
 function withHost<T>(use: (ctx: { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> }) => Promise<T>) {
@@ -228,8 +225,8 @@ it("pins member steers across Runs and preserves uncertain delivery after parkin
       binding: { projectId: project.id, worktreeId: null }, selection: target,
       executionMentions: [{ kind: "target", target }],
       policy: { runtimeMode: "auto" } })).status).toBe(200);
-    await take();
-    const mount = provider.opens[0]!.orchestrationMcp!;
+    const parentTurn = await take();
+    const mount = provider.mountFor(parentTurn.threadId);
     const call = (name: string, args: object) => mcpCall(mount.endpointUrl, mount.bearerToken, name, { ...args });
     await waitFor(() => call("agent_spawn", { prompt: "First", requestKey: "spawn", target, runtimeMode: "read-only" }), r => !r.isError);
     const a = await take();
@@ -320,8 +317,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       });
       expect(launched.status).toBe(200);
       const parentTurn = await Effect.runPromise(Queue.take(provider.started));
-      const mcpMount = provider.opens.at(-1)?.orchestrationMcp;
-      if (!mcpMount) throw new Error("Expected orchestrationMcp mount");
+      const mcpMount = provider.mountFor(parentTurn.threadId);
 
       // Capture parent throughSeq before spawning delegation.
       const parentSnapBefore = await httpJson<{ throughSeq: number; thread: { readOnly: boolean; parentThreadId: string | null } }>(
@@ -531,8 +527,9 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const send = (prompt: string, collaborationEnabled: boolean) => httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
       method: "POST", body: JSON.stringify({ ...defaults, commandId: prompt, prompt, collaborationEnabled }),
     });
-    const connect = async () => {
-      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const connect = async (turn: ProviderTurnInput, scope: keyof typeof expectedMcpTools) => {
+      const mount = provider.mountFor(turn.threadId);
+      expect(mount.tools).toEqual(expectedMcpTools[scope]);
       const tools = await httpJson<{ result: { tools: { name: string }[] } }>(mount.endpointUrl, "", {
         method: "POST", headers: { authorization: "Bearer " + mount.bearerToken },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
@@ -540,16 +537,11 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       expect(tools.body.result.tools.map(tool => tool.name)).toEqual(mount.tools);
       const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
       const directory = await waitFor(() => call("board_read"), r => !r.isError);
-      return { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
-    };
-    const boardOnly = async (scope: "root" | "board") => {
-      const client = await connect();
-      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const client = { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
+      if (scope === "parent") return client;
       if (scope === "root") {
-        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"]);
         expect(mount.staticInstructions).toContain("handoff_read");
       } else {
-        expect(mount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "agent_query_run_details"]);
         expect(mount.staticInstructions).toContain("Never read other threads");
         expect(mount.staticInstructions).not.toContain("handoff_read");
         expect(mount.staticInstructions).not.toContain("handoff_transfer");
@@ -571,7 +563,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       return { status: response.status, body: await response.json() as BoardQuote };
     };
     const solo = await take();
-    const first = await boardOnly("root");
+    const first = await connect(solo, "root");
     expect(first.directory).toMatchObject({ cursor: 0, blocks: [] });
     const initial = { kind: "decision", title: "Plan", markdown: "Use A", requestKey: "old",
       sources: [first.directory.currentInput], checkedThrough: [first.directory.currentInput] };
@@ -581,8 +573,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     await provider.completeTurn(solo);
     await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, path), r => r.body.runs[0]?.status === "succeeded");
     expect((await send("Reject A because of cost", true)).status).toBe(200);
-    await take();
-    const parent = await connect();
+    const parent = await connect(await take(), "parent");
     expect(parent.directory.blocks[0]).not.toHaveProperty("markdown");
     expect(parent.directory.checkedThrough[0]).toMatchObject(first.directory.currentInput);
     expect(await parent.write(initial)).toEqual(original);
@@ -608,7 +599,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
     const childTurn = await take();
     const childPath = "/api/threads/" + childTurn.threadId;
-    const child = await boardOnly("board");
+    const child = await connect(childTurn, "board");
     expect(child.directory).not.toHaveProperty("latestUserInput");
     expect(child.directory.blocks).toMatchObject([{ blockId: current.blockId, sources: [] }]);
     expect(child.directory.blocks[0]).not.toHaveProperty("supersedes");
