@@ -6,7 +6,7 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 ## 职责与非职责
 
-[ProviderDriverRegistry](driver-registry.ts) 按驱动创建实例。[ProviderRegistry](provider-registry.ts) 查找启用实例、校验模型与选项并提供适配器。它不推进 Run/Attempt。
+[ProviderDriverRegistry](driver-registry.ts) 按驱动创建实例。[ProviderRegistry](provider-registry.ts) 查找启用实例、校验模型与选项并提供适配器。它不推进 Run/Attempt。空配置按驱动的 hasDefaultInstance 启用；已有实例按原 ID 和开关加载，缺失驱动补一个关闭项。列出关闭项不会触发首次探测。
 
 ## 拥有的状态与唯一写入入口
 
@@ -36,7 +36,7 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 ## Pi RPC
 
-在设置中添加 Pi 实例，选择 CLI 和可选的 Pi 用户目录；在对应的 Pi 环境运行 `/login` 后重新检测。模型来自各后端的配置快照，不能据此断言整个实例已认证。探测失败时保留上次目录，但禁止向失效实例发送。项目 Skill 只展示 Pi 已信任并经原生协议返回的条目；单轮可调用一个原生 Skill。
+在「设置 → 服务商」打开 Pi 开关，选择 CLI 和可选的 Pi 用户目录；在对应的 Pi 环境运行 `/login` 后重新检测。模型来自各后端的配置快照，不能据此断言整个实例已认证。探测失败时保留上次目录，但禁止向失效实例发送。项目 Skill 只展示 Pi 已信任并经原生协议返回的条目；单轮可调用一个原生 Skill。
 
 [驱动](pi/driver.ts)为每个活动线程启动独立的 [RPC 进程](pi/rpc.ts)，关闭扩展自动发现并显式加载[审批扩展](pi/policy.ts)。只读工具白名单和单次审批是客户端策略，不是系统沙箱。审批超过五分钟默认拒绝。完整访问仍受 Host 上限约束。
 
@@ -44,7 +44,7 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 ## Antigravity ACP
 
-在设置中添加 Antigravity，使用 PATH 中的 agy 或指定绝对路径。各实例共享官方 CLI 登录。[每次检测](antigravity/driver.ts)分别确认可执行文件、登录状态和模型能力。仅 `agy login --status` 明确未登录时显示 Google 入口，此时 CLI 已安装但不能发送。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。
+在「设置 → 服务商」打开 Antigravity 开关，使用 PATH 中的 agy 或指定绝对路径。各实例共享官方 CLI 登录。[每次检测](antigravity/driver.ts)分别确认可执行文件、登录状态和模型能力。仅 `agy login --status` 明确未登录时显示 Google 入口，此时 CLI 已安装但不能发送。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。
 
 已登录后才启动 `agy acp`。握手、模型或审批模式协商失败时，保留本次已核实的安装和登录状态，上次模型目录仅供查看。只有模型与审批模式均确认可用时实例才为 `ready`。
 

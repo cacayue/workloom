@@ -131,7 +131,7 @@ function OpenSettings({
     });
   const s = data.settings;
   const configured = Object.keys(s.providerInstances);
-  const ids = configured.length ? configured : providers.map(p => p.instanceId);
+  const ids = [...new Set([...configured, ...providers.map(p => p.instanceId)])];
   const instances = ids.map((instanceId) => {
     const p = providers.find((item) => item.instanceId === instanceId);
     const entry = s.providerInstances[instanceId];
@@ -145,7 +145,7 @@ function OpenSettings({
       status: p?.status ?? ("pending" as const),
       enabled: entry?.enabled ?? p?.enabled ?? false,
       ...(p?.supportedRuntimeModes && { supportedRuntimeModes: p.supportedRuntimeModes }),
-      reserved: !entry,
+      installed: p?.installed ?? false,
       binaryPath: config?.binaryPath ?? "",
       homePath: config?.homePath ?? "",
       launchArgs: config?.launchArgs ?? "",
@@ -153,8 +153,8 @@ function OpenSettings({
     };
   });
   // PATCH replaces the instance map. Materialize implicit defaults, but leave private config on the Host.
-  const envelopes = Object.fromEntries(instances.map(({ instanceId, driver, enabled }) => {
-    const { config: _config, ...entry } = s.providerInstances[instanceId] ?? { driver, enabled };
+  const envelopes = Object.fromEntries(instances.map(({ instanceId, driver, enabled, displayName }) => {
+    const { config: _config, ...entry } = s.providerInstances[instanceId] ?? { driver, enabled, displayName };
     return [instanceId, entry];
   }));
   function instance(id: string, patch: Partial<SettingsSnapshot["settings"]["providerInstances"][string]>) {
@@ -162,22 +162,10 @@ function OpenSettings({
   }
   const controls: InstanceControls = {
     drivers,
-    add(driver, displayName) {
-      const info = drivers.find(item => item.driverKind === driver);
-      if (!info || (!info.supportsMultipleInstances && instances.some(item => item.driver === driver))) return;
-      const id = "provider-" + crypto.randomUUID();
-      update({ providerInstances: { ...envelopes, [id]: { driver, displayName, enabled: true } } });
-    },
-    rename: (id, displayName) => instance(id, { displayName }),
-    remove(id) {
-      const { [id]: _removed, ...remaining } = envelopes;
-      update({ providerInstances: remaining });
-    },
     refresh: id => refresh.mutate(id),
     feedback: Object.fromEntries(instances
       .filter(i => !refresh.isIdle && i.enabled && (!refresh.variables || refresh.variables === i.instanceId))
       .map(i => [i.instanceId, refresh.isPending ? "pending" : refresh.isError ? "failed" : "success"])),
-    ...(refresh.isSuccess && { checked: new Date(refresh.submittedAt).toLocaleTimeString() }),
   };
   const saved = savedModelPreferences(s, update);
   const onChangeGeneral: SettingsPageCallbacks["onChangeGeneral"] = (
@@ -236,6 +224,7 @@ function OpenSettings({
               key: p.instanceId + ":" + m.slug,
               instanceId: p.instanceId,
               model: m.slug,
+              isDefault: m.isDefault,
               label: m.name,
               descriptors: m.capabilities?.optionDescriptors ?? [],
             })),

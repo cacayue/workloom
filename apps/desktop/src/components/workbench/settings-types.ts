@@ -77,7 +77,7 @@ export interface ProviderInstanceFormItem {
   readonly providerMessage?: string;
   readonly version?: ServerProvider["version"];
   readonly enabled: boolean;
-  readonly reserved?: boolean | undefined;
+  readonly installed?: boolean;
   readonly binaryPath: string;
   readonly homePath: string;
   readonly launchArgs: string;
@@ -94,6 +94,7 @@ export interface ProviderInstanceFormItem {
 }
 
 interface DefaultModelOption {
+  readonly isDefault?: boolean | undefined;
   readonly descriptors: readonly ProviderOptionDescriptor[];
   readonly key: string;
   readonly instanceId: string;

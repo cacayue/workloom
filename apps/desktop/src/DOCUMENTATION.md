@@ -20,7 +20,7 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 ### 设置与连接
 
-[设置容器](components/workbench/workbench-settings.tsx)组合[壳与损坏横幅](components/workbench/settings-shell.tsx)、[设置 Query](features/settings/use-settings.ts)和实例状态。先看哪个请求完成，再看哪次回调写缓存。
+[设置容器](components/workbench/workbench-settings.tsx)组合[对话框](components/workbench/settings-shell.tsx)、[五区与损坏横幅](components/workbench/settings-focus.tsx)、[设置 Query](features/settings/use-settings.ts)和实例状态。先看哪个请求完成，再看哪次回调写缓存。
 
 | 症状 | 从哪个动作追查 | 读回点 |
 |---|---|---|

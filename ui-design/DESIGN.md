@@ -148,7 +148,7 @@
 ### 4.3 右侧统一工具面（Surface，默认宽 `400px`，支持 `320px–680px` 拖拽及收起，`border-l`）
 
 [成员协作：场景、组件与签字范围](README.md#成员协作)
-- **当前接线**：[右侧检查器](README.md#界面地图)查看文件和 Diff。[诊断按钮](../apps/desktop/src/components/workbench/workbench-shell.tsx)已改到设置，实例管理在「提供方」。旧「运行概览 / Provider 详情」返回原卡片的焦点要求保留为历史设计依据，不代表现有入口或新签字。
+- **当前接线**：[右侧检查器](README.md#界面地图)查看文件和 Diff。[诊断按钮](../apps/desktop/src/components/workbench/workbench-shell.tsx)已改到设置，实例开关在「服务商」。旧「运行概览 / Provider 详情」返回原卡片的焦点要求保留为历史设计依据，不代表现有入口或新签字。
 - 随工具面能力扩展，在 `对话` 布局未打开具体工具时呈现 **「Open a surface」快捷键启动器**，支持单键瞬切：
   - `B` **UI/UX 预览**：关联视图与设计基线预览；
   - `D` **代码与规则 Diff**：审查变更与单文件回滚；
