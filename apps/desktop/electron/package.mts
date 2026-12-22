@@ -28,7 +28,11 @@ cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
 
 // Keep the Pi extension as an actual module: Pi loads it by its absolute path.
 await build({
-  entryPoints: [join(server, "main.js")], outfile: join(host, "bin/main.js"),
+  entryPoints: {
+    main: join(server, "main.js"),
+    ...(candidate && { "run-details": join(server, "../scripts/run-details-deb.mts") }),
+  },
+  outdir: join(host, "bin"),
   bundle: true, platform: "node", format: "esm", target: "node24", minifyWhitespace: true,
   banner: { js: "import {createRequire as nodeRequire} from 'node:module';const require=nodeRequire(import.meta.url);" },
   plugins: [{
@@ -82,6 +86,14 @@ for (const version of candidate ? [candidate] : distribution ? [release + "-rc.1
         if (distribution) {
           const launcher = readFileSync(join(desktop, "electron/AppRun"), "utf8");
           writeFileSync(join(appOutDir, "AppRun"), launcher.replaceAll("@DEB_PACKAGE@", debName), { mode: 0o755 });
+        }
+        if (candidate) {
+          writeFileSync(join(appOutDir, "workloom-run-details"), `#!/bin/sh
+set -eu
+appdir=$(dirname "$(readlink -f -- "$0")")
+export ELECTRON_RUN_AS_NODE=1
+exec "$appdir/workloom" "$appdir/resources/host/bin/run-details.js" "$@"
+`, { mode: 0o755 });
         }
         secureDistribution(appOutDir);
       },

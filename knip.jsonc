@@ -32,6 +32,7 @@
     "apps/server": {
       "entry": [
         "src/main.ts",
+        "scripts/run-details-deb.mts",
         "src/providers/codex/script/generate.ts"
       ],
       // The Codex generator invokes vite-plus through the vp child process.
