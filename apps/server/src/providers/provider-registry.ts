@@ -1,7 +1,7 @@
 import { probeModel } from "./probe-model.ts";
-import { executableModes, findInvalidModelOption, getProviderSnapshotUnavailableReason } from "./snapshot-policy.ts";
+import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
 import {
-  normalizeModelSelection, THREAD_RUNTIME_MODE,
+  getProviderSnapshotUnavailableReason, normalizeModelSelection, THREAD_RUNTIME_MODE,
   type ProviderLogin, type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
   type ServerProvider, type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";

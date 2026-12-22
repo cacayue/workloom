@@ -1,3 +1,4 @@
+import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 import type { ProviderCapabilities, ProviderOptionSelections, ServerProvider } from "@workloom/contracts";
 
 export function executableModes(snapshot: ServerProvider, capabilities: ProviderCapabilities): ProviderCapabilities["supportedRuntimeModes"] {
@@ -7,21 +8,6 @@ export function executableModes(snapshot: ServerProvider, capabilities: Provider
   return capabilities.supportedRuntimeModes.filter(mode =>
     snapshot.supportedRuntimeModes?.includes(mode) === true &&
     (mode !== "read-only" || capabilities.canEnforceReadOnly !== false));
-}
-
-/** Single availability oracle for provider snapshots across presets, delegation targets, member reuse, and target checks. */
-export function getProviderSnapshotUnavailableReason(
-  snapshot: ServerProvider,
-  options?: { readonly requireModels?: boolean },
-): string | undefined {
-  return snapshot.unavailableReason ?? (
-    !snapshot.enabled ? "disabled"
-    : !snapshot.installed ? "not_installed"
-    : snapshot.availability === "unavailable" ? "unavailable"
-    : snapshot.status !== "ready" ? snapshot.status
-    : options?.requireModels && !snapshot.models.length ? "no_models"
-    : undefined
-  );
 }
 
 export function findInvalidModelOption(

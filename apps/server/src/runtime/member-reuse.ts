@@ -11,8 +11,8 @@ import type {
   ServerProvider,
 } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
-import { delegationModes } from "./policy-resolver.ts";
-import { getProviderSnapshotUnavailableReason } from "../providers/snapshot-policy.ts";
+import { delegationModes } from "@workloom/contracts";
+import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 
 export interface MemberReuseFactInput {
   readonly childThreadId: string;

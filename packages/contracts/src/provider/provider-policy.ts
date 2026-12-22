@@ -1,3 +1,4 @@
+import type { ServerProvider } from "./server-provider.ts";
 
 export const RUNTIME_MODES = [
   "read-only",
@@ -28,3 +29,25 @@ export const RUNTIME_POLICY_ENFORCEMENTS = ["native", "client-boundary"] as cons
 
 export const allowedRuntimeModes = (supported: readonly RuntimeMode[], ceiling?: RuntimeMode): readonly RuntimeMode[] =>
   supported.filter(mode => !isRuntimeModeAbove(mode, ceiling));
+
+/** Single availability oracle for provider snapshots across presets, delegation targets, member reuse, and target checks. */
+export function getProviderSnapshotUnavailableReason(
+  snapshot: ServerProvider,
+  options?: { readonly requireModels?: boolean },
+): string | undefined {
+  return snapshot.unavailableReason ?? (
+    !snapshot.enabled ? "disabled"
+    : !snapshot.installed ? "not_installed"
+    : snapshot.availability === "unavailable" ? "unavailable"
+    : snapshot.status !== "ready" ? snapshot.status
+    : options?.requireModels && !snapshot.models.length ? "no_models"
+    : undefined
+  );
+}
+
+/** ADR 0027/0028: highest executable delegation mode comes last. */
+export function delegationModes(capabilities: Pick<ServerProvider, "supportedRuntimeModes" | "canEnforceReadOnly">, ceiling?: RuntimeMode) {
+  return allowedRuntimeModes(RUNTIME_MODES, ceiling).filter(mode =>
+    capabilities.supportedRuntimeModes?.includes(mode) === true &&
+    (mode !== "read-only" || capabilities.canEnforceReadOnly === true));
+}

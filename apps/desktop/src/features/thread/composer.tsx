@@ -4,7 +4,7 @@ import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
 import {
-  allowedRuntimeModes,
+  delegationModes, getProviderSnapshotUnavailableReason,
   mergeModelOptionSelection,
   type AttachmentRef,
   type ModelSelection,
@@ -373,13 +373,10 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
   });
   const canDispatch = providers.find(item => item.instanceId === selection?.instanceId)?.mcpReachable === true;
   const agents = allowTargetMentions ? providers.flatMap(instance => {
-    const providerReady = instance.enabled && instance.installed && instance.availability !== "unavailable"
-      && instance.status === "ready" && instance.models.length > 0;
-    const delegationModes = allowedRuntimeModes(instance.supportedRuntimeModes ?? [], mode)
-      .filter(candidate => candidate !== "read-only" || instance.canEnforceReadOnly === true);
+    const providerReady = !getProviderSnapshotUnavailableReason(instance, { requireModels: true });
     const reason = !canDispatch ? "mcp_unavailable"
       : !providerReady ? "provider_unready"
-      : delegationModes.length === 0 ? "scope_not_enforceable"
+      : delegationModes(instance, mode).length === 0 ? "scope_not_enforceable"
       : undefined;
     return instance.models.map(({ slug }): ComposerAgentCandidate => ({
       id: JSON.stringify([instance.instanceId, slug]),

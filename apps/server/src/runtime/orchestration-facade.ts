@@ -48,8 +48,8 @@ import {
 } from "./member-reuse.ts";
 import type { SegmentReadOptions } from "./thread-segment.ts";
 import { runSelection } from "./spawn-selection.ts";
-import { delegationModes } from "./policy-resolver.ts";
-import { getProviderSnapshotUnavailableReason } from "../providers/snapshot-policy.ts";
+import { delegationModes } from "@workloom/contracts";
+import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 
 export type OrchestrationFacadeErrorCode =
   | OrchestrationErrorCode
@@ -394,7 +394,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
           : undefined;
         const modes = capabilities ? delegationModes({
           ...capabilities,
-          supportedRuntimeModes: capabilities.supportedRuntimeModes.filter(mode => snapshot.supportedRuntimeModes?.includes(mode) !== false),
+          supportedRuntimeModes: capabilities.supportedRuntimeModes.filter(mode => snapshot.supportedRuntimeModes?.includes(mode) === true),
         }, ceiling) : [];
         const unavailableReason = reason ?? (!capabilities ? "capabilities_unavailable"
           : !modes.length ? "scope_not_enforceable" : undefined);

@@ -1,4 +1,4 @@
-import { getProviderSnapshotUnavailableReason } from "../providers/snapshot-policy.ts";
+import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 import { Effect } from "effect";
 import {
   mergeModelOptionSelection,

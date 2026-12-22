@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { executionTargetKey, isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ServerProviderModel, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
+import { getProviderSnapshotUnavailableReason, executionTargetKey, isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ServerProviderModel, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
 import { restoreModelOptions } from "./draft-store";
 
 export function findReasoningDescriptor(
@@ -32,7 +32,7 @@ export function usableSlot(slot: WorktreeSlotView, project: Project) {
 }
 
 export function readyModels(provider: ServerProvider) {
-  return provider.status === "ready" && provider.installed && provider.enabled ? provider.models : [];
+  return getProviderSnapshotUnavailableReason(provider) ? [] : provider.models;
 }
 
 export function unsupportedOptions(selection: ModelSelection | undefined, model: ServerProviderModel | undefined) {
