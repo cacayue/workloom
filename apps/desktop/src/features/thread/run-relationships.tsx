@@ -4,7 +4,7 @@ import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
-import { clock, elapsed, facts, type Fact, type Locate } from "./run-evidence";
+import { memberTimeline, clock, elapsed, facts, type Fact, type Locate } from "./run-evidence";
 
 type Props = { page: RunDetailsPage; locate: Locate | undefined };
 
@@ -64,18 +64,18 @@ export function ContextHistory({ page, locate }: Props) {
   </div>;
 }
 
-function MemberEvent({ fact }: { fact: Fact }) {
+function MemberEvent({ fact, field }: { fact: Fact; field: "at" | "claimed_at" | "ended_at" }) {
   const { t } = useTranslation("workbench");
   const action = fact.kind === "read" || fact.kind === "consume";
   const time = (when: Fact[string] | undefined) => typeof when === "string" && <code className="text-secondary">{clock(when)}</code>;
   return <li className="space-y-1 break-words">
-    <p>{time(fact.at)} · {t(fact.kind === "read" ? "inspectRead" : fact.kind === "consume" ? "inspectConsume" :
+    {field === "at" && <p>{time(fact.at)} · {t(fact.kind === "read" ? "inspectRead" : fact.kind === "consume" ? "inspectConsume" :
       fact.kind === "question" ? "inspectAsked" : "inspectNotify")} <code className="break-all">{action ? fact.parent_run_id : fact.input_id}</code>
       {fact.bound_run_id && <span className="text-secondary"> · {t("inspectMemberRun")} <code className="break-all">{fact.bound_run_id}</code></span>}
-    </p>
-    {fact.claimed_at && <p>{time(fact.claimed_at)} · {t("inspectClaim")} <code>{fact.parent_run_id}</code>
+    </p>}
+    {field === "claimed_at" && <p>{time(fact.claimed_at)} · {t("inspectClaim")} <code>{fact.parent_run_id}</code>
       {fact.wake_run_id && <> · {t("inspectWake")} <code>{fact.wake_run_id}</code></>}</p>}
-    {fact.ended_at && <p>{time(fact.ended_at)} · {t(fact.reason === "transferred" ? "inspectTransferred" :
+    {field === "ended_at" && <p>{time(fact.ended_at)} · {t(fact.reason === "transferred" ? "inspectTransferred" :
       fact.reason === "cancelled" ? "inspectCancelled" : fact.reason === "invalidated" ? "inspectInvalidated" :
       fact.reason === "consumed" ? "inspectConsumed" : "inspectEnded")}
       {typeof fact.wait_ms === "number" && <code> · {elapsed(fact.wait_ms)}</code>}</p>}
@@ -124,12 +124,11 @@ export function MemberHistory({ page, locate }: Props) {
           </Collapsible.Trigger>
           <CollapsiblePanel className="ml-2 space-y-2 border-l border-hairline py-1 pl-3 text-meta">
             <ol className="space-y-2">
-              {events.map(item => <MemberEvent key={String(item.seq)} fact={item} />)}
-              {dispositions.filter(item => item.delegation_id === link.id).map(item =>
-                <li key={String(item.id)} className="break-words">
-                  {typeof item.created_at === "string" && <code>{clock(item.created_at)}</code>} · {result(item.disposition)}{" "}
-                  <code>{item.recorded_by_run_id ?? t("inspectUnknown")}</code>
-                </li>)}
+              {memberTimeline(events, dispositions.filter(item => item.delegation_id === link.id)).map(({ fact, field }) =>
+                field === "created_at" ? <li key={String(fact.id)} className="break-words">
+                  {typeof fact.created_at === "string" && <code>{clock(fact.created_at)}</code>} · {result(fact.disposition)}{" "}
+                  <code>{fact.recorded_by_run_id ?? t("inspectUnknown")}</code>
+                </li> : <MemberEvent key={field + ":" + fact.seq} fact={fact} field={field} />)}
             </ol>
           </CollapsiblePanel>
         </Collapsible.Root>

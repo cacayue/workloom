@@ -94,3 +94,21 @@ export function summary(page: RunDetailsPage, target: RunDetailsQuery, t: TFunct
     : awaiting || !run ? "amber" : run.status === "succeeded" ? "sage" : "muted";
   return { status: status(), tone, run, input, approval, last, observations, refusal } as const;
 }
+
+// A notification can end after several independent reads and a disposition.
+export function memberTimeline(history: Fact[], dispositions: Fact[]) {
+  type Field = "at" | "claimed_at" | "ended_at" | "created_at";
+  const rows: { fact: Fact; field: Field; time: number }[] = [];
+  function add(fact: Fact, field: Field) {
+    const value = fact[field];
+    rows.push({ fact, field, time: typeof value === "string" ? Date.parse(value) : Infinity });
+  }
+  for (const fact of history) {
+    add(fact, "at");
+    if (fact.claimed_at) add(fact, "claimed_at");
+  }
+  for (const fact of dispositions) add(fact, "created_at");
+  // Stable sorting puts consumption before the notification it closes at the same instant.
+  for (const fact of history) if (fact.ended_at) add(fact, "ended_at");
+  return rows.sort((a, b) => a.time - b.time);
+}
