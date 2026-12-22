@@ -17,17 +17,21 @@ export function openClient(
   mount?: ProviderOrchestrationMcpMount,
 ) {
   return Effect.gen(function* () {
-    const client = yield* makeCodexAppServerClient(buildCodexClientOptions(settings, env, cwd, mount)).pipe(
+    const launch = buildCodexClientOptions(settings, env, cwd, mount);
+    const readIdentity = () => executableIdentity(launch.binaryPath, launch.env.PATH ?? "", cwd);
+    const identity = yield* Effect.promise(readIdentity);
+    const client = yield* makeCodexAppServerClient(launch).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, options.spawner),
       Effect.mapError(cause => new ProbeStageError("spawn", cause)));
     const initialize = yield* initializeCodexClient(client, options.clientInfo).pipe(
       Effect.mapError(cause => new ProbeStageError("initialize", cause)));
     let alive = true;
     yield* client.awaitTermination.pipe(Effect.ensuring(Effect.sync(() => { alive = false; })), Effect.ignore, Effect.forkScoped);
-    return { client, initialize, alive: () => alive };
+    const canReuse = Effect.promise(async () => alive && identity !== undefined && identity === await readIdentity());
+    return { client, initialize, alive: () => alive, canReuse };
   });
 }
-type Connection = Effect.Success<ReturnType<typeof openClient>>;
+type Connection = Omit<Effect.Success<ReturnType<typeof openClient>>, "canReuse"> & { canReuse?: Effect.Effect<boolean> };
 export type AcquireClient = (cwd: string) => Effect.Effect<Connection, ProbeStageError, Scope.Scope>;
 
 // A replacement at the same path must not inherit the old process's initialize response.

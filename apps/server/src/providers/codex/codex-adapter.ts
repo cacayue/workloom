@@ -301,9 +301,9 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
       const connection = !mount && options.acquireClient
         ? options.acquireClient(openInput.policy.cwd)
         : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
-      const { client } = yield* connection.pipe(
+      const { client, canReuse } = yield* connection.pipe(
           Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
-      return yield* makeSessionRuntime({
+      const runtime = yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,
         instanceId: options.instanceId,
         driverKind,
@@ -312,6 +312,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
         policy,
         client,
       });
+      return canReuse ? { ...runtime, canReuse } : runtime;
     });
 
   return {
