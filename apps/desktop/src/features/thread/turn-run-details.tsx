@@ -2,7 +2,7 @@ import { RevealFold } from "./assistant-turn-footer";
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { TFunction } from "i18next";
 import { Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { runExecutionResultSchema, type Attempt, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
 import { formatDelegationTarget } from "@/lib/delegation-format";
@@ -91,7 +91,8 @@ export function RunDetails({ run, attempts }: { run: Run; attempts: readonly Att
   </>;
 }
 
-export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
+export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction }: {
+  detailsAction?: ReactNode;
   live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; hasAnswer: boolean;
 }) {
   const { t } = useTranslation("workbench");
@@ -119,6 +120,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
       {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
         <RunDetails run={run} attempts={attempts} />
+        {detailsAction}
       </CollapsiblePanel>
     </Collapsible.Root>
   );

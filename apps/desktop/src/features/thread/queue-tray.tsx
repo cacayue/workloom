@@ -62,6 +62,7 @@ export interface QueueTrayProps {
   onReorder?: ((inputId: string, nextIndex: number) => void) | undefined;
   onCancel?: ((inputId: string) => void) | undefined;
   onResumeQueue?: (() => void) | undefined;
+  renderDetails?: (inputId: string) => React.ReactNode;
   className?: string | undefined;
 }
 
@@ -117,6 +118,7 @@ export function QueueTray({
   onReorder,
   onCancel,
   onResumeQueue,
+  renderDetails,
   className,
 }: QueueTrayProps) {
   const { t } = useTranslation("workbench");
@@ -318,6 +320,7 @@ export function QueueTray({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-0.5">
+                  {renderDetails?.(item.id)}
                   {canRevise && <>
                     <ActionIconButton
                       label={t("queueSendNow")}
