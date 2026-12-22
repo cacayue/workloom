@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
 last_verified_at: 2026-12-22
-recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、responsibility-readback.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
+recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、run-inspection.tsx、live-run-inspection.tsx、responsibility-readback.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -65,6 +65,10 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 [编辑器](tiptap-composer.tsx)区分受控内容回填和用户编辑。原生输入、粘贴、历史召回、修改附件和点名都会解除旧命令归属，包括全选后替换成同文。空框回车不会代点「停止运行」。[模型选择器](composer.tsx)（主线程与托管成员输入区共用 `UnifiedComposer`）在选定模型/选项或从输入区打开后按 `Escape` 关闭时，立即通过 `editor.view.focus()` 同步归还输入焦点与 ProseMirror 选区并抑制退场动画结束后的二次 `finalFocus`，避免淡出期丢键或选区脱节，保留草稿与既有光标；点击外部控件、按 `Tab` 离焦或 IME 组合期间不抢焦。[实机复验](../../../../../docs/work/m1.8-queue-draft.md)覆盖刷新、回包丢失和另写草稿。
 
 ## 怎样核对一次发送的桌面耗时
+
+在原回答的「更多消息操作」里展开「运行详情」，选择「执行时间轴」。尚无回答时从该轮状态旁的「运行详情」进入。排队项旁的「查看发送详情」按输入 ID 查询，转入运行后仍跟踪同一条输入。发送被拒或回执未知时从发送提示查原命令；首发未确认时，只有主动点「发送」才会从输入框重送冻结请求。
+
+[运行详情](run-inspection.tsx)只读展示 [Host 投影](../../../../server/src/persistence/runtime/run-query.ts)。[实页](live-run-inspection.tsx)按原定位续查，以条目键覆盖增量，游标失效时替换快照，失权清空。定位成员时核对原委派和绑定的运行；定位审批只读查看对应尝试的待办。「返回消息」回到原入口，不提交审批或重发命令。
 
 仅在隔离环境为 Desktop 设置 `VITE_WORKLOOM_MEASUREMENTS=1` 并开启 Host 限期测量。按 [F2B](../../../../../docs/work/m1.10-f2b.md) 从发送按钮或键盘提交，核对[发送测量](../../api/send-measurement.ts)的同代单调时间。点击到请求发出是准备时间；准备中断不记网络请求，网络失败不代表 Host 未受理。冻结命令重送生成新请求键，原命令不变；自动查回执不补记点击。
 
