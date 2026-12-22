@@ -63,23 +63,25 @@ function prepareAttempt(
     });
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));
     const resolveModel = state.options.resolveModel;
-    if (resolveModel) {
-      yield* Effect.tryPromise({
-        try: async () => {
-          const resolved = await resolveModel(input.selection, input.policy.interactionMode);
-          resolveExecutionPolicy({
-            requestedMode: input.policy.runtimeMode,
-            requestedInteraction: input.policy.interactionMode,
-            supportedModes: resolved.supportedRuntimeModes,
-            slotReadonly: false,
-            ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }),
-          });
-        },
-        catch: cause => new RunExecutorError({
-          code: "Runtime:DispatchFailed", message: "原模型或固定权限已不可用，请刷新实例后重试。", cause,
-        }),
-      }).pipe(Effect.tapError(failPreparation));
-    }
+    const revalidate = (refresh: boolean) => resolveModel ? Effect.tryPromise({
+      try: async () => {
+        const resolved = await resolveModel(input.selection, input.policy.interactionMode, refresh);
+        resolveExecutionPolicy({
+          requestedMode: input.policy.runtimeMode,
+          requestedInteraction: input.policy.interactionMode,
+          supportedModes: resolved.supportedRuntimeModes,
+          slotReadonly: false,
+          ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }),
+        });
+      },
+      catch: cause => new RunExecutorError({
+        code: "Runtime:DispatchFailed", message: "原模型或固定权限已不可用，请刷新实例后重试。", cause,
+      }),
+    }).pipe(Effect.andThen(state.options.resolveAdapter(input.selection.instanceId)),
+      Effect.flatMap(current => current === adapter ? Effect.void : Effect.fail(new RunExecutorError({
+        code: "Runtime:DispatchFailed", message: "实例配置已变化，已停止本次派发。",
+      })))) : Effect.void;
+    yield* revalidate(true).pipe(Effect.tapError(failPreparation));
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );
@@ -152,7 +154,8 @@ function prepareAttempt(
     })).pipe(Effect.flatMap(recorded => recorded ? Effect.void : Effect.fail(
       new RunExecutorError({ code: "Runtime:DispatchFailed", message: "Run 未认领或已派发" }),
     )));
-    yield* recordIntent.pipe(
+    // Session setup can await native I/O. Recheck before recording a potentially delivered turn.
+    yield* revalidate(false).pipe(Effect.andThen(recordIntent),
       Effect.tapError(failPreparation),
       Effect.onExit((exit) => (Exit.isFailure(exit) ? lease.release : Effect.void)),
     );

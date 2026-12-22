@@ -16,13 +16,20 @@ export const providersRouteTimeoutMs = (raw = process.env.WORKLOOM_PROBE_TIMEOUT
 // Keep a timeout visible to every reader, including dispatch, until a newer probe finishes.
 function monitoredSnapshot(instance: ProviderInstance, owner: Scope.Scope) {
   let generation = 0;
-  let failure: ServerProvider | undefined;
-  const getSnapshot = Effect.suspend(() => failure ? Effect.succeed(failure) : instance.snapshot.getSnapshot);
+  let invalid: string | undefined;
+  const getSnapshot = instance.snapshot.getSnapshot.pipe(Effect.map((snapshot): ServerProvider =>
+    invalid ? { ...snapshot, status: "error", message: invalid, supportedRuntimeModes: [] } : snapshot));
   const refresh = Effect.suspend(() => {
     const ticket = ++generation;
-    return refreshInstance(instance, owner).pipe(Effect.tap(result => Effect.sync(() => {
-      if (ticket === generation) failure = result.status === "error" ? result : undefined;
-    })));
+    invalid = "正在重新确认实例能力，请稍后重试。";
+    return refreshInstance(instance, owner).pipe(
+      Effect.onExit(exit => Effect.sync(() => {
+        if (ticket !== generation) return;
+        invalid = Exit.isFailure(exit) ? "能力检测已中断，请重新检测。"
+          : exit.value.status === "error" ? exit.value.message ?? "能力检测失败，请重新检测。" : undefined;
+      })),
+      Effect.flatMap(result => ticket === generation ? Effect.succeed(result) : getSnapshot),
+    );
   });
   return { ...instance.snapshot, getSnapshot, refresh };
 }
@@ -136,13 +143,14 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
           code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
         }));
       },
-      async resolveModel(requested: ModelSelection | undefined, interactionMode?: ProviderInteractionMode) {
+      async resolveModel(requested: ModelSelection | undefined, interactionMode?: ProviderInteractionMode, refresh = false) {
         let instance: ProviderInstance | undefined;
         let selection: ModelSelection;
         const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
         if (requested) {
           instance = findEnabled(requested.instanceId);
           if (!instance) throw unavailable();
+          if (refresh) await Effect.runPromise(instance.snapshot.refresh);
           const snapshot = await Effect.runPromise(initialSnapshot(instance));
           const model = snapshot.models.find(model => model.slug === requested.model);
           if (!model || !readyForExecution(snapshot)) throw unavailable();
@@ -236,9 +244,9 @@ function liveRegistry(options: Options) {
       resolveAdapter: (id: ProviderInstanceId) => current.pipe(Effect.mapError(() => new RunExecutorError({
         code: "Runtime:ProviderNotFound", message: "Provider 配置不可用",
       })), Effect.flatMap(registry => registry.resolveAdapter(id))),
-      resolveModel: async (requested: ModelSelection | undefined, mode?: ProviderInteractionMode) => {
+      resolveModel: async (requested: ModelSelection | undefined, mode?: ProviderInteractionMode, refresh = false) => {
         const registry = await Effect.runPromise(current);
-        const resolved = await registry.resolveModel(requested, mode);
+        const resolved = await registry.resolveModel(requested, mode, refresh);
         if (registry !== await Effect.runPromise(current)) throw new RuntimeError("Runtime:ModelUnavailable");
         return resolved;
       },

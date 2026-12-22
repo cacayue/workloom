@@ -5,8 +5,8 @@ export function executableModes(snapshot: ServerProvider, capabilities: Provider
   // Main sessions use the advertised sandbox. Delegation additionally requires
   // affirmative canEnforceReadOnly in delegationModes (ADR 0027).
   return capabilities.supportedRuntimeModes.filter(mode =>
-    snapshot.supportedRuntimeModes?.includes(mode) !== false &&
-    (mode !== "read-only" || (capabilities.canEnforceReadOnly !== false && snapshot.supportedRuntimeModes?.includes(mode) === true)));
+    snapshot.supportedRuntimeModes?.includes(mode) === true &&
+    (mode !== "read-only" || capabilities.canEnforceReadOnly !== false));
 }
 
 /** Single availability oracle for provider snapshots across presets, delegation targets, member reuse, and target checks. */
