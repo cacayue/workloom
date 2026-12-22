@@ -89,6 +89,7 @@ const makeSessionRuntime = (options: {
   readonly openInput: ProviderOpenSessionInput;
   readonly policy: CodexExecutionPolicy;
   readonly client: CodexAppServerClient;
+  readonly canReuse?: Effect.Effect<boolean> | undefined;
 }): Effect.Effect<ProviderSessionRuntime, never, Scope.Scope> =>
   Effect.gen(function* () {
     const sessionEvents = yield* makeSessionEvents(options.providerSessionId);
@@ -168,6 +169,13 @@ const makeSessionRuntime = (options: {
           Effect.mapError((error) => toProviderSessionError(error)),
         );
 
+    // Session acquisition may precede a long context build or a busy intent write.
+    const checkProcess = options.canReuse?.pipe(Effect.flatMap(valid => valid ? Effect.void :
+      Effect.fail(codexSessionError("codex.process_changed", {
+        message: "Codex 进程或可执行文件已变化，本次请求未发送。请重试。",
+        dispatchDecision: "notSent",
+      })))) ?? Effect.void;
+
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
       const turnOptions = codexTurnOptions(activeSelection);
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
@@ -186,7 +194,7 @@ const makeSessionRuntime = (options: {
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
-        (ticket) => turnItems(input).pipe(Effect.flatMap(items =>
+        (ticket) => turnItems(input).pipe(Effect.tap(() => checkProcess), Effect.flatMap(items =>
           options.client
             .request("turn/start", {
               threadId: input.providerThreadId,
@@ -260,7 +268,7 @@ const makeSessionRuntime = (options: {
           : Effect.fail(codexSessionError("codex.fork_boundary", { message: "Fork did not confirm the requested last turn" })))),
       applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
-      steerTurn: (input) => turnItems(input).pipe(Effect.flatMap(items => options.client.request("turn/steer", {
+      steerTurn: (input) => turnItems(input).pipe(Effect.tap(() => checkProcess), Effect.flatMap(items => options.client.request("turn/steer", {
         threadId: input.providerThreadId,
         expectedTurnId: input.providerTurnId,
         input: items,
@@ -310,6 +318,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
         providerSessionId,
         openInput,
         policy,
+        canReuse,
         client,
       });
       return canReuse ? { ...runtime, canReuse } : runtime;
