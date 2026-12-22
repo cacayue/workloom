@@ -15,9 +15,9 @@ export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecu
   return queued.map(item => ({
     ...item,
     attachmentCount: item.attachments.length,
-    ...(item.references?.length || item.executionMentions?.length || isMaintenanceCommand(item.prompt) || (item.selection && (!ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)))
-      || (item.policy?.runtimeMode && item.policy.runtimeMode !== ctx?.policy.runtimeMode)
-      || (item.policy?.interactionMode && item.policy.interactionMode !== ctx?.policy.interactionMode)
+    ...(item.references?.length || item.executionMentions?.length || isMaintenanceCommand(item.prompt) || !item.selection || !ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)
+      || item.policy?.runtimeMode !== ctx.policy.runtimeMode
+      || item.policy?.interactionMode !== ctx.policy.interactionMode
       ? { steerDisabledReason: steerUnavailableReason }
       : {}),
   }));
@@ -52,14 +52,13 @@ export function resolveOptions(selection: ModelSelection, model: ServerProviderM
 }
 
 export function selectDefaultModel(providers: readonly ServerProvider[], settings?: SettingsSnapshot["settings"], projectId?: string | null): ModelSelection | undefined {
-  const ready = providers.filter(provider => readyModels(provider).length);
-  const provider = ready[0];
+  const configured = (projectId ? settings?.projectOverrides[projectId]?.defaultModelSelection : null)
+    ?? settings?.defaultModelSelection;
+  if (configured) return configured;
+  const provider = providers.find(item => readyModels(item).length);
   if (!provider) return;
-  for (const candidate of [projectId ? settings?.projectOverrides[projectId]?.defaultModelSelection : null,
-    settings?.defaultModelSelection, settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection]) {
-    const model = candidate && ready.find(p => p.instanceId === candidate.instanceId)?.models.find(m => m.slug === candidate.model);
-    if (model && candidate) return candidate;
-  }
+  const preferred = settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection;
+  if (preferred) return preferred;
   const models = readyModels(provider);
   const model = models.find(item => item.isDefault) ?? models[0];
   if (model) return restoreModelOptions({ instanceId: provider.instanceId, model: model.slug });

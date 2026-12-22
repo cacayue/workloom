@@ -1,5 +1,4 @@
-import { access, constants, stat } from "node:fs/promises";
-import { delimiter, resolve } from "node:path";
+import { executableIdentity } from "../../executable-identity.ts";
 import { createHash } from "node:crypto";
 import { Effect, type Scope } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -33,25 +32,6 @@ export function openClient(
 }
 type Connection = Omit<Effect.Success<ReturnType<typeof openClient>>, "canReuse"> & { canReuse?: Effect.Effect<boolean> };
 export type AcquireClient = (cwd: string) => Effect.Effect<Connection, ProbeStageError, Scope.Scope>;
-
-// A replacement at the same path must not inherit the old process's initialize response.
-async function executableIdentity(binary: string, path: string, cwd: string) {
-  const names = process.platform === "win32" && !binary.endsWith(".exe") ? [binary + ".exe", binary] : [binary];
-  const dirs = /[/\\]/u.test(binary) ? [cwd] : path.split(delimiter);
-  for (const dir of dirs) {
-    for (const name of names) {
-      const file = resolve(cwd, dir, name);
-      try {
-        await access(file, constants.X_OK);
-        const info = await stat(file, { bigint: true });
-        if (info.isFile()) return [file, info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
-      } catch {
-        // Continue the executable search in PATH order.
-      }
-    }
-  }
-  return undefined;
-}
 
 export function makeCodexLease(instanceId: string, settings: CodexSettings, env: Readonly<Record<string, string>>, options: CreateCodexDriverOptions) {
   return Effect.gen(function* () {

@@ -1204,12 +1204,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         let target: string | undefined;
         if (action.kind === "promote_to_steer") {
           const queuedItem = readStore.snapshot(threadId)?.inputs?.find(item => item.id === inputId);
-          if (queuedItem?.selection) {
-            const resolved = await resolveModel(queuedItem.selection, queuedItem.policy?.interactionMode).catch(() => null);
-            target = executor.steerTarget(threadId, resolved?.selection ?? queuedItem.selection);
-          } else {
-            target = executor.steerTarget(threadId);
-          }
+          if (!queuedItem?.selection || !queuedItem.policy?.runtimeMode || !queuedItem.policy.interactionMode)
+            throw new RuntimeError("Runtime:SteerUnavailable");
+          const resolved = await resolveModel(queuedItem.selection, queuedItem.policy.interactionMode, true);
+          if (!resolved.supportedRuntimeModes.includes(queuedItem.policy.runtimeMode))
+            throw new RuntimeError("Runtime:PolicyNotAllowed");
+          target = executor.steerTarget(threadId, resolved.selection);
         } else {
           target = executor.steerTarget(threadId);
         }

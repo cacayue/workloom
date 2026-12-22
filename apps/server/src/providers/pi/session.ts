@@ -1,3 +1,4 @@
+import { executableIdentity } from "../executable-identity.ts";
 import { configureModel } from "./models.ts";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { mkdir, open, readFile, realpath } from "node:fs/promises";
@@ -105,6 +106,9 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const publish = (event: ProviderSessionEvent) => {
       Queue.offerUnsafe(events, event);
     };
+    const readIdentity = () => executableIdentity(config.binary, config.env.PATH ?? process.env.PATH ?? "", cwd);
+    let identity: string | undefined;
+    const unchanged = async () => identity !== undefined && identity === await readIdentity();
     let rpc: Rpc;
     let binding: string;
     let active: ReturnType<typeof startEvents> | undefined;
@@ -126,6 +130,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         const file = join(dir, key + ".jsonl");
         if (native) yield* task(() => verify(file, native, cwd));
         else yield* task(() => mkdir(dir, { recursive: true, mode: 0o700 }));
+        identity = yield* Effect.promise(readIdentity);
         const client = yield* connect(config, cwd, runtimeMode, file, input.orchestrationMcp).pipe(
           Scope.provide(scope),
         );
@@ -151,6 +156,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const runtime: ProviderSessionRuntime = {
       instanceId: selection.instanceId,
       driverKind: "pi",
+      canReuse: Effect.promise(unchanged),
       providerSessionId,
       subscribeEvents: () =>
         Effect.succeed({ events: Stream.fromQueue(events) }),
@@ -161,6 +167,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         task(async () => {
           if (active || !rpc || binding !== turn.providerThreadId)
             throw failure("Pi 会话忙或未绑定");
+          if (!await unchanged()) throw failure("Pi 程序已变化，无法确认执行版本");
           const payload = await prompt(turn, rpc);
           const baseline = await rpc.call("get_session_stats");
           const providerTurnId =

@@ -109,6 +109,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           });
         if (previous && !hello.agentCapabilities?.sessionCapabilities?.resume)
           return yield* Effect.fail(failure("当前 CLI 不支持恢复原会话"));
+        if (input.orchestrationMcp && hello.agentCapabilities?.mcpCapabilities?.http !== true)
+          return yield* Effect.fail(failure("当前 CLI 不支持 HTTP MCP"));
         const mcpServers = mcpServersFor(input.orchestrationMcp);
         const session = yield* (
           previous

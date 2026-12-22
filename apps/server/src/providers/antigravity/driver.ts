@@ -147,6 +147,7 @@ export function antigravityDriver(
               models,
               checkedAt: new Date().toISOString(),
               status: "ready",
+              mcpReachable: hello.agentCapabilities?.mcpCapabilities?.http === true,
             } satisfies ServerProvider;
           });
           return Effect.scoped(inspect).pipe(
@@ -197,7 +198,10 @@ export function antigravityDriver(
           adapter: {
             instanceId,
             driverKind: "antigravity",
-            getCapabilities: () => Effect.succeed(capabilities),
+            getCapabilities: () => snapshot.getSnapshot.pipe(Effect.map(current => ({
+              ...capabilities,
+              mcpToolsReachable: current.status === "ready" && current.mcpReachable === true,
+            }))),
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
             readLocalHistory: cwd => readLocalHistory(launch, cwd),

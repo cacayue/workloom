@@ -96,7 +96,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
           ...snapshot,
           supportedRuntimeModes: executableModes(snapshot, capabilities),
           canEnforceReadOnly: capabilities.canEnforceReadOnly === true,
-          mcpReachable: capabilities.supportsMcpConfig === true && capabilities.mcpToolsReachable === true,
+          mcpReachable: readyForExecution(snapshot) && capabilities.supportsMcpConfig === true && capabilities.mcpToolsReachable === true,
           compactionObservation: capabilities.compactionObservation ?? "unknown",
         }),
       );
