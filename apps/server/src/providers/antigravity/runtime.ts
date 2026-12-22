@@ -5,7 +5,7 @@ import { realpath } from "node:fs/promises";
 import { transcript } from "./wake.ts";
 import { isAbsolute } from "node:path";
 import { Effect, Queue, Stream, type Cause } from "effect";
-import { isRuntimeModeAbove, type RuntimeMode } from "@workloom/contracts";
+import { isRuntimeModeAbove } from "@workloom/contracts";
 import {
   selectionReasoningEffort,
   type ProviderOpenSessionInput,
@@ -48,23 +48,20 @@ export function orchestrationPrompt(text: string, mount?: ProviderOrchestrationM
   return mount?.staticInstructions ? mount.staticInstructions + "\n\n" + text : text;
 }
 
-export const executionModes: readonly RuntimeMode[] = ["approval-required"];
-
 export function openSession(config: Launch, input: ProviderOpenSessionInput) {
   return Effect.gen(function* () {
     const { policy, selection } = input;
     const { cwd, runtimeMode } = policy;
     if (
       !isAbsolute(cwd) ||
-      (runtimeMode !== "read-only" && !executionModes.includes(runtimeMode)) ||
       isRuntimeModeAbove(runtimeMode, policy.maxRuntimeMode)
     )
-      return yield* Effect.fail(failure("需要有效的工作目录和逐次审批模式"));
+      return yield* Effect.fail(failure("工作目录无效或权限超过当前上限"));
     const scope = yield* Effect.scope;
     const connection =
       runtimeMode === "read-only"
         ? undefined
-        : yield* authenticated(config, cwd);
+        : yield* authenticated(config, cwd, runtimeMode);
     const client = connection?.client,
       hello = connection?.hello;
     const providerSessionId = crypto.randomUUID();

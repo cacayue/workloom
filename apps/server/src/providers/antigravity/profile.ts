@@ -1,3 +1,4 @@
+import type { RuntimeMode } from "@workloom/contracts";
 import { access, constants, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { homedir } from "node:os";
@@ -30,8 +31,19 @@ const removedEnvironmentKeys = new Set([
 export type Launch = Pick<Spawn, "spawner" | "binary" | "env"> & {
   root: string;
 };
-export function prepare(config: Launch, cwd?: string) {
+// ACP reports "default" even with auto-approval. Only the process launch
+// distinguishes these policies. Full access needs separate release approval.
+const launches: readonly { mode: RuntimeMode; approved: boolean; args: readonly string[] }[] = [
+  { mode: "approval-required", approved: true, args: ["acp"] },
+  { mode: "full-access", approved: false, args: ["acp", "--dangerously-skip-permissions"] },
+];
+const approvedLaunches = launches.filter(entry => entry.approved);
+export const executionModes = approvedLaunches.map(entry => entry.mode);
+
+export function prepare(config: Launch, cwd?: string, mode: RuntimeMode = "approval-required") {
   return Effect.gen(function* () {
+    const policy = approvedLaunches.find(entry => entry.mode === mode);
+    if (!policy) return yield* Effect.fail(failure("Antigravity 未开放此权限模式"));
     const base: NodeJS.ProcessEnv = {
       ...process.env,
       ...config.env,
@@ -79,7 +91,7 @@ export function prepare(config: Launch, cwd?: string) {
     const launch = {
       spawner: config.spawner,
       binary,
-      args: ["acp"],
+      args: [...policy.args],
       cwd: cwd ?? temp,
       env: {
         ...env,
@@ -116,9 +128,9 @@ export function signedIn(input: Spawn) {
   );
 }
 
-export function authenticated(config: Launch, cwd?: string) {
+export function authenticated(config: Launch, cwd: string, mode: RuntimeMode) {
   return Effect.gen(function* () {
-    const input = yield* prepare(config, cwd);
+    const input = yield* prepare(config, cwd, mode);
     if (!(yield* signedIn(input))) return yield* Effect.fail(loginRequired);
     const connection = yield* connect(input);
     return { ...connection, cwd: input.cwd };

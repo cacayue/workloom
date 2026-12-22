@@ -16,10 +16,10 @@ import {
 } from "@workloom/provider-core";
 import { NodeServices } from "@effect/platform-node";
 import { homedir } from "node:os";
-import { loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
+import { executionModes, loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
 import { approvalMode, configure, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
-import { executionModes, openSession } from "./runtime.ts";
+import { openSession } from "./runtime.ts";
 import { connect, failure } from "../acp/session.ts";
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
