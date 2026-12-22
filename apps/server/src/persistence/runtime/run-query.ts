@@ -13,6 +13,24 @@ const scope = LOCAL_COMMAND_SCOPE;
 
 function denied(): never { throw new Error("Run details unavailable"); }
 
+// Creating a thread later cannot grant access to earlier failed launches,
+// even when a retry used the same command. Suppress the entire failed request.
+function restrictRejections(rows: ReturnType<typeof readMeasurements>["rows"], owner: string, command?: string) {
+  const hidden = new Set<string>();
+  const refusals: Entry[] = [];
+  for (const { point } of rows) {
+    if (point.source !== "runtime" || point.stage !== "rejected" || point.threadId !== owner) continue;
+    if (point.operation === "send" && point.reason !== "Thread:NotFound") continue;
+    hidden.add(point.requestId);
+    if (command && point.commandId === command && point.operation === "launch" && point.edge === "point" &&
+        !point.inputId && !point.runId && !point.attemptId && point.reason) {
+      refusals.push({ key: "rejection:" + point.eventId,
+        fact: { stage: point.stage, reason: point.reason, observed_at_ms: point.receivedAtMs } });
+    }
+  }
+  return { refusals, visible: rows.filter(({ point }) => !hidden.has(point.requestId)) };
+}
+
 export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory?: string) {
   const all = (sql: string, ...args: string[]) => db.prepare(sql).all(...args);
   const cache = new Map<string, { expiry: NodeJS.Timeout; target: string; entries: Map<string, string>; pending: string[]; anchors: Map<string, string>; seq: number }>();
@@ -39,14 +57,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       const { rows, expires } = readMeasurements(directory, Date.now(), {
         thread: owner, whole: false, commands: [id], inputs: [], runs: [], attempts: [],
       });
-      const refusals: Entry[] = [];
-      for (const { point } of rows) {
-        if (point.source !== "runtime" || point.stage !== "rejected" || point.operation !== "launch" ||
-            point.commandId !== id || point.threadId !== owner || point.edge !== "point" ||
-            point.inputId || point.runId || point.attemptId || !point.reason) continue;
-        refusals.push({ key: "rejection:" + point.eventId,
-          fact: { stage: point.stage, reason: point.reason, observed_at_ms: point.receivedAtMs } });
-      }
+      const { refusals } = restrictRejections(rows, owner, id);
       if (!refusals.length) denied();
       return paginate(JSON.stringify(["launch_rejection", id, owner]), refusals, new Map(), 0, [], new Set(),
         expires, projectMeasurements([]), []);
@@ -135,13 +146,15 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     add("sync", sync.filter(r => by === "thread" || runIds.has(r.run_id) || inputIds.has(r.input_id) || runIds.has(r.marker_run_id)), "seq");
     const attemptRuns = new Map(attempts.map(a => [a.id, a.run_id]));
     const commandInputs = new Map(commands.map(c => [c.command_id, c.input_id]));
+    const { refusals, visible } = restrictRejections(rows, owner, by === "command" ? id : undefined);
+    entries.push(...refusals);
     if (by === "thread") {
-      for (const { point } of rows) {
+      for (const { point } of visible) {
         if (point.source === "runtime" && point.stage === "rejected" && point.threadId === owner && point.commandId)
           commandIds.add(point.commandId);
       }
     }
-    const matched = rows.filter(({ point: p }) => {
+    const matched = visible.filter(({ point: p }) => {
       if (p.source !== "runtime" && p.source !== "provider" && p.source !== "desktop") return false;
       if (p.threadId && p.threadId !== owner || p.inputId && !inputIds.has(p.inputId) || p.runId && !runIds.has(p.runId) ||
           "attemptId" in p && p.attemptId && !attemptIds.has(p.attemptId)) return false;
@@ -156,8 +169,8 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     const projection = projectMeasurements(matched.map(r => r.point));
     const { events } = projection;
     entries.push(...events);
-    if (!events.length || selected.some(i => Date.parse(String(i.created_at)) <= now - 86_400_000)) gaps.add("expired_or_missing");
-    if (by === "command" && !input && !matched.some(({ point: p }) => p.source === "runtime" &&
+    if ((!events.length && !refusals.length) || selected.some(i => Date.parse(String(i.created_at)) <= now - 86_400_000)) gaps.add("expired_or_missing");
+    if (by === "command" && !input && !refusals.length && !matched.some(({ point: p }) => p.source === "runtime" &&
       p.stage === "rejected" && p.commandId === id && p.threadId === owner)) denied();
     const identity = JSON.stringify([by, id, owner, ...related]);
     return paginate(identity, entries, anchors, seq, sync, gaps, Math.min(expires, transportExpiry), projection, attempts);
