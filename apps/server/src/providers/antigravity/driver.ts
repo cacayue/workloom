@@ -1,3 +1,4 @@
+import { probeModel } from "../probe-model.ts";
 import { makeLogin } from "./auth.ts";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -16,7 +17,7 @@ import {
 import { NodeServices } from "@effect/platform-node";
 import { homedir } from "node:os";
 import { loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
-import { approvalMode, models as catalog } from "./models.ts";
+import { approvalMode, configure, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
 import { executionModes, openSession } from "./runtime.ts";
 import { connect, failure } from "../acp/session.ts";
@@ -132,6 +133,14 @@ export function antigravityDriver(
             const models = catalog(session.configOptions ?? []);
             if (!models.length || !approvalMode(session))
               return yield* Effect.fail(failure("未能确认可用模型与审批模式"));
+            const target = yield* probeModel;
+            const index = models.findIndex(model => model.slug === target && model.optionsPending);
+            if (target && index >= 0) {
+              const options = yield* configure(client, session.sessionId, session.configOptions ?? [], target, undefined);
+              const selected = catalog(options).find(model => model.slug === target && model.isDefault);
+              if (!selected) return yield* Effect.fail(failure("无法确认模型选项"));
+              models[index] = { ...selected, isDefault: false };
+            }
             catalogs.set(instanceId, models);
             return {
               ...detected,

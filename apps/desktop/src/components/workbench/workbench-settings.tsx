@@ -19,7 +19,8 @@ import type {
 } from "@/components/workbench/settings-types";
 import { useHostStatus } from "@/features/host/api";
 import type { InstanceControls } from "./provider-instance-controls";
-import { providersQueryOptions, useRefreshProviders } from "@/features/providers/api/queries";
+import { useRefreshProviders } from "@/api/use-refresh-providers";
+import { providersQueryOptions } from "@/features/providers/api/queries";
 import { projectCommands, projectsQuery } from "@/features/thread/api";
 import { useWorkspaceBranches } from "@/features/thread/use-workspace-branches";
 import { useUiStore } from "@/stores/ui-store";

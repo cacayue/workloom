@@ -18,7 +18,7 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 [派发](../runtime/run-dispatch.ts)在打开执行会话前刷新目标实例，按固定模型、档位和交互方式复核；记录投递意图后、启动原生回合前再次核对适配器身份与当前快照，不再启动探测。刷新中、超时、中断或缺少模式声明时不使用旧目录放权。界面刷新结束后重新读取 Host 目录，不直接采用可能迟到的刷新回包。探测成功不代表账号可完成模型请求。
 
-[Pi](pi/models.ts)逐模型读取推理档位，设置后校验模型和档位。[Antigravity](antigravity/models.ts)只展示当前模型提供的思考选项，切换后按新描述符验证。两者换选型重开会话。[Codex](codex/_internal/model-options.ts)从原生模型描述生成选项，按回合编码；策略变化仍须重新建立会话。
+[Pi](pi/models.ts)逐模型读取推理档位，设置后校验模型和档位。[Antigravity](antigravity/models.ts)对未探测选项标记 optionsPending。选择时通过 refresh-instance 的可选 model 字段在探测会话内切换并读回描述符，实际执行时再次核对。两者换选型重开会话。[Codex](codex/_internal/model-options.ts)从原生模型描述生成选项，按回合编码；策略变化仍须重新建立会话。
 
 ## 不能破坏的约束
 

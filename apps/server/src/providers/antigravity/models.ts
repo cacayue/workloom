@@ -35,6 +35,7 @@ export function models(options: Options): ServerProviderModel[] {
     name: o.name,
     isDefault: model?.type === "select" && model.currentValue === o.value,
     isCustom: false,
+    ...(model?.type === "select" && model.currentValue !== o.value && { optionsPending: true }),
     capabilities:
       model?.type === "select" &&
       model.currentValue === o.value &&
@@ -88,5 +89,6 @@ export function configure(
       )
         return yield* Effect.fail(error);
     }
+    return options;
   });
 }

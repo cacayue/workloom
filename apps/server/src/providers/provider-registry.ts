@@ -1,3 +1,4 @@
+import { probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption, getProviderSnapshotUnavailableReason } from "./snapshot-policy.ts";
 import {
   normalizeModelSelection, THREAD_RUNTIME_MODE,
@@ -73,12 +74,13 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
 function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
     const instances = entries.map(entry => entry.instance);
     // Only concurrent dispatches share work. A manual refresh must start a new check.
-    const dispatchChecks = new Map<ProviderInstance, Promise<ServerProvider>>();
-    function checkForDispatch(instance: ProviderInstance) {
-      const pending = dispatchChecks.get(instance);
+    const dispatchChecks = new Map<string, Promise<ServerProvider>>();
+    function checkForDispatch(instance: ProviderInstance, model: string) {
+      const key = JSON.stringify([instance.instanceId, model]);
+      const pending = dispatchChecks.get(key);
       if (pending) return pending;
-      const check = Effect.runPromise(instance.snapshot.refresh).finally(() => dispatchChecks.delete(instance));
-      dispatchChecks.set(instance, check);
+      const check = Effect.runPromise(instance.snapshot.refresh.pipe(Effect.provideService(probeModel, model))).finally(() => dispatchChecks.delete(key));
+      dispatchChecks.set(key, check);
       return check;
     }
     const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
@@ -135,10 +137,10 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
       },
       listSnapshots: Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" }),
       refreshAll: Effect.forEach(instances, i => !i.enabled ? i.snapshot.getSnapshot : i.snapshot.refresh.pipe(Effect.flatMap(snapshot => withCapabilities(i, snapshot))), { concurrency: "unbounded" }),
-      refreshOne(id: ProviderInstanceId) {
+      refreshOne(id: ProviderInstanceId, model?: string) {
         const target = findEnabled(id);
         if (!target) return Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
-        return target.snapshot.refresh.pipe(Effect.andThen(Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" })));
+        return target.snapshot.refresh.pipe(Effect.provideService(probeModel, model), Effect.andThen(Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" })));
       },
       resolveAdapter(id: ProviderInstanceId) {
         const instance = findEnabled(id);
@@ -153,8 +155,12 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (requested) {
           instance = findEnabled(requested.instanceId);
           if (!instance) throw unavailable();
-          if (refresh) await checkForDispatch(instance);
-          const snapshot = await Effect.runPromise(initialSnapshot(instance));
+          const initial = await Effect.runPromise(initialSnapshot(instance));
+          const pending = initial.models.find(item => item.slug === requested.model)?.optionsPending;
+          if (refresh || (pending && requested.options?.length && readyForExecution(initial))) {
+            await checkForDispatch(instance, requested.model);
+          }
+          const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
           const model = snapshot.models.find(model => model.slug === requested.model);
           if (!model || !readyForExecution(snapshot)) throw unavailable();
           if (findInvalidModelOption(model, requested.options)) throw unavailable();
@@ -243,7 +249,7 @@ function liveRegistry(options: Options) {
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
-      refreshOne: (id: ProviderInstanceId) => current.pipe(Effect.flatMap(registry => registry.refreshOne(id))),
+      refreshOne: (id: ProviderInstanceId, model?: string) => current.pipe(Effect.flatMap(registry => registry.refreshOne(id, model))),
       resolveAdapter: (id: ProviderInstanceId) => current.pipe(Effect.mapError(() => new RunExecutorError({
         code: "Runtime:ProviderNotFound", message: "Provider 配置不可用",
       })), Effect.flatMap(registry => registry.resolveAdapter(id))),

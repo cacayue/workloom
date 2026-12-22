@@ -1,3 +1,4 @@
+import { useRefreshProviders } from "@/api/use-refresh-providers";
 import { useThreadSettings } from "./thread-settings";
 import { useTranslation } from "react-i18next";
 import { releaseAttachment } from "./attachment-client";
@@ -470,7 +471,12 @@ export function useConversationController({ model, actions, stream }: {
       if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
+  const refreshOptions = useRefreshProviders();
   function setSelection(selection: ModelSelection) {
+    const instance = providers.find(item => item.instanceId === selection.instanceId);
+    if (instance?.models.some(item => item.slug === selection.model && item.optionsPending)) {
+      refreshOptions.mutate({ instanceId: selection.instanceId, model: selection.model });
+    }
     if (draft.pendingCommand) clearDraftFailure();
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
