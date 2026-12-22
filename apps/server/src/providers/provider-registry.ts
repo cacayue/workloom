@@ -112,7 +112,12 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
       const global = settings ? settings().defaultModelSelection : defaultModelSelection;
       const configured = global?.instanceId === instance.instanceId ? global : settings?.().providerModelPreferences?.[instance.instanceId]?.defaultModelSelection;
       if (purpose === "execution" && !readyForExecution(snapshot)) return yield* Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
-      const { models } = snapshot;
+      const pending = configured && snapshot.models.find(item => item.slug === configured.model)?.optionsPending;
+      const selected = purpose === "execution" && pending && configured?.options?.length
+        ? yield* Effect.promise(() => checkForDispatch(instance, configured.model))
+        : snapshot;
+      if (purpose === "execution" && !readyForExecution(selected)) return yield* Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
+      const { models } = selected;
       const model = configured && purpose === "execution" ? models.find(m => m.slug === configured.model)
         : models.find(m => m.slug === configured?.model) ?? models.find(m => m.isDefault) ?? models[0];
       if (purpose === "execution" && configured && (!model || findInvalidModelOption(model, configured.options))) {
@@ -157,10 +162,8 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
           if (!instance) throw unavailable();
           const initial = await Effect.runPromise(initialSnapshot(instance));
           const pending = initial.models.find(item => item.slug === requested.model)?.optionsPending;
-          if (refresh || (pending && requested.options?.length && readyForExecution(initial))) {
-            await checkForDispatch(instance, requested.model);
-          }
-          const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
+          const snapshot = refresh || (pending && requested.options?.length && readyForExecution(initial))
+            ? await checkForDispatch(instance, requested.model) : initial;
           const model = snapshot.models.find(model => model.slug === requested.model);
           if (!model || !readyForExecution(snapshot)) throw unavailable();
           if (findInvalidModelOption(model, requested.options)) throw unavailable();
@@ -177,7 +180,10 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         const capabilities = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
         const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
         const model = snapshot.models.find(item => item.slug === selection.model);
-        if (!readyForExecution(snapshot) || !model || findInvalidModelOption(model, selection.options)) throw unavailable();
+        // Another model's probe can omit this descriptor. Never use it to replace the
+        // options validated above; still veto removal, unavailable status or an explicit conflict.
+        if (!readyForExecution(snapshot) || !model ||
+            (!model.optionsPending && findInvalidModelOption(model, selection.options))) throw unavailable();
         const supportedRuntimeModes = executableModes(snapshot, capabilities);
         if (!(capabilities.supportedInteractionModes ?? ["default"]).includes(interactionMode ?? "default")) throw new RuntimeError("Runtime:PolicyNotAllowed");
         return { selection, supportedRuntimeModes };
