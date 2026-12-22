@@ -390,7 +390,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         const { instanceId: filter, model, offset } = targetQuerySchema.parse(args);
         if ((!filter && (model || offset !== undefined)) || (model && offset !== undefined))
           throw new ToolError("invalid_arguments", argumentHints.agent_targets, filter ? "offset" : "instanceId");
-        const targets = await facade.listTargets(false, context.policy.runtimeMode);
+        const targets = await facade.listTargets(false, context.policy.runtimeMode, filter && model ? { instanceId: filter, model } : undefined);
         recheck();
         const start = offset ?? 0;
         const end = start + (filter ? 20 : 3);

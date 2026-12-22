@@ -215,7 +215,9 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, retryOfInputId: command.retryOfInputId, sourceKind: "user",
           deliveryMode: target ? normalizeDeliveryMode(command.deliveryMode) : "queue", status: "queued", targetRunId: target ?? null,
           position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
-          selectionJson: command.selection, policyJson: command.policy, referencesJson: command.references,
+          selectionJson: firstContext.selection,
+          policyJson: { runtimeMode: firstContext.policy.runtimeMode, interactionMode: firstContext.policy.interactionMode },
+          referencesJson: command.references,
           ...executionInputColumns(command, resolvedExecution),
           attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         if (command.deliverableRef) {

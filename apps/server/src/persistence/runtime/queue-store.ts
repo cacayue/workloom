@@ -360,9 +360,9 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           }
         }
         if (!target || row.referencesJson?.length || hasSteerBlockingTarget(db, threadId, row) || !canSteerPrompt(row.prompt) ||
-          (row.selectionJson && executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||
-          (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.context.policy.runtimeMode) ||
-          (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.context.policy.interactionMode))
+          (!row.selectionJson || executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||
+          row.policyJson?.runtimeMode !== target.context.policy.runtimeMode ||
+          row.policyJson?.interactionMode !== target.context.policy.interactionMode)
           throw new RuntimeError("Runtime:SteerUnavailable");
         db.update(inputs).set({ targetRunId: steerRunId, updatedAt: at }).where(eq(inputs.id, id)).run();
       } else {

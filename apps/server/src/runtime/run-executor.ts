@@ -1,3 +1,4 @@
+import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { MeasurementRecorder } from "../shared/measurement-context.ts";
 import type { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import type { DelegationStore } from "../shared/ports/delegations.ts";
@@ -44,6 +45,7 @@ export interface RunExecutorOptions {
   readonly onSettled?: (threadId: ThreadId, exitConfirmed?: boolean) => void;
   readonly onSessionClosed?: (threadId: ThreadId) => void;
   readonly liveHub?: LiveStreamHub;
+  readonly resolveModel?: (typeof ProviderRegistry.Service)["resolveModel"];
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter, RunExecutorError>;

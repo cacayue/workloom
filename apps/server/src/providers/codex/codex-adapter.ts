@@ -1,3 +1,4 @@
+import { codexTurnOptions } from "./_internal/model-options.ts";
 import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { isCodexAppServerError } from "./errors.ts";
 import type {
@@ -10,19 +11,18 @@ import type {
   ProviderTurnId,
 } from "@workloom/contracts";
 import type { ChildProcessSpawner } from "effect/process";
-import {
-  type ProviderOpenSessionInput,
-  type ProviderSessionRuntime,
-  type ProviderEnsureThreadInput,
-  type ProviderResumeThreadInput,
-  type ProviderTurnInput,
-  selectionReasoningEffort,
-  type ProviderTurnRef,
-  type ProviderInterruptInput,
-  type ProviderReadThreadSnapshotInput,
-  type ProviderAdapter,
+import type {
+  ProviderOpenSessionInput,
+  ProviderSessionRuntime,
+  ProviderEnsureThreadInput,
+  ProviderResumeThreadInput,
+  ProviderTurnInput,
+  ProviderTurnRef,
+  ProviderInterruptInput,
+  ProviderReadThreadSnapshotInput,
+  ProviderAdapter,
 } from "@workloom/provider-core";
-import { type CodexExecutionPolicy, buildAdditionalContext, mapRuntimeModeToCodexPolicy } from "./_internal/turn-options.ts";
+import { type CodexExecutionPolicy, buildAdditionalContext, executionModes, mapRuntimeModeToCodexPolicy } from "./_internal/turn-options.ts";
 import type { CodexAppServerClient } from "./app-server-client.ts";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
@@ -78,13 +78,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default", "plan"],
-  supportedRuntimeModes: [
-    "read-only",
-    "approval-required",
-    "auto-accept-edits",
-    "auto",
-    "full-access",
-  ],
+  supportedRuntimeModes: executionModes,
 };
 
 const makeSessionRuntime = (options: {
@@ -95,6 +89,7 @@ const makeSessionRuntime = (options: {
   readonly openInput: ProviderOpenSessionInput;
   readonly policy: CodexExecutionPolicy;
   readonly client: CodexAppServerClient;
+  readonly canDispatch: Effect.Effect<boolean>;
 }): Effect.Effect<ProviderSessionRuntime, never, Scope.Scope> =>
   Effect.gen(function* () {
     const sessionEvents = yield* makeSessionEvents(options.providerSessionId);
@@ -174,10 +169,15 @@ const makeSessionRuntime = (options: {
           Effect.mapError((error) => toProviderSessionError(error)),
         );
 
+    // Session acquisition may precede a long context build or a busy intent write.
+    const checkProcess = options.canDispatch.pipe(Effect.flatMap(valid => valid ? Effect.void :
+      Effect.fail(codexSessionError("codex.process_changed", {
+        message: "Codex 进程或可执行文件已变化，本次请求未发送。请重试。",
+        dispatchDecision: "notSent",
+      }))));
+
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
-      const effort = selectionReasoningEffort(activeSelection);
-      const tier = activeSelection.options?.find((option) => option.id === "serviceTier")?.value;
-      const fast = activeSelection.options?.find((option) => option.id === "fast")?.value;
+      const turnOptions = codexTurnOptions(activeSelection);
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
         threadId: input.threadId,
         providerThreadId: input.providerThreadId,
@@ -194,7 +194,7 @@ const makeSessionRuntime = (options: {
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
-        (ticket) => turnItems(input).pipe(Effect.flatMap(items =>
+        (ticket) => turnItems(input).pipe(Effect.tap(() => checkProcess), Effect.flatMap(items =>
           options.client
             .request("turn/start", {
               threadId: input.providerThreadId,
@@ -207,14 +207,9 @@ const makeSessionRuntime = (options: {
               // Omitting the mode retains the previous turn's mode on a resumed native thread.
               collaborationMode: {
                 mode: planning ? "plan" : "default",
-                settings: { model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null },
+                settings: { model: activeSelection.model, reasoning_effort: turnOptions.effort ?? null, developer_instructions: null },
               },
-              ...(typeof tier === "string"
-                ? { serviceTier: tier === "default" ? null : tier }
-                : typeof fast === "boolean"
-                  ? { serviceTier: fast ? "fast" : null }
-                  : {}),
-              ...(effort === undefined ? {} : { effort }),
+              ...turnOptions,
               ...(additionalContext === undefined ? {} : { additionalContext }),
             })
             .pipe(
@@ -273,7 +268,7 @@ const makeSessionRuntime = (options: {
           : Effect.fail(codexSessionError("codex.fork_boundary", { message: "Fork did not confirm the requested last turn" })))),
       applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
-      steerTurn: (input) => turnItems(input).pipe(Effect.flatMap(items => options.client.request("turn/steer", {
+      steerTurn: (input) => turnItems(input).pipe(Effect.tap(() => checkProcess), Effect.flatMap(items => options.client.request("turn/steer", {
         threadId: input.providerThreadId,
         expectedTurnId: input.providerTurnId,
         input: items,
@@ -314,17 +309,19 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
       const connection = !mount && options.acquireClient
         ? options.acquireClient(openInput.policy.cwd)
         : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
-      const { client } = yield* connection.pipe(
+      const { client, alive, canDispatch, canReuse } = yield* connection.pipe(
           Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
-      return yield* makeSessionRuntime({
+      const runtime = yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,
         instanceId: options.instanceId,
         driverKind,
         providerSessionId,
         openInput,
         policy,
+        canDispatch: canDispatch ?? Effect.sync(alive),
         client,
       });
+      return canReuse ? { ...runtime, canReuse } : runtime;
     });
 
   return {

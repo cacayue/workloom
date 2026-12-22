@@ -1,6 +1,6 @@
 import { attemptLinks, measureRun, measureAttempt } from "./run-measurement.ts";
 import { reachable } from "../mcp/orchestration-handlers.ts";
-import { resolveDelegationPolicy } from "./policy-resolver.ts";
+import { resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
@@ -15,7 +15,7 @@ import {
   promoteToRunningLocked,
 } from "./attempt-state.ts";
 import * as Effect from "effect/Effect";
-import { RunExecutorError } from "../shared/runtime-errors.ts";
+import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ContinuityIntentMeta } from "./context-continuity.ts";
 import type { DispatchIntent } from "../shared/ports/runtime-stores.ts";
 import * as Semaphore from "effect/Semaphore";
@@ -62,6 +62,28 @@ function prepareAttempt(
       state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) });
     });
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));
+    const resolveModel = state.options.resolveModel;
+    const revalidate = (refresh: boolean) => resolveModel ? Effect.tryPromise({
+      try: async () => {
+        const resolved = await resolveModel(input.selection, input.policy.interactionMode, refresh);
+        resolveExecutionPolicy({
+          requestedMode: input.policy.runtimeMode,
+          requestedInteraction: input.policy.interactionMode,
+          supportedModes: resolved.supportedRuntimeModes,
+          slotReadonly: false,
+          ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }),
+        });
+      },
+      catch: cause => new RunExecutorError({
+        code: "Runtime:DispatchFailed", message: cause instanceof RuntimeError && cause.params?.reason === "unauthenticated"
+          ? "服务商未登录，请在设置中登录并重新检测。"
+          : "原模型或固定权限已不可用，请刷新实例后重试。", cause,
+      }),
+    }).pipe(Effect.andThen(state.options.resolveAdapter(input.selection.instanceId)),
+      Effect.flatMap(current => current === adapter ? Effect.void : Effect.fail(new RunExecutorError({
+        code: "Runtime:DispatchFailed", message: "实例配置已变化，已停止本次派发。",
+      })))) : Effect.void;
+    yield* revalidate(true).pipe(Effect.tapError(failPreparation));
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );
@@ -143,7 +165,7 @@ function prepareAttempt(
     state.activeAttempts.set(attemptId, active);
     state.options.liveHub?.onAttemptDispatched({ threadId: input.threadId, runId: input.runId, attemptId, providerId: active.providerId, startedAt: dispatchedAt });
 
-    return { active, blocks };
+    return { active, blocks, revalidate };
   });
 }
 
@@ -177,8 +199,18 @@ function rejectStart(state: ExecutorState, active: ActiveAttempt, cause: Cause.C
 
 export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effect.Effect<DispatchRunResult, RunExecutorError> {
   return Effect.gen(function* () {
-    const { active, blocks } = yield* prepareAttempt(state, input);
+    const { active, blocks, revalidate } = yield* prepareAttempt(state, input);
     const { attemptId, lease } = active;
+    // SQLite busy retries may have outlived the instance checked before session acquisition.
+    const checked = yield* Effect.exit(revalidate(false));
+    if (Exit.isFailure(checked)) {
+      const error = dispatchError(checked.cause);
+      yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
+      const at = state.now();
+      yield* Semaphore.withPermit(active.lock, settleAttemptLocked(state, active,
+        { kind: "notSent", at, error: toErrorInfo(error) }, at));
+      return yield* Effect.fail(error);
+    }
     const startTurnResult = yield* Effect.exit(measureRun(state.options.measurement, "dispatch", attemptLinks(active),
       lease.runtime
         .startTurn({

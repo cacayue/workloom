@@ -1,3 +1,4 @@
+import { useRefreshProviders } from "@/api/use-refresh-providers";
 import { useThreadSettings } from "./thread-settings";
 import { useTranslation } from "react-i18next";
 import { releaseAttachment } from "./attachment-client";
@@ -6,9 +7,9 @@ import { optimisticMessage } from "./thread-reducer";
 import { currentThread, getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
-import { ApiClientError } from "@/api/orpc-client";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { RUNTIME_ERROR_CODES, executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
@@ -330,9 +331,11 @@ export function useConversationController({ model, actions, stream }: {
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
     if (operation === "edit_save" && edit) {
+      const original = queued.find(item => item.id === edit.inputId);
       const editFragments = chipDoc ? extractPromptFragments(chipDoc) : [];
       return mutate(edit.inputId, {
         kind: "edit",
+        ...(original?.sourceKind === "user" && !original.selection && selection && { selection }),
         prompt: text,
         promptFragments: editFragments,
         attachments,
@@ -498,6 +501,18 @@ export function useConversationController({ model, actions, stream }: {
       if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
+  const { mutate: refreshOptions } = useRefreshProviders();
+  const optionProbe = useRef<string | undefined>(undefined);
+  const instanceId = rawSelection?.instanceId;
+  const selectedModel = rawSelection?.model;
+  useEffect(() => {
+    const key = JSON.stringify([instanceId, selectedModel]);
+    if (optionProbe.current !== key || !currentModel?.optionsPending) optionProbe.current = undefined;
+    if (!active || !instanceId || !selectedModel || !currentModel?.optionsPending || optionProbe.current === key) return;
+    // A restored selection needs the same probe as a click. Do not retry on each catalog update.
+    optionProbe.current = key;
+    refreshOptions({ instanceId, model: selectedModel });
+  }, [active, instanceId, selectedModel, currentModel, refreshOptions]);
   function setSelection(selection: ModelSelection) {
     if (draft.pendingCommand) clearDraftFailure();
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
@@ -505,9 +520,18 @@ export function useConversationController({ model, actions, stream }: {
     else if (id) updateThreadInput(id, input => ({ ...editInput(input), selection }));
   }
   const pendingMessage = draft.pendingMessage;
-  const failure = localDraft ? localDraft.failure : visibleActionFailure(
+  const recordedFailure = localDraft ? localDraft.failure : visibleActionFailure(
     actionFailure?.target === currentTarget ? actionFailure?.failure : undefined, snapshot, staleEdit ? undefined : edit?.inputId,
   );
+  const rejectedModel = recordedFailure?.code === RUNTIME_ERROR_CODES.ModelUnavailable ? recordedFailure.commandId : undefined;
+  // Keep the rejection, but do not ask the user to sign in again after recovery.
+  const failure = rejectedModel && recordedFailure?.params?.reason === "unauthenticated" &&
+    currentProvider?.auth.status === "authenticated" && currentModel && modeAllowed && !staleOptions
+    ? { kind: recordedFailure.kind, commandId: rejectedModel, params: recordedFailure.params }
+    : recordedFailure;
+  useEffect(() => {
+    if (rejectedModel) void client.invalidateQueries({ queryKey: apiQuery.providers.list.key() });
+  }, [client, rejectedModel]);
   const composerHint = presetBaseline === null && !selection ? t("presetBaselineUnknown")
     : staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;

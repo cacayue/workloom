@@ -328,8 +328,8 @@ function MemberFollowUpPane({
   const permission = delegationPermissions(selected).runtimeMode;
   const effectiveProviders = providers.filter(provider => {
     const modes = provider.supportedRuntimeModes;
-    if (modes && !modes.includes(permission)) return false;
-    if (permission === "read-only" && provider.canEnforceReadOnly === false) return false;
+    if (!modes?.includes(permission)) return false;
+    if (permission === "read-only" && provider.canEnforceReadOnly !== true) return false;
     return true;
   });
   const targetUnavailable = selectedMember?.reuse.canFollowUp === false && selectedMember.reuse.reasonCode === "target_unavailable";

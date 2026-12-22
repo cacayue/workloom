@@ -21,7 +21,8 @@ import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { ExecutionPresetsStore, Mutable } from "../shared/ports/execution-presets.ts";
 import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { findInvalidModelOption, getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
+import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
+import { findInvalidModelOption } from "../providers/snapshot-policy.ts";
 
 export type ExecutionPresetErrorStatus = "not_found" | "forbidden" | "bad_request" | "conflict";
 
@@ -57,7 +58,8 @@ function evaluatePresetUnavailability(preset: AgentPreset, snapshots: readonly S
   if (instanceReason) return instanceReason;
   const model = snapshot.models.find(item => item.slug === preset.selection.model);
   if (!model) return "model_unavailable";
-  if (findInvalidModelOption(model, preset.selection.options)) return "option_unavailable";
+  // Pending is not unsupported. The Registry probes the selected model before admission.
+  if (!model.optionsPending && findInvalidModelOption(model, preset.selection.options)) return "option_unavailable";
   return undefined;
 }
 

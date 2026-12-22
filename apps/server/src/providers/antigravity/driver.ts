@@ -1,6 +1,7 @@
+import { probeModel } from "../probe-model.ts";
 import { makeLogin } from "./auth.ts";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import {
   editableProviderConfigSchema,
   type ProviderCapabilities,
@@ -15,10 +16,10 @@ import {
 } from "@workloom/provider-core";
 import { NodeServices } from "@effect/platform-node";
 import { homedir } from "node:os";
-import { loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
-import { approvalMode, models as catalog } from "./models.ts";
+import { discoverModes, loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
+import { isCompatibleSessionMode, configure, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
-import { openSession } from "./runtime.ts";
+import { openSession, readLocalHistory } from "./runtime.ts";
 import { connect, failure } from "../acp/session.ts";
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
@@ -34,7 +35,7 @@ export const capabilities: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default"],
-  supportedRuntimeModes: ["approval-required"],
+  supportedRuntimeModes: [],
 };
 
 const configSchema = editableProviderConfigSchema.pick({
@@ -123,6 +124,7 @@ export function antigravityDriver(
             if (!loggedIn) return yield* Effect.fail(loginRequired);
             const { client, hello } = yield* connect(profile);
             detected = { ...detected, version: hello.agentInfo?.version ?? null };
+            const modes = yield* Effect.forkScoped(discoverModes(profile, detected.version));
             const session = yield* client.agent
               .createSession({ cwd: profile.cwd, mcpServers: [] })
               .pipe(
@@ -130,14 +132,24 @@ export function antigravityDriver(
                 Effect.mapError(() => failure("无法检测 Antigravity 模型")),
               );
             const models = catalog(session.configOptions ?? []);
-            if (!models.length || !approvalMode(session))
-              return yield* Effect.fail(failure("未能确认可用模型与审批模式"));
+            if (!models.length || !isCompatibleSessionMode(session))
+              return yield* Effect.fail(failure("未能确认可用模型与 ACP 会话模式"));
+            const target = yield* probeModel;
+            const index = models.findIndex(model => model.slug === target && model.optionsPending);
+            if (target && index >= 0) {
+              const options = yield* configure(client, session.sessionId, session.configOptions ?? [], target, undefined);
+              const selected = catalog(options).find(model => model.slug === target && model.isDefault);
+              if (!selected) return yield* Effect.fail(failure("无法确认模型选项"));
+              models[index] = { ...selected, isDefault: false };
+            }
             catalogs.set(instanceId, models);
             return {
               ...detected,
+              supportedRuntimeModes: yield* Fiber.join(modes),
               models,
               checkedAt: new Date().toISOString(),
               status: "ready",
+              mcpReachable: hello.agentCapabilities?.mcpCapabilities?.http === true,
             } satisfies ServerProvider;
           });
           return Effect.scoped(inspect).pipe(
@@ -188,10 +200,22 @@ export function antigravityDriver(
           adapter: {
             instanceId,
             driverKind: "antigravity",
-            getCapabilities: () => Effect.succeed(capabilities),
+            checkAuthentication: () => Effect.scoped(Effect.gen(function* () {
+              const authenticated = yield* signedIn(yield* prepare(launch));
+              if (!authenticated) yield* snapshot.refresh;
+              return authenticated;
+            })),
+            getCapabilities: () => snapshot.getSnapshot.pipe(Effect.map(current => ({
+              ...capabilities,
+              supportedRuntimeModes: current.supportedRuntimeModes ?? [],
+              mcpToolsReachable: current.status === "ready" && current.mcpReachable === true,
+            }))),
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
-            openSession: (open) => openSession(launch, open),
+            readLocalHistory: cwd => readLocalHistory(launch, cwd),
+            openSession: (open) => snapshot.getSnapshot.pipe(
+              Effect.flatMap(current => openSession({ ...launch, version: current.version }, open)),
+            ),
           },
         };
       }),

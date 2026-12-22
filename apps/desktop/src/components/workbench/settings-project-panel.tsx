@@ -1,6 +1,7 @@
+import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { useModelPreferences } from "./model-preferences-context";
 import { ModelPicker } from "./settings-model-picker";
-import type { CleanWorktreeRequest, ThreadEnvMode } from "@workloom/contracts";
+import { RUNTIME_MODES, type CleanWorktreeRequest, type ThreadEnvMode } from "@workloom/contracts";
 import { Check, Copy, Pin } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -130,13 +131,7 @@ export function SelectedProjectPanel({
             id: "mode",
             title: t("settings:providersDefaultModeTitle"),
             base: globalMode,
-            choices: [
-              ["auto", t("workbench:runtimeAuto")],
-              ["read-only", t("workbench:runtimeRead")],
-              ["approval-required", t("workbench:runtimeAsk")],
-              ["auto-accept-edits", t("workbench:runtimeEdit")],
-              ["full-access", t("workbench:runtimeFull")],
-            ],
+            choices: RUNTIME_MODES.map(id => [id, t(RUNTIME_MODE_LABEL_KEYS[id])]),
           },
         ].map((row) => {
           const key = asset.project.id + ":" + row.id;

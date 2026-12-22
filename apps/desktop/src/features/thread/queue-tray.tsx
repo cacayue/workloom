@@ -27,6 +27,7 @@ export interface QueueTrayItem {
   readonly id: string;
   readonly prompt: string;
   readonly steerDisabledReason?: string;
+  readonly needsModel?: boolean;
   readonly sourceKind: InputSourceKind;
   readonly targetRunId?: string | null;
   readonly continuation?: ContinuationMeta | null;
@@ -146,6 +147,7 @@ export function QueueTray({
     || items.some(item => item.lastPreflightError?.code === "Runtime:OutcomeUnknown");
   const preflightGuide = failure?.code === "Runtime:ThreadBindingChanged"
     ? "queueBindingGuide"
+    : items[0]?.needsModel ? "queueMissingModelGuide"
     : items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
   const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
   const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";

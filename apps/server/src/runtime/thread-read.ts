@@ -61,7 +61,7 @@ export function createThreadRead(
           const value = await readHistory(binding, threadId, signal, matchedCwd);
           if (value?.threadId === threadId && value.providerThreadId === binding.providerThreadId) {
             const inputs = snapshot.inputs ?? [];
-            const byMessage = new Map<string, typeof inputs[number]>();
+            const byMessage = new Map<typeof value.messages[number], typeof inputs[number]>();
             const turns = groupBy(value.messages.filter(m => m.role === "user"), m => m.providerTurnId);
             const steersByRun = groupBy(inputs.filter(i => i.status === "dispatched" && i.deliveryMode === "steer"), i => i.targetRunId);
             for (const attempt of snapshot.attempts) {
@@ -76,12 +76,14 @@ export function createThreadRead(
               const messages = turns.get(turnId) ?? [];
               if (messages.length !== sent.length) continue;
               messages.forEach((message, index) => {
-                if (sent[index]?.attachments.length) byMessage.set(message.messageId, sent[index]!);
+                // Native logs can truncate Host instructions inside the user message.
+                const input = sent[index];
+                if (input && (input.sourceKind === "user" || input.attachments.length)) byMessage.set(message, input);
               });
             }
             return { binding, status: "available" as const, value: { ...value, messages: value.messages.map(message => {
-              const input = byMessage.get(message.messageId);
-              return input ? { ...message, text: input.prompt, attachments: input.attachments } : message;
+              const input = byMessage.get(message);
+              return input ? { ...message, text: input.prompt, ...(input.attachments.length && { attachments: input.attachments }) } : message;
             }) } };
           }
           return { binding, status: "unavailable" as const, message: "Native history unavailable" };

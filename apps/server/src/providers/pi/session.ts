@@ -1,15 +1,16 @@
+import { executableIdentity } from "../executable-identity.ts";
+import { configureModel } from "./models.ts";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { mkdir, open, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { type Cause, Effect, Queue, Scope, Stream } from "effect";
-import { isRuntimeModeAbove } from "@workloom/contracts";
-import {
-  selectionReasoningEffort,
-  type ProviderOpenSessionInput,
-  type ProviderSessionEvent,
-  type ProviderSessionRuntime,
-  type ProviderThreadSnapshot,
-  type ProviderTurnInput,
+import { isRuntimeModeAbove, type RuntimeMode } from "@workloom/contracts";
+import type {
+  ProviderOpenSessionInput,
+  ProviderSessionEvent,
+  ProviderSessionRuntime,
+  ProviderThreadSnapshot,
+  ProviderTurnInput,
 } from "@workloom/provider-core";
 import {
   connect,
@@ -84,14 +85,14 @@ async function prompt(input: ProviderTurnInput, rpc: Rpc) {
   return { message, images };
 }
 
+export const executionModes: readonly RuntimeMode[] = ["read-only", "approval-required", "full-access"];
+
 export function openSession(config: Launch, input: ProviderOpenSessionInput) {
   return Effect.gen(function* () {
     const { selection, policy } = input;
     const { runtimeMode, cwd } = policy;
     if (
-      !["read-only", "approval-required", "full-access"].includes(
-        runtimeMode,
-      ) ||
+      !executionModes.includes(runtimeMode) ||
       isRuntimeModeAbove(runtimeMode, policy.maxRuntimeMode)
     )
       return yield* Effect.fail(failure("Pi 不支持此权限模式"));
@@ -105,6 +106,9 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const publish = (event: ProviderSessionEvent) => {
       Queue.offerUnsafe(events, event);
     };
+    const readIdentity = () => executableIdentity(config.binary, config.env.PATH ?? process.env.PATH ?? "", cwd);
+    let identity: string | undefined;
+    const unchanged = async () => identity !== undefined && identity === await readIdentity();
     let rpc: Rpc;
     let binding: string;
     let active: ReturnType<typeof startEvents> | undefined;
@@ -126,6 +130,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         const file = join(dir, key + ".jsonl");
         if (native) yield* task(() => verify(file, native, cwd));
         else yield* task(() => mkdir(dir, { recursive: true, mode: 0o700 }));
+        identity = yield* Effect.promise(readIdentity);
         const client = yield* connect(config, cwd, runtimeMode, file, input.orchestrationMcp).pipe(
           Scope.provide(scope),
         );
@@ -136,30 +141,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           (native && id !== native)
         )
           return yield* Effect.fail(failure("Pi 未恢复原生会话"));
-        const slash = selection.model.indexOf("/");
-        const provider = selection.model.slice(0, slash);
-        const modelId = selection.model.slice(slash + 1);
-        if (!historyOnly)
-          yield* task(async () => {
-            await client.call("set_model", { provider, modelId });
-            const level = selectionReasoningEffort(selection);
-            if (level) {
-              const { levels } = await client.call(
-                "get_available_thinking_levels",
-              );
-              if (!Array.isArray(levels) || !levels.includes(level))
-                throw failure("Pi 模型不支持所选推理档位");
-              await client.call("set_thinking_level", { level });
-            }
-            const state = await client.call("get_state");
-            const model = record(state.model);
-            if (
-              model.provider !== provider ||
-              model.id !== modelId ||
-              (level && state.thinkingLevel !== level)
-            )
-              throw failure("Pi 模型或档位没有生效");
-          });
+        if (!historyOnly) yield* task(() => configureModel(client, selection));
         rpc = client;
         binding = key + ":" + id;
         publish({
@@ -174,6 +156,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const runtime: ProviderSessionRuntime = {
       instanceId: selection.instanceId,
       driverKind: "pi",
+      canReuse: Effect.promise(unchanged),
       providerSessionId,
       subscribeEvents: () =>
         Effect.succeed({ events: Stream.fromQueue(events) }),
@@ -184,6 +167,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         task(async () => {
           if (active || !rpc || binding !== turn.providerThreadId)
             throw failure("Pi 会话忙或未绑定");
+          if (!await unchanged()) throw failure("Pi 程序已变化，无法确认执行版本");
           const payload = await prompt(turn, rpc);
           const baseline = await rpc.call("get_session_stats");
           const providerTurnId =

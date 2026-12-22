@@ -43,6 +43,7 @@ const modelsSchema = z.array(z.object({
   isLegacy: optionalFlag,
   // Absent means the model supports application text generation.
   supportsTextGeneration: optionalFlag,
+  optionsPending: optionalFlag,
   capabilities: modelCapabilitiesSchema.nullable(),
 }));
 
