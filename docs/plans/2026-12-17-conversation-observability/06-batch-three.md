@@ -1,6 +1,6 @@
 # 第三批：从原对话、命令行和 Agent 查询同一次发送
 
-规划基线：milestone/m1.10 @ c401bd08。第二批已合入，本批已获开发授权，UI 接线待人工签字。[总方案](PLAN.md) · [第二批](05-batch-two.md) · [验收矩阵](03-delivery.md)
+规划基线：milestone/m1.10 @ c401bd08。第二批已合入，本批已获开发授权，UI 接线待人工签字。[总方案](PLAN.md) · [第二批](05-batch-two.md) · [验收矩阵](03-delivery.md) · [本机 Host 接入与 MCP 权限测试重构](07-host-access-and-mcp.md)
 
 ## 分工与顺序
 
@@ -32,7 +32,7 @@
 
 ## 开工评审 · df370221
 
-F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调用。开发 Host 复用已有回环 HTTP、来源守卫与 oRPC，三个入口共用 `runDetailsQuerySchema` 和 `runDetailsPageSchema`。打包 Desktop 经私有 IPC 交握且端口随机，不能把会话交给 CLI；独立只读连接待裁决。常规启动未指定隔离测量目录，须显示 `measurement_disabled`。有测量的联合旅程使用第二批隔离启动方式，不把隔离结果当默认启用。
+F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调用。开发 Host 复用已有回环 HTTP、来源守卫与 oRPC，三个入口共用 `runDetailsQuerySchema` 和 `runDetailsPageSchema`。打包 Desktop 经私有 IPC 交握且端口随机，不能把会话交给 CLI；打包版只读连接须先验证同账号 Agent 隔离并获批。常规启动未指定隔离测量目录，须显示 `measurement_disabled`。有测量的联合旅程使用第二批隔离启动方式，不把隔离结果当默认启用。
 
 ### 查询与续页
 

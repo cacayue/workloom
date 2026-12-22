@@ -56,7 +56,7 @@
 | 层 | 核心职责 | 边界与现状差异 |
 | --- | --- | --- |
 | 双布局前端 | 对话与右侧检查器（已实现）；工作台、知识库、设计画布回嵌（Later 目标） | 不持有 Provider 密钥，不直接执行 Shell；未上线入口保持隐藏 |
-| Host 接入 | 回环 HTTP/oRPC、两条 SSE、文件与附件守卫（已实现）；终端 WS 与局域网多成员认证（Later 目标） | 当前仅 `127.0.0.1` + `local` 作用域，不认证成员身份 |
+| [Host 接入](01-technology-stack.md#本机客户端接入) | 回环 HTTP/oRPC、两条 SSE、文件与附件守卫（已实现）；终端 WS 与局域网多成员认证（Later 目标） | 当前仅 `127.0.0.1` + `local` 作用域，不认证成员身份 |
 | 运行核心与可选流程 | 线程、队列、Run/Attempt、恢复、单层委派（已实现）；预设/底稿/历史索引（M1.8）、切换接管（M1.9 草案）、研发阶段插件（Later） | 普通对话无需研发流程，不挂载委派工具 |
 | 能力端口 | Codex / Pi RPC / Antigravity ACP 与本机 Git/FS（已实现）；CodeGraph 产品检索、浏览器、终端 PTY、PM 适配器（Later） | 外部执行器直连各自模型服务，Workloom 不建模型网关 |
 | 持久化 | `host-state.db` 与 `stateDir/attachments`（已实现）、工作区 Markdown + Git、Provider 原生会话；本机项目 Markdown 经验与派生索引库 `knowledge-index.db`（Later Knowledge） | 索引与缓存可清空重建，不取代正文或主库事实；**评论、原始证据、审计与个人记忆不是缓存** |
