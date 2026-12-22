@@ -1,3 +1,4 @@
+import { codexTurnOptions } from "./_internal/model-options.ts";
 import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { isCodexAppServerError } from "./errors.ts";
 import type {
@@ -10,17 +11,16 @@ import type {
   ProviderTurnId,
 } from "@workloom/contracts";
 import type { ChildProcessSpawner } from "effect/process";
-import {
-  type ProviderOpenSessionInput,
-  type ProviderSessionRuntime,
-  type ProviderEnsureThreadInput,
-  type ProviderResumeThreadInput,
-  type ProviderTurnInput,
-  selectionReasoningEffort,
-  type ProviderTurnRef,
-  type ProviderInterruptInput,
-  type ProviderReadThreadSnapshotInput,
-  type ProviderAdapter,
+import type {
+  ProviderOpenSessionInput,
+  ProviderSessionRuntime,
+  ProviderEnsureThreadInput,
+  ProviderResumeThreadInput,
+  ProviderTurnInput,
+  ProviderTurnRef,
+  ProviderInterruptInput,
+  ProviderReadThreadSnapshotInput,
+  ProviderAdapter,
 } from "@workloom/provider-core";
 import { type CodexExecutionPolicy, buildAdditionalContext, executionModes, mapRuntimeModeToCodexPolicy } from "./_internal/turn-options.ts";
 import type { CodexAppServerClient } from "./app-server-client.ts";
@@ -169,9 +169,7 @@ const makeSessionRuntime = (options: {
         );
 
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
-      const effort = selectionReasoningEffort(activeSelection);
-      const tier = activeSelection.options?.find((option) => option.id === "serviceTier")?.value;
-      const fast = activeSelection.options?.find((option) => option.id === "fast")?.value;
+      const turnOptions = codexTurnOptions(activeSelection);
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
         threadId: input.threadId,
         providerThreadId: input.providerThreadId,
@@ -201,14 +199,9 @@ const makeSessionRuntime = (options: {
               // Omitting the mode retains the previous turn's mode on a resumed native thread.
               collaborationMode: {
                 mode: planning ? "plan" : "default",
-                settings: { model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null },
+                settings: { model: activeSelection.model, reasoning_effort: turnOptions.effort ?? null, developer_instructions: null },
               },
-              ...(typeof tier === "string"
-                ? { serviceTier: tier === "default" ? null : tier }
-                : typeof fast === "boolean"
-                  ? { serviceTier: fast ? "fast" : null }
-                  : {}),
-              ...(effort === undefined ? {} : { effort }),
+              ...turnOptions,
               ...(additionalContext === undefined ? {} : { additionalContext }),
             })
             .pipe(

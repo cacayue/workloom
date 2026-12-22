@@ -1,15 +1,15 @@
+import { configureModel } from "./models.ts";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { mkdir, open, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { type Cause, Effect, Queue, Scope, Stream } from "effect";
 import { isRuntimeModeAbove, type RuntimeMode } from "@workloom/contracts";
-import {
-  selectionReasoningEffort,
-  type ProviderOpenSessionInput,
-  type ProviderSessionEvent,
-  type ProviderSessionRuntime,
-  type ProviderThreadSnapshot,
-  type ProviderTurnInput,
+import type {
+  ProviderOpenSessionInput,
+  ProviderSessionEvent,
+  ProviderSessionRuntime,
+  ProviderThreadSnapshot,
+  ProviderTurnInput,
 } from "@workloom/provider-core";
 import {
   connect,
@@ -136,30 +136,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           (native && id !== native)
         )
           return yield* Effect.fail(failure("Pi 未恢复原生会话"));
-        const slash = selection.model.indexOf("/");
-        const provider = selection.model.slice(0, slash);
-        const modelId = selection.model.slice(slash + 1);
-        if (!historyOnly)
-          yield* task(async () => {
-            await client.call("set_model", { provider, modelId });
-            const level = selectionReasoningEffort(selection);
-            if (level) {
-              const { levels } = await client.call(
-                "get_available_thinking_levels",
-              );
-              if (!Array.isArray(levels) || !levels.includes(level))
-                throw failure("Pi 模型不支持所选推理档位");
-              await client.call("set_thinking_level", { level });
-            }
-            const state = await client.call("get_state");
-            const model = record(state.model);
-            if (
-              model.provider !== provider ||
-              model.id !== modelId ||
-              (level && state.thinkingLevel !== level)
-            )
-              throw failure("Pi 模型或档位没有生效");
-          });
+        if (!historyOnly) yield* task(() => configureModel(client, selection));
         rpc = client;
         binding = key + ":" + id;
         publish({
