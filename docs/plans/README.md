@@ -4,6 +4,10 @@
 
 ## 当前计划
 
+- [设置五区简化与服务商按需启用（v1 已签字）](2026-12-22-settings-focus/PLAN.md)
+
+- [Provider 能力发现与执行解耦（已确认，仅规划）](2026-12-22-provider-capabilities/PLAN.md) · [图文评审](2026-12-22-provider-capabilities/review.html)
+
 - [项目记忆与 Dream 最佳实践闭环（M1.11 草案，已确认，仅规划）](2026-12-19-project-memory/PLAN.md) · [Dream 取证与恢复](2026-12-19-project-memory/03-dream.md) · [技术依据](2026-12-19-project-memory/research/README.md) · [图文概览](2026-12-19-project-memory/review.html)
 
 - [Agent 执行指引减法：AGENTS.md、Skills 与 Git Hooks（Later，待评审）](2026-12-18-agent-guidance/PLAN.md) · [Skill 全链路优化计划](2026-12-18-agent-guidance/skill-chain.md)

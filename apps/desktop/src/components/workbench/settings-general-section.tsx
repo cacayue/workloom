@@ -30,8 +30,7 @@ export function SettingsGeneralSection({
   onChange,
   onResetField,
 }: SettingsGeneralSectionProps) {
-  const { t, i18n } = useTranslation(["settings", "workbench"]);
-  const resolvedLanguage = i18n.language === "en" ? "English" : "简体中文";
+  const { t } = useTranslation(["settings", "workbench"]);
 
   return (
     <div className="space-y-6">
@@ -40,10 +39,6 @@ export function SettingsGeneralSection({
           id="settings-row-language"
           controlId="settings-ui-language"
           title={t("language")}
-          description={t("generalLanguageDesc")}
-          status={
-            values.localePreference === "system" ? t("currentLanguage", { language: resolvedLanguage }) : undefined
-          }
           value={values.localePreference}
           onValueChange={(next) => {
             if (isPreference(next)) onChange("localePreference", next);
@@ -62,7 +57,6 @@ export function SettingsGeneralSection({
         <SettingsSegmentedRow<SettingsTheme>
           id="settings-row-theme"
           title={t("theme")}
-          description={t("generalThemeDesc")}
           value={values.theme}
           onValueChange={(option) => onChange("theme", option)}
           layoutId="settings-general-theme"
@@ -81,7 +75,6 @@ export function SettingsGeneralSection({
         <SettingsSegmentedRow<SettingsFollowUpBehavior>
           id="settings-row-follow-up"
           title={t("generalFollowUpTitle")}
-          description={t("generalFollowUpDesc")}
           value={values.followUpBehavior}
           onValueChange={(option) => onChange("followUpBehavior", option)}
           layoutId="settings-general-follow-up"
@@ -98,7 +91,6 @@ export function SettingsGeneralSection({
         <SettingsSwitchRow
           id="settings-row-continue-restart"
           title={t("generalContinueRestartTitle")}
-          description={t("generalContinueRestartDesc")}
           checked={values.continueThreadsAfterRestart}
           onCheckedChange={(checked) => onChange("continueThreadsAfterRestart", checked)}
           isModified={values.continueThreadsAfterRestart !== defaults.continueThreadsAfterRestart}
@@ -110,7 +102,6 @@ export function SettingsGeneralSection({
         <SettingsSwitchRow
           id="settings-row-collapse-replies"
           title={t("generalCollapseRepliesTitle")}
-          description={t("generalCollapseRepliesDesc")}
           checked={values.collapseLongResponses}
           onCheckedChange={(checked) => onChange("collapseLongResponses", checked)}
           isModified={values.collapseLongResponses !== defaults.collapseLongResponses}
@@ -125,7 +116,6 @@ export function SettingsGeneralSection({
           id="settings-row-project-sort"
           controlId="settings-project-sort"
           title={t("generalProjectSortTitle")}
-          description={t("generalProjectSortDesc")}
           value={values.sidebarProjectSort}
           onValueChange={(next) => onChange("sidebarProjectSort", next)}
           options={[
@@ -142,7 +132,6 @@ export function SettingsGeneralSection({
         <SettingsSwitchRow
           id="settings-row-group-running"
           title={t("generalGroupRunningTitle")}
-          description={t("generalGroupRunningDesc")}
           checked={values.sidebarGroupRunning}
           onCheckedChange={(checked) => onChange("sidebarGroupRunning", checked)}
           isModified={values.sidebarGroupRunning !== defaults.sidebarGroupRunning}

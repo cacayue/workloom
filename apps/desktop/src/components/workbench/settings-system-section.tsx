@@ -62,6 +62,7 @@ export function SettingsSystemSection({
   const { t } = useTranslation(["settings", "workbench"]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const directory = diagnostic?.filePath.replace(/[/\\][^/\\]+$/u, "");
   const hostDotTone =
     state.hostStatus === "online" ? "sage" : state.hostStatus === "checking" ? "muted" : "danger";
   const hostStatusText =
@@ -80,6 +81,60 @@ export function SettingsSystemSection({
 
   return (
     <div className="space-y-6">
+      {diagnostic && !diagnostic.corrupt && <div>{diagnostic.errorDetail && <p>{diagnostic.errorDetail}</p>}<Button onClick={onReload}>{t("diagnosticReload")}</Button></div>}
+      {Object.entries(state.envLocks ?? {}).map(([key,env])=><p key={key}><code>{key} · {env}</code></p>)}
+      {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
+      <SettingsSection title={t("dataGroup")}>
+      {state.transfer && <LocalDrafts targets={state.transfer} />}
+      {directory && <SettingsRow title={t("settingsDirectory")} control={
+        <Button variant="outline" onClick={() => copy("directory", directory)}>
+          {t(copiedId === "directory" ? "systemCopiedPath" : "systemCopyPath")}
+        </Button>
+      } />}
+      </SettingsSection>
+      <details><summary className="cursor-pointer text-sm">{t("systemStorageGroup")}</summary>
+      <SettingsSection
+        id="settings-system-storage"
+        title={t("systemStorageGroup")}
+        description={t("systemStorageDesc")}
+        icon={<HardDrive />}
+      >
+        {state.storageEntries.map((entry) => {
+          const copied = copiedId === entry.id;
+          return (
+            <SettingsRow
+              key={entry.id}
+              id={`settings-storage-${entry.id}`}
+              title={<span className="font-mono-code">{entry.title}</span>}
+              description={t(entry.descriptionKey)}
+              status={<code className="block break-all font-mono-code text-xs text-secondary">{entry.path}</code>}
+              inlineControl
+              control={
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-code text-xs text-secondary">
+                    {entry.sizeLabel ?? t(entry.status === "missing" ? "systemPathNotCreated"
+                      : entry.status === "measuring" ? "systemMeasuring" : "systemSizeUnavailable")}
+                  </span>
+                  <Button
+                    size="iconSm"
+                    variant="outline"
+                    aria-label={copied ? t("systemCopiedPath") : `${t("systemCopyPath")} ${entry.path}`}
+                    onClick={() => copy(entry.id, entry.path)}
+                  >
+                    {copied ? (
+                      <Check className="size-3.5 text-sage" aria-hidden="true" />
+                    ) : (
+                      <Copy className="size-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </div>
+              }
+            />
+          );
+        })}
+      </SettingsSection>
+      </details>
+      <details><summary className="cursor-pointer text-sm">{t("diagnosticDetails")}</summary>
       <SettingsSection
         id="settings-system-host"
         title={t("systemHostGroup")}
@@ -139,50 +194,7 @@ export function SettingsSystemSection({
         />
       </SettingsSection>
 
-      {diagnostic && !diagnostic.corrupt && <div>{diagnostic.errorDetail && <p>{diagnostic.errorDetail}</p>}<Button onClick={onReload}>{t("diagnosticReload")}</Button></div>}
-      {Object.entries(state.envLocks ?? {}).map(([key,env])=><p key={key}><code>{key} · {env}</code></p>)}
-      {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
-      <SettingsSection
-        id="settings-system-storage"
-        title={t("systemStorageGroup")}
-        description={t("systemStorageDesc")}
-        icon={<HardDrive />}
-      >
-        {state.transfer && <LocalDrafts targets={state.transfer} />}
-        {state.storageEntries.map((entry) => {
-          const copied = copiedId === entry.id;
-          return (
-            <SettingsRow
-              key={entry.id}
-              id={`settings-storage-${entry.id}`}
-              title={<span className="font-mono-code">{entry.title}</span>}
-              description={t(entry.descriptionKey)}
-              status={<code className="block break-all font-mono-code text-xs text-secondary">{entry.path}</code>}
-              inlineControl
-              control={
-                <div className="flex items-center gap-2">
-                  <span className="font-mono-code text-xs text-secondary">
-                    {entry.sizeLabel ?? t(entry.status === "missing" ? "systemPathNotCreated"
-                      : entry.status === "measuring" ? "systemMeasuring" : "systemSizeUnavailable")}
-                  </span>
-                  <Button
-                    size="iconSm"
-                    variant="outline"
-                    aria-label={copied ? t("systemCopiedPath") : `${t("systemCopyPath")} ${entry.path}`}
-                    onClick={() => copy(entry.id, entry.path)}
-                  >
-                    {copied ? (
-                      <Check className="size-3.5 text-sage" aria-hidden="true" />
-                    ) : (
-                      <Copy className="size-3.5" aria-hidden="true" />
-                    )}
-                  </Button>
-                </div>
-              }
-            />
-          );
-        })}
-      </SettingsSection>
+      </details>
     </div>
   );
 }
