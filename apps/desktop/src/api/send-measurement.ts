@@ -1,6 +1,6 @@
 import { desktopMeasurementBatch, LOCAL_COMMAND_SCOPE, type CommandReceipt, type DesktopMeasurementPoint, type ThreadSnapshotWithHistory, type ThreadStreamEvent, type ThreadLiveSnapshot } from "@workloom/contracts";
 
-const enabled = import.meta.env.VITE_WORKLOOM_MEASUREMENTS === "1";
+const enabled = window.workloomDesktop?.measurements ?? (import.meta.env.VITE_WORKLOOM_MEASUREMENTS === "1");
 type Stamp = Pick<DesktopMeasurementPoint, "monotonicMs" | "sourceAtMs">;
 type RequestKeys = { threadId: string; commandId: string; requestId: string };
 type Delivery = NonNullable<DesktopMeasurementPoint["delivery"]>;

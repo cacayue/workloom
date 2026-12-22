@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, protocol, session } from "electron";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync, lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { WindowAction, WindowState } from "../src/lib/desktop.ts";
@@ -11,6 +11,17 @@ import { origin, serve, trustedPage } from "./protocol.mts";
 import { observeTasks } from "./tasks.mts";
 
 const home = resolve(process.env.WORKLOOM_HOME ?? join(homedir(), app.isPackaged ? ".workloom" : ".workloom-dev"));
+const measure = app.isPackaged && app.getVersion() === "1.10.0-a2.2" && process.argv.includes("--a2-measurements");
+if (measure) {
+  if (home !== join(homedir(), ".workloom-a2-455") || process.env.WORKLOOM_STATE_DIR !== undefined || process.env.WORKLOOM_SETTINGS_PATH !== undefined)
+    throw new Error("A2 measurements require a dedicated WORKLOOM_HOME=~/.workloom-a2-455 without overrides");
+  for (const path of [home, join(home, "state"), join(home, "measurements")]) {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    const stat = lstatSync(path);
+    if (!stat.isDirectory() || realpathSync(path) !== path || stat.uid !== process.getuid!() || (stat.mode & 0o077))
+      throw new Error("A2 requires private directories");
+  }
+}
 const profile = join(home, app.isPackaged ? "desktop" : "desktop-dev");
 app.enableSandbox();
 mkdirSync(profile, { recursive: true, mode: 0o700 });
@@ -26,7 +37,7 @@ function start() {
   const placement = windowPlacement(profile);
   const window = new BrowserWindow({
     ...placement.bounds, show: false, frame: false, autoHideMenuBar: true, icon, minWidth: 400, minHeight: 480, title: "Workloom",
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(app.getAppPath(), "preload.cjs") },
+    webPreferences: { additionalArguments: measure ? ["--a2-measurements"] : [], sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(app.getAppPath(), "preload.cjs") },
   });
   placement.track(window);
   session.defaultSession.setPermissionRequestHandler((contents, permission, respond, details) =>
@@ -71,7 +82,7 @@ function start() {
     });
   }
   const host = manageHost({
-    home, directory: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "host"),
+    home, measure, directory: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "host"),
     connected() {
       if (window.isDestroyed()) return;
       watch();

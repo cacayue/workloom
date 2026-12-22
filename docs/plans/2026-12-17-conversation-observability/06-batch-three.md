@@ -42,11 +42,13 @@ F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调�
 unset WORKLOOM_STATE_DIR WORKLOOM_SETTINGS_PATH
 export WORKLOOM_HOME="$HOME/.workloom-a2-455"
 # 窗口一
-/opt/Workloom/workloom
+/opt/Workloom/workloom --a2-measurements
 # 窗口二，替换为实际标识
 /opt/Workloom/workloom-run-details thread "$THREAD_ID" --limit 1 --json
 /opt/Workloom/workloom-run-details thread "$THREAD_ID" --limit 1 --cursor "$CURSOR" --json
 ```
+
+A2.2 仅在上述独立目录显式传入 --a2-measurements 时开启既有 Desktop 测点与 Host 限期测量。先完全退出旧进程；普通启动仍关闭，无法回查没有业务回执或测量证据的拒绝。
 
 包内 CLI 使用随包运行时，四种定位和参数同下，不读 PORT。每次命令建立独立的单页会话。关闭窗口可能只隐藏应用；从菜单退出后查询应报 4。状态目录必须归当前用户所有、不是链接且组和其他用户不可写。若异常退出留下 state/run-details，先完全退出该工作区的 Host，确认残留目录归自己且不是链接，再移至私有备份目录并重启。不要复制或分享其中的凭据。
 

@@ -1,5 +1,8 @@
 import { NodeRuntime } from "@effect/platform-node";
 import { Cause, Effect, Exit, Runtime } from "effect";
+import { join } from "node:path";
+import { homedir } from "node:os";
+import { isMainThread } from "node:worker_threads";
 import { existsSync } from "node:fs";
 import { createHostProgram } from "./host-program.ts";
 import { HostOccupied } from "./process/provider-process-registry.ts";
@@ -18,7 +21,10 @@ function desktopHost() {
       });
     }));
     const paths = runtimePaths();
-    const { port, instance, buildId, queryRunDetails } = yield* createHostProgram(paths, 0, undefined, session).pipe(
+    const measurements = process.argv[3] === "--a2-measurements" && paths.baseDir === join(homedir(), ".workloom-a2-455") &&
+      process.env.WORKLOOM_STATE_DIR === undefined && process.env.WORKLOOM_SETTINGS_PATH === undefined
+      ? join(paths.baseDir, "measurements") : undefined;
+    const { port, instance, buildId, queryRunDetails } = yield* createHostProgram(paths, 0, undefined, session, measurements).pipe(
       Effect.tapCause(cause => Effect.sync(() => {
         if (Cause.squash(cause) instanceof HostOccupied) process.send!({ pid: process.pid, error: "HOST_BUSY" });
       })),
@@ -31,10 +37,13 @@ function desktopHost() {
   });
 }
 
-const program = process.argv[2] === "--desktop-host" ? desktopHost() : createHostProgram();
-NodeRuntime.runMain(Effect.scoped(program.pipe(Effect.andThen(Effect.never))), {
-  teardown: (exit, onExit) => {
-    if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) onExit(0);
-    else Runtime.defaultTeardown(exit, onExit);
-  },
-});
+// The packaged measurement worker loads this same bundle. Only the main thread owns the Host.
+if (isMainThread) {
+  const program = process.argv[2] === "--desktop-host" ? desktopHost() : createHostProgram();
+  NodeRuntime.runMain(Effect.scoped(program.pipe(Effect.andThen(Effect.never))), {
+    teardown: (exit, onExit) => {
+      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) onExit(0);
+      else Runtime.defaultTeardown(exit, onExit);
+    },
+  });
+}
