@@ -4,6 +4,12 @@ import type { SessionConfigOption } from "../acp/protocol/compat.ts";
 import type { AcpClient } from "../acp/protocol/client.ts";
 import { failure } from "../acp/session.ts";
 type Options = ReadonlyArray<SessionConfigOption>;
+function modelOption(options: Options) {
+  return options.find(option => option.id === "model");
+}
+function thoughtOption(options: Options) {
+  return options.find(option => option.category === "thought_level");
+}
 function choices(option?: SessionConfigOption) {
   return option?.type === "select"
     ? option.options.flatMap((entry) =>
@@ -11,26 +17,26 @@ function choices(option?: SessionConfigOption) {
       )
     : [];
 }
-export function approvalMode(session: {
+export function isCompatibleSessionMode(session: {
   modes?: { currentModeId: string } | null;
   configOptions?: Options | null;
 }) {
   const mode = session.configOptions?.find((o) => o.category === "mode");
-  return (
-    (session.modes?.currentModeId ??
-      (mode?.type === "select" ? mode.currentValue : undefined)) === "default"
-  );
+  // Both launch policies use ACP default. Reject conflicting protocol fields.
+  const current = session.modes?.currentModeId;
+  const configured = mode?.type === "select" ? mode.currentValue : undefined;
+  return (current ?? configured) === "default" &&
+    (configured === undefined || configured === "default");
 }
 export function models(options: Options): ServerProviderModel[] {
-  const model = options.find((o) => o.id === "model");
-  const thinking = choices(
-    options.find((o) => o.category === "thought_level"),
-  ).map((o) => ({ id: o.value, label: o.name }));
+  const model = modelOption(options);
+  const thinking = choices(thoughtOption(options)).map((o) => ({ id: o.value, label: o.name }));
   return choices(model).map((o) => ({
     slug: o.value,
     name: o.name,
     isDefault: model?.type === "select" && model.currentValue === o.value,
     isCustom: false,
+    ...(model?.type === "select" && model.currentValue !== o.value && { optionsPending: true }),
     capabilities:
       model?.type === "select" &&
       model.currentValue === o.value &&
@@ -58,14 +64,12 @@ export function configure(
 ) {
   return Effect.gen(function* () {
     let options = initial;
-    for (const [key, value] of [
-      ["model", model],
-      ["thought_level", thinking],
+    for (const [find, value] of [
+      [modelOption, model],
+      [thoughtOption, thinking],
     ] as const) {
       if (!value) continue;
-      const option = options.find((o) =>
-        key === "model" ? o.id === key : o.category === key,
-      );
+      const option = find(options);
       const error = failure("当前账号不支持所选模型或思考档位：" + value);
       if (
         option?.type !== "select" ||
@@ -86,5 +90,11 @@ export function configure(
       )
         return yield* Effect.fail(error);
     }
+    const finalModel = modelOption(options);
+    const finalThinking = thoughtOption(options);
+    if (finalModel?.type !== "select" || finalModel.currentValue !== model ||
+        (thinking && (finalThinking?.type !== "select" || finalThinking.currentValue !== thinking)))
+      return yield* Effect.fail(failure("原生模型或思考档位与请求不一致"));
+    return options;
   });
 }

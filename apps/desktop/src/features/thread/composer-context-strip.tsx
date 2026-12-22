@@ -1,3 +1,4 @@
+import { permissionCopy } from "./permission-copy";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
@@ -14,14 +15,6 @@ import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
 const itemStyle =
   "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
-
-const permissionCopy = {
-  "read-only": ["runtimeRead", "runtimeReadHint"],
-  "approval-required": ["runtimeAsk", "runtimeAskHint"],
-  "auto-accept-edits": ["runtimeEdit", "runtimeEditHint"],
-  auto: ["runtimeAuto", "runtimeAutoHint"],
-  "full-access": ["runtimeFull", "runtimeFullHint"],
-} as const;
 
 interface MinimalBranchControl {
   readonly bindOnly?: boolean | undefined;

@@ -14,7 +14,11 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 ## 依赖方向与外部契约
 
-[createCodexAdapter](codex/codex-adapter.ts) 实现 provider-core 的适配器契约。[resolveModel](provider-registry.ts) 读取 getCapabilities，返回模型选择和 supportedRuntimeModes。launch 与 send 的权限裁决归 [runtime 的 prepare](../runtime/runtime-host.ts)。
+[createCodexAdapter](codex/codex-adapter.ts) 实现 provider-core 的适配器契约。[resolveModel](provider-registry.ts) 按[快照策略](snapshot-policy.ts)取实例声明与适配器实现的交集，返回模型选择和 supportedRuntimeModes。launch 与 send 的权限裁决归 [runtime 的 prepare](../runtime/runtime-host.ts)。
+
+[派发](../runtime/run-dispatch.ts)在打开执行会话前刷新目标实例，按固定模型、档位和交互方式复核；记录投递意图后、启动原生回合前再次核对适配器身份与当前快照，不再启动探测。刷新中、超时、中断或缺少模式声明时不使用旧目录放权。界面刷新结束后重新读取 Host 目录，不直接采用可能迟到的刷新回包。探测成功不代表账号可完成模型请求。
+
+[Pi](pi/models.ts)逐模型读取推理档位，设置后校验模型和档位。[Antigravity](antigravity/models.ts)对未探测选项标记 optionsPending。选择时通过 refresh-instance 的可选 model 字段在探测会话内切换并读回描述符，实际执行时再次核对。两者换选型重开会话。[Codex](codex/_internal/model-options.ts)从原生模型描述生成选项，按回合编码；策略变化仍须重新建立会话。
 
 ## 不能破坏的约束
 
@@ -46,9 +50,9 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 在「设置 → 服务商」打开 Antigravity 开关，使用 PATH 中的 agy 或指定绝对路径。各实例共享官方 CLI 登录。[每次检测](antigravity/driver.ts)分别确认可执行文件、登录状态和模型能力。仅 `agy login --status` 明确未登录时显示 Google 入口，此时 CLI 已安装但不能发送。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。
 
-已登录后才启动 `agy acp`。握手、模型或审批模式协商失败时，保留本次已核实的安装和登录状态，上次模型目录仅供查看。只有模型与审批模式均确认可用时实例才为 `ready`。
+已登录后才启动 `agy acp`。握手、模型或会话模式协商失败时，保留本次已核实的安装和登录状态，上次模型目录仅供查看。只有模型与 ACP 会话模式均确认可用时实例才为 `ready`。
 
-[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。仅在原生 default 模式下使用单次审批。[回合](acp/turn.ts)负责审批、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
+[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。原生 default 只说明协议兼容，不证明逐次审批。[启动策略](antigravity/profile.ts)在实例检测时并行核对 CLI 参数。完全访问还要求握手版本已获发布批准，启动时复核参数与实际版本。目前仅批准 agy 1.6.2；其他版本只开放逐次审批。[回合](acp/turn.ts)负责审批、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
 
 [协议客户端](acp/protocol/client.ts)取自 T3 66cc44d75b 的 packages/effect-acp，保留 [MIT 许可](acp/protocol/LICENSE)。生成文件来自同版本，按客户端依赖裁去未使用的导出和声明。升级时按[迁移清单](../../../../docs/plans/2026-12-12-m1.6-antigravity-acp-driver/analysis.md)重新对照 v1/v2 解码、进程退出和审批响应。
 

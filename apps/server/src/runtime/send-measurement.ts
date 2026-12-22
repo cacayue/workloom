@@ -1,5 +1,5 @@
 import type { AcceptSendResult, CommandReceipt, SendCommandInput } from "@workloom/contracts";
-import { begin, observe } from "../shared/measurement-context.ts";
+import { begin, hasMeasurementRecorder, observe } from "../shared/measurement-context.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { ExecutionPresetError } from "./execution-presets.ts";
 
@@ -43,6 +43,9 @@ export async function admit<T extends AcceptSendResult>(operation: Operation, co
     return result;
   } catch (error) {
     if (pending) rejectCommand(operation, command, error);
+    // No receipt exists before admission; only a recorder can supply rejection details.
+    if (pending && error instanceof RuntimeError && error.code === "Runtime:ModelUnavailable" && !hasMeasurementRecorder())
+      throw new RuntimeError(error.code, error.referenceId, { ...error.params, inspection: "unavailable" });
     throw error;
   } finally {
     if (pending) end();

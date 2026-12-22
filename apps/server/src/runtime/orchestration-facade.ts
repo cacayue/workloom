@@ -48,8 +48,8 @@ import {
 } from "./member-reuse.ts";
 import type { SegmentReadOptions } from "./thread-segment.ts";
 import { runSelection } from "./spawn-selection.ts";
-import { delegationModes } from "./policy-resolver.ts";
-import { getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
+import { delegationModes } from "@workloom/contracts";
+import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 
 export type OrchestrationFacadeErrorCode =
   | OrchestrationErrorCode
@@ -382,8 +382,13 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
         { kind: "user_input", attemptId: input.attemptId, answers: input.answers }, undefined, parent.recheck);
       return { status: "resolved" };
     },
-    async listTargets(includeParentCapability = false, ceiling?: FirstExecutionContext["policy"]["runtimeMode"]) {
-      const snapshots = await Effect.runPromise(providers.listSnapshots);
+    async listTargets(includeParentCapability = false, ceiling?: FirstExecutionContext["policy"]["runtimeMode"], requested?: ModelSelection) {
+      let snapshots = await Effect.runPromise(providers.listSnapshots);
+      const selected = snapshots.find(item => item.instanceId === requested?.instanceId);
+      if (requested && selected?.models.some(model => model.slug === requested.model && model.optionsPending)) {
+        await providers.resolveModel(requested, undefined, true);
+        snapshots = await Effect.runPromise(providers.listSnapshots);
+      }
       return Promise.all(snapshots.map(async snapshot => {
         const { instanceId, driver, displayName, enabled, status, models } = snapshot;
         const reason = getProviderSnapshotUnavailableReason(snapshot, { requireModels: true });
@@ -392,7 +397,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
             Effect.flatMap(adapter => adapter.getCapabilities()),
           )).catch(() => undefined)
           : undefined;
-        const modes = capabilities ? delegationModes(capabilities, ceiling) : [];
+        const modes = capabilities ? delegationModes({
+          ...capabilities,
+          supportedRuntimeModes: capabilities.supportedRuntimeModes.filter(mode => snapshot.supportedRuntimeModes?.includes(mode) !== false),
+        }, ceiling) : [];
         const unavailableReason = reason ?? (!capabilities ? "capabilities_unavailable"
           : !modes.length ? "scope_not_enforceable" : undefined);
         return {
@@ -405,6 +413,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
           supportedInteractionModes: capabilities ? capabilities.supportedInteractionModes ?? ["default"] : [],
           models: models.map(model => ({
             slug: model.slug, isDefault: model.isDefault ?? false,
+            ...(model.optionsPending && { optionsPending: true }),
             options: (model.capabilities?.optionDescriptors ?? []).map(option => ({
               id: option.id, type: option.type, currentValue: option.currentValue,
               ...(option.type === "select" && { options: option.options.map(({ id, isDefault }) => ({ id, isDefault })) }),

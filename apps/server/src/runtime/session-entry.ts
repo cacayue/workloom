@@ -280,7 +280,8 @@ export function prepareEntry(
     }
 
     const sameMount = input.sessions ? current.mcpToken && input.sessions.lookup(current.mcpToken)?.scope === (input.mcpScope ?? "parent") : !current.mcpToken;
-    if (sameMount && !current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
+    if (sameMount && !current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy) &&
+        (!current.runtime.canReuse || (yield* current.runtime.canReuse))) {
       const entry = isDeepStrictEqual(current.selection, selection) ? current : yield* transitionSelection(input, current);
       if (entry) {
         input.measurement?.observe({ source: "runtime", stage: "session_reuse" }, attemptLinks(input));

@@ -26,6 +26,7 @@ export interface QueueTrayItem {
   readonly id: string;
   readonly prompt: string;
   readonly steerDisabledReason?: string;
+  readonly needsModel?: boolean;
   readonly sourceKind: InputSourceKind;
   readonly targetRunId?: string | null;
   readonly continuation?: ContinuationMeta | null;
@@ -139,7 +140,8 @@ export function QueueTray({
   const hiddenCount = items.length - visibleItems.length;
 
   const unknownSteer = items.some(item => item.lastPreflightError?.code === "Runtime:OutcomeUnknown");
-  const preflightGuide = items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
+  const preflightGuide = items[0]?.needsModel ? "queueMissingModelGuide"
+    : items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
   const resolvedPreflightError = preflightError ?? items[0]?.lastPreflightError ?? null;
   const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
   const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";

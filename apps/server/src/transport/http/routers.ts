@@ -102,7 +102,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       list: providers.list.handler(({ context }) => providerResponse(registry.listSnapshots, drivers.listDrivers(), context.signal)),
       refresh: providers.refresh.handler(({ context }) => providerResponse(registry.refreshAll, drivers.listDrivers(), context.signal)),
       refreshInstance: providers.refreshInstance.handler(({ input: { body }, context }) =>
-        providerResponse(registry.refreshOne(body.instanceId), drivers.listDrivers(), context.signal)),
+        providerResponse(registry.refreshOne(body.instanceId, body.model), drivers.listDrivers(), context.signal)),
     },
     usage: {
       summary: usage.summary.handler(({ input: { query }, context }) => runtimeResponse(async () => {

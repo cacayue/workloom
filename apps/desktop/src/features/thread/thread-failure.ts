@@ -72,7 +72,8 @@ const codeKeys = {
 function resolveErrorCodeKey(
   code: string,
   params?: Readonly<Record<string, string | number>>,
-): (typeof codeKeys)[keyof typeof codeKeys] | "codePolicyDeliverableResponsibilityStale" | undefined {
+): (typeof codeKeys)[keyof typeof codeKeys] | "codePolicyDeliverableResponsibilityStale" | "codeProviderLoginRequired" | undefined {
+  if (code === RUNTIME_ERROR_CODES.ModelUnavailable && params?.reason === "unauthenticated") return "codeProviderLoginRequired";
   if (
     code === RUNTIME_ERROR_CODES.PolicyNotAllowed &&
     params?.reason === POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale

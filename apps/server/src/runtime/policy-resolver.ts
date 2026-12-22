@@ -1,5 +1,5 @@
 import {
-  THREAD_RUNTIME_MODE, RUNTIME_MODES,
+  THREAD_RUNTIME_MODE, delegationModes,
   isRuntimeModeAbove,
   type FirstExecutionContext,
   type ModelSelection,
@@ -48,12 +48,6 @@ export function resolveExecutionPolicy({ requestedMode, requestedInteraction, su
   const runtimeMode = requestedMode ?? THREAD_RUNTIME_MODE;
   if (!supportedModes.includes(runtimeMode) || isRuntimeModeAbove(runtimeMode, ceiling)) throw new RuntimeError("Runtime:PolicyNotAllowed");
   return { ...(cwd !== undefined && { cwd }), runtimeMode, interactionMode: requestedInteraction ?? "default", ...(ceiling && { maxRuntimeMode: ceiling }) };
-}
-
-export function delegationModes(capabilities: DelegationPolicyInput["capabilities"], ceiling?: RuntimeMode) {
-  return RUNTIME_MODES.filter(mode => capabilities.supportedRuntimeModes.includes(mode)
-    && !isRuntimeModeAbove(mode, ceiling)
-    && (mode !== "read-only" || capabilities.canEnforceReadOnly === true));
 }
 
 export function resolveDelegationPolicy(input: DelegationPolicyInput): Policy {

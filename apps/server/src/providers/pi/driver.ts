@@ -1,20 +1,19 @@
+import { discover } from "./models.ts";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
 import {
   editableProviderConfigSchema,
   type ProviderCapabilities,
   type ServerProvider,
-  type ServerProviderModel,
 } from "@workloom/contracts";
 import {
   defaultProviderContinuationIdentity,
   makeManagedProviderSnapshot,
   ProviderDriverError,
-  ProviderSessionError,
   type ProviderDriver,
 } from "@workloom/provider-core";
 import { connect, list, record, task, type Launch, type Rpc } from "./rpc.ts";
-import { openSession } from "./session.ts";
+import { executionModes, openSession } from "./session.ts";
 
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
@@ -30,7 +29,7 @@ export const capabilities: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default"],
-  supportedRuntimeModes: ["read-only", "approval-required", "full-access"],
+  supportedRuntimeModes: executionModes,
 };
 
 async function skills(rpc: Rpc, cwd: string): Promise<ServerProvider["skills"]> {
@@ -52,56 +51,6 @@ async function skills(rpc: Rpc, cwd: string): Promise<ServerProvider["skills"]> 
       },
     ];
   });
-}
-
-async function discover(rpc: Rpc) {
-  const models: ServerProviderModel[] = [];
-  for (const model of list((await rpc.call("get_available_models")).models)) {
-    if (typeof model.provider !== "string" || typeof model.id !== "string")
-      continue;
-    const slug = model.provider + "/" + model.id;
-    const entry = {
-      slug,
-      name: model.provider + " · " + String(model.name ?? model.id),
-      isCustom: false,
-    };
-    if (!model.reasoning) {
-      models.push({ ...entry, capabilities: null });
-      continue;
-    }
-    try {
-      await rpc.call("set_model", {
-        provider: model.provider,
-        modelId: model.id,
-      });
-    } catch (error) {
-      if (
-        !(error instanceof ProviderSessionError) ||
-        error.code !== "pi.modelUnavailable"
-      )
-        throw error;
-      continue;
-    }
-    const { levels } = await rpc.call("get_available_thinking_levels");
-    const options = Array.isArray(levels)
-      ? levels.map(String).map((id) => ({ id, label: id }))
-      : [];
-    models.push({
-      ...entry,
-      capabilities: {
-        optionDescriptors: [
-          {
-            type: "select",
-            id: "thinking",
-            role: "reasoning",
-            label: "Thinking",
-            options,
-          },
-        ],
-      },
-    });
-  }
-  return models;
 }
 
 const configSchema = editableProviderConfigSchema.pick({
