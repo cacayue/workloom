@@ -21,7 +21,7 @@ import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { ExecutionPresetsStore, Mutable } from "../shared/ports/execution-presets.ts";
 import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { findInvalidModelOption, getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
+import { findInvalidModelOption, getProviderSnapshotUnavailableReason } from "../providers/snapshot-policy.ts";
 
 export type ExecutionPresetErrorStatus = "not_found" | "forbidden" | "bad_request" | "conflict";
 

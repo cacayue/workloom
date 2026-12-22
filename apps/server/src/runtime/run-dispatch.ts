@@ -1,6 +1,6 @@
 import { attemptLinks, measureRun, measureAttempt } from "./run-measurement.ts";
 import { reachable } from "../mcp/orchestration-handlers.ts";
-import { resolveDelegationPolicy } from "./policy-resolver.ts";
+import { resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
@@ -62,6 +62,24 @@ function prepareAttempt(
       state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) });
     });
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));
+    const resolveModel = state.options.resolveModel;
+    if (resolveModel) {
+      yield* Effect.tryPromise({
+        try: async () => {
+          const resolved = await resolveModel(input.selection, input.policy.interactionMode);
+          resolveExecutionPolicy({
+            requestedMode: input.policy.runtimeMode,
+            requestedInteraction: input.policy.interactionMode,
+            supportedModes: resolved.supportedRuntimeModes,
+            slotReadonly: false,
+            ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }),
+          });
+        },
+        catch: cause => new RunExecutorError({
+          code: "Runtime:DispatchFailed", message: "原模型或固定权限已不可用，请刷新实例后重试。", cause,
+        }),
+      }).pipe(Effect.tapError(failPreparation));
+    }
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );

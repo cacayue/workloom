@@ -49,7 +49,7 @@ import {
 import type { SegmentReadOptions } from "./thread-segment.ts";
 import { runSelection } from "./spawn-selection.ts";
 import { delegationModes } from "./policy-resolver.ts";
-import { getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
+import { getProviderSnapshotUnavailableReason } from "../providers/snapshot-policy.ts";
 
 export type OrchestrationFacadeErrorCode =
   | OrchestrationErrorCode
@@ -392,7 +392,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
             Effect.flatMap(adapter => adapter.getCapabilities()),
           )).catch(() => undefined)
           : undefined;
-        const modes = capabilities ? delegationModes(capabilities, ceiling) : [];
+        const modes = capabilities ? delegationModes({
+          ...capabilities,
+          supportedRuntimeModes: capabilities.supportedRuntimeModes.filter(mode => snapshot.supportedRuntimeModes?.includes(mode) !== false),
+        }, ceiling) : [];
         const unavailableReason = reason ?? (!capabilities ? "capabilities_unavailable"
           : !modes.length ? "scope_not_enforceable" : undefined);
         return {

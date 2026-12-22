@@ -1,3 +1,4 @@
+import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { LoginGuide, type InstanceControls } from "./provider-instance-controls";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { useModelPreferences } from "./model-preferences-context";
@@ -18,14 +19,6 @@ function parseCustomModel(model: CustomModelSetting): {
 } {
   return typeof model === "string" ? { slug: model } : model;
 }
-
-const RUNTIME_MODE_LABEL_KEYS = {
-  "read-only": "workbench:runtimeRead",
-  "approval-required": "workbench:runtimeAsk",
-  "auto-accept-edits": "workbench:runtimeEdit",
-  auto: "workbench:runtimeAuto",
-  "full-access": "workbench:runtimeFull",
-} as const satisfies Record<RuntimeMode, string>;
 
 function Toggle({ label, checked, disabled, change }: {
   label: string; checked: boolean; disabled?: boolean; change: (value: boolean) => void;

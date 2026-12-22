@@ -285,7 +285,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const idle = yield* Queue.unbounded<ThreadId>();
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({
-        store, sessions, delegations, now, resolveAdapter, liveHub,
+        store, sessions, delegations, now, resolveAdapter, resolveModel, liveHub,
         ...(measurement && { measurement }),
         onPendingRequestsChanged: id => {
           const parent = delegations.managedChild(id)?.parentThreadId;

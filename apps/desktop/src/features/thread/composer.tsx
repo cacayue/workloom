@@ -1,3 +1,4 @@
+import { permissionCopy } from "./permission-copy";
 import { useThreadSettings } from "./thread-settings";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
@@ -442,7 +443,10 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
       </p>}
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
-        <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>
+        <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : allowed.length ? t("permissionConflict", {
+          requested: t(permissionCopy[mode][0]),
+          available: allowed.map(item => t(permissionCopy[item][0])).join(" / "),
+        }) : t("permissionUnavailable")}</output>
       )}
       {execution?.headerLead}
       <UnifiedComposer

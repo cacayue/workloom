@@ -17,10 +17,9 @@ export function useRefreshProviders() {
     mutationFn: (instanceId?: string) => instanceId
       ? api.providers.refreshInstance({ body: { instanceId } })
       : api.providers.refresh(),
-    onSuccess: async data => {
-      const queryKey = providersQueryOptions().queryKey;
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, data);
+    onSettled: async () => {
+      // A late mutation may contain a catalog for an instance that has since been replaced.
+      await client.invalidateQueries({ queryKey: providersQueryOptions().queryKey });
       await client.invalidateQueries({ queryKey: apiQuery.usage.summary.key() });
     },
   });
