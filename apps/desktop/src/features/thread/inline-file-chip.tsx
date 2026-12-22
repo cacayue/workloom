@@ -31,8 +31,17 @@ export function InlineFileChip({ raw, files, onOpen }: {
   if (!resolved) return <code>{raw}</code>;
   const line = !direct && target.kind === "file" ? target.line : undefined;
   const Icon = /\.(tsx?|jsx?|css|json)$/.test(resolved) ? FileCode : /\.(md|txt)$/.test(resolved) ? FileText : File;
-  return <span className="inline-flex max-w-full items-center rounded-full border border-hairline bg-subtle align-middle">
-    {onOpen ? <Button size="xs" className="min-w-0 shrink rounded-full font-mono" onClick={() => onOpen(resolved, line)}><Icon className="size-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{raw}</span></Button> : <span className="inline-flex min-w-0 items-center gap-1.5 px-2"><Icon className="size-3.5 shrink-0 text-secondary" aria-hidden="true" /><code className="truncate">{raw}</code></span>}
+  const first = raw.search(/[\\/]/) + 1;
+  const last = Math.max(raw.lastIndexOf("/"), raw.lastIndexOf("\\")) + 1;
+  const label = first && last > first ? <>
+    <span className="max-w-[30%] shrink-0 truncate">{raw.slice(0, first)}</span>
+    <span className="min-w-0 truncate">{raw.slice(first, last)}</span>
+    <span className="min-w-0 shrink-0 max-w-[70%] whitespace-normal [overflow-wrap:anywhere]">{raw.slice(last)}</span>
+  </> : <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{raw}</span>;
+  const content = <><Icon className="size-3.5 shrink-0" aria-hidden="true" /><span className="flex min-w-0 items-baseline text-left font-mono">{label}</span></>;
+  return <span className="inline-flex max-w-full items-center rounded-md border border-hairline bg-subtle align-middle [&_output]:whitespace-nowrap" title={raw}>
+    {onOpen ? <Button data-file-link="" size="xs" aria-label={raw} className="h-auto min-h-6 min-w-0 shrink py-0.5" onClick={() => onOpen(resolved, line)}>{content}</Button>
+      : <span className="inline-flex min-w-0 items-center gap-1.5 px-2">{content}</span>}
     <CopyText text={raw} label={t("streamCopyPath")} />
   </span>;
 }

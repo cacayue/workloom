@@ -1,18 +1,23 @@
 import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
 import { Activity, ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { type Dispatch, type SetStateAction, createContext, useCallback, useContext, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogTitle } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { clock, facts, mergeInspectionPage, originalMessage, stageName, summary, type InspectionOrigin, type Locate } from "./run-evidence";
-import { ContextHistory, MemberHistory } from "./run-relationships";
+import { ContextHistory, MemberHistory, type MemberReading } from "./run-relationships";
 import { RunTimeline } from "./run-timeline";
 
-type Trigger = { target: RunDetailsQuery; triggerRef?: Ref<HTMLButtonElement> };
+type Trigger = { caption?: string; target: RunDetailsQuery; triggerRef?: Ref<HTMLButtonElement> };
 const OpenInspection = createContext<((origin: InspectionOrigin) => void) | null>(null);
 type Props = {
+  presentation?: "fixed" | { outlet: HTMLDivElement | null; dismissRef: RefObject<(() => void) | null> };
+  onReviewed?: ((target: RunDetailsQuery, page: RunDetailsPage) => void) | undefined;
+  onTrigger?: (button: HTMLButtonElement) => void;
+  destinationRef?: RefObject<HTMLElement | null>;
   read: (query: RunDetailsQuery, signal: AbortSignal) => Promise<RunDetailsPage | "unavailable">;
   onLocate?: Locate;
 } & (Trigger | {
@@ -31,10 +36,12 @@ const reasons = {
   input_anchor_incomplete: "inspectAnchor", attempt_anchor_incomplete: "inspectAnchor", handoff_incomplete: "inspectAnchor",
 } as const;
 
-function InspectionBody({ page, target, locate }: {
-  page: RunDetailsPage; target: RunDetailsQuery; locate: Locate | undefined;
+function InspectionBody({ stable, page, target, locate, reading, setReading }: {
+  stable: boolean; page: RunDetailsPage; target: RunDetailsQuery; locate: Locate | undefined; reading: MemberReading;
+  setReading: Dispatch<SetStateAction<MemberReading>>;
 }) {
   const { t } = useTranslation("workbench");
+  const offsets = useRef<Partial<Record<View, number>>>({});
   const [view, setView] = useState<View>("timeline");
   const { status, tone, run, approval, last, observations, refusal } = summary(page, target, t);
   const gaps = new Set(page.gaps.map(gap => Object.hasOwn(reasons, gap) ? t(reasons[gap as keyof typeof reasons]) : t("inspectGap")));
@@ -62,7 +69,9 @@ function InspectionBody({ page, target, locate }: {
         options={[{ value: "timeline", label: t("inspectTimeline") }, { value: "context", label: t("inspectContext") },
           { value: "members", label: t("inspectMembers") }]} />
     </div>}
-    <div key={view} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+    <div key={view} ref={node => {
+      if (stable && node) node.scrollTop = offsets.current[view] ?? 0;
+    }} onScroll={event => { offsets.current[view] = event.currentTarget.scrollTop; }} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
       {gaps.size > 0 && <p className="break-words text-meta text-amber">{t("inspectGaps")} · {[...gaps].join(" · ")}</p>}
       {target.by === "thread" && facts(page, "run").map(item => {
         const id = item.id;
@@ -73,7 +82,7 @@ function InspectionBody({ page, target, locate }: {
       })}
       {showViews && (view === "timeline" ? <RunTimeline page={page} observations={observations} />
         : view === "context" ? <ContextHistory page={page} locate={locate} />
-        : <MemberHistory page={page} locate={locate} />)}
+        : <MemberHistory page={page} locate={locate} reading={reading} setReading={setReading} />)}
       {(run || !refusal) && <p className="break-all text-meta text-secondary">
         {run || target.by === "run" ? t("runIdLabel") : t(target.by === "input" ? "inspectInput" : target.by === "thread" ? "inspectThread" : "inspectCommand")} <code>{run?.id ?? target.id}</code>
       </p>}
@@ -81,7 +90,7 @@ function InspectionBody({ page, target, locate }: {
   </>;
 }
 
-export function InspectionAction({ target, triggerRef }: Trigger) {
+export function InspectionAction({ target, triggerRef, caption }: Trigger) {
   const open = useContext(OpenInspection);
   const { t } = useTranslation("workbench");
   const { by, id } = target;
@@ -95,8 +104,8 @@ export function InspectionAction({ target, triggerRef }: Trigger) {
       });
     };
   }, [by, id]);
-  const compact = target.by !== "run";
-  const label = t(compact ? "inspectInspect" : "inspectTimeline");
+  const compact = !caption && target.by !== "run";
+  const label = caption ?? t(compact ? "inspectInspect" : "inspectTimeline");
   return open && <Button ref={triggerRef ?? followDispatch} size={compact ? "iconSm" : "sm"} variant={compact ? "ghost" : "outline"}
     className="font-sans" aria-label={label} title={label} onClick={event => open({ target, button: event.currentTarget })}>
     <Activity className="size-3.5" aria-hidden="true" />{!compact && label}
@@ -105,6 +114,7 @@ export function InspectionAction({ target, triggerRef }: Trigger) {
 
 function InspectionEntry(props: Props) {
   const { t } = useTranslation("workbench");
+  const [reading, setReading] = useState<MemberReading>({ expanded: new Set() });
   const [target, setTarget] = useState<RunDetailsQuery>();
   const [state, setState] = useState<State>("loading");
   const [loading, setLoading] = useState(false);
@@ -116,6 +126,7 @@ function InspectionEntry(props: Props) {
   const live = revision !== undefined && state !== "unavailable" && !!target;
 
   function close() {
+    if (target && page && !page.hasMore && !loading) props.onReviewed?.(target, page);
     request.current?.abort();
     request.current = null;
     previous.current = undefined;
@@ -125,7 +136,7 @@ function InspectionEntry(props: Props) {
   }
 
   function finalFocus() {
-    const link = "locationRef" in props ? props.locationRef.current : null;
+    const link = props.destinationRef?.current ?? ("locationRef" in props ? props.locationRef.current : null);
     const element = link ?? (origin.current && originalMessage(origin.current));
     element?.scrollIntoView({ block: "nearest" });
     return element;
@@ -173,25 +184,38 @@ function InspectionEntry(props: Props) {
     };
   }, [live]);
 
-  return <OpenInspection.Provider value={from => {
-    origin.current = from;
-    if ("onBegin" in props) props.onBegin(from);
-    setTarget(from.target);
-    void load(from.target);
-  }}>
-    {"children" in props ? props.children : <InspectionAction {...props} />}
-    <Dialog open={!!target} onOpenChange={next => { if (!next) close(); }} finalFocus={finalFocus}
-      title={t("runDetails")} size="lg" chrome="centered">
+  const side = typeof props.presentation === "object";
+  function dismiss() {
+    close();
+    requestAnimationFrame(() => finalFocus()?.focus({ preventScroll: true }));
+  }
+  useImperativeHandle(typeof props.presentation === "object" && target ? props.presentation.dismissRef : null,
+    () => dismiss);
+  const escape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    event.preventDefault();
+    dismiss();
+  });
+  useEffect(() => {
+    if (!side || !target) return;
+    const listener = (event: KeyboardEvent) => escape(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, [side, target]);
+  const focusPanel = useCallback((panel: HTMLElement | null) => panel?.focus({ preventScroll: true }), []);
+  const contents = <>
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-4 py-2.5 sm:px-6">
-        <h1 className="text-page-title">{t("runDetails")}</h1>
+        {props.presentation === "fixed" ? <DialogTitle className="text-page-title">{t("runDetails")}</DialogTitle>
+          : <h1 className="text-page-title">{t("runDetails")}</h1>}
         <div className="flex items-center gap-1">
           {target && page && !page.hasMore && <Button size="icon" aria-label={t("inspectRetry")} title={t("inspectRetry")}
             disabled={loading} onClick={() => void load(target)}><RefreshCw aria-hidden="true" /></Button>}
-          <DialogClose render={<Button size="sm" />}><ArrowLeft aria-hidden="true" />{t("inspectBack")}</DialogClose>
+          {side ? <Button size="sm" onClick={dismiss}><ArrowLeft aria-hidden="true" />{t("inspectBack")}</Button>
+            : <DialogClose render={<Button size="sm" />}><ArrowLeft aria-hidden="true" />{t("inspectBack")}</DialogClose>}
         </div>
       </header>
       {target && page && (page.entries.length > 0 || page.gaps.length > 0) ?
-        <InspectionBody target={target} page={page} locate={props.onLocate && (source => { close(); props.onLocate?.(source); })} /> :
+        <InspectionBody stable={!!props.presentation} reading={reading} setReading={setReading} target={target} page={page} locate={props.onLocate && (source => { close(); props.onLocate?.(source); })} /> :
         <div className="flex flex-col items-center gap-4 px-4 py-12 text-body text-secondary">
           <output>{state === "loading" ? t("inspectReading") : state === "error" ? t("inspectError") :
             state === "unavailable" ? t("inspectUnavailable") : t("inspectEmpty")}</output>
@@ -201,7 +225,28 @@ function InspectionEntry(props: Props) {
         <output>{t(loading ? "inspectReading" : "inspectPartial")}</output>
         <Button variant="outline" disabled={loading} onClick={() => void load(target)}>{t("inspectNext")}</Button>
       </footer>}
-    </Dialog>
+  </>;
+
+  return <OpenInspection.Provider value={from => {
+    if (origin.current?.target.by !== from.target.by || origin.current.target.id !== from.target.id) {
+      setReading({ expanded: new Set() });
+    }
+    origin.current = from;
+    props.onTrigger?.(from.button);
+    if ("onBegin" in props) props.onBegin(from);
+    setTarget(from.target);
+    void load(from.target);
+  }}>
+    {"children" in props ? props.children : <InspectionAction {...props} />}
+    {typeof props.presentation === "object" ? target && props.presentation.outlet && createPortal(
+      <aside ref={focusPanel} tabIndex={-1} aria-label={t("runDetails")}
+        className="flex h-full min-w-0 flex-col overflow-hidden border-l border-hairline bg-surface text-primary">
+        {contents}
+      </aside>, props.presentation.outlet,
+    ) : <Dialog open={!!target} onOpenChange={next => { if (!next) close(); }} finalFocus={finalFocus}
+      title={t("runDetails")} size="lg" chrome={props.presentation === "fixed" ? "inspection" : "centered"}>
+      {contents}
+    </Dialog>}
   </OpenInspection.Provider>;
 }
 

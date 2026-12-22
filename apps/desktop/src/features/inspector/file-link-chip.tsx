@@ -27,6 +27,7 @@ export function FileLinkChip({ label, path, line, active, onOpen, className }: F
   return (
     <button
       type="button"
+      data-file-link={format === "download" ? undefined : ""}
       title={fullLocation}
       aria-pressed={active || undefined}
       onClick={() => onOpen(path, line)}

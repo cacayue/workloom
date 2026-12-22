@@ -62,7 +62,7 @@ interface TreeRowProps {
   readonly expandedDirs: ReadonlySet<string>;
   readonly activePath?: string | undefined;
   readonly onToggleDir: (dirId: string) => void;
-  readonly onSelectFile: (path: string) => void;
+  readonly onSelectFile: (path: string, button: HTMLButtonElement) => void;
 }
 
 function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onSelectFile }: TreeRowProps) {
@@ -115,7 +115,7 @@ function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onS
           <li key={node.id}>
             <button
               type="button"
-              onClick={() => onSelectFile(node.file.path)}
+              onClick={event => onSelectFile(node.file.path, event.currentTarget)}
               style={{ paddingLeft: paddingLeft + 18 }}
               className={cn(
                 "flex w-full cursor-pointer items-center justify-between gap-3 rounded-sm py-1.5 pr-2.5 text-left transition-colors",
@@ -141,8 +141,8 @@ export interface TurnDiffTreeCardProps {
   readonly summary: RunDiffSummary;
   readonly defaultOpen?: boolean | undefined;
   readonly activePath?: string | undefined;
-  readonly onOpenDiff: () => void;
-  readonly onSelectFile: (path: string) => void;
+  readonly onOpenDiff: (button: HTMLButtonElement) => void;
+  readonly onSelectFile: (path: string, button: HTMLButtonElement) => void;
 }
 
 export function TurnDiffTreeCard({
@@ -208,7 +208,7 @@ export function TurnDiffTreeCard({
             >
               <ChevronsUpDown aria-hidden="true" className="size-3.5 text-secondary" />
             </Collapsible.Trigger>
-            <Button size="sm" onClick={onOpenDiff}>
+            <Button size="sm" onClick={event => onOpenDiff(event.currentTarget)}>
               <FileDiff aria-hidden="true" className="size-3.5 text-secondary" />
               <span>{t("diffOpen")}</span>
             </Button>

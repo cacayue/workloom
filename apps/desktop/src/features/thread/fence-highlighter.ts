@@ -21,15 +21,16 @@ const grammars = {
 
 const engine = createHighlighterCore({
   engine: createJavaScriptRegexEngine(),
-  themes: [import("shiki/themes/github-dark.mjs"), import("shiki/themes/github-light.mjs")],
+  themes: [import("shiki/themes/github-dark-high-contrast.mjs"), import("shiki/themes/github-light-high-contrast.mjs")],
   langs: [],
 });
 
-export async function tokenize(source: string, language: string, theme: "light" | "dark") {
+export async function tokenize(source: string, language: string, theme: "light-high-contrast" | "dark-high-contrast") {
   if (!Object.hasOwn(grammars, language)) return;
   const highlighter = await engine;
+  const palette = `github-${theme}`;
   if (!highlighter.getLoadedLanguages().includes(language)) {
     await highlighter.loadLanguage(grammars[language as keyof typeof grammars]());
   }
-  return highlighter.codeToTokensBase(source, { lang: language, theme: `github-${theme}` });
+  return highlighter.codeToTokensBase(source, { lang: language, theme: palette });
 }

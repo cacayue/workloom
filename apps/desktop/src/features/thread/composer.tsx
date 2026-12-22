@@ -1,3 +1,5 @@
+import { useUiStore } from "@/stores/ui-store";
+import { InputTarget, ProviderSetup } from "@/features/thread/project-input";
 import { useThreadSettings } from "./thread-settings";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
@@ -38,7 +40,7 @@ import { ComposerContextStrip, type ComposerContextStripProps } from "./composer
 import { ComposerControl } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
-import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
+import { type DraftSession, restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
 import { TiptapComposer, type ComposerFocusHandle, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
 
@@ -318,8 +320,12 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
+export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  draftSession?: DraftSession | undefined;
+  previousMode?: RuntimeMode | undefined;
+  frozenAttachments?: readonly AttachmentRef[] | undefined;
+  unconfirmed?: boolean;
   allowTargetMentions?: boolean | undefined;
   execution?: ConnectedComposerExecution | undefined;
   attachments: AttachmentRef[];
@@ -362,7 +368,7 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
   olderPrompts?: (() => Promise<readonly string[]>) | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
+  const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked, frozenAttachments);
   const composerAnchor = useRef<HTMLDivElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
@@ -402,11 +408,27 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
     checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
   });
+  const setup = !providersLoading && !providers.some(item => readyModels(item).length);
+  const settingsOpen = useUiStore(state => state.settingsOpen);
+  const restoreEditor = useRef(false);
+  function configure() {
+    restoreEditor.current = true;
+    useUiStore.getState().openSettings({ section: "providers" });
+  }
+  useEffect(() => {
+    if (settingsOpen || !restoreEditor.current) return;
+    const frame = requestAnimationFrame(() => {
+      restoreEditor.current = false;
+      composerAnchor.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [settingsOpen]);
   const commands = useComposerCommands(target.target, target.key, () => {
     onPrompt("");
     upload.clear();
-  }, () => setModelOpen(true));
-  const blocked = upload.busy || commands.pending || target.reasons.length > 0 || !!execution?.blocked;
+  }, () => setup ? configure() : setModelOpen(true));
+  const uncertain = !!unconfirmed;
+  const blocked = uncertain || upload.busy || commands.pending || target.reasons.length > 0 || !!execution?.blocked;
   function submit(inverted: boolean, text?: string) {
     if (action(inverted).mode === "stop") return onSubmit(inverted);
     if (blocked || sending) return;
@@ -446,6 +468,7 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
       )}
       {execution?.headerLead}
       <UnifiedComposer
+        configure={configure}
         team={execution?.team}
         editor={{
           ...(agents && { agents }),
@@ -460,8 +483,8 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
           onQueryFiles: setQuery, onRetryFiles: () => void files.refetch(),
           fileState: !project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
             files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
-          skills: target.skills, commands: target.commands, onSlashCommand: commands.dispatch,
-          historyKey, promptHistory, olderPrompts,
+          skills: target.skills, commands: setup ? target.commands.map(item => item.id === "model" ? { ...item, description: t("inputProvider") } : item) : target.commands, onSlashCommand: commands.dispatch,
+          draftSession, historyKey, promptHistory, olderPrompts,
         }}
         picker={{
           capabilities: { preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
@@ -473,9 +496,13 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
         context={{
           project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
           slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
-          describedBy: worktreeIssue ? issueId : undefined, mode, supported, allowed, onProject, onSlot, onMode,
+          describedBy: worktreeIssue ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
         }}
       />
+      {!providersLoading && <InputTarget
+        directory={branchControl?.isolateInWorktree ? undefined : chosen?.checkoutPath ?? project?.workspaceRoot}
+        base={branchControl?.isolateInWorktree ? branchControl.isolateBaseBranch ?? git?.branch : null}
+        />}
       {execution?.renderPortal?.({
         skills: target.skills,
         files: files.data?.items ?? [],
@@ -494,7 +521,8 @@ export interface UnifiedComposerTeamTrigger {
   readonly buttonId?: string | undefined;
 }
 
-export function UnifiedComposer({ editor, picker, primary, context, delivery, team }: {
+export function UnifiedComposer({ editor, picker, primary, context, delivery, team, configure }: {
+  configure?: () => void;
   editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft">;
   picker: ComponentProps<typeof ModelPicker>;
   primary: ComposerPrimaryActionProps;
@@ -506,6 +534,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
+  const setup = !picker.loading && !picker.disabled && !picker.providers.some(item => readyModels(item).length);
   const teamLabel = team
     ? (team.label ?? (team.badgeCount && team.badgeCount > 0
       ? t("teamTriggerLabelActive", { selected: team.badgeCount })
@@ -542,7 +571,10 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
     <TiptapComposer {...editor}
       editorRef={resolvedEditorRef}
       footerLeft={teamButton}
-      footerRight={<>{delivery}<ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} /></>}
+      footerRight={<>{delivery}{setup ? <ProviderSetup
+        instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
+        onConfigure={configure} /> :
+        <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
       primaryAction={<ComposerPrimaryAction {...primary} type="button" />}
     />
     <ComposerContextStrip {...context} />

@@ -76,7 +76,8 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ task, member, view, result, onInterrupt, onRetry }: {
+export function DelegationMember({ historical, task, member, view, result, onInterrupt, onRetry }: {
+  historical?: boolean;
   task: DelegationSummary;
   member?: DelegationMemberSummary | undefined;
   view: MemberView;
@@ -100,7 +101,7 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
   const checkout = run?.firstContext?.checkout;
   const adoption = result?.adoption ?? task.adoption;
   const disposition = result?.resultDisposition ?? task.resultDisposition;
-  const canInterruptActiveRun = Boolean(onInterrupt && isDelegationActive(task.status) && task.boundRunId);
+  const canInterruptActiveRun = Boolean(!historical && onInterrupt && isDelegationActive(task.status) && task.boundRunId);
   async function handleInterrupt() {
     if (!onInterrupt || !task.boundRunId || interrupting) return;
     setInterrupting(true);
@@ -125,7 +126,7 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
   }
   const queue = snapshot.inputs?.filter(input => input.status === "queued" ||
     input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
-  return <LiveRunInspection threadId={snapshot.thread.id}
+  return <LiveRunInspection requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}
     revision={JSON.stringify([snapshot.throughSeq, view.live?.phase, view.live?.pendingRequests.length])}>
     {canInterruptActiveRun && (
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-secondary">
@@ -139,26 +140,7 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
     {!canInterruptActiveRun && interruptNote && (
       <output className="block text-xs text-secondary">{interruptNote}</output>
     )}
-    {disposition && (
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-secondary">
-        <span>{t("delegationDispositionHeading")}:</span>
-        <Badge tone={disposition.disposition === "adopted" ? "sage" : disposition.disposition === "rejected" ? "danger" : "amber"}>
-          {t(
-            disposition.disposition === "adopted"
-              ? "delegationDispositionAdopted"
-              : disposition.disposition === "rejected"
-                ? "delegationDispositionRejected"
-                : "delegationDispositionPending",
-          )}
-        </Badge>
-        {disposition.candidateRef && (
-          <span data-i18n-preserve className="font-mono-code text-primary">{disposition.candidateRef}</span>
-        )}
-        {disposition.note && (
-          <span data-i18n-preserve className="break-words">{disposition.note}</span>
-        )}
-      </div>
-    )}
+    {disposition && <MemberDisposition disposition={disposition} />}
     {checkout && <details className="text-xs text-secondary">
       <summary className="flex cursor-pointer items-center gap-2">
         <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
@@ -202,7 +184,7 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
         )}
       </div>
     </details>}
-    {snapshot.runs.length ?
+    {historical ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} /> : snapshot.runs.length ?
       <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
         isStopping={() => false} pendingMessage={undefined}
         onOpenDiff={(runId, path) => setDiff({ runId, path })} />
@@ -215,15 +197,39 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
         return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
       })}
     </details>}
-    {queue.map(input => <p key={input.id} className="break-words text-xs text-secondary">
+    {!historical && queue.map(input => <p key={input.id} className="break-words text-xs text-secondary">
       {input.lastPreflightError?.code === "Runtime:OutcomeUnknown"
         ? t(input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown", { text: input.prompt })
         : t("delegationQueuedMessage", { text: input.prompt })}
       <InspectionAction target={{ by: "input", id: input.id }} />
     </p>)}
-    {view.sendFailure && <Banner tone="danger" role="alert"><div className="flex items-center justify-between gap-2">
+    {!historical && view.sendFailure && <Banner tone="danger" role="alert"><div className="flex items-center justify-between gap-2">
       <div className="min-w-0">{view.sendFailure.message}</div>
       <InspectionAction target={{ by: "command", id: view.sendFailure.commandId }} />
     </div></Banner>}
   </LiveRunInspection>;
+}
+
+export function MemberDisposition({ disposition }: {
+  disposition: NonNullable<DelegationResultView["resultDisposition"]>;
+}) {
+  const { t } = useTranslation("workbench");
+  return <div className="flex flex-wrap items-center gap-1.5 text-xs text-secondary">
+    <span>{t("delegationDispositionHeading")}:</span>
+    <Badge tone={disposition.disposition === "adopted" ? "sage" : disposition.disposition === "rejected" ? "danger" : "amber"}>
+      {t(
+        disposition.disposition === "adopted"
+          ? "delegationDispositionAdopted"
+          : disposition.disposition === "rejected"
+            ? "delegationDispositionRejected"
+            : "delegationDispositionPending",
+      )}
+    </Badge>
+    {disposition.candidateRef && (
+      <span data-i18n-preserve className="font-mono-code text-primary">{disposition.candidateRef}</span>
+    )}
+    {disposition.note && (
+      <span data-i18n-preserve className="break-words">{disposition.note}</span>
+    )}
+  </div>;
 }

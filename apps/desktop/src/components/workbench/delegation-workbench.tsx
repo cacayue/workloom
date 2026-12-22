@@ -3,13 +3,14 @@ import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { Activity, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
-import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestScope, RuntimeRequestView } from "@/features/thread/runtime-request-card";
+import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
+import { OriginalRun, type OriginalMember } from "@/features/thread/original-member";
+import { DelegationMember, MemberDisposition, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
 import {
   memberReuseStatusMessage,
   representativeTaskForMember,
@@ -39,8 +40,15 @@ export interface DelegationWorkbenchProps {
   conversations?: Readonly<Record<string, MemberView>>;
   cancellingIds?: ReadonlySet<string>;
   requests?: DelegationRequests;
+  originalMember?: OriginalMember;
   initialTask?: string | undefined;
   actionError?: React.ReactNode;
+  decisionSurface?: {
+    dock: (task?: DelegationSummary) => React.ReactNode;
+    state: (task: DelegationSummary) => string | undefined;
+    detail: (task: DelegationSummary, inspect: (id: string) => void) => React.ReactNode;
+  };
+  titleInBar?: boolean | undefined;
   showHeader?: boolean | undefined;
   fullViewport?: boolean | undefined;
   renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
@@ -64,9 +72,17 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+  const [drafts, setDrafts] = useState<Record<string, MemberDraft>>({});
+  if (Object.keys(drafts).some(id => !props.members?.some(item => item.childThreadId === id))) {
+    setDrafts(Object.fromEntries(Object.entries(drafts).filter(([id]) => props.members?.some(item => item.childThreadId === id))));
+  }
   const [selectedId, setSelectedId] = useState(props.initialTask);
   const [expanded, setExpanded] = useState(false);
   const inbox = useRef<HTMLDivElement>(null);
+  const parent = useRef<HTMLElement>(null);
+  const decisionOrigin = useRef<HTMLElement | null>(null);
+  const [rosterHidden, hideRoster] = useState(false);
+  const previousId = useRef(selectedId);
   const heading = useRef<HTMLHeadingElement>(null);
   const {
     title,
@@ -78,7 +94,11 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     cancellingIds = EMPTY_CANCELLING,
   } = props;
   const selectedMember = resolveSelectedMember(list, selectedId);
-  const selected = selectedMember ? representativeTaskForMember(selectedMember, tasks) : undefined;
+  const selected = selectedMember ? (props.decisionSurface && tasks.find(task => task.id === selectedId &&
+    task.childThreadId === selectedMember.childThreadId)) || representativeTaskForMember(selectedMember, tasks) : undefined;
+  if (props.decisionSurface && selectedId && !selected) setSelectedId(undefined);
+  const pin = props.originalMember?.pin;
+  const showingMember = !!pin || !!selected;
   const active = list.filter(member => isDelegationActive(member.latestStatus));
   const history = list.filter(member => !isDelegationActive(member.latestStatus));
   const pending = selected && narrow ? requests.filter(item => item.task.childThreadId === selected.childThreadId) : requests;
@@ -88,33 +108,42 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   if (answers.size && [...answers.keys()].some(key => !requests.some(item => requestKey(item) === key))) {
     setAnswers(new Map([...answers].filter(([key]) => requests.some(item => requestKey(item) === key))));
   }
-  const dock = pending.length > 0 && <RuntimeRequestDock ref={inbox}>
+  const dock = props.decisionSurface ? props.decisionSurface.dock(narrow ? selected : undefined) : pending.length > 0 && <RuntimeRequestDock ref={inbox}>
     {pending.map(item => {
       const { task, request } = item;
       const key = requestKey(item);
-      return <RuntimeRequestView key={key} threadId={task.childThreadId} saved={answers.get(key)}
+      return <RuntimeRequestView key={key} saved={answers.get(key)}
         onDraft={value => setAnswers(previous => new Map(previous).set(key, value))}
         source={task.title ?? task.role ?? task.handle} request={request}
         onRespond={async answer => { await props.onRespond?.(task.childThreadId, request.id, answer); }} />;
     })}
   </RuntimeRequestDock>;
-  const pendingButton = pending.length > 0 && <Button size="sm" className="text-amber" onClick={() => {
+  const pendingButton = !props.decisionSurface && pending.length > 0 && <Button size="sm" className="text-amber" onClick={() => {
     inbox.current?.scrollTo({ top: 0 });
     inbox.current?.focus({ preventScroll: true });
   }}>{t("delegationPending", { count: pending.length })}</Button>;
   const hasConfirmedCrew = Boolean(props.selectedCrew && props.selectedCrew.value.selectedPresetIds.length > 0);
-  const board = !selected && props.board;
+  const board = !showingMember && props.board;
   const reading = board && board.panel;
-  const floating = !narrow && !selected && !reading && (list.length > 0 || hasConfirmedCrew || !!board);
+  const floating = !rosterHidden && !narrow && !showingMember && !reading && (list.length > 0 || hasConfirmedCrew || !!board);
 
   function switchTo(id?: string) {
+    props.originalMember?.clear();
     props.board?.close();
     setExpanded(false);
     setSelectedId(id);
     props.onMemberChange?.(id);
   }
   useLayoutEffect(() => {
-    if (selectedId || heading.current?.closest("section")?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
+    if (selectedId) heading.current?.focus({ preventScroll: true });
+    else if (previousId.current) {
+      const source = decisionOrigin.current;
+      const trigger = source?.isConnected && parent.current?.contains(source) && source.checkVisibility() ? source :
+        parent.current?.querySelector<HTMLButtonElement>("[data-member-picker]") ?? heading.current ?? parent.current;
+      trigger?.focus({ preventScroll: true });
+      decisionOrigin.current = null;
+    }
+    previousId.current = selectedId;
   }, [selectedId]);
 
   function memberRow(member: DelegationMemberSummary) {
@@ -122,12 +151,13 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     if (!task) return null;
     const state = resolveDelegationDisplayState(task, t, "member", requests, cancellingIds.has(task.id), member.reuse.canFollowUp);
     const name = member.displayName;
+    const decision = props.decisionSurface?.state(task);
     return <button key={member.childThreadId} type="button" aria-current={selectedMember?.childThreadId === member.childThreadId}
       className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover aria-current:bg-active"
       onClick={() => switchTo(member.childThreadId)}>
-      <StatusDot tone={state.dotTone} pulse={state.pulse} />
+      <StatusDot tone={decision ? "muted" : state.dotTone} pulse={!decision && state.pulse} />
       <span data-i18n-preserve className="min-w-0 flex-1 truncate" title={name}>{name}</span>
-      <span className={`shrink-0 text-xs ${state.textClass}`}>{state.label}</span>
+      <span className={`shrink-0 text-xs ${decision ? "max-w-[48%] text-secondary" : state.textClass}`}>{decision ?? state.label}</span>
     </button>;
   }
   const membersCard = <nav aria-label={t("delegationListHeading")} className="p-2">
@@ -145,7 +175,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     </details>}
   </nav>;
   const picker = !floating && list.length > 0 && <Popover.Root open={expanded} onOpenChange={setExpanded}>
-    <Popover.Trigger render={<Button size="sm" />}>
+    <Popover.Trigger data-member-picker="" render={<Button size="sm" />}>
       <Users aria-hidden="true" />{t("delegationListHeading")} · {list.length}
     </Popover.Trigger>
     <Popover.Portal>
@@ -157,20 +187,25 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     </Popover.Portal>
   </Popover.Root>;
 
-  return <RuntimeRequestScope><div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
-    <section aria-label={title} className={(selected || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(props.showHeader || (board && narrow) || list.length > 0 && (narrow || !!selected || !!pending.length)) && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
-        <h1 ref={!selected ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>
-        {(!selected || !narrow) && pendingButton}
+  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
+    <section ref={parent} onClickCapture={props.decisionSurface ? event => {
+      if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
+    } : undefined} tabIndex={-1} aria-label={title} className={(showingMember || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+      {(props.showHeader || (board && narrow) || list.length > 0 && (narrow || reading || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
+        {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
+        {(!showingMember || !narrow) && pendingButton}
         {narrow && board && board.entry(true)}
-        {!selected && !floating && picker}
+        {props.decisionSurface && !narrow && !showingMember && !!list.length && !board && !hasConfirmedCrew ?
+          <Button size="sm" data-member-picker="" aria-expanded={!rosterHidden} onClick={() => hideRoster(!rosterHidden)}>
+            <Users aria-hidden />{t("delegationListHeading")} · {list.length}
+          </Button> : !showingMember && !floating && picker}
       </header>}
       <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
-        {!selected && props.actionError}
-        {narrow && !selected && hasConfirmedCrew && props.selectedCrew && (
+        {!showingMember && props.actionError}
+        {narrow && !showingMember && hasConfirmedCrew && props.selectedCrew && (
           <SelectedCrewCard compact {...props.selectedCrew} />
         )}
-        {props.renderParent((!selected || !narrow) && dock, switchTo)}
+        {props.renderParent((!showingMember || !narrow) && dock, switchTo)}
         {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
           {board && board.entry(false)}
@@ -179,20 +214,27 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       </div>
     </section>
     {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
-    <section hidden={!selected} aria-label={selectedMember?.displayName ?? t("delegationListHeading")}
-      className={!selected ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
-      {selected && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
-        {narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>}
+    <section hidden={!showingMember} aria-label={(pin ? pin.data?.name : selectedMember?.displayName) ?? t("delegationListHeading")}
+      className={!showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
+      {showingMember && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
+        {narrow && <Button size="icon" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><ArrowLeft /></Button>}
         <h2 ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
-          {selectedMember?.displayName ?? selected.title ?? selected.role ?? selected.handle}
+          {pin ? (pin.data?.name ?? t("inspectMember")) : ((props.decisionSurface && selected?.title) ?? selectedMember?.displayName ?? selected?.title ?? selected?.role ?? selected?.handle)}
         </h2>
-        {narrow && pendingButton}
-        {picker}
-        {!narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
+        {!pin && narrow && pendingButton}
+        {!pin && picker}
+        {!narrow && <Button size="icon" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><X /></Button>}
       </header>}
-      {selected && props.actionError}
-      {selected && (
+      {pin && <div key={pin.key} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 text-sm leading-relaxed">
+        <OriginalRun pin={pin} />
+        {pin.data?.result?.resultDisposition && <MemberDisposition disposition={pin.data.result.resultDisposition} />}
+        {pin.data?.result?.body && <p data-i18n-preserve className="whitespace-pre-wrap break-words">{pin.data.result.body}</p>}
+      </div>}
+      {!pin && selected && props.actionError}
+      {selected && <Activity mode={pin ? "hidden" : "visible"}>
         <MemberFollowUpPane
+          draftState={{ drafts, setDrafts }}
+          evidence={props.decisionSurface?.detail(selected, switchTo)}
           project={props.project}
           providers={props.providers}
           results={results}
@@ -205,12 +247,16 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           onInterrupt={props.onInterrupt}
           onRetry={props.onRetry}
         />
-      )}
+      </Activity>}
     </section>
-  </div></RuntimeRequestScope>;
+  </div>;
 }
 
+type MemberDraft = { text: string; doc?: TiptapComposerProps["chipDoc"] };
+
 function MemberFollowUpPane({
+  draftState,
+  evidence,
   project,
   providers,
   results,
@@ -228,6 +274,8 @@ function MemberFollowUpPane({
   results: Readonly<Record<string, DelegationResultView>>;
   conversations: Readonly<Record<string, MemberView>>;
   requests: DelegationRequests;
+  draftState: { drafts: Record<string, MemberDraft>; setDrafts: React.Dispatch<React.SetStateAction<Record<string, MemberDraft>>> };
+  evidence: React.ReactNode;
   selected: DelegationSummary;
   selectedMember?: DelegationMemberSummary | undefined;
   dock: React.ReactNode;
@@ -236,12 +284,13 @@ function MemberFollowUpPane({
   onRetry?: MemberActions["onRetry"] | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>({});
+  const { drafts, setDrafts } = draftState;
   const [selectionDrafts, setSelectionDrafts] = useState<Record<string, ModelSelection | undefined>>({});
   const [steerTargets, setSteerTargets] = useState<Record<string, string | undefined>>({});
   const scroll = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<string, number>());
   const thread = selected.childThreadId;
+  const historical = !!evidence && !!selectedMember && selectedMember.latestDelegationId !== selected.id;
   const view = conversations[thread];
   const draft = drafts[thread] ?? { text: "" };
   const baseSelection = selected.actualTarget ?? selectedMember?.actualTarget ?? selected.requestedTarget;
@@ -303,9 +352,9 @@ function MemberFollowUpPane({
     const node = scroll.current;
     if (!node) return;
     const positions = offsets.current;
-    node.scrollTop = positions.get(thread) ?? 0;
-    return () => { positions.set(thread, node.scrollTop); };
-  }, [thread]);
+    node.scrollTop = positions.get(selected.id) ?? 0;
+    return () => { positions.set(selected.id, node.scrollTop); };
+  }, [thread, selected.id]);
 
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
     setDrafts(previous => ({ ...previous, [thread]: { text, doc } }));
@@ -345,20 +394,21 @@ function MemberFollowUpPane({
       conversation={
         <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
-            <DelegationMember key={thread} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
+            {evidence}
+            <DelegationMember historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
               result={results[selected.id]} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
           </div>
         </div>
       }
       composerLead={<>
         {dock}
-        {(needsTargetReselection || invalidSwitchedSelection) && unavailableReason && (
+        {!historical && (needsTargetReselection || invalidSwitchedSelection) && unavailableReason && (
           <output className="mx-auto block max-w-[792px] px-4 pb-1 text-center text-xs text-amber">
             {unavailableReason}
           </output>
         )}
       </>}
-      composer={!canShowComposer ?
+      composer={historical || !onFollowUp ? null : !canShowComposer ?
         <p className="text-center text-sm text-muted">
           {selectedMember ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
         </p> :

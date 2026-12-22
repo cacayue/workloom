@@ -481,7 +481,7 @@ export function CrewModalView({
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <h3 className="text-[11px] font-medium text-muted">{t("crewSubsetHeading")}</h3>
                   <span className="text-[11px] text-secondary">
-                    {t("crewSubsetSummary", { selected: selectedPresets.length, total: detail.members.length })}
+                    {t("crewSubsetSummary", { selected: validCrewPresetIds.filter(id => selectedSet.has(id)).length, total: detail.members.length })}
                   </span>
                 </div>
                 <div className="space-y-1">
@@ -520,6 +520,7 @@ export function CrewModalView({
                         key={member.presetId}
                         type="button"
                         aria-pressed={checked}
+                        disabled={!member.preset.available && !checked}
                         aria-label={memberTitle}
                         title={memberTitle}
                         onClick={() => togglePreset(member.presetId)}

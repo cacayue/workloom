@@ -1,3 +1,4 @@
+import { RequestedPolicy } from "@/features/thread/project-input";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
@@ -49,6 +50,7 @@ export interface ComposerContextStripProps {
   contextDisabled: boolean;
   sending: boolean;
   describedBy?: string | undefined;
+  previousMode?: RuntimeMode | undefined;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
@@ -67,7 +69,7 @@ export function ComposerContextStrip({
   selectedSlotId,
   contextDisabled,
   sending,
-  mode,
+  mode, previousMode,
   supported,
   allowed,
   onProject,
@@ -93,7 +95,7 @@ export function ComposerContextStrip({
         ) : (
           <Menu.Root>
             <Menu.Trigger
-              aria-label={t("switchProject")}
+              aria-label={t("switchProject") + " · " + (project?.name ?? (selectedProjectId ? t("projectMissing") : t("chooseProject")))}
               disabled={contextDisabled}
               render={<ComposerControl size="xs" className="max-w-[200px]" />}
             >
@@ -156,19 +158,20 @@ export function ComposerContextStrip({
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
-        <Popover.Trigger disabled={contextDisabled || sending} render={<ComposerControl size="xs" />}>
+        <Popover.Root open={policyOpen && !sending} onOpenChange={setPolicyOpen}>
+        <Popover.Trigger disabled={sending} render={<ComposerControl size="xs" />}>
           <Shield className="shrink-0" aria-hidden="true" />
-          <span>{t("selectedPermission", { mode: t(permissionCopy[mode][0]) })}</span>
+          <span>{t("inputRequest") + " · " + t(permissionCopy[mode][0])}</span>
           <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner side="top" align="end" sideOffset={6} className="z-20">
             <Popover.Popup className={cn(popupStyle, "w-[min(280px,calc(100vw-24px))] p-2")}>
               <Popover.Title className="px-2 py-1 text-xs text-secondary">{t("runPermissions")}</Popover.Title>
+              {<RequestedPolicy previous={previousMode} projectId={selectedProjectId} mode={mode} available={allowed.length > 0} />}
               {chosen?.readonly && <p className="px-2 py-1 text-xs text-secondary">{t("readOnlySlot")}</p>}
               {supported.map(option => (
-                <Button key={option} disabled={!allowed.includes(option)} aria-pressed={mode === option}
+                <Button key={option} disabled={!allowed.includes(option) || (contextDisabled)} aria-pressed={mode === option}
                   className="h-auto w-full justify-between px-2 py-1.5 text-left aria-pressed:bg-active"
                   onClick={() => { if (!chosen?.readonly) onMode(option); setPolicyOpen(false); }}>
                   <span>

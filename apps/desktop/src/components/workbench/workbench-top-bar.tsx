@@ -5,7 +5,8 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 
-export function WorkbenchTopBar({ threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+  threadTitle?: boolean;
   threadKey: string;
   onLifecycleTarget: (node: HTMLDivElement | null) => void;
   title: string | null;
@@ -16,6 +17,7 @@ export function WorkbenchTopBar({ threadKey, onLifecycleTarget, title, projectId
   onFocusTarget: (node: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation("workbench");
+  const Title = threadTitle ? "h1" : "span";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
   const toggleSurface = useRightPanelStore(s => s.togglePanel);
   return (
@@ -36,7 +38,7 @@ export function WorkbenchTopBar({ threadKey, onLifecycleTarget, title, projectId
             <span className="min-w-0 truncate" data-i18n-preserve={projectId ? true : undefined} title={projectName}>{projectName}</span>
           </span>
           <span aria-hidden="true" className="hidden shrink-0 text-muted @[240px]:inline">/</span>
-          <span className="min-w-0 truncate font-medium leading-tight text-primary @[240px]:leading-normal" data-i18n-preserve title={title}>{title}</span>
+          <Title className="min-w-0 truncate font-medium leading-tight text-primary @[240px]:leading-normal" data-i18n-preserve title={title}>{title}</Title>
         </div>}
       </div>
       <div ref={onLifecycleTarget} className="flex h-full shrink-0 items-center gap-1.5 px-2 empty:hidden" />

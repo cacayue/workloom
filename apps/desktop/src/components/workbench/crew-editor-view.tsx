@@ -511,7 +511,9 @@ export function CrewEditorView({
 
         <section aria-label={t("crewEditorAddPresetHeading")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
           <h3 className="text-[11px] font-medium text-muted">{t("crewEditorAddPresetHeading")}</h3>
-          {availableToAdd.length === 0 ? (
+          {!presets.length && onCreatePresetForMissing ? (
+            <Button size="sm" onClick={() => onCreatePresetForMissing(captureDraft(), "")}>{t("inputNewPreset")}</Button>
+          ) : availableToAdd.length === 0 ? (
             <p className="text-[11px] text-secondary">{t("teamEmptyExtraPresets")}</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">

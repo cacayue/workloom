@@ -21,9 +21,10 @@ export interface StoryDelegationParentProps {
   fileState: ComposerFileSearchState;
   initialText?: string | undefined;
   team?: UnifiedComposerTeamTrigger | undefined;
+  content?: React.ReactNode;
   dock: React.ReactNode;
   onInspect: (id: string) => void;
-  onCancel: (id: string) => void;
+  onCancel?: ((id: string) => void) | undefined;
   onSend?: ((text: string, promptFragments: readonly PromptFragment[] | undefined, selection: ModelSelection) => void) | undefined;
 }
 
@@ -40,6 +41,7 @@ export function StoryDelegationParent({
   fileState,
   initialText = "",
   team,
+  content,
   dock,
   onInspect,
   onCancel,
@@ -60,8 +62,9 @@ export function StoryDelegationParent({
     <DraftHeroLayout
       active={false}
       conversation={
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
+        <div data-reading-viewport="" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="@container mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
+            {content}
             <DelegationConversation
               requests={requests}
               events={events}
@@ -100,7 +103,7 @@ export function StoryDelegationParent({
             loading: false,
             capabilities: { preference: "queue", changePreference: () => {}, restore: value => value },
           }}
-          primary={{ mode: !draft.text.trim() ? "blocked" : "send", canSteer: false, onAction: submit }}
+          primary={{ mode: !onSend || !draft.text.trim() ? "blocked" : "send", canSteer: false, onAction: submit }}
           context={{
             project,
             projects: project ? [project] : [],

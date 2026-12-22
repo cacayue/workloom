@@ -15,7 +15,7 @@ export interface DiffFileBodyProps {
   readonly file: DiffFileStat;
   readonly payload?: DiffPatchPayload | undefined;
   readonly viewMode: DiffViewMode;
-  readonly onOpenSourceFile: (path: string) => void;
+  readonly onOpenSourceFile?: ((path: string) => void) | undefined;
   readonly onRetryPatch?: ((path: string, retry?: boolean) => void) | undefined;
 }
 
@@ -73,9 +73,9 @@ export const DiffFileBody = memo(function DiffFileBody({
     return (
       <div className="flex items-center justify-between gap-3 bg-subtle/50 px-3 py-3 text-xs text-secondary">
         <span>{t("diffBinaryHint")}</span>
-        <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
+        {onOpenSourceFile && <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
           {t("diffOpenFile")}
-        </Button>
+        </Button>}
       </div>
     );
   }
@@ -84,9 +84,9 @@ export const DiffFileBody = memo(function DiffFileBody({
     return (
       <div className="flex items-center justify-between gap-3 bg-amber-soft/50 px-3 py-3 text-xs text-secondary">
         <span>{t("diffLarge")}</span>
-        <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
+        {onOpenSourceFile && <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
           {t("diffSource")}
-        </Button>
+        </Button>}
       </div>
     );
   }
@@ -104,9 +104,9 @@ export const DiffFileBody = memo(function DiffFileBody({
       {payload.truncated && (
         <div className="flex items-center justify-between gap-2 border-b border-hairline bg-amber-soft/50 px-3 py-1.5 text-[11px] text-secondary">
           <span>{t("diffTruncated")}</span>
-          <Button size="sm" variant="ghost" onClick={() => onOpenSourceFile(file.path)}>
+          {onOpenSourceFile && <Button size="sm" variant="ghost" onClick={() => onOpenSourceFile(file.path)}>
             {t("diffFullFile")}
-          </Button>
+          </Button>}
         </div>
       )}
 

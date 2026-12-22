@@ -1,4 +1,5 @@
-import type { JSONContent } from "@tiptap/core";
+import type { DraftSession } from "./draft-store";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { executionTargetKey } from "@workloom/contracts";
 import { composerChips } from "./composer-target-validation";
 import { pastedContent } from "./reference-clipboard";
@@ -6,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
 import { ArrowUp, Paperclip } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
@@ -32,6 +33,9 @@ import {
   type ComposerTriggerMatch,
 } from "./composer-trigger";
 import { ComposerTriggerMenu } from "./composer-trigger-menu";
+
+// Window-local and tied to this exact draft revision, never serialized or shared.
+const draftSelections = new WeakMap<DraftSession, ReturnType<Editor["state"]["selection"]["getBookmark"]>>();
 
 export interface ComposerFocusHandle {
   readonly contains: (node: Node | null) => boolean;
@@ -72,6 +76,7 @@ export interface TiptapComposerProps {
   onSelectSkill?: (skill: ComposerSkillCandidate) => void;
   onPasteFiles?: (files: readonly File[]) => void;
   onLongTextPaste?: (text: string) => boolean;
+  draftSession?: DraftSession | undefined;
   historyKey?: string | undefined;
   promptHistory?: readonly string[] | undefined;
   olderPrompts?: (() => Promise<readonly string[]>) | undefined;
@@ -106,7 +111,7 @@ export function TiptapComposer({
   onSelectSkill,
   onPasteFiles,
   onLongTextPaste,
-  historyKey,
+  draftSession, historyKey,
   promptHistory = [], olderPrompts,
 }: TiptapComposerProps) {
   const { t } = useTranslation("workbench");
@@ -301,6 +306,34 @@ export function TiptapComposer({
     if (chipDoc) editor.commands.setContent(chipDoc, { emitUpdate: false });
     else setEditorPlainContent(editor, value);
   }, [editor, value, chipDoc]);
+
+  const currentDraft = useEffectEvent(() => draftSession);
+  useLayoutEffect(() => {
+    if (!editor) return;
+    const draft = currentDraft();
+    if (!draft) return;
+    const saved = draftSelections.get(draft);
+    const dom = editor.view.dom;
+    let visited = editor.isFocused;
+    const rememberFocus = () => { visited = true; };
+    dom.addEventListener("focus", rememberFocus);
+    if (saved && editor.isEditable && dom.isConnected) {
+      editor.view.dispatch(editor.state.tr.setSelection(saved.resolve(editor.state.doc)));
+      dom.setAttribute("data-restored-draft", draft.id);
+      const active = document.activeElement;
+      const source = active?.getAttribute("data-draft-return");
+      const returning = active === document.body || source === draft.id || source === "history";
+      if (returning && !dom.closest("[inert]") && !document.querySelector('[aria-modal="true"]')) editor.view.focus();
+    }
+    return () => {
+      dom.removeAttribute("data-restored-draft");
+      dom.removeEventListener("focus", rememberFocus);
+      const latest = currentDraft();
+      if (visited && latest && !editor.isDestroyed && editor.isEditable) {
+        draftSelections.set(latest, editor.state.selection.getBookmark());
+      }
+    };
+  }, [editor]);
 
   useLayoutEffect(() => {
     if (!editor || !rejectedId) return;

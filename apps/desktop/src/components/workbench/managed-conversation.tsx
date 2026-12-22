@@ -1,10 +1,16 @@
+import { TurnPatch } from "@/features/thread/turn-evidence";
+import { LiveTurnPatch } from "./turn-patch";
 import { describeSelectionOverride } from "./preset-selection";
 import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { MemberDecisions, type DecisionProps } from "./member-decisions";
+import { currentRequests } from "@/features/thread/use-conversation-controller";
+import { useQuery, useQueries } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { Conversation, type ConversationExecutionContext } from "@/features/thread/Threads";
+import { useOriginalMember } from "@/features/thread/original-member";
 import { threads } from "@/features/thread/api";
 import {
   appendExecutionMentionChips,
@@ -19,13 +25,14 @@ import { DelegationContext } from "@/features/thread/delegation-context";
 import type { MemberView } from "@/features/thread/delegation-member";
 import { useDraftStore, type CrewMixSelection } from "@/features/thread/draft-store";
 import {
+  comparablePair,
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
-import { formatApiFailure } from "@/features/thread/thread-failure";
-import { clearView, getView, useThreadView } from "@/features/thread/thread-store";
+import { formatApiFailure, isAccessDenied } from "@/features/thread/thread-failure";
+import { clearView, currentThread, getView, useThreadView } from "@/features/thread/thread-store";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
-import { WorkingBoardWorkbench } from "./working-board";
+import type { WorkingBoardWorkbench } from "./working-board";
 import { DelegationWorkbench } from "./delegation-workbench";
 import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "./execution-preset-bars";
 import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
@@ -37,7 +44,22 @@ import {
 export function ManagedConversation(props: Omit<ComponentProps<typeof Conversation>, "stream">) {
   const { threadId, draftId, active, providers, projectList } = props.model;
   const stream = useThreadStream(threadId, active);
+  const [access, setAccess] = useState(() => ({ threadId, restricted: new Set<string>() }));
+  if (access.threadId !== threadId) setAccess({ threadId, restricted: new Set() });
+  const restricted = access.restricted;
+  function revoke(id: string) {
+    setAccess(previous => previous.threadId !== threadId || previous.restricted.has(id) ? previous :
+      { threadId, restricted: new Set(previous.restricted).add(id) });
+  }
+  const parentDenied = !!threadId && (restricted.has(threadId) || isAccessDenied(stream.error?.cause));
+  const originalMember = useOriginalMember(threadId, active && !parentDenied, restricted, revoke);
+  useEffect(() => {
+    for (const id of restricted) if (id !== threadId) clearView(id);
+  }, [restricted, threadId]);
   const parent = stream.snapshot;
+  const current = currentThread(parent, props.model.initialThread);
+  const canManage = active && !parentDenied && !!parent && !!current && !current.readOnly && !current.parentThreadId && !current.archivedAt &&
+    !props.model.initialThread?.readOnly && !props.model.initialThread?.archivedAt && !parent?.thread.archivedAt && !parent?.thread.readOnly;
   const readSource = useCallback<ComponentProps<typeof WorkingBoardWorkbench>["board"]["readSource"]>(
     (source, signal) => threads.boardSource(threadId!, source, signal), [threadId],
   );
@@ -80,12 +102,18 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const memberDirectory = useQuery<MemberDirectoryResponse>({
     queryKey: ["delegation-members", threadId, revision, stream.delegationSeq, rows.length],
     enabled: !!(active && threadId && rows.length > 0),
+    retry: (count, error) => !isAccessDenied(error) && count < 2,
     placeholderData: previous => (previous && previous.parentThreadId === threadId ? previous : undefined),
     queryFn: ({ signal }) => threads.members(threadId!, signal),
   });
-  const baseMembers = rows.length > 0 ? (memberDirectory.data?.members ?? []) : [];
+  const baseMembers = !parentDenied && rows.length > 0 && !isAccessDenied(memberDirectory.error)
+    ? (memberDirectory.data?.members ?? []).filter(item => !restricted.has(item.childThreadId) && item.reuse.reasonCode !== "caller_not_authorized")
+    : [];
   const initialSelected = resolveSelectedMember(baseMembers, taskId);
-  const member = initialSelected?.childThreadId;
+  if (taskId && !initialSelected && (restricted.size > 0 || memberDirectory.isSuccess || isAccessDenied(memberDirectory.error))) {
+    setTaskId(undefined);
+  }
+  const member = originalMember.pin ? undefined : initialSelected?.childThreadId;
   const selectionScope = active && threadId && member ? `${threadId}\0${member}` : null;
   const [authSession, setAuthSession] = useState(() => ({ scope: selectionScope, nonce: 1 }));
   if (authSession.scope !== selectionScope) {
@@ -135,13 +163,16 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const members = detailForSelected
     ? baseMembers.map(item => (item.childThreadId === detailForSelected.member.childThreadId ? detailForSelected.member : item))
     : baseMembers;
+  if (member && (isAccessDenied(memberDetail.error) || detailForSelected?.readable === false ||
+      detailForSelected?.member.reuse.reasonCode === "caller_not_authorized")) revoke(member);
   const displayByChild = new Map(members.map(item => [item.childThreadId, item.displayName]));
-  const tasks = rows.map(row => {
+  const tasks = rows.filter(row => displayByChild.has(row.childThreadId)).map(row => {
     const title = displayByChild.get(row.childThreadId);
     return row.followUpInputId && !row.title && title ? { ...row, title } : row;
   });
   const selectedMember = resolveSelectedMember(members, taskId);
-  const selected = selectedMember ? representativeTaskForMember(selectedMember, tasks) : undefined;
+  const selected = selectedMember ? tasks.find(task => task.id === taskId && task.childThreadId === selectedMember.childThreadId)
+    ?? representativeTaskForMember(selectedMember, tasks) : undefined;
   const canStreamChild = authorizedChild && !!selected && selected.childThreadId === member;
   useEffect(() => {
     if (detailDenied && member) clearView(member);
@@ -149,7 +180,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const child = useThreadStream(canStreamChild ? member : undefined, canStreamChild);
   const result = useQuery({
     queryKey: ["delegation-result", threadId, selected?.id, selected?.boundRunId],
-    enabled: !!(canStreamChild && selected?.resultReady && selected.boundRunId),
+    enabled: !!(canStreamChild && selected?.resultReady && selected.boundRunId), gcTime: 0, retry: false,
     queryFn: ({ signal }) => threads.delegationResult(threadId!, selected!.id, selected!.boundRunId!, signal),
   });
   const message = (error: unknown) => error instanceof Error ? formatApiFailure(error, t) : t("reconnect");
@@ -169,7 +200,22 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const requests = tasks.flatMap(task => (task.pendingRequests ?? [])
     .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
     .map(request => ({ task, request })));
-  const results = canStreamChild && selected && result.data ? { [selected.id]: result.data } : {};
+  const deliveries = tasks.filter(task => task.resultReady);
+  const pair = active && threadId && comparablePair(deliveries) ? deliveries : [];
+  const comparison = useQueries({ queries: pair.map(task => ({
+    queryKey: ["delegation-result", threadId, task.id, task.boundRunId],
+    enabled: !!task.boundRunId, gcTime: 0, retry: false,
+    queryFn: ({ signal }: { signal: AbortSignal }) => threads.delegationResult(threadId!, task.id, task.boundRunId!, signal),
+  })) });
+  if (member && (isAccessDenied(child.error?.cause) || isAccessDenied(result.error))) revoke(member);
+  comparison.forEach((item, index) => {
+    const task = pair[index];
+    if (task && isAccessDenied(item.error)) revoke(task.childThreadId);
+  });
+  const results = canStreamChild && selected && result.isSuccess && result.data.delegationId === selected.id
+    ? { [selected.id]: result.data } : {};
+  const comparisonResults = Object.fromEntries(comparison.flatMap((item,index) =>
+    item.isSuccess && item.data.delegationId === pair[index]?.id ? [[item.data.delegationId, item.data]] : []));
 
   const activeProjectId = threadId
     ? (parent?.thread.projectId ?? props.model.initialThread?.projectId ?? null)
@@ -404,7 +450,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     };
   }
   async function cancel(id: string) {
-    if (!threadId || cancelling.has(id)) return;
+    if (!threadId || !canManage || cancelling.has(id)) return;
     setFailure("");
     setCancelling(previous => new Set(previous).add(id));
     try {
@@ -431,12 +477,71 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       />
     );
   }
-  const workbench: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> = {
-    title: parent?.thread.title ?? "", providers,
-    project: activeProject, tasks, members, requests, results,
+  async function retryAccess(parentId: string) {
+    const signal = new AbortController().signal;
+    try {
+      const snapshot = await threads.snapshot(parentId, signal, false);
+      if (snapshot.thread.id !== parentId) return;
+      const restored = new Set([parentId]);
+      for (const id of restricted) {
+        if (id === parentId) continue;
+        const detail = await threads.memberDetail(parentId, id, signal).catch(() => null);
+        if (!detail) continue;
+        if (detail.readable && detail.member.parentThreadId === parentId && detail.member.childThreadId === id &&
+            detail.member.reuse.reasonCode !== "caller_not_authorized") restored.add(id);
+      }
+      if (snapshot.delegations?.items.length) {
+        await refreshDelegations(parentId, signal);
+        await memberDirectory.refetch({ throwOnError: true });
+      }
+      stream.refresh(true);
+      setAccess(previous => previous !== access ? previous :
+        { threadId: parentId, restricted: new Set([...restricted].filter(id => !restored.has(id))) });
+    } catch (error) {
+      if (!isAccessDenied(error)) setFailure(message(error));
+    }
+  }
+  const workbench: DecisionProps = {
+    parentId: threadId, parentRequests: currentRequests(stream,current), parentReady: stream.requestsReady,
+    state: parentDenied ? "revoked" : stream.error && (tasks.length || parent?.pendingRequests.length) ? "error" : "ready",
+    onDenied: revoke,
+    retryAccess: () => void retryAccess(threadId),
+    retry: () => { stream.refresh(true); void memberDirectory.refetch(); },
+    readCurrent: async (id,task) => {
+      const signal = new AbortController().signal;
+      if (task) {
+        const owner = await threads.snapshot(threadId, signal, false).catch(error => {
+          if (!isAccessDenied(error)) throw error;
+          revoke(threadId);
+          throw new Error("Parent unavailable");
+        });
+        if (owner.thread.id !== threadId || owner.thread.readOnly || owner.thread.archivedAt ||
+          !owner.delegations?.items.some(item => item.id === task.id && item.childThreadId === id &&
+            item.boundRunId === task.boundRunId && item.boundAttemptId === task.boundAttemptId)) {
+          throw new Error("Original delegation unavailable");
+        }
+        const detail = await threads.memberDetail(threadId, id, signal);
+        if (!detail.readable || detail.member.reuse.reasonCode === "caller_not_authorized") {
+          revoke(id);
+          throw new Error("Member unavailable");
+        }
+        if (detail.member.parentThreadId !== threadId || detail.member.childThreadId !== id ||
+          !detail.member.tasks.some(item => item.delegationId === task.id && item.boundRunId === task.boundRunId &&
+            item.boundAttemptId === task.boundAttemptId)) throw new Error("Original delegation unavailable");
+      }
+      const snapshot = await threads.snapshot(id,signal,false);
+      if (snapshot.thread.archivedAt || (task ? snapshot.thread.parentThreadId !== threadId : snapshot.thread.readOnly)) {
+        throw new Error("Request unavailable");
+      }
+      return snapshot;
+    },
+    titleInBar: props.model.titleInBar, originalMember, title: parent?.thread.title ?? "", providers,
+    project: activeProject, tasks, members, results: { ...comparisonResults, ...results },
     conversations: member ? { [member]: view } : {}, cancellingIds: cancelling,
     selectedCrew: selectedCrewProps,
-    actionError: (actionError || result.error || memberDirectory.error) &&
+    actionError: restricted.size || isAccessDenied(memberDirectory.error) ? <Banner role="alert" tone="amber">
+      {tWorkbench("decisionMemberRevoked")} <Button size="sm" onClick={() => void retryAccess(threadId)}>{tWorkbench("decisionRetry")}</Button>
+    </Banner> : (actionError || result.error || memberDirectory.error) &&
       <Banner role="alert" tone="amber">{actionError || message(result.error ?? memberDirectory.error)}</Banner>,
     onMemberChange: id => { setFailure(""); setTaskId(id); },
     onRetry: () => {
@@ -444,12 +549,16 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       setAuthSession(prev => ({ scope: selectionScope, nonce: prev.nonce + 1 }));
       void memberDirectory.refetch();
     },
-    onRespond: async (id, requestId, body) => {
-      await threads.respondRequest(id, requestId, body);
-      setRevision(value => value + 1);
-      if (id === member) child.refresh(true);
-    },
-    onInterrupt: async (delegationId, expectedRunId) => {
+    respond: canManage ? async (id, requestId, body) => {
+      try {
+        return await threads.respondRequest(id, requestId, body);
+      } finally {
+        if (id === threadId) stream.refresh(true);
+        else setRevision(value => value + 1);
+        if (id === member) child.refresh(true);
+      }
+    } : undefined,
+    onInterrupt: canManage ? async (delegationId, expectedRunId) => {
       setFailure("");
       try {
         const outcome = await threads.interruptDelegation(threadId, delegationId, {
@@ -463,8 +572,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         setFailure(message(error));
         return undefined;
       }
-    },
-    onFollowUp: async (command, click) => {
+    } : undefined,
+    onFollowUp: canManage ? async (command, click) => {
       setFailure("");
       try {
         const response = await threads.followUp(threadId, command, click);
@@ -480,16 +589,17 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         void memberDetail.refetch();
       }
       return false;
-    },
-    renderParent: (dock, onInspect) => <DelegationContext.Provider value={{
-      items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
-      members, results, requests, cancellingIds: cancelling, onCancel: cancel, onInspect,
+    } : undefined,
+    renderParent: (dock, onInspect, deliveries, pending) => <DelegationContext.Provider value={{
+      decisions: { deliveries },
+      originalMember, items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
+      members, results, requests: pending, cancellingIds: cancelling, onCancel: canManage ? cancel : undefined, onInspect,
     }}>
-      <Conversation {...props} stream={stream} useExecution={useExecution} />
+      <TurnPatch.Provider value={LiveTurnPatch}><Conversation {...props} stream={stream} useExecution={useExecution} /></TurnPatch.Provider>
     </DelegationContext.Provider>,
   };
-  if (isChildThread || parent?.thread.archivedAt || props.model.initialThread?.archivedAt) return <DelegationWorkbench {...workbench} />;
-  return <WorkingBoardWorkbench {...workbench} board={{
+  if (isChildThread || parent?.thread.archivedAt || props.model.initialThread?.archivedAt) return <MemberDecisions {...workbench} />;
+  return <MemberDecisions {...workbench} workingBoard={{
     parentThreadId: threadId, view: stream.board, retry: stream.retryBoard, readSource,
   }} />;
 }

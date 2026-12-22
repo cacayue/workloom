@@ -48,3 +48,9 @@ export function memberReuseStatusMessage(
       return t("delegationObserve");
   }
 }
+
+export function comparablePair(delivered: readonly DelegationSummary[]) {
+  const [a,b] = delivered.map(task => task.resultDisposition);
+  return delivered.length === 2 && a?.boardBlockId && a.boardBlockId === b?.boardBlockId &&
+    a.basisInputId && a.basisInputId === b.basisInputId && a.candidateRef && b.candidateRef && a.candidateRef !== b.candidateRef;
+}

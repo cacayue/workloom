@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { UsagePanel, type UsageFilter } from "./usage-panel";
 
-type State = "default" | "empty" | "unknown" | "warning" | "loading" | "error" | "long";
+type State = "unpriced" | "default" | "empty" | "unknown" | "warning" | "loading" | "error" | "long";
 const accounts = [
   { instanceId: "codex", driver: "codex", displayName: "Codex" },
   { instanceId: "pi", driver: "pi", displayName: "Pi Coding Agent" },
@@ -27,7 +27,8 @@ function summary(state: State, filter: UsageFilter, now: number) {
         return [{ attemptId: day + "-" + model, provider, model: model + long, createdAt, threadId: "thread-" + model,
           usage: state === "unknown" ? null : attemptUsageSchema.parse({
             status: "known", inputTokens: 18240 * n, outputTokens: 3600 * n, cachedReadTokens: 11000 * n, cacheIncludedInInput: true,
-            costSource: "estimated", estimateBasis: "USD 2 / 1M input · USD 8 / 1M output", costUsd: 0.06528 * n, updatedAt: createdAt,
+            ...(state === "unpriced" ? { costSource: "unknown", costUsd: null } :
+              { costSource: "estimated", estimateBasis: "USD 2 / 1M input · USD 8 / 1M output", costUsd: 0.06528 * n }), updatedAt: createdAt,
           }) }];
       });
     }));
@@ -61,7 +62,7 @@ function Page({ state }: { state: State }) {
       setRefreshing(true);
       setTimeout(() => { setFailed(false); setNow(Date.now()); setRefreshing(false); }, 400);
     }} providers={state === "empty" ? [] : accounts} hasThread filter={filter} onFilter={setFilter}
-      initialView={state === "warning" ? "limits" : state === "unknown" ? "costUsd" : "totalTokens"}
+      initialView={state === "warning" ? "limits" : state === "unknown" || state === "unpriced" ? "costUsd" : "totalTokens"}
       data={state === "loading" || failed ? undefined : summary(state, filter, now)} /></>;
 }
 
@@ -74,3 +75,5 @@ export const LimitWarning: Story = { args: { state: "warning" } };
 export const Loading: Story = { args: { state: "loading" } };
 export const ErrorRetry: Story = { args: { state: "error" } };
 export const LongText: Story = { args: { state: "long" } };
+
+export const Unpriced: Story = { args: { state: "unpriced" } };
