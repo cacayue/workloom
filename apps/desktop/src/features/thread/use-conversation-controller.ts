@@ -7,7 +7,7 @@ import { optimisticMessage } from "./thread-reducer";
 import { getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
@@ -471,12 +471,19 @@ export function useConversationController({ model, actions, stream }: {
       if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
-  const refreshOptions = useRefreshProviders();
+  const { mutate: refreshOptions } = useRefreshProviders();
+  const optionProbe = useRef<string | undefined>(undefined);
+  const instanceId = rawSelection?.instanceId;
+  const selectedModel = rawSelection?.model;
+  useEffect(() => {
+    const key = JSON.stringify([instanceId, selectedModel]);
+    if (optionProbe.current !== key) optionProbe.current = undefined;
+    if (!instanceId || !selectedModel || !currentModel?.optionsPending || optionProbe.current === key) return;
+    // A restored selection needs the same probe as a click. Do not retry on each catalog update.
+    optionProbe.current = key;
+    refreshOptions({ instanceId, model: selectedModel });
+  }, [instanceId, selectedModel, currentModel?.optionsPending, refreshOptions]);
   function setSelection(selection: ModelSelection) {
-    const instance = providers.find(item => item.instanceId === selection.instanceId);
-    if (instance?.models.some(item => item.slug === selection.model && item.optionsPending)) {
-      refreshOptions.mutate({ instanceId: selection.instanceId, model: selection.model });
-    }
     if (draft.pendingCommand) clearDraftFailure();
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
