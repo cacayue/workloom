@@ -1,6 +1,6 @@
 # 第三批：从原对话、命令行和 Agent 查询同一次发送
 
-规划基线：milestone/m1.10 @ c401bd08。第二批已合入，本批已获开发授权，UI 接线待人工签字。[总方案](PLAN.md) · [第二批](05-batch-two.md) · [验收矩阵](03-delivery.md) · [本机 Host 接入与 MCP 权限测试重构](07-host-access-and-mcp.md)
+规划基线：milestone/m1.10 @ c401bd08。第二批已合入，本批已获开发授权，UI 候选 608b4044 已于 2026-12-22 获用户签字，准予接入原对话。[总方案](PLAN.md) · [第二批](05-batch-two.md) · [验收矩阵](03-delivery.md) · [本机 Host 接入与 MCP 权限测试重构](07-host-access-and-mcp.md)
 
 ## 分工与顺序
 
@@ -32,7 +32,7 @@
 
 ## 开工评审 · df370221
 
-F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调用。开发 Host 复用已有回环 HTTP、来源守卫与 oRPC，三个入口共用 `runDetailsQuerySchema` 和 `runDetailsPageSchema`。打包 Desktop 经私有 IPC 交握且端口随机，不能把会话交给 CLI；打包版首期仅 Linux deb，须验证执行器强隔离与 Desktop 逐连接确认，确认界面独立签字。常规启动未指定隔离测量目录，须显示 `measurement_disabled`。有测量的联合旅程使用第二批隔离启动方式，不把隔离结果当默认启用。
+F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调用。开发 Host 复用已有回环 HTTP、来源守卫与 oRPC，三个入口共用 `runDetailsQuerySchema` 和 `runDetailsPageSchema`。打包 Desktop 经私有 IPC 交握且端口随机，不能把会话交给 CLI；打包版首期仅 Linux deb，按[接入计划](07-host-access-and-mcp.md)验证独立短期只读会话、撤销与跨入口拒绝，暂不做执行器强隔离。常规启动未指定隔离测量目录，须显示 `measurement_disabled`。有测量的联合旅程使用第二批隔离启动方式，不把隔离结果当默认启用。
 
 ### 查询与续页
 
