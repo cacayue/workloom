@@ -29,7 +29,7 @@ export function usePreferences(
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [modes, setModes] = useState<Record<string, string>>({});
-  const models = state.instances
+  const models = state.instances.filter(instance => instance.enabled)
     .flatMap((instance) => [
       ...state.availableModels.filter(
         (m) => m.instanceId === instance.instanceId,
@@ -40,6 +40,7 @@ export function usePreferences(
           key: instance.instanceId + ":" + m.slug,
           instanceId: instance.instanceId,
           model: m.slug,
+          isDefault: false,
           label: instance.displayName + " · " + (m.name ?? m.slug),
           descriptors: m.capabilities?.optionDescriptors ?? [],
         };

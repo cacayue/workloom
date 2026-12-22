@@ -28,8 +28,7 @@ function defaultProviderInstances(
   drivers: ProviderDriverRegistry,
 ): ReadonlyArray<readonly [ProviderInstanceId, ProviderInstanceConfig]> {
   return drivers.listDrivers()
-    .filter(info => info.hasDefaultInstance)
-    .map(info => [info.driverKind, { driver: info.driverKind, displayName: info.displayName, enabled: true }] as const);
+    .map(info => [info.driverKind, { driver: info.driverKind, displayName: info.displayName, enabled: info.hasDefaultInstance }] as const);
 }
 
 function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined, measurement?: HostMeasurement) {

@@ -61,9 +61,10 @@ export function SelectedProjectPanel({
               <span className="text-xs text-muted">{t("workbench:archivedProject")}</span>
             ) : null}
           </div>
+          <details><summary className="cursor-pointer text-xs">{t("settings:projectDirectory")}</summary>
           <code className="block break-all font-mono-code text-xs text-secondary">
             {asset.project.workspaceRoot}
-          </code>
+          </code></details>
         </div>
         <Button
           size="iconSm"
@@ -163,6 +164,7 @@ export function SelectedProjectPanel({
           );
         })}
       </fieldset>
+      <details><summary className="cursor-pointer text-sm">{t("settings:manageWorktrees")}</summary>
       <ProjectWorktreesSection
         project={asset.project}
         slots={asset.slots}
@@ -175,6 +177,7 @@ export function SelectedProjectPanel({
         actionError={asset.actionError}
         onCleanWorktree={onCleanWorktree}
       />
+      </details>
 
       <div className="flex flex-col gap-2 border-t border-hairline pt-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-0.5">

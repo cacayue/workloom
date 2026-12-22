@@ -86,7 +86,6 @@ export function SettingsWorkspaceSection({
           id="settings-row-default-env-mode"
           controlId="settings-default-env-mode"
           title={t("workspaceDefaultEnvTitle")}
-          description={t("workspaceDefaultEnvDesc")}
           value={policy.defaultThreadEnvMode ?? DEFAULT_ENV_PROJECT_DECIDES}
           onValueChange={(next) => {
             onChangePolicy(
@@ -105,6 +104,9 @@ export function SettingsWorkspaceSection({
           envLocked={policy.envLocks?.defaultThreadEnvMode}
         />
 
+      </SettingsSection>
+      <details open={policy.defaultThreadEnvMode === "worktree"} className="rounded-lg border border-hairline bg-surface">
+        <summary className="cursor-pointer px-4 py-3 text-sm">{t("worktreeSettings")}</summary>
         <SettingsRow
           id="settings-row-worktrees-dir"
           title={t("workspaceWorktreesDirTitle")}
@@ -162,7 +164,7 @@ export function SettingsWorkspaceSection({
           onReset={() => onResetPolicyField("newWorktreesStartFromOrigin")}
           envLocked={policy.envLocks?.newWorktreesStartFromOrigin}
         />
-      </SettingsSection>
+      </details>
 
       <section id="settings-workspace-projects" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -170,7 +172,7 @@ export function SettingsWorkspaceSection({
             <h2 className="text-section font-semibold text-primary">
               {t("workspaceProjectsGroup")}
             </h2>
-            <p className="text-xs text-secondary">{t("workspaceProjectsDesc")}</p>
+
           </div>
           <div
             className="flex shrink-0 gap-1 rounded-md border border-hairline bg-surface p-0.5"
@@ -183,7 +185,7 @@ export function SettingsWorkspaceSection({
               variant={filterTab === "active" ? "ink" : "ghost"}
               onClick={() => { setFilterTab("active"); onSelectProject(activeProjects[0]?.project.id ?? ""); }}
             >
-              {t("workspaceActiveTab")} ({activeProjects.length})
+              {t("workspaceActiveTab")}
             </Button>
             <Button
               size="xs"
@@ -192,7 +194,7 @@ export function SettingsWorkspaceSection({
               variant={filterTab === "archived" ? "ink" : "ghost"}
               onClick={() => { setFilterTab("archived"); onSelectProject(archivedProjects[0]?.project.id ?? ""); }}
             >
-              {t("workspaceArchivedTab")} ({archivedProjects.length})
+              {t("workspaceArchivedTab")}
             </Button>
           </div>
         </div>

@@ -225,6 +225,7 @@ function buildInitialProjectAssets(): readonly WorkspaceProjectAsset[] {
 }
 
 interface StorySceneProps {
+  readonly workspaceScene?: "empty" | "long";
   readonly providerScene?: "pending" | "failed" | "empty" | "long";
   readonly initialSection?: SettingsSectionId;
   readonly corrupt?: boolean;
@@ -234,6 +235,7 @@ interface StorySceneProps {
 
 function SettingsPageStoryScene({
   providerScene,
+  workspaceScene,
   initialSection = "general",
   corrupt = false,
   envLocked = false,
@@ -277,7 +279,6 @@ function SettingsPageStoryScene({
       : {}),
   }));
 
-  const [checked, setChecked] = useState("16:38:21");
   const [feedback, setFeedback] = useState<Record<string, "pending" | "failed" | "success">>(
     providerScene === "pending" || providerScene === "failed" ? { codex: providerScene } : {});
   const [workspacePolicy, setWorkspacePolicy] = useState<WorkspacePolicyState>(() => ({
@@ -293,7 +294,12 @@ function SettingsPageStoryScene({
       : {}),
   }));
 
-  const [projects, setProjects] = useState<readonly WorkspaceProjectAsset[]>(buildInitialProjectAssets);
+  const [projects, setProjects] = useState<readonly WorkspaceProjectAsset[]>(() => {
+    if (workspaceScene === "empty") return [];
+    return buildInitialProjectAssets().map(asset => workspaceScene === "long"
+      ? { ...asset, project: { ...asset.project, name: asset.project.name + "-long-workspace-name".repeat(4) } }
+      : asset);
+  });
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProjectId);
 
   const generalEnvLocks: GeneralSettingsEnvLocks | undefined = envLocked
@@ -339,7 +345,7 @@ function SettingsPageStoryScene({
         ...prev,
         instances: prev.instances.map((item) =>
           item.instanceId === instanceId
-            ? { ...item, enabled, status: enabled ? (item.reserved ? "pending" : "ready") : "disabled" }
+            ? { ...item, enabled, status: enabled ? "ready" : "disabled" }
             : item,
         ),
       }));
@@ -446,7 +452,6 @@ function SettingsPageStoryScene({
           </Button>
         ) : null}
         <SettingsModal
-          fullHeightPreview
           open={open}
           onOpenChange={setOpen}
           activeSection={section}
@@ -454,24 +459,14 @@ function SettingsPageStoryScene({
           general={general}
           generalEnvLocks={generalEnvLocks}
           providers={{ ...providers, controls: {
-            drivers: validatedProviders.drivers!, feedback, checked,
-            add: (driver, displayName) => setProviders(prev => {
-              let index = 1;
-              while (prev.instances.some(item => item.instanceId === driver + "-" + index)) index++;
-              const instance = providersSchema.parse({ providers: [{ ...sampleProvider, driver, displayName, instanceId: driver + "-" + index,
-                status: "warning", auth: { status: "unknown" }, models: [] }] }).providers[0]!;
-              return { ...prev, instances: [{ ...instance, displayName, binaryPath: "", homePath: "", launchArgs: "", customModels: [] }, ...prev.instances] };
-            }),
-            remove: id => setProviders(prev => ({ ...prev, instances: prev.instances.filter(item => item.instanceId !== id) })),
-            rename: (id, displayName) => setProviders(prev => ({ ...prev, instances: prev.instances.map(item =>
-              item.instanceId === id ? { ...item, displayName } : item) })),
+            drivers: validatedProviders.drivers!, feedback,
             refresh: id => {
               const ids = id ? [id] : providers.instances.filter(i => i.enabled).map(i => i.instanceId);
               function mark(status: "pending" | "success") {
                 setFeedback(prev => ({ ...prev, ...Object.fromEntries(ids.map(key => [key, status])) }));
               }
               mark("pending");
-              setTimeout(() => { mark("success"); setChecked(new Date().toLocaleTimeString()); }, 600);
+              setTimeout(() => { mark("success"); }, 600);
             },
           } }}
           workspacePolicy={workspacePolicy}

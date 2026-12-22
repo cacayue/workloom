@@ -69,7 +69,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
         }),
       );
     const snapshotWithCapabilities = (instance: ProviderInstance) =>
-      instance.snapshot.getSnapshot.pipe(Effect.flatMap(snapshot => withCapabilities(instance, snapshot)));
+      instance.enabled ? instance.snapshot.getSnapshot.pipe(Effect.flatMap(snapshot => withCapabilities(instance, snapshot))) : instance.snapshot.getSnapshot;
     const initialSnapshot = (instance: ProviderInstance) => Effect.gen(function* () {
       const check = firstChecks.get(instance.instanceId);
       if (check) yield* Fiber.join(check);
@@ -101,9 +101,9 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
         return { instance, snapshot };
       },
       listSnapshots: Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" }),
-      refreshAll: Effect.forEach(instances, i => refreshInstance(i, owner).pipe(Effect.flatMap(snapshot => withCapabilities(i, snapshot))), { concurrency: "unbounded" }),
+      refreshAll: Effect.forEach(instances, i => !i.enabled ? i.snapshot.getSnapshot : refreshInstance(i, owner).pipe(Effect.flatMap(snapshot => withCapabilities(i, snapshot))), { concurrency: "unbounded" }),
       refreshOne(id: ProviderInstanceId) {
-        const target = instances.find(i => i.instanceId === id);
+        const target = findEnabled(id);
         if (!target) return Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
         return refreshInstance(target, owner).pipe(Effect.andThen(Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" })));
       },
@@ -165,7 +165,17 @@ function liveRegistry(options: Options) {
   return Effect.gen(function* () {
     const currentEntries = () => {
       const entries = Object.entries(options.settings?.().providerInstances ?? {});
-      return entries.length ? entries : options.instanceEntries;
+      if (!entries.length) return options.instanceEntries;
+      const drivers = new Set(entries.map(([, config]) => config.driver));
+      const ids = new Set(entries.map(([id]) => id));
+      for (const [base, config] of options.instanceEntries) {
+        if (drivers.has(config.driver)) continue;
+        let id = base;
+        for (let suffix = 2; ids.has(id); suffix++) id = base + "-" + suffix;
+        ids.add(id);
+        entries.push([id, { ...config, enabled: false }]);
+      }
+      return entries;
     };
     const owner = yield* Effect.scope;
     type Entry = Effect.Success<ReturnType<typeof createEntry>> & { config: ProviderInstanceConfig; scope: Scope.Closeable };
