@@ -4,7 +4,27 @@ import type { TFunction } from "i18next";
 type Entry = RunDetailsPage["entries"][number];
 export type Observation = Extract<Entry, { point: unknown }>;
 export type Fact = Extract<Entry, { fact: unknown }>["fact"];
-export type Locate = (source: { kind: "member" | "approval" | "run"; id: string }) => void;
+export type InspectionSource =
+  | { kind: "member"; id: string; parentId: string; delegationId: string; runId: string | null }
+  | { kind: "approval"; id: string; attemptId: string | null }
+  | { kind: "run"; id: string };
+export type Locate = (source: InspectionSource) => void;
+export type InspectionOrigin = { target: RunDetailsQuery; button: HTMLButtonElement };
+
+export function originalMessage({ target, button }: InspectionOrigin) {
+  if (button.isConnected && target.by !== "input") return button;
+  // A queued input can become a Run, or a running row can become an answer while the panel is open.
+  const attr = target.by === "run" ? "data-run-id" : "data-input-id";
+  const turn = target.by !== "command" && document.querySelector<HTMLElement>(`[${attr}="${CSS.escape(target.id)}"]`);
+  return turn || (button.isConnected ? button : document.getElementById("message-input"));
+}
+
+export function mergeInspectionPage(previous: RunDetailsPage | undefined, next: RunDetailsPage) {
+  if (!previous || next.mode === "replace") return next;
+  const entries = new Map(previous.entries.map(e => [e.key, e]));
+  for (const entry of next.entries) entries.set(entry.key, entry);
+  return { ...next, entries: [...entries.values()] };
+}
 
 export function facts(page: RunDetailsPage, kind: string) {
   return page.entries.flatMap(entry => "fact" in entry && entry.key.startsWith(kind + ":") ? [entry.fact] : []);
@@ -48,6 +68,8 @@ export function summary(page: RunDetailsPage, target: RunDetailsQuery, t: TFunct
     !latest || latest.point.receivedAtMs <= item.point.receivedAtMs ? item : latest, undefined);
   const awaiting = run?.status === "running" && !!run.awaiting_request;
   const approval = awaiting && (run.wait_kind === "approval" || run.wait_kind === "both");
+  const rejected = !!refusal || (target.by === "command" && local.some(({ point }) =>
+    point.stage === "rejected" && point.commandId === target.id));
   const status = () => {
     if (!page.entries.length) return t("inspectEmpty");
     if (target.by === "thread") return t("inspectHistory");
@@ -65,10 +87,10 @@ export function summary(page: RunDetailsPage, target: RunDetailsQuery, t: TFunct
     if (input?.delivery === "queued") return t("inspectQueued");
     if (input?.delivery === "withdrawn") return t("inspectWithdrawn");
     if (input?.delivery === "delivered") return t("inspectDelivered");
-    if (refusal || last?.point.stage === "rejected") return t("inspectRejected");
+    if (rejected) return t("inspectRejected");
     return t("inspectNoRun");
   };
-  const tone = run?.status === "failed" || (!run && refusal) ? "danger"
+  const tone = run?.status === "failed" || (!run && rejected) ? "danger"
     : awaiting || !run ? "amber" : run.status === "succeeded" ? "sage" : "muted";
   return { status: status(), tone, run, input, approval, last, observations, refusal } as const;
 }

@@ -364,7 +364,9 @@ function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure
   const { drafts } = getState();
   const draft = drafts[id];
   if (draft?.pending?.commandId !== commandId) return;
-  const next: DraftSession = { ...draft, phase: "editing", failure };
+  // A rejected launch loses its retry payload, but the original command is still inspectable.
+  const next: DraftSession = { ...draft, phase: "editing",
+    failure: failure.kind === "promoteRejected" ? { ...failure, commandId } : failure };
   delete next.error;
   if (recovery !== "retryOriginal") delete next.pending;
   if (recovery === "replaceReservation") next.reservedThreadId = crypto.randomUUID();

@@ -36,7 +36,21 @@ F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调�
 
 ### 查询与续页
 
-在仓库根目录运行下列命令，按实际标识替换变量。使用运行中开发 Host 的 PORT（默认 3775），不读取业务库。
+**Linux deb 验收包**：安装后从终端启动独立工作区。两窗口都先设置相同的环境；不要复用已有生产库。首次启动需在新工作区配置执行器。
+
+```sh
+unset WORKLOOM_STATE_DIR WORKLOOM_SETTINGS_PATH
+export WORKLOOM_HOME="$HOME/.workloom-a2-455"
+# 窗口一
+/opt/Workloom/workloom
+# 窗口二，替换为实际标识
+/opt/Workloom/workloom-run-details thread "$THREAD_ID" --limit 1 --json
+/opt/Workloom/workloom-run-details thread "$THREAD_ID" --limit 1 --cursor "$CURSOR" --json
+```
+
+包内 CLI 使用随包运行时，四种定位和参数同下，不读 PORT。每次命令建立独立的单页会话。关闭窗口可能只隐藏应用；从菜单退出后查询应报 4。状态目录必须归当前用户所有、不是链接且组和其他用户不可写。若异常退出留下 state/run-details，先完全退出该工作区的 Host，确认残留目录归自己且不是链接，再移至私有备份目录并重启。不要复制或分享其中的凭据。
+
+**开发版**：在仓库根目录运行下列命令，按实际标识替换变量。使用运行中开发 Host 的 PORT（默认 3775），不读取业务库。
 
 ```sh
 node apps/server/scripts/run-details.mts command "$COMMAND_ID"

@@ -95,13 +95,17 @@ export function MemberHistory({ page, locate }: Props) {
   return <div className="divide-y divide-hairline text-ui">
     {links.map(link => {
       const id = link.child_thread_id;
+      const parentId = link.parent_thread_id;
+      const delegationId = link.id;
       const events = history.filter(item => item.delegation_id === link.id);
       const notification = events.find(item => item.kind === "result" &&
         item.bound_run_id === link.bound_run_id && item.bound_attempt_id === link.bound_attempt_id);
       return <div key={String(link.id)} className="py-3 first:pt-0">
         <div className="mb-1 flex items-center justify-between gap-2">
           <h3 className="break-all font-mono-code text-section">{id}</h3>
-          {locate && typeof id === "string" && <Button size="xs" onClick={() => locate({ kind: "member", id })}>
+          {locate && typeof id === "string" && typeof parentId === "string" && typeof delegationId === "string" &&
+            <Button size="xs" onClick={() => locate({ kind: "member", id, parentId, delegationId,
+              runId: typeof link.bound_run_id === "string" ? link.bound_run_id : null })}>
             {t("inspectMember")} <ArrowUpRight aria-hidden="true" />
           </Button>}
         </div>

@@ -1,21 +1,26 @@
 import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
 import { Activity, ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
-import { useRef, useState, type Ref } from "react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { clock, facts, stageName, summary, type Locate } from "./run-evidence";
+import { clock, facts, mergeInspectionPage, originalMessage, stageName, summary, type InspectionOrigin, type Locate } from "./run-evidence";
 import { ContextHistory, MemberHistory } from "./run-relationships";
 import { RunTimeline } from "./run-timeline";
 
+type Trigger = { target: RunDetailsQuery; triggerRef?: Ref<HTMLButtonElement> };
+const OpenInspection = createContext<((origin: InspectionOrigin) => void) | null>(null);
 type Props = {
-  target: RunDetailsQuery;
-  read: (query: RunDetailsQuery) => Promise<RunDetailsPage | "unavailable">;
+  read: (query: RunDetailsQuery, signal: AbortSignal) => Promise<RunDetailsPage | "unavailable">;
   onLocate?: Locate;
-  triggerRef?: Ref<HTMLButtonElement>;
-};
+} & (Trigger | {
+  children: ReactNode;
+  revision: string;
+  locationRef: RefObject<HTMLButtonElement | null>;
+  onBegin: (origin: InspectionOrigin) => void;
+});
 type View = "timeline" | "context" | "members";
 type State = RunDetailsPage | "unavailable" | "error" | "loading";
 
@@ -47,7 +52,8 @@ function InspectionBody({ page, target, locate }: {
         </p>}
       </div>
       {approval && locate && typeof runId === "string" &&
-        <Button variant="outline" onClick={() => locate({ kind: "approval", id: runId })}>
+        <Button variant="outline" onClick={() => locate({ kind: "approval", id: runId,
+          attemptId: typeof run?.wait_attempt_id === "string" ? run.wait_attempt_id : null })}>
           {t("inspectApproval")} <ArrowUpRight aria-hidden="true" />
         </Button>}
     </div>
@@ -75,72 +81,130 @@ function InspectionBody({ page, target, locate }: {
   </>;
 }
 
-function InspectionEntry({ target, read, onLocate, triggerRef }: Props) {
+export function InspectionAction({ target, triggerRef }: Trigger) {
+  const open = useContext(OpenInspection);
   const { t } = useTranslation("workbench");
-  const [open, setOpen] = useState(false);
-  const [state, setState] = useState<State>("loading");
-  const [loading, setLoading] = useState(false);
-  const request = useRef(0);
-  const page = typeof state === "object" ? state : undefined;
+  const { by, id } = target;
+  // The queue can disappear just after focus returns, if the thread stream trails the detail query.
+  const followDispatch = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || by !== "input") return;
+    return () => {
+      if (document.activeElement !== button) return;
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) originalMessage({ target: { by, id }, button })?.focus();
+      });
+    };
+  }, [by, id]);
   const compact = target.by !== "run";
   const label = t(compact ? "inspectInspect" : "inspectTimeline");
+  return open && <Button ref={triggerRef ?? followDispatch} size={compact ? "iconSm" : "sm"} variant={compact ? "ghost" : "outline"}
+    className="font-sans" aria-label={label} title={label} onClick={event => open({ target, button: event.currentTarget })}>
+    <Activity className="size-3.5" aria-hidden="true" />{!compact && label}
+  </Button>;
+}
+
+function InspectionEntry(props: Props) {
+  const { t } = useTranslation("workbench");
+  const [target, setTarget] = useState<RunDetailsQuery>();
+  const [state, setState] = useState<State>("loading");
+  const [loading, setLoading] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const origin = useRef<InspectionOrigin | null>(null);
+  const previous = useRef<RunDetailsPage | undefined>(undefined);
+  const page = typeof state === "object" ? state : undefined;
+  const revision = "revision" in props ? props.revision : undefined;
+  const live = revision !== undefined && state !== "unavailable" && !!target;
 
   function close() {
-    request.current++;
-    setOpen(false);
+    request.current?.abort();
+    request.current = null;
+    previous.current = undefined;
+    setTarget(undefined);
     setState("loading");
     setLoading(false);
   }
 
-  async function load() {
-    const current = ++request.current;
+  function finalFocus() {
+    const link = "locationRef" in props ? props.locationRef.current : null;
+    const element = link ?? (origin.current && originalMessage(origin.current));
+    element?.scrollIntoView({ block: "nearest" });
+    return element;
+  }
+
+  async function load(query: RunDetailsQuery) {
+    if (request.current) return;
+    const current = new AbortController();
+    request.current = current;
     setLoading(true);
-    if (!page) setState("loading");
+    const last = previous.current;
+    if (!last) setState("loading");
     try {
-      const next = await read(page ? { ...target, cursor: page.cursor } : target);
-      if (current !== request.current) return;
-      if (next === "unavailable" || next.mode === "replace" || !page) setState(next);
-      else {
-        const entries = new Map(page.entries.map(e => [e.key, e]));
-        for (const entry of next.entries) entries.set(entry.key, entry);
-        setState({ ...next, entries: [...entries.values()] });
-      }
+      const next = await props.read(last ? { ...query, cursor: last.cursor } : query, current.signal);
+      if (current.signal.aborted) return;
+      previous.current = next === "unavailable" ? undefined : mergeInspectionPage(last, next);
+      setState(previous.current ?? "unavailable");
     } catch {
-      if (current === request.current) setState("error");
+      if (!current.signal.aborted) setState("error");
     } finally {
-      if (current === request.current) setLoading(false);
+      if (!current.signal.aborted) {
+        request.current = null;
+        setLoading(false);
+      }
     }
   }
 
-  return <>
-    <Button ref={triggerRef} size={compact ? "iconSm" : "sm"} variant={compact ? "ghost" : "outline"}
-      className="font-sans" aria-label={label} title={label} onClick={() => { setOpen(true); void load(); }}>
-      <Activity className="size-3.5" aria-hidden="true" />{!compact && label}
-    </Button>
-    <Dialog open={open} onOpenChange={next => { if (!next) close(); }} title={t("runDetails")} size="lg" chrome="centered">
+  useEffect(() => () => request.current?.abort(), []);
+  const refresh = useEffectEvent(() => {
+    if (target && state !== "unavailable" && !document.hidden) void load(target);
+  });
+  useEffect(() => {
+    if (revision !== undefined) refresh();
+  }, [revision]);
+  // A member read, a new measurement or a permission change need not advance the thread sequence.
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(refresh, 3000);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [live]);
+
+  return <OpenInspection.Provider value={from => {
+    origin.current = from;
+    if ("onBegin" in props) props.onBegin(from);
+    setTarget(from.target);
+    void load(from.target);
+  }}>
+    {"children" in props ? props.children : <InspectionAction {...props} />}
+    <Dialog open={!!target} onOpenChange={next => { if (!next) close(); }} finalFocus={finalFocus}
+      title={t("runDetails")} size="lg" chrome="centered">
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-4 py-2.5 sm:px-6">
         <h1 className="text-page-title">{t("runDetails")}</h1>
         <div className="flex items-center gap-1">
-          {page && !page.hasMore && <Button size="icon" aria-label={t("inspectRetry")} title={t("inspectRetry")}
-            disabled={loading} onClick={() => void load()}><RefreshCw aria-hidden="true" /></Button>}
+          {target && page && !page.hasMore && <Button size="icon" aria-label={t("inspectRetry")} title={t("inspectRetry")}
+            disabled={loading} onClick={() => void load(target)}><RefreshCw aria-hidden="true" /></Button>}
           <DialogClose render={<Button size="sm" />}><ArrowLeft aria-hidden="true" />{t("inspectBack")}</DialogClose>
         </div>
       </header>
-      {page && (page.entries.length > 0 || page.gaps.length > 0) ?
-        <InspectionBody target={target} page={page} locate={onLocate && (source => { close(); onLocate(source); })} /> :
+      {target && page && (page.entries.length > 0 || page.gaps.length > 0) ?
+        <InspectionBody target={target} page={page} locate={props.onLocate && (source => { close(); props.onLocate?.(source); })} /> :
         <div className="flex flex-col items-center gap-4 px-4 py-12 text-body text-secondary">
           <output>{state === "loading" ? t("inspectReading") : state === "error" ? t("inspectError") :
             state === "unavailable" ? t("inspectUnavailable") : t("inspectEmpty")}</output>
-          {state === "error" && <Button variant="outline" onClick={() => void load()}>{t("inspectRetry")}</Button>}
+          {target && state === "error" && <Button variant="outline" onClick={() => void load(target)}>{t("inspectRetry")}</Button>}
         </div>}
-      {page?.hasMore && <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-hairline px-4 py-2 text-meta text-secondary sm:px-6">
+      {target && page?.hasMore && <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-hairline px-4 py-2 text-meta text-secondary sm:px-6">
         <output>{t(loading ? "inspectReading" : "inspectPartial")}</output>
-        <Button variant="outline" disabled={loading} onClick={() => void load()}>{t("inspectNext")}</Button>
+        <Button variant="outline" disabled={loading} onClick={() => void load(target)}>{t("inspectNext")}</Button>
       </footer>}
     </Dialog>
-  </>;
+  </OpenInspection.Provider>;
 }
 
 export function RunInspection(props: Props) {
-  return <InspectionEntry key={JSON.stringify([props.target.by, props.target.id])} {...props} />;
+  return <InspectionEntry key={"target" in props ? JSON.stringify([props.target.by, props.target.id]) : "conversation"} {...props} />;
 }

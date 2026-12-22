@@ -26,6 +26,7 @@ interface DialogProps {
   readonly closeLabel?: string;
   readonly description?: string;
   readonly initialFocus?: RefObject<HTMLElement | null>;
+  readonly finalFocus?: boolean | (() => HTMLElement | boolean | null);
 }
 
 export function Dialog({
@@ -36,6 +37,7 @@ export function Dialog({
   description,
   closeLabel = "关闭",
   initialFocus,
+  finalFocus = true,
   size,
   chrome = "default",
   children,
@@ -52,7 +54,7 @@ export function Dialog({
         <Base.Backdrop className="motion-backdrop fixed inset-0 z-20 bg-overlay" />
         <Base.Popup
           initialFocus={initialFocus}
-          finalFocus
+          finalFocus={finalFocus}
           className={popup({ size, chrome })}
         >
           {chrome === "palette" || chrome === "settings" || chrome === "centered" ? (

@@ -3,7 +3,7 @@ import { createORPCClient } from "@orpc/client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { requestStarted, type SendContext } from "./send-measurement";
-import { settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, usageContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
+import { settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, usageContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
 
 export class ApiClientError extends Error {
   readonly errorInfo: ErrorInfo;
@@ -22,10 +22,11 @@ function isAbort(error: unknown) {
 }
 
 
-const contract = { usage: usageContract, settings: settingsContract, health: healthContract, filesystem: filesystemContract, presets: presetsContract, providers: providersContract, projects: projectsContract, threads: threadsContract };
+const contract = { usage: usageContract, settings: settingsContract, health: healthContract, filesystem: filesystemContract, presets: presetsContract, providers: providersContract, projects: projectsContract, threads: threadsContract, runDetails: runDetailsContract };
 type Procedure = (typeof settingsContract)[keyof typeof settingsContract] | typeof healthContract | (typeof filesystemContract)[keyof typeof filesystemContract]
   | (typeof presetsContract)[keyof typeof presetsContract]
   | (typeof providersContract)[keyof typeof providersContract]
+  | (typeof runDetailsContract)[keyof typeof runDetailsContract]
   | (typeof usageContract)[keyof typeof usageContract]
   | (typeof projectsContract)[keyof typeof projectsContract] | (typeof threadsContract)[keyof typeof threadsContract];
 const procedures = new Map<string, Procedure>([
@@ -37,6 +38,7 @@ const procedures = new Map<string, Procedure>([
   ...Object.entries(usageContract).map(([key, value]) => [`usage.${key}`, value] as const),
   ...Object.entries(projectsContract).map(([key, value]) => [`projects.${key}`, value] as const),
   ...Object.entries(threadsContract).map(([key, value]) => [`threads.${key}`, value] as const),
+  ...Object.entries(runDetailsContract).map(([key, value]) => [`runDetails.${key}`, value] as const),
 ]);
 
 export const api: ContractRouterClient<typeof contract, SendContext> = createORPCClient(new OpenAPILink<SendContext>(contract, {

@@ -6,9 +6,12 @@ import { CircleStop, GitBranch, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
 import { ServerConversation } from "./conversation-stream";
+import { LiveRunInspection, InspectionLocation } from "./live-run-inspection";
+import { InspectionAction } from "./run-inspection";
 import { api } from "@/api/orpc-client";
 import type { SendClick } from "@/api/send-measurement";
 import { useQuery } from "@tanstack/react-query";
@@ -17,7 +20,8 @@ import { groupRuns } from "./stream-merge";
 export type MemberView =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; snapshot: ThreadSnapshotWithHistory; live: ThreadLiveSnapshot | null };
+  | { status: "ready"; snapshot: ThreadSnapshotWithHistory; live: ThreadLiveSnapshot | null;
+      sendFailure?: { commandId: string; message: string } | undefined };
 
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
@@ -121,7 +125,8 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
   }
   const queue = snapshot.inputs?.filter(input => input.status === "queued" ||
     input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
-  return <>
+  return <LiveRunInspection threadId={snapshot.thread.id}
+    revision={JSON.stringify([snapshot.throughSeq, view.live?.phase, view.live?.pendingRequests.length])}>
     {canInterruptActiveRun && (
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-secondary">
         {interruptNote ? <output>{interruptNote}</output> : <span />}
@@ -201,7 +206,7 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
       <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
         isStopping={() => false} pendingMessage={undefined}
         onOpenDiff={(runId, path) => setDiff({ runId, path })} />
-    : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
+    : <><p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p><InspectionLocation /></>}
     {diff && <MemberDiff snapshot={snapshot} {...diff} onClose={() => setDiff(undefined)} />}
     {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
       <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
@@ -214,6 +219,11 @@ export function DelegationMember({ task, member, view, result, onInterrupt, onRe
       {input.lastPreflightError?.code === "Runtime:OutcomeUnknown"
         ? t(input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown", { text: input.prompt })
         : t("delegationQueuedMessage", { text: input.prompt })}
+      <InspectionAction target={{ by: "input", id: input.id }} />
     </p>)}
-  </>;
+    {view.sendFailure && <Banner tone="danger" role="alert"><div className="flex items-center justify-between gap-2">
+      <div className="min-w-0">{view.sendFailure.message}</div>
+      <InspectionAction target={{ by: "command", id: view.sendFailure.commandId }} />
+    </div></Banner>}
+  </LiveRunInspection>;
 }

@@ -409,7 +409,9 @@ export function ConnectedComposer({ allowTargetMentions = false, execution, atta
   const blocked = upload.busy || commands.pending || target.reasons.length > 0 || !!execution?.blocked;
   function submit(inverted: boolean, text?: string) {
     if (action(inverted).mode === "stop") return onSubmit(inverted);
-    if (blocked || sending || inputLocked) return;
+    if (blocked || sending) return;
+    // A pending launch locks edits. The explicit send button replays its frozen request.
+    if (inputLocked) return onSubmit(inverted);
     if (!target.command) return onSubmit(inverted, text);
     onPrompt("");
     commands.dispatch(target.command);

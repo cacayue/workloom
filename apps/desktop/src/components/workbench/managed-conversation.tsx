@@ -44,7 +44,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const localDraft = useDraftStore(state => (draftId ? state.drafts[draftId] : undefined));
   const threadInput = useDraftStore(state => (threadId ? state.threadInputs[threadId] : undefined));
   const [taskId, setTaskId] = useState<string>();
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<string | { childThreadId: string; commandId: string; message: string }>("");
   const [cancelling, setCancelling] = useState(new Set<string>());
   const { t } = useTranslation("errors");
   const { t: tWorkbench } = useTranslation("workbench");
@@ -153,6 +153,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     queryFn: ({ signal }) => threads.delegationResult(threadId!, selected!.id, selected!.boundRunId!, signal),
   });
   const message = (error: unknown) => error instanceof Error ? formatApiFailure(error, t) : t("reconnect");
+  const sendFailure = typeof failure !== "string" && failure.childThreadId === member ? failure : undefined;
+  const actionError = typeof failure === "string" ? failure : "";
   const view: MemberView = memberDetail.isError
     ? { status: "error", message: message(memberDetail.error) }
     : detailForSelected && !detailForSelected.readable
@@ -162,7 +164,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         : child.error
           ? { status: "error", message: message(child.error.cause) }
           : child.snapshot
-            ? { status: "ready", snapshot: child.snapshot, live: child.live ?? null }
+            ? { status: "ready", snapshot: child.snapshot, live: child.live ?? null, sendFailure }
             : { status: "loading" };
   const requests = tasks.flatMap(task => (task.pendingRequests ?? [])
     .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
@@ -434,7 +436,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     project: activeProject, tasks, members, requests, results,
     conversations: member ? { [member]: view } : {}, cancellingIds: cancelling,
     selectedCrew: selectedCrewProps,
-    actionError: (failure || result.error || memberDirectory.error) && <Banner role="alert" tone="amber">{failure || message(result.error ?? memberDirectory.error)}</Banner>,
+    actionError: (actionError || result.error || memberDirectory.error) &&
+      <Banner role="alert" tone="amber">{actionError || message(result.error ?? memberDirectory.error)}</Banner>,
     onMemberChange: id => { setFailure(""); setTaskId(id); },
     onRetry: () => {
       if (member) clearView(member);
@@ -472,7 +475,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         }
         setFailure(t("sendCommandConflict"));
       } catch (error) {
-        setFailure(error instanceof Error ? formatApiFailure(error, t, "memberFollowUp") : t("reconnect"));
+        setFailure({ childThreadId: command.childThreadId, commandId: command.commandId,
+          message: error instanceof Error ? formatApiFailure(error, t, "memberFollowUp") : t("reconnect") });
         void memberDetail.refetch();
       }
       return false;

@@ -59,7 +59,7 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
       } catch (error) {
         const rejected = isSendRejected(error);
         if (rejected) forget();
-        setFailure(toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error));
+        setFailure({ ...toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error), commandId });
       } finally {
         refresh(true);
         setBusy(false);

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
+import { createContext, type Dispatch, type KeyboardEvent, type ReactNode, type Ref, type SetStateAction, useCallback, useContext, useState } from "react";
 import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody, RuntimeRequestAnswer } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ThreadFailureMessage } from "./thread-failure-message";
@@ -16,6 +16,16 @@ type Draft = { selected: string[]; text: string; custom: boolean };
 export type AnswerDrafts = Map<string, Draft>;
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
+// The parent and narrow member views share a dock. Show each approval in just one place.
+const Previews = createContext<{
+  keys: ReadonlySet<string>; setKeys: Dispatch<SetStateAction<Set<string>>>;
+} | null>(null);
+
+export function RuntimeRequestScope({ children }: { children: ReactNode }) {
+  const [keys, setKeys] = useState(() => new Set<string>());
+  return <Previews.Provider value={{ keys, setKeys }}>{children}</Previews.Provider>;
+}
+
 export function RuntimeRequestDock({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   return <div ref={ref} tabIndex={-1} className="mb-2 max-h-[35dvh] space-y-2 overflow-y-auto">
     {children}
@@ -23,24 +33,37 @@ export function RuntimeRequestDock({ children, ref }: { children: ReactNode; ref
 }
 
 export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { threadId: string; request: PendingRequest; refresh: (force: boolean) => void; disabled?: boolean }) {
-  return <RuntimeRequestView request={request} disabled={disabled} onRespond={async body => {
+  return <RuntimeRequestView threadId={threadId} request={request} disabled={disabled} onRespond={async body => {
     await threads.respondRequest(threadId, request.id, body);
     refresh(true);
   }} />;
 }
 
-export function RuntimeRequestView({ request, disabled, onRespond, source, saved, onDraft }: {
+export function RuntimeRequestView({ threadId, request, disabled, onRespond, source, saved, onDraft }: {
+  threadId?: string;
   saved?: AnswerDrafts | undefined;
   onDraft?: (answers: AnswerDrafts) => void;
   request: PendingRequest;
   source?: string;
   disabled?: boolean | undefined;
-  onRespond: (body: RespondRuntimeRequestBody) => Promise<void>;
+  onRespond?: (body: RespondRuntimeRequestBody) => Promise<void>;
 }) {
   const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
   const attemptId = request.attemptId;
-  const blocked = disabled || busy || !attemptId;
+  const previews = useContext(Previews);
+  const setKeys = previews?.setKeys;
+  const key = request.kind === "approval" && threadId && attemptId && JSON.stringify([threadId, attemptId, request.id]);
+  const registerPreview = useCallback((element: HTMLElement | null) => {
+    if (!element || !key || !setKeys) return;
+    setKeys(previous => new Set(previous).add(key));
+    return () => setKeys(previous => {
+      const next = new Set(previous);
+      next.delete(key);
+      return next;
+    });
+  }, [key, setKeys]);
+  const blocked = disabled || busy || !attemptId || !onRespond;
   const [error, setError] = useState<ThreadFailure>();
   const [drafts, setDrafts] = useState(() => saved ?? new Map<string, Draft>());
   const questions = request.kind === "user_input" ? request.questions : [];
@@ -84,7 +107,9 @@ export function RuntimeRequestView({ request, disabled, onRespond, source, saved
       const decision = request.allowedDecisions.find(item => keys[item] === event.key.toUpperCase());
       if (decision) { event.preventDefault(); void submit({ kind: "approval", decision }); }
     }
-  return <Card surface={request.kind === "approval" ? "instrument" : "workplane"} className={source ? "px-3 py-2 text-sm" : "p-3 text-sm"}>
+  if (onRespond && key && previews?.keys.has(key)) return null;
+  return <Card ref={onRespond ? undefined : registerPreview}
+    surface={request.kind === "approval" ? "instrument" : "workplane"} className={source ? "px-3 py-2 text-sm" : "p-3 text-sm"}>
     <fieldset disabled={blocked} className={source ? "min-w-0 space-y-1.5" : "min-w-0 space-y-2"}>
       <legend className="font-medium">{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}{source && <span data-i18n-preserve className="ml-2 text-xs font-normal text-secondary">{source}</span>}</legend>
       {!source && <p>{t("pendingRequestHint")}</p>}

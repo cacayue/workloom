@@ -4,7 +4,7 @@ import type { TFunction } from "i18next";
 import { Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { runExecutionResultSchema, type Attempt, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
+import { runExecutionResultSchema, type Attempt, type MemberRunAttemptDetail, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
 import { formatDelegationTarget } from "@/lib/delegation-format";
 import { runLabelKeys, waitingLabelKey } from "@/lib/thread-status";
 import { StatusDot } from "@/components/ui/badge";
@@ -14,7 +14,9 @@ const nativeLabelKeys = { completed: "completed", interrupted: "interrupted", ca
 const lossLabelKeys = { ackLost: "lossAckLost", streamLost: "lossStreamLost", hostRestart: "lossHostRestart" } as const;
 const phaseKeys = { preparing: "phasePreparing", thinking: "phaseThinking", tool: "phaseTool", responding: "phaseResponding" } as const;
 
-function attemptLabel(attempt: Attempt, t: TFunction<"workbench">) {
+type DisplayAttempt = Pick<Attempt, "id" | "native" | "dispatch" | "cancellation">;
+
+function attemptLabel(attempt: DisplayAttempt, t: TFunction<"workbench">) {
   if (attempt.native.kind === "terminal") return t(nativeLabelKeys[attempt.native.outcome]);
   if (attempt.dispatch.kind === "notSent") return t("attemptNotSent");
   if (attempt.dispatch.kind === "rejected") return t("attemptRejected");
@@ -57,15 +59,15 @@ const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
   return <span className="whitespace-nowrap tabular-nums">{t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
 });
 
-export function RunDetails({ run, attempts }: { run: Run; attempts: readonly Attempt[] }) {
+export function RunDetails({ run, attempts }: { run: Run | MemberRunAttemptDetail; attempts: readonly DisplayAttempt[] }) {
   const { t, i18n } = useTranslation("workbench");
-  const context = run.firstContext;
+  const context = "firstContext" in run ? run.firstContext : undefined;
   const formattedCreatedAt = new Date(run.createdAt).toLocaleString(i18n.language);
-  const adoption = run.status === "succeeded"
+  const adoption = run.status === "succeeded" && "result" in run
     ? runExecutionResultSchema.safeParse(run.result).data?.adoption
     : undefined;
   return <>
-        <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
+        <p>{t("runIdLabel")} <span className="text-primary">{"runId" in run ? run.runId : run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
         {context && <p>{context.selection.instanceId} · {context.selection.model}
           {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
         {context?.checkout && <p>{context.checkout.root}</p>}
