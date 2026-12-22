@@ -154,8 +154,7 @@ function prepareAttempt(
     })).pipe(Effect.flatMap(recorded => recorded ? Effect.void : Effect.fail(
       new RunExecutorError({ code: "Runtime:DispatchFailed", message: "Run 未认领或已派发" }),
     )));
-    // Session setup can await native I/O. Recheck before recording a potentially delivered turn.
-    yield* revalidate(false).pipe(Effect.andThen(recordIntent),
+    yield* recordIntent.pipe(
       Effect.tapError(failPreparation),
       Effect.onExit((exit) => (Exit.isFailure(exit) ? lease.release : Effect.void)),
     );
@@ -164,7 +163,7 @@ function prepareAttempt(
     state.activeAttempts.set(attemptId, active);
     state.options.liveHub?.onAttemptDispatched({ threadId: input.threadId, runId: input.runId, attemptId, providerId: active.providerId, startedAt: dispatchedAt });
 
-    return { active, blocks };
+    return { active, blocks, revalidate };
   });
 }
 
@@ -198,8 +197,18 @@ function rejectStart(state: ExecutorState, active: ActiveAttempt, cause: Cause.C
 
 export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effect.Effect<DispatchRunResult, RunExecutorError> {
   return Effect.gen(function* () {
-    const { active, blocks } = yield* prepareAttempt(state, input);
+    const { active, blocks, revalidate } = yield* prepareAttempt(state, input);
     const { attemptId, lease } = active;
+    // SQLite busy retries may have outlived the instance checked before session acquisition.
+    const checked = yield* Effect.exit(revalidate(false));
+    if (Exit.isFailure(checked)) {
+      const error = dispatchError(checked.cause);
+      yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
+      const at = state.now();
+      yield* Semaphore.withPermit(active.lock, settleAttemptLocked(state, active,
+        { kind: "notSent", at, error: toErrorInfo(error) }, at));
+      return yield* Effect.fail(error);
+    }
     const startTurnResult = yield* Effect.exit(measureRun(state.options.measurement, "dispatch", attemptLinks(active),
       lease.runtime
         .startTurn({

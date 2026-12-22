@@ -15,22 +15,16 @@ export const providersRouteTimeoutMs = (raw = process.env.WORKLOOM_PROBE_TIMEOUT
 
 // Keep a timeout visible to every reader, including dispatch, until a newer probe finishes.
 function monitoredSnapshot(instance: ProviderInstance, owner: Scope.Scope) {
-  let generation = 0;
-  let invalid: string | undefined;
-  const getSnapshot = instance.snapshot.getSnapshot.pipe(Effect.map((snapshot): ServerProvider =>
-    invalid ? { ...snapshot, status: "error", message: invalid, supportedRuntimeModes: [] } : snapshot));
-  const refresh = Effect.suspend(() => {
-    const ticket = ++generation;
-    invalid = "正在重新确认实例能力，请稍后重试。";
-    return refreshInstance(instance, owner).pipe(
-      Effect.onExit(exit => Effect.sync(() => {
-        if (ticket !== generation) return;
-        invalid = Exit.isFailure(exit) ? "能力检测已中断，请重新检测。"
-          : exit.value.status === "error" ? exit.value.message ?? "能力检测失败，请重新检测。" : undefined;
-      })),
-      Effect.flatMap(result => ticket === generation ? Effect.succeed(result) : getSnapshot),
-    );
-  });
+  const lock = Semaphore.makeUnsafe(1);
+  let failure: string | undefined;
+  const getSnapshot = lock.withPermit(instance.snapshot.getSnapshot.pipe(Effect.map((snapshot): ServerProvider =>
+    failure ? { ...snapshot, status: "error", message: failure, supportedRuntimeModes: [] } : snapshot)));
+  const refresh = lock.withPermit(refreshInstance(instance, owner).pipe(
+    Effect.onExit(exit => Effect.sync(() => {
+      failure = Exit.isFailure(exit) ? "能力检测已中断，请重新检测。"
+        : exit.value.status === "error" ? exit.value.message ?? "能力检测失败，请重新检测。" : undefined;
+    })),
+  ));
   return { ...instance.snapshot, getSnapshot, refresh };
 }
 
@@ -78,6 +72,15 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
 
 function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
     const instances = entries.map(entry => entry.instance);
+    // Only concurrent dispatches share work. A manual refresh must start a new check.
+    const dispatchChecks = new Map<ProviderInstance, Promise<ServerProvider>>();
+    function checkForDispatch(instance: ProviderInstance) {
+      const pending = dispatchChecks.get(instance);
+      if (pending) return pending;
+      const check = Effect.runPromise(instance.snapshot.refresh).finally(() => dispatchChecks.delete(instance));
+      dispatchChecks.set(instance, check);
+      return check;
+    }
     const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const readyForExecution = (snapshot: ServerProvider) => getProviderSnapshotUnavailableReason(snapshot) === undefined;
@@ -150,7 +153,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (requested) {
           instance = findEnabled(requested.instanceId);
           if (!instance) throw unavailable();
-          if (refresh) await Effect.runPromise(instance.snapshot.refresh);
+          if (refresh) await checkForDispatch(instance);
           const snapshot = await Effect.runPromise(initialSnapshot(instance));
           const model = snapshot.models.find(model => model.slug === requested.model);
           if (!model || !readyForExecution(snapshot)) throw unavailable();

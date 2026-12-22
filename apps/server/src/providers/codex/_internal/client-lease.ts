@@ -1,3 +1,5 @@
+import { access, constants, stat } from "node:fs/promises";
+import { delimiter, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { Effect, type Scope } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -28,6 +30,25 @@ export function openClient(
 type Connection = Effect.Success<ReturnType<typeof openClient>>;
 export type AcquireClient = (cwd: string) => Effect.Effect<Connection, ProbeStageError, Scope.Scope>;
 
+// A replacement at the same path must not inherit the old process's initialize response.
+async function executableIdentity(binary: string, path: string, cwd: string) {
+  const names = process.platform === "win32" && !binary.endsWith(".exe") ? [binary + ".exe", binary] : [binary];
+  const dirs = /[/\\]/u.test(binary) ? [cwd] : path.split(delimiter);
+  for (const dir of dirs) {
+    for (const name of names) {
+      const file = resolve(cwd, dir, name);
+      try {
+        await access(file, constants.X_OK);
+        const info = await stat(file, { bigint: true });
+        if (info.isFile()) return [file, info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+      } catch {
+        // Continue the executable search in PATH order.
+      }
+    }
+  }
+  return undefined;
+}
+
 export function makeCodexLease(instanceId: string, settings: CodexSettings, env: Readonly<Record<string, string>>, options: CreateCodexDriverOptions) {
   return Effect.gen(function* () {
     const launch = buildCodexClientOptions(settings, env, "");
@@ -36,7 +57,9 @@ export function makeCodexLease(instanceId: string, settings: CodexSettings, env:
       { disabled: process.env.WORKLOOM_DISABLE_WARM_POOL === "1", idleMs: 45_000, healthy: connection => connection.alive() });
     // Launch policy is immutable for this driver instance. Turn sandbox and approval are sent per RPC.
     const acquireClient: AcquireClient = cwd => Effect.gen(function* () {
-      const { value, retire } = yield* acquire({ instanceId, cwd, policyHash });
+      const identity = yield* Effect.promise(() => executableIdentity(launch.binaryPath, launch.env.PATH ?? "", cwd));
+      if (!identity) return yield* openClient(settings, env, cwd, options);
+      const { value, retire } = yield* acquire({ instanceId, cwd, policyHash: policyHash + ":" + identity });
       const request: CodexAppServerClient["request"] = (method, ...args) => {
         if (!["account/read", "account/rateLimits/read", "model/list", "thread/read"].includes(method)) retire();
         return value.client.request(method, ...args).pipe(Effect.onError(() => Effect.sync(retire)));
