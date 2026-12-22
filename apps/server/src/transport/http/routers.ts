@@ -1,9 +1,10 @@
 import type { TransportMeasurement } from "../../shared/measurement.ts";
+import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -44,7 +45,7 @@ function providerResponse(read: Effect.Effect<readonly ServerProvider[], unknown
   }), { signal }));
 }
 
-export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service, measurement?: TransportMeasurement) {
+export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service, queryRunDetails: QueryRunDetails, measurement?: TransportMeasurement) {
   const resolver: EditableConfigResolver = drivers;
   const validate = drivers.validateSettings.bind(drivers);
   const settings = implement(settingsContract).$context<RequestContext>();
@@ -55,7 +56,12 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   const presets = implement(presetsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
   const usage = implement(usageContract).$context<RequestContext>();
+  const runDetails = implement(runDetailsContract).$context<RequestContext>();
   return {
+    runDetails: {
+      query: runDetails.query.handler(({ input: { body } }) =>
+        runtimeResponse(() => queryRunDetails(body, body.cursor, body.limit))),
+    },
     settings: {
       get: settings.get.handler(() => service.get(resolver)),
       update: settings.update.handler(async ({ input }) => {

@@ -34,6 +34,7 @@ import {
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { FrozenDelegationAdoptionSnapshot } from "../shared/ports/delegations.ts";
+import type { QueryRunDetails } from "../shared/ports/run-details.ts";
 import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
@@ -126,7 +127,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder) {
   return Effect.gen(function* () {
-    const { board, delegations, presets: presetsStore, responsibilities, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { authorizeAgent, board, delegations, presets: presetsStore, responsibilities, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -1068,8 +1069,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       orchestration: {
         sessions,
         facade: orchestrationFacade,
-        call: createOrchestrationHandler({
-          sessions, board, now, store: delegations, facade: orchestrationFacade, presets,
+        createHandler: (queryRunDetails: QueryRunDetails) => createOrchestrationHandler({
+          runDetails: { queryRunDetails, authorizeAgent }, sessions, board, now, store: delegations, facade: orchestrationFacade, presets,
           handoff: { read: readHandoff, transfer: transferHandoff },
         }),
       },
@@ -1243,6 +1244,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return cancelRunInternal(threadId, runId);
       },
       threadCounts,
+      pendingRequestKinds(threadId: ThreadId) {
+        return executor.listPendingRequests(threadId).map(({ attemptId, kind }) => ({ attemptId, kind }));
+      },
       subscribePendingRequestChanges(listener: (id: ThreadId) => void) {
         pendingListeners.add(listener);
         return () => { pendingListeners.delete(listener); };

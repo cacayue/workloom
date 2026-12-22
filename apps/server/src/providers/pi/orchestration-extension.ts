@@ -17,9 +17,9 @@ export default function register(pi) {
   const token = process.env.WORKLOOM_MCP_TOKEN;
   delete process.env.WORKLOOM_MCP_TOKEN;
   if (!token) throw new Error("Missing Workloom credential");
-  for (const { name, description, inputSchema } of ${JSON.stringify(orchestrationTools.filter(tool => mount.tools.includes(tool.name)))}) {
+  for (const { name, description, inputSchema, ...metadata } of ${JSON.stringify(orchestrationTools.filter(tool => mount.tools.includes(tool.name)))}) {
     pi.registerTool({
-      name, label: name, description, parameters: inputSchema,
+      name, label: name, description, parameters: inputSchema, ...metadata,
       async execute(id, args, signal) {
         const response = await fetch(${JSON.stringify(mount.endpointUrl)}, {
           method: "POST", signal, redirect: "error",
@@ -30,7 +30,7 @@ export default function register(pi) {
         const { result, error } = await response.json();
         if (error) throw new Error(error.message);
         if (result.isError) throw new Error(result.content[0].text);
-        return { content: result.content, details: {} };
+        return { content: result.content, details: result.structuredContent ?? {} };
       },
     });
   }

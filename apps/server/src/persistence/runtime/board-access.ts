@@ -44,7 +44,7 @@ export function authorizeBoard(db: SqliteDb, caller: BoardCaller) {
     )).get();
     if (!binding) throw new BoardError("caller_not_authorized");
   }
-  return { ...scope, runId: active.runId, inputId: active.inputId };
+  return { ...scope, runId: active.runId, attemptId: active.attemptId, inputId: active.inputId };
 }
 
 export function visible(scope: BoardScope, block: BoardBlock) {

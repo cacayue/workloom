@@ -17,6 +17,9 @@ import {
 } from "../runtime/orchestration-facade.ts";
 import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
+import { runDetailsQuerySchema } from "@workloom/contracts";
+import type { QueryRunDetails } from "../shared/ports/run-details.ts";
+import type { RuntimeStores } from "../shared/ports/runtime-stores.ts";
 
 const text = z.string().min(1);
 const nonBlankText = z.string().regex(/\S/);
@@ -134,6 +137,7 @@ const psArgsSchema = z.strictObject({
 });
 
 type Dependencies = {
+  runDetails?: { queryRunDetails: QueryRunDetails; authorizeAgent: RuntimeStores["authorizeAgent"] };
   board: WorkingBoardStore;
   now: () => string;
   sessions: McpSessionRegistry;
@@ -216,6 +220,42 @@ export function createOrchestrationHandler(deps: Dependencies) {
   return async (token: string, name: string, args: unknown, rpcId?: string | number) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
+    if (name === "agent_query_run_details") {
+      const access = deps.runDetails;
+      if (!access || !providerSessionId) reject("caller_not_authorized");
+      const query = runDetailsQuerySchema.safeParse(args);
+      if (!query.success) throw new ToolError("invalid_arguments",
+        'Use {"by":"command|thread|input|run","id":"...","limit":100} with optional cursor, limit 1–500.');
+      const caller = { threadId: parentThreadId, instanceId, providerSessionId };
+      const authorize = () => {
+        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+        const scope = access.authorizeAgent(caller);
+        if ((session.scope === "board") !== (scope.rootId !== parentThreadId) ||
+            (session.scope === "parent" && !store.rootCollaborationEnabled(parentThreadId))) reject("caller_not_authorized");
+        return scope;
+      };
+      try {
+        let scope = authorize();
+        const { runId, attemptId } = scope;
+        const recheck = () => {
+          scope = authorize();
+          if (scope.runId !== runId || scope.attemptId !== attemptId) reject("caller_not_authorized");
+        };
+        // A time-bounded reference to another thread is not a grant to inspect its whole ledger.
+        const page = await access.queryRunDetails(query.data, query.data.cursor, query.data.limit, {
+          key: JSON.stringify([session.sessionKey, runId, attemptId]),
+          threadId: parentThreadId,
+          canRead: id => id === parentThreadId || (session.scope === "parent" && scope.members.has(id)),
+          recheck,
+        });
+        recheck();
+        return page;
+      } catch (cause) {
+        if (cause instanceof BoardError) reject("caller_not_authorized");
+        if (cause instanceof RuntimeError && cause.code === "Run:NotFound") reject("not_found");
+        throw cause;
+      }
+    }
     if (name === "board_read" || name === "board_write") {
       if (providerSessionId === undefined) reject("caller_not_authorized");
       const caller = { threadId: parentThreadId, instanceId, providerSessionId };

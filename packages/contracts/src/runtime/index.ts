@@ -195,3 +195,4 @@ export {
   type MemberDirectoryResponse,
   type MemberDetailResponse,
 } from "./member-projection.ts";
+export * from "./run-details.ts";

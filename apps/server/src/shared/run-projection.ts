@@ -16,7 +16,8 @@ function visibleLatency(points: Iterable<Point>) {
     const gap = !click ? "missing_click" : !visible ? "missing_visible"
       : click.generation !== visible.generation ? "clock_domain_changed"
       : visible.monotonicMs < click.monotonicMs ? "clock_reversed" : undefined;
-    return { requestId, commandId, generation, runId: visible?.runId, delivery: visible?.delivery,
+    return { requestId, generation, ...(commandId && { commandId }),
+      ...(visible?.runId && { runId: visible.runId }), ...(visible?.delivery && { delivery: visible.delivery }),
       ...(gap ? { gap } : { durationMs: visible!.monotonicMs - click!.monotonicMs }) };
   });
 }
@@ -41,7 +42,7 @@ function union(intervals: Interval[]) {
 export function projectMeasurements(rows: readonly Point[]) {
   const points = new Map(rows.map(p => [p.generation + ":" + p.eventId, p]));
   const spans = new Map<string, { start?: Point; end?: Point }>();
-  const groups = new Map<string, { generation: string; source: string; stage: string; runId: string | undefined; attemptId: string | undefined; intervals: Interval[] }>();
+  const groups = new Map<string, { generation: string; source: string; stage: string; runId?: string; attemptId?: string; intervals: Interval[] }>();
   const firstTokens = new Set<string>();
   for (const p of points.values()) {
     if (p.source === "provider" && p.stage === "first_token" && p.attemptId) firstTokens.add(p.attemptId);
@@ -62,7 +63,7 @@ export function projectMeasurements(rows: readonly Point[]) {
       const interval: Interval = [span.start.monotonicMs, point.monotonicMs];
       const record = (source: string, stage: string) => {
         const groupKey = JSON.stringify([generation, runId, attemptId, source, stage]);
-        const group = groups.get(groupKey) ?? { generation, runId, attemptId, source, stage, intervals: [] as Interval[] };
+        const group = groups.get(groupKey) ?? { generation, ...(runId && { runId }), ...(attemptId && { attemptId }), source, stage, intervals: [] as Interval[] };
         group.intervals.push(interval);
         groups.set(groupKey, group);
       };
@@ -73,7 +74,7 @@ export function projectMeasurements(rows: readonly Point[]) {
     const backfill = stage === "backfill" || duration?.gap === "settlement_backfill" ||
       ("reason" in point && point.reason === "settled");
     return { key: "point:" + id, point, evidence: backfill ? "backfill" : duration?.gap ? "unknown" : "measured",
-      ...(point.edge === "start" ? { gap: duration?.gap } : duration) };
+      ...(point.edge === "start" && !duration?.gap ? {} : duration) };
   });
   const timings = Array.from(groups.values(), ({ intervals, ...group }) => ({
     ...group, wallMs: union(intervals),

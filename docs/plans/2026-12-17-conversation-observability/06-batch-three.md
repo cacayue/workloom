@@ -1,6 +1,6 @@
 # 第三批：从原对话、命令行和 Agent 查询同一次发送
 
-规划基线：milestone/m1.10 @ c401bd08。第二批已合入，本批待开发授权。[总方案](PLAN.md) · [第二批](05-batch-two.md) · [验收矩阵](03-delivery.md)
+规划基线：milestone/m1.10 @ c401bd08。第二批已合入，本批已获开发授权，UI 接线待人工签字。[总方案](PLAN.md) · [第二批](05-batch-two.md) · [验收矩阵](03-delivery.md)
 
 ## 分工与顺序
 
@@ -28,4 +28,28 @@
 3. 页长 1 中断、重连、重叠续页、重启及过期后重查。比较合并结果与同水位快照。验证 CLI JSON 可解析，MCP 旧游标不能越权，Host 离线时不新建实例。
 4. B、C 共同唤醒 D，只读取 B 两次、消费一次。按 F4A 双向核对，C 未读、D 不重复计量。撤销关联对象访问后，新查和旧游标都不得泄露。查询前后核对执行、审批、派发和消费状态不变。
 
-按候选版本分别记录三个入口的实际操作、预期与读回、脱敏证据、独立结论和 UI 签字。命令名、工具名及传输方式在实施评审时确定；本计划不授权开发或改测。
+按候选版本分别记录三个入口的实际操作、预期与读回、脱敏证据、独立结论和 UI 签字。测试变更单独核权。
+
+## 开工评审 · df370221
+
+F3A 的查询只在 Host 启动返回值上，不能由命令行另起实例调用。开发 Host 复用已有回环 HTTP、来源守卫与 oRPC，三个入口共用 `runDetailsQuerySchema` 和 `runDetailsPageSchema`。打包 Desktop 经私有 IPC 交握且端口随机，不能把会话交给 CLI；独立只读连接待裁决。常规启动未指定隔离测量目录，须显示 `measurement_disabled`。有测量的联合旅程使用第二批隔离启动方式，不把隔离结果当默认启用。
+
+### 查询与续页
+
+在仓库根目录运行下列命令，按实际标识替换变量。使用运行中开发 Host 的 PORT（默认 3775），不读取业务库。
+
+```sh
+node apps/server/scripts/run-details.mts command "$COMMAND_ID"
+node apps/server/scripts/run-details.mts thread "$THREAD_ID" --limit 1 --json
+node apps/server/scripts/run-details.mts thread "$THREAD_ID" --limit 1 --cursor "$CURSOR" --json
+node apps/server/scripts/run-details.mts input "$INPUT_ID"
+node apps/server/scripts/run-details.mts run "$RUN_ID"
+```
+
+CLI 退出码 2 为参数错误，3 为不可访问，4 为服务不可用。JSON 成功页只写标准输出。HTTP 为 POST /api/run-details/query，MCP 为 agent_query_run_details，两者请求体形如 `{"by":"thread","id":"…","limit":1}`。默认 100，范围 1–500。游标只随原定位续用；有 hasMore 时继续取页，末页 cursor 可取增量。replace 清空旧条目，upsert 按 entries[].key 覆盖，水位 throughSeq 不是协作事实的唯一版本。每页用最新 timings、firstToken、clickToVisible 和 gaps 替换摘要，不跨页累加。cursor_reset 表示需要重建。撤权或不可访问立即清空旧视图。
+
+### 权限和证据
+
+- local 保留 F3A 逐对象核权。MCP 只认已注册且仍有效的执行会话；board、root 限自身，parent 另按现有直接受管关系核权。时间受限的引用不授权整线程。未建线程的拒绝不向 MCP 提供。
+- F1B 历史以当时绑定为准。按委派区分通知入队、撤出、领取、读取、消费和审计处置；按执行 Run 去重计时、按 Attempt 去重用量。共享唤醒不授予其他成员访问权。
+- 原消息从更多操作进入，排队或拒绝从原发送进入；未签字前只做同构 Story。配置变化不能单独证明模型变化。保留第二批反例：裁剪拒绝后，孤立 admission 结束点只报 transport_unresolved，不归入重送 Run。

@@ -18,13 +18,13 @@ export function createHostMeasurement(directory: string) {
   const generation = randomUUID();
   const current = new AsyncLocalStorage<string>();
   const totals = new Map<string, { count: number; elapsedMs: number }>();
-  function start(phase: Phase, from = performance.now(), requestId?: string) {
+  function start(phase: Phase, from = performance.now(), requestId?: string, receivedAtMs = Date.now()) {
     if (writer.dropIfUnavailable(phase.source, 1)) {
       return () => { writer.dropIfUnavailable(phase.source, 1); };
     }
     requestId ??= current.getStore() ?? randomUUID();
     const first: Point = { ...phase, eventVersion: 1, requestId, generation, spanId: randomUUID(), edge: "start",
-      eventId: randomUUID(), monotonicMs: from, receivedAtMs: Date.now() };
+      eventId: randomUUID(), monotonicMs: from, receivedAtMs };
     writer.record(first);
     return (to = performance.now()) => {
       const last: Point = { ...first, edge: "end", eventId: randomUUID(), monotonicMs: to, receivedAtMs: Date.now() };
@@ -61,6 +61,14 @@ export function createHostMeasurement(directory: string) {
       for (const point of points) writer.record({ ...point, receivedAtMs });
     },
     start,
+    // The MCP tool name is known only after decoding its request. Hold the
+    // original arrival clocks until we know this is not a diagnostics query.
+    prepareMcp() {
+      const from = performance.now();
+      const receivedAtMs = Date.now();
+      const id = current.getStore();
+      return () => start({ source: "host", stage: "mcp" }, from, id, receivedAtMs)();
+    },
     // Startup points use the same bounded queue; no worker competes with Host recovery.
     hostReady() {
       setImmediate(writer.open).unref();

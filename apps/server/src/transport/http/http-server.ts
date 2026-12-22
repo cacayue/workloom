@@ -24,6 +24,7 @@ import { serveAttachment } from "./attachments.ts";
 
 import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
+import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
 
 /** Maximum replay gap and query size for a reconnecting stream. */
 const MAX_REPLAY_EVENTS = 500;
@@ -32,6 +33,7 @@ const SSE_MAX_BUFFERED_BYTES = 1024 * 1024;
 const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
 
 interface TransportOptions {
+  queryRunDetails: QueryRunDetails;
   measurement?: TransportMeasurement | undefined;
   drivers: ProviderDriverRegistry;
   bus: ThreadEventBus;
@@ -42,14 +44,14 @@ interface TransportOptions {
   session: string | undefined;
 }
 
-export const createHttpTransportServer = ({ measurement, drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
+export const createHttpTransportServer = ({ queryRunDetails, measurement, drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
-  const mcp = createMcpServer(host.orchestration.sessions, host.orchestration.call);
+  const mcp = createMcpServer(host.orchestration.sessions, host.orchestration.createHandler(queryRunDetails));
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
   const enrich = (thread: ThreadSummary) => ({ ...thread, ...host.threadCounts(thread.id) });
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService, measurement), {
+  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService, queryRunDetails, measurement), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const instance = randomUUID();
@@ -62,7 +64,7 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
   let closing: Promise<void> | undefined;
   const server = yield* Effect.acquireRelease(
     Effect.tryPromise(() => new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
-      const handle = (req: IncomingMessage, res: ServerResponse, connected?: () => void) => {
+      const handle = (req: IncomingMessage, res: ServerResponse, connected?: () => void, excludeQuery?: () => void) => {
         const controller = new AbortController();
         res.on("close", () => { if (!res.writableEnded) controller.abort(); });
         void (async () => {
@@ -70,7 +72,7 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
             guardLoopbackHost(req);
             if (req.url === MCP_PATH) {
               guardWrite(req);
-              await mcp(req, res);
+              await mcp(req, res, excludeQuery);
               return;
             }
             if (session !== undefined && req.headers.authorization !== "Bearer " + session) throw new ORPCError("UNAUTHORIZED");
@@ -100,7 +102,11 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
             }
             if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
-            if (/^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
+            const runDetails = req.url?.split("?")[0] === "/api/run-details/query";
+            // An MCP credential never authenticates a local-user request.
+            if (runDetails && session === undefined && req.headers.authorization !== undefined)
+              throw new ORPCError("UNAUTHORIZED");
+            if (runDetails || /^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined, previews)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
@@ -170,11 +176,16 @@ export const createHttpTransportServer = ({ measurement, drivers, bus, reads, th
         })();
       };
       const server = createServer(measurement ? (req, res) => {
-        if (req.url === "/api/measurements/desktop") return handle(req, res);
+        const path = req.url?.split("?")[0] ?? "";
+        if (path === "/api/measurements/desktop" || path === "/api/run-details/query") return handle(req, res);
         measurement.request(() => {
-          const path = req.url?.split("?")[0] ?? "";
+          if (path === MCP_PATH) {
+            const record = measurement.prepareMcp();
+            res.once("finish", record);
+            return handle(req, res, undefined, () => res.off("finish", record));
+          }
           const reconnect = threadStreamRoute.test(path) || path === THREAD_INDEX_STREAM_PATH;
-          const stage = reconnect ? "reconnect" : path === MCP_PATH ? "mcp" : "request";
+          const stage = reconnect ? "reconnect" : "request";
           const end = measurement.start({ source: "host", stage });
           if (!reconnect) res.once("finish", end);
           handle(req, res, reconnect ? end : undefined);
