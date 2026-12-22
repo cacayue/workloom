@@ -12,6 +12,7 @@ import type {
 export interface ProviderAdapter {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
+  readonly checkAuthentication?: () => Effect.Effect<boolean, ProviderSessionError>;
   readonly getCapabilities: () => Effect.Effect<ProviderCapabilities, ProviderSessionError>;
   readonly planSelectionTransition?: (
     input: ProviderSelectionTransitionInput,

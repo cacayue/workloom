@@ -15,7 +15,7 @@ import {
   promoteToRunningLocked,
 } from "./attempt-state.ts";
 import * as Effect from "effect/Effect";
-import { RunExecutorError } from "../shared/runtime-errors.ts";
+import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ContinuityIntentMeta } from "./context-continuity.ts";
 import type { DispatchIntent } from "../shared/ports/runtime-stores.ts";
 import * as Semaphore from "effect/Semaphore";
@@ -75,7 +75,9 @@ function prepareAttempt(
         });
       },
       catch: cause => new RunExecutorError({
-        code: "Runtime:DispatchFailed", message: "原模型或固定权限已不可用，请刷新实例后重试。", cause,
+        code: "Runtime:DispatchFailed", message: cause instanceof RuntimeError && cause.params?.reason === "unauthenticated"
+          ? "服务商未登录，请在设置中登录并重新检测。"
+          : "原模型或固定权限已不可用，请刷新实例后重试。", cause,
       }),
     }).pipe(Effect.andThen(state.options.resolveAdapter(input.selection.instanceId)),
       Effect.flatMap(current => current === adapter ? Effect.void : Effect.fail(new RunExecutorError({

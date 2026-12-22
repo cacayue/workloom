@@ -421,7 +421,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       return resolved;
     }
-    async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, isLaunch = false) {
+    async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, phase: "launch" | "send" | "queue" = "send") {
+      const isLaunch = phase === "launch";
       // Receipt lookup precedes prepare: an unpinned legacy retry can only replay an accepted command.
       if (command.intent === "retry" && command.executionMentions?.some(ref => ref.kind === "crew" && !ref.expectedPresetIds?.length)) {
         throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", "无法确认原 Crew 成员，请重新选择后发送。");
@@ -516,6 +517,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
       }
 
+      if (phase !== "queue") {
+        const adapter = await Effect.runPromise(resolveAdapter(selection.instanceId));
+        if (adapter.checkAuthentication) {
+          const authenticated = await Effect.runPromise(adapter.checkAuthentication().pipe(
+            Effect.mapError(() => new RuntimeError("Runtime:ModelUnavailable")),
+          ));
+          if (!authenticated) throw new RuntimeError("Runtime:ModelUnavailable", undefined, { reason: "unauthenticated" });
+        }
+      }
       const resolvedMentions = await validateExecutionMentions(
         command.executionMentions,
         binding.projectId,
@@ -568,7 +578,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     } });
     const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: async command => {
       const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "launch" });
-      try { return await prepare(command, workspaceStore.resolveBinding(command.binding), true); }
+      try { return await prepare(command, workspaceStore.resolveBinding(command.binding), "launch"); }
       finally { end(); }
     }, store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
@@ -593,7 +603,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             ? resolveEffectiveThreadContext(head.threadId, head.selection ?? undefined, head.policy ?? undefined)
             : { selection: head.selection ?? undefined, policy: head.policy ?? undefined };
           const preflight = yield* Effect.promise(() => prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
-            ...(effective.selection && { selection: effective.selection }), ...(effective.policy && { policy: effective.policy }) }, binding));
+            ...(effective.selection && { selection: effective.selection }), ...(effective.policy && { policy: effective.policy }) }, binding, "queue"));
           return preflight;
         }));
         if (prepared._tag === "Failure" && Cause.hasInterruptsOnly(prepared.cause)) return yield* Effect.failCause(prepared.cause);

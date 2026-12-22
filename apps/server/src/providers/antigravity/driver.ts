@@ -200,6 +200,11 @@ export function antigravityDriver(
           adapter: {
             instanceId,
             driverKind: "antigravity",
+            checkAuthentication: () => Effect.scoped(Effect.gen(function* () {
+              const authenticated = yield* signedIn(yield* prepare(launch));
+              if (!authenticated) yield* snapshot.refresh;
+              return authenticated;
+            })),
             getCapabilities: () => snapshot.getSnapshot.pipe(Effect.map(current => ({
               ...capabilities,
               supportedRuntimeModes: current.supportedRuntimeModes ?? [],
