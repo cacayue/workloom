@@ -1,7 +1,10 @@
 import { NodeRuntime } from "@effect/platform-node";
 import { Cause, Effect, Exit, Runtime } from "effect";
+import { existsSync } from "node:fs";
 import { createHostProgram } from "./host-program.ts";
 import { HostOccupied } from "./process/provider-process-registry.ts";
+import { hostResources, runtimePaths } from "./shared/runtime-paths.ts";
+import { serveDesktopRunDetails } from "./transport/run-details/server.ts";
 
 function desktopHost() {
   if (!process.send) throw new Error("Desktop Host requires a private IPC channel");
@@ -14,11 +17,16 @@ function desktopHost() {
         else reject(new Error("Invalid desktop handshake"));
       });
     }));
-    const { port, instance, buildId } = yield* createHostProgram(undefined, 0, undefined, session).pipe(
+    const paths = runtimePaths();
+    const { port, instance, buildId, queryRunDetails } = yield* createHostProgram(paths, 0, undefined, session).pipe(
       Effect.tapCause(cause => Effect.sync(() => {
         if (Cause.squash(cause) instanceof HostOccupied) process.send!({ pid: process.pid, error: "HOST_BUSY" });
       })),
     );
+    // Only the deb ships this client. Never publish the Desktop IPC credential.
+    if (process.platform === "linux" && buildId && existsSync(new URL("bin/run-details.js", hostResources))) {
+      yield* serveDesktopRunDetails(paths.stateDir, instance, buildId, queryRunDetails);
+    }
     process.send!({ pid: process.pid, port, instance, buildId });
   });
 }
