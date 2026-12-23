@@ -120,13 +120,14 @@ export function MessageActions({ markdown, header, children }: {
 }
 
 export function AssistantTurnFooter({
-  markdown, timestamp, model, duration, details, onRetry, onFork, forkReason, branchCount = 0,
+  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0,
 }: {
   markdown: string; timestamp: string; model?: string | undefined; duration?: string | null;
-  details: ReactNode; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
+  details: ReactNode; retryPending?: boolean; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
 }) {
   const { t } = useTranslation("workbench");
+  const retryLabel = t(retryPending ? "checkRetryReceipt" : "retryTurn");
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   return (
@@ -136,8 +137,8 @@ export function AssistantTurnFooter({
           <Button
             size="iconSm"
             variant="ghost"
-            aria-label={t("retryTurn")}
-            title={t(onRetry ? "retryTurn" : "retryTurnUnavailable")}
+            aria-label={retryLabel}
+            title={onRetry ? retryLabel : t("retryTurnUnavailable")}
             disabled={!onRetry}
             onClick={onRetry}
           >
@@ -160,7 +161,7 @@ export function AssistantTurnFooter({
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
               >
                 <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
-                <span>{t("retryTurn")}</span>
+                <span>{retryLabel}</span>
               </button>
               <button
                 type="button"

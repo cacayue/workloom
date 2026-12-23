@@ -1,3 +1,4 @@
+import { useDraftStore } from "./draft-store";
 import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
@@ -218,6 +219,9 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
   const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
   const input = turn.input?.sourceKind === "user" ? turn.input : undefined;
+  const retryPending = useDraftStore(state =>
+    Boolean(input && state.threadInputs[threadId]?.pendingRetries?.[input.id]),
+  );
   const receipt = run.status === "succeeded" ? skillReceiptSchema.safeParse(run.result).data : undefined;
   const suffix = turn.target && "\n\n@Agent " + JSON.stringify({ target: turn.target });
   const visiblePrompt = (text: string) => suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
@@ -282,7 +286,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     </TurnProcessFold>];
     if (process.includes(row)) return [];
     return [<Fragment key={row.id}><div data-find-item={row.id}>{row.node}</div>
-      {row === answer && row.message && <AssistantTurnFooter markdown={row.message.text} model={multiple ? undefined : model} duration={duration}
+      {row === answer && row.message && <AssistantTurnFooter retryPending={retryPending} markdown={row.message.text} model={multiple ? undefined : model} duration={duration}
         timestamp={new Date("finishedAt" in run ? run.finishedAt : run.createdAt).toLocaleString(i18n.language)}
         branchCount={turn.branchCount}
         onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
