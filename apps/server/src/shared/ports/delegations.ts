@@ -125,6 +125,7 @@ export interface DelegationStore {
   getByHandle(parent: string, handle: string): DelegationRecord | null;
   getByRequestKey(parent: string, requestKey: string, filters?: DelegationFilters): DelegationRecord | null;
   ownsChild(parent: string, child: string): boolean;
+  steerExecutionRunId?(row: DelegationRecord): string | undefined;
   listByParent(parent: string, childThreadId?: string): DelegationRecord[];
   hasPendingWork(threadId: string): boolean;
   hasActiveDelegations(parent: string): boolean;

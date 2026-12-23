@@ -18,10 +18,10 @@ export function deliveryFacts(inputs: Row[], runs: Row[], attempts: Row[], gaps:
     input.delivery = input.uncertain ? "unknown"
       : input.status === "cancelled" ? steer ? "rejected" : "withdrawn"
       : input.status === "queued" ? input.target_run_id ? "unknown" : "queued"
-      : !run ? steer ? "delivered" : "unknown"
+      : steer ? "delivered" : !run ? "unknown"
       : !attempt ? "notSent" : attempt.dispatch_kind !== "possiblyDelivered" ? attempt.dispatch_kind!
       : attempt.observed ? "delivered" : "unknown";
-    input.delivery_seq = input.delivery === "delivered" ? (run ? attempt?.dispatch_seq : input.steer_seq) ?? null : null;
+    input.delivery_seq = input.delivery === "delivered" ? (steer ? input.steer_seq : attempt?.dispatch_seq) ?? null : null;
   }
 }
 
