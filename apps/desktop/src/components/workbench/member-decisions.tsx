@@ -193,7 +193,7 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
       const prompt = request.kind === "approval" ? request.prompt : request.questions[0]?.prompt;
       const message = outcome && !(review && gone) ? t(outcomeKey[outcome]) : gone ? t(replacement ? "decisionReplaced" : "decisionGone") :
         !writable(entry) ? t("decisionReadOnly") : undefined;
-      return <DecisionRow key={key} group={pending.includes(entry) ? task ? "member" : "parent" : undefined}
+      return <DecisionRow key={key} approval={request.kind === "approval"} group={pending.includes(entry) ? task ? "member" : "parent" : undefined}
         control={review && !gone && <Button size="sm" disabled={!writable(entry) || state !== "ready" || outcome === "checking"}
           onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}>
           {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
@@ -207,7 +207,7 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
     }
     return <section tabIndex={-1} aria-label={t("decisionInbox")} className={requestDockHeight + " mx-auto w-full max-w-[792px] overflow-y-auto border-t border-hairline px-2 text-sm"}>
       {state === "error" && <div role="alert">{t("decisionOffline")} <Button onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>{t("decisionRetry")}</Button></div>}
-      {(count > 0 || parentCount > 0) && <div className="sticky top-0 z-10 flex gap-3 bg-canvas px-2 py-1 font-medium">
+      {(count > 0 || parentCount > 0) && <div className="[@media(min-height:640px)]:sticky top-0 z-10 flex gap-3 bg-canvas px-2 py-1 font-medium">
         {count > 0 && <button className="hover:underline" onClick={event => jump(event.currentTarget,"member")}>{t("decisionMembers")} · {count}</button>}
         {parentCount > 0 && <button className="hover:underline" onClick={event => jump(event.currentTarget,"parent")}>{t("decisionParentPending")} · {parentCount}</button>}
       </div>}
@@ -250,8 +250,8 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
   return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;
 }
 
-function DecisionRow({ group, control, label, prompt, message, expanded, locked, toggle, children }: {
-  group: string | undefined; control: ReactNode;
+function DecisionRow({ approval, group, control, label, prompt, message, expanded, locked, toggle, children }: {
+  approval: boolean; group: string | undefined; control: ReactNode;
   label: string; prompt: string | undefined; message: string | undefined; expanded: boolean; locked: boolean;
   toggle: () => void; children: ReactNode;
 }) {
@@ -263,9 +263,28 @@ function DecisionRow({ group, control, label, prompt, message, expanded, locked,
       row.current?.scrollIntoView({ block: "nearest" });
     }
   }, [message]);
-  return <div ref={row} data-group={group} data-recheck={control ? "" : undefined} tabIndex={-1} onFocusCapture={() => { focused.current = true; }}
+  return <div ref={row} data-group={group} data-recheck={control ? "" : undefined} tabIndex={-1} onFocusCapture={event => {
+      focused.current = true;
+      if (expanded && event.target.matches("button:focus-visible") && !event.target.hasAttribute("aria-expanded")) {
+        event.currentTarget.scrollIntoView({ block: "nearest" });
+      }
+    }}
+    onClickCapture={event => {
+      if (!approval || !expanded || !(event.target instanceof Element) || !event.target.closest("fieldset button")) return;
+      const card = event.currentTarget;
+      const dock = card.closest("section");
+      if (!dock) return;
+      const bounds = card.getBoundingClientRect();
+      const inset = parseFloat(getComputedStyle(card).scrollMarginTop);
+      // Reveal the owner before accepting a decision. Longer requests must remain scrollable.
+      if (bounds.height + inset <= dock.clientHeight && bounds.top < dock.getBoundingClientRect().top + inset) {
+        event.preventDefault();
+        event.stopPropagation();
+        card.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    }}
     onBlurCapture={event => { if (event.relatedTarget && !row.current?.contains(event.relatedTarget)) focused.current = false; }}
-    className="scroll-mt-9 break-words rounded-md border-b border-hairline px-2 py-1.5">
+    className="[@media(min-height:640px)]:scroll-mt-9 break-words rounded-md border-b border-hairline px-2 py-1.5">
     <button type="button" className="flex w-full items-start gap-2 text-left hover:bg-hover" aria-expanded={expanded} onClick={toggle}>
       <ChevronRight aria-hidden className={expanded ? "mt-0.5 size-4 shrink-0 rotate-90" : "mt-0.5 size-4 shrink-0"} />
       <span className="min-w-0 flex-1"><strong className={locked ? "font-medium" : "font-medium text-amber"}>{label}</strong>

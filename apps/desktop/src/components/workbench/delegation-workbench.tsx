@@ -188,6 +188,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   </Popover.Root>;
 
   return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
+    {props.showHeader && !props.titleInBar && narrow && (showingMember || reading) && <h1 className="sr-only">{title}</h1>}
     <section ref={parent} onClickCapture={props.decisionSurface ? event => {
       if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
     } : undefined} tabIndex={-1} aria-label={title} className={(showingMember || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
@@ -356,6 +357,15 @@ function MemberFollowUpPane({
     return () => { positions.set(selected.id, node.scrollTop); };
   }, [thread, selected.id]);
 
+  const [queuedInput, setQueuedInput] = useState<string>();
+  const receipt = view?.status === "ready" && view.snapshot.inputs?.some(input =>
+    input.id === queuedInput && input.status === "queued");
+  useLayoutEffect(() => {
+    if (!receipt || !scroll.current) return;
+    scroll.current.scrollTop = scroll.current.scrollHeight;
+    setQueuedInput(undefined);
+  }, [receipt]);
+
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
     setDrafts(previous => ({ ...previous, [thread]: { text, doc } }));
   }
@@ -381,6 +391,7 @@ function MemberFollowUpPane({
         if (invert && expectedRunId) setMode("steer");
         return;
       }
+      if (!expectedRunId) setQueuedInput(accepted.inputId);
       attempts.current.delete(thread);
       setMode("queue");
     } finally {

@@ -156,7 +156,7 @@ export function InspectorPanel({
                       aria-pressed={selected}
                       title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.title}
                       onClick={() => onSelectTab(tab.id)}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+                      className="flex h-6 min-w-6 flex-1 cursor-pointer items-center gap-1.5 text-left"
                     >
                       <TabIcon tab={tab} />
                       <span className="truncate font-medium">{tab.title}</span>
@@ -170,7 +170,7 @@ export function InspectorPanel({
                         onCloseTab(tab.id);
                       }}
                       className={cn(
-                        "flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted hover:bg-active hover:text-primary",
+                        "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted hover:bg-active hover:text-primary",
                         !selected && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
                       )}
                     >
@@ -223,7 +223,7 @@ export function InspectorPanel({
                     aria-pressed={activeFile.viewMode === "preview"}
                     onClick={() => onChangeViewMode(activeFile.id, "preview")}
                     className={cn(
-                      "inline-flex h-5 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
+                      "inline-flex h-6 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
                       activeFile.viewMode === "preview"
                         ? "bg-active text-primary"
                         : "text-secondary hover:text-primary",
@@ -237,7 +237,7 @@ export function InspectorPanel({
                     aria-pressed={activeFile.viewMode === "source"}
                     onClick={() => onChangeViewMode(activeFile.id, "source")}
                     className={cn(
-                      "inline-flex h-5 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
+                      "inline-flex h-6 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
                       activeFile.viewMode === "source"
                         ? "bg-active text-primary"
                         : "text-secondary hover:text-primary",

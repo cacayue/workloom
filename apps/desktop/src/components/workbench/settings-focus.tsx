@@ -279,6 +279,7 @@ export function SettingsFocus({
 
             {activeSection === "general" ? (
               <SettingsGeneralSection
+                pending={pending}
                 values={general}
                 defaults={generalDefaults}
                 envLocks={generalEnvLocks}

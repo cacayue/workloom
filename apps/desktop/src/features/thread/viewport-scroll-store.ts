@@ -129,7 +129,13 @@ export function useReadingViewport(
       fold.top = trigger.getBoundingClientRect().top;
       release();
     };
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver(entries => {
+      const link = view.querySelector<HTMLElement>("[data-file-link]:focus");
+      if (link && entries.some(entry => entry.target === view)) {
+        link.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        record();
+        return;
+      }
       if (fold.anchor?.isConnected) {
         const delta = fold.anchor.getBoundingClientRect().top - fold.top;
         if (Math.abs(delta) > 0.5) view.scrollBy(0, delta);

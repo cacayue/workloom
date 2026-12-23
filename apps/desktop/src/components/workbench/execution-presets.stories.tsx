@@ -201,7 +201,7 @@ function ExecutionPresetsStory(args: StoryArgs) {
                 },
               }));
             }
-            return true;
+            return { inputId: body.commandId };
           }}
           onRespond={async () => {}}
           onRetry={() => {}}

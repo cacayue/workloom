@@ -278,8 +278,10 @@ export function WorkbenchShell() {
     const link = source.current;
     source.current = null;
     requestAnimationFrame(() => {
-      if (link?.isConnected && link.getClientRects().length) link.focus({ preventScroll: true });
-      else document.getElementById("right-surface-toggle")?.focus();
+      if (link?.isConnected && link.getClientRects().length) {
+        link.focus({ preventScroll: true });
+        link.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      } else document.getElementById("right-surface-toggle")?.focus();
     });
   }, []);
   function toggleSurface() {
