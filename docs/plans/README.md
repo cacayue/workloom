@@ -6,6 +6,8 @@
 
 - [凭据请求：向 Agent 交付私密临时文件（Later · Workbench，设计待评审，仅规划）](2026-12-23-secret-request/PLAN.md)
 
+- [工作树初始化：依赖就绪后再启动 Agent（Later · Workbench，A 范围已确认，仅规划）](2026-12-23-worktree-setup/PLAN.md) · [技术调研](2026-12-23-worktree-setup/research.md) · [验收旅程](2026-12-23-worktree-setup/acceptance.md)
+
 - [设置五区简化与服务商按需启用（v1 已签字）](2026-12-22-settings-focus/PLAN.md)
 
 - [Provider 能力发现与执行解耦（已合入，P0 完成，P1–P4 待补验）](2026-12-22-provider-capabilities/PLAN.md) · [图文评审](2026-12-22-provider-capabilities/review.html)
