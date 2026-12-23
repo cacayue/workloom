@@ -13,6 +13,9 @@ interface Context {
   };
 }
 interface Extension {
+  getActiveTools?(): string[];
+  getSettings?(): { defaultTools?: string[] };
+  setActiveTools?(names: string[]): void;
   on(
     name: "session_start",
     handler: (event: unknown, context: Context) => void,
@@ -32,7 +35,7 @@ interface Extension {
 
 function policy(pi: Extension) {
   const mode = process.env.WORKLOOM_PI_MODE;
-  const mountedTools = new Set(process.env.WORKLOOM_PI_TOOLS?.split(","));
+  const mountedTools = new Set(process.env.WORKLOOM_PI_TOOLS?.split(",").filter(Boolean));
   const denied = {
     block: true,
     reason: "Workloom denied this operation",
@@ -60,9 +63,27 @@ function policy(pi: Extension) {
     );
     return approved ? undefined : denied;
   });
-  pi.on("session_start", (_, ctx) =>
-    ctx.ui.notify("workloom:policy:v1:" + mode),
-  );
+  pi.on("session_start", (_, ctx) => {
+    if (
+      (mode === "approval-required" || mode === "full-access") &&
+      pi.getActiveTools && pi.setActiveTools && pi.getSettings
+    ) {
+      const active = new Set(pi.getActiveTools());
+      const size = active.size;
+      // Pi replays the previous read-only loadout. Only add tools: removing
+      // restored names also discards pending MCP registrations.
+      if (
+        ["read", "grep", "find", "ls"].every(name => active.has(name)) &&
+        !["bash", "edit", "write"].some(name => active.has(name))
+      ) {
+        const defaults = pi.getSettings().defaultTools ?? ["read", "bash", "edit", "write"];
+        for (const name of defaults) active.add(name);
+      }
+      for (const name of mountedTools) active.add(name);
+      if (active.size !== size) pi.setActiveTools([...active]);
+    }
+    ctx.ui.notify("workloom:policy:v1:" + mode);
+  });
 }
 
 export default Object.assign(policy, { path: import.meta.filename });
