@@ -22,4 +22,25 @@ pnpm ui:inspect --mode journey-preflight --url "$DESKTOP" --host-version "$BUILD
 - 首次对话：先确认预检 DISTINCT_CONTEXTS 和单次真实发送授权，再将模式改为 journey-reopen。在交互终端按提示亲自操作单独启动的 Chromium，每步确认页面稳定、移开指针再按 Enter。脚本不代发。空态不得有线程，首答和手选必须已进入线程，否则不保存该步截图。截图保留可见内容，仅允许指定资料。AWAITING_REVIEW 须另核对首发、自动选中、空态、历史手选和完整可见问答。异常时查看已保存的步骤，不重发。
 - 迟到：transport 的 connection 和 ordinal 仅在同一页内解释。结束记录用 lastOrdinal 指向该连接最后一帧（0 表示无帧）。failed.canceled 只表示浏览器是否标记取消，不能据此判定应用主动关闭；响应前失败记 stream-request-failed。monotonicSeconds 为 Chromium 时间，time 是采集端墙钟毫秒。两页都收到同步就绪且无异常才记 OBSERVED；采集失败、异常帧或连接中断记 INCOMPLETE。当前没有应用分支与录像对时，lateTerminal 为 BLOCKED，即使预检进程正常退出也不能为此发送。
 
-按目标选读：[线程](features/thread-workbench.md)、[工作区](features/workspace-worktree.md)、[设置](features/settings.md)、[工作台工具](features/workbench-tools.md)、[Provider](features/provider-runtime.md)。并发或协议风险可参考[独立属性模型](formal/lightweight-property-models.md)和[状态机模型](formal/tla-and-statecharts.md)。
+## 当前旅程
+
+- [线程](features/thread-workbench.md)：J-CONV-01 至 07（02A、02B 分场）、归档、#412 双场。
+- [工作区](features/workspace-worktree.md)：J-WS-01 至 04，隔离写入。
+- [设置](features/settings.md)：J-SET-01 至 04。
+- [Provider](features/provider-runtime.md)：J-PR-01 至 04，目录、模型与权限恢复。
+- [工作台工具](features/workbench-tools.md)：J-TOOL-01 至 04，命令输出。
+- [协作](features/collaboration.md)：成员选择、派发核账、待办与成果。
+- [运行详情](features/run-details.md)：原消息、三端归属、撤权与重放。
+
+并发或协议风险可参考[独立属性模型](formal/lightweight-property-models.md)和[状态机模型](formal/tla-and-statecharts.md)。
+
+## P4
+
+这是限期观察，不增加交付门禁。先看[唯一索引](../../../docs/work/m1.10-test-system-pilot.md#p4-index)状态，不向独立验真人展示历史答案。仅在采样中执行以下步骤；满四例或接入后首次里程碑复盘开始，先到即停止新登记。停止后仍完成已登记样本的证据汇总。
+
+1. **在结果出现前选样。** 从用户目标判断是否改变可观察的归属、重放或恢复。排除参与试点设计的旧题、纯文档、样式和行为不变的重构。设计阶段已消除的风险单列。符合条件就按首次独立送验时间连续纳入，失败、无缺陷和不可比都保留。
+2. **先登记。** 交付负责人在里程碑主工作树串行更新索引，写前重读主索引并核对复盘启动时间。首次复盘由负责人在同一登记队列先写停收及带时区的截止时间，再发起只读审计。若审计已先启动，以实际启动时间为界，立即暂停新登记并核对在途项；截止前漏报按原序补核，截止时及之后的任务不占位。用原工作项和独立交付的行为标识去重，多领域只占一位；重试、修复、换提交或跨工作树复验追加原行证据。并发送验按时间排序，同刻按标识排序。无写权或索引不可达时把时间和标识交负责人按原顺序补录，不自行另开计数。
+3. **A 先独立判断。** 只交用户目标、必要环境、权限与候选，按原有检查和旅程验真。先保存首次发现阶段、结果、耗时和证据，再看实现者结论、历史答案或新增提示。发现真实失败立即按原流程处理，不为实验推迟修复。
+4. **B 只增加对应检查或旅程。** 按[原协议](../../../docs/plans/2026-12-23-test-system-refactor/04-evaluation.md)固定同一候选、初态和权限，两路均保留全部必检。优先复用同条件证据，不重复付费、一次性或有副作用的操作。不能恢复初态、候选变化、权限不同、已提前看到答案或增量已在基线中，注明不可比原因；同一人二次执行不是独立盲测。不得自动扩大 4A、4B 或账号权限。
+5. **交付时回填。** 验真人分别报告 A/B 的判定、首次检出阶段、真实新错、误报、主动与等待分钟、补证轮数、维护差量和证据。未知写未知；同根因合并，分列用户后果。交付负责人在原任务留明细，索引只链证据并更新进度。后续遗漏统一观察至复盘。无缺陷时检出增益未知，不作满分。
+6. **收口。** 第四例登记即停收，交付负责人汇齐结果作阶段总结；里程碑复盘核对遗漏后封存，不足四例不延期。至少一例更早检出真实错误，或结果不减且减少明确重复操作，才考虑同类推广；同时报告误报与成本。仅旧错有效则局部保留，证据不足或无收益则停止扩张。负责人回写决定并移除四个入口的临时提示和本节，保留原索引、证据和有效测试；治理变更按届时权限执行，未获准时封存状态仍阻止采样。
