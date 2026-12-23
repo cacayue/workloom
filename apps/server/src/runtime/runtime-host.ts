@@ -876,10 +876,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const snapshot = await threadRead.snapshot(row.childThreadId, true);
         const run = snapshot?.runs.find(r => r.id === row.boundRunId);
         const input = snapshot?.inputs?.find(i => i.id === run?.inputId);
-        const ownerId = input?.deliveryMode === "steer" ? input.targetRunId : row.boundRunId;
+        if (!run || !input || (row.followUpInputId && input.id !== row.followUpInputId)) return;
+        const ownerId = input.deliveryMode === "steer" ? delegations.steerExecutionRunId?.(row) : run.id;
+        if (!ownerId || (input.deliveryMode === "steer" && input.targetRunId !== ownerId)) return;
         const attempt = snapshot?.attempts.find(a => a.id === row.boundAttemptId && a.runId === ownerId);
         if (!attempt || attempt.native.kind !== "terminal") return;
         const turnId = attempt.native.turnId;
+        const ref = row.resultRefJson && JSON.parse(row.resultRefJson);
+        if (!ref || ref.delegationId !== row.id || ref.boundRunId !== run.id ||
+            ref.boundAttemptId !== attempt.id || ref.turnId !== turnId) return;
         const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
           && h.binding.providerThreadId === attempt.providerThreadId);
         if (history?.status !== "available") return;

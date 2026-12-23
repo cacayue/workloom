@@ -1,3 +1,4 @@
+import { steerExecution } from "./steer-execution.ts";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   DELEGATION_ACTIVE_STATUSES,
@@ -367,6 +368,10 @@ export function readMemberDetailProjection(db: SqliteDb, parentThreadId: string,
       .where(eq(runs.threadId, childThreadId))
       .orderBy(runInsertionOrder)
       .all();
+    const shared = db.$client.prepare(`SELECT d.id, (${steerExecution}) execution FROM delegations d
+      WHERE d.parent_thread_id=? AND d.child_thread_id=? AND d.follow_up_input_id IS NOT NULL`)
+      .all(parentThreadId, childThreadId);
+    const executions = new Map(shared.map(row => [row.id, row.execution]));
     const runIds = childRuns.map(run => run.id);
     const runAttempts = runIds.length
       ? db.select().from(attempts).where(inArray(attempts.runId, runIds)).orderBy(asc(attempts.dispatchedAt), asc(attempts.id)).all().map(rowToAttempt)
@@ -396,7 +401,10 @@ export function readMemberDetailProjection(db: SqliteDb, parentThreadId: string,
 
     return {
       detail: {
-        member,
+        member: { ...member, tasks: member.tasks.map(task => {
+          const executionRunId = executions.get(task.delegationId);
+          return typeof executionRunId === "string" ? { ...task, executionRunId } : task;
+        }) },
         runs: detailRuns,
         readable: true,
       },

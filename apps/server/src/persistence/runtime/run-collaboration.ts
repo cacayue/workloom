@@ -1,3 +1,4 @@
+import { steerExecution } from "./steer-execution.ts";
 import { aggregateAttemptUsages, attemptUsageSchema, DELEGATION_RESULT_DISPOSITIONS } from "@workloom/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 
@@ -48,7 +49,7 @@ export function collaborationFacts(db: DatabaseSync, members: readonly Row[], ga
     LEFT JOIN runs execution ON execution.id=a.run_id AND execution.thread_id=d.child_thread_id
     LEFT JOIN thread_inputs f ON f.id=d.follow_up_input_id AND f.thread_id=d.child_thread_id
     WHERE d.id IN (SELECT value FROM json_each(?)) AND d.bound_run_id IS child.id
-      AND d.follow_up_input_id IS f.id AND (d.bound_attempt_id IS NULL OR execution.id IS NOT NULL)
+      AND d.follow_up_input_id IS f.id AND (d.bound_attempt_id IS NULL OR execution.id=child.id OR execution.id=(${steerExecution}))
     ORDER BY d.id`).all(JSON.stringify(members.map(m => m.id)));
   if (links.length !== members.length) gaps.add("collaboration_incomplete");
   const history = db.prepare(`SELECT h.seq,h.version,h.read_key,h.delegation_id,h.bound_run_id,h.bound_attempt_id,
@@ -56,7 +57,8 @@ export function collaborationFacts(db: DatabaseSync, members: readonly Row[], ga
       CASE WHEN h.claimed_at IS NOT NULL AND p.input_id=i.id THEN p.id END wake_run_id,
       coalesce(execution.id,c.id) execution_run_id,
       h.parent_run_id IS p.id AND h.parent_attempt_id IS pa.id AND h.input_id IS i.id
-        AND h.bound_run_id IS c.id AND (h.bound_attempt_id IS NULL OR execution.id IS NOT NULL) valid
+        AND h.bound_run_id IS c.id AND (h.bound_attempt_id IS NULL OR execution.id=c.id OR
+          (h.bound_run_id=d.bound_run_id AND h.bound_attempt_id=d.bound_attempt_id AND execution.id=(${steerExecution}))) valid
     FROM delegation_history h JOIN delegations d ON d.id=h.delegation_id
     LEFT JOIN runs p ON p.id=h.parent_run_id AND p.thread_id=d.parent_thread_id
     LEFT JOIN attempts pa ON pa.id=h.parent_attempt_id AND pa.run_id=p.id

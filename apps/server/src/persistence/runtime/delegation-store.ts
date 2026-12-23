@@ -1,3 +1,4 @@
+import { steerExecution } from "./steer-execution.ts";
 import { endNotification, enqueueNotification, recordResultAction, readDelegationHistory } from "./delegation-history.ts";
 import { DELEGATION_ACTIVE_STATUSES, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
 import { matchesDelegation, toDelegationSummary } from "../../shared/delegation-projection.ts";
@@ -949,6 +950,14 @@ export function createDelegationStore(db: SqliteDb) {
 
     projectMembers(query: MemberDirectoryQuery, currentParentRunId?: string) {
       return readMemberDirectoryProjection(db, query, currentParentRunId);
+    },
+
+    steerExecutionRunId(row: DelegationRecord) {
+      const id = db.$client.prepare(`SELECT (${steerExecution}) execution FROM delegations d
+        WHERE d.id=? AND d.parent_thread_id=? AND d.child_thread_id=?
+          AND d.bound_run_id=? AND d.bound_attempt_id=?`)
+        .get(row.id, row.parentThreadId, row.childThreadId, row.boundRunId, row.boundAttemptId)?.execution;
+      return typeof id === "string" ? id : undefined;
     },
 
     projectMemberDetail(parentThreadId: string, childThreadId: string, currentParentRunId?: string) {
