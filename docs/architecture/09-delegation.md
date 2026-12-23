@@ -24,8 +24,9 @@
 | `agent_read_thread` | 协作父线程 | `threadId`；默认按 `offset`、`limit` 查 Run；`view: rounds` 用 `beforeInputId`、`limit`；`view: input` 指定 `inputId` | 只读当前线程或授权直属子线程。按轮列出未投递输入和送达顺序，按需展开本地指令与对应原生消息；返回前重验权限，缺失标明缺口 |
 | `agent_answer` | 协作父线程 | `handle`、`boundRunId`、`attemptId`、`requestId`、`answers: [{ id, values }]` | 仅回答 `agent_ps` 中暴露的非敏感 `user_input` 普通提问；拒绝原生审批与 `isSecret` 敏感问题，拒绝重复问题 `id` |
 | `agent_kill` | 协作父线程 | `handle`；可选 `reason` | 显式取消指定托管委派，与桌面用户取消走同一 Host CAS 路径；停止父生成不触发此操作 |
+| `agent_record_disposition` | 协作父线程 | `handle`、`disposition`，可选 `note` | 直属委派待评审、采用或拒绝；读取与技术消费不代表采用 |
 | `board_read` | 普通线程、直属子线程、协作父线程 | `{ blockId?, after? }`（互斥） | 只读当前线程（或所属父线程）共享工作底稿：空参取授权目录与输入定位，`blockId` 读单块正文，整数 `after` 按游标取增量与 `removedBlockIds`；不触发唤醒，撤权后拒绝读取受限来源 |
-| `board_write` | 普通线程、直属子线程、协作父线程 | 必填 `requestKey`、`title`、`markdown`、`kind`；可选 `blockId`、`baseRevision`、`visibility`、`memberThreadIds`、`sources`、`checkedThrough`、`supersedes` | 按 `blockId`+`baseRevision` 条件更新或新建共享工作底稿（支持多块并发合并、同块冲突返回最新修订重读、`requestKey` 去重，`decision` 须带 `sources`）；子线程不可改写父级决定块，写入不触发父唤醒 |
+| `board_write` | 普通线程、直属子线程、协作父线程 | 必填 `requestKey`、`title`、`markdown`、`kind`；可选 `blockId`、`baseRevision`、`visibility`、`memberThreadIds`、`sources` | 按 `blockId`+`baseRevision` 条件更新或新建共享工作底稿（支持多块并发合并、同块冲突返回最新修订重读、`requestKey` 去重）；子线程不可改写他人贡献，历史决定只读，写入不触发父唤醒 |
 
 ### 真实参数纠错、静态前缀与鉴权（当前实现）
 

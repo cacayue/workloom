@@ -126,7 +126,7 @@ export function boardFixture(en: boolean, scene: BoardScene) {
   function projection(restricted = false): BoardView {
     threadsContract.board["~orpc"].inputSchema!.parse({ params: { threadId: parent } });
     return threadsContract.board["~orpc"].outputSchema!.parse({
-      cursor: scene === "empty" ? 0 : blocks.length + Number(scene === "edited"), removedBlockIds: [], checkedThrough: [],
+      cursor: scene === "empty" ? 0 : blocks.length + Number(scene === "edited"), removedBlockIds: [],
       blocks: scene === "empty" ? [] : blocks.map(block =>
         restricted && block.blockId === "midnight" ? { ...block, sources: [] } : block),
     });

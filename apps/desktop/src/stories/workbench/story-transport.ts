@@ -268,7 +268,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       }
       if (path.endsWith("/diff/summary")) return json(threadsContract.gitDiffSummary["~orpc"].outputSchema, { kind: "unavailable" });
       if (path.endsWith("/board")) return json(threadsContract.board["~orpc"].outputSchema,
-        { cursor: 0, blocks: [], checkedThrough: [], removedBlockIds: [] });
+        { cursor: 0, blocks: [], removedBlockIds: [] });
       if (path === "/api/run-details/query") return json(runDetailsContract.query["~orpc"].outputSchema,
         { mode: "replace", throughSeq: 0, cursor: "empty", hasMore: false, gaps: [], entries: lost && body.by === "command" && body.id === lost.commandId ? [
           { key: "command:" + lost.commandId, fact: { command_id: lost.commandId, input_id: lost.inputId, run_id: null, created_at: lost.acceptedAt } },

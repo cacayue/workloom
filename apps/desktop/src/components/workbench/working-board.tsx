@@ -97,8 +97,7 @@ function BoardDocument({ view, readSource, reading, ...directory }: Directory & 
 }) {
   const { t } = useTranslation("workbench");
   const names = useBoardNames(directory);
-  const current = (block: BoardBlock) => block.kind === "decision" && !block.superseded;
-  const blocks = [...view.blocks].sort((a, b) => Number(current(b)) - Number(current(a)));
+  const blocks = view.blocks;
   if (!blocks.length) return <div className="space-y-2 py-8">
     <h3 className="font-semibold">{t("boardEmpty")}</h3>
     <p className="text-sm text-secondary">{t("boardEmptyHint")}</p>
@@ -135,10 +134,10 @@ function BoardDocument({ view, readSource, reading, ...directory }: Directory & 
         </details>;
       }
       return <section key={block.blockId}>
-        <p className={cn("mb-1 text-[13px] font-medium", current(block) ? "text-sage" : "text-secondary")}>
+        <p className="mb-1 text-[13px] font-medium text-secondary">
           {t(labels[block.kind])}
         </p>
-        <h3 data-i18n-preserve className={cn("mb-1.5 font-semibold", current(block) ? "text-xl" : "text-base")}>{block.title}</h3>
+        <h3 data-i18n-preserve className="mb-1.5 font-semibold text-base">{block.title}</h3>
         {content}
       </section>;
     })}

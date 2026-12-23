@@ -29,15 +29,12 @@ export const boardWriteSchema = z.strictObject({
   baseRevision: revision.exactOptional(),
   title: z.string().max(256).regex(/\S/),
   markdown: z.string().max(32768).regex(/\S/),
-  kind,
+  kind: kind.exclude(["decision"]),
   visibility: visibility.exactOptional(),
   memberThreadIds: z.array(id).min(1).max(128).exactOptional(),
   sources: z.array(position).max(32).exactOptional(),
-  checkedThrough: z.array(position).max(32).exactOptional(),
-  supersedes: reference.exactOptional(),
 }).refine(v => (v.blockId === undefined) === (v.baseRevision === undefined))
-  .refine(v => (v.visibility === "members") === (v.memberThreadIds !== undefined))
-  .refine(v => v.kind !== "decision" || !!v.sources?.length);
+  .refine(v => (v.visibility === "members") === (v.memberThreadIds !== undefined));
 
 const block = z.object({
   blockId: id, revision, title: z.string(), markdown: z.string(), kind,
@@ -48,7 +45,7 @@ const block = z.object({
 });
 export const boardViewSchema = z.object({
   cursor: z.int().nonnegative(), blocks: z.array(block),
-  checkedThrough: z.array(source), removedBlockIds: z.array(id),
+  removedBlockIds: z.array(id),
 });
 export type BoardRead = DeepReadonly<z.infer<typeof boardReadSchema>>;
 export type BoardWrite = DeepReadonly<z.infer<typeof boardWriteSchema>>;

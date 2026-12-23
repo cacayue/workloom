@@ -67,7 +67,7 @@ const argumentHints: Record<string, string> = {
   agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."}}.',
   agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
   agent_interrupt: 'First verify handle, title/taskSummary, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
-  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
+  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","note":"..."}.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };

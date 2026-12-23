@@ -25,7 +25,6 @@ import { DelegationContext } from "@/features/thread/delegation-context";
 import type { MemberView } from "@/features/thread/delegation-member";
 import { useDraftStore, type CrewMixSelection } from "@/features/thread/draft-store";
 import {
-  comparablePair,
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
@@ -201,7 +200,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
     .map(request => ({ task, request })));
   const deliveries = tasks.filter(task => task.resultReady);
-  const pair = active && threadId && comparablePair(deliveries) ? deliveries : [];
+  const pair = active && threadId && deliveries.length === 2 ? deliveries : [];
   const comparison = useQueries({ queries: pair.map(task => ({
     queryKey: ["delegation-result", threadId, task.id, task.boundRunId],
     enabled: !!task.boundRunId, gcTime: 0, retry: false,

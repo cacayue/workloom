@@ -57,9 +57,6 @@ function projectDispositionFields(row: DelegationRecord) {
   return {
     businessDisposition,
     ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
-    ...(row.resultDisposition?.candidateRef && {
-      candidateRefNote: "Recorded candidateRef is a pointer only, not proof of actual implementation; verify workspace candidate directly.",
-    }),
   };
 }
 
@@ -486,7 +483,7 @@ export function buildContinuityPlan(input: {
 
   // Compute contiguous provable native original coverage boundary strictly within this thread
   // for (targetInstanceId, targetProviderThreadId) post-compaction.
-  // Never substitute Board checkedThrough or index-only delta delivery for native original delivery proof.
+  // Never substitute index-only delta delivery for native original delivery proof.
   let coveredThroughInputId: string | null = null;
   let postCompactionNativeThroughInputId: string | null = null;
   let coverageBroken = false;
@@ -689,23 +686,18 @@ export function buildContinuityPlan(input: {
 
     let boardPayload: unknown;
     if (board && board.blocks.length > 0) {
-      const decisionIds = board.blocks.filter(b => b.kind === "decision" && !b.superseded).map(b => b.blockId);
       if (compactBoard) {
         truncatedSections.push("board");
         boardPayload = {
           cursor: board.cursor,
           blockCount: board.blocks.length,
-          decisionCount: decisionIds.length,
           truncated: true,
-          paginationHint: "Use board_read({}) to inspect board blocks and checkedThrough.",
+          paginationHint: "Use board_read({}) to inspect board blocks.",
         };
       } else {
         boardPayload = {
           cursor: board.cursor,
           blockCount: board.blocks.length,
-          decisionBlockIds: decisionIds,
-          authorCheckedThroughNote: "Author review checkpoints only; not proof of delivery to this native session.",
-          checkedThrough: board.checkedThrough,
         };
       }
     }

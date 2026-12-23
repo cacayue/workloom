@@ -34,11 +34,10 @@ const sharedBoardTools = [
   }) },
   { name: "board_write", description: "Save goal changes, vetoes, key findings or handoffs. Edit with blockId + baseRevision.", inputSchema: object({
     requestKey: string, blockId: string, baseRevision: { type: "integer" }, title: string, markdown: string,
-    kind: { type: "string", enum: ["proposal", "decision", "counterexample", "question", "note"] },
+    kind: { type: "string", enum: ["proposal", "counterexample", "question", "note"] },
     visibility: { type: "string", enum: ["parent", "members", "shared"] },
     memberThreadIds: { type: "array", items: string },
-    sources: { type: "array", items: position }, checkedThrough: { type: "array", items: position },
-    supersedes: object({ blockId: string, revision: { type: "integer" } }, ["blockId", "revision"]),
+    sources: { type: "array", items: position },
   }, ["requestKey", "title", "markdown", "kind"]) },
 ] as const;
 
@@ -85,10 +84,10 @@ export const orchestrationTools = [
   { name: "agent_interrupt", description: "Interrupt one active child Run by handle and expectedRunId without cancelling the member.", inputSchema: object({
     handle: string, expectedRunId: string, requestKey: string, reason: string,
   }, ["handle", "expectedRunId"]) },
-  { name: "agent_record_disposition", description: "Record adopted, rejected or pending_review disposition for a child result with basis/candidate.", inputSchema: object({
+  { name: "agent_record_disposition", description: "Record adopted, rejected or pending_review disposition for a child result with an optional note.", inputSchema: object({
     handle: string,
     disposition: { type: "string", enum: [...DELEGATION_RESULT_DISPOSITIONS] },
-    basisInputId: string, boardBlockId: string, candidateRef: string, note: string,
+    note: string,
   }, ["handle", "disposition"]) },
   { name: "agent_presets", description: "Read-only presets and crews: omit view for catalog, crew + crewId, or preset + presetId.", inputSchema: object({
     view: { type: "string", enum: ["catalog", "crew", "preset"] }, crewId: string, presetId: string,

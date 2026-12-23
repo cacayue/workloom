@@ -1,5 +1,4 @@
 import { isAccessDenied } from "@/features/thread/thread-failure";
-import { comparablePair } from "@/features/thread/member-projection";
 import { RUNTIME_ERROR_CODES, type ThreadSnapshotWithHistory, type DelegationSummary, type PendingRequest, type RespondRuntimeRequestBody } from "@workloom/contracts";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -282,7 +281,7 @@ function Deliveries({ tasks, results, inspect }: { tasks: Task[]; results: Decis
   const { t } = useTranslation("workbench");
   const [comparison, setComparison] = useState<string>();
   const delivered = tasks.filter(task => task.resultReady);
-  const comparable = comparablePair(delivered) &&
+  const comparable = delivered.length === 2 &&
     delivered.every(task => results?.[task.id]?.delegationId === task.id && results[task.id]?.body);
   const pair = JSON.stringify(delivered.map(task => [task.id, task.boundRunId, task.resultDisposition]));
   const compare = comparable && comparison === pair;
@@ -300,7 +299,6 @@ function Deliveries({ tasks, results, inspect }: { tasks: Task[]; results: Decis
           task.resultDisposition?.disposition === "rejected" ? t("delegationDispositionRejected") : t("delegationDispositionPending")} {task.resultDisposition?.note}</p>
         {compare && <p data-i18n-preserve className="whitespace-pre-wrap break-words pl-6">{results?.[task.id]?.body}</p>}
       </div>)}</div>
-    {comparable ? <Button onClick={() => setComparison(compare ? undefined : pair)}>{t(compare ? "decisionClose" : "decisionCompare")}</Button> :
-      delivered.length === 2 && <p className="text-secondary">{t("decisionBasis")}</p>}
+    {comparable && <Button onClick={() => setComparison(compare ? undefined : pair)}>{t(compare ? "decisionClose" : "decisionCompare")}</Button>}
   </section>;
 }

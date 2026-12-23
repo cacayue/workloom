@@ -56,11 +56,8 @@ export const delegationResultDispositionRecordSchema = z.object({
 });
 export type DelegationResultDispositionRecord = DeepReadonly<z.infer<typeof delegationResultDispositionRecordSchema>>;
 
-export const recordDelegationDispositionBodySchema = z.object({
+export const recordDelegationDispositionBodySchema = z.strictObject({
   disposition: z.enum(DELEGATION_RESULT_DISPOSITIONS),
-  basisInputId: z.string().min(1).exactOptional(),
-  boardBlockId: z.string().min(1).exactOptional(),
-  candidateRef: z.string().min(1).exactOptional(),
   note: z.string().max(1000).exactOptional(),
 });
 export type RecordDelegationDispositionBody = DeepReadonly<z.infer<typeof recordDelegationDispositionBodySchema>>;

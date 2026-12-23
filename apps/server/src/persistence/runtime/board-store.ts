@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, lte, max, sql } from "drizzle-orm";
+import { and, eq, lte, max } from "drizzle-orm";
 import type { BoardBlock, BoardRead, BoardView, BoardWrite } from "@workloom/contracts";
 import { BoardError, type WorkingBoardStore } from "../../shared/ports/working-board.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
@@ -37,16 +37,6 @@ function project(scope: BoardScope, block: BoardBlock, all: Heads): BoardBlock {
   };
 }
 
-function checkpoints(db: SqliteDb, scope: BoardScope) {
-  const latest = new Map<string, BoardBlock["sources"][number]>();
-  const entries = db.select({ positions: ledger.checkedThrough }).from(ledger)
-    .where(and(eq(ledger.rootId, scope.rootId), eq(ledger.authorThreadId, scope.viewer))).all();
-  for (const { positions } of entries) for (const source of positions) {
-    if (mayReadSource(scope, source.threadId) && source.acceptedSeq > (latest.get(source.threadId)?.acceptedSeq ?? 0))
-      latest.set(source.threadId, source);
-  }
-  return [...latest.values()];
-}
 
 function view(db: SqliteDb, scope: BoardScope, query: BoardRead): BoardView {
   const { cursor, access } = boardCursor(db, scope.rootId);
@@ -73,7 +63,7 @@ function view(db: SqliteDb, scope: BoardScope, query: BoardRead): BoardView {
     blocks.push(projected);
   }
   if (query.blockId && !blocks.length) throw new BoardError("not_found");
-  return { blocks, cursor, removedBlockIds, checkedThrough: checkpoints(db, scope) };
+  return { blocks, cursor, removedBlockIds };
 }
 
 function requireBlock(scope: BoardScope, all: Heads, id: string) {
@@ -84,8 +74,8 @@ function requireBlock(scope: BoardScope, all: Heads, id: string) {
 
 function audience(scope: BoardScope, input: BoardWrite, previous?: BoardBlock) {
   const child = scope.viewer !== scope.rootId;
-  if (child && (input.kind === "decision" || input.supersedes ||
-    (previous && (previous.ownerThreadId !== scope.viewer || previous.kind === "decision" || previous.authorThreadId !== scope.viewer))))
+  if (previous && (previous.kind === "decision" || previous.superseded || previous.supersedes ||
+    (child && (previous.ownerThreadId !== scope.viewer || previous.authorThreadId !== scope.viewer))))
     throw new BoardError("caller_not_authorized");
   const visibility = input.visibility ?? previous?.visibility ?? (child ? "members" : "parent");
   const members = input.memberThreadIds ?? previous?.memberThreadIds ?? (child ? [scope.viewer] : []);
@@ -94,41 +84,6 @@ function audience(scope: BoardScope, input: BoardWrite, previous?: BoardBlock) {
   if (visibility !== "members") return { visibility };
   if (!members.length || members.some(id => !scope.members.has(id))) throw new BoardError("caller_not_authorized");
   return { visibility, memberThreadIds: members };
-}
-
-// Look through revisions too: an in-place correction no longer cites the displaced basis at its head.
-function recordedDecision(db: SqliteDb, basis: BoardBlock["sources"][number]) {
-  return db.select({ id: ledger.blockId }).from(ledger).where(and(
-    eq(ledger.rootId, basis.threadId), sql`json_extract(${ledger.block}, '$.kind') = 'decision'`,
-    sql`exists (select 1 from json_each(${ledger.block}, '$.sources') where json_extract(value, '$.inputId') = ${basis.inputId})`,
-  )).limit(1).get();
-}
-
-function checkDecision(db: SqliteDb, block: BoardBlock, checked: BoardBlock["sources"],
-  previous?: BoardBlock, target?: BoardBlock) {
-  if (block.kind !== "decision") {
-    if (previous?.kind === "decision" || target?.kind === "decision") throw new BoardError("stale_decision");
-    return;
-  }
-  // A checkpoint attests review, not assent. Multiple sources cannot identify which one decided the issue.
-  const [basis] = block.sources;
-  if (!basis || block.sources.length !== 1) throw new BoardError("stale_decision");
-  const latest = latestUserInput(db, basis.threadId);
-  const review = checked.filter(source => source.threadId === basis.threadId);
-  if (!latest || review.length > 1 || (review[0] && review[0].inputId !== latest.inputId))
-    throw new BoardError("stale_decision");
-
-  if (previous?.kind === "decision" && previous.sources.some(s => s.acceptedSeq > basis.acceptedSeq))
-    throw new BoardError("stale_decision");
-  if (target?.kind === "decision" && target.sources.some(s => s.acceptedSeq >= basis.acceptedSeq))
-    throw new BoardError("stale_decision");
-  if (basis.inputId === latest.inputId) return;
-
-  // After another user input, review must be explicit on this request. An already recorded
-  // basis belongs to its original block; a new key cannot fork or revive it.
-  if (!review.length) throw new BoardError("stale_decision");
-  if (previous?.kind === "decision" && previous.sources.some(s => s.inputId === basis.inputId)) return;
-  if (recordedDecision(db, basis)) throw new BoardError("stale_decision");
 }
 
 export function createBoardStore(db: SqliteDb): WorkingBoardStore {
@@ -161,39 +116,25 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
       const access = audience(scope, input, previous);
       if (previous && previous.revision !== input.baseRevision)
         return { status: "conflict", current: project(scope, previous, all) };
-      const target = input.supersedes && requireBlock(scope, all, input.supersedes.blockId);
-      if (target && (target.blockId === input.blockId || previous?.supersedes)) throw new BoardError("invalid_arguments");
-      if (target && (target.revision !== input.supersedes?.revision || target.superseded))
-        return { status: "conflict", current: project(scope, target, all) };
       const sources = previous && !input.sources
         ? previous.sources.filter(source => mayReadSource(scope, source.threadId))
-        : locate(tx, scope, input.sources, input.kind === "decision");
-      const checkedThrough = locate(tx, scope, input.checkedThrough);
-      const supersedes = input.supersedes ?? previous?.supersedes;
+        : locate(tx, scope, input.sources);
       const block: BoardBlock = {
         blockId: input.blockId ?? randomUUID(), revision: (previous?.revision ?? 0) + 1,
         kind: input.kind, markdown: input.markdown, title: input.title, ...access,
         ownerThreadId: previous?.ownerThreadId ?? viewer, authorThreadId: viewer, authorRunId: runId,
-        updatedAt: at, sources, superseded: false, ...(supersedes && { supersedes }),
+        updatedAt: at, sources, superseded: false
       };
-      // Revoking visibility must remain possible even after the decision was replaced.
-      const accessOnly = previous && viewer === rootId && input.visibility && !target &&
-        previous.kind === block.kind && previous.title === block.title && previous.markdown === block.markdown &&
-        isDeepStrictEqual(previous.sources, sources);
-      if (!accessOnly) {
-        if (previous?.superseded) return { status: "conflict", current: project(scope, previous, all) };
-        checkDecision(tx, block, checkedThrough, previous, target);
-      }
       const cursor = boardCursor(tx, rootId).cursor + 1;
       const { blockId, revision } = block;
       tx.insert(ledger).values({ rootId, cursor, blockId, revision, authorThreadId: viewer,
-        requestKey: input.requestKey, request: input, block, checkedThrough }).run();
+        requestKey: input.requestKey, request: input, block, checkedThrough: [] }).run();
 
       // Invalidation only: neither the durable event nor a replay contains Markdown or locators.
       appendThreadEvent(tx, rootId, { kind: "boardChanged" }, at);
       for (const member of scope.members) {
         const recipient = { ...scope, viewer: member };
-        if ([block, previous, target].some(b => b && visible(recipient, b)))
+        if ([block, previous].some(b => b && visible(recipient, b)))
           appendThreadEvent(tx, member, { kind: "boardChanged" }, at);
       }
       return { status: "written", blockId, revision, cursor };

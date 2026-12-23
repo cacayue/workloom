@@ -556,7 +556,7 @@ describe("context-continuity C1 invariants", () => {
     expect(Number(collab.omittedDelegations)).toBeGreaterThan(0);
     expect(collab.paginationHint).toContain("agent_ps");
 
-    // Verify independent projection of rereadable + disposition + candidateRefNote on smaller set.
+    // Verify independent projection of rereadable + disposition + historical reference on smaller set.
     const smallPlan = buildContinuityPlan({
       snapshot: makeSnapshot({ inputs: [i1, i2], runs: [r1, r2], attempts: [a1] }),
       currentRunId: "r2",
@@ -574,7 +574,7 @@ describe("context-continuity C1 invariants", () => {
         readState: expect.objectContaining({ read: true, consumptionState: "interrupted_rereadable" }),
         technicalConsumption: expect.objectContaining({ consumed: false }),
         businessDisposition: "adopted",
-        candidateRefNote: expect.stringContaining("not proof of actual implementation"),
+        resultDisposition: expect.objectContaining({ candidateRef: "commit:1234" }),
       }),
     ]);
     expect(smallCollab.completedUnread).toEqual([

@@ -483,7 +483,7 @@ describe("delegation-store and result notification schema", () => {
     );
   });
 
-  it("rejects adopting incomplete delegations and validates optional basisInputId/boardBlockId", async () => {
+  it("rejects adopting incomplete delegations and records completed results with a note", async () => {
     const dir = createTempDir("workloom-disposition-");
     const dbPath = join(dir, "host-state.sqlite");
     const at = "2026-12-18T00:00:00.000Z";
@@ -494,8 +494,6 @@ describe("delegation-store and result notification schema", () => {
           const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
           const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
           const store = createDelegationStore(db);
-          const parentInput = db.select({ id: threadInputs.id }).from(threadInputs)
-            .where(eq(threadInputs.threadId, parentThreadId)).get()!;
 
           const admitted = store.admit({
             parentThreadId,
@@ -519,51 +517,15 @@ describe("delegation-store and result notification schema", () => {
           expect(() => store.recordResultDisposition(delId, { disposition: "adopted" }, at)).toThrow("Runtime:PolicyNotAllowed");
           expect(store.recordResultDisposition(delId, { disposition: "rejected", note: "interrupted" }, at)?.disposition).toBe("rejected");
 
-          // Completed delegation validates basisInputId and boardBlockId when provided.
           db.update(delegations).set({ status: "completed", settledAt: at, updatedAt: at })
             .where(eq(delegations.id, delId)).run();
-          expect(() => store.recordResultDisposition(delId, { disposition: "adopted", basisInputId: "missing-input" }, at)).toThrow("Runtime:PolicyNotAllowed");
-          expect(() => store.recordResultDisposition(delId, { disposition: "adopted", boardBlockId: "missing-block" }, at)).toThrow("Runtime:PolicyNotAllowed");
-
-          // Seed a valid board block on the parent thread and confirm adoption succeeds.
-          const boardRequest = { requestKey: "rk-board-1", kind: "decision", title: "采用决议", markdown: "采用 d1 结论" } as const;
-          const boardBlock = {
-            blockId: "blk-1",
-            revision: 1,
-            kind: boardRequest.kind,
-            title: boardRequest.title,
-            markdown: boardRequest.markdown,
-            visibility: "parent",
-            ownerThreadId: parentThreadId,
-            authorThreadId: parentThreadId,
-            authorRunId: parentRunId,
-            sources: [],
-            superseded: false,
-            updatedAt: at,
-          } as const;
-          db.insert(boardRevisions).values({
-            rootId: parentThreadId,
-            cursor: 1,
-            blockId: boardBlock.blockId,
-            revision: boardBlock.revision,
-            authorThreadId: parentThreadId,
-            requestKey: boardRequest.requestKey,
-            request: boardRequest,
-            block: boardBlock,
-            checkedThrough: [],
-          }).run();
-
           const adopted = store.recordResultDisposition(delId, {
             disposition: "adopted",
-            basisInputId: parentInput.id,
-            boardBlockId: "blk-1",
-            candidateRef: "commit:deadbeef",
+            note: "accepted",
           }, at, parentRunId);
           expect(adopted).toMatchObject({
             disposition: "adopted",
-            basisInputId: parentInput.id,
-            boardBlockId: "blk-1",
-            candidateRef: "commit:deadbeef",
+            note: "accepted",
             recordedByRunId: parentRunId,
           });
 
