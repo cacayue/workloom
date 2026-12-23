@@ -31,8 +31,16 @@ ref: https://github.com/cacayue/workloom/issues/480
 - R2/R3：context-continuity.test.ts、thread-reference.test.ts。上下文接续和旧引用隔离不是责任协议，不按关键词删除。MCP 与 SSE 中的看板断言随 R3 同步。
 - R3/R4：delegation-store.test.ts、sqlite-persistence.test.ts。区分 v16 历史迁移与当前有效结构，保留迁移、触发器和委派约束检查。
 
+- R2 另授权 host-harness.testkit.ts 仅同步 parent、root 两份预期清单，移除两个交接工具。
+
+## R4 迁移授权
+
+2026-12-23 授权编写前向迁移。仅在隔离新库和可恢复测试副本验证删除 deliverable_associations、responsibility_handoffs、deliverable_responsibilities 及专属索引。先核对历史保留、失效任务撤出及恢复能力，未确认写者退出或存在不可映射记录时必须在调度前阻断。禁止操作日常库和安装版。
+
 ## 验收证据
 
-基线 39d739a3，计划 b69c52e2。R1 隔离候选：Server 类型检查通过，定向测试 51/58；responsibility-handoff.test.ts 的 7 项旧责任行为失败，非联合放行。
+基线 39d739a3，计划 b69c52e2。R1 隔离候选 25b32281：Server 类型检查通过，定向测试 51/58；responsibility-handoff.test.ts 的 7 项旧责任行为失败，非联合放行。
+
+R2 a91025cc：类型检查及定向测试 45/45 通过。隔离新库真实 MCP 发现 parent/root/board 为 14/4/4，旧工具调用拒绝，两个旧 HTTP 入口均返回 404。保留写者锁定、历史引文隔离。证据：本地 artifacts/issue-480/r2/answer.html。
 
 **R4 启动阻断**：旧库可重新领取原责任已失效任务。调度启动前必须在隔离副本复现并核对过期输入、续跑、委派及合批通知；只撤失效项。映射或写者退出不明时拒绝切换。R2 删除旧接口测试不能关闭此反例。
