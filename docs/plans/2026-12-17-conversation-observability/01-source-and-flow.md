@@ -43,12 +43,12 @@
 |---|---|---|
 | Collector · 采集 | 接收公共边界提供的起止、结果和关联标识，形成受控测量 | 不读业务私有状态，不接收任意正文，不执行存储 I/O |
 | Projector · 投影 | 将已确认事实与测量按版本映射为阶段、关联和证据来源 | 不访问数据库、界面或时钟；同样输入产生同样结果 |
-| Recorder · 记录 | 有界缓冲、批量写入、保留及删除；分别管理 A 和获准的 C | 不裁决业务结果，不自行扩大内容权限 |
-| Capture Policy · 录制策略 | 核验对象、类别、代次、撤权与敏感字段，决定哪些内容可以暂存及查看 | 不参与调度；默认关闭，不能证明授权时拒绝 |
+| Recorder · 记录 | 有界缓冲、批量写入、保留及删除；仅保存 A 的脱敏测量 | 不裁决业务结果，不自行扩大内容权限 |
+| Capture Policy · 原录制策略（已撤项） | 核验对象、类别、代次、撤权与敏感字段，决定哪些内容可以暂存及查看 | 不参与调度；默认关闭，不能证明授权时拒绝 |
 | Query · 查询 | 按权限读取业务事实与限期测量，借助同一投影合并、分页和标注缺口 | 只依赖读接口，不发业务命令，不以诊断库替代账本 |
 | Viewer · 展示 | 展示实时和历史时间轴、筛选异常、跳回原记录 | 消费查询结果；不直接读库，不自己推断状态 |
 
-**接线方式。** Host 装配时注入可选的单向测量接口。调用方只交出阶段、操作 ID、可验证的业务键、时间和受控结果，不传执行器对象、事务、异常对象或任意字典。调用不等待写盘，接收端缺失、繁忙或异常都不改变原返回值。已提交的业务事实由查询端读取，不为监控再写一份。Collector 的新增测量由 Recorder 保存，Query 通过 Projector 解释，Viewer 只读 Query。正文另走[录制策略](02-recording.md#所有驱动共用一条录制路径)，不混入 A。
+**接线方式。** Host 装配时注入可选的单向测量接口。调用方只交出阶段、操作 ID、可验证的业务键、时间和受控结果，不传执行器对象、事务、异常对象或任意字典。调用不等待写盘，接收端缺失、繁忙或异常都不改变原返回值。已提交的业务事实由查询端读取，不为监控再写一份。Collector 的新增测量由 Recorder 保存，Query 通过 Projector 解释，Viewer 只读 Query。不向监控传入正文。
 
 ## 五处公共采集边界
 
@@ -66,8 +66,8 @@
 
 - **请求和响应。** 现有客户端 fetch 接收过程路径，尚未显式传入观测上下文。拟由类型化调用层传入请求 ID 和已有命令键，Host 只按已验证的身份与业务结果补齐关联。oRPC 在过程返回处、MCP 在协议返回处分离业务结果与 HTTP 状态。不要靠截取请求体或响应正文解析错误。桌面观测批次沿用写保护并排除自身。
 - **出站调用。** [prepare](../../../apps/server/src/runtime/runtime-host.ts#L417)、[执行前检查点](../../../apps/server/src/runtime/run-dispatch.ts#L54)和[结算检查点](../../../apps/server/src/runtime/attempt-state.ts#L123)各自计时。会话获取单列；[ProviderSessionRuntime](../../../packages/provider-core/src/session/session-runtime.ts#L20) 包装只测调用耗时与结果。不把工作区准备算作模型等待，也不在包装层复制活动尝试状态。
-- **入站事件。** [handleSessionEvent](../../../apps/server/src/runtime/attempt-events.ts#L122) 在没有匹配尝试时也可能通知订阅者，且对回合事件先通知、后调用 [applyTurn](../../../apps/server/src/runtime/attempt-events.ts#L94)。原始回调不能证明归属。只有 Runtime 在回合分支校验会话、尝试、终态和原生回合后，才可把[标准事件](../../../packages/provider-core/src/session/events.ts#L12)计入该轮或交给 C 判断。锁内只确定归属与必要标识，不等写入。迟到、错回合事件不改首响应，不能进入 C。
-- **共享尝试。** [ProviderTurnRef](../../../packages/provider-core/src/session/session-types.ts#L53) 没有 inputId。若[插话](../../../apps/server/src/runtime/attempt-control.ts#L128)将使授权输入和其他输入不可区分，在发出插话前停止该段录制并使旧代次失效，不等驱动回执。A 仍按尝试计量，不能把其余输出归给某条输入。录制不得阻止插话。
+- **入站事件。** [handleSessionEvent](../../../apps/server/src/runtime/attempt-events.ts#L122) 在没有匹配尝试时也可能通知订阅者，且对回合事件先通知、后调用 [applyTurn](../../../apps/server/src/runtime/attempt-events.ts#L94)。原始回调不能证明归属。只有 Runtime 在回合分支校验会话、尝试、终态和原生回合后，才可把[标准事件](../../../packages/provider-core/src/session/events.ts#L12)计入该轮。锁内只确定归属与必要标识，不等写入。迟到、错回合事件不改首响应。
+- **共享尝试。** [ProviderTurnRef](../../../packages/provider-core/src/session/session-types.ts#L53) 没有 inputId。若[插话](../../../apps/server/src/runtime/attempt-control.ts#L128)使输入归属不可区分，只按尝试计量，不将输出推定给某条输入。
 - **桌面恢复。** 连接代次与线程游标一起标记来源，按稳定的运行和消息身份归并。流式终态到达、原生历史经快照补齐、前台真正可见分开记录。回答行折叠或位置变化不重置第一次可见时间。
 
 ### 四条用户旅程，共用上面的采集点
