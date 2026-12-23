@@ -59,6 +59,8 @@ Linux x64 优先用 deb。首次从 Web 迁入，先导出草稿和侧栏偏好�
 
 ## 检查工作
 
+从原回答的「更多消息操作」打开「运行详情」。还没回答时看本轮状态，排队时选「查看发送详情」。查原命令不会重发；从详情定位成员看的是原任务，关闭后恢复之前的浏览位置。[访问范围与续页](../architecture/11-observability.md#查询与运行详情)
+
 命令卡片用来读输出和退出状态，不能像交互终端那样输入命令。从文件链接进入检查器，越界或符号链接逃出目录会被拒绝。逐轮 Diff 与当前工作区的变更范围不同。改绑后若仍看到旧补丁，先核对当前目录与所选轮次，等新结果返回再判断，不能据旧响应操作新目录。
 
 [检查器数据来源](../../apps/desktop/src/DOCUMENTATION.md#目录与检查器) · [命令输出](../work/m1.5-workbench-terminal-output-verify.md) · [文件访问](../work/m1.5-file-links-preview-download.md) · [改绑验收](../work/m1.5-diff-inflight-rebind-race.md)

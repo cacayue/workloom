@@ -49,27 +49,22 @@
 
 ## 消费与采纳
 
+通知入队或合批唤醒只证明投递路径。查看[原成员任务](../../apps/desktop/src/features/thread/original-member.tsx)须核对父子线程、委派、Run 与 Attempt，不能以最新追问代替。
+
 子任务生命周期严格区分五个独立事实，任何一步都不能向前或向后互相推导：
 
 1. **子运行结束**：绑定 Run/Attempt 落终态，结果正文/引用或失败原因落账；
 2. **报告可读**：桌面用户可只读查看报告（`readonly_view`），**用户浏览绝不写入 `readAt`，不推进 `consumptionState`（保持 `awaiting_read`）**；
 3. **父级已读（`processing`）**：父 Agent 通过 MCP `agent_read_result` 读取后，Host 写入 `readAt` 与 `readByRunId`；
 4. **父级已消费（`consumed`）**：[delegation-store.ts](../../apps/server/src/persistence/runtime/delegation-store.ts) 仅在**与 `readByRunId` 相同的那一次父 Run 最终达到 `status = "succeeded"` 时**才核销 `consumedAt` 与 `consumedByRunId`。若该父 Run 读完后失败、取消或中断，结果保持**未消费**并保留重读入口；
-5. **主 Agent 采纳与业务验收分开**：即使已消费，也不等于主 Agent 采纳了成员结论，更不等于业务验收通过（[INV-05](README.md#全局架构公理architectural-invariants)）；主 Agent 须核对当前候选并向用户说明采纳情况、未决项与证据。
+5. **主 Agent 采纳与业务验收分开**：即使已消费，也不等于主 Agent 采纳了成员结论，更不等于业务验收通过（[INV-05](README.md#全局架构公理architectural-invariants)）；按原委派查 `agent_record_disposition` 的待评审、采用或拒绝记录，缺失则未知，见[事实目录](11-facts.md)。主 Agent 须核对当前候选并向用户说明采纳情况、未决项与证据。
 
 ## 设计与实页差距（不迁就实现）
 
-遵循工程规范，以下保留**目标架构/设计契约与当前实页的已知差距**，不修改契约迁就现有实现；任何涉及布局、默认折叠或待办入口的修正须先经同构 Story 人工签字再接线：
-
-| 事项 | 目标设计 / 契约要求 | 当前实页现状（As-Is） | 归属与依据 |
-| --- | --- | --- | --- |
-| **目标差异提示** | `requestedTarget ≠ actualTarget` 时在界面明确提示差异，未知不猜测 | 成员详情选择器展示 `actualTarget`（缺失标未知），未派发条展示 `requestedTarget`，尚未在任务行或成员头并列高亮两者差异 | [delegation-inline-card.tsx](../../apps/desktop/src/features/thread/delegation-inline-card.tsx) · [delegation-workbench.tsx](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) |
-| **宽屏浮卡收起与分栏调宽** | 降低协作噪音且不遮挡待办入口 | 宽屏关闭成员详情回成员浮卡，当前不能整体收起浮卡；成员详情分栏固定比例（`42%` / `max-w-[680px]`），不支持像右侧文件检查器那样拖拽调宽 | [ui-design/README.md#成员协作](../../ui-design/README.md#成员协作) |
-| **消费状态与 Story 摘要** | 消费核销以 Host 账本为准，桌面不臆测采纳 | 桌面任务行不直接展示消费状态；Story 截图中的「计入上限」等辅助摘要并非实页必现字段 | [m1.8-scenario-knowledge.md](../work/m1.8-scenario-knowledge.md) |
-
+[成员协作界面](../../ui-design/README.md#成员协作)及同构 Story 负责布局和人工签字。实页未并列提示请求与实际目标时，核对原任务，缺失不猜；浮卡不能整体收起、分栏不可拖宽，不能据此隐藏待办。任务行不显示消费状态时回查 Host，Story 摘要不能作为实页证据。
 ## 共享工作底稿
 
-**当前实现（F5-A / F5-B / F5-C）**：[Host 与 MCP](../../apps/server/src/runtime/DOCUMENTATION.md#working-board-读写与恢复)已接入 SQLite 修订、授权目录、按块读写和只读投影。普通和子线程只获得底稿工具，不能据此调用委派或历史工具。[工作台](../../apps/desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)在单人和协作主对话中展示同一份只读底稿。
+**当前实现（F5-A / F5-B / F5-C）**：[Host 与 MCP](../../apps/server/src/runtime/DOCUMENTATION.md#working-board-读写与恢复)已接入 SQLite 修订、授权目录、按块读写和只读投影。底稿权限不授予委派或跨线程历史访问，见[各角色的独立读取范围](09-delegation.md#会话角色与对象范围)。[工作台](../../apps/desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)在单人和协作主对话中展示同一份只读底稿。
 
 每个主线程默认有一份 Working Board，单人可用，授权直属子线程共享同一份。它随主线程保留，不随执行者更换而重建，也不按子线程生成摘要。默认可用不要求每轮填写；空白时仍能直接委派和交付。
 

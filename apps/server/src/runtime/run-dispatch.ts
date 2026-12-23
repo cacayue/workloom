@@ -1,5 +1,5 @@
 import { attemptLinks, measureRun, measureAttempt } from "./run-measurement.ts";
-import { reachable } from "../mcp/orchestration-handlers.ts";
+import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
@@ -87,6 +87,9 @@ function prepareAttempt(
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );
+    // Both claim paths may beat listen(). Wait only in this dispatch fiber, before reading live authority.
+    const selectMount = isMcpReachable(capabilities) && state.options.mountSelector
+      ? yield* state.options.mountSelector : undefined;
     const delegated = state.options.delegations?.activePolicyForRun(input.runId);
     const policy = delegated ? yield* Effect.try({
       try: () => resolveDelegationPolicy({
@@ -96,17 +99,16 @@ function prepareAttempt(
       }),
       catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
     }).pipe(Effect.tapError(failPreparation)) : input.policy;
-    const sessions = state.options.sessions;
     const isManagedChild = Boolean(delegated || state.options.delegations?.managedChild(input.threadId));
     const enabled = !isManagedChild && state.options.delegations?.rootCollaborationEnabled(input.threadId) === true;
-    const mcpReady = Boolean(sessions?.endpointUrl && reachable(capabilities));
     const mcpScope = isManagedChild ? "board" as const : enabled ? "parent" as const : "root" as const;
+    const toolMount = selectMount?.(mcpScope);
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
         ...(measurement && { measurement }),
         ...(capabilities.compactionObservation && { compactionObservation: capabilities.compactionObservation }),
-        ...(mcpReady && { sessions, mcpScope }),
+        ...(toolMount && { toolMount }),
         threadId: input.threadId,
         runId: input.runId,
         attemptId,

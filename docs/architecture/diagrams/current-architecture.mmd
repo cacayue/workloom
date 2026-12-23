@@ -1,5 +1,5 @@
 ---
-title: Workloom 当前实现架构（As-Is · 含 M1.8 已接线能力）
+title: Workloom 当前实现架构（As-Is · 含条件性本机 CLI）
 config:
   theme: base
   themeVariables:
@@ -23,11 +23,15 @@ flowchart TB
     ELEC -.-> UI
   end
 
+  DEV["开发 CLI · 已运行的回环 Host"]
+  DEB["Linux deb · 仅含客户端的候选<br/>每连接一页 · 离线不代启"]
   subgraph HOST["本机 Host · apps/server（Node 24 + Effect Layer · host-program.ts）"]
     HTTP["127.0.0.1 HTTP / oRPC + WriteGuard<br/>双路 SSE（/api/threads/stream 与 :threadId/stream）<br/>附件与工作区文件守卫"]
     RT["RuntimeHost 单车道内核<br/>commandId 判重 · 队列/插话 · Run/Attempt · 重启收口"]
     ORCH["OrchestrationFacade / DelegationKernel<br/>按原请求键查账 · 单层委派 · 写互斥 · CAS 取消"]
     SET["SettingsService 与 WorkspaceGit<br/>配置热读/诊断 · Worktree 与 Diff"]
+    Q["运行详情 · 每页核权<br/>本机范围与活动 Agent 分开"]
+    HTTP --> Q
     HTTP --> RT
     HTTP --> ORCH
     HTTP --> SET
@@ -41,11 +45,15 @@ flowchart TB
   end
 
   CLIENT <-->|"oRPC HTTP + 双路 SSE"| HTTP
+  DEV --> HTTP
+  DEB -->|独立只读连接| Q
+  PROV -.->|MCP · 按活动尝试| Q
+  Q --> DB
   HTTP -.->|"附件上传/读取"| DB
   RT --> DB
   ORCH --> DB
   RT --> PROV
-  ORCH -.->|"回环 MCP：底稿读写；协作父级另有委派与预设"| PROV
+  ORCH -.->|"MCP 按角色与可达性挂载"| PROV
   PROV <--> WS
   SET <--> WS
 

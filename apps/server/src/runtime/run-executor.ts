@@ -1,6 +1,6 @@
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { MeasurementRecorder } from "../shared/measurement-context.ts";
-import type { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
+import type { SelectMount } from "../shared/ports/session-mount.ts";
 import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
@@ -37,7 +37,7 @@ import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attemp
 
 export interface RunExecutorOptions {
   readonly measurement?: MeasurementRecorder;
-  readonly sessions?: McpSessionRegistry;
+  readonly mountSelector?: Effect.Effect<SelectMount>;
   readonly delegations?: DelegationStore;
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;
   readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;

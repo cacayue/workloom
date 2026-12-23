@@ -4,7 +4,7 @@
 
 ## 当前实现
 
-基线 d102096d。[运行时](02-runtime-and-providers.md)管理受理、排队、插话和执行；[协作](09-collaboration.md)管理成员结果和交付。主库已有业务记录及局部时间线投影。与 DSH 的会话日志不同，[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)允许裁剪同步流。写入过事件不保证能长期重建。本篇以下均为目标架构，不改变既有执行状态机。
+[运行时](02-runtime-and-providers.md)记录受理、排队、插话和执行，[协作](09-collaboration.md#消费与采纳)记录成员结果。运行详情与原成员定位已接线；[同步流允许裁剪](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)，不能靠它永久重建历史。原始记录与缺失语义见[事实目录](11-facts.md)。
 
 ## 事实与版本
 
@@ -30,9 +30,9 @@ Thread 是查看入口，Input 表示收到的要求，Run 是 Host 的一次编
 
 ## 查询与运行详情
 
-**当前实现（F3B 候选）**：开发版 CLI 与 MCP 调用同一 [Host 查询](../../apps/server/src/persistence/runtime/run-query.ts)。CLI 使用本机 local；MCP 从有效会话、活动 Run 与 Attempt 取得调用范围，board 和 root 仅限自身，parent 另查获准的直属成员。未建线程的首发拒绝仅原 local 按原命令可见。
+**当前实现**：[Desktop](../../apps/desktop/src/features/thread/DOCUMENTATION.md#怎样核对一次发送的桌面耗时)、[开发 CLI 与含客户端的安装候选](01-technology-stack.md#本机客户端接入)、MCP 复用 [Host 查询](../../apps/server/src/persistence/runtime/run-query.ts)和[返回契约](../../packages/contracts/src/runtime/run-details.ts)。Desktop 与 CLI 使用本机范围；未建线程的首发拒绝仅原 local 按原命令可见。MCP 绑定会话、活动 Run 和 Attempt，root 和 board 只查自身，parent 另查获准的直属成员。[历史引用](09-delegation.md#会话角色与对象范围)不授予整账读取权。
 
-**目标架构**：[本机连接](01-technology-stack.md#本机客户端接入)只解决如何抵达 Host。每次请求和续页仍由 Host 判断谁可读哪些对象，工具可见不代表对象可读。三个入口共用[查询与返回契约](../../packages/contracts/src/runtime/run-details.ts)，按相同权限和水位比较授权投影。访问被拒时清除旧结果及关联定位，不以旧游标或客户端缓存继续展示。
+每页先重验主体、对象和关联范围。同身份、同水位、同过滤条件才比较投影。主体失效或目标不可读时清除旧页与定位，旧游标不能恢复访问。目标仍可见而关联范围缩小时须丢弃越界记录。合法游标被淘汰时按 `cursor_reset` 重建；[客户端](../../apps/desktop/src/features/thread/run-evidence.ts)对 `replace` 整页替换，对 `upsert` 按键合并，重叠项不重复。
 
 只读查询先校验当前对象权限，按原命令、线程、输入或 Run 定位，再读取关联业务记录和限期测量。投影只解释给定记录，不读库、取当前时间或发命令。实时增量与历史重建复用规则；以快照水位接增量，重叠去重，游标失效重新读快照并标缺口。跨线程逐个核权，不从未加载的分页推算总量。
 
@@ -51,7 +51,7 @@ Trace 是从指定操作或运行沿可验证的触发关系展开的只读视�
 
 例如 B、C 合批唤醒 D，D 只读 B。两条唤醒边、一条已证实读取边，未见处置则采用未知。两个入口可共享 D；合计按 Run 去重，不将 D 的全部成本分别归给两项。遍历按边身份去重，保留不同来源；冲突或缺边停止该段并给出依据，不猜上游。
 
-**目标架构**：按[协作边界](09-orchestrator.md#任务优先的协作边界)追查委派、绑定运行、撤出与迟到结果。不提供当前责任人、交接版本或看板裁决视图。旧回执仅作历史证据，查询不补写业务状态。
+**已接线的定位**：[原成员](../../apps/desktop/src/features/thread/original-member.tsx)按原委派、Run 和 Attempt 查看，不能用最新追问替代，也不记父 Agent 已读。核对原消息下方和成员栏是否同指原件，保留 [#456 的错位反例与复验范围](../work/m1.10-f4a.md)。上面的遍历规则是解释约束，不承诺任意深度的完整因果图。按[当前协作边界](09-orchestrator.md#任务优先的协作边界)不重建旧责任人或看板裁决。
 
 ## 诊断授权
 
@@ -59,4 +59,4 @@ Trace 是从指定操作或运行沿可验证的触发关系展开的只读视�
 
 ## 决策与验收边界
 
-优先评估独立诊断存储，新增物理库先复审 ADR 0008。Host 负责人以关闭、正常、慢写、不可用四组对照提出开销和保留预算。未批准不启用相应能力。按[验收方案](../plans/2026-12-17-conversation-observability/03-delivery.md)验证更换驱动、替换存储、新增视图、版本升级和移除监控，均不改变业务裁决。
+[测量隔离](../work/m1.10-f2a.md)采用独立 Worker 和可删除诊断库；隔离实验与默认启用范围分别看原工作项。测量库版本不随主库推断。[M1.10](../milestones/M1.10.md#交付计划) 的 F4B、F5A/B 已撤项，不计通过。[#480](../work/collaboration-cleanup.md) 的真实 Codex 两读一消与受控 Provider 四端同水位是不同样本，不能合并成真实驱动全链验收。

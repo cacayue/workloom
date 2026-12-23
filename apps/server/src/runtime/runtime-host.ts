@@ -6,8 +6,8 @@ import { buildContinuityPlan } from "./context-continuity.ts";
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
-import { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
-import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
+import { isMcpReachable } from "../shared/mcp-reachability.ts";
+import type { SelectMount } from "../shared/ports/session-mount.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
 import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
@@ -33,7 +33,6 @@ import {
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { FrozenDelegationAdoptionSnapshot } from "../shared/ports/delegations.ts";
-import type { QueryRunDetails } from "../shared/ports/run-details.ts";
 import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
@@ -124,9 +123,9 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
   } catch { return undefined; }
 }
 
-function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder) {
+function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder, mountSelector?: Effect.Effect<SelectMount>) {
   return Effect.gen(function* () {
-    const { authorizeAgent, board, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { board, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -279,12 +278,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
-    const sessions = new McpSessionRegistry();
     // The session event pump cannot close its own scope while processing the terminal event.
     const idle = yield* Queue.unbounded<ThreadId>();
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({
-        store, sessions, delegations, now, resolveAdapter, resolveModel, liveHub,
+        store, ...(mountSelector && { mountSelector }), delegations, now, resolveAdapter, resolveModel, liveHub,
         ...(measurement && { measurement }),
         onPendingRequestsChanged: id => {
           const parent = delegations.managedChild(id)?.parentThreadId;
@@ -587,10 +585,41 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
     } });
     const send = makeSend();
+    let mountsReady = !mountSelector;
+    if (mountSelector) yield* Effect.forkScoped(Effect.gen(function* () {
+      yield* mountSelector;
+      mountsReady = true;
+      Queue.offerUnsafe(wake, undefined);
+    }));
+
+    // Only bypass the unpublished endpoint for drivers known not to use MCP.
+    // Probe outside SQLite transactions; never retain a preflight across publication.
+    type InstanceId = FirstExecutionContext["selection"]["instanceId"];
+    const withoutMount = new Map<InstanceId, boolean>();
+    const skipThreads = new Set<ThreadId>();
+    const checkDriver = (id: InstanceId) => Effect.gen(function* () {
+      if (mountsReady || withoutMount.has(id)) return;
+      const bypass = yield* resolveAdapter(id).pipe(
+        Effect.flatMap(adapter => adapter.getCapabilities()),
+        Effect.map(capabilities => !isMcpReachable(capabilities)),
+        Effect.catch(() => Effect.succeed(false)),
+      );
+      withoutMount.set(id, bypass);
+    });
+    const canClaim = (context: FirstExecutionContext) => mountsReady || withoutMount.get(context.selection.instanceId) === true;
     const nextClaim = Effect.gen(function* () {
-      const ready = yield* storeOperation(() => store.claimNext(now(), { isWriterBlockedForCwd }));
+      const unknown = new Set<InstanceId>();
+      const ready = yield* storeOperation(() => store.claimNext(now(), { isWriterBlockedForCwd, canClaim(context) {
+        const id = context.selection.instanceId;
+        if (!mountsReady && !withoutMount.has(id)) unknown.add(id);
+        return canClaim(context);
+      } }));
       if (ready) return { claim: ready, recheck: true };
-      const head = yield* storeOperation(() => store.nextInput());
+      if (unknown.size) {
+        for (const id of unknown) yield* checkDriver(id);
+        return { claim: null, recheck: false };
+      }
+      const head = yield* storeOperation(() => store.nextInput(skipThreads));
       if (!head) return null;
       const claim = yield* measureRun(measurement, "preflight", { threadId: head.threadId, inputId: head.id },
         checkoutGate.withPermit(Effect.gen(function* () {
@@ -609,11 +638,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           return preflight;
         }));
         if (prepared._tag === "Failure" && Cause.hasInterruptsOnly(prepared.cause)) return yield* Effect.failCause(prepared.cause);
+        if (prepared._tag === "Success" && !mountsReady) {
+          const context = prepared.value.firstContext;
+          yield* checkDriver(context.selection.instanceId);
+          if (!canClaim(context)) {
+            skipThreads.add(head.threadId);
+            return null;
+          }
+        }
         const cause = prepared._tag === "Failure" ? Cause.squash(prepared.cause) : null;
         return yield* storeOperation(() => store.finishPreflight(head, prepared._tag === "Success"
           ? { firstContext: prepared.value.firstContext, binding: prepared.value.checkedBinding }
           : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
-          now(), executor.listPendingRequests(head.threadId).length > 0, { isWriterBlockedForCwd }));
+          now(), executor.listPendingRequests(head.threadId).length > 0, { isWriterBlockedForCwd, skipThreads }));
       })));
       return { claim, recheck: false };
     });
@@ -687,6 +724,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     Queue.offerUnsafe(wake, undefined);
     yield* Effect.gen(function* () {
       yield* Queue.take(wake);
+      skipThreads.clear();
+      withoutMount.clear();
       while (accepting) {
         const next = yield* nextClaim;
         if (!next) break;
@@ -875,13 +914,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (!result) throw new RuntimeError("Thread:NotFound");
         return result;
       },
-      orchestration: {
-        sessions,
-        facade: orchestrationFacade,
-        createHandler: (queryRunDetails: QueryRunDetails) => createOrchestrationHandler({
-          runDetails: { queryRunDetails, authorizeAgent }, sessions, board, now, store: delegations, facade: orchestrationFacade, presets,
-        }),
-      },
+      orchestration: { facade: orchestrationFacade },
       attachments,
       readReference,
       checkComposerTarget: composerTarget,
@@ -1087,6 +1120,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 }
 
 export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
-export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder) {
-  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces, resolveDriverDisplayName, paths, processMonitor, measurement));
+export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder, mountSelector?: Effect.Effect<SelectMount>) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces, resolveDriverDisplayName, paths, processMonitor, measurement, mountSelector));
 }

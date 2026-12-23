@@ -22,6 +22,8 @@
 
 ## 三段式管道
 
+冻结包只固定设计与开发之间的输入，不是[普通工具](03-workbench-and-tools.md#工具结果契约)的必经步骤，也不为一般文件写入增加审批。视觉规范与签字见 [UI 入口](../../ui-design/README.md)。
+
 ![设计交接三段式管道：纯设计画布 design-studio、单次冻结 design-handoff 交接包、开发侧按栈转换与人工签字/4A 验收](diagrams/design-handoff-pipeline.png)
 
 [放大 SVG](diagrams/design-handoff-pipeline.svg) · [Mermaid 源](diagrams/design-handoff-pipeline.mmd) · [核心图示总览](diagrams/index.html)

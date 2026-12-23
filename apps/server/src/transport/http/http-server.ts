@@ -1,7 +1,7 @@
 import { observe } from "../../shared/measurement-context.ts";
 import type { TransportMeasurement } from "../../shared/measurement.ts";
 import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
-import { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
+import type { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
@@ -34,6 +34,7 @@ const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId",
 
 interface TransportOptions {
   queryRunDetails: QueryRunDetails;
+  mcp: ReturnType<typeof createMcpServer>;
   measurement?: TransportMeasurement | undefined;
   drivers: ProviderDriverRegistry;
   bus: ThreadEventBus;
@@ -44,9 +45,8 @@ interface TransportOptions {
   session: string | undefined;
 }
 
-export const createHttpTransportServer = ({ queryRunDetails, measurement, drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
+export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
-  const mcp = createMcpServer(host.orchestration.sessions, host.orchestration.createHandler(queryRunDetails));
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
   const enrich = (thread: ThreadSummary) => ({ ...thread, ...host.threadCounts(thread.id) });
@@ -209,6 +209,5 @@ export const createHttpTransportServer = ({ queryRunDetails, measurement, driver
   }
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-  host.orchestration.sessions.endpointUrl = `http://${hostname.includes(":") ? "[" + hostname + "]" : hostname}:${address.port}${MCP_PATH}`;
   return { server, port: address.port, instance, buildId, url: `http://${hostname}:${address.port}`, close: () => close(server) };
 });

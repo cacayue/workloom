@@ -9,7 +9,6 @@ import { BoardError, type WorkingBoardStore } from "../shared/ports/working-boar
 import { boardReadSchema, boardWriteSchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import {
-  isMcpReachable,
   OrchestrationFacadeError,
   type OrchestrationFacade,
   type OrchestrationFacadeDiagnostics,
@@ -18,8 +17,7 @@ import {
 import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
 import { runDetailsQuerySchema } from "@workloom/contracts";
-import type { QueryRunDetails } from "../shared/ports/run-details.ts";
-import type { RuntimeStores } from "../shared/ports/runtime-stores.ts";
+import type { ReadAsAgent } from "../shared/ports/run-details.ts";
 
 const text = z.string().min(1);
 const nonBlankText = z.string().regex(/\S/);
@@ -134,7 +132,7 @@ const psArgsSchema = z.strictObject({
 });
 
 type Dependencies = {
-  runDetails?: { queryRunDetails: QueryRunDetails; authorizeAgent: RuntimeStores["authorizeAgent"] };
+  runDetails?: ReadAsAgent;
   board: WorkingBoardStore;
   now: () => string;
   sessions: McpSessionRegistry;
@@ -142,8 +140,6 @@ type Dependencies = {
   facade: OrchestrationFacade;
   presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
 };
-
-export const reachable = isMcpReachable;
 
 const detailedFacadeErrorCodes = new Set<OrchestrationFacadeErrorCode>([
   "skill_missing",
@@ -187,30 +183,13 @@ export function createOrchestrationHandler(deps: Dependencies) {
       const query = runDetailsQuerySchema.safeParse(args);
       if (!query.success) throw new ToolError("invalid_arguments",
         'Use {"by":"command|thread|input|run","id":"...","limit":100} with optional cursor, limit 1–500.');
-      const caller = { threadId: parentThreadId, instanceId, providerSessionId };
-      const authorize = () => {
-        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
-        const scope = access.authorizeAgent(caller);
-        if ((session.scope === "board") !== (scope.rootId !== parentThreadId) ||
-            (session.scope === "parent" && !store.rootCollaborationEnabled(parentThreadId))) reject("caller_not_authorized");
-        return scope;
-      };
       try {
-        let scope = authorize();
-        const { runId, attemptId } = scope;
-        const recheck = () => {
-          scope = authorize();
-          if (scope.runId !== runId || scope.attemptId !== attemptId) reject("caller_not_authorized");
-        };
-        // A time-bounded reference to another thread is not a grant to inspect its whole ledger.
-        const page = await access.queryRunDetails(query.data, query.data.cursor, query.data.limit, {
-          key: JSON.stringify([session.sessionKey, runId, attemptId]),
-          threadId: parentThreadId,
-          canRead: id => id === parentThreadId || (session.scope === "parent" && scope.members.has(id)),
-          recheck,
-        });
-        recheck();
-        return page;
+        return await access({
+          sessionKey: session.sessionKey, scope: session.scope, threadId: parentThreadId, instanceId, providerSessionId,
+          assertLive() {
+            if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          },
+        }, query.data);
       } catch (cause) {
         if (cause instanceof BoardError) reject("caller_not_authorized");
         if (cause instanceof RuntimeError && cause.code === "Run:NotFound") reject("not_found");

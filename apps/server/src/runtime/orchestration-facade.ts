@@ -1,3 +1,4 @@
+import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import type { workspaceGit } from "./workspace-git.ts";
 import { withChildRequests } from "./child-decisions.ts";
 import type { RunExecutorShape } from "./run-executor.ts";
@@ -101,10 +102,6 @@ export class OrchestrationFacadeError extends Error {
     this.code = code;
     this.diagnostics = diagnostics;
   }
-}
-
-export function isMcpReachable(capabilities: ProviderCapabilities) {
-  return capabilities.supportsMcpConfig === true && capabilities.mcpToolsReachable === true;
 }
 
 function reject(code: OrchestrationFacadeErrorCode, message?: string): never {
