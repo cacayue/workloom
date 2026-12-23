@@ -48,3 +48,5 @@ R2 a91025cc：类型检查及定向测试 45/45 通过。隔离新库真实 MCP 
 R3 b4d4a2e（插话修复 826a2d9）：隔离新库回环 MCP 两读一消未自动采用，显式处置成功，旧字段拒绝。首次全量 331/332，R1 额外 running 条件误拒已领取的首次插话，恢复原条件后重放用例和全量 332/332 通过。旧文档链接修复后 gov:all 通过。o200k_base 对照 39d739a3 → R3 静态指令 Token：parent 855 → 543，root 398 → 168，board 225 → 174，不含工具定义。证据：本地 artifacts/issue-480/r3/answer.html、count.py、tokens.log。待 R5 真机和完整门禁。
 
 R4：另获授权将 board_revisions.checked_through 的非空记录归档并清除旧列与占位写入。v17 在隔离库验证新装、升级、重开、拒绝未确认写者及事务回滚。旧库原可领取 old，升级后仅 valid 可用，混合通知仅余 good。修复终态插话共用 Attempt 被误拒，以及 v14 明确只读运行被当成写者（首次 331/332）。最终 check 六项、39 文件 332 项通过。证据：本地 artifacts/issue-480/r4/ 下 claim.log、cutover-readback.log、board-v17.log、check-v17.log、test-v17.log。待独立验收。
+
+R5 首轮 e04d5111 未通过：责任表为空时跨线程 Attempt 错绑漏检。移除通用映射检查的责任行前提；仅重建涉及责任绑定的批次，保留 v9 历史通知指针。隔离副本四组对照：有无责任行均拒绝错绑、保留 v16，正常副本均升级 v17。最终 check 6/6、测试 332/332。证据：artifacts/issue-480/r5/empty-cross-fixed.log、check-fixed.log、test-fixed.log。已获准仅在隔离开发版复用现有 Codex 登录执行最小合成双成员协作和返修，待独立复验。

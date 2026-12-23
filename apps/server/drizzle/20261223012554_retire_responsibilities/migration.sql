@@ -52,8 +52,7 @@ INSERT INTO cutover_guard SELECT 1,
   AND NOT EXISTS (
     SELECT 1 FROM thread_inputs i LEFT JOIN runs r ON r.id=i.continuation_json->>'sourceRunId'
     WHERE i.source_kind='continuation' AND i.status='queued' AND r.thread_id IS NOT i.thread_id
-  )
-WHERE EXISTS (SELECT 1 FROM deliverable_responsibilities) OR EXISTS (SELECT 1 FROM deliverable_associations);
+  );
 --> statement-breakpoint
 
 -- Walk from each explicit binding to its descendants. A direct binding cuts inheritance.
@@ -98,7 +97,11 @@ LEFT JOIN delegations d ON d.id=j.value->>'delegationId' AND d.parent_thread_id=
   AND d.notified_input_id=i.id AND d.bound_run_id IS j.value->>'boundRunId'
   AND d.bound_attempt_id IS j.value->>'boundAttemptId'
 LEFT JOIN binding b ON b.kind='delegation' AND b.id=d.id
-WHERE i.status='queued' AND i.source_kind='delegation_result' AND EXISTS (SELECT 1 FROM deliverable_responsibilities);
+-- Only batches affected by retirement need reconstruction. Legacy v9 pointers
+-- may have no surviving delegation row and must otherwise remain unchanged.
+WHERE i.status='queued' AND i.source_kind='delegation_result'
+  AND EXISTS (SELECT 1 FROM json_each(i.delegation_meta_json) member
+    JOIN binding bound ON bound.kind='delegation' AND bound.id=member.value->>'delegationId');
 --> statement-breakpoint
 INSERT INTO cutover_guard SELECT 1, NOT EXISTS (SELECT 1 FROM batch WHERE id IS NULL);
 --> statement-breakpoint
