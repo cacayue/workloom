@@ -1,8 +1,9 @@
 import { expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import { Deferred, Effect, Queue } from "effect";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHostProgram } from "../../host-program.ts";
 import { HOST_STATE_BASELINE_USER_VERSION } from "../../persistence/host-state-db.ts";
@@ -11,12 +12,18 @@ import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { fakeProvider } from "./fake-provider.testkit.ts";
 import { post, readFrames } from "./host-harness.testkit.ts";
 
-it.live("upgrades v5, refreshes one provider, and reads the latest attempt usage via HTTP and SQLite", () =>
+const usagePaths =
   Effect.gen(function* () {
     const root = mkdtempSync(join(tmpdir(), "workloom-usage-"));
     yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(root, { recursive: true, force: true })));
     const paths = runtimePaths({ WORKLOOM_HOME: root }, root);
-    const migrationsFolder = join(root, "v5");
+    return paths;
+  });
+
+it.live("migrates a v5 database on host startup", () =>
+  Effect.gen(function* () {
+    const paths = yield* usagePaths;
+    const migrationsFolder = join(dirname(paths.dbPath), "v5");
     cpSync(join(import.meta.dirname, "../../../drizzle"), migrationsFolder, { recursive: true,
       filter: path => (basename(path).match(/^(\d{14})_/)?.[1] ?? "") <= "20261212083851" });
     const version = (db: DatabaseSync) => db.prepare("PRAGMA user_version").get()?.user_version;
@@ -24,6 +31,17 @@ it.live("upgrades v5, refreshes one provider, and reads the latest attempt usage
       const db = yield* openSqliteDatabaseScoped({ dbPath: paths.dbPath, migrationsFolder });
       expect(version(db.$client)).toBe(5);
     }));
+    yield* createHostProgram(paths, 0, [fakeProvider().driver]);
+    const db = new DatabaseSync(paths.dbPath);
+    try { expect(version(db)).toBe(HOST_STATE_BASELINE_USER_VERSION); } finally { db.close(); }
+  }));
+
+it.live("refreshes one provider and counts only the latest usage in the run window", () =>
+  Effect.gen(function* () {
+    const paths = yield* usagePaths;
+    const reference = Date.parse("2026-12-20T12:00:00.000Z");
+    vi.setSystemTime(reference);
+    yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
     const provider = fakeProvider();
     const { url } = yield* createHostProgram(paths, 0, [provider.driver]);
     expect(yield* Effect.promise(() => post(url, "/api/providers/refresh-instance", { instanceId: "codex" })))
@@ -54,10 +72,9 @@ it.live("upgrades v5, refreshes one provider, and reads the latest attempt usage
     expect(yield* get("/api/usage?threadId=other")).toMatchObject({ totals: { attemptCount: 0 } });
     const db = new DatabaseSync(paths.dbPath);
     try {
-      expect(version(db)).toBe(HOST_STATE_BASELINE_USER_VERSION);
       expect(db.prepare("SELECT json_extract(usage_json, '$.outputTokens') AS tokens FROM attempts").get()).toEqual({ tokens: 4 });
-      db.prepare("UPDATE runs SET created_at = ? WHERE id = ?").run(new Date(Date.now() - 48 * 3600000).toISOString(), turn.runId);
-      expect(yield* get("/api/usage?range=24h")).toMatchObject({ byDay: [], byModel: [], byRun: [], providerLimits: [{ instanceId: "codex" }] });
+      db.prepare("UPDATE runs SET created_at = ? WHERE id = ?").run(new Date(reference - 48 * 3600000).toISOString(), turn.runId);
+      expect(yield* get("/api/usage?range=24h")).toMatchObject({ totals: { attemptCount: 0 }, byDay: [], byModel: [], byRun: [], providerLimits: [{ instanceId: "codex" }] });
       expect(yield* get("/api/usage?range=7d")).toMatchObject({ totals: { totalTokens: 14 } });
     } finally { db.close(); }
   }));

@@ -290,7 +290,7 @@ it("pins member steers across Runs and preserves uncertain delivery after parkin
   }));
 
 describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq SSE", () => {
-  it("hides readonly child from sidebar list/index SSE, blocks lifecycle changes with Thread:ReadOnly, and catches up parent/child streams independently", async () => {
+  it.each(["index and stream catch-up", "lifecycle rejection"])("checks read-only child %s", async scenario => {
     await withHost(async ({ url, repo, provider }) => {
       const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
         method: "POST",
@@ -368,12 +368,6 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         consumptionState: "awaiting_read",
       });
 
-      // 1) Sidebar list must hide readonly child thread.
-      const listRes = await httpJson<{ id: string; readOnly?: boolean }[]>(url, "/api/threads");
-      expect(listRes.status).toBe(200);
-      expect(listRes.body.map(t => t.id)).toEqual(["parent-sse"]);
-      expect(listRes.body[0]?.readOnly).toBe(false);
-
       // 2) Child thread snapshot is readable on demand and explicitly marked readOnly: true + parentThreadId.
       const childSnap = await httpJson<{
         throughSeq: number;
@@ -387,32 +381,43 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         parentThreadId: "parent-sse",
       });
 
-      // 3) Lifecycle mutations still fail with 409 Thread:ReadOnly.
-      const writeChecks = [
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/resume`, {
-          method: "POST",
-          body: JSON.stringify({ commandId: "cmd-child-resume" }),
-        }),
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/title`, {
-          method: "PATCH",
-          body: JSON.stringify({ title: "Renamed" }),
-        }),
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/binding`, {
-          method: "PATCH",
-          body: JSON.stringify({ projectId: null, worktreeId: null }),
-        }),
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/settle`, { method: "POST" }),
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/archive`, { method: "POST" }),
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/restore`, { method: "POST" }),
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/runs/${childTurn.runId}/fork`, {
-          method: "POST",
-          body: JSON.stringify({ targetThreadId: "11111111-1111-4111-8111-111111111111" }),
-        }),
-      ];
-      for (const res of await Promise.all(writeChecks)) {
-        expect(res.status).toBe(409);
-        expect(res.body.error.code).toBe("Thread:ReadOnly");
-      }
+      const checkLifecycleRejection = async () => {
+        indexAbort.abort();
+        // 3) Lifecycle mutations still fail with 409 Thread:ReadOnly.
+        const writeChecks = [
+          httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/resume`, {
+            method: "POST",
+            body: JSON.stringify({ commandId: "cmd-child-resume" }),
+          }),
+          httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/title`, {
+            method: "PATCH",
+            body: JSON.stringify({ title: "Renamed" }),
+          }),
+          httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/binding`, {
+            method: "PATCH",
+            body: JSON.stringify({ projectId: null, worktreeId: null }),
+          }),
+          httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/settle`, { method: "POST" }),
+          httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/archive`, { method: "POST" }),
+          httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/restore`, { method: "POST" }),
+          httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/runs/${childTurn.runId}/fork`, {
+            method: "POST",
+            body: JSON.stringify({ targetThreadId: "11111111-1111-4111-8111-111111111111" }),
+          }),
+        ];
+        for (const res of await Promise.all(writeChecks)) {
+          expect(res.status).toBe(409);
+          expect(res.body.error.code).toBe("Thread:ReadOnly");
+        }
+        expect((await httpJson(url, "/api/threads/" + childThreadId)).body).toEqual(childSnap.body);
+      };
+      if (scenario === "lifecycle rejection") return checkLifecycleRejection();
+
+      // 1) Sidebar list must hide readonly child thread.
+      const listRes = await httpJson<{ id: string; readOnly?: boolean }[]>(url, "/api/threads");
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.map(t => t.id)).toEqual(["parent-sse"]);
+      expect(listRes.body[0]?.readOnly).toBe(false);
 
       // 4) Parent reconnects from seqBeforeSpawn and catches up delegationUpdated events to parent's throughSeq.
       const parentFrames = await collectUntilReady(url, `/api/threads/parent-sse/stream?afterSeq=${seqBeforeSpawn}`);
@@ -492,12 +497,21 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         .toBe("Verified clean");
       // 6) Verify index SSE stream never leaked childThreadId on subsequent thread.upserted events.
       await provider.completeTurn(parentTurn);
-      indexAbort.abort();
       // Reopening the desktop needs archived roots, but not children or a change to the regular list.
       await waitFor(() => httpJson<{ thread: { activeRun: unknown } }>(url, "/api/threads/parent-sse"),
         res => res.body.thread.activeRun === null);
       expect((await httpJson(url, "/api/threads/parent-sse/archive", { method: "POST" })).status).toBe(200);
       expect((await httpJson(url, "/api/threads")).body).toEqual([]);
+      try {
+        for (;;) {
+          const event = await nextIndex() as ThreadIndexStreamEvent;
+          if (event.type !== "thread.upserted") continue;
+          expect(event.thread.id).not.toBe(childThreadId);
+          if (event.thread.id === "parent-sse" && event.thread.archivedAt) break;
+        }
+      } finally {
+        indexAbort.abort();
+      }
       const freshIndexAbort = new AbortController();
       try {
         const freshNext = await readFrames(url + "/api/threads/stream", freshIndexAbort.signal);
@@ -510,7 +524,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
   });
 });
 
-it("keeps one Board across solo and delegated runs, rejects retired fields and revokes replay safely", async () => {
+it.each(["retired fields", "visibility and replay"])("checks shared Board %s", async scenario => {
   await withHost(async ({ url, repo, provider }) => {
     const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
       method: "POST", body: JSON.stringify({ name: "Board", workspaceRoot: repo }),
@@ -575,9 +589,13 @@ it("keeps one Board across solo and delegated runs, rejects retired fields and r
     const parent = await connect(await take(), "parent");
     expect(parent.directory.blocks[0]).not.toHaveProperty("markdown");
     expect(parent.directory).not.toHaveProperty("checkedThrough");
+    const checkRetiredFields = async () => {
+      for (const retired of [{ kind: "decision" }, { checkedThrough: [] }, { supersedes: { blockId: original.blockId, revision: 1 } }])
+        expect((await parent.write({ ...initial, ...retired, requestKey: "retired" })).code).toBe("invalid_arguments");
+      expect((await parent.call("board_read")).data).toEqual(parent.directory);
+    };
+    if (scenario === "retired fields") return checkRetiredFields();
     expect(await parent.write(initial)).toEqual(original);
-    for (const retired of [{ kind: "decision" }, { checkedThrough: [] }, { supersedes: { blockId: original.blockId, revision: 1 } }])
-      expect((await parent.write({ ...initial, ...retired, requestKey: "retired" })).code).toBe("invalid_arguments");
     const decision = { ...initial, requestKey: "deny", markdown: "A denied", visibility: "shared",
       sources: [parent.directory.currentInput] };
     const current = await parent.write(decision);
@@ -644,6 +662,9 @@ it("keeps one Board across solo and delegated runs, rejects retired fields and r
       expect((await child.call("board_read", { after: a.cursor })).data).toMatchObject({ removedBlockIds: [mine.blockId], blocks: [] });
       expect((await child.call("board_read", { blockId: mine.blockId })).data).toEqual({ code: "not_found" });
       expect(await parent.write({ ...restrict, requestKey: "hidden", baseRevision: 2 })).toMatchObject({ cursor: 7 });
+      const replay = (await child.call("board_read", { after: a.cursor })).data;
+      expect(replay).toMatchObject({ removedBlockIds: [mine.blockId], blocks: [] });
+      expect(JSON.stringify(replay)).not.toContain("restricted");
     } finally {
       abort.abort();
     }

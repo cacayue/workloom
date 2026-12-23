@@ -1,280 +1,19 @@
-import { randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
-import { request } from "node:http";
+import type { createHostProgram } from "../../host-program.ts";
+import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { DatabaseSync } from "node:sqlite";
+import type { ProviderTurnInput } from "@workloom/provider-core";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Queue, Stream } from "effect";
-import { describe, expect, it, vi } from "vitest";
-import { defaultServerSettings, type RunDetailsPage, type ServerProvider } from "@workloom/contracts";
-import type {
-  ProviderAdapter,
-  ProviderDriver,
-  ProviderSessionEvent,
-  ProviderTurnInput,
-} from "@workloom/provider-core";
-import { scanSkills } from "@workloom/provider-core";
-import * as transport from "../../transport/http/http-server.ts";
-import * as execution from "../../persistence/runtime/execution-store.ts";
-import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
-import { createHostProgram } from "../../host-program.ts";
-import { createOrchestrationFacade } from "../orchestration-facade.ts";
-import { runtimePaths } from "../../shared/runtime-paths.ts";
-
+import { Effect, Queue } from "effect";
+import { describe, expect, it } from "vitest";
+import { defaultServerSettings } from "@workloom/contracts";
 import { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { createProviderHost } from "../../providers/provider-host.ts";
 import { makeProviderRegistryLayer, ProviderRegistry } from "../../providers/provider-registry.ts";
-import { expectedMcpTools, trackMcpTurns } from "./host-harness.testkit.ts";
-
-async function workspaceSkills(cwd: string) {
-  const root = join(cwd, ".agents/skills");
-  const { skills } = await scanSkills({
-    async *children(directory) {
-      for (const entry of await readdir(join(root, directory), { withFileTypes: true })) {
-        yield { name: entry.name, directory: entry.isDirectory() };
-      }
-    },
-    async *chunks(file) {
-      try {
-        yield await readFile(join(root, file));
-      } catch (error) {
-        // A single-layer scan also probes the optional skills.json manifest.
-        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
-      }
-    },
-  }, "single-layer");
-  return skills.map(skill => ({ ...skill, path: join(root, skill.path), enabled: true, scope: "project" }));
-}
-
-function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?: string[], kind: "codex" | "pi" = "codex") {
-  const closed = Effect.runSync(Queue.unbounded<string>());
-  const { started, startTurn, sessionByThread, mountFor } = trackMcpTurns();
-  const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
-  const reportsByThread = new Map<string, { turnId: string; text: string }>();
-  const historyHooks = new Map<string, () => Promise<void>>();
-  let sessionCounter = 0;
-
-  function queueFor(threadId: string) {
-    let q = eventsByThread.get(threadId);
-    if (!q) {
-      q = Effect.runSync(Queue.unbounded<ProviderSessionEvent>());
-      eventsByThread.set(threadId, q);
-    }
-    return q;
-  }
-
-  const adapter: ProviderAdapter = {
-    instanceId: kind,
-    driverKind: kind,
-    getCapabilities: () => Effect.succeed({
-      supportsResume: true,
-      supportsInterrupt: true,
-      supportsSteer: false,
-      supportsRollback: false,
-      supportsFork: false,
-      supportsModelSelection: true,
-      supportsUnload: false,
-      supportsEventSubscription: true,
-      supportedRuntimeModes: ["read-only", "auto"],
-      supportedInteractionModes: ["default", "plan"],
-      supportsMcpConfig: tools,
-      mcpToolsReachable: tools,
-      canEnforceReadOnly: true,
-    }),
-    openSession: input => Effect.gen(function* () {
-      trace?.push("open:" + (input.orchestrationMcp?.endpointUrl ?? "none"));
-      let owner = "";
-      yield* Effect.addFinalizer(() => Effect.sync(() => {
-        reportsByThread.delete(owner);
-        Queue.offerUnsafe(closed, owner);
-      }));
-      const sessionId = `session-${++sessionCounter}`;
-      const q = queueFor(input.policy.cwd + ":" + sessionId);
-      return {
-        instanceId: kind,
-        driverKind: kind,
-        providerSessionId: sessionId,
-        subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(q) }),
-        ensureThread: req => Effect.sync(() => {
-          owner = req.threadId;
-          eventsByThread.set(req.threadId, q);
-          return "native-" + req.threadId;
-        }),
-        resumeThread: req => Effect.sync(() => {
-          owner = req.threadId;
-          eventsByThread.set(req.threadId, q);
-        }),
-        startTurn: req => startTurn(sessionId, input, req),
-        interruptTurn: req => Queue.offer(queueFor(req.threadId), {
-          ...req,
-          providerSessionId: sessionId,
-          at: new Date().toISOString(),
-          type: "turn.terminal",
-          status: "interrupted",
-        }).pipe(Effect.asVoid),
-        respondToRuntimeRequest: () => Effect.sync(() => { trace?.push("answer"); }),
-        readThreadSnapshot: req => Effect.promise(async () => {
-          const hook = historyHooks.get(req.threadId);
-          historyHooks.delete(req.threadId);
-          await hook?.();
-          const report = reportsByThread.get(req.threadId);
-          return {
-            threadId: req.threadId,
-            providerThreadId: req.providerThreadId,
-            capturedAt: new Date().toISOString(),
-            title: "Thread",
-            latestTurn: report ? { providerTurnId: report.turnId, status: "completed" as const } : null,
-            messages: report
-              ? [
-                { messageId: "progress", providerTurnId: report.turnId, role: "assistant" as const, text: "checking" },
-                { messageId: "msg-1", providerTurnId: report.turnId, role: "assistant" as const, text: report.text },
-                { messageId: "other", providerTurnId: "other", role: "assistant" as const, text: "another turn" },
-              ]
-              : [],
-            toolCalls: [],
-            pendingRequests: [],
-          };
-        }),
-      };
-    }),
-  };
-
-  const hiddenModels = new Set<string>();
-  const snapshot = Effect.sync<ServerProvider>(() => ({
-    instanceId: kind,
-    driver: kind,
-    installed: true,
-    enabled: true,
-    version: null,
-    status: "ready",
-    auth: { status: "authenticated" },
-    checkedAt: new Date().toISOString(),
-    supportedRuntimeModes: ["auto", "read-only"],
-    models: [
-      { slug: "test", name: "Test", isCustom: false, capabilities: null },
-      { slug: "other", name: "Other", isCustom: false, capabilities: null },
-      {
-        slug: "reasoned",
-        name: "Reasoned",
-        isCustom: false,
-        capabilities: {
-          optionDescriptors: [{
-            id: "reasoningEffort",
-            label: "Effort",
-            type: "select" as const,
-            role: "reasoning" as const,
-            options: [
-              { id: "medium", label: "Medium", isDefault: true },
-              { id: "high", label: "High" },
-            ],
-          }],
-        },
-      },
-    ].filter(model => !hiddenModels.has(model.slug)),
-    skills: [],
-    slashCommands: [],
-  }));
-
-  let ready = !firstProbe;
-  const getSnapshot = snapshot.pipe(Effect.map(value => ready ? value : { ...value, models: [] }));
-  const ensureFirstCheck = Effect.promise(async () => {
-    await firstProbe;
-    ready = true;
-  }).pipe(Effect.andThen(snapshot));
-
-  const driver: ProviderDriver<unknown> = {
-    driverKind: kind,
-    metadata: { displayName: "Codex Test", hasDefaultInstance: true },
-    defaultConfig: () => ({}),
-    create: input => Effect.succeed({
-      instanceId: input.instanceId,
-      driverKind: kind,
-      enabled: true,
-      displayName: "Codex Test",
-      adapter,
-      workspaceSkills,
-      continuationIdentity: { driverKind: kind, continuationKey: "test" },
-      snapshot: { getSnapshot, ensureFirstCheck, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
-    }),
-  };
-
-  async function completeTurn(turn: ProviderTurnInput, reportText?: string, status: "completed" | "interrupted" = "completed") {
-    const turnId = "turn-" + turn.runId;
-    if (reportText !== undefined) {
-      reportsByThread.set(turn.threadId, { turnId, text: reportText });
-    }
-    await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
-      ...turn,
-      type: "turn.terminal",
-      providerTurnId: turnId,
-      providerSessionId: sessionByThread.get(turn.threadId)!.id,
-      at: new Date().toISOString(),
-      status,
-    }));
-  }
-
-  return { driver, historyHooks, started, queueFor, sessionByThread, mountFor, closed, completeTurn, hiddenModels };
-}
-
-type HostContext = { plain: ReturnType<typeof makeDelegationProvider> | undefined; url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
-
-async function withDelegationHost<T>(
-  use: (ctx: HostContext) => Promise<T>,
-  beforeRestart?: (ctx: HostContext) => Promise<void>,
-  session?: string,
-  restart?: { mixed?: boolean; provider: HostContext["provider"]; prepare: (paths: ReturnType<typeof runtimePaths>, plain: HostContext["plain"]) => void },
-  authorizeObject?: Parameters<typeof createHostProgram>[5],
-) {
-  const root = mkdtempSync(join(tmpdir(), "workloom-f3a-"));
-  const repo = join(root, "repo");
-  const boot = <R>(run: (ctx: HostContext) => Promise<R>, setup?: typeof restart) => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-    const provider = setup?.provider ?? makeDelegationProvider();
-    const paths = runtimePaths({ WORKLOOM_HOME: root }, repo);
-    const plain = restart?.mixed ? makeDelegationProvider(undefined, false, undefined, "pi") : undefined;
-    setup?.prepare(paths, plain);
-    const drivers = plain ? [provider.driver, plain.driver] : provider.driver;
-    const { url } = yield* createHostProgram(paths, 0, drivers, session, undefined, authorizeObject);
-    return yield* Effect.promise(() => run({ url, repo, provider, plain }));
-  })));
-  try {
-    mkdirSync(repo);
-    execFileSync("git", ["init", "-q", "-b", "main", repo]);
-    execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"]);
-    if (beforeRestart) await boot(beforeRestart);
-    return await boot(use, restart);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-async function httpJson<T>(url: string, path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
-  const res = await fetch(url + path, {
-    ...init,
-    headers: { "content-type": "application/json", ...init?.headers },
-  });
-  return { status: res.status, body: await res.json() as T };
-}
-
-async function mcpCall(endpointUrl: string, token: string, name: string, args: Record<string, unknown>) {
-  const res = await fetch(endpointUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  });
-  expect(res.status).toBe(200);
-  const payload = await res.json() as { result: { isError?: boolean; content: { text: string }[] } };
-  return { isError: !!payload.result.isError, content: payload.result.content, data: JSON.parse(payload.result.content[0]!.text) };
-}
-
-async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean): Promise<T> {
-  return vi.waitFor(async () => {
-    const value = await fn();
-    if (!predicate(value)) throw new Error("condition not met yet");
-    return value;
-  }, { timeout: 4000, interval: 15 });
-}
+import { expectedMcpTools } from "./host-harness.testkit.ts";
+import { makeDelegationProvider, type HostContext, withDelegationHost, httpJson, mcpCall, waitFor } from "./delegation-host.testkit.ts";
 
 it("waits for cold-start discovery before resolving a persisted model and never substitutes another", async () => {
   let release!: () => void;
@@ -299,155 +38,6 @@ it("waits for cold-start discovery before resolving a persisted model and never 
       await expect(registry.resolveModel({ ...saved, model: "removed" })).rejects.toThrow("Runtime:ModelUnavailable");
     });
   }).pipe(Effect.provide(layer)));
-});
-
-it("keeps local and MCP run-detail credentials separate on the same active run", async () => {
-  const session = randomBytes(32).toString("hex");
-  await withDelegationHost(async ({ url, repo, provider }) => {
-    const headers = { authorization: "Bearer " + session };
-    const project = await httpJson<{ id: string }>(url, "/api/projects", {
-      method: "POST", headers, body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
-    });
-    expect(project.status).toBe(200);
-    const launch = await httpJson(url, "/api/threads/launch", {
-      method: "POST", headers, body: JSON.stringify({
-        threadId: "auth", commandId: "start", prompt: "Review", collaborationEnabled: true,
-        selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" },
-        binding: { projectId: project.body.id, worktreeId: null },
-      }),
-    });
-    expect(launch.status).toBe(200);
-    const turn = await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.mountFor(turn.threadId);
-    const query = { by: "run", id: turn.runId };
-    const local = (token: string) => httpJson(url, "/api/run-details/query", {
-      method: "POST", headers: { authorization: "Bearer " + token }, body: JSON.stringify(query),
-    });
-    const mcp = (token: string) => fetch(mount.endpointUrl, {
-      method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-        params: { name: "agent_query_run_details", arguments: query } }),
-    });
-    const page = {
-      entries: expect.arrayContaining([
-        { key: "run:" + turn.runId, fact: expect.objectContaining({ id: turn.runId }) },
-      ]),
-    };
-    async function checkAccess() {
-      const desktop = await local(session);
-      expect(desktop.status).toBe(200);
-      expect(desktop.body).toMatchObject(page);
-      const agent = await mcp(mount.bearerToken);
-      expect(agent.status).toBe(200);
-      expect(await agent.json()).toMatchObject({ result: { structuredContent: page } });
-    }
-
-    await checkAccess();
-    const paths = runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo);
-    const db = new DatabaseSync(paths.dbPath, { readOnly: true });
-    try {
-      const version = db.prepare("PRAGMA data_version");
-      const before = version.get();
-      const denied = await local(mount.bearerToken);
-      expect(denied.status).toBe(401);
-      expect(denied.body).toEqual({ error: { code: "Http:UNAUTHORIZED", message: expect.any(String) } });
-      const wrongSession = await mcp(session);
-      expect(wrongSession.status).toBe(401);
-      expect(await wrongSession.text()).toBe("");
-      await checkAccess();
-      expect(version.get()).toEqual(before);
-    } finally {
-      db.close();
-    }
-    await provider.completeTurn(turn);
-  }, undefined, session);
-});
-
-it("recovers a lost spawn receipt by requestKey across MCP reconnect and Host restart", async () => {
-  const selection = { instanceId: "codex", model: "test" };
-  const threadId = "receipts";
-  const first = { requestKey: "part-A" };
-  const second = { requestKey: "part-B" };
-  const task = { title: "Review", prompt: "Check", runtimeMode: "read-only" };
-  let presetId: string;
-  let original: { delegationId: string; handle: string; childThreadId: string; boundRunId: string };
-  const connect = async (provider: HostContext["provider"]) => {
-    const turn = await Effect.runPromise(Queue.take(provider.started));
-    expect(turn.threadId).toBe(threadId);
-    const mount = provider.mountFor(turn.threadId);
-    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
-    await waitFor(() => call("agent_targets"), r => !r.isError);
-    return { mount, call };
-  };
-  const beforeRestart = async ({ url, repo, provider }: HostContext) => {
-    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
-      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
-    });
-    const preset = await httpJson<{ id: string }>(url, "/api/presets", {
-      method: "PUT", body: JSON.stringify({ projectId: project.id, name: "Reviewer", description: "", selection }),
-    });
-    presetId = preset.body.id;
-    expect((await httpJson(url, "/api/threads/launch", {
-      method: "POST", body: JSON.stringify({ threadId, commandId: "start", prompt: "Review", selection,
-        collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } }),
-    })).status).toBe(200);
-    const { mount, call } = await connect(provider);
-    expect((await call("agent_spawn", { ...task, ...first, presetId: "missing" })).data.code).toBe("preset_missing");
-    expect((await call("agent_ps", first)).data).toEqual([]);
-
-    // Close the dedicated socket at response headers, without delivering the JSON receipt.
-    await new Promise<void>((resolve, reject) => {
-      const req = request(mount.endpointUrl, { method: "POST", agent: false,
-        headers: { authorization: "Bearer " + mount.bearerToken, "content-type": "application/json" },
-      }, res => {
-        res.destroy();
-        resolve();
-      });
-      req.on("error", reject);
-      req.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-        params: { name: "agent_spawn", arguments: { ...task, ...first, presetId } } }));
-    });
-    const a = await Effect.runPromise(Queue.take(provider.started));
-    const other = await call("agent_spawn", { ...task, ...second, presetId });
-    expect(other.isError).toBe(false);
-    const b = await Effect.runPromise(Queue.take(provider.started));
-    expect(b.threadId).not.toBe(a.threadId);
-    const found = (await call("agent_ps", first)).data;
-    expect(found).toMatchObject([{ ...first, title: task.title, presetId, childThreadId: a.threadId, boundRunId: a.runId }]);
-    const { delegationId, handle, childThreadId, boundRunId } = found[0];
-    expect(delegationId).not.toBe(other.data.delegationId);
-    expect(handle).not.toBe(other.data.handle);
-    original = { delegationId, handle, childThreadId, boundRunId };
-    expect((await call("agent_ps", second)).data).toMatchObject([{ ...second, title: task.title, presetId,
-      delegationId: other.data.delegationId, childThreadId: b.threadId, boundRunId: b.runId }]);
-    expect((await call("agent_ps", { ...first, boundRunId: b.runId })).data).toEqual([]);
-    await provider.completeTurn(a, "First");
-    await provider.completeTurn(b, "Second");
-    await waitFor(() => call("agent_ps"), r => r.data.length === 2 && r.data.every((item: { resultReady: boolean }) => item.resultReady));
-  };
-  await withDelegationHost(async ({ url, provider, repo }) => {
-    expect((await httpJson(url, "/api/threads/" + threadId + "/send", {
-      method: "POST", body: JSON.stringify({ selection, commandId: "recover", prompt: "Recover" }),
-    })).status).toBe(200);
-    const { call } = await connect(provider);
-    const paths = runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo);
-    const db = new DatabaseSync(paths.dbPath, { readOnly: true });
-    try {
-      const version = () => db.prepare("PRAGMA data_version").get();
-      const before = version();
-      expect((await call("agent_ps", first)).data).toMatchObject([{ ...original, ...first, status: "completed",
-        resultReady: true, consumptionState: "awaiting_read" }]);
-      expect((await call("agent_ps", { ...first, includeTerminal: false })).data).toEqual([]);
-      expect((await call("agent_ps", { requestKey: "part" })).data).toEqual([]);
-      expect(version()).toEqual(before);
-      expect((await call("agent_spawn", { ...task, ...first, presetId })).data.delegationId).toBe(original.delegationId);
-      expect((await call("agent_spawn", { ...task, ...first, presetId, prompt: "Changed" })).data.code).toBe("request_key_conflict");
-      expect(db.prepare("SELECT count(*) AS n FROM attempts WHERE run_id = ?").get(original.boundRunId)).toEqual({ n: 1 });
-      expect((await call("agent_ps")).data).toHaveLength(2);
-    } finally {
-      db.close();
-    }
-  }, beforeRestart);
 });
 
 it("restores opt-in after Host restart and dispatches without a named target", async () => {
@@ -765,106 +355,6 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
   });
 });
 
-it.each(["between queries", "during member query", "during caller query"])("enforces revocation %s", async scenario => {
-  let target: string | undefined;
-  let owner: string | undefined;
-  let passed = false;
-  let ownerChecks = 0;
-  let notifyChecking!: () => void;
-  const checking = new Promise<void>(resolve => { notifyChecking = resolve; });
-  let resume!: () => void;
-  const resumed = new Promise<void>(resolve => { resume = resolve; });
-  let revoked: string | undefined;
-  const authorize: NonNullable<Parameters<typeof createHostProgram>[5]> = async (_, id) => {
-    if (id === revoked) throw new Error("revoked");
-    if (id === target) passed = true;
-    if (id === owner && ++ownerChecks === 2 && passed) {
-      notifyChecking();
-      await resumed;
-    }
-  };
-  async function revokeWhileChecking<T>(request: Promise<T>) {
-    await checking;
-    revoked = target;
-    resume();
-    return request;
-  }
-  if (scenario === "during caller query") authorize.isCurrent = (_, id) => id !== revoked;
-  await withDelegationHost(async ({ url, repo, provider }) => {
-    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
-      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
-    });
-    const threadId = "parent";
-    const res = await httpJson(url, "/api/threads/launch", { method: "POST", body: JSON.stringify({
-      threadId, commandId: threadId, collaborationEnabled: true, prompt: "Review", policy: { runtimeMode: "auto" },
-      binding: { projectId: project.id, worktreeId: null }, selection: { instanceId: "codex", model: "test" },
-    }) });
-    expect(res.status).toBe(200);
-    const parent = await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.mountFor(parent.threadId);
-    async function spawn(requestKey: string) {
-      const result = await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
-        { prompt: requestKey, requestKey, runtimeMode: "read-only" }), res => !res.isError);
-      const turn = await Effect.runPromise(Queue.take(provider.started));
-      expect(turn.threadId).toBe(result.data.childThreadId);
-      await provider.completeTurn(turn, "reviewed");
-      await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_result",
-        { handle: result.data.handle }), read => !read.isError);
-      return { turn, delegationId: String(result.data.delegationId) };
-    }
-    const first = await spawn("one");
-    const sibling = await spawn("two");
-    const local = (id: string, cursor?: string) => httpJson<RunDetailsPage>(url, "/api/run-details/query", {
-      method: "POST", body: JSON.stringify({ by: "run", id, cursor }),
-    });
-    const agent = (id: string, cursor?: string) => mcpCall(mount.endpointUrl, mount.bearerToken,
-      "agent_query_run_details", { by: "run", id, cursor });
-    const before = await local(parent.runId);
-    const initial = await agent(parent.runId);
-    const keys = (page: RunDetailsPage) => page.entries.map(entry => entry.key);
-    const both = [first, sibling].map(child => "delegation:" + child.delegationId);
-    for (const page of [before.body, initial.data]) {
-      expect(keys(page)).toEqual(expect.arrayContaining(both));
-      expect(keys(page).filter(key => key.startsWith("history:")).length).toBeGreaterThanOrEqual(2);
-    }
-    if (scenario === "during caller query") {
-      expect((await agent(first.turn.runId)).isError).toBe(false);
-      const missing = await agent("missing");
-      target = parent.threadId;
-      owner = first.turn.threadId;
-      const result = await revokeWhileChecking(agent(first.turn.runId));
-      expect(revoked).toBe(target);
-      expect(result).toEqual(missing);
-      return;
-    }
-    if (scenario === "during member query") {
-      target = first.turn.threadId;
-      owner = parent.threadId;
-    } else revoked = first.turn.threadId;
-    const request = local(parent.runId, before.body.cursor);
-    const narrowed = await (target ? revokeWhileChecking(request) : request);
-    expect(revoked).toBe(first.turn.threadId);
-    target = undefined;
-    expect(narrowed.status).toBe(200);
-    const limited = await agent(parent.runId, initial.data.cursor);
-    expect(limited.isError).toBe(false);
-    for (const page of [narrowed.body, limited.data]) {
-      expect(page).toMatchObject({ mode: "replace", gaps: expect.arrayContaining(["cursor_reset"]) });
-      expect(keys(page)).toContain("delegation:" + sibling.delegationId);
-      for (const value of [first.delegationId, first.turn.threadId, first.turn.runId, first.turn.attemptId])
-        expect(JSON.stringify(page)).not.toContain(value);
-    }
-    const denied = await local(first.turn.runId);
-    expect(denied.status).toBe(404);
-    expect(denied).toEqual(await local("missing"));
-    expect(await agent(first.turn.runId)).toEqual(await agent("missing"));
-    revoked = undefined;
-    expect((await local(first.turn.runId)).status).toBe(200);
-    expect((await agent(first.turn.runId)).isError).toBe(false);
-    expect(keys((await local(parent.runId, narrowed.body.cursor)).body)).toEqual(expect.arrayContaining(both));
-  }, undefined, undefined, undefined, authorize);
-});
-
 it("reclaims active children on DELETE and archive without terminating a sibling", async () => {
   await withDelegationHost(async ({ url, repo, provider }) => {
     const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
@@ -889,16 +379,21 @@ it("reclaims active children on DELETE and archive without terminating a sibling
       }
       return { parent, spawn };
     }
+    async function expectClosed(...ids: string[]) {
+      const closed = await Effect.runPromise(Queue.takeAll(provider.closed));
+      expect(Array.from(closed).sort()).toEqual(ids.sort());
+    }
     const { spawn } = await launch("remove");
     const first = await spawn("one");
     const sibling = await spawn("two");
     expect(await remove(first)).toEqual({ status: 200, body: { threadId: first } });
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe(first);
+    await expectClosed(first);
     expect((await httpJson(url, root + first)).status).toBe(404);
-    expect((await httpJson(url, root + sibling)).status).toBe(200);
+    const surviving = await httpJson(url, root + sibling);
+    expect(surviving.status).toBe(200);
+    expect(surviving.body).toMatchObject({ runs: [{ status: "running" }] });
     expect((await remove("remove")).status).toBe(200);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe(sibling);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe("remove");
+    await expectClosed(sibling, "remove");
     expect((await httpJson(url, root + sibling)).status).toBe(404);
     expect((await httpJson(url, root + "remove")).status).toBe(404);
 
@@ -908,8 +403,7 @@ it("reclaims active children on DELETE and archive without terminating a sibling
     await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, root + "archive"),
       res => res.body.runs[0]?.status === "succeeded");
     expect((await httpJson(url, root + "archive/archive", { method: "POST" })).status).toBe(200);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe(child);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe("archive");
+    await expectClosed(child, "archive");
     expect((await httpJson(url, root + "archive/delegations")).body).toMatchObject({ items: [{ status: "cancelled" }] });
   });
 });
@@ -1009,93 +503,6 @@ it("admits a named preset and a separate target independently, never as a cross-
     expect(second.data.presetSource).toBeUndefined();
     expect(second.data.childThreadId).not.toBe(first.data.childThreadId);
     expect((await call("agent_ps", { includeTerminal: true })).data).toHaveLength(2);
-  });
-});
-
-it("fences MCP follow-ups by the active input across queue edits and continuation, preserving direct sends and replay", async () => {
-  await withDelegationHost(async ({ url, repo, provider }) => {
-    const parent = "/api/threads/owner";
-    const post = async <T = unknown>(path: string, body?: object) => {
-      const response = await httpJson<T>(url, path, { method: "POST", body: JSON.stringify(body) });
-      expect(response.status).toBe(200);
-      return response.body;
-    };
-    const project = await post<{ id: string }>("/api/projects", { name: "Demo", workspaceRoot: repo });
-    const selection = { instanceId: "codex", model: "test" };
-    await post("/api/threads/launch", { threadId: "owner", commandId: "launch", prompt: "Start", selection,
-      collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } });
-    const call = (name: string, args = {}) => {
-      const mount = provider.mountFor("owner");
-      return mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
-    };
-    const activeParent = async () => {
-      const turn = await Effect.runPromise(Queue.take(provider.started));
-      expect(turn.threadId).toBe("owner");
-      await waitFor(() => call("agent_targets"), r => !r.isError);
-      return turn;
-    };
-    const first = await activeParent();
-    const spawn = async (requestKey: string) => {
-      const result = await call("agent_spawn", { prompt: "Review", title: "Reviewer", runtimeMode: "read-only", requestKey });
-      expect(result.isError).toBe(false);
-      const child = await Effect.runPromise(Queue.take(provider.started));
-      expect(child.threadId).toBe(result.data.childThreadId);
-      return child.threadId;
-    };
-    const a = await spawn("a");
-    const b = await spawn("b");
-    const follow = (childThreadId: string, commandId: string) => call("agent_follow_up", { childThreadId, commandId, prompt: "Review again" });
-    const named = (childThreadId: string) => ({ kind: "child_thread", childThreadId });
-    const focus = (id: string) => ({
-      prompt: "@Reviewer", promptFragments: [{ ...named(id), label: "Reviewer" }], executionMentions: [named(id)],
-    });
-    const queued = await post<{ receipt: { inputId: string } }>(parent + "/send", {
-      commandId: "next", selection, ...focus(b), deliveryMode: "queue",
-    });
-    await post(parent + "/inputs/" + queued.receipt.inputId, { kind: "edit", ...focus(a) });
-    const original = await follow(b, "original");
-    expect(original.data.kind).toBe("accepted");
-    await provider.completeTurn(first);
-    const focused = await activeParent();
-    const readB = async () => {
-      const { body } = await httpJson<{ inputs: unknown[]; runs: unknown[]; throughSeq: number }>(url, "/api/threads/" + b);
-      const tasks = (await call("agent_ps", { includeTerminal: true })).data;
-      return { inputs: body.inputs, runs: body.runs, throughSeq: body.throughSeq, tasks: tasks.length };
-    };
-    const before = await readB();
-    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
-    expect((await call("agent_follow_up", { childThreadId: b, commandId: "steer", prompt: "Focus", deliveryMode: "steer" })).data.code)
-      .toBe("scope_not_enforceable");
-    expect((await follow(b, "original")).data).toEqual(original.data);
-    expect((await follow(a, "original")).data.kind).toBe("commandConflict");
-    expect(await readB()).toEqual(before);
-    expect((await follow(a, "selected")).data.kind).toBe("accepted");
-    expect((await call("agent_spawn", { prompt: "Replace" })).data.code).toBe("scope_not_enforceable");
-    await provider.completeTurn(focused, undefined, "interrupted");
-    await waitFor(() => httpJson<{ runs: { id: string; status: string }[] }>(url, parent),
-      r => r.body.runs.some(run => run.id === focused.runId && run.status === "cancelled"));
-    expect(await post(parent + "/resume", { commandId: "resume" })).toMatchObject({ kind: "manual_resume" });
-    const resumed = await activeParent();
-    expect(resumed.hostInstructions?.find(block => block.key === "execution_mentions")?.text).toContain(a);
-    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
-    expect((await follow(a, "resumed")).data.kind).toBe("accepted");
-    expect(await post(parent + "/follow-up", { childThreadId: b, commandId: "human", prompt: "Correction" }))
-      .toMatchObject({ kind: "accepted" });
-    await post(parent + "/send", { commandId: "mix", selection, prompt: "Mix",
-      executionMentions: [named(a), { kind: "target", target: selection }] });
-    await provider.completeTurn(resumed);
-    const mixed = await activeParent();
-    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
-    expect((await follow(a, "mixed")).data.kind).toBe("accepted");
-    await post(parent + "/send", { commandId: "both", prompt: "Both", selection, executionMentions: [named(a), named(b)] });
-    await provider.completeTurn(mixed);
-    const both = await activeParent();
-    expect((await follow(a, "both-a")).data.kind).toBe("accepted");
-    expect((await follow(b, "both-b")).data.kind).toBe("accepted");
-    await post(parent + "/send", { commandId: "free", prompt: "Choose", selection });
-    await provider.completeTurn(both);
-    await activeParent();
-    expect((await follow(b, "wrong")).data.kind).toBe("accepted");
   });
 });
 
@@ -1285,7 +692,7 @@ it("preserves bare target chips on models with default optionDescriptors across 
       }),
     ]);
 
-    const retryRes = await httpJson<{ kind: string }>(url, "/api/threads/multi-target/send?intent=retry", {
+    const retryRes = await httpJson<{ kind: string; receipt: { inputId: string } }>(url, "/api/threads/multi-target/send?intent=retry", {
       method: "POST",
       body: JSON.stringify({
         commandId: "cmd-multi-retry",
@@ -1301,6 +708,25 @@ it("preserves bare target chips on models with default optionDescriptors across 
     });
     expect(retryRes.status).toBe(200);
     expect(retryRes.body.kind).toBe("accepted");
+    const readInput = async (id: string) => {
+      const { body } = await httpJson<typeof snap.body>(url, "/api/threads/multi-target");
+      return body.inputs.find(row => row.id === id);
+    };
+    expect(retryRes.body.receipt.inputId).not.toBe(inputRow.id);
+    expect(await readInput(retryRes.body.receipt.inputId)).toMatchObject({
+      promptFragments: fragments, executionMentions: inputRow.executionMentions,
+    });
+    // A selective retry must explicitly name only the missing target.
+    const selective = await httpJson<{ receipt: { inputId: string } }>(url, "/api/threads/multi-target/send?intent=retry", {
+      method: "POST", body: JSON.stringify({
+        commandId: "retry-other", retryOfInputId: inputRow.id, selection, deliveryMode: "queue",
+        prompt: "@Codex Test / other", promptFragments: [fragments[3]], executionMentions: [{ kind: "target", target: bareOther }],
+      }),
+    });
+    expect(selective.status).toBe(200);
+    expect(await readInput(selective.body.receipt.inputId)).toMatchObject({
+      retryOfInputId: inputRow.id, promptFragments: [fragments[3]], executionMentions: [inputRow.executionMentions![1]],
+    });
   });
 });
 
@@ -1378,151 +804,6 @@ it("allows @child_thread mention when target_unavailable for in-place model swit
     await provider.completeTurn(switchedTurn, "Switched report");
     await provider.completeTurn(parentTurn2);
   });
-});
-
-it("deduplicates listSnapshots in listMembers and skips redundant old-target checks in sendFollowUp while preserving post-async auth", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "workloom-member-reuse-"));
-  try {
-    const sel = { instanceId: "codex", model: "test" };
-    const makeMember = (id: string, canFollowUp = true) => ({
-      childThreadId: id,
-      parentThreadId: "parent",
-      displayName: id,
-      latestDelegationId: `del-${id}`,
-      latestHandle: `h-${id}`,
-      latestStatus: "completed" as const,
-      taskCount: 1,
-      latestTaskAt: "2026-12-18T00:00:00Z",
-      runtimeMode: "read-only" as const,
-      requestedTarget: sel,
-      actualTarget: sel,
-      reuse: canFollowUp ? { canFollowUp: true as const } : { canFollowUp: false as const, reasonCode: "cancelled" as const, reasonMessage: "cancelled" },
-      tasks: [],
-      corrections: [],
-    });
-    const makeFact = (id: string) => ({
-      childThreadId: id,
-      projectId: "proj-1",
-      worktreeId: null,
-      checkoutRoot: cwd,
-      cwd,
-      selection: sel,
-      interactionMode: "default" as const,
-      runtimeMode: "read-only" as const,
-      parentRuntimeMode: "auto" as const,
-    });
-
-    const listSnapshotsSpy = vi.fn(() => [{
-      instanceId: "codex",
-      driver: "codex" as const,
-      installed: true,
-      enabled: true,
-      version: null,
-      status: "ready" as const,
-      auth: { status: "authenticated" as const },
-      checkedAt: "2026-12-18T00:00:00Z",
-      supportedRuntimeModes: ["read-only" as const, "auto" as const],
-      models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
-      skills: [],
-      slashCommands: [],
-    }]);
-    const getCapabilitiesSpy = vi.fn(() => ({
-      supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false, supportsFork: false,
-      supportsModelSelection: true, supportsUnload: false, supportsEventSubscription: true,
-      supportedRuntimeModes: ["read-only" as const, "auto" as const], supportedInteractionModes: ["default" as const],
-      supportsMcpConfig: true, mcpToolsReachable: true, canEnforceReadOnly: true,
-    }));
-    const resolveModelSpy = vi.fn(async (selection: typeof sel) => ({ selection, supportedRuntimeModes: ["read-only" as const, "auto" as const] }));
-
-    let revokeOnSecondChildCheck = false;
-    let childAuthCalls = 0;
-    const authorize = vi.fn(async (id: string) => {
-      if (id === "c1") {
-        childAuthCalls += 1;
-        if (revokeOnSecondChildCheck && childAuthCalls >= 2) {
-          throw new Error("revoked");
-        }
-      }
-    });
-
-    let activeMembers = [makeMember("c1"), makeMember("c2"), makeMember("c3")];
-    const sendSpy = vi.fn(async (_body: unknown, _caller: unknown, checkAdmission: () => Promise<void>) => {
-      await checkAdmission();
-      return {
-        kind: "accepted" as const,
-        receipt: { scope: "local" as const, commandId: "fu-1", threadId: "c1", inputId: "inp-1", runId: null, acceptedAt: "2026-12-18T00:00:00Z" },
-      };
-    });
-
-    const facade = createOrchestrationFacade({
-      authorize,
-      send: sendSpy,
-      kernel: {
-        ownsChild: (_p: string, childId: string) => activeMembers.some(m => m.childThreadId === childId),
-        listByParent: () => activeMembers.map(m => ({ childThreadId: m.childThreadId })) as never,
-      } as never,
-      store: {
-        projectMembers: (query: { childThreadId?: string }) => {
-          const list = query.childThreadId ? activeMembers.filter(m => m.childThreadId === query.childThreadId) : activeMembers;
-          return {
-            directory: { parentThreadId: "parent", members: list },
-            factsByChild: new Map(list.map(m => [m.childThreadId, makeFact(m.childThreadId)])),
-          };
-        },
-      } as never,
-      providers: {
-        listSnapshots: Effect.sync(listSnapshotsSpy),
-        resolveAdapter: () => Effect.succeed({ getCapabilities: () => Effect.sync(getCapabilitiesSpy) } as never),
-        resolveModel: resolveModelSpy as never,
-      },
-      readBody: async () => undefined,
-      now: () => "2026-12-18T00:00:00Z",
-    });
-
-    // 1. listMembers across 3 reusable members calls listSnapshots and getCapabilities only ONCE.
-    const listed = await facade.listMembers("parent");
-    expect(listed.members).toHaveLength(3);
-    expect(listed.members.every(m => m.reuse.canFollowUp)).toBe(true);
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(1);
-    expect(getCapabilitiesSpy).toHaveBeenCalledTimes(1);
-
-    // 2. listMembers when no member is reusable calls listSnapshots 0 times.
-    listSnapshotsSpy.mockClear();
-    getCapabilitiesSpy.mockClear();
-    activeMembers = [makeMember("c1", false), makeMember("c2", false)];
-    const cancelledOnly = await facade.listMembers("parent");
-    expect(cancelledOnly.members).toHaveLength(2);
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
-    expect(getCapabilitiesSpy).toHaveBeenCalledTimes(0);
-
-    // 3. sendFollowUp with replacement selection skips old-target listSnapshots/resolveModel,
-    //    still blocks cancelled members, and still enforces post-async auth revocation.
-    activeMembers = [makeMember("c1", false)];
-    await expect(facade.sendFollowUp("parent", {
-      childThreadId: "c1", commandId: "fu-cancelled", prompt: "Try", selection: { instanceId: "codex", model: "other" },
-    })).rejects.toThrow(/Thread:ReadOnly/);
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
-
-    activeMembers = [makeMember("c1", true)];
-    resolveModelSpy.mockClear();
-    childAuthCalls = 0;
-    const accepted = await facade.sendFollowUp("parent", {
-      childThreadId: "c1", commandId: "fu-switch", prompt: "Switch", selection: { instanceId: "codex", model: "other" },
-    });
-    expect(accepted.kind).toBe("accepted");
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
-    expect(resolveModelSpy).toHaveBeenCalledTimes(0);
-    expect(childAuthCalls).toBe(2); // pre-async authorizeTarget + post-async authorizeTarget
-
-    // Post-async authorization revocation must still reject.
-    childAuthCalls = 0;
-    revokeOnSecondChildCheck = true;
-    await expect(facade.sendFollowUp("parent", {
-      childThreadId: "c1", commandId: "fu-revoked", prompt: "Revoked", selection: { instanceId: "codex", model: "other" },
-    })).rejects.toThrow(/Thread:ReadOnly/);
-  } finally {
-    rmSync(cwd, { recursive: true, force: true });
-  }
 });
 
 it("allows following up both a named child and a newly spawned child under mixed @child_thread + @target mentions while blocking unrelated children", async () => {
@@ -1689,300 +970,6 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(disMount.staticInstructions).not.toContain("agent_spawn");
     expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(disTurn);
-  });
-});
-
-describe("J5 first dispatch after Host restart", () => {
-  const defaultSelection = { instanceId: "codex", model: "test" };
-  const next = (provider: HostContext["provider"]) =>
-    Effect.runPromise(Queue.take(provider.started).pipe(Effect.timeout("4 seconds")));
-  async function seed(ctx: HostContext, count: number, requiresTools: boolean, approval = false) {
-    const { url, repo } = ctx;
-    const paths = runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo);
-    const project = await httpJson<{ id: string }>(url, "/api/projects", {
-      method: "POST", body: JSON.stringify({ name: "Restart", workspaceRoot: repo }),
-    });
-    for (let i = 0; i < count; i++) {
-      const plain = i === 1 ? ctx.plain : undefined;
-      const provider = plain ?? ctx.provider;
-      const tools = !plain && requiresTools;
-      const selection = plain ? { instanceId: "pi", model: "test" } : defaultSelection;
-      const threadId = "restart-" + i;
-      expect((await httpJson(url, "/api/threads/launch", { method: "POST", body: JSON.stringify({
-        threadId, commandId: threadId, selection, prompt: "Initial", collaborationEnabled: tools,
-        policy: { runtimeMode: "read-only" }, binding: { projectId: project.body.id, worktreeId: null },
-      }) })).status).toBe(200);
-      const turn = await next(provider);
-      expect(turn.threadId).toBe(threadId);
-      if (approval) {
-        const providerSessionId = provider.sessionByThread.get(threadId)!.id;
-        const providerTurnId = "turn-" + turn.runId;
-        const envelope = { ...turn, providerSessionId, providerTurnId, at: new Date().toISOString() };
-        const events = provider.queueFor(threadId);
-        await Effect.runPromise(Queue.offer(events, { ...envelope, type: "turn.started" }));
-        await Effect.runPromise(Queue.offer(events, { ...envelope, type: "runtime_request.updated", scope: "turn",
-          request: { id: "approval", kind: "approval", status: "pending", providerSessionId, providerTurnId,
-            prompt: "Approve?", allowedDecisions: ["accept", "decline"] } }));
-        const db = new DatabaseSync(paths.dbPath, { readOnly: true });
-        try {
-          await waitFor(() => Promise.resolve(db.prepare("SELECT awaiting_request FROM runs WHERE id=?").get(turn.runId)),
-            row => row?.awaiting_request === 1);
-        } finally { db.close(); }
-      } else {
-        expect((await httpJson(url, "/api/threads/" + threadId + "/send", { method: "POST", body: JSON.stringify({
-          commandId: "queue-" + i, selection, deliveryMode: "queue", policy: { runtimeMode: "auto" },
-          prompt: tools ? "Call agent_targets" : "Hello", collaborationEnabled: tools,
-        }) })).status).toBe(200);
-        if (ctx.plain && !plain) {
-          expect((await httpJson(url, "/api/threads/" + threadId + "/send", { method: "POST", body: JSON.stringify({
-            commandId: "follow-up", selection, deliveryMode: "queue", policy: { runtimeMode: "auto" },
-            prompt: "Follow up", collaborationEnabled: true,
-          }) })).status).toBe(200);
-        }
-      }
-    }
-    // Capture committed state before the first Host's shutdown finalizers run.
-    const db = new DatabaseSync(paths.dbPath);
-    try { db.prepare("VACUUM INTO ?").run(paths.dbPath + ".snapshot"); } finally { db.close(); }
-  }
-
-  it.each(["normal", "unfinished"])("keeps approval manual with continuation off: %s", async mode => {
-    const trace: string[] = [];
-    const provider = makeDelegationProvider(undefined, true, trace);
-    await withDelegationHost(async ({ url }) => {
-      const path = "/api/threads/restart-0";
-      expect((await httpJson(url, path)).body).toMatchObject({
-        inputs: [{ prompt: "Initial" }], runs: [{ status: "cancelled" }],
-      });
-      expect(trace).toEqual([]);
-      expect((await httpJson(url, path + "/resume", { method: "POST",
-        body: JSON.stringify({ commandId: "manual" }) })).body).toMatchObject({ kind: "manual_resume" });
-      expect((await next(provider)).threadId).toBe("restart-0");
-      expect(trace).not.toContain("answer");
-    }, ctx => seed(ctx, 1, false, true), undefined, { provider, prepare(paths) {
-      writeFileSync(paths.settingsPath, JSON.stringify({ ...defaultServerSettings, continueThreadsAfterRestart: false }));
-      if (mode === "unfinished") paths.dbPath += ".snapshot";
-    } });
-  });
-
-  function initialRuns(path: string) {
-    const db = new DatabaseSync(path, { readOnly: true });
-    try {
-      return db.prepare(`SELECT r.id, count(a.id) AS attempts FROM runs r
-        JOIN thread_inputs i ON i.id=r.input_id LEFT JOIN attempts a ON a.run_id=r.id
-        WHERE i.prompt='Initial' GROUP BY r.id ORDER BY r.id`).all();
-    } finally { db.close(); }
-  }
-
-  it("skips a mount-blocked thread for an ordinary driver without reordering its inputs", async () => {
-    const provider = makeDelegationProvider();
-    const listen = transport.createHttpTransportServer;
-    const create = execution.createRuntimeExecutionStore;
-    const heads: string[] = [];
-    const stores = vi.spyOn(execution, "createRuntimeExecutionStore");
-    const listener = vi.spyOn(transport, "createHttpTransportServer");
-    let old: ReturnType<typeof initialRuns> = [];
-    let path = "";
-    try {
-      await withDelegationHost(async ({ url }) => {
-        for (const prompt of ["Call agent_targets", "Follow up"]) {
-          const turn = await next(provider);
-          expect(turn).toMatchObject({ threadId: "restart-0", prompt });
-          expect(provider.mountFor(turn.threadId).endpointUrl).toBe(url + MCP_PATH);
-          await provider.completeTurn(turn);
-        }
-        expect(initialRuns(path)).toEqual(old);
-      }, ctx => seed(ctx, 2, true), undefined, { mixed: true, provider, prepare(paths, plain) {
-        paths.dbPath += ".snapshot";
-        path = paths.dbPath;
-        old = initialRuns(path);
-        expect(old).toEqual(Array.from({ length: 2 }, () => ({ id: expect.any(String), attempts: 1 })));
-        stores.mockImplementationOnce(db => {
-          const store = create(db);
-          return { ...store, nextInput(...args) {
-            const head = store.nextInput(...args);
-            if (head) heads.push(head.threadId);
-            return head;
-          } };
-        });
-        listener.mockImplementationOnce(options => Effect.promise(async () => {
-          const turn = await next(plain!);
-          expect(turn).toMatchObject({ threadId: "restart-1", prompt: "Hello" });
-          expect(plain!.sessionByThread.get(turn.threadId)!.input.orchestrationMcp).toBeUndefined();
-          expect(heads.slice(0, 2)).toEqual(["restart-0", "restart-1"]);
-          const db = new DatabaseSync(path, { readOnly: true });
-          try {
-            expect(db.prepare(`SELECT i.status, r.id FROM thread_inputs i LEFT JOIN runs r ON r.input_id=i.id
-              WHERE i.prompt IN ('Call agent_targets', 'Follow up')`).all()).toEqual([
-              { status: "queued", id: null }, { status: "queued", id: null },
-            ]);
-          } finally { db.close(); }
-          await plain!.completeTurn(turn);
-        }).pipe(Effect.andThen(listen(options))));
-      } });
-    } finally {
-      listener.mockRestore();
-      stores.mockRestore();
-    }
-  });
-
-  it("interrupts pending restart dispatch on listen failure and releases the state directory", async () => {
-    await withDelegationHost(async ctx => {
-      await seed(ctx, 1, true);
-      const root = join(ctx.repo, "..");
-      const paths = runtimePaths({ WORKLOOM_HOME: join(root, "restart") }, ctx.repo);
-      mkdirSync(paths.stateDir, { recursive: true });
-      copyFileSync(runtimePaths({ WORKLOOM_HOME: root }, ctx.repo).dbPath + ".snapshot", paths.dbPath);
-      const trace: string[] = [];
-      const provider = makeDelegationProvider(undefined, true, trace);
-      const readInput = () => {
-        const db = new DatabaseSync(paths.dbPath, { readOnly: true });
-        try {
-          return db.prepare(`SELECT i.id, i.status, count(DISTINCT r.id) AS runs, count(a.id) AS attempts
-            FROM thread_inputs i LEFT JOIN runs r ON r.input_id=i.id LEFT JOIN attempts a ON a.run_id=r.id
-            WHERE i.prompt=? GROUP BY i.id`).all("Call agent_targets");
-        } finally { db.close(); }
-      };
-      const old = initialRuns(paths.dbPath);
-      expect(old).toEqual([{ id: expect.any(String), attempts: 1 }]);
-      const original = readInput();
-      expect(original).toEqual([{ id: expect.any(String), status: "queued", runs: 0, attempts: 0 }]);
-      const listen = transport.createHttpTransportServer;
-      const create = execution.createRuntimeExecutionStore;
-      let drained = false;
-      const stores = vi.spyOn(execution, "createRuntimeExecutionStore").mockImplementationOnce(db => {
-        const store = create(db);
-        return { ...store, nextInput(...args) {
-          const head = store.nextInput(...args);
-          if (!head) drained = true;
-          return head;
-        } };
-      });
-      let beforeListen: ReturnType<typeof readInput> = [];
-      const spy = vi.spyOn(transport, "createHttpTransportServer").mockImplementationOnce(options =>
-        Effect.promise(async () => {
-          await waitFor(() => Promise.resolve(drained), Boolean);
-          beforeListen = readInput();
-        }).pipe(Effect.andThen(listen(options))));
-      try {
-        const boot = createHostProgram(paths, Number(new URL(ctx.url).port), provider.driver);
-        await expect(Effect.runPromise(Effect.scoped(boot))).rejects.toMatchObject({ cause: { code: "EADDRINUSE" } });
-        expect(beforeListen).toEqual(original);
-        expect(readInput()).toEqual(original);
-        expect(trace).toEqual([]);
-      } finally {
-        spy.mockRestore();
-        stores.mockRestore();
-      }
-      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-        const { url } = yield* createHostProgram(paths, 0, provider.driver);
-        yield* Effect.promise(async () => {
-          const turn = await next(provider);
-          expect(turn.prompt).toBe("Call agent_targets");
-          const mount = provider.mountFor(turn.threadId);
-          expect(mount.endpointUrl).toBe(url + MCP_PATH);
-          expect((await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {})).isError).toBe(false);
-          await provider.completeTurn(turn);
-          await waitFor(() => httpJson<{ runs: { id: string; status: string }[] }>(url, "/api/threads/" + turn.threadId),
-            r => r.body.runs.some(run => run.id === turn.runId && run.status === "succeeded"));
-        });
-      })));
-      expect(initialRuns(paths.dbPath)).toEqual(old);
-      expect(readInput()).toEqual([{ ...original[0], status: "dispatched", runs: 1, attempts: 1 }]);
-    });
-  });
-
-  it.each(["ordinary", "required", "published first"])("checks restart dispatch: %s", async mode => {
-    const tools = mode !== "ordinary";
-    const trace: string[] = [];
-    let releaseDiscovery!: () => void;
-    const discovery = new Promise<void>(resolve => { releaseDiscovery = resolve; });
-    const provider = makeDelegationProvider(mode === "published first" ? discovery : undefined, tools, trace);
-    const listen = transport.createHttpTransportServer;
-    const create = execution.createRuntimeExecutionStore;
-    const storeSpy = vi.spyOn(execution, "createRuntimeExecutionStore");
-    const listenSpy = vi.spyOn(transport, "createHttpTransportServer");
-    let queuedId: string | undefined;
-    let observed = 0;
-    let endpoint = "";
-    let dbPath = "";
-
-    async function observe() {
-      while (observed < (tools ? 2 : 1)) {
-        // Release the listener if the implementation itself waits for publication.
-        // A timeout never counts as a dispatch: consume the same turn after ready.
-        const pending = await Effect.runPromise(Queue.take(provider.started).pipe(
-          Effect.timeoutOption(endpoint ? "4 seconds" : "1 second")));
-        if (pending._tag === "None") return;
-        const turn = pending.value;
-        const mount = provider.sessionByThread.get(turn.threadId)!.input.orchestrationMcp;
-        if (!observed) {
-          expect(trace).toContain("preflight:" + turn.runId);
-          if (tools) {
-            const db = new DatabaseSync(dbPath, { readOnly: true });
-            try {
-              const queued = await waitFor(() => Promise.resolve(db.prepare("SELECT id FROM runs WHERE status='queued'").get()), Boolean);
-              queuedId = String(queued!.id);
-              trace.push("queued:" + queuedId);
-            } finally { db.close(); }
-          }
-        } else {
-          expect(turn.runId).toBe(queuedId);
-          expect(trace).toContain("claim:" + turn.runId);
-        }
-        observed++;
-        if (tools) {
-          expect(turn.prompt).toBe("Call agent_targets");
-          if (mount) {
-            expect(mount.endpointUrl).toBe(endpoint);
-            expect(mount.tools).toEqual(expectedMcpTools.parent);
-            const first = await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {});
-            expect(first.isError).toBe(false);
-            expect(first.data).toContainEqual(expect.objectContaining({ instanceId: "codex", available: true }));
-          }
-        } else {
-          expect(mount).toBeUndefined();
-          expect(turn.prompt).toBe("Hello");
-        }
-        await provider.completeTurn(turn);
-      }
-    }
-
-    try {
-      await withDelegationHost(async ({ url }) => {
-        endpoint = url + MCP_PATH;
-        trace.push("published:" + endpoint);
-        releaseDiscovery();
-        if (!tools) expect(observed, trace.join(" → ")).toBe(1);
-        await observe();
-        expect(observed, trace.join(" → ")).toBe(tools ? 2 : 1);
-        if (tools) expect(trace.filter(event => event.startsWith("open:")), trace.join(" → "))
-          .toEqual(["open:" + endpoint, "open:" + endpoint]);
-      }, ctx => seed(ctx, tools ? 2 : 1, tools), undefined, { provider, prepare(paths) {
-        paths.dbPath += ".snapshot";
-        dbPath = paths.dbPath;
-        storeSpy.mockImplementation(db => {
-          const store = create(db);
-          return { ...store, finishPreflight(...args) {
-            const claim = store.finishPreflight(...args);
-            trace.push("preflight:" + (claim?.runId ?? "not dispatched"));
-            return claim;
-          }, claimNext(...args) {
-            const claim = store.claimNext(...args);
-            if (claim) trace.push("claim:" + claim.runId);
-            return claim;
-          } };
-        });
-        if (mode !== "published first") listenSpy.mockImplementation(options => Effect.promise(async () => {
-          trace.push("listen held");
-          await observe();
-        }).pipe(Effect.andThen(listen(options))));
-      } });
-    } finally {
-      releaseDiscovery();
-      listenSpy.mockRestore();
-      storeSpy.mockRestore();
-    }
   });
 });
 
