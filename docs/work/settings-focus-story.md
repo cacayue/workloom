@@ -1,7 +1,8 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
+ref: https://github.com/cacayue/workloom/issues/474
 ---
 
 # 设置页五区简化 Story 评审
