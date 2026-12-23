@@ -48,7 +48,7 @@ async function workspaceSkills(cwd: string) {
   return skills.map(skill => ({ ...skill, path: join(root, skill.path), enabled: true, scope: "project" }));
 }
 
-function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?: string[]) {
+function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?: string[], kind: "codex" | "pi" = "codex") {
   const closed = Effect.runSync(Queue.unbounded<string>());
   const { started, startTurn, sessionByThread, mountFor } = trackMcpTurns();
   const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
@@ -65,8 +65,8 @@ function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?
   }
 
   const adapter: ProviderAdapter = {
-    instanceId: "codex",
-    driverKind: "codex",
+    instanceId: kind,
+    driverKind: kind,
     getCapabilities: () => Effect.succeed({
       supportsResume: true,
       supportsInterrupt: true,
@@ -92,8 +92,8 @@ function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?
       const sessionId = `session-${++sessionCounter}`;
       const q = queueFor(input.policy.cwd + ":" + sessionId);
       return {
-        instanceId: "codex",
-        driverKind: "codex" as const,
+        instanceId: kind,
+        driverKind: kind,
         providerSessionId: sessionId,
         subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(q) }),
         ensureThread: req => Effect.sync(() => {
@@ -139,8 +139,8 @@ function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?
 
   const hiddenModels = new Set<string>();
   const snapshot = Effect.sync<ServerProvider>(() => ({
-    instanceId: "codex",
-    driver: "codex",
+    instanceId: kind,
+    driver: kind,
     installed: true,
     enabled: true,
     version: null,
@@ -181,17 +181,17 @@ function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?
   }).pipe(Effect.andThen(snapshot));
 
   const driver: ProviderDriver<unknown> = {
-    driverKind: "codex",
+    driverKind: kind,
     metadata: { displayName: "Codex Test", hasDefaultInstance: true },
     defaultConfig: () => ({}),
     create: input => Effect.succeed({
       instanceId: input.instanceId,
-      driverKind: "codex",
+      driverKind: kind,
       enabled: true,
       displayName: "Codex Test",
       adapter,
       workspaceSkills,
-      continuationIdentity: { driverKind: "codex", continuationKey: "test" },
+      continuationIdentity: { driverKind: kind, continuationKey: "test" },
       snapshot: { getSnapshot, ensureFirstCheck, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
     }),
   };
@@ -214,22 +214,24 @@ function makeDelegationProvider(firstProbe?: Promise<void>, tools = true, trace?
   return { driver, started, queueFor, sessionByThread, mountFor, closed, completeTurn, hiddenModels };
 }
 
-type HostContext = { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
+type HostContext = { plain: ReturnType<typeof makeDelegationProvider> | undefined; url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
 
 async function withDelegationHost<T>(
   use: (ctx: HostContext) => Promise<T>,
   beforeRestart?: (ctx: HostContext) => Promise<void>,
   session?: string,
-  restart?: { provider: HostContext["provider"]; prepare: (paths: ReturnType<typeof runtimePaths>) => void },
+  restart?: { mixed?: boolean; provider: HostContext["provider"]; prepare: (paths: ReturnType<typeof runtimePaths>, plain: HostContext["plain"]) => void },
 ) {
   const root = mkdtempSync(join(tmpdir(), "workloom-f3a-"));
   const repo = join(root, "repo");
   const boot = <R>(run: (ctx: HostContext) => Promise<R>, setup?: typeof restart) => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const provider = setup?.provider ?? makeDelegationProvider();
     const paths = runtimePaths({ WORKLOOM_HOME: root }, repo);
-    setup?.prepare(paths);
-    const { url } = yield* createHostProgram(paths, 0, provider.driver, session);
-    return yield* Effect.promise(() => run({ url, repo, provider }));
+    const plain = restart?.mixed ? makeDelegationProvider(undefined, false, undefined, "pi") : undefined;
+    setup?.prepare(paths, plain);
+    const drivers = plain ? [provider.driver, plain.driver] : provider.driver;
+    const { url } = yield* createHostProgram(paths, 0, drivers, session);
+    return yield* Effect.promise(() => run({ url, repo, provider, plain }));
   })));
   try {
     mkdirSync(repo);
@@ -1586,16 +1588,20 @@ it("enables traceable parent delegation by default on natural root threads while
 });
 
 describe("J5 first dispatch after Host restart", () => {
-  const selection = { instanceId: "codex", model: "test" };
+  const defaultSelection = { instanceId: "codex", model: "test" };
   const next = (provider: HostContext["provider"]) =>
     Effect.runPromise(Queue.take(provider.started).pipe(Effect.timeout("4 seconds")));
-  async function seed(ctx: HostContext, count: number, tools: boolean, approval = false) {
-    const { url, provider, repo } = ctx;
+  async function seed(ctx: HostContext, count: number, requiresTools: boolean, approval = false) {
+    const { url, repo } = ctx;
     const paths = runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo);
     const project = await httpJson<{ id: string }>(url, "/api/projects", {
       method: "POST", body: JSON.stringify({ name: "Restart", workspaceRoot: repo }),
     });
     for (let i = 0; i < count; i++) {
+      const plain = i === 1 ? ctx.plain : undefined;
+      const provider = plain ?? ctx.provider;
+      const tools = !plain && requiresTools;
+      const selection = plain ? { instanceId: "pi", model: "test" } : defaultSelection;
       const threadId = "restart-" + i;
       expect((await httpJson(url, "/api/threads/launch", { method: "POST", body: JSON.stringify({
         threadId, commandId: threadId, selection, prompt: "Initial", collaborationEnabled: tools,
@@ -1622,6 +1628,12 @@ describe("J5 first dispatch after Host restart", () => {
           commandId: "queue-" + i, selection, deliveryMode: "queue", policy: { runtimeMode: "auto" },
           prompt: tools ? "Call agent_targets" : "Hello", collaborationEnabled: tools,
         }) })).status).toBe(200);
+        if (ctx.plain && !plain) {
+          expect((await httpJson(url, "/api/threads/" + threadId + "/send", { method: "POST", body: JSON.stringify({
+            commandId: "follow-up", selection, deliveryMode: "queue", policy: { runtimeMode: "auto" },
+            prompt: "Follow up", collaborationEnabled: true,
+          }) })).status).toBe(200);
+        }
       }
     }
     // Capture committed state before the first Host's shutdown finalizers run.
@@ -1648,6 +1660,67 @@ describe("J5 first dispatch after Host restart", () => {
     } });
   });
 
+  function initialRuns(path: string) {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      return db.prepare(`SELECT r.id, count(a.id) AS attempts FROM runs r
+        JOIN thread_inputs i ON i.id=r.input_id LEFT JOIN attempts a ON a.run_id=r.id
+        WHERE i.prompt='Initial' GROUP BY r.id ORDER BY r.id`).all();
+    } finally { db.close(); }
+  }
+
+  it("skips a mount-blocked thread for an ordinary driver without reordering its inputs", async () => {
+    const provider = makeDelegationProvider();
+    const listen = transport.createHttpTransportServer;
+    const create = execution.createRuntimeExecutionStore;
+    const heads: string[] = [];
+    const stores = vi.spyOn(execution, "createRuntimeExecutionStore");
+    const listener = vi.spyOn(transport, "createHttpTransportServer");
+    let old: ReturnType<typeof initialRuns> = [];
+    let path = "";
+    try {
+      await withDelegationHost(async ({ url }) => {
+        for (const prompt of ["Call agent_targets", "Follow up"]) {
+          const turn = await next(provider);
+          expect(turn).toMatchObject({ threadId: "restart-0", prompt });
+          expect(provider.mountFor(turn.threadId).endpointUrl).toBe(url + MCP_PATH);
+          await provider.completeTurn(turn);
+        }
+        expect(initialRuns(path)).toEqual(old);
+      }, ctx => seed(ctx, 2, true), undefined, { mixed: true, provider, prepare(paths, plain) {
+        paths.dbPath += ".snapshot";
+        path = paths.dbPath;
+        old = initialRuns(path);
+        expect(old).toEqual(Array.from({ length: 2 }, () => ({ id: expect.any(String), attempts: 1 })));
+        stores.mockImplementationOnce(db => {
+          const store = create(db);
+          return { ...store, nextInput(...args) {
+            const head = store.nextInput(...args);
+            if (head) heads.push(head.threadId);
+            return head;
+          } };
+        });
+        listener.mockImplementationOnce(options => Effect.promise(async () => {
+          const turn = await next(plain!);
+          expect(turn).toMatchObject({ threadId: "restart-1", prompt: "Hello" });
+          expect(plain!.sessionByThread.get(turn.threadId)!.input.orchestrationMcp).toBeUndefined();
+          expect(heads.slice(0, 2)).toEqual(["restart-0", "restart-1"]);
+          const db = new DatabaseSync(path, { readOnly: true });
+          try {
+            expect(db.prepare(`SELECT i.status, r.id FROM thread_inputs i LEFT JOIN runs r ON r.input_id=i.id
+              WHERE i.prompt IN ('Call agent_targets', 'Follow up')`).all()).toEqual([
+              { status: "queued", id: null }, { status: "queued", id: null },
+            ]);
+          } finally { db.close(); }
+          await plain!.completeTurn(turn);
+        }).pipe(Effect.andThen(listen(options))));
+      } });
+    } finally {
+      listener.mockRestore();
+      stores.mockRestore();
+    }
+  });
+
   it("interrupts pending restart dispatch on listen failure and releases the state directory", async () => {
     await withDelegationHost(async ctx => {
       await seed(ctx, 1, true);
@@ -1665,6 +1738,8 @@ describe("J5 first dispatch after Host restart", () => {
             WHERE i.prompt=? GROUP BY i.id`).all("Call agent_targets");
         } finally { db.close(); }
       };
+      const old = initialRuns(paths.dbPath);
+      expect(old).toEqual([{ id: expect.any(String), attempts: 1 }]);
       const original = readInput();
       expect(original).toEqual([{ id: expect.any(String), status: "queued", runs: 0, attempts: 0 }]);
       const listen = transport.createHttpTransportServer;
@@ -1707,6 +1782,7 @@ describe("J5 first dispatch after Host restart", () => {
             r => r.body.runs.some(run => run.id === turn.runId && run.status === "succeeded"));
         });
       })));
+      expect(initialRuns(paths.dbPath)).toEqual(old);
       expect(readInput()).toEqual([{ ...original[0], status: "dispatched", runs: 1, attempts: 1 }]);
     });
   });
