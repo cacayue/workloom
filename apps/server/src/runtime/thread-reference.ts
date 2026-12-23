@@ -20,7 +20,7 @@ export function createReferenceReader(
   authorize: Authorize, store: ThreadReadStore, workspace: WorkspaceStore,
   prepare: ReturnType<typeof createWorkspace>["prepare"],
 ) {
-  return async (targetId: string, sourceId: string, inputId?: string, signal?: AbortSignal): Promise<ThreadReferenceResult> => {
+  return async (targetId: string, sourceId: string, inputId?: string, signal?: AbortSignal, preview = false): Promise<ThreadReferenceResult> => {
     const unavailable = { status: "unavailable" } as const;
     if (sourceId === targetId) return unavailable;
     async function verifyScope() {
@@ -39,11 +39,13 @@ export function createReferenceReader(
       await verifyScope();
       const source = current();
       if (!source) return unavailable;
-      // Return lightweight authorized metadata only; never bulk-copy native transcript messages.
+      // Draft previews only. Stored references must not see content beyond their grant.
+      const text = preview && !inputId ? store.referencePreview(sourceId) : null;
       return {
         status: source.archivedAt ? "archived" : source.settledAt ? "settled" : "active",
         threadId: sourceId,
         title: source.title,
+        ...(text !== null && { messages: [{ role: "user" as const, text }] }),
       };
     } catch { return unavailable; }
   };

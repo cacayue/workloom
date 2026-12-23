@@ -1,11 +1,13 @@
-import { useContext } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MarkdownLinks } from "./markdown-links";
+import { threads } from "./api";
 import { useReference } from "./verified-thread-link";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { threadMarkdown } from "@workloom/contracts";
+import { threadMarkdown, type ThreadReferenceResult } from "@workloom/contracts";
 import { Archive, CircleAlert, CornerDownRight, Cpu, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
@@ -99,8 +101,11 @@ function ExecutionMentionChip({
   );
 }
 
+export const ThreadPreviewContext = createContext<ReadonlyMap<string, ThreadReferenceResult> | null>(null);
+
 function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
   const { threadKey } = useContext(MarkdownLinks);
+  const previews = useContext(ThreadPreviewContext);
   const rawKind = node.attrs.kind;
   const label = String(node.attrs.label ?? "");
   const value = String(node.attrs.value ?? "");
@@ -133,8 +138,12 @@ function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
 
   if (kind === "thread") {
     const props = { label, value, meta, status };
+    if (previews) {
+      const preview = previews.get(value);
+      return <ThreadChip {...props} preview={preview} status={status === "unavailable" ? status : preview?.status ?? "unavailable"} />;
+    }
     return threadKey === "__draft__" || status === "unavailable"
-      ? <ThreadChip {...props} /> : <CheckedChip {...props} target={threadKey} />;
+      ? <ThreadChip {...props} /> : <CheckedChip key={JSON.stringify([threadKey, value])} {...props} target={threadKey} />;
   }
 
   const Icon = kind === "pasted-text" ? FileText : kind === "skill" ? Sparkles : FileCode2;
@@ -161,26 +170,99 @@ type ChipProps = { label: string; value: string; meta: string | undefined; statu
 function CheckedChip({ target, ...props }: ChipProps & { target: string }) {
   const query = useReference(target, props.value);
   const ref = query.data;
-  return <ThreadChip {...props} status={query.isError ? "unavailable" : ref?.status ?? props.status}
+  return <ThreadChip {...props} target={target} status={ref?.status ?? props.status}
     label={ref && ref.status !== "unavailable" ? ref.title : props.label} />;
 }
 
-function ThreadChip({ label, value, status, meta }: ChipProps) {
+function LivePreview({ target, value }: { target: string; value: string }) {
+  const { t } = useTranslation("errors");
+  const [result, setResult] = useState<ThreadReferenceResult | "network">();
+  useEffect(() => {
+    const pending: { controller?: AbortController; timer?: ReturnType<typeof setTimeout> } = {};
+    function stop() {
+      pending.controller?.abort();
+      clearTimeout(pending.timer);
+    }
+    function offline() {
+      stop();
+      setResult("network");
+    }
+    async function read() {
+      stop();
+      if (!navigator.onLine) {
+        setResult("network");
+        return;
+      }
+      pending.controller = new AbortController();
+      const { signal } = pending.controller;
+      const request = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+      try {
+        const next = await threads.referencePreview(target, value, request);
+        request.throwIfAborted();
+        setResult(next);
+        if (next.status === "unavailable") {
+          detach();
+          return;
+        }
+      } catch {
+        if (signal.aborted) return;
+        setResult("network");
+      }
+      // Recheck grants and retry transient failures only while the preview is open.
+      pending.timer = setTimeout(read, 3000);
+    }
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", read);
+    void read();
+    return detach;
+
+    function detach() {
+      stop();
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", read);
+    }
+  }, [target, value]);
+  if (result === "network") return <span>{t("codeClientNetwork")}</span>;
+  return result ? <PreviewContent preview={result} /> : <span>…</span>;
+}
+
+function PreviewContent({ preview }: { preview: ThreadReferenceResult }) {
   const { t } = useTranslation("workbench");
+  const unavailable = preview.status === "unavailable";
+  const excerpt = unavailable ? undefined : preview.messages?.findLast(item => item.role === "user" && item.text.trim())?.text.trim();
+  return (
+    <span className="min-w-0 [overflow-wrap:anywhere]">
+      <span className="block font-medium">{unavailable ? t("referenceUnavailable") : preview.title}</span>
+      <span className="mt-1 block text-secondary">
+        {unavailable ? t("referenceWarning") : excerpt || t("referencePreviewEmpty")}
+      </span>
+    </span>
+  );
+}
+
+function ThreadChip({ label, value, status, meta, preview, target }: ChipProps & {
+  preview?: ThreadReferenceResult | undefined;
+  target?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const interactive = !!preview || !!target || status === "unavailable";
+  const { t } = useTranslation("workbench");
+  const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
+  if (source) label = source.title;
   if (status === "unavailable") label = t("referenceUnavailable");
   if (status === "archived") meta = t("referenceArchived");
   const unavailable = status === "unavailable";
   const archived = status === "archived";
   const Icon = unavailable ? CircleAlert : archived ? Archive : MessageSquare;
-  return (
-    <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
+  const chip = (
       <m.span
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={MOTION_FAST}
-        title={unavailable ? label : value ? `${label} (${value})` : label}
+        tabIndex={interactive ? 0 : undefined}
+        title={interactive ? undefined : unavailable ? label : value ? `${label} (${value})` : label}
         className={cn(
-          "inline-flex max-w-[260px] items-center gap-1 rounded px-1 py-px text-[13px]/5 font-medium select-none",
+          "inline-flex max-w-[260px] items-center gap-1 rounded px-1 py-px text-[13px]/5 font-medium select-none focus-visible:outline-2 focus-visible:outline-accent",
           unavailable ? "bg-danger/10 text-danger line-through" : "bg-accent/10 text-accent",
         )}
       >
@@ -188,6 +270,18 @@ function ThreadChip({ label, value, status, meta }: ChipProps) {
         <span className="truncate">{label}</span>
         {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">· {meta}</span>}
       </m.span>
+  );
+  return (
+    <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
+      {interactive ? (
+        <Tooltip side="top" className="max-w-[min(22rem,90vw)] px-3 py-2" onOpenChange={setOpen} content={
+          unavailable ? <PreviewContent preview={{ status: "unavailable" }} />
+            : preview ? <PreviewContent preview={preview} />
+            : open && target ? <LivePreview target={target} value={value} /> : null
+        }>
+          {chip}
+        </Tooltip>
+      ) : chip}
     </NodeViewWrapper>
   );
 }

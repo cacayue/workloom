@@ -84,6 +84,7 @@ export interface TooltipProps {
   readonly side?: "left" | "right" | "bottom" | "top" | undefined;
   readonly align?: "start" | "center" | "end" | undefined;
   readonly sideOffset?: number | undefined;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
 }
@@ -95,6 +96,7 @@ export function Tooltip({
   side = "right",
   align = "center",
   sideOffset = 8,
+  onOpenChange,
   disabled = false,
   className,
 }: TooltipProps) {
@@ -110,7 +112,9 @@ export function Tooltip({
           !isExplicitKeyboardFocus(eventDetails.trigger)
         ) {
           eventDetails.cancel();
+          return;
         }
+        onOpenChange?.(nextOpen);
       }}
     >
       <Base.Trigger render={children} />

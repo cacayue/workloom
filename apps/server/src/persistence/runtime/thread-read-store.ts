@@ -159,6 +159,11 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       .all().map(row => row.root).filter(root => root !== null),
     runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
+    // Assistant timeline entries contain IDs only; never open native sessions for a preview.
+    referencePreview: id => db.select({ text: sql<string>`substr(${threadInputs.prompt}, 1, 160)` })
+      .from(threadInputs).where(and(eq(threadInputs.threadId, id), eq(threadInputs.sourceKind, "user"),
+        eq(threadInputs.status, "dispatched"), isNull(threadInputs.delegationId)))
+      .orderBy(desc(sql`rowid`)).limit(1).get()?.text ?? null,
     referenceSource: (id, target) => referenceSource(db, id, target),
     hasReference: (...args) => hasReference(db, ...args),
     authorizedReferenceCutoff: (...args) => {
