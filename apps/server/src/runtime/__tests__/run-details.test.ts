@@ -24,7 +24,7 @@ it.live("keeps a trimmed refusal's orphan admission end out of a later run reusi
     const threadId = randomUUID(), commandId = randomUUID();
     const provider = fakeProvider();
     const runId = yield* Effect.scoped(Effect.gen(function* () {
-      const { url } = yield* createHostProgram(paths, 0, provider.driver, undefined, directory);
+      const { url, measurementStatus } = yield* createHostProgram(paths, 0, provider.driver, undefined, directory);
       const launch = (requestId: string, projectId: string) => fetch(url + "/api/threads/launch", {
         method: "POST", headers: { "content-type": "application/json", "x-workloom-request-id": requestId },
         body: JSON.stringify({ threadId, commandId, prompt: "first",
@@ -49,6 +49,25 @@ it.live("keeps a trimmed refusal's orphan admission end out of a later run reusi
         await finishTurn(provider, turn);
         using db = new DatabaseSync(paths.dbPath, { readOnly: true });
         await expect.poll(() => db.prepare("SELECT status FROM runs WHERE id=?").get(turn.runId)?.status).toBe("succeeded");
+        // Host shutdown discards queued measurements, even after the Run has settled.
+        await expect.poll(() => {
+          const status = measurementStatus?.();
+          if (!status?.available) return status;
+          using diagnostics = new DatabaseSync(join(directory, "measurements.db"), { readOnly: true });
+          const point = diagnostics.prepare(
+            "SELECT id FROM points WHERE source='runtime' AND request_id=? AND stage=? AND edge=?"
+          );
+          return {
+            firstRejected: point.get(first, "rejected", "point"),
+            secondRejected: point.get(second, "rejected", "point"),
+            orphanEnd: point.get(first, "admission", "end"),
+            accepted: point.get(success, "accepted", "point"),
+            validEnd: point.get(success, "admission", "end"),
+          };
+        }).toEqual({
+          firstRejected: expect.anything(), secondRejected: expect.anything(), orphanEnd: expect.anything(),
+          accepted: expect.anything(), validEnd: expect.anything(),
+        });
       });
       return turn.runId;
     }));
