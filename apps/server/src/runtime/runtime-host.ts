@@ -110,7 +110,7 @@ const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60_000;
 const CONTINUE_PROMPT = "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
 
-type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["authorizeThreadAccess"];
+type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["authorizeThreadAccess"] & { isCurrent?: (scope: string, id: ThreadId) => boolean };
 
 type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise<string>;
 
@@ -851,15 +851,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       store: delegations,
       kernel: delegationKernel,
       authorize: authorizeMutation,
-      isAuthorizedReference(targetThreadId, sourceThreadId) {
-        try {
-          if (delegations.managedChild(targetThreadId) || delegations.managedChild(sourceThreadId)) return false;
-          const target = workspaceStore.readBinding(targetThreadId);
-          return readStore.hasAuthorizedReference?.(targetThreadId, sourceThreadId, target.binding) === true;
-        } catch {
-          return false;
-        }
-      },
+      ...(authorizeThreadAccess.isCurrent && {
+        isCurrent: authorizeThreadAccess.isCurrent.bind(authorizeThreadAccess, LOCAL_COMMAND_SCOPE),
+      }),
       authorizeReferenceCutoff(targetThreadId, sourceThreadId) {
         try {
           if (delegations.managedChild(targetThreadId) || delegations.managedChild(sourceThreadId)) return null;

@@ -11,12 +11,15 @@ export interface SegmentReadOptions extends ThreadHistoryReadOptions {
   readonly stripPeerPrivateMetadata?: boolean;
 }
 
-function redactEntry<T extends HistoryRound["first"]>(entry: T): T {
-  if (!entry.executionMentions?.length) return entry;
-  const filtered = entry.executionMentions.filter(mention => mention.kind !== "child_thread");
-  if (filtered.length === entry.executionMentions.length) return entry;
-  const { executionMentions: _, ...rest } = entry;
-  return (filtered.length ? { ...rest, executionMentions: filtered } : rest) as T;
+function redactEntry(entry: HistoryRound["first"]): HistoryRound["first"] {
+  const { executionMentions, promptFragments, ...rest } = entry;
+  const mentions = executionMentions?.filter(mention => mention.kind !== "child_thread");
+  const fragments = promptFragments?.filter(fragment => fragment.kind !== "child_thread");
+  return {
+    ...rest,
+    ...(mentions?.length && { executionMentions: mentions }),
+    ...(fragments?.length && { promptFragments: fragments }),
+  };
 }
 
 function redactRound<T extends Pick<HistoryRound, "tasks" | "first" | "supplements">>(round: T): T {

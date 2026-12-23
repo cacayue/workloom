@@ -99,7 +99,6 @@ export interface ThreadReadStore {
   readonly history: ThreadHistory;
   readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
   readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
-  readonly hasAuthorizedReference?: (targetId: string, sourceId: string, target: ThreadBinding) => boolean;
   readonly authorizedReferenceCutoff?: (
     targetId: string,
     sourceId: string,

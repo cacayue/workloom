@@ -113,12 +113,3 @@ export function authorizedReferenceCutoff(
   if (maxEventRowId <= 0) return null;
   return { maxEventRowId, source };
 }
-
-/**
- * Natural handoff authorization check: true only when targetId has at least one non-cancelled
- * input under the same project/worktree binding that explicitly references sourceId, and sourceId
- * still exists in the same project/worktree scope (even if offline, settled, or archived).
- */
-export function hasAuthorizedReference(db: SqliteDb, targetId: string, sourceId: string, target: ThreadBinding): boolean {
-  return authorizedReferenceCutoff(db, targetId, sourceId, target) !== null;
-}

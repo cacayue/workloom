@@ -1,5 +1,5 @@
 import { createThreadHistory } from "./thread-history.ts";
-import { referenceSource, hasReference, hasAuthorizedReference, authorizedReferenceCutoff } from "./thread-reference.ts";
+import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
@@ -152,7 +152,6 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     referenceSource: (id, target) => referenceSource(db, id, target),
     hasReference: (...args) => hasReference(db, ...args),
-    hasAuthorizedReference: (...args) => hasAuthorizedReference(db, ...args),
     authorizedReferenceCutoff: (...args) => {
       const cut = authorizedReferenceCutoff(db, ...args);
       return cut ? { maxEventRowId: cut.maxEventRowId } : null;

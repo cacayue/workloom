@@ -224,14 +224,8 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (!parsed.success) {
         throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
       }
-      const targetThreadId = parsed.data.threadId;
-      if (session.scope === "board") {
-        // Managed child members may strictly self-read only; cross-thread reads are always forbidden.
-        if (targetThreadId !== parentThreadId) reject("caller_not_authorized");
-      } else if (targetThreadId !== parentThreadId && !facade.isAuthorizedReference(parentThreadId, targetThreadId)) {
-        reject("caller_not_authorized");
-      }
       const scopedCaller = {
+        scope: session.scope,
         parentThreadId,
         parentRunId: caller.runId,
         recheck() {
@@ -324,13 +318,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (!parsed.success) {
           throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
         }
-        const segment = await facade.readThreadSegment(parent, parsed.data);
-        if (parsed.data.threadId !== parentThreadId && !parsed.data.view && facade.ownsChild(parentThreadId, parsed.data.threadId)) {
-          const detail = await facade.readMemberDetail(parent, parsed.data.threadId);
-          if (!detail.readable) reject("caller_not_authorized");
-          return { ...segment, member: detail.member, memberRuns: detail.runs };
-        }
-        return segment;
+        return await facade.readThreadSegment({ ...parent, scope: "parent" }, parsed.data);
       }
       if (name === "agent_ps") {
         const query = psArgsSchema.parse(args);

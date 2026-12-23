@@ -227,7 +227,7 @@ interface OrchestrationFacadeDeps {
   readonly isolate?: ReturnType<typeof workspaceGit>["isolateDelegation"];
   readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
   readonly authorize?: (id: string) => Promise<void>;
-  readonly isAuthorizedReference?: (targetThreadId: string, sourceThreadId: string) => boolean;
+  readonly isCurrent?: (id: string) => boolean;
   readonly authorizeReferenceCutoff?: (targetThreadId: string, sourceThreadId: string) => { readonly maxEventRowId: number } | null;
   readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
   readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
@@ -242,7 +242,7 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, isAuthorizedReference, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -287,34 +287,6 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
     if (typeof parent !== "string") parent.recheck();
   }
 
-  /**
-   * Read-only segment authorization: permits self, owned children, OR explicitly referenced peer
-   * threads under the same project/worktree scope (natural handoff material read; never grants
-   * mutation, Board access, or control over the referenced thread's children).
-   */
-  async function authorizeReadTarget(parent: string | ParentCaller, target: string) {
-    const id = typeof parent === "string" ? parent : parent.parentThreadId;
-    const httpCaller = typeof parent === "string";
-    await authorizeThread(id, httpCaller);
-    if (id !== target) {
-      const ownsTarget = () => kernel.listByParent(id).some(row => row.childThreadId === target);
-      const referenced = () => isAuthorizedReference?.(id, target) === true;
-      if (ownsTarget()) {
-        await authorizeThread(target, httpCaller);
-        if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
-      } else if (referenced()) {
-        await authorizeThread(target, httpCaller);
-        if (!referenced()) {
-          if (httpCaller) throw new RuntimeError("Thread:NotFound");
-          reject("caller_not_authorized");
-        }
-      } else {
-        throw new RuntimeError("Thread:NotFound");
-      }
-    }
-    if (typeof parent !== "string") parent.recheck();
-  }
-
   function throwBlockedFollowUp(parent: string | ParentCaller, reuse: MemberReuseEligibility): never {
     if (typeof parent === "string") {
       switch (reuse.reasonCode) {
@@ -355,11 +327,120 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
     return projected;
   }
 
+  async function readMemberDetail(parent: string | ParentCaller, childThreadId: string): Promise<MemberDetailResponse> {
+    const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+    const httpCaller = typeof parent === "string";
+    const parsed = memberDirectoryQuerySchema.safeParse({ parentThreadId, childThreadId });
+    if (!parsed.success) reject("invalid_arguments");
+    await authorizeThread(parentThreadId, httpCaller);
+    const owns = () => kernel.listByParent(parentThreadId).some(row => row.childThreadId === childThreadId);
+    if (!owns()) throw new RuntimeError("Thread:NotFound");
+    if (typeof parent !== "string") parent.recheck();
+
+    const currentParentRunId = typeof parent === "string" ? undefined : parent.parentRunId;
+    if (!store?.projectMemberDetail) throw new RuntimeError("Thread:NotFound");
+    const source = store.projectMemberDetail(parentThreadId, childThreadId, currentParentRunId);
+    if (!source) throw new RuntimeError("Thread:NotFound");
+
+    const { reuse, authorized } = await evaluateMemberReuse(source.detail.member, source.fact, { authorize, providers });
+    await authorizeThread(parentThreadId, httpCaller);
+    if (!owns()) throw new RuntimeError("Thread:NotFound");
+    if (typeof parent !== "string") parent.recheck();
+
+    if (!authorized) {
+      return memberDetailResponseSchema.parse({
+        member: withoutRestrictedCorrections(source.detail.member, unauthorizedReuseEligibility()),
+        runs: [],
+        readable: false,
+        gapReason: "caller_not_authorized",
+      });
+    }
+    return memberDetailResponseSchema.parse({
+      member: { ...source.detail.member, reuse },
+      runs: source.detail.runs,
+      readable: true,
+    });
+  }
+
+  type SegmentCaller = string | (ParentCaller & { readonly scope: "parent" | "root" | "board" });
+  type Grant = { kind: "self" | "member" } | { kind: "reference"; maxEventRowId: number };
+
+  async function readThreadSegment(caller: SegmentCaller, query: ThreadSegmentQuery) {
+    const local = typeof caller === "string";
+    const id = local ? caller : caller.parentThreadId;
+    const target = query.threadId;
+    const scope = local ? "local" : caller.scope;
+    function deny(): never {
+      if (local) throw new RuntimeError("Thread:NotFound");
+      reject("caller_not_authorized");
+    }
+    function snapshotGrant(): Grant | undefined {
+      if (id === target) return { kind: "self" };
+      if (scope === "board") return undefined;
+      if (scope !== "root" && kernel.listByParent(id).some(row => row.childThreadId === target)) {
+        return { kind: "member" };
+      }
+      const cutoff = authorizeReferenceCutoff?.(id, target);
+      if (cutoff) return { kind: "reference", maxEventRowId: cutoff.maxEventRowId };
+      return undefined;
+    }
+
+    // Pin the ceiling before any wait, but disclose relationship errors only to an authorized caller.
+    const initial = snapshotGrant();
+    await authorizeThread(id, local);
+    if (!initial) {
+      if (scope === "board" || scope === "root") deny();
+      throw new RuntimeError("Thread:NotFound");
+    }
+    const grant = initial;
+    function stillAuthorized(threadId: string): boolean {
+      try { return !isCurrent || isCurrent(threadId) === true; }
+      catch { return false; }
+    }
+    // Never switch authority mid-read, even if a different relationship now permits access.
+    function validate() {
+      if (!local) caller.recheck();
+      if (!stillAuthorized(id) || (id !== target && !stillAuthorized(target))) {
+        if (local) throw new RuntimeError("Thread:ReadOnly");
+        reject("caller_not_authorized");
+      }
+      if (grant.kind === "reference") {
+        const current = authorizeReferenceCutoff?.(id, target);
+        if (!current || current.maxEventRowId < grant.maxEventRowId) deny();
+      } else if (grant.kind === "member" && !kernel.listByParent(id).some(row => row.childThreadId === target)) {
+        throw new RuntimeError("Thread:NotFound");
+      }
+    }
+    async function checkTarget() {
+      await authorizeThread(target, local);
+      // Async-only policies can catch caller revocation during the target check,
+      // but cannot provide an atomic snapshot of two independently changing grants.
+      if (!isCurrent) await authorizeThread(id, local);
+    }
+    if (id !== target) await checkTarget();
+    validate();
+    if (!segment) reject("caller_not_authorized");
+    const page = await segment(query, grant.kind === "reference" ? {
+      maxEventRowId: grant.maxEventRowId,
+      excludeDelegationResults: true,
+      stripPeerPrivateMetadata: true,
+    } : undefined);
+    await authorizeThread(id, local);
+    if (id !== target) await checkTarget();
+    validate();
+    if (!local && scope === "parent" && grant.kind === "member" && !query.view) {
+      const detail = await readMemberDetail(caller, target);
+      if (!detail.readable) reject("caller_not_authorized");
+      await checkTarget();
+      validate();
+      return { ...page, member: detail.member, memberRuns: detail.runs };
+    }
+    return page;
+  }
+
   return {
     checkout,
     isWriterBlocked: (cwd: string | null | undefined) => Boolean(cwd && isWriterBlockedForCwd?.(cwd)),
-    ownsChild: (parentThreadId: string, childThreadId: string) => kernel.ownsChild(parentThreadId, childThreadId),
-    isAuthorizedReference: (targetThreadId: string, sourceThreadId: string) => isAuthorizedReference?.(targetThreadId, sourceThreadId) === true,
     async answer(parent: ParentCaller, input: {
       handle: string; boundRunId: string; attemptId: string; requestId: string;
       answers: Readonly<Record<string, string | readonly string[]>>;
@@ -488,40 +569,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
       });
     },
 
-    async readMemberDetail(parent: string | ParentCaller, childThreadId: string): Promise<MemberDetailResponse> {
-      const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
-      const httpCaller = typeof parent === "string";
-      const parsed = memberDirectoryQuerySchema.safeParse({ parentThreadId, childThreadId });
-      if (!parsed.success) reject("invalid_arguments");
-      await authorizeThread(parentThreadId, httpCaller);
-      const owns = () => kernel.listByParent(parentThreadId).some(row => row.childThreadId === childThreadId);
-      if (!owns()) throw new RuntimeError("Thread:NotFound");
-      if (typeof parent !== "string") parent.recheck();
-
-      const currentParentRunId = typeof parent === "string" ? undefined : parent.parentRunId;
-      if (!store?.projectMemberDetail) throw new RuntimeError("Thread:NotFound");
-      const source = store.projectMemberDetail(parentThreadId, childThreadId, currentParentRunId);
-      if (!source) throw new RuntimeError("Thread:NotFound");
-
-      const { reuse, authorized } = await evaluateMemberReuse(source.detail.member, source.fact, { authorize, providers });
-      await authorizeThread(parentThreadId, httpCaller);
-      if (!owns()) throw new RuntimeError("Thread:NotFound");
-      if (typeof parent !== "string") parent.recheck();
-
-      if (!authorized) {
-        return memberDetailResponseSchema.parse({
-          member: withoutRestrictedCorrections(source.detail.member, unauthorizedReuseEligibility()),
-          runs: [],
-          readable: false,
-          gapReason: "caller_not_authorized",
-        });
-      }
-      return memberDetailResponseSchema.parse({
-        member: { ...source.detail.member, reuse },
-        runs: source.detail.runs,
-        readable: true,
-      });
-    },
+    readMemberDetail,
 
     async checkMemberReuse(parent: string | ParentCaller, childThreadId: string): Promise<MemberReuseEligibility> {
       await authorizeTarget(parent, childThreadId, false);
@@ -567,31 +615,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
       }
     },
 
-    async readThreadSegment(parent: string | ParentCaller, query: ThreadSegmentQuery) {
-      const callerId = typeof parent === "string" ? parent : parent.parentThreadId;
-      await authorizeReadTarget(parent, query.threadId);
-      if (!segment) reject("caller_not_authorized");
-      const isReferencedPeer = query.threadId !== callerId && !kernel.listByParent(callerId).some(row => row.childThreadId === query.threadId);
-      const cutoff = isReferencedPeer ? authorizeReferenceCutoff?.(callerId, query.threadId) : undefined;
-      if (isReferencedPeer && authorizeReferenceCutoff && !cutoff) {
-        if (typeof parent === "string") throw new RuntimeError("Thread:NotFound");
-        reject("caller_not_authorized");
-      }
-      const readOptions: SegmentReadOptions | undefined = isReferencedPeer
-        ? {
-          ...(cutoff && { maxEventRowId: cutoff.maxEventRowId }),
-          excludeDelegationResults: true,
-          stripPeerPrivateMetadata: true,
-        }
-        : undefined;
-      const page = await segment(query, readOptions);
-      await authorizeReadTarget(parent, query.threadId);
-      if (isReferencedPeer && authorizeReferenceCutoff && !authorizeReferenceCutoff(callerId, query.threadId)) {
-        if (typeof parent === "string") throw new RuntimeError("Thread:NotFound");
-        reject("caller_not_authorized");
-      }
-      return page;
-    },
+    readThreadSegment,
 
     async spawn(caller: SpawnDelegationCaller, input: SpawnDelegationInput) {
       const { parentThreadId, parentRunId, instanceId, context, recheck } = caller;
