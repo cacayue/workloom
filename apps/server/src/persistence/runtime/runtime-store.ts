@@ -135,7 +135,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get()?.position;
       if (activeRun || tail != null) {
         const active = steerRunId && activeRun?.runId === steerRunId && thread.queueState !== "paused"
-          ? db.select().from(runs).where(and(eq(runs.id, steerRunId), eq(runs.status, "running"),
+          ? db.select().from(runs).where(and(eq(runs.id, steerRunId),
             notExists(db.select().from(attempts).where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get() : null;
         const target = active &&
           isDeepStrictEqual(active.firstContextJson.policy, firstContext.policy) &&
