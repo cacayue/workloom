@@ -338,6 +338,17 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
     return projected;
   }
 
+  function stillAuthorized(threadId: string): boolean {
+    try { return !isCurrent || isCurrent(threadId) === true; }
+    catch { return false; }
+  }
+
+  function requireCurrent(id: string, local: boolean) {
+    if (stillAuthorized(id)) return;
+    if (local) throw new RuntimeError("Thread:ReadOnly");
+    reject("caller_not_authorized");
+  }
+
   async function readMemberDetail(parent: string | ParentCaller, childThreadId: string): Promise<MemberDetailResponse> {
     const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
     const httpCaller = typeof parent === "string";
@@ -358,7 +369,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
     if (!owns()) throw new RuntimeError("Thread:NotFound");
     if (typeof parent !== "string") parent.recheck();
 
-    if (!authorized) {
+    requireCurrent(parentThreadId, httpCaller);
+    if (!authorized || !stillAuthorized(childThreadId)) {
       return memberDetailResponseSchema.parse({
         member: withoutRestrictedCorrections(source.detail.member, unauthorizedReuseEligibility()),
         runs: [],
@@ -404,17 +416,11 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
       throw new RuntimeError("Thread:NotFound");
     }
     const grant = initial;
-    function stillAuthorized(threadId: string): boolean {
-      try { return !isCurrent || isCurrent(threadId) === true; }
-      catch { return false; }
-    }
     // Never switch authority mid-read, even if a different relationship now permits access.
     function validate() {
       if (!local) caller.recheck();
-      if (!stillAuthorized(id) || (id !== target && !stillAuthorized(target))) {
-        if (local) throw new RuntimeError("Thread:ReadOnly");
-        reject("caller_not_authorized");
-      }
+      requireCurrent(id, local);
+      if (id !== target) requireCurrent(target, local);
       if (grant.kind === "reference") {
         const current = authorizeReferenceCutoff?.(id, target);
         if (!current || current.maxEventRowId < grant.maxEventRowId) deny();
@@ -584,12 +590,13 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
       await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
       const stillOwned = owned();
+      requireCurrent(parentThreadId, httpCaller);
       return memberDirectoryResponseSchema.parse({
         parentThreadId,
         members: evaluated
           .filter(entry => stillOwned.has(entry.member.childThreadId))
           .map(entry =>
-            entry.authorized
+            entry.authorized && stillAuthorized(entry.member.childThreadId)
               ? { ...entry.member, reuse: entry.reuse }
               : withoutRestrictedCorrections(entry.member, unauthorizedReuseEligibility())),
       });
