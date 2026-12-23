@@ -6,6 +6,7 @@ import type { Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { HISTORY_PAGE, threads } from "./api";
+import { recoverableHistoryKey } from "./thread-store";
 import { ServerConversation } from "./conversation-stream";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
 import { ProgressiveOutlineRail } from "./progressive-outline-rail";
@@ -53,6 +54,11 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
   }, [threadId, t]);
   const page = useQuery({ queryKey: ["transcript-page", threadId, offset], enabled: !!threadId && offset !== undefined,
     queryFn: ({ signal }) => threads.snapshot(threadId!, signal, true, { offset: offset!, limit: HISTORY_PAGE }), placeholderData: keepPreviousData, retry: false });
+  const recovery = offset !== undefined && !page.isPlaceholderData ? recoverableHistoryKey(page.data, props.providers) : undefined;
+  const refetchPage = page.refetch;
+  useEffect(() => {
+    if (recovery) void refetchPage({ cancelRefetch: false });
+  }, [offset, recovery, refetchPage]);
   const snapshot = offset === undefined ? tail : page.data ?? tail;
   const live = offset === undefined ? props.live : null;
   const turns = useTurnSummaries(tail, props.live);

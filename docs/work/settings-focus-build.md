@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/472
 ---
 
@@ -9,13 +9,13 @@ ref: https://github.com/cacayue/workloom/issues/472
 
 ## 验收标准
 
-- [ ] 按[计划](../plans/2026-12-22-settings-focus/PLAN.md)从工作台验证五区、搜索、双主题、异常恢复及常驻状态文字减少至少 80%。
-- [ ] 空配置只开 Codex；开启 Pi 后新会话可选、关闭后不可选。重启后从新 Host 和干净客户端核对；保留旧多实例及显式关闭。
+- [x] 按[计划](../plans/2026-12-22-settings-focus/PLAN.md)从工作台验证五区、搜索、双主题、异常恢复及常驻状态文字减少至少 80%。
+- [x] 空配置只开 Codex；开启 Pi 后新会话可选、关闭后不可选。重启后从新 Host 和干净客户端核对；保留旧多实例及显式关闭。
 
 ## 执行步骤（Tasks）
 
 - [x] 按计划先接 Host 发现和持久化，再接签字版 UI 和新会话选择器，同批撤旧并更新指南。
-- [ ] 执行根检查、设置重启旅程与偏离核对，实机和人工结果分列。
+- [x] 执行根检查、设置重启旅程与偏离核对，实机和人工结果分列。
 
 ## 验收证据
 2026-12-22：[v1 签字](settings-focus-story.md)。候选基于 4dfeb874，宿主分支 t3/eef82e52 的本地差量；以下为实施自验。
@@ -60,3 +60,11 @@ tokens:check、check:fast、storybook:build 通过；settings-page.stories-BZqEe
 | 系统与存储 | 22 → 1 | 连接 2、注册与健康计数 5、配置状态和说明及路径和版本 4、五项路径与大小或缺失 10、环境接管 1 |
 
 合计 36 → 1，减少 35/36（97.2%），该样本达到 80% 目标。与原空配置样本分开，无法推断登录后可用模型的数量和呈现。截图与整页文本在 `.local/ux-serial/settings-pair/{old,new}{0..4}.{png,txt}`，最终 log 显示两版均使用 Inter 和 JetBrains Mono。最初缺少历史 tsconfig.base.json，补齐后独立临时目录的字体请求受 Vite 目录限制，首次记录保留在 first-vite.log 和 font-fallback/。最终在工作树的本地资料目录复放同版桌面资源。开关另查 .local/settings-live/on.log 和 off.log：Pi 选择后仍关闭，手动开启，重启后读回开启，再关闭，Esc 返回光标偏移 3。真实模型可选性、桌面导入和安装版仍待验。
+
+### 2026-12-23 · 集中实机验收 · PARTIAL
+
+[安装版证据与恢复条件](../../artifacts/issue-455/m110-4c79e2ec/verification.md) · 4c79e2ec，Linux a2.5，Host c7bc51fe。五区、空配置、Pi 真实任务、关闭后重启、第四实例、配置损坏恢复和真实 Web 导入通过。英文路径错误直出中文，8dc32eaf 修复后 a2.6 正式安装独立复验通过，已回装 a2.5。仍需区分空目录和未授权、在途关闭及签字偏差复核。
+
+### 2026-12-23 · [安装版增量复验](../../artifacts/issue-455/m110-4c79e2ec/verification.md)
+
+独立验收 PASS。五区与 Settings Focus v1 的分区、搜索、按需展开及开关语义一致，保留已签布局。复用常驻文字 32→2 与 36→1、键盘及归档实证。a2.5 补齐空目录与未认证、在途关闭；15fb68b2 修复重新启用后正文未恢复，正式 a2.7 原页自动恢复两答与草稿，17 个 Run 未新增。此前英文诊断修复仍在。六项门禁与 332 测试通过，原两条验收标准满足。A2 集中真人终审另计。

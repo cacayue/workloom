@@ -1,6 +1,9 @@
 export const errorsResources = {
   "zh-Hans": {
     codeExecutionFailed: "运行失败",
+    "providerLaunch": "服务商检测失败。请核对 CLI 路径和版本，再重新检测。",
+    "providerCheck": "服务商检测失败，请检查配置后重新检测。",
+    "providerModels": "无法读取模型列表，请重新检测。",
     "providerRefresh": "重新检测失败",
     "providerRefreshInternal": "重新检测失败：Host 内部错误",
     "providerList": "加载 Provider 状态失败",
@@ -80,6 +83,9 @@ export const errorsResources = {
   },
   "en": {
     codeExecutionFailed: "Execution failed",
+    "providerLaunch": "Provider check failed. Verify the CLI path and version, then recheck.",
+    "providerCheck": "Provider check failed. Review the settings and try again.",
+    "providerModels": "Could not load the model list. Recheck the provider.",
     "providerRefresh": "Could not check providers again",
     "providerRefreshInternal": "Could not check providers again: internal Host error",
     "providerList": "Could not load provider status",

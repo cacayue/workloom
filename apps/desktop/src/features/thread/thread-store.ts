@@ -1,4 +1,4 @@
-import type { ThreadSummary, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ServerProvider, ThreadSummary, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 
 export interface View {
@@ -16,6 +16,13 @@ export function getView(id: string | undefined) {
 }
 export function useThreadView(id: string | undefined) {
   return useQuery<View>({ queryKey: key(id), queryFn: skipToken }, threadViews).data;
+}
+// A missing native session may stay missing even when its provider is ready.
+// Key the retry by binding, not by snapshot identity or periodic probe timestamps.
+export function recoverableHistoryKey(snapshot: View["snapshot"] | undefined, providers: readonly ServerProvider[]) {
+  const gaps = snapshot?.history?.filter(entry => entry.status === "unavailable" &&
+    providers.some(p => p.instanceId === entry.binding.instanceId && p.enabled && p.status === "ready"));
+  return gaps?.length ? JSON.stringify(gaps.map(entry => entry.binding)) : undefined;
 }
 export function currentThread(snapshot: View["snapshot"] | undefined, initialThread: ThreadSummary | undefined) {
   // A pre-archive hover snapshot can have the same timestamp as the index update.
