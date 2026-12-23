@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOST_STATE_BASELINE_USER_VERSION } from "../../host-state-db.ts";
 import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
 import { createDelegationStore, DelegationAdmissionError } from "../delegation-store.ts";
+import { collaborationFacts } from "../run-collaboration.ts";
 import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
 import { createBoardStore } from "../board-store.ts";
@@ -203,60 +204,76 @@ describe("delegation-store and result notification schema", () => {
     );
   });
 
-  it("enforces idempotent replay, request_key conflict, max_depth = 1, and readOnly send blocking", async () => {
+  function seedAdmission(db: SqliteDb) {
+    const at = "2026-12-13T08:01:00.000Z";
+    const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+    const store = createDelegationStore(db);
+
+    const baseInput = {
+      parentThreadId,
+      parentRunId,
+      requestKey: "req-1",
+      payloadHash: "hash-a",
+      prompt: "只读复核当前 diff",
+      requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+      firstContext: makeFirstContext("read-only"),
+      at,
+    };
+
+    const first = store.admit(baseInput);
+    expect(first.kind).toBe("admitted");
+    expect(first.delegation.shortHandle).toBe("d1");
+    expect(first.delegation.depth).toBe(1);
+    expect(first.delegation.status).toBe("queued");
+    return { store, baseInput, first, parentThreadId, at };
+  }
+
+  it("replays identical requests and rejects conflicting hashes", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
-          const at = "2026-12-13T08:01:00.000Z";
-          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
-          const store = createDelegationStore(db);
-
-          const baseInput = {
-            parentThreadId,
-            parentRunId,
-            requestKey: "req-1",
-            payloadHash: "hash-a",
-            prompt: "只读复核当前 diff",
-            requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
-            firstContext: makeFirstContext("read-only"),
-            at,
-          };
-
-          const first = store.admit(baseInput);
-          expect(first.kind).toBe("admitted");
-          expect(first.delegation.shortHandle).toBe("d1");
-          expect(first.delegation.depth).toBe(1);
-          expect(first.delegation.status).toBe("queued");
-
+          const { store, baseInput, first } = seedAdmission(db);
           // Same requestKey + same payloadHash returns the exact same short handle.
           const replayed = store.admit(baseInput);
           expect(replayed.kind).toBe("replayed");
           expect(replayed.delegation.id).toBe(first.delegation.id);
           expect(replayed.delegation.shortHandle).toBe("d1");
 
-          // Same requestKey + different payloadHash is rejected.
-          expect(() => store.admit({ ...baseInput, payloadHash: "hash-b" })).toThrowError(DelegationAdmissionError);
-          try {
-            store.admit({ ...baseInput, payloadHash: "hash-b" });
-          } catch (error) {
-            expect((error as DelegationAdmissionError).code).toBe("request_key_conflict");
-          }
+          expect(() => store.admit({ ...baseInput, payloadHash: "hash-b" })).toThrowError(
+            expect.objectContaining({ code: "request_key_conflict", constructor: DelegationAdmissionError }),
+          );
+        }),
+      ),
+    );
+  });
 
+  it("blocks grandchildren", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+          const { store, baseInput, first } = seedAdmission(db);
           // max_depth = 1: child thread cannot spawn another delegation.
-          try {
-            store.admit({
-              ...baseInput,
-              parentThreadId: first.delegation.childThreadId,
-              parentRunId: first.delegation.boundRunId!,
-              requestKey: "req-grandchild",
-            });
-            expect.fail("expected slot_or_depth_limit");
-          } catch (error) {
-            expect(error).toBeInstanceOf(DelegationAdmissionError);
-            expect((error as DelegationAdmissionError).code).toBe("slot_or_depth_limit");
-          }
+          expect(() => store.admit({
+            ...baseInput,
+            parentThreadId: first.delegation.childThreadId,
+            parentRunId: first.delegation.boundRunId!,
+            requestKey: "req-grandchild",
+          })).toThrowError(expect.objectContaining({
+            constructor: DelegationAdmissionError, code: "slot_or_depth_limit",
+          }));
+        }),
+      ),
+    );
+  });
 
+  it("blocks direct sends and read-only resume", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+          const { first, parentThreadId, at } = seedAdmission(db);
           // Only an admitted managed child can pass the send gateway; raw sends cannot bypass the ledger.
           const workspaceStore = createWorkspaceStore(db);
           expect(workspaceStore.readBinding(first.delegation.childThreadId, "send").binding.projectId).toBeNull();
@@ -487,51 +504,94 @@ describe("delegation-store and result notification schema", () => {
     );
   });
 
-  it("rejects adopting incomplete delegations and records completed results with a note", async () => {
+  function seedDisposition(db: SqliteDb) {
+    const at = "2026-12-18T00:00:00.000Z";
+    const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+    const store = createDelegationStore(db);
+
+    const admitted = store.admit({
+      parentThreadId,
+      parentRunId,
+      requestKey: "rk-disp-1",
+      payloadHash: "hash-disp-1",
+      prompt: "研究任务",
+      requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+      firstContext: makeFirstContext("read-only"),
+      at,
+    });
+    const delId = admitted.delegation.id;
+    return { store, admitted, delId, parentRunId, at };
+  }
+
+  it("blocks unsettled dispositions", async () => {
     const dir = createTempDir("workloom-disposition-");
     const dbPath = join(dir, "host-state.sqlite");
-    const at = "2026-12-18T00:00:00.000Z";
-
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
-          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
-          const store = createDelegationStore(db);
-
-          const admitted = store.admit({
-            parentThreadId,
-            parentRunId,
-            requestKey: "rk-disp-1",
-            payloadHash: "hash-disp-1",
-            prompt: "研究任务",
-            requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
-            firstContext: makeFirstContext("read-only"),
-            at,
-          });
-          const delId = admitted.delegation.id;
-
+          const { store, delId, at } = seedDisposition(db);
           // Unsettled delegation cannot be adopted or rejected.
           expect(() => store.recordResultDisposition(delId, { disposition: "adopted" }, at)).toThrow("Runtime:PolicyNotAllowed");
           expect(() => store.recordResultDisposition(delId, { disposition: "rejected" }, at)).toThrow("Runtime:PolicyNotAllowed");
+        }),
+      ),
+    );
+  });
 
+  it("allows rejection but not adoption after interruption", async () => {
+    const dir = createTempDir("workloom-disposition-");
+    const dbPath = join(dir, "host-state.sqlite");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+          const { store, delId, at } = seedDisposition(db);
           // Interrupted (non-completed) delegation cannot be adopted, but can be rejected.
           db.update(delegations).set({ status: "interrupted", settledAt: at, updatedAt: at })
             .where(eq(delegations.id, delId)).run();
           expect(() => store.recordResultDisposition(delId, { disposition: "adopted" }, at)).toThrow("Runtime:PolicyNotAllowed");
           expect(store.recordResultDisposition(delId, { disposition: "rejected", note: "interrupted" }, at)?.disposition).toBe("rejected");
+        }),
+      ),
+    );
+  });
 
+  it.each(["later", "same millisecond"])("persists adoption and child ledger attribution (%s)", async timing => {
+    const dir = createTempDir("workloom-disposition-");
+    const dbPath = join(dir, "host-state.sqlite");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+          const { store, admitted, delId, parentRunId, at } = seedDisposition(db);
+          db.update(delegations).set({ status: "interrupted", settledAt: at, updatedAt: at })
+            .where(eq(delegations.id, delId)).run();
+          store.recordResultDisposition(delId, { disposition: "rejected", note: "interrupted" }, at);
+          const adoptedAt = timing === "same millisecond" ? at : "2026-12-18T00:00:01.000Z";
           db.update(delegations).set({ status: "completed", settledAt: at, updatedAt: at })
             .where(eq(delegations.id, delId)).run();
           const adopted = store.recordResultDisposition(delId, {
             disposition: "adopted",
             note: "accepted",
-          }, at, parentRunId);
+          }, adoptedAt, parentRunId);
           expect(adopted).toMatchObject({
             disposition: "adopted",
             note: "accepted",
+            recordedAt: adoptedAt,
             recordedByRunId: parentRunId,
           });
+
+          // Force UUID order to oppose insertion order for both timestamp cases.
+          db.$client.prepare(`UPDATE delegation_audit_events
+            SET id = CASE json_extract(payload_json, '$.disposition')
+              WHEN 'rejected' THEN 'ffffffff-ffff-4fff-bfff-ffffffffffff'
+              ELSE '00000000-0000-4000-8000-000000000000' END
+            WHERE delegation_id = ? AND event_kind = 'result_disposition'`).run(delId);
+
+          expect.soft(store.getById(delId)?.resultDisposition).toEqual(adopted);
+          const facts = collaborationFacts(db.$client, [{ id: delId }], new Set(), new Map());
+          expect.soft(facts.find(entry => entry.key === "delegation:" + delId)?.fact.disposition).toBe("adopted");
 
           // Verify real SQLite continuityLedger restores child delegation sourceKind (not raw "user").
           const readStore = createThreadReadStore(db);

@@ -106,7 +106,7 @@ function readLatestDispositions(db: SqliteDb, delegationIds: readonly string[]):
       inArray(delegationAuditEvents.delegationId, [...delegationIds]),
       eq(delegationAuditEvents.eventKind, "result_disposition"),
     ))
-    .orderBy(delegationAuditEvents.createdAt, delegationAuditEvents.id)
+    .orderBy(delegationAuditEvents.createdAt, sql`${delegationAuditEvents}.rowid`)
     .all();
   for (const row of rows) {
     try {

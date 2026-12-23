@@ -74,7 +74,7 @@ export function collaborationFacts(db: DatabaseSync, members: readonly Row[], ga
     LEFT JOIN runs p ON p.thread_id=d.parent_thread_id AND p.id=e.run_id AND
       p.id=CASE WHEN json_valid(e.payload_json) THEN json_extract(e.payload_json,'$.recordedByRunId') END
     WHERE e.delegation_id=? AND e.event_kind='result_disposition' AND e.attempt_id IS d.bound_attempt_id
-    ORDER BY e.created_at,e.id`);
+    ORDER BY e.created_at,e.rowid`);
 
   for (const link of links) {
     executions.add(String(link.parent_run_id));
