@@ -1,4 +1,4 @@
-import { DELEGATION_RESULT_DISPOSITIONS, RESPONSIBILITY_TRANSFER_ACTIONS, RUNTIME_MODES, runDetailsPageSchema, runDetailsQuerySchema } from "@workloom/contracts";
+import { DELEGATION_RESULT_DISPOSITIONS, RUNTIME_MODES, runDetailsPageSchema, runDetailsQuerySchema } from "@workloom/contracts";
 
 const string = { type: "string" };
 const object = (properties: object, required: string[] = []) => ({ type: "object", properties, required });
@@ -8,14 +8,6 @@ const target = object({
 }, ["instanceId", "model"]);
 
 const position = object({ threadId: string, inputId: string }, ["threadId", "inputId"]);
-const candidateBaseline = object({
-  branch: string,
-  headCommit: string,
-  checkoutPath: string,
-  dirtyFingerprint: string,
-  summary: string,
-});
-
 const readThreadTool = {
   name: "agent_read_thread",
   description: "Read authorized thread history: omit view for runs, rounds for ledger, or input + inputId.",
@@ -35,39 +27,6 @@ const runDetailsTool = {
   }, ["by", "id"]),
   outputSchema: runDetailsPageSchema.toJSONSchema(),
 } as const;
-
-const handoffTools = [
-  {
-    name: "handoff_read",
-    description: "Read handoff state; pass deliverableRef, ownerThreadId or includeCandidate for candidate.",
-    inputSchema: object({
-      deliverableRef: string,
-      ownerThreadId: string,
-      includeClosed: { type: "boolean" },
-      includeCandidate: { type: "boolean" },
-    }),
-  },
-  {
-    name: "handoff_transfer",
-    description: "Register, transfer, complete or terminate a deliverable when user intent is clear.",
-    inputSchema: object({
-      deliverableRef: string,
-      fromThreadId: string,
-      toThreadId: string,
-      expectedVersion: { type: "integer" },
-      requestKey: string,
-      action: { type: "string", enum: [...RESPONSIBILITY_TRANSFER_ACTIONS] },
-      authorizationInputId: string,
-      authorizationBasis: string,
-      title: string,
-      scopeBoundary: string,
-      candidateBaseline,
-      evidenceRefs: { type: "array", items: string },
-      associatedDelegationIds: { type: "array", items: string },
-      associatedInputIds: { type: "array", items: string },
-    }, ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"]),
-  },
-] as const;
 
 const sharedBoardTools = [
   { name: "board_read", description: "Read {} for input IDs and directory, blockId for one body or after for changes. Replace blocks.", inputSchema: object({
@@ -92,7 +51,6 @@ export const boardTools = [
 export const rootTools = [
   ...sharedBoardTools,
   readThreadTool,
-  ...handoffTools,
   runDetailsTool,
 ] as const;
 
@@ -102,7 +60,7 @@ export const orchestrationTools = [
   }) },
   { name: "agent_spawn", description: "Spawn child; shared writes wait on parent turn. Use isolation:'worktree' for parallel writes.", inputSchema: object({
     presetId: string,
-    target, prompt: string, refs: { type: "array", items: string }, deliverableRef: string, requestKey: string,
+    target, prompt: string, refs: { type: "array", items: string }, requestKey: string,
     role: string, title: string,
     isolation: { type: "string", enum: ["shared", "worktree"] },
     runtimeMode: { type: "string", enum: RUNTIME_MODES },
@@ -112,12 +70,11 @@ export const orchestrationTools = [
     requestKey: string, handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" },
   }) },
   { name: "agent_read_result", description: "Read with handle from spawn, e.g. {\"handle\":\"d1\"}, not delegationId.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
-  { name: "agent_follow_up", description: "Queue or steer a child follow-up; pass selection or deliverableRef within existing permissions.", inputSchema: object({
+  { name: "agent_follow_up", description: "Queue or steer a child follow-up; pass selection within existing permissions.", inputSchema: object({
     childThreadId: string, commandId: string, prompt: string,
     deliveryMode: { type: "string", enum: ["queue", "steer"] },
     expectedRunId: string,
     selection: target,
-    deliverableRef: string,
   }, ["childThreadId", "commandId", "prompt"]) },
   readThreadTool,
   { name: "agent_answer", description: "Answer non-secret child questions from agent_ps. Approvals require a human.", inputSchema: object({
@@ -136,7 +93,6 @@ export const orchestrationTools = [
   { name: "agent_presets", description: "Read-only presets and crews: omit view for catalog, crew + crewId, or preset + presetId.", inputSchema: object({
     view: { type: "string", enum: ["catalog", "crew", "preset"] }, crewId: string, presetId: string,
   }) },
-  ...handoffTools,
   ...sharedBoardTools,
   runDetailsTool,
 ] as const;

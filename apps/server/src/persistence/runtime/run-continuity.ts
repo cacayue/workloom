@@ -67,7 +67,7 @@ export function continuityFacts(db: DatabaseSync, owner: string, runs: Row[], wh
     } else if (kind === "context_compaction") {
       fact.phase = ["started","completed","failed","cancelled"].includes(phase) ? phase : null;
       if (!fact.phase) gaps.add("compaction_incomplete");
-    } else if (!["responsibility_handoff","late_delegation_notice","stale_responsibility_blocked"].includes(kind)) {
+    } else {
       gaps.add("unsupported_continuity");
       continue;
     }

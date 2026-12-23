@@ -76,7 +76,7 @@ function MemberEvent({ fact, field }: { fact: Fact; field: "at" | "claimed_at" |
     </p>}
     {field === "claimed_at" && <p>{time(fact.claimed_at)} · {t("inspectClaim")} <code>{fact.parent_run_id}</code>
       {fact.wake_run_id && <> · {t("inspectWake")} <code>{fact.wake_run_id}</code></>}</p>}
-    {field === "ended_at" && <p>{time(fact.ended_at)} · {t(fact.reason === "transferred" ? "inspectTransferred" :
+    {field === "ended_at" && <p>{time(fact.ended_at)} · {t(
       fact.reason === "cancelled" ? "inspectCancelled" : fact.reason === "invalidated" ? "inspectInvalidated" :
       fact.reason === "consumed" ? "inspectConsumed" : "inspectEnded")}
       {typeof fact.wait_ms === "number" && <code> · {elapsed(fact.wait_ms)}</code>}</p>}

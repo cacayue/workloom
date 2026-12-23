@@ -585,7 +585,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         setFailure(t("sendCommandConflict"));
       } catch (error) {
         setFailure({ childThreadId: command.childThreadId, commandId: command.commandId,
-          message: error instanceof Error ? formatApiFailure(error, t, "memberFollowUp") : t("reconnect") });
+          message: error instanceof Error ? formatApiFailure(error, t) : t("reconnect") });
         void memberDetail.refetch();
       }
       return false;

@@ -1,9 +1,8 @@
 import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
-  DELIVERABLE_RESPONSIBILITY_STATUSES, RESPONSIBILITY_TRANSFER_ACTIONS,
 } from "@workloom/contracts";
-import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, DeliverableCandidateBaseline, ExecutionAdoptionRecord, ExecutionMentionMarkerEntry, MainPresetInput, PresetSourceVersion, PromptFragment, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, ExecutionAdoptionRecord, ExecutionMentionMarkerEntry, MainPresetInput, PresetSourceVersion, PromptFragment, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -354,8 +353,8 @@ export const deliverableResponsibilities = sqliteTable("deliverable_responsibili
   scopeBoundary: text("scope_boundary"),
   ownerThreadId: text("owner_thread_id").notNull(),
   version: integer("version").notNull(),
-  status: text("status", { enum: DELIVERABLE_RESPONSIBILITY_STATUSES }).notNull().default("active"),
-  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }).$type<DeliverableCandidateBaseline>(),
+  status: text("status", { enum: ["active", "completed", "terminated"] }).notNull().default("active"),
+  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }),
   evidenceRefsJson: text("evidence_refs_json", { mode: "json" }).$type<string[]>().notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
@@ -373,13 +372,13 @@ export const responsibilityHandoffs = sqliteTable("responsibility_handoffs", {
   id: text("id").notNull().primaryKey(),
   deliverableRef: text("deliverable_ref").notNull().references(() => deliverableResponsibilities.deliverableRef),
   version: integer("version").notNull(),
-  action: text("action", { enum: RESPONSIBILITY_TRANSFER_ACTIONS }).notNull(),
+  action: text("action", { enum: ["transfer", "complete", "terminate"] }).notNull(),
   fromThreadId: text("from_thread_id"),
   toThreadId: text("to_thread_id").notNull(),
   authorizationInputId: text("authorization_input_id"),
   authorizationBasis: text("authorization_basis").notNull(),
   operator: text("operator").notNull(),
-  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }).$type<DeliverableCandidateBaseline>(),
+  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }),
   evidenceRefsJson: text("evidence_refs_json", { mode: "json" }).$type<string[]>().notNull(),
   requestKey: text("request_key").notNull(),
   payloadHash: text("payload_hash").notNull(),

@@ -38,14 +38,14 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(mount.staticInstructions).toContain("checkedThrough (include supplements)");
   expect(mount.staticInstructions).toContain("agent_interrupt");
   expect(mount.staticInstructions).toContain("agent_record_disposition");
-  expect(mount.staticInstructions).toContain("handoff_read");
-  expect(mount.staticInstructions).toContain("handoff_transfer");
-  expect(mount.staticInstructions).toContain("deliverableRef");
+  expect(mount.staticInstructions).not.toContain("handoff_read");
+  expect(mount.staticInstructions).not.toContain("handoff_transfer");
+  expect(mount.staticInstructions).not.toContain("deliverableRef");
   expect(orchestrationTools.find(tool => tool.name === "agent_spawn")?.inputSchema).toMatchObject({
-    properties: { deliverableRef: { type: "string" } }, required: ["prompt"],
+    properties: { prompt: { type: "string" } }, required: ["prompt"],
   });
   expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
-    properties: { expectedRunId: { type: "string" }, selection: { type: "object" }, deliverableRef: { type: "string" } },
+    properties: { expectedRunId: { type: "string" }, selection: { type: "object" } },
     required: ["childThreadId", "commandId", "prompt"],
   });
   expect(orchestrationTools.find(tool => tool.name === "agent_interrupt")?.inputSchema).toMatchObject({
@@ -56,26 +56,22 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
     properties: { handle: { type: "string" }, disposition: { type: "string" }, candidateRef: { type: "string" } },
     required: ["handle", "disposition"],
   });
-  expect(orchestrationTools.find(tool => tool.name === "handoff_transfer")?.inputSchema).toMatchObject({
-    properties: { deliverableRef: { type: "string" }, authorizationInputId: { type: "string" } },
-    required: ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"],
-  });
   expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.staticInstructions).toContain("transferTargets");
+  expect(mount.staticInstructions).not.toContain("transferTargets");
   expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
-  expect(mount.staticInstructions).toContain("transferred or closed deliverables");
-  expect(mount.instructionFingerprint).toBe("fb0d982ac602327980407c541c8caba0096e17bb9a9bb558f1df268231776843");
+  expect(mount.staticInstructions).not.toContain("transferred or closed deliverables");
+  expect(mount.instructionFingerprint).toBe("29b27b0164bf631625cc7f4ebd96d06ae27b2e3682e0ac41406a994dc8250aad");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(expectedMcpTools.root);
-  expect(rootMount.staticInstructions).toContain("handoff_read");
-  expect(rootMount.staticInstructions).toContain("handoff_transfer");
+  expect(rootMount.staticInstructions).not.toContain("handoff_read");
+  expect(rootMount.staticInstructions).not.toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
-  expect(rootMount.staticInstructions).toContain("transferTargets");
-  expect(rootMount.instructionFingerprint).toBe("75452a355c0e3ab68543ce35b3564f61e9603e708a2e14d8f41a2b0a373b9c60");
+  expect(rootMount.staticInstructions).not.toContain("transferTargets");
+  expect(rootMount.instructionFingerprint).toBe("afd6d0a3eda9c38c14fde8379559af48fc304df4a167c9c8751edb62e12f2f75");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
   expect(boardMount.tools).toEqual(expectedMcpTools.board);

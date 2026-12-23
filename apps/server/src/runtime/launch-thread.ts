@@ -25,7 +25,6 @@ export function createLaunchThreadUseCase(deps: {
       prompt,
       ...(command.promptFragments?.length ? [["promptFragments", command.promptFragments]] : []),
       ...(command.attachments?.length ? [command.attachments] : []),
-      ...(command.deliverableRef !== undefined ? [["deliverableRef", command.deliverableRef]] : []),
     ], selection, command.policy, command.references, command.collaborationEnabled, command.executionMentions);
     const replay = () => {
       const existing = deps.store.replayLaunch(command, payloadFingerprint);

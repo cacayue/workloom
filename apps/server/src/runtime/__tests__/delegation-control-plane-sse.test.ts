@@ -540,12 +540,11 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       const client = { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
       if (scope === "parent") return client;
       if (scope === "root") {
-        expect(mount.staticInstructions).toContain("handoff_read");
+        expect(mount.staticInstructions).not.toContain("handoff_read");
       } else {
         expect(mount.staticInstructions).toContain("Never read other threads");
         expect(mount.staticInstructions).not.toContain("handoff_read");
         expect(mount.staticInstructions).not.toContain("handoff_transfer");
-        expect((await client.call("handoff_read", {})).data.code).toBe("caller_not_authorized");
       }
       expect(mount.staticInstructions).not.toContain("agent_spawn");
       expect(mount.staticInstructions).toContain("agent_read_thread");

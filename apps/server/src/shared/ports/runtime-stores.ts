@@ -3,7 +3,6 @@ import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
-import type { ResponsibilityStore } from "./responsibility.ts";
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
@@ -266,7 +265,6 @@ export interface RuntimeStores {
   board: WorkingBoardStore;
   delegations: DelegationStore;
   presets: ExecutionPresetsStore;
-  responsibilities?: ResponsibilityStore;
   commands: SendCommandStore;
   execution: HostExecutionStore;
   threads: ThreadReadStore;

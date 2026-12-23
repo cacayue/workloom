@@ -83,7 +83,7 @@ function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene
       status: i === 11 ? "cancelled" : waiting && !pendingRequests.length ? "running" : task.status,
       blockedReason: pendingRequests.length ? "awaiting_request" : null, pendingRequests: scene === "mixed" && i === 1 ?
         [{ ...input, id: "question", attemptId: attempt, kind: "user_input", questions: [{ id: "intro", prompt: event >= 2 ? en ? "Who is the appendix for?" : "附录面向哪些读者？" : en ? "Who is the opening for?" : "开篇面向哪些读者？" }] }] : pendingRequests,
-      ...(result && { deliverableRef: "release.md", resultDisposition: {
+      ...(result && { resultDisposition: {
         disposition: i === 1 ? "adopted" : "pending_review", candidateRef: "v" + i,
         boardBlockId: "release", basisInputId: scene === "different" ? "base-" + i : "base",
         note: i === 1 ? en ? "Release notes · opening" : "发布说明 · 开篇" : en ? "Alternative opening" : "备选开篇",

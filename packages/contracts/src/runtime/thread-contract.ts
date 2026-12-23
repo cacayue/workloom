@@ -1,13 +1,5 @@
 import { boardQuoteSchema, boardSourceQuerySchema, type BoardQuote, boardViewSchema, type BoardView } from "./working-board.ts";
 import {
-  handoffReadQuerySchema,
-  handoffReadResponseSchema,
-  handoffTransferBodySchema,
-  handoffTransferResultSchema,
-  type HandoffReadResponse,
-  type HandoffTransferResult,
-} from "./responsibility.ts";
-import {
   cancelDelegationResultSchema,
   delegationListResponseSchema,
   delegationResultDispositionRecordSchema,
@@ -86,7 +78,7 @@ const threadBindingBodySchema = z.union([
   z.object({ projectId: z.null(), worktreeId: z.null() }),
 ]);
 const nonBlank = z.string().regex(/\S/);
-const launchThreadBodySchema = z.object({
+const launchThreadBodySchema = z.strictObject({
   commandId: nonBlank,
   threadId: nonBlank,
   binding: z.union([
@@ -103,7 +95,6 @@ const launchThreadBodySchema = z.object({
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
-  deliverableRef: nonBlank.exactOptional(),
 }).refine(hasMessageContent).superRefine((body, ctx) => {
   const issue = validatePromptFragmentsConsistency({
     prompt: body.prompt,
@@ -193,7 +184,7 @@ export const resumeResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("manual_resume"), inputId: nonBlank }),
   z.object({
     kind: z.literal("blocked"),
-    reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run", "stale_responsibility"]),
+    reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run"]),
     message: z.string().exactOptional(),
   }),
   z.object({ kind: z.literal("commandConflict") }),
@@ -204,12 +195,11 @@ const queueResult = z.object({ inputId: nonBlank });
 const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
 export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
-export const followUpBodySchema = z.object({
+export const followUpBodySchema = z.strictObject({
   childThreadId: nonBlank, commandId: nonBlank, prompt: nonBlank,
   deliveryMode: z.enum(["queue", "steer"]).exactOptional(),
   expectedRunId: nonBlank.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
-  deliverableRef: nonBlank.exactOptional(),
 }).refine(body => body.expectedRunId === undefined || body.deliveryMode === "steer", {
   path: ["expectedRunId"], message: "Only steer can target a specific Run",
 });
@@ -237,8 +227,6 @@ const readDelegationResultInput = z.object({ params: delegationParams, query: z.
 const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
 const interruptDelegationInput = z.object({ params: delegationParams, body: interruptDelegationBodySchema });
 const recordDelegationDispositionInput = z.object({ params: delegationParams, body: recordDelegationDispositionBodySchema });
-const readHandoffInput = z.object({ params, body: handoffReadQuerySchema });
-const transferHandoffInput = z.object({ params, body: handoffTransferBodySchema });
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 
@@ -276,8 +264,6 @@ export const threadsContract: {
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
   readonly interruptDelegation: ThreadProcedure<z.infer<typeof interruptDelegationInput>, InterruptDelegationResult, ConflictErrors>;
   readonly recordDelegationDisposition: ThreadProcedure<z.infer<typeof recordDelegationDispositionInput>, DelegationResultDispositionRecord, ConflictErrors>;
-  readonly readHandoff: ThreadProcedure<z.infer<typeof readHandoffInput>, HandoffReadResponse>;
-  readonly transferHandoff: ThreadProcedure<z.infer<typeof transferHandoffInput>, HandoffTransferResult, ConflictErrors>;
   readonly resolveTarget: ThreadProcedure<z.infer<typeof resolveTargetInput>, TargetResolutionResult, ConflictErrors>;
 } = {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
@@ -312,7 +298,5 @@ export const threadsContract: {
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
   interruptDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/interrupt" }).input(interruptDelegationInput).output(interruptDelegationResultSchema),
   recordDelegationDisposition: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/disposition" }).input(recordDelegationDispositionInput).output(delegationResultDispositionRecordSchema),
-  readHandoff: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/handoff/read" }).input(readHandoffInput).output(handoffReadResponseSchema),
-  transferHandoff: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/handoff/transfer" }).input(transferHandoffInput).output(handoffTransferResultSchema),
   resolveTarget: conflictProcedure.route({ method: "POST", path: "/api/presets/resolve-target" }).input(resolveTargetInput).output(targetResolutionResultSchema),
 };
