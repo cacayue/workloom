@@ -6,7 +6,7 @@
 
 - [设置五区简化与服务商按需启用（v1 已签字）](2026-12-22-settings-focus/PLAN.md)
 
-- [Provider 能力发现与执行解耦（已确认，仅规划）](2026-12-22-provider-capabilities/PLAN.md) · [图文评审](2026-12-22-provider-capabilities/review.html)
+- [Provider 能力发现与执行解耦（已合入，P0 完成，P1–P4 待补验）](2026-12-22-provider-capabilities/PLAN.md) · [图文评审](2026-12-22-provider-capabilities/review.html)
 
 - [项目记忆与 Dream 最佳实践闭环（M1.11 草案，已确认，仅规划）](2026-12-19-project-memory/PLAN.md) · [Dream 取证与恢复](2026-12-19-project-memory/03-dream.md) · [技术依据](2026-12-19-project-memory/research/README.md) · [图文概览](2026-12-19-project-memory/review.html)
 
