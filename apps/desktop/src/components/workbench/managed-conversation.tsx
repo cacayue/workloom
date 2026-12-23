@@ -42,7 +42,7 @@ import {
 
 export function ManagedConversation(props: Omit<ComponentProps<typeof Conversation>, "stream">) {
   const { threadId, draftId, active, providers, projectList } = props.model;
-  const stream = useThreadStream(threadId, active);
+  const stream = useThreadStream(threadId, active, providers);
   const [access, setAccess] = useState(() => ({ threadId, restricted: new Set<string>() }));
   if (access.threadId !== threadId) setAccess({ threadId, restricted: new Set() });
   const restricted = access.restricted;
@@ -176,7 +176,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   useEffect(() => {
     if (detailDenied && member) clearView(member);
   }, [detailDenied, member]);
-  const child = useThreadStream(canStreamChild ? member : undefined, canStreamChild);
+  const child = useThreadStream(canStreamChild ? member : undefined, canStreamChild, providers);
   const result = useQuery({
     queryKey: ["delegation-result", threadId, selected?.id, selected?.boundRunId],
     enabled: !!(canStreamChild && selected?.resultReady && selected.boundRunId), gcTime: 0, retry: false,

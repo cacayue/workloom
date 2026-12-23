@@ -2,13 +2,13 @@ import { ApiClientError } from "@/api/orpc-client";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { useCallback, useEffect, useState, useRef } from "react";
-import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
+import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ServerProvider, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
 import { threads } from "./api";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
-import { getView, putView, useThreadView } from "./thread-store";
+import { getView, putView, recoverableHistoryKey, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
 function isDelegationRelevantChange(
@@ -45,7 +45,7 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
   }
 }
 
-export function useThreadStream(id: string | undefined, active: boolean) {
+export function useThreadStream(id: string | undefined, active: boolean, providers: readonly ServerProvider[]) {
   const view = useThreadView(id);
   const [liveThread, setLiveThread] = useState<string>();
   const streamScope = active && id ? id : null;
@@ -265,6 +265,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       setLiveThread(undefined);
     };
   }, [id, active, activeSession]);
+  // Provider recovery emits no thread event. Never interrupt a live or settling turn.
+  const recovery = active && !error && !view?.live && !view?.settling && !view?.snapshot.thread.activeRun
+    ? recoverableHistoryKey(view?.snapshot, providers) : undefined;
+  useEffect(() => {
+    if (recovery) refreshRef.current(id, true);
+  }, [id, recovery]);
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
     retryBoard: useCallback(() => retryBoard.current(), []),
