@@ -1,6 +1,6 @@
 # 凭据请求：向 Agent 交付私密临时文件
 
-2026-12-23 · 设计待评审，仅规划，未排期。以 Workloom 4c79e2ec 为现状基线。
+2026-12-23 · [Later · Workbench](../../milestones/Later-Workbench.md) · 设计待评审，仅规划，未排期。以 Workloom 4c79e2ec 为现状基线。
 
 Agent 缺少密码或令牌时，用户在对话卡片里提交一次。Host 创建临时文件，只把路径返回给申请方。Provider 原有 Shell 通过文件参数或标准输入把值交给工具，Agent 根据工具结果继续任务。**保存成功只代表文件已交付，不代表认证成功、操作获批或任务完成。**
 

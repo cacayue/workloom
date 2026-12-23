@@ -4,7 +4,7 @@
 
 ## 当前计划
 
-- [凭据请求：向 Agent 交付私密临时文件（设计待评审，仅规划）](2026-12-23-secret-request/PLAN.md)
+- [凭据请求：向 Agent 交付私密临时文件（Later · Workbench，设计待评审，仅规划）](2026-12-23-secret-request/PLAN.md)
 
 - [设置五区简化与服务商按需启用（v1 已签字）](2026-12-22-settings-focus/PLAN.md)
 
