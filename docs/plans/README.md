@@ -14,7 +14,7 @@
 
 - [M1.9 工作连续性：执行、协作、责任与集成验收（例外收口，剩余复验转 A2）](2026-12-17-m1.9-continuity/PLAN.md) · [三轮技术调研](2026-12-17-m1.9-continuity/research/README.md)
 
-- [Workloom Agent 工作连续性与执行可观测性（M1.10 对话全链路监控，A 默认、C 按需）](2026-12-17-conversation-observability/PLAN.md) · [源码与链路](2026-12-17-conversation-observability/01-source-and-flow.md) · [图文评审页](2026-12-17-conversation-observability/review.html) · [第一批执行计划](2026-12-17-conversation-observability/04-batch-one.md) · [第二批执行计划](2026-12-17-conversation-observability/05-batch-two.md) · [第三批：UI、CLI、MCP 与成果追踪](2026-12-17-conversation-observability/06-batch-three.md) · [本机 Host 接入与 MCP 权限测试重构](2026-12-17-conversation-observability/07-host-access-and-mcp.md) · [协作治理五批完全清理计划](2026-12-17-conversation-observability/08-collaboration-simplification.md)
+- [Workloom Agent 工作连续性与执行可观测性（M1.10 对话全链路监控，仅脱敏测量，正文录制已撤项）](2026-12-17-conversation-observability/PLAN.md) · [源码与链路](2026-12-17-conversation-observability/01-source-and-flow.md) · [图文评审页](2026-12-17-conversation-observability/review.html) · [第一批执行计划](2026-12-17-conversation-observability/04-batch-one.md) · [第二批执行计划](2026-12-17-conversation-observability/05-batch-two.md) · [第三批：UI、CLI、MCP 与成果追踪](2026-12-17-conversation-observability/06-batch-three.md) · [本机 Host 接入与 MCP 权限测试重构](2026-12-17-conversation-observability/07-host-access-and-mcp.md) · [协作治理五批完全清理计划](2026-12-17-conversation-observability/08-collaboration-simplification.md)
 
 - [Workloom · GPT-6.3 环境下的 Agent 可靠性改进计划（评审稿，未授权实施）](2026-12-16-astra-reliability/PLAN.md)
 
