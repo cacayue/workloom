@@ -102,11 +102,18 @@ it.effect("isolates Codex credentials and injects the static prefix once per nat
     developerInstructions: expect.not.stringContaining(first.mount.staticInstructions),
   });
   expect(resumed.mount.bearerToken).not.toBe(first.mount.bearerToken);
+  const restart = second.commands[0];
+  assert(restart?._tag === "StandardCommand");
+  expect(restart.options.env?.WORKLOOM_MCP_TOKEN).toBe(resumed.mount.bearerToken);
+}));
+
+it.effect("starts a read-only Codex child without an orchestration mount", () => Effect.gen(function* () {
   const child = yield* makeFakeCodexHarness();
   const read = yield* openReadySession(child, makeOpenInput({ policy: { runtimeMode: "read-only" } }));
   const spawn = child.commands[0];
   assert(spawn?._tag === "StandardCommand");
   expect(spawn.args.join(" ")).not.toContain("mcp_servers");
+  expect(spawn.options.env?.WORKLOOM_MCP_TOKEN).toBeUndefined();
   yield* read.ensureThread({ threadId: "child" });
   expect((yield* takeOutgoingRequest(child, "thread/start")).params).toMatchObject({ approvalPolicy: "never", sandbox: "read-only" });
 }));

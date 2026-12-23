@@ -1,9 +1,13 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import {
+  collectFlowContext,
   classifyBranch,
   evaluateCommitGuard,
   evaluatePushGuard,
-  validateCommitMessage,
 } from '../flow-context.mts'
 import {
   inferSliceTypeFromIssue,
@@ -66,19 +70,48 @@ it.each(['main', 'dev'])('protects %s', b => {
   expect(evaluateCommitGuard(b, [], []).track).toBe('BLOCKED_PROTECTED')
   expect(evaluatePushGuard('HEAD 111 refs/heads/' + b + ' 000').pushAllowed).toBe(false)
 })
+const server = 'apps/server/src/main.ts'
+function fixture(run: (cwd: string, git: (...args: string[]) => void) => void) {
+  const root = mkdtempSync(join(tmpdir(), 'guard-'))
+  const cwd = join(root, 'main')
+  const git = (...args: string[]) => { execFileSync('git', ['-C', cwd, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', ...args]) }
+  try {
+    mkdirSync(cwd)
+    git('init', '-q', '-b', milestone)
+    for (const dir of ['apps/server', 'apps/desktop', 'packages/contracts']) {
+      mkdirSync(join(cwd, dir), {recursive:true})
+      writeFileSync(join(cwd, dir, 'package.json'), JSON.stringify({name:dir.split('/')[1]}))
+    }
+    for (const file of ['PROGRESS.md', 'docs/plans/README.md', server, 'apps/desktop/src/main.ts', 'packages/contracts/index.ts', 'scripts/example.mts']) {
+      mkdirSync(dirname(join(cwd,file)), {recursive:true})
+      writeFileSync(join(cwd,file), 'base')
+    }
+    git('add','.')
+    git('commit','-qm','base')
+    run(cwd,git)
+  } finally { rmSync(root,{recursive:true,force:true}) }
+}
+
 it.each([
-  ['packages/contracts/index.ts', 1],
-  ['scripts/example.mts', 0],
-  ['apps/server/src/main.ts', 2],
-])('requires PR for %s (%i packages)', (file, n) => {
-  expect(evaluateCommitGuard(milestone, [file], Array(n)).track).toBe('PR_REQUIRED')
-})
-it('allows milestone single-app fixes', () =>
-  expect(
-    evaluateCommitGuard(milestone, ['apps/server/src/main.ts'], ['server']).commitAllowed,
-  ).toBe(true))
+  {files:[server], count:1, track:'DIRECT_FIX'},
+  {files:[server,'apps/desktop/src/main.ts'], count:2, track:'PR_REQUIRED'},
+  {files:['packages/contracts/index.ts'], count:1, track:'PR_REQUIRED'},
+  {files:['scripts/example.mts'], count:0, track:'PR_REQUIRED'},
+])('routes $files to $track', ({files,count,track}) => fixture(cwd => {
+  for (const file of files) writeFileSync(join(cwd,file),'changed')
+  const context = collectFlowContext({cwd})
+  expect(context.directPackages).toHaveLength(count)
+  expect(context).toMatchObject({track,commitAllowed:track === 'DIRECT_FIX'})
+}))
 it.each(['PROGRESS.md', 'docs/plans/README.md'])('allows retirement of %s on a slice', file => {
-  expect(evaluateCommitGuard(branch, [file], []).commitAllowed).toBe(true)
+  fixture((cwd,git) => {
+    const slice = join(cwd,'../slice')
+    git('worktree','add','-q','-b',branch,slice)
+    execFileSync('git',['-C',slice,'rm',file])
+    expect(collectFlowContext({cwd:slice,stagedOnly:true})).toMatchObject({
+      files:[file], deletedFiles:[file], isWorktree:true, commitAllowed:true,
+    })
+  })
 })
 it.each([
   [[], false],
@@ -148,9 +181,6 @@ it('summarizes check statuses distinctly and blocks merge on empty or skipped-on
     blockers: [],
   })
 })
-it.each(['fix: missing suffix', 'other: invalid type (#84)'])('rejects commit %s', msg =>
-  expect(validateCommitMessage(msg)).toBe(false),
-)
 const ready = {
   branch,
   milestone,

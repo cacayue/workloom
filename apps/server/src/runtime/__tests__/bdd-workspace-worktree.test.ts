@@ -1,4 +1,4 @@
-import { renameSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Queue } from "effect";
 import { expect, it } from "vitest";
@@ -32,10 +32,13 @@ it("reads the summary and patch of the same working-tree edit", () => withHost(a
     kind: "ready", summary: { files: [{ path: "note.txt", status: "untracked", additions: 1 }] },
   });
   expect(await fetch(diff + "patch?scope=working&path=note.txt").then(r => r.json())).toMatchObject({ path: "note.txt", patch: expect.stringContaining("+edited") });
+}));
+
+it("expands home, rejects relative paths and distinguishes files from directories", async () => {
   expect(expandHomePath("~")).toBe(process.env.HOME);
   expect(() => expandHomePath("relative")).toThrow("Workspace:InvalidPath");
-  expect((await browseDirectories(join(repo, "note.txt"))).status).toBe("notDirectory");
-}));
+  expect((await browseDirectories(import.meta.filename)).status).toBe("notDirectory");
+});
 
 it("retains thread history after removing its finished isolated worktree", () => withHost(async ({ url, repo, provider }) => {
   const launch = await projectThread(url, repo, true);
@@ -47,7 +50,11 @@ it("retains thread history after removing its finished isolated worktree", () =>
     await finishTurn(provider, turn);
     while ((await next()).type !== "live.terminal") { /* consume through terminal */ }
     const path = "/api/projects/" + launch.thread.projectId + "/worktree-slots/" + launch.thread.worktreeId;
+    const slots = await fetch(url + "/api/projects/" + launch.thread.projectId + "/worktree-slots").then(r => r.json());
+    const { checkoutPath } = slots.find((slot: { id: string }) => slot.id === launch.thread.worktreeId);
+    expect(statSync(checkoutPath).isDirectory()).toBe(true);
     await post(url, path + "/remove", { force: false, deleteMergedBranch: false });
+    expect(existsSync(checkoutPath)).toBe(false);
     expect((await snapshot()).runs).toEqual([expect.objectContaining({ id: turn.runId })]);
   } finally { abort.abort(); }
 }));

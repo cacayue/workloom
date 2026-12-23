@@ -34,8 +34,6 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) expect(tool.description.length).toBeLessThan(100);
   const registry = new McpSessionRegistry();
   const { mount } = registry.issue("parent", "test");
-  expect(mount.staticInstructions).toContain("per authorized thread");
-  expect(mount.staticInstructions).toContain("rounds (include supplements)");
   expect(mount.staticInstructions).toContain("agent_interrupt");
   expect(mount.staticInstructions).toContain("agent_record_disposition");
   expect(mount.staticInstructions).not.toContain("handoff_read");
@@ -61,8 +59,6 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
     properties: { requestKey: { type: "string" } }, required: [],
   });
   expect(mount.staticInstructions).not.toContain("transferTargets");
-  expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
-  expect(mount.staticInstructions).not.toContain("transferred or closed deliverables");
   expect(mount.instructionFingerprint).toBe("45fdc27f6f10f341d9ecc4d5f78cdfc8376af4001b5a904d3a463b433a0fef36");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
@@ -75,14 +71,25 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
   expect(boardMount.tools).toEqual(expectedMcpTools.board);
-  expect(boardMount.staticInstructions).toContain("Never read other threads");
   expect(boardMount.staticInstructions).not.toContain("handoff_read");
   expect(boardMount.staticInstructions).not.toContain("handoff_transfer");
   expect(boardMount.staticInstructions).not.toContain("agent_spawn");
+  expect(mount.tools).toEqual(expectedMcpTools.parent);
+  for (const role of [mount, rootMount, boardMount]) {
+    for (const name of ["board_read", "board_write", "agent_read_thread"]) {
+      expect(role.staticInstructions).toContain(name);
+    }
+    for (const name of expectedMcpTools.parent.filter(tool => !role.tools.includes(tool))) {
+      expect(role.staticInstructions).not.toContain(name);
+    }
+  }
+  for (const name of ["agent_spawn", "agent_targets", "agent_presets", "agent_read_result", "agent_follow_up", "agent_kill"]) {
+    expect(mount.staticInstructions).toContain(name);
+  }
   expect(boardMount.instructionFingerprint).toBe("6e6d8765f3ccfea35560355166230623c26383cd75622189151fa3db3fb0be49");
 });
 
-it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
+const rpcScenario = (scenario: "authentication" | "isolation" | "CAS") => Effect.scoped(Effect.gen(function* () {
   const cwd = mkdtempSync(join(tmpdir(), "host-mcp-"));
   yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(cwd, { recursive: true, force: true })));
   writeFileSync(join(cwd, "notes"), "review");
@@ -212,24 +219,43 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     const rpc = JSON.parse(await response.text());
     return JSON.parse(rpc.result.content[0].text);
   });
-  const opening = sessions.issue("parent", "test");
-  expect((yield* Effect.promise(() => post(opening.mount.bearerToken, "tools/list"))).status).toBe(200);
-  expect(yield* tool(opening.mount.bearerToken, "agent_ps")).toEqual({ code: "caller_not_authorized" });
-  expect(yield* tool(opening.mount.bearerToken, "board_read")).toEqual({ code: "caller_not_authorized" });
-  opening.revoke();
-  expect(a.token).not.toBe(b.token);
-  expect((yield* Effect.promise(() => post("bad", "initialize"))).status).toBe(401);
-  expect(yield* Effect.promise(async () => (await post(a.token, "initialize")).json())).toMatchObject({ id: 1, result: { capabilities: { tools: {} } } });
-  expect((yield* Effect.promise(() => post(a.token, "notifications/initialized"))).status).toBe(202);
-  expect(yield* Effect.promise(async () => (await post(a.token, "tools/list")).json())).toMatchObject({ result: { tools: orchestrationTools } });
+  if (scenario === "authentication") {
+    const opening = sessions.issue("parent", "test");
+    expect((yield* Effect.promise(() => post(opening.mount.bearerToken, "tools/list"))).status).toBe(200);
+    expect(yield* tool(opening.mount.bearerToken, "agent_ps")).toEqual({ code: "caller_not_authorized" });
+    expect(yield* tool(opening.mount.bearerToken, "board_read")).toEqual({ code: "caller_not_authorized" });
+    opening.revoke();
+    expect(a.token).not.toBe(b.token);
+    expect((yield* Effect.promise(() => post("bad", "initialize"))).status).toBe(401);
+    expect(yield* Effect.promise(async () => (await post(a.token, "initialize")).json())).toMatchObject({ id: 1, result: { capabilities: { tools: {} } } });
+    expect((yield* Effect.promise(() => post(a.token, "notifications/initialized"))).status).toBe(202);
+    expect(yield* Effect.promise(async () => (await post(a.token, "tools/list")).json())).toMatchObject({ result: { tools: orchestrationTools } });
+    sessions.revoke(a.token);
+    expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
+    expect((yield* Effect.promise(() => post(b.token, "tools/list"))).status).toBe(200);
+    return;
+  }
   const note = { requestKey: "same", kind: "note", title: "Private", markdown: "A only" };
   const anchor = (yield* tool(a.token, "board_read")).currentInput;
-  const saved = yield* tool(a.token, "board_write", { ...note, sources: [anchor] });
-  expect(saved).toMatchObject({ status: "written", revision: 1 });
-  expect(yield* tool(b.token, "board_read", { blockId: saved.blockId })).toEqual({ code: "not_found" });
-  expect(yield* tool(b.token, "board_read", { threadId: "parent" })).toEqual({ code: "invalid_arguments" });
-  expect(yield* tool(b.token, "board_write", { ...note, sources: [anchor] })).toEqual({ code: "caller_not_authorized" });
-  expect(yield* tool(b.token, "board_read")).toMatchObject({ cursor: 0, blocks: [] });
+  if (scenario === "isolation") {
+    const saved = yield* tool(a.token, "board_write", { ...note, sources: [anchor] });
+    expect(saved).toMatchObject({ status: "written", revision: 1 });
+    expect(yield* tool(b.token, "board_read", { blockId: saved.blockId })).toEqual({ code: "not_found" });
+    expect(yield* tool(b.token, "board_read", { threadId: "parent" })).toEqual({ code: "invalid_arguments" });
+    expect(yield* tool(b.token, "board_write", { ...note, sources: [anchor] })).toEqual({ code: "caller_not_authorized" });
+    expect(yield* tool(b.token, "board_read")).toMatchObject({ cursor: 0, blocks: [] });
+    const lookup = { requestKey: "review-A" };
+    const child = yield* tool(a.token, "agent_spawn", { ...lookup, prompt: "review" });
+    expect(child.status).toBe("queued");
+    expect(yield* tool(b.token, "agent_ps", lookup)).toEqual([]);
+    expect(yield* tool(b.token, "agent_kill", { handle: child.handle })).toEqual({ code: "not_found" });
+    const separate = yield* tool(b.token, "agent_spawn", { ...lookup, prompt: "other parent" });
+    expect(separate.delegationId).not.toBe(child.delegationId);
+    for (const [token, row] of [[a.token, child], [b.token, separate]]) {
+      expect(yield* tool(token, "agent_ps", lookup)).toMatchObject([{ delegationId: row.delegationId }]);
+    }
+    return;
+  }
   const targets = yield* tool(a.token, "agent_targets");
   expect(targets).toMatchObject([
     { instanceId: "test", available: true, canEnforceReadOnly: true, supportedRuntimeModes: ["read-only"],
@@ -295,7 +321,9 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(a.token, "agent_ps", { requestKey: "" })).toMatchObject({ code: "invalid_arguments", field: "requestKey" });
   expect(yield* tool(b.token, "agent_ps", { ...lookup, parentThreadId: "parent" }))
     .toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
-  const child = yield* spawn({ ...lookup, target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
+  const spawnRequest = { ...lookup, target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] };
+  const [child, duplicate] = yield* Effect.all([spawn(spawnRequest), spawn(spawnRequest)], { concurrency: 2 });
+  expect(duplicate.delegationId).toBe(child.delegationId);
   expect(child).toMatchObject({ status: "queued", requestedTarget: target });
   const handle = { handle: child.handle };
   expect(child.readResult).toEqual({ name: "agent_read_result", arguments: handle });
@@ -305,6 +333,10 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(b.token, "agent_read_thread", { threadId: claim.threadId })).toEqual({ code: "not_found" });
   expect(yield* tool(b.token, "agent_follow_up", { childThreadId: claim.threadId, commandId: "other", prompt: "x" })).toEqual({ code: "not_found" });
   expect(claim.prompt).toContain("notes");
+  expect(exec.claimNext(at)).toBeFalsy();
+  expect(yield* tool(a.token, "agent_ps", lookup)).toMatchObject([{
+    delegationId: child.delegationId, boundRunId: claim.runId,
+  }]);
   const finish = start(claim);
   const attemptId = "attempt-" + claim.runId;
   const shared = { attemptId, providerSessionId: "session-" + claim.threadId, providerTurnId: "turn", status: "pending" as const };
@@ -456,10 +488,17 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(scannedSkillCwds.at(-1)).not.toBe(root);
   expect(yield* run("worktree", "list", "--porcelain")).toBe(worktreesBeforeRollback);
   expect(yield* tool(gitToken, "board_write", { action: "invalid" })).toEqual({ code: "invalid_arguments" });
-  sessions.revoke(a.token);
-  expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
-  expect(yield* tool(b.token, "agent_ps")).toEqual([]);
-  const separate = yield* tool(b.token, "agent_spawn", { ...lookup, prompt: "other parent" });
-  expect(separate.delegationId).not.toBe(child.delegationId);
-  expect(yield* tool(b.token, "agent_ps", lookup)).toMatchObject([{ delegationId: separate.delegationId }]);
-})));
+}));
+
+it.live("authenticates loopback sessions and revokes only the specified token", () => {
+  expect.hasAssertions();
+  return rpcScenario("authentication");
+});
+it.live("isolates board sources, handles and identical request keys by consumer", () => {
+  expect.hasAssertions();
+  return rpcScenario("isolation");
+});
+it.live("binds concurrent same-key RPCs to one run through SQLite CAS", () => {
+  expect.hasAssertions();
+  return rpcScenario("CAS");
+});

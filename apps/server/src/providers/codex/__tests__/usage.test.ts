@@ -30,11 +30,13 @@ it.effect("routes account updates separately and emits only last-turn counters",
   const runtime = yield* openReadySession(harness);
   const turn = yield* startTestTurn(harness, runtime, { threadId: "t", runId: "r", attemptId: "a", prompt: "hello" });
   const sub = yield* runtime.subscribeEvents();
-  const fiber = yield* collectEventsUntil(sub.events, events => events.some(e => e.type === "turn.usage")).pipe(Effect.forkChild);
+  const fiber = yield* collectEventsUntil(sub.events, events => events.some(e => e.type === "turn.terminal")).pipe(Effect.forkChild);
   yield* harness.sendJsonl({ method: "account/rateLimits/updated", params: { rateLimits } });
   yield* harness.sendJsonl({ method: "thread/tokenUsage/updated", params: { threadId: turn.providerThreadId, turnId: turn.providerTurnId,
     tokenUsage: { total: { inputTokens: 990 }, last: { inputTokens: 80, cachedInputTokens: 30, outputTokens: 14 } } } });
-  expect((yield* Fiber.join(fiber)).find(e => e.type === "turn.usage")).toMatchObject({
-    attemptId: "a", usage: { inputTokens: 80, cachedReadTokens: 30, outputTokens: 14, cacheIncludedInInput: true, costUsd: null } });
-  expect(updates[0]?.windows).toHaveLength(2);
+  yield* harness.sendJsonl({ method: "turn/completed", params: { threadId: turn.providerThreadId,
+    turn: { id: turn.providerTurnId, status: "completed", error: null, items: [] } } });
+  expect((yield* Fiber.join(fiber)).filter(e => e.type === "turn.usage")).toMatchObject([{
+    attemptId: "a", usage: { inputTokens: 80, cachedReadTokens: 30, outputTokens: 14, cacheIncludedInInput: true, costUsd: null } }]);
+  expect(updates).toMatchObject([{ windows: [{ kind: "session" }, { kind: "weekly" }] }]);
 }));

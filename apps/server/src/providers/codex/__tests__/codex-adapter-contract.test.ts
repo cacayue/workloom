@@ -392,6 +392,10 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
       }
       const events = yield* withLiveTimeout(Fiber.join(received), "declined commands");
       const calls = events.filter(event => event.type === "tool_call.updated").map(event => event.toolCall);
+      expect(calls).toMatchObject([
+        { toolCallId: "a", status: "failed" },
+        { toolCallId: "b", status: "failed" },
+      ]);
       expect(calls[0]?.detail?.output).toBeUndefined();
       expect(calls[1]?.detail?.output).toContain("permission denied");
     }),

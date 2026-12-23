@@ -25,9 +25,9 @@ function put(file: string, text: string) {
   mkdirSync(dirname(join(root, file)), { recursive: true })
   writeFileSync(join(root, file), text)
 }
-function cli(name: string, args: string[] = [], input = '') {
+function cli(name: string, args: string[] = [], input = '', cwd = root) {
   return spawnSync(process.execPath, [resolve(import.meta.dirname, '../pm/' + name + '.mts'), ...args],
-    { cwd: root, encoding: 'utf8', input })
+    { cwd, encoding: 'utf8', input })
 }
 
 beforeEach(() => {
@@ -65,9 +65,19 @@ it('fails closed on missing JSONL evidence counts and checks the input stream ag
   const records = scanProject(root)
   const item = records.find(r => r.kind === 'work_item')!
   const input = serializeJsonl(records)
-  expect(cli('check', [], input.replace('"acDone":1,', '')).status).toBe(1)
+  const incomplete = {...item} as Partial<typeof item>
+  delete incomplete.acDone
+  const invalid = records.map(r => JSON.stringify(r === item ? incomplete : r)).join('\n') + '\n'
+  expect(cli('check', [], invalid).status).toBe(1)
+  const cwd = join(root,'empty')
+  mkdirSync(cwd)
+  expect(cli('check', [], input, cwd).status).toBe(0)
+  expect(cli('check', ['--root',cwd], input, cwd)).toMatchObject({
+    status:1, stderr:expect.stringContaining('架构引用不存在'),
+  })
+  expect(cli('check', ['--root',root], input, cwd).status).toBe(0)
   item.branchConflict = true
-  expect(cli('check', ['--root', root], serializeJsonl(records))).toMatchObject({
+  expect(cli('check', ['--root', root], serializeJsonl(records), cwd)).toMatchObject({
     status: 1, stderr: expect.stringContaining('跨分支状态冲突'),
   })
 })
@@ -110,20 +120,42 @@ it('shows work-item counts without promoting unsplit or fully ticketed Features 
   expect(roadmap).toMatch(/适配器[^\n]+1\/1 \| 工作项已完成/)
   expect(roadmap).not.toContain(root)
   expect(roadmap).not.toContain('updated_at')
+})
+
+function verifyingRecords() {
+  const records = scanProject(root)
   const item = records.find(r => r.kind === 'work_item')!
   item.status = 'verifying'
   item.external = { prUrl: 'https://example.org/pr/1', ci: 'green' }
-  const status = renderView(records, 'status')
-  expect(status).toContain('🔵 待验收（verifying） · 1')
-  expect(status).toContain('[~] adapter 公开契约 · https://example.org/pr/1 · CI: green')
-  expect(status).toContain('⚠️ 告警 · 0')
-  expect(renderView(records, 'coverage')).toMatch(/#接口[^\n]+0 \| 1 \| 0/)
-  expect(renderView(records, 'coverage')).toContain('#无关章节 | 未覆盖')
+  return records
+}
+
+it('shows verifying counts, linked PR and CI in status', () => {
+  const output = renderView(verifyingRecords(), 'status')
+  expect(output).toContain('🔵 待验收（verifying） · 1')
+  expect(output).toContain('[~] adapter 公开契约 · https://example.org/pr/1 · CI: green')
+  expect(output).toContain('⚠️ 告警 · 0')
+})
+
+it('distinguishes verifying and uncovered anchors in coverage', () => {
+  const output = renderView(verifyingRecords(), 'coverage')
+  expect(output).toMatch(/#接口[^\n]+0 \| 1 \| 0/)
+  expect(output).toContain('#无关章节 | 未覆盖')
+})
+
+it('preserves verifying records in JSON', () => {
+  const records = verifyingRecords()
   expect(JSON.parse(renderView(records, 'json'))).toEqual(records)
+})
+
+it('writes the rendered roadmap once for identical input', () => {
+  const records = verifyingRecords()
+  const output = renderView(records, 'roadmap')
   const args = ['--format', 'roadmap', '--write', 'roadmap.md']
   const input = serializeJsonl(records)
   expect(cli('view', args, input).status).toBe(0)
   const out = join(root, 'roadmap.md')
+  expect(readFileSync(out,'utf8')).toBe(output)
   utimesSync(out, 1, 1)
   expect(cli('view', args, input).status).toBe(0)
   expect(statSync(out).mtimeMs).toBe(1000)
@@ -143,6 +175,12 @@ it('scaffolds a checkable, inheriting item, never overwrites and rejects unbound
   expect(cli('new', ['../escape', '--feature', 'bugfix']).status).toBe(1)
 })
 
+it('rejects retired --strict-drift', () => {
+  const retired = cli('check', ['--strict-drift'], serializeJsonl(scanProject(root)))
+  expect(retired.status).toBe(1)
+  expect(retired.stderr).toContain('--strict-drift')
+})
+
 it('ignores newer architecture commits but detects branch conflicts and uncommitted worktree items', () => {
   const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' })
   git('init', '-q', '-b', 'main')
@@ -156,9 +194,6 @@ it('ignores newer architecture commits but detects branch conflicts and uncommit
   const plain = serializeJsonl(scanProject(root))
   expect(plain).not.toContain('"lastCommitAt"')
   expect(cli('check', [], plain)).toMatchObject({ status: 0, stderr: '' })
-  const retired = cli('check', ['--strict-drift'], plain)
-  expect(retired.status).toBe(1)
-  expect(retired.stderr).toContain("Unknown option '--strict-drift'")
   expect(checkProject(scanProject(root, { branches: true }))).toContainEqual(expect.objectContaining({ reason: '跨分支状态冲突：adapter' }))
   const tree = join(root, 'review-tree')
   git('worktree', 'add', '-q', tree, 'review')
