@@ -148,6 +148,15 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     activeRun: threadId => withReadTx(db.$client, () =>
       db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
         ? readActiveRun(db, threadId) : undefined),
+    activeDelegationWriterRoots: parentThreadId => db.selectDistinct({
+      root: sql<string | null>`coalesce(json_extract(${runs.firstContextJson}, '$.checkout.root'),
+        json_extract(${delegations.adoptionSettledJson}, '$.cwd'),
+        json_extract(${delegations.adoptionSnapshotJson}, '$.cwd'))`,
+    }).from(delegations).innerJoin(runs, eq(runs.id, delegations.boundRunId))
+      .where(and(eq(delegations.parentThreadId, parentThreadId),
+        inArray(delegations.status, ["starting", "running", "blocked"]),
+        sql`json_extract(${runs.firstContextJson}, '$.policy.runtimeMode') <> 'read-only'`))
+      .all().map(row => row.root).filter(root => root !== null),
     runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     referenceSource: (id, target) => referenceSource(db, id, target),

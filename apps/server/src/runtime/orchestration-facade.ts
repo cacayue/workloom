@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import type { workspaceGit } from "./workspace-git.ts";
 import { withChildRequests } from "./child-decisions.ts";
@@ -235,11 +237,20 @@ interface OrchestrationFacadeDeps {
   readonly segment?: (query: ThreadSegmentQuery, options?: SegmentReadOptions) => Promise<ThreadSegment>;
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
-  readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout">;
+  readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout" | "activeDelegationWriterRoots">;
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
   readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
   readonly now: () => string;
+}
+
+function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
+  if (!cwd) return null;
+  try {
+    return realpathSync(cwd);
+  } catch {
+    return resolve(cwd);
+  }
 }
 
 export function createOrchestrationFacade({ decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
@@ -440,6 +451,21 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
 
   return {
     checkout,
+    checkoutWaitReason(policy: { runtimeMode: string; cwd: string }, parentThreadId?: string) {
+      const parentCwd = normalizeCheckoutCwd(policy.cwd);
+      // One lazy lookup per authorized response, independent of the result filters.
+      let writers: Set<string | null> | undefined;
+      return (status: string, mode: string | undefined, root: string | null | undefined) => {
+        if (status !== "queued" || mode === "read-only") return;
+        const cwd = normalizeCheckoutCwd(root);
+        if (!cwd) return;
+        if (policy.runtimeMode !== "read-only" && cwd === parentCwd) return "parent_turn" as const;
+        // Spawn receipts may already be stale: the new child can itself be running.
+        if (!parentThreadId) return;
+        writers ??= new Set(readStore?.activeDelegationWriterRoots(parentThreadId).map(normalizeCheckoutCwd));
+        if (writers.has(cwd)) return "other_writer" as const;
+      };
+    },
     isWriterBlocked: (cwd: string | null | undefined) => Boolean(cwd && isWriterBlockedForCwd?.(cwd)),
     async answer(parent: ParentCaller, input: {
       handle: string; boundRunId: string; attemptId: string; requestId: string;
