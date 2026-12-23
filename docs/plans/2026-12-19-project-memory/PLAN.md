@@ -2,6 +2,8 @@
 
 2026-12-19 · **方案已确认，仅规划，未启动开发。** 归属 [M1.11 草案](../../milestones/M1.11.md)，不追加到 M1.9。[架构](../../architecture/07-knowledge-memory.md) · [ADR 0033](../../decisions/0033-project-memory-and-dream.md) · [ADR 0034](../../decisions/0034-memory-scope-and-dream-recovery.md) · [技术依据](research/README.md) · [图文概览](review.html)
 
+[P5 交付顺序](../2026-12-23-d8-p5/02-acceptance.md)：P5a–b 先统一工具装配，P5c–f 依次承接下列业务合同。设置、反馈、删除与独立选模见 [P5 决策](../2026-12-23-d8-p5/PLAN.md)。
+
 ## 首版要改变什么
 
 昨天用户说“没收到回执，不代表任务没受理”。即使当时忘记保存，Dream 也应从仍可读的纠正中找回这个例外。今天另一位 Agent 能在当前分支核对委派契约，先查原请求，不重复派发。若明天发现例外，下一次查到的应是修订后的适用范围。

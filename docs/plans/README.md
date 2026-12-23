@@ -3,6 +3,7 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [D8 P5 · 能力装配与项目记忆（M1.11）](2026-12-23-d8-p5/PLAN.md) · [技术方案](2026-12-23-d8-p5/01-design.md) · [验收](2026-12-23-d8-p5/02-acceptance.md)
 - [测试架构纠偏：业务反例、BDD 前移与持续验证](2026-12-23-test-system-refactor/correction/PLAN.md) · [文档工作项](../work/m1.10-test-architecture-correction.md)
 - [测试体系重构：让检查识别真实回归（M1.10 · foundation）](2026-12-23-test-system-refactor/PLAN.md) · [全仓实施](../work/m1.10-test-system-rebuild.md) · [执行基线](2026-12-23-test-system-refactor/baseline.tsv) · [历史回放](2026-12-23-test-system-refactor/01-audit.md) · [运行详情试点](2026-12-23-test-system-refactor/02-run-details.md) · [BDD 与功能地图](2026-12-23-test-system-refactor/03-journeys.md) · [效果评估](2026-12-23-test-system-refactor/04-evaluation.md)
 - [D8 P4 · 线程读取范围与委派等待原因](2026-12-23-d8-p4/PLAN.md) · [P4a](../work/m1.10-d8-p4a.md) · [P4b](../work/m1.10-d8-p4b.md)
