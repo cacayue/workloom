@@ -122,21 +122,3 @@ export function authorizedReferenceCutoff(
 export function hasAuthorizedReference(db: SqliteDb, targetId: string, sourceId: string, target: ThreadBinding): boolean {
   return authorizedReferenceCutoff(db, targetId, sourceId, target) !== null;
 }
-
-export function listAuthorizedReferenceIds(db: SqliteDb, targetId: string, target: ThreadBinding): ReadonlySet<string> {
-  const rows = db.select({ refs: threadInputs.referencesJson, binding: threadInputs.expectedBindingJson, status: threadInputs.status })
-    .from(threadInputs).where(eq(threadInputs.threadId, targetId)).all();
-  const candidates = new Set<string>();
-  for (const row of rows) {
-    if (row.status === "cancelled") continue;
-    if (row.binding?.projectId !== target.projectId || row.binding.worktreeId !== target.worktreeId) continue;
-    for (const ref of row.refs ?? []) {
-      if (ref.threadId !== targetId) candidates.add(ref.threadId);
-    }
-  }
-  const authorized = new Set<string>();
-  for (const sourceId of candidates) {
-    if (referenceSource(db, sourceId, target)) authorized.add(sourceId);
-  }
-  return authorized;
-}
