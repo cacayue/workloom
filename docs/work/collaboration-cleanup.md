@@ -23,6 +23,14 @@ ref: https://github.com/cacayue/workloom/issues/480
 - [ ] R4 迁移与物理清除
 - [ ] R5 残留清点与独立验收
 
+## 测试变更边界
+
+2026-12-23 已授权仅清理下列现有测试文件中的退役行为，更新对应工具、字段及表断言。不得新增测试；只有全部用例失效才允许删整文件。保留权限、隔离、恢复和历史升级覆盖。
+
+- R2：orchestration-mcp-server.test.ts、delegation-control-plane-sse.test.ts、responsibility-handoff.test.ts、contracts 的 delegation.test.ts。保留 B4 未确认写者退出时的锁定与无关队列可用性。
+- R2/R3：context-continuity.test.ts、thread-reference.test.ts。上下文接续和旧引用隔离不是责任协议，不按关键词删除。MCP 与 SSE 中的看板断言随 R3 同步。
+- R3/R4：delegation-store.test.ts、sqlite-persistence.test.ts。区分 v16 历史迁移与当前有效结构，保留迁移、触发器和委派约束检查。
+
 ## 验收证据
 
-待实施。下一步由 Host 负责人完成 R1，逐批记录候选、读回与未决项。
+基线 39d739a3，计划 b69c52e2。R1 实施中，尚未验收。
