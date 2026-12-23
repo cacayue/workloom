@@ -8,7 +8,7 @@
 
 | 领域 | 生效条款 |
 | --- | --- |
-| 存储 | Host 主库已落地（SQLite v15，含预设/Crew、底稿修订与结构化列），知识索引按目标架构独立分库（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）；输入信箱 `thread_inputs` 与单车道 `runs` 解耦，因果锚点统一写入 `thread_events`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
+| 存储 | Host 主库已落地（[SQLite 主库基线](../../apps/server/src/persistence/host-state-db.ts)，含预设/Crew、底稿修订与结构化列），知识索引按目标架构独立分库（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）；输入信箱 `thread_inputs` 与单车道 `runs` 解耦，因果锚点统一写入 `thread_events`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | 协议 | 跨进程请求和响应以 contracts 的 oRPC/Zod 契约为准（[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)），创建线程使用原子 `threads.launch`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)），幂等回执锚定 `input_id`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | 运行时与流 | Host 按槽位上限和 Provider 能力裁决执行策略，SSE 传实时增量（[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)），时间线只持久化低频结构而不存正文（[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)），以单一线程单调 `seq` 账本承接 7 类因果事件与队列流控（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | 协作与编排 | Host 提供单层异步星型委派原语、按驱动能力收窄父权限与真实禁写结算（[ADR 0024](0024-general-subagent-delegation.md)、[ADR 0027](0027-delegation-readonly-enforcement.md)、[ADR 0028](0028-delegation-runtime-mode.md)）；用户管理执行预设与 Crew、父子 Agent 按权限维护共享 Board、按原线程与子线程延续工作（[ADR 0025](0025-agent-presets-and-plan-dispatch.md)、[ADR 0031](0031-thread-work-context-and-continuity.md) 第 1–3 条、[ADR 0032](0032-agent-led-orchestration.md)，M1.8 主体已交付，长路径终审承接 A2）。 |
@@ -18,22 +18,22 @@
 
 **目标架构（未上线 / 部分待实施）**：
 
-- [ADR 0033](0033-project-memory-and-dream.md)：本机项目经验与 Git 正式知识分开。[ADR 0034](0034-memory-scope-and-dream-recovery.md) 明确按运行模式写入、按批次取证与按来源版本恢复；首版含手动和空闲 Dream，以另一任务复用及反例修订验收（Later Knowledge）。
+- [ADR 0033](0033-project-memory-and-dream.md)：本机项目经验与 Git 正式知识分开。[ADR 0034](0034-memory-scope-and-dream-recovery.md) 明确按运行模式写入、按批次取证与按来源版本恢复；首版含手动和空闲 Dream，以另一任务复用及反例修订验收（[M1.11 草案](../milestones/M1.11.md)）。
 - [ADR 0022](0022-unix-ui-design-canvas-and-handoff-boundary.md)：UI 设计与工程开发按 Unix 单一职责解耦——纯设计画布 `design-studio`（只识别 HTML + CSS 沙盒与 PNG 对比两种原语）→ `design-handoff/<feature>/` 交接包 → 开发侧按栈插拔的 Token 转换与 Skill；取代 ADR 0005 的三源画布、生产 Inspector 与 AST 直写，保留 ADR 0015 / ADR 0012 作为开发与验收侧基线（Later Canvas-Collab）。
-- [ADR 0031](0031-thread-work-context-and-continuity.md) 第 4 条与 [ADR 0026](0026-project-review-policy.md) 终审路径：主/子线程原地执行者切换、跨压缩上下文恢复与显式交付责任接管（M1.9 草案待校准），完成后进入 A2 人工终审。
+**实施差异**：[ADR 0031](0031-thread-work-context-and-continuity.md) 第 4 条的切换与恢复已接线；末句登记移责与 [#480](../work/collaboration-cleanup.md) 后的[任务归属](../architecture/09-orchestrator.md#交付责任接管)冲突，待单独修订。旧接管不再开放。[A2](../milestones/A2.md) 复验和人工终审仍独立。
 
 ## 当前记录
 
 - [ADR 0034：项目经验按运行模式写入，Dream 按来源版本续查](0034-memory-scope-and-dream-recovery.md)：修订 ADR 0033；沿用已有权限，重启不自动补写正式文件。
 - [ADR 0033：项目共享经验，Dream 以最佳实践的后续复用为终点](0033-project-memory-and-dream.md)：修订 ADR 0007、0008、0019；不要求专用标记，后台按项目开启。
 - [ADR 0032](0032-agent-led-orchestration.md)：用户管理预设和 Crew，父子 Agent 维护共享 Board，父 Agent 自主组织交付（M1.8 主体已交付，长路径终审承接 A2）。
-- [ADR 0031](0031-thread-work-context-and-continuity.md)：以线程和原始依据延续工作。第 1–3 条随 M1.8 主体已交付（底稿规则由 ADR 0032 修订）；第 4 条主/子线程换执行者、恢复和责任接管归 M1.9 草案待校准。
+- [ADR 0031](0031-thread-work-context-and-continuity.md)：以线程和原始依据延续工作。第 1–3 条随 M1.8 主体已交付（底稿规则由 ADR 0032 修订）；第 4 条见上方实施差异。
 - [ADR 0030](0030-retire-pm-timestamp-drift.md)：修订 ADR 0021。PM 校验引用、状态和验收记录，不再用提交先后判定架构漂移（已落地）。
 - [ADR 0029](0029-codex-auto-review.md)：Codex 自动编辑由用户审批额外权限，自动模式由 Codex 原生审查（已落地）。
 - [ADR 0028](0028-delegation-runtime-mode.md)：托管委派复用运行模式，按适配器能力收窄父权限（M1.7 已交付）。
 - [ADR 0027](0027-delegation-readonly-enforcement.md)：修订 ADR 0020、0023 的只读结算依据，只读委派由驱动真实禁写（M1.7 已交付）。
 - [ADR 0026](0026-project-review-policy.md)：项目规则和 Skill 决定审查方式。M1.9 后核对编排器完成条件，进入 A2 人工终审（现行治理基线，A2 终审待编排器完成后执行）。
-- [ADR 0025](0025-agent-presets-and-plan-dispatch.md)：可选 Agent 预设、Crew 与 Plan 派发；验收分期由 ADR 0026 修订，配置与派发见 ADR 0032（M1.8 主体已交付，M1.9 切换与接管条款待实施）。
+- [ADR 0025](0025-agent-presets-and-plan-dispatch.md)：可选 Agent 预设、Crew 与 Plan 派发；验收分期由 ADR 0026 修订，配置与派发见 ADR 0032（M1.8 主体已交付，旧接管见上方实施差异）。
 - [ADR 0024](0024-general-subagent-delegation.md)：M1.7 通用子代理与多模型开发（M1.7 已交付）；后续分期见 ADR 0025、0026、0031。
 - [ADR 0023：独立执行与只读委派分期，结果回传不依赖成员信箱](0023-minimal-readonly-delegation.md)：修订 ADR 0020，定义首次开放 `@Agent` 的交付边界及协作收益复盘条件。
 - [ADR 0022：UI 设计画布与工程开发按 Unix 单一职责解耦，以设计交接包为唯一管道](0022-unix-ui-design-canvas-and-handoff-boundary.md)：部分取代（supersedes）并修订（amends）ADR 0005 的设计编辑器形态，保留并对齐 ADR 0015 / ADR 0012；确立三段式解耦、HTML 沙盒与 PNG 对比两种中立原语、`design-handoff` 交接包契约、按栈确定性 Token 转换、全量 MIT / Apache-2.0 画布栈与排除清单、沙盒消息桥护栏及 `StudioHostAdapter` 单缝回嵌（目标架构，尚未实现）。

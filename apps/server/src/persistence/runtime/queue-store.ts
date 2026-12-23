@@ -8,7 +8,7 @@ import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, executionTarg
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
-import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
+import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notInArray, notExists } from "drizzle-orm";
 import type { ExecutionMentionMarkerEntry, PromptFragment, Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
@@ -109,9 +109,9 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   const updatePositions = (rows: ReturnType<typeof inbox>, at: string) => rows.forEach((entry, position) => {
     if (entry.position !== position) db.update(inputs).set({ position, updatedAt: at }).where(eq(inputs.id, entry.id)).run();
   });
-  const nextInput = (): ThreadInput | null => {
+  const nextInput = (skipThreads?: ReadonlySet<string>): ThreadInput | null => {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
-      .where(and(queued, isNull(threads.archivedAt), isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
+      .where(and(queued, skipThreads?.size ? notInArray(inputs.threadId, [...skipThreads]) : undefined, isNull(threads.archivedAt), isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
         .where(and(eq(runs.threadId, threads.id), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))))))
       .orderBy(...order).get()?.input;
     return row ? toThreadInput(row) : null;
@@ -119,7 +119,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   return {
     nextInput,
     finishPreflight: (head, result, at, pending = false, options) => observedWrite(db, (db, decided) => {
-      if (!isDeepStrictEqual(nextInput(), head)) return null;
+      if (!isDeepStrictEqual(nextInput(options?.skipThreads), head)) return null;
       const { threadId } = head;
       const prompt = head.prompt;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get()!;

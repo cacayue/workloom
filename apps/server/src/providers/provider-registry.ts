@@ -1,3 +1,4 @@
+import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
 import {
@@ -98,7 +99,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
           ...snapshot,
           supportedRuntimeModes: executableModes(snapshot, capabilities),
           canEnforceReadOnly: capabilities.canEnforceReadOnly === true,
-          mcpReachable: readyForExecution(snapshot) && capabilities.supportsMcpConfig === true && capabilities.mcpToolsReachable === true,
+          mcpReachable: readyForExecution(snapshot) && isMcpReachable(capabilities),
           compactionObservation: capabilities.compactionObservation ?? "unknown",
         }),
       );

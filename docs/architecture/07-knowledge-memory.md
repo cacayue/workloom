@@ -1,6 +1,6 @@
 # 07 面向人和 Agent 的项目知识库与记忆
 
-**目标架构 · [M1.11](../milestones/M1.11.md)，已确认、未实施。** [ADR 0033](../decisions/0033-project-memory-and-dream.md) · [ADR 0034](../decisions/0034-memory-scope-and-dream-recovery.md) · [开发计划与验收](../plans/2026-12-19-project-memory/PLAN.md) · [架构总览](README.md)
+**目标架构 · [M1.11](../milestones/M1.11.md)，设计已确认，里程碑仍为草案，未实施。** [ADR 0033](../decisions/0033-project-memory-and-dream.md) · [ADR 0034](../decisions/0034-memory-scope-and-dream-recovery.md) · [开发计划与验收](../plans/2026-12-19-project-memory/PLAN.md) · [架构总览](README.md)
 
 用户昨天纠正“超时不能证明未受理”，今天换线程问“没回复，要不要再派一次？” Agent 应当找到适用经验，核对当前分支契约与原请求状态，再决定下一步。后续发现例外，要能修正同一处经验。**首版包括手动和空闲 Dream，以及最佳实践被另一任务验证或反驳的全过程。** 自动整理默认关闭，日常读写独立可用。
 
@@ -21,6 +21,8 @@
 本机 Markdown 按 Project 分目录，首次成功写入才创建，不污染工作树。它是可查看、可备份的原件，不随项目归档、来源线程删除、清理索引或停用功能而删除。恢复同一项目后仍可读；若原线程已删除，引用显示来源缺失。原有 Git 工作笔记保留原位，不批量搬家。需要跨机共享时将适用结论维护到正式文档，原经验缩为入口，不双写两份规则。没有 Git 也可用项目经验。
 
 ## 索引、双链与按需检索
+
+正式知识索引归 [Later Knowledge](../milestones/Later-Knowledge.md)。项目经验不是[设计交接包](10-ui-design-canvas.md#三段式管道)，也不因工作台可选而自动开启 Dream。
 
 [技术栈](01-technology-stack.md#中文全文索引不新增原生编译依赖)沿用 [ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md) 的独立派生库。`knowledge-index.db` 按 Project 索引本机经验，按项目、仓库和 checkout 索引正式资料。两类结果标来源与适用范围。限定知识目录，排除凭据文件及敏感明文；在返回标题、片段、链接或计数前核对当前可读范围，双向链接两端均须可见。
 

@@ -8,6 +8,8 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 ## 职责与非职责
 
+[运行详情与原成员定位](features/thread/DOCUMENTATION.md#怎样核对一次发送的桌面耗时)由线程视图维护。查询续页、撤权与返回原消息见[查询边界](../../../docs/architecture/11-observability.md#查询与运行详情)。
+
 先从[用户动作](../../../docs/product/README.md)确认期望，再用[界面地图](../../../ui-design/README.md#界面地图)定位控件。这里解释现行跨模块状态；交互约束看设计，运行终态与写入权限看 Host。
 
 [入口](main.tsx)等待语言初始化，创建 QueryClient，挂载 DesktopWindow 和[路由](router.tsx)。Web 与 Electron 共用 `/` 的 WorkbenchShell；`/threads` 保留有效的 threadId、runId 查询参数转回首页。原生窗口通过[预加载桥](../electron/preload.mts)连接[主进程](../electron/main.mts)，[菜单](../electron/menus.mts)和[任务通知](../electron/tasks.mts)是额外入口。重复跳转先查菜单与页面监听的注册、卸载和目标线程，不能据通知次数推断执行次数。

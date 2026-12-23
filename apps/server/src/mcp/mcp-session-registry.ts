@@ -1,3 +1,4 @@
+import type { PrepareMount } from "../shared/ports/session-mount.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
 import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
@@ -61,11 +62,31 @@ export interface McpIdentity {
   readonly createdAt: number;
 }
 
-/** Owned by one RuntimeHost. A credential cannot authorize calls before openSession returns. */
+/** Owned by one Host. A credential cannot authorize calls before openSession returns. */
 export class McpSessionRegistry {
   private readonly sessions = new Map<string, McpIdentity>();
   private readonly prefixes = new Map<string, string>();
+  private readonly mounts = new Map<McpScope, PrepareMount>();
   endpointUrl = "";
+
+  // Factory identity distinguishes both the registry and the requested role.
+  mountFor(scope: McpScope): PrepareMount {
+    const existing = this.mounts.get(scope);
+    if (existing) return existing;
+    const prepare: PrepareMount = (threadId, instanceId, resumeId) => {
+      const credential = this.issue(threadId, instanceId, resumeId, scope);
+      return {
+        ...credential,
+        canReuse: (request, providerSessionId) => {
+          const live = this.lookup(credential.mount.bearerToken);
+          return request === prepare && live?.scope === scope && live.threadId === threadId &&
+            live.instanceId === instanceId && live.providerSessionId === providerSessionId;
+        },
+      };
+    };
+    this.mounts.set(scope, prepare);
+    return prepare;
+  }
 
   lookup(token: string) { return this.sessions.get(token); }
   revoke(token: string) { this.sessions.delete(token); }

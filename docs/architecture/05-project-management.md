@@ -1,9 +1,6 @@
 # 05 项目管理与本地迭代
 
-本专题严格区分三层不同形态，避免把本仓研发脚本误当成已上线的桌面产品功能：
-1. **本仓现行研发治理工具（已落地 `scripts/pm/`）**：服务 Workloom 仓库自身开发的命令行流水线（`pnpm pm:scan/check/status/roadmap/new/gh`），基于 [ADR 0021](../decisions/0021-arch-driven-local-pm.md) 与 [ADR 0030](../decisions/0030-retire-pm-timestamp-drift.md)。
-2. **M1.8 · 自主编排交付**：从原线程给出目标即可，不依赖 PM 插件（M1.8 主体能力已交付，长路径实机终审承接至 [A2](../milestones/A2.md)，见 [M1.8 F6](../milestones/M1.8.md#f6-plan-dispatch--自主编排与协作交付实机验收)）。
-3. **Later Workbench 目标 · 产品化 PM 插件与工作台**：面向被接入项目的可选插件、目标清单与待我处理（Blocked/Review）、PR 只读视图与外部适配器（见 [Later-Workbench](../milestones/Later-Workbench.md)，尚未实现）。
+普通对话不以工作项为前提。先区分本仓的管理工具、用户授权的自主交付和未来可选的 PM 工作台。
 
 [返回总览](README.md) · [ADR 0021 本地项目管理](../decisions/0021-arch-driven-local-pm.md)。
 
@@ -11,7 +8,7 @@
 
 | 层级 | 现行状态 | 消费者与入口 | 唯一真相与非目标 |
 | --- | --- | --- | --- |
-| **1. 本仓研发工具（`scripts/pm/`）** | **已落地（仅仓内研发 CLI）** | 开发者与研发 Agent：`pnpm pm:scan`、`pnpm pm:check --scan`、`pnpm pm:status`、`pnpm pm:roadmap`、`pnpm pm:new`、`pnpm pm:gh` | 本地 `docs/milestones/` + `docs/work/` 为唯一真源；`ROADMAP.md` 为确定性快照（切片不手改）；`pnpm pm:gh` 仅单向镜像 GitHub，不双向同步 |
+| **1. 本仓研发工具（`scripts/pm/`）** | **已落地（仅仓内研发 CLI）** | 开发者与研发 Agent 使用[本仓工具](../handbook/workflows/issue-driven-development.md) | 本地 `docs/milestones/` + `docs/work/` 为唯一真源；`ROADMAP.md` 为确定性快照（切片不手改）；`pnpm pm:gh` 仅单向镜像 GitHub，不双向同步 |
 | **2. M1.8 自主编排** | **M1.8 主体已交付（长路径人工终审承接 A2）** | [原线程](03-workbench-and-tools.md#从原线程派发开发)用户与父 Agent | 可直接交付或引用计划、文件、工作项；不要求先开 PM 插件或建外部 Issue |
 | **3. Later PM 插件与工作台** | **Later Workbench 目标（尚未实现）** | 启用项目管理插件后的 Workloom 桌面工作台与 Host | 按 [ADR 0004](../decisions/0004-optional-plugin-composition.md) 可选装配；Host 订阅 `pm-scan --watch` JSONL 流渲染面板，不另建第二套任务主库 |
 
@@ -19,11 +16,7 @@
 
 Workloom 本仓自身采用 Arch-PM 契约（`scripts/pm/`），用于离线校验里程碑、Feature、工作项与架构锚点：
 
-- **本地管道**：`pnpm pm:scan` 按稳定顺序输出 JSONL（架构锚点、里程碑、Feature、工作项）；`pnpm pm:check` 校验锚点存在性、状态合法性、验收标准与证据完整性（[ADR 0030](../decisions/0030-retire-pm-timestamp-drift.md) 已取消按提交时间报架构漂移）；`pnpm pm:status` 现算实时进度；`pnpm pm:roadmap` 刷新确定性战略快照 `ROADMAP.md`（合入后同步，切片内不手改）。
-- **`pnpm pm:gh` 单向镜像边界**：
-  - `pm:gh sync` 通过 `gh` 将本地工作项与里程碑单向镜像至 GitHub，首次按隐藏 `arch-pm-id` 查重并仅回填一次 `ref:`，保留非托管正文与评论；远端状态分歧时报告并跳过，不反向改写本地验收结论。
-  - `pm:gh import <N>` 将网页提单一次性纳入本地；`pm:gh enrich` 仅在视图流叠加 PR/评审/CI 信息，不写回本地文件。
-  - 以上脚本服务本仓研发管理，**不代表 Workloom 桌面端已内置 PM 看板或 GitHub 同步 UI**。
+[本仓交付流程](../handbook/workflows/issue-driven-development.md)与 [ADR 0021](../decisions/0021-arch-driven-local-pm.md)规定操作方式。GitHub 只作镜像，首次导入与后续同步分开；远端分歧须核对，不能反向改写验收。取消按提交时间报漂移见 [ADR 0030](../decisions/0030-retire-pm-timestamp-drift.md)。
 
 ## 从计划派发开发
 
@@ -70,7 +63,7 @@ Workloom 本仓自身采用 Arch-PM 契约（`scripts/pm/`），用于离线校�
 
 #### 待我决策与待我验收
 
-- **待我决策（Blocked）**：呈现[结构化决策卡片](02-runtime-and-providers.md#结构化决策卡片)与危险动作权限请求；批量处理仍逐项核验当前基线与权限，过期不放行，不合并为通用授权。
+- **待我决策（Blocked）**：呈现[结构化决策卡片](#结构化决策卡片)与危险动作权限请求；批量处理仍逐项核验当前基线与权限，过期不放行，不合并为通用授权。
 - **待我验收（Review）**：聚合[测试与验收视图](03-workbench-and-tools.md#测试与验收视图)的候选、`EvidenceRef`、测试配置 Diff 与[业务规则变更 Diff](07-knowledge-memory.md#业务规则变更-diff-随任务验收)；缺失或失效证据不得标通过；人的验收结果写回原记录，不自动合并、发布或关单。
 
 #### Feature 与里程碑验收
@@ -80,6 +73,40 @@ Workloom 本仓自身采用 Arch-PM 契约（`scripts/pm/`），用于离线校�
 ### 外部反馈与返工
 
 PR 一级视图按需只读拉取并缓存，浏览不创建 Thread、不合并、不回写。外部 CI/评审/冲突反馈按来源连接、仓库、PR 与修订标识去重并关联原候选与责任线程：旧版本反馈不直接判当前版本失败，查询失败不代表问题已解决；仅在用户或已授权策略要求跟进时才交给责任线程，且反馈本身不授予写、推、合或发布权限。
+
+## 候选、检查与证据契约
+
+*（Later Workbench / Knowledge 目标契约，尚未产品化落地；仓内交付人工遵循同类原则）*
+
+### CandidateRef 标识实际被检查的输入
+
+`CandidateRef` 标识项目、`Environment`、checkout、Git 基线及相关未提交/未跟踪输入与内容指纹；构建产物与运行实例通过来源关系关联 `CandidateRef`，分支名或 URL 不能单独证明对应关系。
+
+### 检查复用现有工具执行
+
+检查经项目已有命令/工具执行并保留来源范围、执行事实（命令、cwd、版本、退出状态）与结果材料（`EvidenceRef`），严格区分四个正交维度：
+1. **执行状态**：未执行 / 运行中 / 完成 / 启动失败 / 取消 / 结果未知（发送场景的“结果未知”由证据推出，不是 Run 状态）；
+2. **检查结论**：通过 / 失败 / 无法判定（零测试、空范围或连错环境不能支持通过）；
+3. **当前适用性**：当前有效 / 已失效 / 无法确认；
+4. **人的验收**：未验收 / 接受 / 退回。
+
+### 证据适用性与完成时校验
+
+输入或检查定义变化后，历史结果保持不变但适用性标为“已失效”或“无法确认”。显式研发流程提交完成前复核候选与证据适用性，并以条件更新防止检查后修改仍被放行；运行核心不反向依赖 `rd-core`。
+
+## 研发工作台中的开发流程
+
+*（Later Workbench 目标架构，尚未实现）*
+
+启用研发工作台插件后，用户可在 Thread 阶段边界按需选择：轻量后端（`PM → Plan → Dev`）、轻量 UI（`PM → UI → Plan → Dev`）或标准开发（按需 `PM / UI / Contract / Plan / Review / Develop / Accept`）。普通修复与独立验证不属于开发流程；Release 始终需独立授权（INV-05）。
+
+### 结构化决策卡片
+
+当出现真实业务分歧时，以结构化决策卡片替代低密度纯文本追问，呈现决策项、备选方案对比、影响范围与一键确认/拒绝，并投影至[待我处理](#待我决策与待我验收)。确认仅在现有授权内恢复受影响动作，未回复或预选项不视为同意。
+
+### Dev 完成以必要检查证据为门禁
+
+仅在显式启用的研发流程内生效：Host 仅当全部必要检查具备匹配当前候选的通过 `EvidenceRef` 时允许 Dev 标记完成；失败、缺失、跳过或失效均阻断完成。Dev 完成仍不等于业务验收、关闭 Issue 或发布。
 
 ## 实施验收
 

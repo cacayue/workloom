@@ -2,14 +2,19 @@ import { LOCAL_COMMAND_SCOPE, runDetailsPageSchema, type ThreadId } from "@workl
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { projectMeasurements } from "../../shared/run-projection.ts";
-import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
+import type { RunDetailsQuery, RunDetailsPage } from "@workloom/contracts";
+import type { RunDetailsReader } from "../../shared/ports/run-details.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { databaseMeasurements } from "../host-measurement.ts";
 import { collaborationFacts } from "./run-collaboration.ts";
 import { continuityFacts, deliveryFacts } from "./run-continuity.ts";
 import { readMeasurements, rejectionOwner, transportMeasurements } from "../measurement-reader.ts";
 
-type Authorize = (scope: string, threadId: ThreadId) => void | Promise<void>;
+export type Authorize = {
+  (scope: string, threadId: ThreadId): void | Promise<void>;
+  // Mutable policies must supply a synchronous view valid through the current JS turn.
+  isCurrent?: (scope: string, threadId: ThreadId) => boolean;
+};
 type Row = Record<string, SQLOutputValue>;
 type Entry = { key: string; fact: Row } | ReturnType<typeof projectMeasurements>["events"][number];
 const scope = LOCAL_COMMAND_SCOPE;
@@ -36,16 +41,22 @@ function restrictRejections(rows: ReturnType<typeof readMeasurements>["rows"], o
 
 type Pending = (threadId: ThreadId) => { attemptId: string | undefined; kind: "approval" | "user_input" }[];
 
-export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory?: string, pending?: Pending): QueryRunDetails {
+type RunAccess = { kind: "local" } | { kind: "agent"; reader: RunDetailsReader };
+type QueryFacts = (access: RunAccess, query: RunDetailsQuery) => Promise<RunDetailsPage>;
+
+export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory?: string, pending?: Pending): QueryFacts {
   const all = (sql: string, ...args: string[]) => db.prepare(sql).all(...args);
   async function authorizeObject(id: string) {
     try { await authorize(scope, id as ThreadId); }
     catch { denied(); }
   }
+  function current(id: string) {
+    try { return !authorize.isCurrent || authorize.isCurrent(scope, id as ThreadId) === true; }
+    catch { return false; }
+  }
   const cache = new Map<string, { expiry: NodeJS.Timeout; target: string; entries: Map<string, string>; pending: string[]; anchors: Map<string, string>; seq: number }>();
-  return async function queryRunDetails(target, cursor, limit = 100, reader) {
+  return async function queryRunDetails(access, { by, id, cursor, limit = 100 }) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new RangeError("Invalid page size");
-    const { by, id } = target;
     // A rejected command may have no receipt. Settle prior refusals before
     // resolving its owner, then authorize against the current state as usual.
     const settling = by === "command" && databaseMeasurements.get(db)?.waitForRejections();
@@ -61,7 +72,8 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       return { owner, exists, input: by === "input" ? id : receipt?.input_id };
     }
     const { owner, input, exists } = locate();
-    if (reader) {
+    if (access.kind === "agent") {
+      const { reader } = access;
       if (!exists || !reader.canRead(owner)) denied();
       if (owner !== reader.threadId) await authorizeObject(reader.threadId);
     }
@@ -69,8 +81,8 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     // A launch can fail before the thread exists. The Host has one local principal;
     // authorize the original target, then return only the exact command's rejection.
     if (!exists) {
-      const current = locate();
-      if (current.exists || current.owner !== owner) denied();
+      const latest = locate();
+      if (latest.exists || latest.owner !== owner || !current(owner)) denied();
       const { rows, expires } = readMeasurements(directory, Date.now(), {
         thread: owner, whole: false, commands: [id], inputs: [], runs: [], attempts: [],
       });
@@ -93,21 +105,46 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
             a.event_kind='result_disposition' AND a.run_id IN selected))
       ORDER BY id`, owner, by === "run" ? id : "", String(input ?? ""), owner, String(input ?? ""),
       owner, owner, by, String(input ?? ""), String(input ?? ""))
-      .filter(link => !reader || reader.canRead(otherThread(link)));
+      .filter(link => access.kind === "local" || access.reader.canRead(otherThread(link)));
     function otherThread(link: Row) {
       return String(link.parent_thread_id === owner ? link.child_thread_id : link.parent_thread_id);
     }
-    const members = membership();
-    const related = new Set(members.map(otherThread));
-    for (const thread of related) await authorizeObject(thread);
-    if (related.size) {
-      await authorizeObject(owner);
-      for (const thread of related) if (!all("SELECT id FROM threads WHERE id=?", thread).length) denied();
+    const topology = membership();
+    const candidatesByThread = new Set(topology.map(otherThread));
+    const related = new Set<string>();
+    const caller = access.kind === "agent" ? access.reader.threadId : owner;
+    for (const thread of candidatesByThread) {
+      try { await authorize(scope, thread as ThreadId); }
+      catch {
+        if (thread === caller) denied();
+        continue;
+      }
+      related.add(thread);
     }
-    reader?.recheck();
-    if (reader && !reader.canRead(owner)) denied();
+    if (candidatesByThread.size) await authorizeObject(owner);
+    // Legacy void checks can catch revocation during owner authorization, but
+    // cannot establish an atomic snapshot across independently changing grants.
+    if (!authorize.isCurrent) {
+      if (caller !== owner) await authorizeObject(caller);
+      for (const thread of related) {
+        if (thread === caller) continue;
+        try { await authorize(scope, thread as ThreadId); }
+        catch { related.delete(thread); }
+      }
+    }
+    // No await from this point through projection and cursor creation.
+    if (!current(owner) || (caller !== owner && !current(caller))) denied();
+    for (const thread of related) {
+      if (thread !== caller && !current(thread)) related.delete(thread);
+      else if (!all("SELECT id FROM threads WHERE id=?", thread).length) denied();
+    }
+    if (access.kind === "agent") {
+      access.reader.recheck();
+      if (!access.reader.canRead(owner)) denied();
+    }
     const latest = locate();
-    if (!latest.exists || latest.owner !== owner || latest.input !== input || JSON.stringify(members) !== JSON.stringify(membership())) denied();
+    if (!latest.exists || latest.owner !== owner || latest.input !== input || JSON.stringify(topology) !== JSON.stringify(membership())) denied();
+    const members = topology.filter(link => related.has(otherThread(link)));
     const now = Date.now();
     const inputs = all(`SELECT i.id,i.status,i.source_kind,i.created_at,i.updated_at,i.target_run_id,i.retry_of_input_id,i.delivery_mode,
       CASE WHEN json_valid(i.last_preflight_error_json) THEN json_extract(i.last_preflight_error_json,'$.code')='Runtime:OutcomeUnknown' END uncertain,
@@ -168,7 +205,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     add("sync", sync.filter(r => by === "thread" || runIds.has(r.run_id) || inputIds.has(r.input_id) || runIds.has(r.marker_run_id)), "seq");
     const attemptRuns = new Map(attempts.map(a => [a.id, a.run_id]));
     const commandInputs = new Map(commands.map(c => [c.command_id, c.input_id]));
-    const { refusals, visible } = restrictRejections(rows, owner, !reader && by === "command" ? id : undefined);
+    const { refusals, visible } = restrictRejections(rows, owner, access.kind === "local" && by === "command" ? id : undefined);
     entries.push(...refusals);
     if (by === "thread") {
       for (const { point } of visible) {
@@ -208,7 +245,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     if ((!events.length && !refusals.length) || selected.some(i => Date.parse(String(i.created_at)) <= now - 86_400_000)) gaps.add("expired_or_missing");
     if (by === "command" && !input && !refusals.length && !matched.some(({ point: p }) => p.source === "runtime" &&
       p.stage === "rejected" && p.commandId === id && p.threadId === owner)) denied();
-    const identity = JSON.stringify([reader?.key ?? scope, by, id, owner, ...related]);
+    const identity = JSON.stringify([access.kind === "local" ? scope : access.reader.key, by, id, owner, members.map(link => [link.id, otherThread(link)])]);
     return paginate(identity, entries, anchors, seq, sync, gaps, Math.min(expires, transportExpiry), projection, attempts);
 
     function paginate(identity: string, entries: Entry[], anchors: Map<string, string>, seq: number,

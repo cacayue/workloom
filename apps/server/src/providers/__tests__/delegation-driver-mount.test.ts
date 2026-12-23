@@ -9,7 +9,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { ProbeStageError } from "@workloom/provider-core";
 import { McpSessionRegistry, STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
 import { formatHostContextBlock, stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
-import { reachable } from "../../mcp/orchestration-handlers.ts";
+import { isMcpReachable } from "../../shared/mcp-reachability.ts";
 import { orchestrationTools } from "../../mcp/orchestration-tools.ts";
 import { capabilities as agy } from "../antigravity/driver.ts";
 import { mcpServersFor, orchestrationPrompt } from "../antigravity/runtime.ts";
@@ -31,10 +31,10 @@ function registry() {
 
 it("separates ACP HTTP support, model reachability and child enforcement", () => {
   for (const capabilities of [CODEX_CAPABILITIES, pi, agy]) {
-    expect(reachable(capabilities)).toBe(true);
+    expect(isMcpReachable(capabilities)).toBe(true);
     expect(capabilities.canEnforceReadOnly).toBe(capabilities !== agy);
   }
-  expect(reachable({ ...agy, mcpToolsReachable: false })).toBe(false);
+  expect(isMcpReachable({ ...agy, mcpToolsReachable: false })).toBe(false);
   const { mount } = registry().issue("parent", "agy");
   expect(orchestrationPrompt("task")).toBe("task");
   expect(orchestrationPrompt("task", mount)).toBe(mount.staticInstructions + "\n\ntask");

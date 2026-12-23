@@ -1,3 +1,4 @@
+import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 import { Effect } from "effect";
 import {
@@ -171,7 +172,7 @@ export async function verifyDriverSelection(input: {
     const parentCaps = parentAdapter
       ? await Effect.runPromise(parentAdapter.getCapabilities()).catch(() => null)
       : null;
-    if (!parentCaps?.supportsMcpConfig || parentCaps.mcpToolsReachable !== true) {
+    if (!parentCaps || !isMcpReachable(parentCaps)) {
       issues.push({
         code: "mcp_unavailable",
         item: parentInstanceId,

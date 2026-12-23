@@ -9,28 +9,27 @@
 
 ## 1. 进程与资源原语：去角色白名单、可配深度与诚实错误码
 
-根线程默认启用 Workloom 可追溯协作（`collaborationEnabled: true`），简单单人问题由主 Agent 直接答复而不自动建队；用户自然请求分工或显式点名时直接经 `agent_spawn` 委派，无需额外配置开关、审批或关键词强制派发。显式传入 `collaborationEnabled: false` 时收窄为 `root`（仅 5 项底稿/读线程/交接工具，拒绝 `agent_spawn`）；托管直属子线程保持 `board`（仅 3 项底稿/自身历史工具，遵守 `max_depth = 1`）；只读上限继续按两步强制边界约束子成员。Codex 适配器启动时显式禁用原生 `features.multi_agent` / `features.multi_agent_v2`，确保委派不旁路至不可追溯的驱动内部子代理。见[会话范围](../../apps/server/src/mcp/mcp-session-registry.ts)与[底稿授权变化](../work/m1.8-f5-c-working-board.md)。
+### 会话角色与对象范围
 
-### 11 个 Host MCP 工具契约（当前实现）
+根线程默认允许协作。驱动支持 MCP 配置且工具可达时，[调度器](../../apps/server/src/runtime/runtime-host.ts)在端点发布后才领取任务，[派发协程](../../apps/server/src/runtime/run-dispatch.ts)按当前角色挂载。简单问题直接答，不按关键词建队；Codex 禁用原生两代 multi_agent，防止绕过托管边界。只读上限仍须两步核验。
 
-| 工具名 | 挂载范围 | 必填与核心参数 | 职责与权限边界 |
-| --- | --- | --- | --- |
-| `agent_targets` | 协作父线程 | `{ instanceId?, model?, offset? }` | 按父 Run 权限上限实时发现可用实例、分页模型列表（空参返回各实例与前 3 模型；传 `instanceId` 每页 20 个并返回 `nextOffset`）与单模型选项（`{ instanceId, model }`） |
-| `agent_presets` | 协作父线程 | `{ view?, crewId?, presetId? }`（`view`: `"catalog"`\|`"crew"`\|`"preset"`） | 只读发现当前项目可见范围内的执行预设与 Crew 目录（空参或 `"catalog"`）、按 `crewId` 展开 Crew 引用（`"crew"`）及按 `presetId` 读取单项预设详情（`"preset"`）；仅用户可写配置，越界预设不泄露名称或归属 |
-| `agent_spawn` | 协作父线程 | `prompt`；可选 `presetId`、嵌套 `target: { instanceId, model, options? }`、`isolation`（`shared`\|`worktree`）、`runtimeMode`、`interactionMode`（`default`\|`plan`）、`refs`、`requestKey`、`role`、`title` | 异步派发托管子线程（支持 `presetId` 并按 `explicit > preset > inherited` 解析，先按原请求身份查重，冻结请求/预设版本快照与实际 Run/Attempt 及逐项 Skill 回执，省略 `target` 与 `presetId` 时继承调用方配置）；立即返回短句柄及 `readResult` 调用示例，不阻塞等待 |
-| `agent_ps` | 协作父线程 | `{ requestKey?, handle?, delegationId?, boundRunId?, includeTerminal? }` | 丢回执后用原 `requestKey` 在当前父线程精确[查账](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取)，跨 Run 有效，默认含终态，其他条件取交集。按键未命中时只复核父级权限，命中时仅检查该成员的归属和续问资格。无键仍查询任务列表与状态：短句柄、请求/实际目标、有效 `runtimeMode`、`canFollowUp`/`readOnly`、`checkout`、过滤后的非敏感 `pendingRequests`、`consumptionState`、`resultReady`、`elapsedMs`（不返回正文） |
-| `agent_read_result` | 协作父线程 | `handle`；可选 `boundRunId` | 按短句柄（可选限定原运行）读取该次委派正文、引用或失败原因；MCP 读取写入 `readAt`/`readByRunId`，不阻塞等待 |
-| `agent_follow_up` | 协作父线程 | `childThreadId`、`commandId`、`prompt`；可选 `deliveryMode`，插话可用 `expectedRunId` 指定目标运行 | 向托管子线程追加指令或返工，排队可暂时无 Run，插话投给活跃 Run，不覆盖旧成果；复用 L0 排队/插话与 `commandId` 幂等 |
-| `agent_read_thread` | 协作父线程 | `threadId`；默认按 `offset`、`limit` 查 Run；`view: rounds` 用 `beforeInputId`、`limit`；`view: input` 指定 `inputId` | 只读当前线程或授权直属子线程。按轮列出未投递输入和送达顺序，按需展开本地指令与对应原生消息；返回前重验权限，缺失标明缺口 |
-| `agent_answer` | 协作父线程 | `handle`、`boundRunId`、`attemptId`、`requestId`、`answers: [{ id, values }]` | 仅回答 `agent_ps` 中暴露的非敏感 `user_input` 普通提问；拒绝原生审批与 `isSecret` 敏感问题，拒绝重复问题 `id` |
-| `agent_kill` | 协作父线程 | `handle`；可选 `reason` | 显式取消指定托管委派，与桌面用户取消走同一 Host CAS 路径；停止父生成不触发此操作 |
-| `agent_record_disposition` | 协作父线程 | `handle`、`disposition`，可选 `note` | 直属委派待评审、采用或拒绝；读取与技术消费不代表采用 |
-| `board_read` | 普通线程、直属子线程、协作父线程 | `{ blockId?, after? }`（互斥） | 只读当前线程（或所属父线程）共享工作底稿：空参取授权目录与输入定位，`blockId` 读单块正文，整数 `after` 按游标取增量与 `removedBlockIds`；不触发唤醒，撤权后拒绝读取受限来源 |
-| `board_write` | 普通线程、直属子线程、协作父线程 | 必填 `requestKey`、`title`、`markdown`、`kind`；可选 `blockId`、`baseRevision`、`visibility`、`memberThreadIds`、`sources` | 按 `blockId`+`baseRevision` 条件更新或新建共享工作底稿（支持多块并发合并、同块冲突返回最新修订重读、`requestKey` 去重）；子线程不可改写他人贡献，历史决定只读，写入不触发父唤醒 |
+<a id="11-个-host-mcp-工具契约当前实现"></a>
+
+| 会话 | 可做什么 | 不授予什么 |
+| --- | --- | --- |
+| parent · 允许协作的根线程 | 读取自身、授权直属成员及有效引用范围内的历史，发现目标和预设、派发、查账、追问、回答非敏感问题、读取和处置成果；可查自身和获授权直属成员的运行详情 | 不继承用户审批权，不能读任意成员或跨项目扩权 |
+| root · 显式关闭协作的根线程 | 读自身历史；凭有效引用补读同范围非成员线程截至引用水位的片段，过滤委派结果和对方私有元数据 | 不可派发；即使能读片段，也不能查对方运行详情 |
+| board · 托管直属成员 | 补读自身历史、查自身运行详情 | 不继承父引用，不嵌套委派 |
+
+三者均按[底稿授权](09-collaboration.md#共享工作底稿)读写。工具名相同也要[逐次核权](../../apps/server/src/mcp/orchestration-handlers.ts)：`agent_read_thread` 查片段，`agent_query_run_details` [查账](11-observability.md#查询与运行详情)，不能互换。异步读取返回前重验。父级用 `agent_interrupt` 按句柄和预期 Run 中断单次执行，区别于 `agent_kill` 取消委派；写者退出未确认时不得并写，见 [04](04-collaboration.md)。
+
+[工具定义](../../apps/server/src/mcp/orchestration-tools.ts)维护角色清单、参数与顺序；[独立预期](../../apps/server/src/runtime/__tests__/host-harness.testkit.ts)用于比对，不从生产定义生成。挂载后仍要核对各驱动实际发现和调用。
+
+**派发回执丢失**：在原父线程用原 `requestKey` 调 [agent_ps](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取)，跨 Run 可查，默认含终态，附加条件取交集。未命中可能仍在途，不换键重派；命中只证明受理，不消费结果。追问以 `commandId` 去重，排队可能暂时没有 Run，插话须核对原运行。旧成果不被覆盖。
 
 ### 真实参数纠错、静态前缀与鉴权（当前实现）
 
-- **统一纯 Zod 校验与严格纠错提示**：全部 11 个 Host MCP 工具均由 [orchestration-tools.ts](../../apps/server/src/mcp/orchestration-tools.ts) 声明 JSON Schema 描述符，并在 [orchestration-handlers.ts](../../apps/server/src/mcp/orchestration-handlers.ts) 与 `@workloom/contracts` 中统一使用纯 **Zod** 校验（已退役 Effect Schema）。其中 `agent_targets`、`agent_spawn`、`agent_ps`、`agent_read_result`、`agent_presets`、`board_read`、`board_write` 及 `agent_read_thread` 的 `view: "rounds"`/`"input"` 分支使用 `z.strictObject` 拒绝多余字段，`agent_answer`、`agent_kill`、`agent_follow_up` 与 `agent_read_thread` 默认分支使用 `z.object` 校验；`agent_spawn`、`agent_ps`、`agent_read_result`、`agent_targets` 与 `agent_presets` 遇非法参数（如传入已废弃 `writeScope`、把 `instanceId`/`model` 平铺到顶层、用 `delegationId` 替代 `handle`、或 `agent_targets` 混传 `model` 与 `offset`）直接返回 `invalid_arguments`、首错字段路径 `field` 及调用提示 `hint`，绝不静默转换或按默认权限执行。
+- **参数纠错**：[处理器](../../apps/server/src/mcp/orchestration-handlers.ts)按各分支 Zod 契约校验。派发误传废弃的 `writeScope`、把目标字段平铺到顶层，或读结果用委派 ID 代替句柄时，按 `invalid_arguments` 的字段路径和提示纠正，不降权或猜测参数。
 - **静态前缀与 Schema 校验**：工具顺序与定义在会话内保持稳定。[assertOrchestrationToolSchemas](../../apps/server/src/mcp/orchestration-tools.ts) 在启动时校验输入根节点为对象、数组显式声明 `items` 等结构要求，不按单工具或总表的字节数拒绝启动。工具变更后，在目标驱动上验证工具可见且可调用。会话间不共享可变全局工具表或通知路由。
 - **动态调用鉴权**：每次委派调用经会话令牌在服务端核验当前活跃 `(parentThreadId, parentRunId, providerSessionId, instanceId)` 及根会话协作开关，不信任模型自报身份；短句柄仅在所属父线程内有效；后续消费 Run 以自身身份验权。
 
@@ -72,7 +71,7 @@
 - **结算与目录变化解耦**：共享目录可能同时存在父线程或用户的合法修改；Host 只按绑定 Run 与 Attempt 结算结果，不以目录指纹归因只读审查成员越权。
 - **工作区写入隔离与异步写互斥时机**：
   - **受理与写互斥分离**：`agent_spawn` 受理阶段仅做参数/权限/Stage 1 `resolveExecutionSpec`/隔离检出/Stage 2 `verifyWorkspaceContext`（`verifyDriverSkills` 与 `verifyWorkspaceRefs`）/槽位与深度校验并在数据库单事务内写入 `queued` 子 Run；提交后 `kernel.admit`（[delegation-kernel.ts](../../apps/server/src/runtime/delegation-kernel.ts)）立即 `wake()` 唤醒后台调度，与返回 MCP 短句柄并发推进（不承诺回执必然先于异步认领），而**单活跃写 Run 互斥**在后台调度器异步认领（`claimNext` / `canClaimCheckout`，见 [execution-store.ts](../../apps/server/src/persistence/runtime/execution-store.ts)）时执行，不在受理期同步阻塞。
-  - **共享检出（默认）**：子成员可见父目录当前未提交修改；同一规范化目录内由异步认领时的**单活跃写 Run 互斥**保证至多 1 个活跃写 Run，竞争失败保持 `queued`，不报权限错、不暂停队列；只读任务与其他目录并行。不对外部 CLI 承诺物理代次拒写（见 [04 协作与并发](04-collaboration.md)）。
+  - **共享检出（默认）**：子成员可见父目录当前未提交修改；竞争失败保持排队，见 [04 写互斥与隔离](04-collaboration.md#现行并发隔离-vs-未来受控通道)。
   - **独立工作树（`isolation: "worktree"`）**：在 `agent_spawn` 校验 `refs` 前即在事务外从父目录当前 `HEAD` 创建锁定态独立检出（忽略普通新工作树的远端起点偏好，不夹带父未提交/未跟踪编辑），再于数据库受理事务内同批登记工作树槽位、子线程与首次执行上下文。数据库事务外的 Git 解锁与回滚独立于受理事务（[orchestration-facade.ts](../../apps/server/src/runtime/orchestration-facade.ts)、[workspace-git.ts:105–116](../../apps/server/src/runtime/workspace-git.ts)）：受理成功时 `unlock` 失败可仅记录警告而不撤销数据库受理；前置失败或幂等重放触发回滚时，仅在工作树仍处于原 `HEAD`/分支且干净时删除检出与分支，若工作树已被修改则仅解锁并**保留现场**，不保证无条件回滚。经 `agent_ps` 的 `checkout` 字段定位 `root`/`branch`/`head`。差异审阅、合并与冲突裁决归交付责任人，Host 不自动合并或删除。
 - **受托资源归属**：结束、失败或取消仅释放本次登记的托管资源，不关闭用户自有服务。
 

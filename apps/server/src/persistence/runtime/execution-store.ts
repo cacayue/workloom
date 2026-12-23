@@ -350,6 +350,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         if (next.firstContext.policy.runtimeMode !== "read-only" && options?.isWriterBlockedForCwd?.(next.firstContext.policy.cwd)) {
           continue;
         }
+        if (options?.canClaim && !options.canClaim(next.firstContext)) continue;
         const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
           .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
         if (claimed.changes) {

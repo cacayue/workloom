@@ -172,7 +172,10 @@ export interface RuntimeExecutionStore {
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
   readonly claimNext: (
     at: IsoDateTime,
-    options?: { readonly isWriterBlockedForCwd?: (cwd: string) => boolean },
+    options?: {
+      readonly isWriterBlockedForCwd?: (cwd: string) => boolean;
+      readonly canClaim?: (context: FirstExecutionContext) => boolean;
+    },
   ) => {
     readonly runId: RunId;
     readonly threadId: ThreadId;
@@ -228,14 +231,17 @@ export interface RestartCandidate {
 
 export interface HostExecutionStore extends RuntimeExecutionStore {
   /** Return the head queued inbox input for an `active` thread with no active Run, or `null`. */
-  readonly nextInput: () => ThreadInput | null;
+  readonly nextInput: (skipThreads?: ReadonlySet<ThreadId>) => ThreadInput | null;
   /** Atomically verify queue head, live pending requests, and binding; pause on error or promote to a `queued` Run. */
   readonly finishPreflight: (
     head: ThreadInput,
     result: { firstContext: FirstExecutionContext; binding: WorkspaceBinding } | { error: ErrorInfo },
     at: string,
     pending?: boolean,
-    options?: { readonly isWriterBlockedForCwd?: (cwd: string) => boolean },
+    options?: {
+      readonly isWriterBlockedForCwd?: (cwd: string) => boolean;
+      readonly skipThreads?: ReadonlySet<ThreadId>;
+    },
   ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string, resolvedMentions?: readonly ExecutionMentionMarkerEntry[]) => string;
