@@ -173,7 +173,7 @@ export function WorkbenchShell() {
   const [overlayViewport] = useState(() => window.matchMedia("(width < 1024px)"));
   const narrow = useBreakpoint(viewport);
   const overlayWidth = useBreakpoint(overlayViewport);
-  const [sidebarOpen, setSidebarOpen] = useState(!viewport.matches);
+  const [desktopOpen, setDesktopOpen] = useState(!viewport.matches);
   const activeParsed = activeId ? parseTabId(activeId) : null;
   const activeThreadId = activeParsed?.kind === "thread" ? activeParsed.value : undefined;
   const activeBinding = activeThreadId ? index.byId.get(activeThreadId) : undefined;
@@ -182,6 +182,18 @@ export function WorkbenchShell() {
   const threadKey = activeThreadId ?? "__draft__";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
   const surfaceModal = surfaceOpen && overlayWidth;
+  const [compactQuery] = useState(() => window.matchMedia("(width < 1200px)"));
+  const compactWidth = useBreakpoint(compactQuery);
+  const compact = compactWidth && !overlayWidth && surfaceOpen;
+  const mode = narrow ? (surfaceModal ? "inspector" : "drawer") : compact ? "compact" : "desktop";
+  const [previousMode, setPreviousMode] = useState(mode);
+  const [temporaryOpen, setTemporaryOpen] = useState(false);
+  if (previousMode !== mode) {
+    setPreviousMode(mode);
+    setTemporaryOpen(false);
+  }
+  const sidebarOpen = mode === "desktop" ? desktopOpen : temporaryOpen;
+  const setSidebarOpen = mode === "desktop" ? setDesktopOpen : setTemporaryOpen;
   const drawerOpen = narrow && sidebarOpen && !surfaceModal;
   useEffect(() => {
     let timer = 0;
@@ -223,7 +235,7 @@ export function WorkbenchShell() {
   const dismissDrawer = useCallback(() => {
     closingDrawer.current = true;
     setSidebarOpen(false);
-  }, []);
+  }, [setSidebarOpen]);
   // The drawer owns focus until React removes inert from the conversation.
   useLayoutEffect(() => {
     const destination = drawerDestination.current;
@@ -257,7 +269,7 @@ export function WorkbenchShell() {
     if (!nextOpen ? (focusInSidebar || focusOnToggle) : (!narrow && focusOnToggle)) {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
-  }, [dismissDrawer, drawerOpen, narrow, sidebarOpen]);
+  }, [dismissDrawer, drawerOpen, narrow, sidebarOpen, setSidebarOpen]);
   function openDiagnostics() {
     useUiStore.getState().openSettings({ section: "system" });
   }

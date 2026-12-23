@@ -1,3 +1,4 @@
+import { requestDockHeight } from "@/features/thread/request-dock-height";
 import { RUNTIME_ERROR_CODES } from "@workloom/contracts";
 import { type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
 import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody, RuntimeRequestAnswer } from "@workloom/contracts";
@@ -29,7 +30,7 @@ export function ApprovalPreview({ request, pending }: { request: PendingRequest;
 }
 
 export function RuntimeRequestDock({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
-  return <div ref={ref} tabIndex={-1} className="mb-2 max-h-[35dvh] space-y-2 overflow-y-auto">
+  return <div ref={ref} tabIndex={-1} className={requestDockHeight + " mb-2 space-y-2 overflow-y-auto"}>
     {children}
   </div>;
 }

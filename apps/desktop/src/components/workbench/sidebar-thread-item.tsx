@@ -37,14 +37,14 @@ export function SidebarThreadItem({ row, project, active, pinned, showProject = 
       intentProps={trigger} /> : <div className="group relative">
       <button {...trigger} type="button" aria-current={active || undefined}
         onClick={() => onOpen(thread.id)} className={cn(
-          "motion-interactive relative isolate w-full min-w-0 cursor-pointer space-y-1 rounded-md border px-2 py-1.5 text-left",
+          "motion-interactive relative isolate w-full min-w-0 cursor-pointer rounded-md border px-2 py-1.5 text-left",
           state === "attention" && "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-signal",
           active
             ? "border-hairline text-primary"
             : cn("border-transparent hover:bg-hover", state === "idle" || state === "working" ? "text-secondary hover:text-primary" : "text-primary"),
         )}>
         {active && <MotionMenuHighlight layoutId={pinned ? "sidebar-pinned" : "sidebar-thread"} className="-z-10 bg-active" />}
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="mb-1 flex min-h-6 min-w-0 items-center gap-1.5">
           <span
             data-i18n-preserve
             onPointerEnter={event => {
@@ -52,14 +52,14 @@ export function SidebarThreadItem({ row, project, active, pinned, showProject = 
               label.title = label.scrollWidth > label.clientWidth ? thread.title : "";
             }}
             onAnimationStart={!active && state === "working" ? event => anchorToDocumentClock(event, "motion-shimmer") : undefined}
-            className={cn("min-w-0 flex-1 truncate text-[12.5px] font-medium", !active && state === "working" && "motion-shimmer")}
+            className={cn("min-w-0 flex-1 font-medium text-[13px] [overflow-wrap:anywhere]", !active && state === "working" && "motion-shimmer")}
           >
             {thread.title}
           </span>
           {running > 0 && <span className="text-xs text-secondary">{t("delegationRunningCount", { count: running })}</span>}
           {decisions > 0 && <span className="text-xs text-amber">{t("delegationPending", { count: decisions })}</span>}
-          <span className={cn(ink, quickActions && (state === "idle" ? "min-w-[74px] text-right" : "pr-[74px]"))} title={status}><span className="sr-only">{status}</span>{state === "idle" && quickActions ? <SidebarTime value={thread.updatedAt} /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span></span>
-        <span className="flex min-w-0 items-center gap-1.5 text-muted">
+          <span className={ink} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span></span>
+        <span className={cn("flex min-w-0 items-center gap-1.5 text-muted", quickActions && "min-h-6 group-hover:pr-[76px] group-focus-within:pr-[76px] [@media(hover:none)]:pr-[76px]")}>
           {pinned ? (
             <ProjectBadge compact projectId={thread.projectId} name={name} />
           ) : thread.worktreeId ? (
@@ -68,11 +68,13 @@ export function SidebarThreadItem({ row, project, active, pinned, showProject = 
             <GitBranch className="size-3 shrink-0" aria-hidden="true" />
           )}
           <span title={context} data-i18n-preserve className="truncate font-mono-code text-[11px]">{context}</span>
+          {quickActions && <span className="ml-auto shrink-0 group-hover:hidden group-focus-within:hidden [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
         </span>
       </button>
       {quickActions && <div className={cn(
-        "motion-crossfade pointer-events-none absolute top-1 right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-        "[&_button]:size-6 [&_svg]:size-3",
+        "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+        "bottom-1.5",
+        "[&_button]:size-6 [&_svg]:size-3.5",
         active ? "border border-hairline bg-elevated" : "bg-hover",
       )}>
         <InspectThread row={row} project={project} />

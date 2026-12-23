@@ -1,3 +1,4 @@
+import { requestDockHeight } from "@/features/thread/request-dock-height";
 import { isAccessDenied } from "@/features/thread/thread-failure";
 import { RUNTIME_ERROR_CODES, type ThreadSnapshotWithHistory, type DelegationSummary, type PendingRequest, type RespondRuntimeRequestBody } from "@workloom/contracts";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -204,7 +205,7 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
           onRespond={body => submit(entry,body)} />}
       </DecisionRow>;
     }
-    return <section tabIndex={-1} aria-label={t("decisionInbox")} className="mx-auto max-h-[35dvh] w-full max-w-[792px] overflow-y-auto border-t border-hairline px-2 text-sm">
+    return <section tabIndex={-1} aria-label={t("decisionInbox")} className={requestDockHeight + " mx-auto w-full max-w-[792px] overflow-y-auto border-t border-hairline px-2 text-sm"}>
       {state === "error" && <div role="alert">{t("decisionOffline")} <Button onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>{t("decisionRetry")}</Button></div>}
       {(count > 0 || parentCount > 0) && <div className="sticky top-0 z-10 flex gap-3 bg-canvas px-2 py-1 font-medium">
         {count > 0 && <button className="hover:underline" onClick={event => jump(event.currentTarget,"member")}>{t("decisionMembers")} · {count}</button>}

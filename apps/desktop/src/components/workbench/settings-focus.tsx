@@ -11,7 +11,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
@@ -113,9 +113,7 @@ export function SettingsFocus({
 }: SettingsViewProps) {
   const { t } = useTranslation(["settings", "workbench"]);
   const [filterQuery, setFilterQuery] = useState("");
-  const navListRef = useRef<HTMLUListElement | null>(null);
   const activeTabRef = useRef<HTMLButtonElement | null>(null);
-  const [navFade, setNavFade] = useState({ left: false, right: false });
   const normalizedQuery = filterQuery.trim().toLowerCase();
 
   const [selectedProvider, selectProvider] = useState("");
@@ -133,34 +131,10 @@ export function SettingsFocus({
       })
     : SETTINGS_NAV_SECTIONS;
 
-  const updateNavFade = useCallback(() => {
-    const list = navListRef.current;
-    if (!list) {
-      setNavFade((prev) => (prev.left || prev.right ? { left: false, right: false } : prev));
-      return;
-    }
-    const nextLeft = list.scrollLeft > 1;
-    const nextRight = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
-    setNavFade((prev) =>
-      prev.left === nextLeft && prev.right === nextRight
-        ? prev
-        : { left: nextLeft, right: nextRight },
-    );
-  }, []);
-
-  useEffect(() => {
-    const list = navListRef.current;
-    if (!list) return;
-    updateNavFade();
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateNavFade) : null;
-    observer?.observe(list);
-    return () => observer?.disconnect();
-  }, [filteredSections.length, updateNavFade]);
 
   useEffect(() => {
     activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    updateNavFade();
-  }, [activeSection, updateNavFade]);
+  }, [activeSection]);
 
   useEffect(() => {
     if (!target) return;
@@ -222,28 +196,8 @@ export function SettingsFocus({
             </div>
           ) : (
             <div className="relative min-w-0">
-              {navFade.left ? (
-                <span
-                  aria-hidden="true"
-                  style={{
-                    backgroundImage: "linear-gradient(to right, var(--bg-surface) 18%, transparent)",
-                  }}
-                  className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 @[640px]/settings-shell:hidden"
-                />
-              ) : null}
-              {navFade.right ? (
-                <span
-                  aria-hidden="true"
-                  style={{
-                    backgroundImage: "linear-gradient(to left, var(--bg-surface) 18%, transparent)",
-                  }}
-                  className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 @[640px]/settings-shell:hidden"
-                />
-              ) : null}
               <ul
-                ref={navListRef}
-                onScroll={updateNavFade}
-                className="flex gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden @[640px]/settings-shell:flex-col @[640px]/settings-shell:overflow-x-visible @[640px]/settings-shell:px-0"
+                className="flex flex-wrap gap-1 px-2 @[640px]/settings-shell:flex-col @[640px]/settings-shell:px-0"
               >
                 {filteredSections.map((section) => {
                   const Icon = section.icon;

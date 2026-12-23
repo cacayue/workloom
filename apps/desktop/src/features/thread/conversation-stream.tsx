@@ -282,7 +282,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     </TurnProcessFold>];
     if (process.includes(row)) return [];
     return [<Fragment key={row.id}><div data-find-item={row.id}>{row.node}</div>
-      {row === answer && row.message && <AssistantTurnFooter markdown={row.message.text} model={model} duration={duration}
+      {row === answer && row.message && <AssistantTurnFooter markdown={row.message.text} model={multiple ? undefined : model} duration={duration}
         timestamp={new Date("finishedAt" in run ? run.finishedAt : run.createdAt).toLocaleString(i18n.language)}
         branchCount={turn.branchCount}
         onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}

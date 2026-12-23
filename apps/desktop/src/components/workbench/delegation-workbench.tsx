@@ -412,6 +412,8 @@ function MemberFollowUpPane({
         <p className="text-center text-sm text-muted">
           {selectedMember ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
         </p> :
+        <>
+        <p className="px-4 pb-1 text-xs text-secondary [overflow-wrap:anywhere]">{t("delegationRecipient", { name: selectedMember?.displayName ?? selected.title ?? selected.handle })}</p>
         <UnifiedComposer key={thread}
           editor={{
             inputId: "member-message-input",
@@ -448,7 +450,7 @@ function MemberFollowUpPane({
             mode: permission, supported: [permission], allowed: [permission],
             onProject: () => {}, onSlot: () => {}, onMode: () => {},
           }}
-        />}
+        /></>}
     />
   );
 }
