@@ -168,14 +168,20 @@ it("requires a MIME type and enforces the image-specific size bound", () => {
   expect(attachmentRefSchema.safeParse({ ...image, sizeBytes: MAX_IMAGE_BYTES + 1 }).success).toBe(false);
 });
 
-it("allows only scoped Board queries, complete CAS keys and attributed decisions", () => {
+it("requires a scoped Board source citation", () => {
   const citation = { blockId: "one", threadId: "main", inputId: "i", acceptedSeq: 3 };
   expect(boardSourceQuerySchema.parse(citation)).toEqual(citation);
   for (const invalid of [{ acceptedSeq: 0 }, { blockId: "" }, { inputId: undefined }, { viewer: "other" }])
     expect(boardSourceQuerySchema.safeParse({ ...citation, ...invalid }).success).toBe(false);
+});
+
+it("reads the Board by block or cursor but not both", () => {
   for (const query of [{}, { blockId: "one" }, { after: 0 }]) expect(boardReadSchema.parse(query)).toEqual(query);
   for (const query of [{ after: -1 }, { blockId: "one", after: 3 }, { rootId: "other" }])
     expect(boardReadSchema.safeParse(query).success).toBe(false);
+});
+
+it("requires complete Board CAS keys and attributed decisions", () => {
   const create = { requestKey: "a", title: "Plan", markdown: "A", kind: "proposal" };
   expect(boardWriteSchema.parse(create)).toEqual(create);
   const update = { ...create, blockId: "one", baseRevision: 2, visibility: "members", memberThreadIds: ["child"] };

@@ -293,6 +293,12 @@ describe("P8 (core): canonicalizeSelectionOptions & RpcRequestTable properties",
     value: fc.oneof(fc.string({ maxLength: 16 }), fc.boolean()),
   });
 
+  it("distinguishes opposite values for the same option", () => {
+    expect(canonicalizeSelectionOptions([{ id: "flag", value: true }])).not.toEqual(
+      canonicalizeSelectionOptions([{ id: "flag", value: false }]),
+    );
+  });
+
   it("canonicalizeSelectionOptions is invariant under array permutation and object key order", () => {
     fc.assert(
       fc.property(
