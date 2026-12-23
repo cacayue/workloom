@@ -168,7 +168,8 @@ export function useConversationController({ model, actions, stream }: {
     }
   }, [id, runId]);
   const inputs = snapshot?.inputs;
-  const queued = (inputs ?? []).filter(item => item.status === "queued").sort((a,b) => a.position - b.position);
+  const queuedRunInput = snapshot?.runs.find(run => run.id === runId && run.status === "queued")?.inputId;
+  const queued = (inputs ?? []).filter(item => item.status === "queued" && item.id !== queuedRunInput).sort((a,b) => a.position - b.position);
   const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId && canReviseQueued(item));
   const failedEdit = !!edit && actionFailure?.target === id && actionFailure?.failure.editInputId === edit.inputId;
   useQueueEditFocus(id, edit?.inputId, !pending && (staleEdit || failedEdit));
@@ -236,6 +237,7 @@ export function useConversationController({ model, actions, stream }: {
       const delivery = draft.pendingCommand.deliveryMode;
       return { mode: delivery === "steer" || delivery === "queue" ? delivery : "send" };
     }
+    if (queuedRunInput && !stopping && !cooldown) return { mode: "stop" };
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
@@ -441,7 +443,7 @@ export function useConversationController({ model, actions, stream }: {
   }
 
   async function stop() {
-    if (!id || !runId || stopping || runState !== "running") return;
+    if (!id || !runId || stopping) return;
     setStoppingRun(runId);
     setFailure(null);
     try {
