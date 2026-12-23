@@ -1,6 +1,6 @@
 import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
-import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
+import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -15,13 +15,6 @@ import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
-import {
-  bindDeliverableAssociation,
-  checkInputResponsibilityStale,
-  reconcileQueuedDelegationNotifications,
-  resolveDelegationAssociation,
-  resolveInputAssociation,
-} from "./responsibility-store.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
 import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
@@ -118,22 +111,6 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation", continuationJson: { kind, sourceRunId: run.id },
       deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
-    const boundDelegation = db.select({ id: delegations.id, parentRunId: delegations.parentRunId, parentThreadId: delegations.parentThreadId })
-      .from(delegations).where(eq(delegations.boundRunId, run.id)).get();
-    const inheritedAssoc = boundDelegation
-      ? resolveDelegationAssociation(db, boundDelegation)
-      : resolveInputAssociation(db, run.inputId);
-    if (inheritedAssoc) {
-      bindDeliverableAssociation(
-        db,
-        "input",
-        id,
-        inheritedAssoc.deliverableRef,
-        boundDelegation?.parentThreadId ?? run.threadId,
-        at,
-        inheritedAssoc.deliverableVersion,
-      );
-    }
     appendThreadEvent(db, run.threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "continuation_notice",
       inputId: id, continuation: { kind, sourceRunId: run.id } } }, at);
     return id;
@@ -159,87 +136,6 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
         if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
         inputId = head.id;
-        if (head.sourceKind === "delegation_result") {
-          const reconciled = reconcileQueuedDelegationNotifications(db, { inputId: head.id }, at);
-          if (reconciled.cancelledInputIds.includes(head.id)) {
-            if (reconciled.firstStale) {
-              appendThreadEvent(db, threadId, {
-                kind: "systemMarkerRecorded",
-                marker: {
-                  markerKind: "stale_responsibility_blocked",
-                  deliverableRef: reconciled.firstStale.deliverableRef,
-                  expectedVersion: reconciled.firstStale.expectedVersion,
-                  currentOwnerThreadId: reconciled.firstStale.currentOwnerThreadId,
-                  currentVersion: reconciled.firstStale.currentVersion,
-                  source: "manual_resume",
-                  inputId: head.id,
-                },
-              }, at);
-            }
-            const hasMore = !!db.select({ id: threadInputs.id }).from(threadInputs)
-              .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get();
-            if (!hasMore) {
-              db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
-            }
-            publishThreadState(db, threadId, at);
-            return {
-              kind: "blocked",
-              reason: "stale_responsibility",
-              message: reconciled.firstStale
-                ? `交付物 ${reconciled.firstStale.deliverableRef} 责任已移交或结案，已取消过期成员回执，未恢复旧写入。`
-                : "队首成员回执对应的交付责任已移交或结案，已取消过期回执。",
-            };
-          }
-        }
-        const childForHead = thread.readOnly ? db.select().from(delegations).where(and(
-          eq(delegations.childThreadId, threadId),
-          head.continuationJson?.sourceRunId
-            ? eq(delegations.boundRunId, head.continuationJson.sourceRunId)
-            : eq(delegations.followUpInputId, head.id),
-          inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]),
-        )).get() : undefined;
-        const staleHead = checkInputResponsibilityStale(
-          db,
-          head.id,
-          threadId,
-          undefined,
-          childForHead ?? null,
-          childForHead?.runtimeMode ?? head.policyJson?.runtimeMode,
-        );
-        if (staleHead.stale) {
-          cancelNotificationBatch(db, head.id, at);
-          const message = `交付物 ${staleHead.deliverableRef} 责任已移交或结案，已拒绝旧责任恢复。`;
-          db.update(threadInputs).set({
-            status: "cancelled",
-            lastPreflightErrorJson: {
-              code: "Runtime:PolicyNotAllowed",
-              message,
-            },
-            updatedAt: at,
-          }).where(eq(threadInputs.id, head.id)).run();
-          if (childForHead) {
-            settleStaleDelegation(db, childForHead, staleHead, at);
-          }
-          appendThreadEvent(db, threadId, {
-            kind: "systemMarkerRecorded",
-            marker: {
-              markerKind: "stale_responsibility_blocked",
-              deliverableRef: staleHead.deliverableRef,
-              expectedVersion: staleHead.expectedVersion,
-              currentOwnerThreadId: staleHead.currentOwnerThreadId,
-              currentVersion: staleHead.currentVersion,
-              source: "manual_resume",
-              inputId: head.id,
-            },
-          }, at);
-          const hasMore = !!db.select({ id: threadInputs.id }).from(threadInputs)
-            .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get();
-          if (!hasMore) {
-            db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
-          }
-          publishThreadState(db, threadId, at);
-          return { kind: "blocked", reason: "stale_responsibility", message };
-        }
         // The resume receipt names only the head. Record each released send in the same transaction.
         const released = db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
           .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"),
@@ -259,32 +155,6 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       } else {
         const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
-        const staleLatest = checkInputResponsibilityStale(
-          db,
-          latest.inputId,
-          threadId,
-          latest.id,
-          null,
-          latest.firstContextJson.policy.runtimeMode,
-        );
-        if (staleLatest.stale) {
-          const message = `交付物 ${staleLatest.deliverableRef} 责任已移交或结案，原线程不能恢复写入权限。`;
-          appendThreadEvent(db, threadId, {
-            kind: "systemMarkerRecorded",
-            marker: {
-              markerKind: "stale_responsibility_blocked",
-              deliverableRef: staleLatest.deliverableRef,
-              expectedVersion: staleLatest.expectedVersion,
-              currentOwnerThreadId: staleLatest.currentOwnerThreadId,
-              currentVersion: staleLatest.currentVersion,
-              source: "manual_resume",
-              inputId: latest.inputId,
-              runId: latest.id,
-            },
-          }, at);
-          touch(threadId, at);
-          return { kind: "blocked", reason: "stale_responsibility", message };
-        }
         const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
           .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
         if (latestAttempt && latestAttempt.nativeOutcome === null) {
@@ -456,6 +326,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     claimNext: (at, options) => withWriteTx(db, db => {
       const candidates = db.select({
         inputId: threadInputs.id,
+        managed: threads.readOnly,
         sourceKind: threadInputs.sourceKind,
         references: threadInputs.referencesJson,
         runId: runs.id,
@@ -471,71 +342,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .orderBy(runs.createdAt, runs.id).all();
 
       for (const next of candidates) {
-        let prompt = next.prompt;
-        if (next.sourceKind === "delegation_result") {
-          const reconciled = reconcileQueuedDelegationNotifications(db, { inputId: next.inputId }, at);
-          if (reconciled.cancelledInputIds.includes(next.inputId)) continue;
-          if (reconciled.changed) {
-            const refreshed = db.select({ prompt: threadInputs.prompt }).from(threadInputs).where(eq(threadInputs.id, next.inputId)).get();
-            if (!refreshed) continue;
-            prompt = refreshed.prompt;
-          }
-        }
-        const boundDelegation = db.select().from(delegations)
-          .where(and(
-            or(eq(delegations.boundRunId, next.runId), eq(delegations.followUpInputId, next.inputId)),
-            inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]),
-          )).get();
-        const stale = checkInputResponsibilityStale(
-          db,
-          next.inputId,
-          next.threadId,
-          next.runId,
-          boundDelegation ?? null,
-          next.firstContext.policy.runtimeMode,
-        );
-        if (stale.stale) {
-          cancelNotificationBatch(db, next.inputId, at);
-          db.update(threadInputs).set({
-            status: "cancelled",
-            lastPreflightErrorJson: {
-              code: "Runtime:PolicyNotAllowed",
-              message: `交付物 ${stale.deliverableRef} 责任已移交或结案，已拒绝旧责任派发，未冻结本线程其余工作。`,
-            },
-            updatedAt: at,
-          }).where(eq(threadInputs.id, next.inputId)).run();
-          const cancelledRun = db.update(runs).set({ status: "cancelled", finishedAt: at })
-            .where(and(eq(runs.id, next.runId), eq(runs.status, "queued"))).returning().get();
-          if (cancelledRun) {
-            appendThreadEvent(db, cancelledRun.threadId, { kind: "runUpdated", run: {
-              id: cancelledRun.id,
-              inputId: cancelledRun.inputId,
-              threadId: cancelledRun.threadId,
-              createdAt: cancelledRun.createdAt,
-              firstContext: cancelledRun.firstContextJson,
-              status: "cancelled",
-              finishedAt: at,
-            } }, at);
-          }
-          if (boundDelegation) {
-            settleStaleDelegation(db, boundDelegation, stale, at);
-          }
-          appendThreadEvent(db, next.threadId, {
-            kind: "systemMarkerRecorded",
-            marker: {
-              markerKind: "stale_responsibility_blocked",
-              deliverableRef: stale.deliverableRef,
-              expectedVersion: stale.expectedVersion,
-              currentOwnerThreadId: stale.currentOwnerThreadId,
-              currentVersion: stale.currentVersion,
-              source: "claim_next",
-              inputId: next.inputId,
-              runId: next.runId,
-            },
-          }, at);
-          touch(next.threadId, at);
-          continue;
-        }
+        if (next.managed && !db.select({ id: delegations.id }).from(delegations).where(and(
+          eq(delegations.childThreadId, next.threadId), eq(delegations.boundRunId, next.runId),
+          isNull(delegations.boundAttemptId), isNull(delegations.settledAt), isNull(delegations.cancelRequestedAt),
+          inArray(delegations.status, ["queued", "recovering"]),
+        )).get()) continue;
         if (next.firstContext.policy.runtimeMode !== "read-only" && options?.isWriterBlockedForCwd?.(next.firstContext.policy.cwd)) {
           continue;
         }
@@ -551,7 +362,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             references: next.references,
             runId: next.runId,
             threadId: next.threadId,
-            prompt,
+            prompt: next.prompt,
             attachmentRefs: next.attachmentRefs,
             firstContext: next.firstContext,
           };
@@ -575,12 +386,15 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     recordIntent: ({ threadId, attempt, providerSessionId, correlationKey, continuity }) => withWriteTx(db, db => {
       const run = getRun(attempt.runId);
       if (run?.status !== "queued" || run.threadId !== threadId) return false;
-      if (db.select().from(threads).where(eq(threads.id, threadId)).get()?.archivedAt) return false;
+      const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
+      if (!thread || thread.archivedAt) return false;
       const at = attempt.dispatchedAt;
       if (!db.select().from(threadInputs).where(and(eq(threadInputs.id, run.inputId), eq(threadInputs.status, "dispatched"))).get() ||
         db.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, run.id)).get();
-      if (child && child.status !== "starting" && child.status !== "recovering") return false;
+      if (thread.readOnly && !child) return false;
+      if (child && (child.childThreadId !== threadId || child.boundAttemptId || child.settledAt || child.cancelRequestedAt ||
+        (child.status !== "starting" && child.status !== "recovering"))) return false;
       const binding = { instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId };
       db.insert(bindings).values({ threadId, ...binding, updatedAt: at }).onConflictDoUpdate({
         target: [bindings.threadId, bindings.instanceId], set: { providerThreadId: binding.providerThreadId, updatedAt: at },
@@ -688,37 +502,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
       const child = db.select().from(delegations).where(and(eq(delegations.childThreadId, threadId),
         eq(delegations.boundRunId, runId), inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]))).get();
-      if (thread.readOnly && (!child || thread.settledAt !== null || !latest || latest.firstContextJson.policy.runtimeMode !== child.runtimeMode)) return "skipped";
+      if (thread.readOnly && (!child || child.boundAttemptId !== attempt?.id || child.settledAt || child.cancelRequestedAt || thread.settledAt !== null || !latest || latest.firstContextJson.policy.runtimeMode !== child.runtimeMode)) return "skipped";
       if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";
-      const staleRestart = checkInputResponsibilityStale(
-        db,
-        latest.inputId,
-        threadId,
-        latest.id,
-        child ?? null,
-        latest.firstContextJson.policy.runtimeMode,
-      );
-      if (staleRestart.stale) {
-        if (child) {
-          settleStaleDelegation(db, child, staleRestart, at);
-        }
-        appendThreadEvent(db, threadId, {
-          kind: "systemMarkerRecorded",
-          marker: {
-            markerKind: "stale_responsibility_blocked",
-            deliverableRef: staleRestart.deliverableRef,
-            expectedVersion: staleRestart.expectedVersion,
-            currentOwnerThreadId: staleRestart.currentOwnerThreadId,
-            currentVersion: staleRestart.currentVersion,
-            source: "restart_auto",
-            inputId: latest.inputId,
-            runId: latest.id,
-          },
-        }, at);
-        return "skipped";
-      }
       let ancestor = latest;
       for (let count = 1; ancestor.createdAt >= cutoff; count++) {
         const source = db.select().from(threadInputs).where(eq(threadInputs.id, ancestor.inputId)).get()?.continuationJson;

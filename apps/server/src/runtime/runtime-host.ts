@@ -1154,7 +1154,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
           }
           await Effect.runPromise(executor.reclaimThread(threadId));
-          tryRecoverUnconfirmedWriters(threadId);
+          for (const id of ids) {
+            tryRecoverUnconfirmedWriters(id);
+            if (executor.hasOpenSession(id) || [...unconfirmedWriteCwds.values()].some(owners => owners.has(id)))
+              throw new RuntimeError("Workspace:Busy");
+          }
           workspaceStore.deleteThread(threadId);
           Queue.offerUnsafe(wake, undefined);
           return { threadId };
