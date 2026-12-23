@@ -48,7 +48,7 @@ function Conversation({ scene = "done" }: { scene?: Scene }) {
           {t(scene === "receipt" ? "inspectReceipt" : "inspectRejected")}{entry}
         </div></Banner> : target.by === "input" ?
           <QueueTray items={[{ id: target.id, prompt, sourceKind: "user", ...(scene === "steer" ? {
-            targetRunId: "running-1", lastPreflightError: { code: "Runtime:OutcomeUnknown", message: t("inspectSteer") },
+            targetRunId: fixture.targetRunId, lastPreflightError: { code: "Runtime:OutcomeUnknown", message: t("inspectSteer") },
           } : {}) }]} canSteer={false} busy queueState={scene === "steer" ? "paused" : "active"}
             queuePauseReason={scene === "steer" ? "preflight_failed" : null} renderDetails={() => entry} />
           : active || scene === "failed" ?
@@ -111,6 +111,7 @@ export const RejectedLaunch: Story = { args: { scene: "rejected" }, play: openSe
 export const UnknownReceipt: Story = { args: { scene: "receipt" }, play: openSend };
 export const Queued: Story = { args: { scene: "queued" }, play: openSend };
 export const UnconfirmedSteer: Story = { args: { scene: "steer" }, play: openSend };
+export const RejectedSteer: Story = { args: { scene: "steerRejected" }, play: openSend };
 export const ModelSwitch: Story = { play: async () => {
   await openTimeline();
   await userEvent.click(await within(document.body).findByRole("radio", { name: i18n.t("inspectContext") }));

@@ -1,7 +1,7 @@
 import { runDetailsPageSchema, runDetailsQuerySchema, type Run, type RunDetailsPage, type RunDetailsQuery } from "@workloom/contracts";
 import type { Fact, Observation } from "./run-evidence";
 
-export type Scene = "done" | "running" | "approval" | "failed" | "rejected" | "receipt" | "queued" | "steer" | "revoked" |
+export type Scene = "done" | "running" | "approval" | "failed" | "rejected" | "receipt" | "queued" | "steer" | "steerRejected" | "revoked" |
   "loading" | "offline" | "empty" | "disabled" | "gaps" | "long" | "members" | "withdrawn" | "unavailable";
 const base = Date.parse("2026-12-22T02:24:00.000Z");
 const at = (ms: number) => new Date(base + ms).toISOString();
@@ -60,8 +60,9 @@ function resultHistory(withdrawn: boolean) {
 
 export function inspectionFixture(scene: Scene) {
   const queued = scene === "queued" || scene === "steer";
+  const rejectedSteer = scene === "steerRejected";
   const team = scene === "members" || scene === "revoked" || scene === "withdrawn";
-  const target = runDetailsQuerySchema.parse(scene === "rejected" || scene === "receipt" ? { by: "command", id: commandId } :
+  const target = runDetailsQuerySchema.parse(rejectedSteer || scene === "rejected" || scene === "receipt" ? { by: "command", id: commandId } :
     queued ? { by: "input", id: inputId } : { by: "run", id: team ? "run-A" : runId });
   const id = target.id;
   let reads = 0;
@@ -81,10 +82,16 @@ export function inspectionFixture(scene: Scene) {
       add("rejection:" + key(8), { stage: "rejected", reason: "Runtime:ModelUnavailable", observed_at_ms: base + 21 });
       return runDetailsPageSchema.parse(page);
     }
-    add("input:" + inputId, { id: inputId, target_run_id: scene === "steer" ? "running-1" : null,
-      delivery_mode: scene === "steer" ? "steer" : queued ? "queue" : "auto",
-      delivery: scene === "steer" ? "unknown" : queued ? "queued" : scene === "failed" ? "rejected" : "delivered" });
-    if (scene === "steer") add("run:running-1", { id: "running-1", input_id: "input-earlier", status: "running" });
+    if (scene === "steer" || rejectedSteer) {
+      add("command:" + commandId, { command_id: commandId, input_id: inputId });
+      add("input:" + inputId, { id: inputId, target_run_id: runId,
+        status: rejectedSteer ? "cancelled" : "queued", delivery_mode: rejectedSteer ? "steer" : "queue",
+        delivery: rejectedSteer ? "rejected" : "unknown" });
+      add("run:" + runId, { id: runId, input_id: "input-earlier", status: "succeeded" });
+      return runDetailsPageSchema.parse(page);
+    }
+    add("input:" + inputId, { id: inputId, target_run_id: null, delivery_mode: queued ? "queue" : "auto",
+      delivery: queued ? "queued" : scene === "failed" ? "rejected" : "delivered" });
     if (queued) return runDetailsPageSchema.parse(page);
     const active = scene === "approval" || scene === "running";
     add("run:" + id, { id, input_id: inputId, status: active ? "running" : scene === "failed" ? "failed" : "succeeded",
@@ -150,5 +157,5 @@ export function inspectionFixture(scene: Scene) {
     }
     return runDetailsPageSchema.parse(page);
   }
-  return { target, read };
+  return { target, read, targetRunId: runId };
 }

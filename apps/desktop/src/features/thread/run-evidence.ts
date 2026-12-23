@@ -60,20 +60,24 @@ export function summary(page: RunDetailsPage, target: RunDetailsQuery, t: TFunct
   const input = facts(page, "input").find(row => inputId && row.id === inputId);
   const runs = facts(page, "run");
   const run = target.by === "run" ? runs.find(row => row.id === target.id) :
-    input && (runs.find(row => row.input_id === input.id) ?? runs.find(row => row.id === input.target_run_id));
+    input && runs.find(row => row.input_id === input.id);
   const refusal = facts(page, "rejection")[0];
   const observations = page.entries.filter((e): e is Observation => "point" in e);
   const local = observations.filter(({ point }) => point.source === "runtime" || point.source === "provider");
-  const last = local.reduce<Observation | undefined>((latest, item) =>
+  // A steer target contributes context, not the outcome of this send.
+  const own = run || target.by === "thread" || target.by === "run" ? local : local.filter(({ point }) =>
+    (inputId && point.inputId === inputId) || (target.by === "command" && point.commandId === target.id));
+  const last = own.reduce<Observation | undefined>((latest, item) =>
     !latest || latest.point.receivedAtMs <= item.point.receivedAtMs ? item : latest, undefined);
   const awaiting = run?.status === "running" && !!run.awaiting_request;
   const approval = awaiting && (run.wait_kind === "approval" || run.wait_kind === "both");
-  const rejected = !!refusal || (target.by === "command" && local.some(({ point }) =>
+  const rejected = input?.delivery === "rejected" || !!refusal || (target.by === "command" && local.some(({ point }) =>
     point.stage === "rejected" && point.commandId === target.id));
   const status = () => {
     if (!page.entries.length) return t("inspectEmpty");
     if (target.by === "thread") return t("inspectHistory");
-    if (input?.delivery_mode === "steer" && input.delivery === "unknown") return t("inspectSteer");
+    if (!run && input?.delivery === "unknown" && (input.target_run_id || input.delivery_mode === "steer")) return t("inspectSteer");
+    if (!run && input?.delivery === "rejected") return t("inspectRejected");
     if (awaiting) return t(run.wait_kind === "approval" ? "phaseWaitingApproval" :
       run.wait_kind === "user_input" ? "phaseWaitingAnswer" : "phaseWaitingRequest");
     switch (run?.status) {
