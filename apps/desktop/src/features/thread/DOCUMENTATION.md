@@ -62,7 +62,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 普通线程收到 `Runtime:OutcomeUnknown` 时，冻结命令留在原线程。原 Run 结束、继续失败、取消暂存都不清原稿。[草稿仓储](draft-store.ts)从快照或实时流读到 [Host 的恢复记录](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)后，仅当本线程的 `pendingCommand.commandId` 仍与记录一致，才按发送已受理清理原稿。恢复记录可能指向非队首输入，不能按队首、正文、运行状态或 HTTP 回包顺序判断。
 
-同窗返回未发送草稿时，[编辑器](tiptap-composer.tsx)按原草稿恢复选区，不把光标写入持久化数据。[附件](use-attachment-input.tsx)按选择、拖入或粘贴顺序排列，重试沿用原位置，只有成功上传的引用进入草稿。
+同窗切回未发送草稿或已有会话时，[编辑器](tiptap-composer.tsx)按原输入对象恢复选区，不把光标写入持久化数据。已有会话切换不主动抢焦，选定模型或档位后可在原选区继续输入。[附件](use-attachment-input.tsx)按选择、拖入或粘贴顺序排列，重试沿用原位置，只有成功上传的引用进入草稿。
 
 编辑器区分受控内容回填和用户编辑。续发结果未知时，原生输入、粘贴、历史召回、修改附件和点名标记为新稿，即便替换成同文。冻结命令保留原载荷；移除附件或 /clear 不释放它引用的附件。确认受理只清理未改写的原稿。空框回车不会代点「停止运行」。[模型选择器](composer.tsx)（主线程与托管成员输入区共用 `UnifiedComposer`）在选定模型/选项或从输入区打开后按 `Escape` 关闭时，立即通过 `editor.view.focus()` 同步归还输入焦点与 ProseMirror 选区并抑制退场动画结束后的二次 `finalFocus`，避免淡出期丢键或选区脱节，保留草稿与既有光标；点击外部控件、按 `Tab` 离焦或 IME 组合期间不抢焦。[实机复验](../../../../../docs/work/m1.8-queue-draft.md)覆盖刷新、回包丢失和另写草稿。
 

@@ -1,4 +1,4 @@
-import type { DraftSession } from "./draft-store";
+import type { DraftSession, ThreadInput } from "./draft-store";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { executionTargetKey } from "@workloom/contracts";
 import { composerChips } from "./composer-target-validation";
@@ -35,7 +35,8 @@ import {
 import { ComposerTriggerMenu } from "./composer-trigger-menu";
 
 // Window-local and tied to this exact draft revision, never serialized or shared.
-const draftSelections = new WeakMap<DraftSession, ReturnType<Editor["state"]["selection"]["getBookmark"]>>();
+type ComposerDraft = DraftSession | ThreadInput;
+const draftSelections = new WeakMap<ComposerDraft, ReturnType<Editor["state"]["selection"]["getBookmark"]>>();
 
 export interface ComposerFocusHandle {
   readonly contains: (node: Node | null) => boolean;
@@ -76,7 +77,7 @@ export interface TiptapComposerProps {
   onSelectSkill?: (skill: ComposerSkillCandidate) => void;
   onPasteFiles?: (files: readonly File[]) => void;
   onLongTextPaste?: (text: string) => boolean;
-  draftSession?: DraftSession | undefined;
+  draftSession?: ComposerDraft | undefined;
   historyKey?: string | undefined;
   promptHistory?: readonly string[] | undefined;
   olderPrompts?: (() => Promise<readonly string[]>) | undefined;
@@ -319,17 +320,20 @@ export function TiptapComposer({
     dom.addEventListener("focus", rememberFocus);
     if (saved && editor.isEditable && dom.isConnected) {
       editor.view.dispatch(editor.state.tr.setSelection(saved.resolve(editor.state.doc)));
-      dom.setAttribute("data-restored-draft", draft.id);
-      const active = document.activeElement;
-      const source = active?.getAttribute("data-draft-return");
-      const returning = active === document.body || source === draft.id || source === "history";
-      if (returning && !dom.closest("[inert]") && !document.querySelector('[aria-modal="true"]')) editor.view.focus();
+      // Existing threads restore the selection, but navigation still owns focus.
+      if ("id" in draft) {
+        dom.setAttribute("data-restored-draft", draft.id);
+        const active = document.activeElement;
+        const source = active?.getAttribute("data-draft-return");
+        const returning = active === document.body || source === draft.id || source === "history";
+        if (returning && !dom.closest("[inert]") && !document.querySelector('[aria-modal="true"]')) editor.view.focus();
+      }
     }
     return () => {
       dom.removeAttribute("data-restored-draft");
       dom.removeEventListener("focus", rememberFocus);
       const latest = currentDraft();
-      if (visited && latest && !editor.isDestroyed && editor.isEditable) {
+      if (visited && latest && ("id" in latest || latest.prompt || latest.chipDoc) && !editor.isDestroyed && editor.isEditable) {
         draftSelections.set(latest, editor.state.selection.getBookmark());
       }
     };

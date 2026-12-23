@@ -124,3 +124,11 @@ status: verifying
 - 857ab842：侧栏直接回稿、双稿隔离和宽屏历史通过。红蓝多选、蓝先完成、重启后顺序一致；重试、移除、迟到清空通过。400 px 抽屉历史还焦失败，保留 .local/b5-r2/answer.html 和 same。
 - edb13456-e0ce-4ad1-9e2b-4da7443b4d9a：Linux amd64 1.6.2 deb 隔离解包运行，桌面代理与 Host 日志同实例 7dbab09b，迁移 18/18。400 px 后退 → 前进 → 后退 → Esc 恢复 13→11，直接输入 ! 得 ALPHA!X-OME!，草稿、项目绑定和红蓝附件身份不变。收起、背景、原生 Ctrl+B、历史末端、嵌套详情、双稿与宽屏回归通过。前后均 4 次运行、0 回执，原队首保持暂停。见 .local/b5-r3/answer.html、same.log、native.log、before、after。
 - 关闭上述焦点与顺序缺陷。Host 匿名直连 401，未触发只读编辑器。先前验证的暂停提示、附件逆序和重启不是本版全量复测。B5 仍为 verifying：正式安装、获授权的真实模型任务与审批、同权 MCP、长期使用及人工终审另验。汇总见 .local/ux-serial/b5-review/answer.html。
+
+### A2.4 · 已有会话跨页选区恢复（verifying）
+
+A2.3 安装版反例 .local/a23-real/officialCursor.png：偏移 8，切新建再回原线程，重选低档后甲追加到末尾。原书签仅绑定 DraftSession，已有线程重挂只回填正文。Threads 现为非队列编辑的原会话传入 ThreadInput，复用 Tiptap 窗口内 WeakMap 和方向书签；不接管线程导航焦点。UI 偏离：无。
+
+.local/a24-fix/answer.html，3f9da398 加本地差量。原 Story 同档 before 偏移 9 → after 偏移 8，输入留存草稿·周三核甲对。low.final 为受控模型目录，低档已选；high.log、range.log、escEditor.log 核换档、反选和 Esc。隔离 Host two.log 与 drawer 核两线程设置返回及窄窗；domlog 中脚本直接 DOM focus 后立即输入落到开头，未当作菜单交还。check:fast、tokens:check、全量 check、344 项已有测试及八组 ui:inspect 通过。Linux deb 1.10.0~a2.4 解包 Host 379609a5-1533-4d6e-b795-a80bd90443c5。
+
+正式安装版独立复验（.local/a24-verify/answer.html）：真实 Codex 菜单重选低档后保持偏移 8，输入得到「留存草稿·周三核甲对」。换档、反向选区、窄窗导航、设置往返和重启恢复通过。双历史会话样本含排队输入，未启动；保留 verifying，待真人体验。
