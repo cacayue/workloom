@@ -44,3 +44,5 @@ ref: https://github.com/cacayue/workloom/issues/480
 R2 a91025cc：类型检查及定向测试 45/45 通过。隔离新库真实 MCP 发现 parent/root/board 为 14/4/4，旧工具调用拒绝，两个旧 HTTP 入口均返回 404。保留写者锁定、历史引文隔离。证据：本地 artifacts/issue-480/r2/answer.html。
 
 **R4 启动阻断**：旧库可重新领取原责任已失效任务。调度启动前必须在隔离副本复现并核对过期输入、续跑、委派及合批通知；只撤失效项。映射或写者退出不明时拒绝切换。R2 删除旧接口测试不能关闭此反例。
+
+R3 b4d4a2e（插话修复 826a2d9）：隔离新库回环 MCP 两读一消未自动采用，显式处置成功，旧字段拒绝。首次全量 331/332，R1 额外 running 条件误拒已领取的首次插话，恢复原条件后重放用例和全量 332/332 通过。旧文档链接修复后 gov:all 通过。o200k_base 对照 39d739a3 → R3 静态指令 Token：parent 855 → 543，root 398 → 168，board 225 → 174，不含工具定义。证据：本地 artifacts/issue-480/r3/answer.html、count.py、tokens.log。待 R5 真机和完整门禁。
