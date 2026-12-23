@@ -1,9 +1,10 @@
 import { delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
+import { useQuery } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
-import { Activity, useLayoutEffect, useRef, useState } from "react";
+import { Activity, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
@@ -16,9 +17,11 @@ import {
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
+import { filesQuery } from "@/features/thread/api";
 import { UnifiedComposer } from "@/features/thread/composer";
 import { readyModels, resolveOptions, unsupportedOptions } from "@/features/thread/composer-options";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
+import { updateMemberDraft, useDraftStore } from "@/features/thread/draft-store";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { SelectedCrewCard, type SelectedCrewCardProps } from "./selected-crew-card";
@@ -72,10 +75,6 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const [drafts, setDrafts] = useState<Record<string, MemberDraft>>({});
-  if (Object.keys(drafts).some(id => !props.members?.some(item => item.childThreadId === id))) {
-    setDrafts(Object.fromEntries(Object.entries(drafts).filter(([id]) => props.members?.some(item => item.childThreadId === id))));
-  }
   const [selectedId, setSelectedId] = useState(props.initialTask);
   const [expanded, setExpanded] = useState(false);
   const inbox = useRef<HTMLDivElement>(null);
@@ -234,7 +233,6 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       {!pin && selected && props.actionError}
       {selected && <Activity mode={pin ? "hidden" : "visible"}>
         <MemberFollowUpPane
-          draftState={{ drafts, setDrafts }}
           evidence={props.decisionSurface?.detail(selected, switchTo)}
           project={props.project}
           providers={props.providers}
@@ -253,10 +251,8 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   </div>;
 }
 
-type MemberDraft = { text: string; doc?: TiptapComposerProps["chipDoc"] };
 
 function MemberFollowUpPane({
-  draftState,
   evidence,
   project,
   providers,
@@ -275,7 +271,6 @@ function MemberFollowUpPane({
   results: Readonly<Record<string, DelegationResultView>>;
   conversations: Readonly<Record<string, MemberView>>;
   requests: DelegationRequests;
-  draftState: { drafts: Record<string, MemberDraft>; setDrafts: React.Dispatch<React.SetStateAction<Record<string, MemberDraft>>> };
   evidence: React.ReactNode;
   selected: DelegationSummary;
   selectedMember?: DelegationMemberSummary | undefined;
@@ -285,7 +280,6 @@ function MemberFollowUpPane({
   onRetry?: MemberActions["onRetry"] | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const { drafts, setDrafts } = draftState;
   const [selectionDrafts, setSelectionDrafts] = useState<Record<string, ModelSelection | undefined>>({});
   const [steerTargets, setSteerTargets] = useState<Record<string, string | undefined>>({});
   const scroll = useRef<HTMLDivElement>(null);
@@ -293,7 +287,6 @@ function MemberFollowUpPane({
   const thread = selected.childThreadId;
   const historical = !!evidence && !!selectedMember && selectedMember.latestDelegationId !== selected.id;
   const view = conversations[thread];
-  const draft = drafts[thread] ?? { text: "" };
   const baseSelection = selected.actualTarget ?? selectedMember?.actualTarget ?? selected.requestedTarget;
   const currentSelection = selectionDrafts[thread] ?? baseSelection;
   const visible = requests.filter(({ task }) => task.childThreadId === thread);
@@ -325,7 +318,7 @@ function MemberFollowUpPane({
   const [modelOpen, setModelOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; selectionKey: string; commandId: string }>());
-  const locked = sending || view?.status !== "ready" || visible.length > 0;
+  const locked = sending || view?.status !== "ready" || view.snapshot.thread.id !== thread || visible.length > 0;
   const permission = delegationPermissions(selected).runtimeMode;
   const effectiveProviders = providers.filter(provider => {
     const modes = provider.supportedRuntimeModes;
@@ -335,6 +328,23 @@ function MemberFollowUpPane({
   });
   const targetUnavailable = selectedMember?.reuse.canFollowUp === false && selectedMember.reuse.reasonCode === "target_unavailable";
   const canShowComposer = (selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) || targetUnavailable;
+  const child = view?.status === "ready" ? view.snapshot.thread : undefined;
+  const draftKey = child && child.id === thread && canShowComposer && onFollowUp && !historical
+    ? JSON.stringify([child.projectId, child.worktreeId, selected.parentThreadId, thread])
+    : undefined;
+  const fileScope = !locked && child?.projectId ? draftKey : undefined;
+  const [search, setSearch] = useState<{ scope: string; query: string } | null>(null);
+  if (search && search.scope !== fileScope) setSearch(null);
+  const queryFiles = useCallback((query: string) => {
+    if (fileScope) setSearch({ scope: fileScope, query });
+  }, [fileScope]);
+  const query = search && search.scope === fileScope ? search.query : null;
+  const files = useQuery({
+    ...filesQuery(child?.projectId ?? "", child?.worktreeId ?? null, query ?? ""),
+    enabled: query !== null,
+  });
+  const draft = useDraftStore(state => draftKey ? state.memberDrafts[draftKey] : undefined);
+  const draftText = draft?.prompt ?? "";
   const switchedSelection = selectionDrafts[thread];
   const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider => {
     if (provider.instanceId !== switchedSelection.instanceId || provider.availability === "unavailable") return false;
@@ -367,11 +377,11 @@ function MemberFollowUpPane({
   }, [receipt]);
 
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
-    setDrafts(previous => ({ ...previous, [thread]: { text, doc } }));
+    if (draftKey) updateMemberDraft(draftKey, text, doc);
   }
 
-  async function submit(invert: boolean, prompt = draft.text) {
-    if (!prompt.trim() || locked || needsTargetReselection || invalidSwitchedSelection || !onFollowUp) return;
+  async function submit(invert: boolean, prompt = draftText) {
+    if (!draftKey || !prompt.trim() || locked || needsTargetReselection || invalidSwitchedSelection || !onFollowUp) return;
     if (stale || (invert && !steerRunId)) return;
     const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
     const selectionKey = switchedSelection ? executionTargetKey(switchedSelection) : "";
@@ -397,7 +407,7 @@ function MemberFollowUpPane({
     } finally {
       setSending(false);
     }
-    updateDraft("");
+    if (useDraftStore.getState().memberDrafts[draftKey] === draft) updateMemberDraft(draftKey, "");
   }
 
   return (
@@ -425,11 +435,17 @@ function MemberFollowUpPane({
         </p> :
         <>
         <p className="px-4 pb-1 text-xs text-secondary [overflow-wrap:anywhere]">{t("delegationRecipient", { name: selectedMember?.displayName ?? selected.title ?? selected.handle })}</p>
-        <UnifiedComposer key={thread}
+        <UnifiedComposer key={draftKey ?? thread}
           editor={{
             inputId: "member-message-input",
-            value: draft.text, initialText: draft.text, chipDoc: draft.doc, projectName: project?.name,
-            disabled: locked, fileState: { status: "unbound" }, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
+            value: draftText, initialText: draftText, chipDoc: draft?.chipDoc, projectName: project?.name,
+            disabled: locked, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
+            ...(fileScope && {
+              onQueryFiles: queryFiles,
+              onRetryFiles: () => void files.refetch(),
+            }),
+            fileState: !fileScope ? { status: "unbound" } : query === null || files.isPending ? { status: "loading" } :
+              files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
           }}
           picker={{
             providers: effectiveProviders, emptyLabel: t("delegationActualUnknown"),
@@ -448,7 +464,7 @@ function MemberFollowUpPane({
           delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
             options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale,
               label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
-          primary={{ mode: locked || stale || needsTargetReselection || invalidSwitchedSelection || !draft.text.trim() ? "blocked" : mode,
+          primary={{ mode: locked || stale || needsTargetReselection || invalidSwitchedSelection || !draftText.trim() ? "blocked" : mode,
             ...(stale
               ? { blockedReason: t("delegationSteerExpired") }
               : (needsTargetReselection || invalidSwitchedSelection) && unavailableReason

@@ -71,6 +71,7 @@ interface DraftState {
   optionsByModel: Record<string, ProviderOptionSelections>;
   lastRuntimeMode: RuntimeMode;
   drafts: Record<string, DraftSession>;
+  memberDrafts: Record<string, Pick<ThreadInput, "prompt" | "chipDoc">>;
   threadInputs: Record<string, ThreadInput>;
   lastWorktreeByProject: Record<string, string | null>;
   lastUsedProjectId: string | null;
@@ -80,7 +81,7 @@ export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
 export const useDraftStore = create<DraftState>()(persist(
-  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
+  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, memberDrafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
@@ -106,6 +107,13 @@ export const useDraftStore = create<DraftState>()(persist(
   },
 ));
 const { getState, setState } = useDraftStore;
+
+export function updateMemberDraft(key: string, prompt: string, chipDoc?: JSONContent) {
+  const memberDrafts = { ...getState().memberDrafts };
+  if (prompt) memberDrafts[key] = { prompt, chipDoc };
+  else delete memberDrafts[key];
+  setState({ memberDrafts });
+}
 
 const modelKey = (s: ModelSelection) => s.instanceId + ":" + s.model;
 export function restoreModelOptions(selection: ModelSelection): ModelSelection {

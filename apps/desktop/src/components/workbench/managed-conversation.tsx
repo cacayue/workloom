@@ -112,7 +112,9 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   if (taskId && !initialSelected && (restricted.size > 0 || memberDirectory.isSuccess || isAccessDenied(memberDirectory.error))) {
     setTaskId(undefined);
   }
-  const member = originalMember.pin ? undefined : initialSelected?.childThreadId;
+  const member = !originalMember.pin && initialSelected && representativeTaskForMember(initialSelected, rows)
+    ? initialSelected.childThreadId
+    : undefined;
   const selectionScope = active && threadId && member ? `${threadId}\0${member}` : null;
   const [authSession, setAuthSession] = useState(() => ({ scope: selectionScope, nonce: 1 }));
   if (authSession.scope !== selectionScope) {
@@ -131,7 +133,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       cachedChild?.thread.activeRun?.status ?? null,
       cachedChild?.inputs?.length ?? 0,
     ],
-    enabled: !!(active && threadId && member),
+    enabled: selectionScope !== null,
+    refetchInterval: 3000,
     staleTime: 0,
     gcTime: 0,
     retry: false,

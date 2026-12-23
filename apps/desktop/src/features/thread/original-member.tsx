@@ -1,3 +1,4 @@
+import { RUNTIME_ERROR_CODES } from "@workloom/contracts";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +13,20 @@ type Source = Extract<InspectionSource, { kind: "member" }>;
 type Visit = { source: Source; origin: InspectionOrigin; key: string };
 
 export async function readOriginalMember(source: Source, signal: AbortSignal) {
-  return matchOriginalMember(source, await threads.memberDetail(source.parentId, source.id, signal));
+  const detail = await readMember(source, signal);
+  return detail === "denied" ? null : detail;
+}
+
+async function readMember(source: Source, signal: AbortSignal) {
+  try {
+    const response = await threads.memberDetail(source.parentId, source.id, signal);
+    if (!response.readable || response.member.reuse.reasonCode === "caller_not_authorized") return "denied" as const;
+    return matchOriginalMember(source, response);
+  } catch (error) {
+    if (isAccessDenied(error) || (error instanceof ApiClientError && error.status === 409 &&
+        error.errorInfo.code === RUNTIME_ERROR_CODES.ThreadReadOnly)) return "denied" as const;
+    throw error;
+  }
 }
 
 export function matchOriginalMember(source: Source, { member, readable, runs }: Awaited<ReturnType<typeof threads.memberDetail>>) {
@@ -24,25 +38,17 @@ export function matchOriginalMember(source: Source, { member, readable, runs }: 
   return { kind: "member" as const, id: member.childThreadId, name: task.title || task.role || task.handle, task, run };
 }
 
-async function readVisit(source: Source, signal: AbortSignal, revoke: (id: string) => void) {
+async function readVisit(source: Source, signal: AbortSignal) {
   try {
-    const response = await threads.memberDetail(source.parentId, source.id, signal);
-    if (!response.readable || response.member.reuse.reasonCode === "caller_not_authorized") {
-      if (!signal.aborted) revoke(source.id);
-      return null;
-    }
-    const detail = matchOriginalMember(source, response);
-    if (!detail) return null;
+    const detail = await readMember(source, signal);
+    if (!detail || detail === "denied") return detail;
     // The desktop result endpoint uses readonly_view, not the Agent's read/consume path.
     const result = detail.task.resultReady && source.runId
       ? await threads.delegationResult(source.parentId, source.delegationId, source.runId, signal)
       : undefined;
     return { ...detail, result };
   } catch (error) {
-    if (isAccessDenied(error)) {
-      if (!signal.aborted) revoke(source.id);
-      return null;
-    }
+    if (isAccessDenied(error)) return "denied" as const;
     if (error instanceof ApiClientError && error.status === 404) return null;
     throw error;
   }
@@ -55,14 +61,17 @@ export function useOriginalMember(threadId: string | undefined, active: boolean,
   const restore = useRef<InspectionOrigin | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const current = visit && active && visit.source.parentId === threadId ? visit : undefined;
-  if (visit && !current) setVisit(undefined);
   const blocked = !!current && restricted.has(current.source.id);
+  if (visit && (!current || blocked)) setVisit(undefined);
   const query = useQuery({
     queryKey: ["original-member", current?.key, blocked],
-    queryFn: current && !blocked ? ({ signal }) => readVisit(current.source, signal, revoke) : skipToken,
-    enabled: query => !!current && !blocked && query.state.data !== null,
+    queryFn: current && !blocked ? ({ signal }) => readVisit(current.source, signal) : skipToken,
+    enabled: query => !!current && !blocked && query.state.data !== null && query.state.data !== "denied",
     gcTime: 0, retry: false, refetchInterval: 3000,
   });
+  useLayoutEffect(() => {
+    if (current && query.data === "denied") revoke(current.source.id);
+  }, [current, query.data, revoke]);
   useLayoutEffect(() => {
     const from = restore.current;
     restore.current = null;
@@ -81,7 +90,7 @@ export function useOriginalMember(threadId: string | undefined, active: boolean,
     clear() { setVisit(undefined); },
     pin: current && {
       key: current.key, button,
-      data: query.isError ? undefined : query.data,
+      data: query.isError || query.data === "denied" ? undefined : query.data,
       failed: query.isError, pending: !blocked && query.isPending, retry: query.refetch,
       back() {
         restore.current = current.origin;
