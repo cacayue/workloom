@@ -3,6 +3,7 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [D8 P4 · 线程读取范围与委派等待原因](2026-12-23-d8-p4/PLAN.md) · [P4a](../work/m1.10-d8-p4a.md) · [P4b](../work/m1.10-d8-p4b.md)
 - [Workloom 架构演进 D8（M1.10 · foundation）](2026-12-23-workloom-architecture/PLAN.md) · [迁移与撤旧](2026-12-23-workloom-architecture/01-slices.md) · [文档清理](2026-12-23-workloom-architecture/02-docs.md) · [图文总览](2026-12-23-workloom-architecture/review.html)
 
 - [工作台视觉精修（M1.10 · v2 已签，正式接线）](2026-12-23-workbench-polish/PLAN.md)
