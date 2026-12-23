@@ -51,6 +51,11 @@ function modelDisplay(model: ServerProviderModel) {
   return model.shortName ?? model.name;
 }
 
+function needsProviderSetup({ providers, loading, disabled, capabilities }: ComponentProps<typeof ModelPicker>) {
+  return !loading && !disabled && !capabilities.retry && !capabilities.retryOptions &&
+    !providers.some(item => readyModels(item).length);
+}
+
 export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
   emptyLabel?: string | undefined;
   returnFocusTarget?: (() => ComposerFocusHandle | null) | undefined;
@@ -73,6 +78,8 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const { t } = useTranslation("workbench");
   const { preference, restore, changePreference } = capabilities;
   const retry = capabilities.retry ?? capabilities.retryOptions;
+  const retryMessage = capabilities.retry
+    ? (providers.length ? "pickerFailed" : "pickerLoadFailed") : "pickerOptionsFailed";
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -204,7 +211,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
           >
             <Popover.Title className="sr-only">{t("modelPicker")}</Popover.Title>
             {retry && <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-danger">
-              {t(capabilities.retry ? "pickerFailed" : "pickerOptionsFailed")}<Button variant="outline" onClick={retry}>{t("usageRetry")}</Button>
+              {t(retryMessage)}<Button variant="outline" onClick={retry}>{t("usageRetry")}</Button>
             </div>}
             {viewed ? (
               <div className="grid grid-cols-[100px_minmax(0,1fr)] divide-hairline sm:grid-cols-[100px_minmax(0,1fr)_122px]">
@@ -282,7 +289,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                   })}
                 </div>
               </div>
-            ) : <p className="px-3 py-2 text-[12px] text-secondary">{t(loading ? "modelsLoading" : "noChatProvider")}</p>}
+            ) : !retry && <p className="px-3 py-2 text-[12px] text-secondary">{t(loading ? "modelsLoading" : "noChatProvider")}</p>}
             {steerDisabled && <p className="px-3 py-1 text-xs text-amber">{t("pickerSteer")}</p>}
             <div className="flex items-center justify-between gap-2 border-t border-hairline px-3 py-1.5 text-[11px] text-secondary">
               <span>{t("followUpMode")}</span>
@@ -409,7 +416,13 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
   });
-  const setup = !providersLoading && !providers.some(item => readyModels(item).length);
+  const picker = {
+    capabilities: { preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
+      ...(retryProviders && { retry: retryProviders }), ...(retryOptions && { retryOptions }) },
+    anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
+    onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
+  };
+  const setup = needsProviderSetup(picker);
   const settingsOpen = useUiStore(state => state.settingsOpen);
   const restoreEditor = useRef(false);
   function configure() {
@@ -490,12 +503,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           skills: target.skills, commands: setup ? target.commands.map(item => item.id === "model" ? { ...item, description: t("inputProvider") } : item) : target.commands, onSlashCommand: commands.dispatch,
           draftSession, historyKey, promptHistory, olderPrompts,
         }}
-        picker={{
-          capabilities: { preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
-            ...(retryProviders && { retry: retryProviders }), ...(retryOptions && { retryOptions }) },
-          anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
-          onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
-        }}
+        picker={picker}
         primary={{ motionSuppressed, ...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary), onAction: submit }}
         context={{
           project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
@@ -538,7 +546,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
-  const setup = !picker.loading && !picker.disabled && !picker.providers.some(item => readyModels(item).length);
+  const setup = needsProviderSetup(picker);
   const teamLabel = team
     ? (team.label ?? (team.badgeCount && team.badgeCount > 0
       ? t("teamTriggerLabelActive", { selected: team.badgeCount })
