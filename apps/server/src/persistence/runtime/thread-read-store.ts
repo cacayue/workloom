@@ -1,5 +1,5 @@
 import { createThreadHistory } from "./thread-history.ts";
-import { referenceSource, hasReference, hasAuthorizedReference, authorizedReferenceCutoff } from "./thread-reference.ts";
+import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
@@ -148,11 +148,19 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     activeRun: threadId => withReadTx(db.$client, () =>
       db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
         ? readActiveRun(db, threadId) : undefined),
+    activeDelegationWriterRoots: parentThreadId => db.selectDistinct({
+      root: sql<string | null>`coalesce(json_extract(${runs.firstContextJson}, '$.checkout.root'),
+        json_extract(${delegations.adoptionSettledJson}, '$.cwd'),
+        json_extract(${delegations.adoptionSnapshotJson}, '$.cwd'))`,
+    }).from(delegations).innerJoin(runs, eq(runs.id, delegations.boundRunId))
+      .where(and(eq(delegations.parentThreadId, parentThreadId),
+        inArray(delegations.status, ["starting", "running", "blocked"]),
+        sql`json_extract(${runs.firstContextJson}, '$.policy.runtimeMode') <> 'read-only'`))
+      .all().map(row => row.root).filter(root => root !== null),
     runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     referenceSource: (id, target) => referenceSource(db, id, target),
     hasReference: (...args) => hasReference(db, ...args),
-    hasAuthorizedReference: (...args) => hasAuthorizedReference(db, ...args),
     authorizedReferenceCutoff: (...args) => {
       const cut = authorizedReferenceCutoff(db, ...args);
       return cut ? { maxEventRowId: cut.maxEventRowId } : null;
