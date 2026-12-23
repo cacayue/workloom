@@ -60,3 +60,7 @@ tokens:check、check:fast、storybook:build 通过；settings-page.stories-BZqEe
 | 系统与存储 | 22 → 1 | 连接 2、注册与健康计数 5、配置状态和说明及路径和版本 4、五项路径与大小或缺失 10、环境接管 1 |
 
 合计 36 → 1，减少 35/36（97.2%），该样本达到 80% 目标。与原空配置样本分开，无法推断登录后可用模型的数量和呈现。截图与整页文本在 `.local/ux-serial/settings-pair/{old,new}{0..4}.{png,txt}`，最终 log 显示两版均使用 Inter 和 JetBrains Mono。最初缺少历史 tsconfig.base.json，补齐后独立临时目录的字体请求受 Vite 目录限制，首次记录保留在 first-vite.log 和 font-fallback/。最终在工作树的本地资料目录复放同版桌面资源。开关另查 .local/settings-live/on.log 和 off.log：Pi 选择后仍关闭，手动开启，重启后读回开启，再关闭，Esc 返回光标偏移 3。真实模型可选性、桌面导入和安装版仍待验。
+
+### 2026-12-23 · 集中实机验收 · PARTIAL
+
+[安装版证据与恢复条件](../../artifacts/issue-455/m110-4c79e2ec/verification.md) · 4c79e2ec，Linux a2.5，Host c7bc51fe。五区、空配置、Pi 真实任务、关闭后重启、第四实例、配置损坏恢复和真实 Web 导入通过。英文路径错误直出中文，8dc32eaf 修复后 a2.6 正式安装独立复验通过，已回装 a2.5。仍需区分空目录和未授权、在途关闭及签字偏差复核。

@@ -132,3 +132,7 @@ A2.3 安装版反例 .local/a23-real/officialCursor.png：偏移 8，切新建�
 .local/a24-fix/answer.html，3f9da398 加本地差量。原 Story 同档 before 偏移 9 → after 偏移 8，输入留存草稿·周三核甲对。low.final 为受控模型目录，低档已选；high.log、range.log、escEditor.log 核换档、反选和 Esc。隔离 Host two.log 与 drawer 核两线程设置返回及窄窗；domlog 中脚本直接 DOM focus 后立即输入落到开头，未当作菜单交还。check:fast、tokens:check、全量 check、344 项已有测试及八组 ui:inspect 通过。Linux deb 1.10.0~a2.4 解包 Host 379609a5-1533-4d6e-b795-a80bd90443c5。
 
 正式安装版独立复验（.local/a24-verify/answer.html）：真实 Codex 菜单重选低档后保持偏移 8，输入得到「留存草稿·周三核甲对」。换档、反向选区、窄窗导航、设置往返和重启恢复通过。双历史会话样本含排队输入，未启动；保留 verifying，待真人体验。
+
+### 2026-12-23 · 集中实机验收 · PARTIAL
+
+[安装版证据与恢复条件](../../artifacts/issue-455/m110-4c79e2ec/verification.md) · 4c79e2ec，Linux a2.5，Host c7bc51fe。双线程草稿、选区、工作树目标、附件失败重试与模型读回、排队、插话、Crew 保存插入不派发通过。拦截未命中，不能证明未知回执；补发送拒绝、显式重试去重、退出恢复、换绑、未就绪和预设修复，保留真人体验。

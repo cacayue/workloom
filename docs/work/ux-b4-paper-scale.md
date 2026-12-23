@@ -62,3 +62,7 @@ QueueTray 对显式错误和队首回退共用 thread-failure 的 ErrorInfo 映�
 Linux x64 1.6.2 新 deb 解包运行 Electron，构建 f70a18bd-0441-4a53-b460-b3d281e2c273，代理与 Host 身份一致，18 项迁移匹配。400/1440 px 中英文可见项目或工作树变更、核对事项及继续执行后果。P 的原通知 13f69992-b34a-4bb9-be9e-66d65ec6e320 仍 queued，前后运行/输入/回执/事件均为 4/5/0/11。查看详情后焦点返回、草稿保留，Q 无误报。证据 .local/b5-r1/answer.html、identity、before、end、focus、zh-read.png、en-read.png。
 
 仅关闭原提示缺陷；未触发继续派发或非队列绑定错误。解包运行不替代系统安装。B5 仍需同包附件、草稿与底稿证据；真实模型及审批、账单、长期体验和 A2 人工终审另验。
+
+### 2026-12-23 · 集中实机验收 · PARTIAL
+
+[安装版证据与恢复条件](../../artifacts/issue-455/m110-4c79e2ec/verification.md) · 4c79e2ec，Linux a2.5，Host c7bc51fe。流式上滚、回底、引用保稿、成员往返、用量缺测与系统安装图标已核。待补相似长路径复制打开和还焦、真实未读、系统缩放、跨窗及账单；小图盲认和长期阅读留真人。
