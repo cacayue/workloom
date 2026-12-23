@@ -223,7 +223,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             execution={execution}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
-            providers={providers} providersLoading={providersLoading} retryProviders={props.model.retryProviders} selection={selection}
+            providers={providers} providersLoading={providersLoading} retryProviders={props.model.retryProviders} retryOptions={composer.retryOptions} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}

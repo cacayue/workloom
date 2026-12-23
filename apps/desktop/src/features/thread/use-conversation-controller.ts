@@ -501,7 +501,7 @@ export function useConversationController({ model, actions, stream }: {
       if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
-  const { mutate: refreshOptions } = useRefreshProviders();
+  const { mutate: refreshOptions, variables: probed, isPending: probing } = useRefreshProviders();
   const optionProbe = useRef<string | undefined>(undefined);
   const instanceId = rawSelection?.instanceId;
   const selectedModel = rawSelection?.model;
@@ -513,6 +513,11 @@ export function useConversationController({ model, actions, stream }: {
     optionProbe.current = key;
     refreshOptions({ instanceId, model: selectedModel });
   }, [active, instanceId, selectedModel, currentModel, refreshOptions]);
+  // The POST can succeed with an error snapshot. Use the refreshed catalog, never the mutation's old model list.
+  const retryOptions = active && !probing && typeof probed === "object" &&
+    probed.instanceId === instanceId && probed.model === selectedModel &&
+    (currentModel?.optionsPending || currentProvider?.status === "error")
+    ? () => refreshOptions(probed) : undefined;
   function setSelection(selection: ModelSelection) {
     if (draft.pendingCommand) clearDraftFailure();
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
@@ -546,7 +551,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }
