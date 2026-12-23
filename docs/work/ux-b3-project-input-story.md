@@ -8,12 +8,12 @@ status: verifying
 
 ## 验收标准
 
-- [ ] 自由草稿、绑定会话与隔离目标可辨；未就绪仍可起草，设置往返不丢内容；权限、队列、未知送达与实际记录不混淆。
+- [x] 自由草稿、绑定会话与隔离目标可辨；未就绪仍可起草，设置往返不丢内容；权限、队列、未知送达与实际记录不混淆。
 
 ## 执行步骤（Tasks）
 
 - [x] 按 docs/architecture/01-technology-stack.md、线程 DOCUMENTATION、场景三与 S3、S4、S6，复用桌面工作台制作同构 Story，完成评审并取得 B3-r3 人工签字。
-- [ ] 将已签版本接入原工作台，核对真实项目目标、配置往返、发送与恢复，分开记录实际读回和受控演练。
+- [x] 将已签版本接入原工作台，核对真实项目目标、配置往返、发送与恢复，分开记录实际读回和受控演练。
 
 ## 验收证据
 
@@ -132,3 +132,19 @@ A2.3 安装版反例 .local/a23-real/officialCursor.png：偏移 8，切新建�
 .local/a24-fix/answer.html，3f9da398 加本地差量。原 Story 同档 before 偏移 9 → after 偏移 8，输入留存草稿·周三核甲对。low.final 为受控模型目录，低档已选；high.log、range.log、escEditor.log 核换档、反选和 Esc。隔离 Host two.log 与 drawer 核两线程设置返回及窄窗；domlog 中脚本直接 DOM focus 后立即输入落到开头，未当作菜单交还。check:fast、tokens:check、全量 check、344 项已有测试及八组 ui:inspect 通过。Linux deb 1.10.0~a2.4 解包 Host 379609a5-1533-4d6e-b795-a80bd90443c5。
 
 正式安装版独立复验（.local/a24-verify/answer.html）：真实 Codex 菜单重选低档后保持偏移 8，输入得到「留存草稿·周三核甲对」。换档、反向选区、窄窗导航、设置往返和重启恢复通过。双历史会话样本含排队输入，未启动；保留 verifying，待真人体验。
+
+### 2026-12-23 · 集中实机验收 · PARTIAL
+
+[安装版证据与恢复条件](../../artifacts/issue-455/m110-4c79e2ec/verification.md) · 4c79e2ec，Linux a2.5，Host c7bc51fe。双线程草稿、选区、工作树目标、附件失败重试与模型读回、排队、插话、Crew 保存插入不派发通过。拦截未命中，不能证明未知回执；补发送拒绝、显式重试去重、退出恢复、换绑、未就绪和预设修复，保留真人体验。
+
+### 2026-12-23 · [安装版增量复验](../../artifacts/issue-455/m110-4c79e2ec/verification.md)
+
+a2.5 正式安装：真实中断回执后显示未确认，显式重试回到 86bcd3e3 同一回执，无重复运行；409 工作区不可用保稿，无输入。二次确认退出后 a2.7 重开仍保留 B 稿，A 稿隔离。待换绑、预设修复及真人体验。
+
+### 2026-12-23 · [正式 a2.7 增量复验](../../artifacts/issue-455/m110-4c79e2ec/verification.md)
+
+HUMAN · 预设失效后显式修复、未选项目起草、跨窗隔离、无项目首发与送达未确认时禁换绑通过。核对 7d614dc6 后原稿和线程保留，绑定 5e761b8f 无重发。待用户确认输入体验。
+
+### 2026-12-23 · [安装版会话与协作复验](../../artifacts/issue-455/m110-4c79e2ec/verification.md)
+
+HUMAN · 技术条件已核销，用户明确尚未体验，输入、选区、草稿恢复及项目切换留 verifying。

@@ -4,6 +4,7 @@ import type { ProviderDriverInfo } from "@workloom/contracts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { DiagnosticError } from "./diagnostic-error";
 import type { ProviderInstanceFormItem } from "./settings-types";
 
 export interface InstanceControls {
@@ -25,8 +26,10 @@ export function LoginGuide({ controls, instance }: { controls: InstanceControls;
     return <output className="px-4">{t("instancePending")}</output>;
   return <div className="space-y-2 px-4 py-2 text-xs">
     <div className="flex flex-wrap items-center gap-2">
-      <span className="break-words">{instance.status === "warning" && instance.auth?.status === "unknown"
-        ? t("noDiscoveredModels") : instance.auth?.status === "unauthenticated" ? t("notAuthenticated") : instance.providerMessage}</span>
+      {instance.auth?.status === "unauthenticated" ? <span>{t("notAuthenticated")}</span>
+        : instance.status === "warning" && instance.auth?.status === "unknown" ? <span>{t("noDiscoveredModels")}</span>
+        : instance.status === "warning" ? <DiagnosticError action="providerModels" error={instance.providerMessage} />
+        : instance.status === "error" && <DiagnosticError action={instance.installed === false ? "providerLaunch" : "providerCheck"} error={instance.providerMessage} />}
       {instance.driver === "antigravity" && instance.auth?.status === "unauthenticated" && <LoginActions key={id} id={id} refresh={controls.refresh} />}
       {command && <><code className="break-all rounded-md bg-subtle px-2 py-1">{command}</code>
         <Button size="sm" onClick={async () => {
