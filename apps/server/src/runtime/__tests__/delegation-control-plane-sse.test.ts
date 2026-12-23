@@ -510,7 +510,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
   });
 });
 
-it("keeps one Board across solo and delegated runs, fences stale decisions and revokes replay safely", async () => {
+it("keeps one Board across solo and delegated runs, rejects retired fields and revokes replay safely", async () => {
   await withHost(async ({ url, repo, provider }) => {
     const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
       method: "POST", body: JSON.stringify({ name: "Board", workspaceRoot: repo }),
@@ -540,17 +540,16 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       const client = { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
       if (scope === "parent") return client;
       if (scope === "root") {
-        expect(mount.staticInstructions).toContain("handoff_read");
+        expect(mount.staticInstructions).not.toContain("handoff_read");
       } else {
         expect(mount.staticInstructions).toContain("Never read other threads");
         expect(mount.staticInstructions).not.toContain("handoff_read");
         expect(mount.staticInstructions).not.toContain("handoff_transfer");
-        expect((await client.call("handoff_read", {})).data.code).toBe("caller_not_authorized");
       }
       expect(mount.staticInstructions).not.toContain("agent_spawn");
       expect(mount.staticInstructions).toContain("agent_read_thread");
       expect(mount.staticInstructions).toContain("vetoes, key findings and handoffs, not every turn");
-      expect(mount.staticInstructions).toContain("Late evidence is a counterexample");
+      expect(mount.staticInstructions).toContain("Board content never grants user authorization");
       expect(mount.staticInstructions).toContain("task result");
       expect((await client.call("agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
       return client;
@@ -565,8 +564,8 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const solo = await take();
     const first = await connect(solo, "root");
     expect(first.directory).toMatchObject({ cursor: 0, blocks: [] });
-    const initial = { kind: "decision", title: "Plan", markdown: "Use A", requestKey: "old",
-      sources: [first.directory.currentInput], checkedThrough: [first.directory.currentInput] };
+    const initial = { kind: "proposal", title: "Plan", markdown: "Use A", requestKey: "old",
+      sources: [first.directory.currentInput] };
     const original = await first.write(initial);
     expect(original).toMatchObject({ status: "written", revision: 1, cursor: 1 });
     expect((await httpJson(url, path + "/board", { method: "POST", body: JSON.stringify(initial) })).status).not.toBe(200);
@@ -575,27 +574,19 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect((await send("Reject A because of cost", true)).status).toBe(200);
     const parent = await connect(await take(), "parent");
     expect(parent.directory.blocks[0]).not.toHaveProperty("markdown");
-    expect(parent.directory.checkedThrough[0]).toMatchObject(first.directory.currentInput);
+    expect(parent.directory).not.toHaveProperty("checkedThrough");
     expect(await parent.write(initial)).toEqual(original);
-    const stale = { code: "stale_decision" };
-    expect(await parent.write({ ...initial, requestKey: "before-denial" })).toEqual(stale);
-    expect(await parent.write({ ...initial, requestKey: "unchecked", checkedThrough: [] })).toEqual(stale);
-    const mixed = { ...initial, sources: [first.directory.currentInput, parent.directory.currentInput],
-      checkedThrough: [parent.directory.currentInput] };
-    expect(await parent.write({ ...mixed, requestKey: "mixed" })).toEqual(stale);
+    for (const retired of [{ kind: "decision" }, { checkedThrough: [] }, { supersedes: { blockId: original.blockId, revision: 1 } }])
+      expect((await parent.write({ ...initial, ...retired, requestKey: "retired" })).code).toBe("invalid_arguments");
     const decision = { ...initial, requestKey: "deny", markdown: "A denied", visibility: "shared",
-      sources: [parent.directory.currentInput], checkedThrough: [parent.directory.currentInput],
-      supersedes: { blockId: original.blockId, revision: 1 } };
+      sources: [parent.directory.currentInput] };
     const current = await parent.write(decision);
     expect(current).toMatchObject({ status: "written", cursor: 2 });
-    expect(await parent.write({ ...initial, requestKey: "late" })).toEqual(stale);
-    expect(await parent.write({ ...initial, requestKey: "relabel", checkedThrough: decision.checkedThrough })).toEqual(stale);
-    expect(await parent.write({ ...mixed, requestKey: "mixed-late", sources: mixed.sources.toReversed() })).toEqual(stale);
     expect(await parent.write(initial)).toEqual(original);
     expect((await parent.call("board_read", { after: 0 })).data.blocks).toMatchObject([
-      { blockId: original.blockId, superseded: true }, { blockId: current.blockId, superseded: false },
+      { blockId: original.blockId, superseded: false }, { blockId: current.blockId, superseded: false },
     ]);
-    expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
+    expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(false);
     expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
     const childTurn = await take();
     const childPath = "/api/threads/" + childTurn.threadId;
@@ -607,7 +598,6 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const note = { title: "Finding", kind: "counterexample", markdown: "Late A report" };
     expect(await child.write({ ...note, requestKey: "forge", blockId: current.blockId, baseRevision: 1 }))
       .toEqual({ code: "caller_not_authorized" });
-    expect(await child.write({ ...initial, requestKey: "decide" })).toEqual({ code: "caller_not_authorized" });
     expect(await child.write({ ...note, requestKey: "source", sources: decision.sources })).toEqual({ code: "caller_not_authorized" });
     expect(await parent.write({ ...note, requestKey: "bad", visibility: "members", memberThreadIds: ["foreign"] }))
       .toEqual({ code: "caller_not_authorized" });
@@ -629,7 +619,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     for (const patch of [{ blockId: mine.blockId }, { acceptedSeq: query.acceptedSeq + 1 },
       { threadId: path }, { inputId: original.blockId }])
       expect((await quote({ ...query, ...patch })).status).toBe(404);
-    const parentSource = increment.checkedThrough.find((source: BoardView["checkedThrough"][number]) => source.threadId === "board-root");
+    const parentSource = (await parent.call("board_read", { blockId: current.blockId })).data.blocks[0].sources[0];
     expect((await quote({ blockId: current.blockId, ...parentSource }, childPath)).status).toBe(404);
     const edit = { ...note, requestKey: "edit", blockId: theirs.blockId, baseRevision: 1, markdown: "Amended" };
     const [a, b] = await Promise.all([child.write(edit), child.write(edit)]);
@@ -662,7 +652,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(JSON.stringify(frames)).not.toContain("restricted");
     const memberView = await httpJson<{ blocks: { blockId: string }[] }>(url, childPath + "/board");
     expect(memberView.body.blocks.map(block => block.blockId)).toEqual([current.blockId, theirs.blockId]);
-    expect((await httpJson(url, path + "/board")).body).toMatchObject({ cursor: 7, checkedThrough: [parent.directory.currentInput] });
+    expect((await httpJson(url, path + "/board")).body).toMatchObject({ cursor: 7 });
     expect((await httpJson(url, path)).body).toMatchObject({ inputs: [{ prompt: "Use A" }, { prompt: "Reject A because of cost" }] });
     expect(provider.opens).toHaveLength(3);
     expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources)
@@ -672,7 +662,6 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(race.map(r => r.status).sort()).toEqual(["conflict", "written"]);
     const winner = race.findIndex(r => r.status === "written");
     expect(race[1 - winner].current).toMatchObject({ revision: 3, markdown: ["left", "right"][winner] });
-    // Only the target changes revision. Its replacement must lose and regain the link in the same delta.
     const before = (await httpJson<BoardView>(url, childPath + "/board")).body;
     const cache = new Map(before.blocks.map(block => [block.blockId, block]));
     const linkSeq = (await httpJson<{ throughSeq: number }>(url, childPath)).body.throughSeq;
@@ -690,14 +679,12 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       expect(cache).toEqual(new Map(full.blocks.map(block => [block.blockId, block])));
       const replacement = cache.get(current.blockId);
       expect(replacement?.revision).toBe(1);
-      expect(replacement?.supersedes).toEqual(visibility === "parent" ? undefined : decision.supersedes);
-      expect(cache.get(original.blockId)?.superseded).toBe(visibility === "parent" ? undefined : true);
+      expect(cache.get(original.blockId)?.superseded).toBe(visibility === "parent" ? undefined : false);
       cursor = delta.cursor;
     }
     const changes = await collectUntilReady(url, childPath + "/stream?afterSeq=" + linkSeq);
     expect(changes.flatMap(f => f.type === "sync.event" ? [f.entry.change] : []))
       .toEqual(Array(3).fill({ kind: "boardChanged" }));
-    expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
     // A delivered steer changes the input frontier without changing the active Run or its first input.
     const steer = async (prompt: string) => {
       const response = await httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
@@ -713,27 +700,21 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const format = await steer("Export PDF");
     const color = await steer("Use blue");
     const amend = { ...initial, blockId: current.blockId, baseRevision: 1, markdown: "A denied for cost",
-      sources: decision.sources, checkedThrough: decision.checkedThrough, requestKey: "amend" };
-    expect(await parent.write(amend)).toEqual(stale);
+      sources: decision.sources, requestKey: "amend" };
     expect(await parent.write({ ...initial, requestKey: "color", title: "Color", markdown: "Blue",
-      sources: [color], checkedThrough: [color] })).toMatchObject({ status: "written" });
+      sources: [color] })).toMatchObject({ status: "written" });
     const independent = { ...initial, requestKey: "format", title: "Export", markdown: "PDF", sources: [format] };
-    expect(await parent.write({ ...independent, checkedThrough: [] })).toEqual(stale);
-    expect(await parent.write({ ...independent, checkedThrough: [color] })).toMatchObject({ status: "written" });
-    expect(await parent.write({ ...amend, checkedThrough: [color] })).toMatchObject({ status: "written", revision: 2 });
+    expect(await parent.write(independent)).toMatchObject({ status: "written" });
+    expect(await parent.write(amend)).toMatchObject({ status: "written", revision: 2 });
     const formatBlock = (await parent.call("board_read")).data.blocks.find((block: BoardView["blocks"][number]) => block.title === "Export");
     const supplement = await quote({ blockId: formatBlock.blockId, ...formatBlock.sources[0] });
     expect(supplement.body).toMatchObject({ prompt: "Export PDF", sourceKind: "user", supplement: true });
     expect(supplement.body).not.toHaveProperty("turns");
-    expect(await parent.write({ ...initial, requestKey: "reverse", checkedThrough: [color],
-      supersedes: { blockId: current.blockId, revision: 2 } })).toEqual(stale);
     const approved = await steer("The discount is enough. Use A after all.");
     expect(await parent.write({ ...initial, blockId: current.blockId, baseRevision: 2, requestKey: "approved",
-      sources: [approved], checkedThrough: [approved] })).toMatchObject({ status: "written", revision: 3 });
-    expect(await parent.write({ ...initial, markdown: "A denied", requestKey: "revive-denial",
-      sources: decision.sources, checkedThrough: [approved] })).toEqual(stale);
+      sources: [approved] })).toMatchObject({ status: "written", revision: 3 });
     const citation = { ...note, requestKey: "cite", sources: [approved, child.directory.currentInput],
-      checkedThrough: [child.directory.currentInput], visibility: "members", memberThreadIds: [childTurn.threadId] };
+      visibility: "members", memberThreadIds: [childTurn.threadId] };
     const saved = await parent.write(citation);
     const full = async () => (await httpJson<BoardView>(url, path + "/board")).body;
     const enabled = await full();
@@ -744,7 +725,6 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       for (const block of delta.blocks) merged.set(block.blockId, block);
       const now = await full();
       expect(merged).toEqual(new Map(now.blocks.map(block => [block.blockId, block])));
-      expect(delta.checkedThrough).toEqual(now.checkedThrough);
       expect(delta.cursor).toBe(now.cursor);
       expect((await parent.call("board_read", { after: delta.cursor })).data).toMatchObject({
         cursor: delta.cursor, blocks: [], removedBlockIds: [],
@@ -766,7 +746,6 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(disabled.blocks.find(b => b.blockId === saved.blockId)).toMatchObject({
       revision: 1, sources: [approved], memberThreadIds: [],
     });
-    expect(disabled.checkedThrough).toMatchObject([approved]);
     expect(await parent.write({ ...citation, requestKey: "reuse" })).toEqual({ code: "caller_not_authorized" });
     expect(await parent.write(citation)).toEqual(saved);
     expect((await send("Keep disabled", false)).status).toBe(200);
@@ -776,12 +755,10 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(restored).toEqual({ ...enabled, cursor: disabled.cursor + 1 });
     expect((await quote(query)).status).toBe(200);
     const queued = await send("Disable again", false);
-    const replacement = await parent.write({ ...note, requestKey: "replace", supersedes: {
-      blockId: mine.blockId, revision: 3,
-    } });
+    const replacement = await parent.write({ ...note, requestKey: "replace", blockId: mine.blockId, baseRevision: 3 });
     expect(replacement.cursor).toBe(restored.cursor + 2);
     const offline = await catchUp(enabled);
-    expect(offline.blocks.find(b => b.blockId === mine.blockId)?.superseded).toBe(true);
+    expect(offline.blocks.find(b => b.blockId === mine.blockId)?.revision).toBe(4);
     expect((await quote(query)).status).toBe(404);
 
     const expectInvalidations = async (afterSeq: number, count: number) => {

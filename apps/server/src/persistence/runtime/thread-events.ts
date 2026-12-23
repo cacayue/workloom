@@ -20,8 +20,7 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
   const seq = (db.select({ value: threadClocks.highWater })
     .from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.value ?? 0) + 1;
   if (change.kind === "systemMarkerRecorded" &&
-    ["context_handoff", "context_compaction", "responsibility_handoff",
-      "late_delegation_notice", "stale_responsibility_blocked"].includes(change.marker.markerKind)) {
+    ["context_handoff", "context_compaction"].includes(change.marker.markerKind)) {
     const marker = { ...change.marker };
     if (marker.markerKind === "context_compaction") {
       delete marker.summary;
@@ -29,9 +28,7 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
     }
     db.insert(continuityFacts).values({ threadId, seq, version: 1, createdAt: at,
       basisJson: JSON.stringify({
-        marker: marker.markerKind === "responsibility_handoff"
-          ? { markerKind: marker.markerKind, deliverableRef: marker.deliverableRef, version: marker.version }
-          : marker,
+        marker,
         basis,
       }) }).run();
   }

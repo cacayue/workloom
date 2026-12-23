@@ -17,7 +17,7 @@ const [project] = projectsContract.list["~orpc"].outputSchema!.parse([{
   id: row.projectId, name: "Release notes", workspaceRoot: "/workspace/docs", status: "active", repositoryIdentity: null,
 }]);
 
-type Scene = "ready" | "error" | "loading" | "revoked" | "race" | "read" | "different" | "long" | "slow" | "mixed";
+type Scene = "ready" | "error" | "loading" | "revoked" | "race" | "read" | "long" | "slow" | "mixed";
 function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene }) {
   const en = useTranslation().i18n.language.startsWith("en");
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { enabled: false } } }));
@@ -83,9 +83,8 @@ function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene
       status: i === 11 ? "cancelled" : waiting && !pendingRequests.length ? "running" : task.status,
       blockedReason: pendingRequests.length ? "awaiting_request" : null, pendingRequests: scene === "mixed" && i === 1 ?
         [{ ...input, id: "question", attemptId: attempt, kind: "user_input", questions: [{ id: "intro", prompt: event >= 2 ? en ? "Who is the appendix for?" : "附录面向哪些读者？" : en ? "Who is the opening for?" : "开篇面向哪些读者？" }] }] : pendingRequests,
-      ...(result && { deliverableRef: "release.md", resultDisposition: {
-        disposition: i === 1 ? "adopted" : "pending_review", candidateRef: "v" + i,
-        boardBlockId: "release", basisInputId: scene === "different" ? "base-" + i : "base",
+      ...(result && { resultDisposition: {
+        disposition: i === 1 ? "adopted" : "pending_review",
         note: i === 1 ? en ? "Release notes · opening" : "发布说明 · 开篇" : en ? "Alternative opening" : "备选开篇",
         recordedAt: task.updatedAt } }) });
   });
@@ -168,7 +167,6 @@ export const Race: Story = { args: { scene: "race" } };
 export const RaceOne: Story = { args: { scene: "race", count: 1 } };
 export const RaceTwelve: Story = { args: { scene: "race", count: 12 } };
 export const ReadOnly: Story = { args: { scene: "read" } };
-export const DifferentBase: Story = { args: { scene: "different" } };
 export const Long: Story = { args: { scene: "long" } };
 export const Empty: Story = { args: { count: 0 } };
 export const Loading: Story = { args: { scene: "loading" } };

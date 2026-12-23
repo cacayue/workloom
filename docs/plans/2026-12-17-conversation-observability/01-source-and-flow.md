@@ -1,5 +1,7 @@
 # 源码案例与采集链路
 
+> 2026-12-23 范围更新：原正式责任、移交和看板裁决相关描述仅用于理解旧版本及迁移，不再作为建设或验收目标。以[五批完全清理计划](08-collaboration-simplification.md)为准。
+
 [返回计划](PLAN.md) · 上游链接对应本地 Reference 快照：DSH `841f76d3`、Codex `39e7013b`、T3 Code `66cc44d7`。以下是源码核查与设计建议，社区插件仅作公开案例参考，不代表已安装或兼容实测。
 
 ## 三套源码，分别解决三个问题
@@ -105,7 +107,11 @@
 
 ### 交付责任以回执为准
 
-[用户入口](../../../apps/server/src/transport/http/routers.ts#L264)与 [Agent 的 handoff_transfer](../../../apps/server/src/mcp/orchestration-handlers.ts#L211)都进入 [Host 的移交用例](../../../apps/server/src/runtime/runtime-host.ts#L887)。在用例输出处识别[业务结果](../../../packages/contracts/src/runtime/responsibility.ts#L143)，协议入口补充各自结果。不要从响应正文二次解析，也不把调用者自报身份作为授权依据。
+以下为 39d739a3 旧版本迁移依据，入口已退役。
+
+### 交付责任以回执为准
+
+[用户入口](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/transport/http/routers.ts#L264)与 [Agent 的 handoff_transfer](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/mcp/orchestration-handlers.ts#L211)都进入 [Host 的移交用例](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/runtime/runtime-host.ts#L887)。在用例输出处识别[业务结果](https://github.com/cacayue/workloom/blob/39d739a3/packages/contracts/src/runtime/responsibility.ts#L143)，协议入口补充各自结果。不要从响应正文二次解析，也不把调用者自报身份作为授权依据。
 
 | 返回值 | 本次操作如何展示 | 责任是否改变 |
 |---|---|---|
@@ -114,7 +120,7 @@
 | conflict | 版本、责任方、请求键或关联冲突 | 不新增版本 |
 | blocked | 显示受控阻止原因，如候选已变化 | 不新增版本，不计为模型失败 |
 
-[责任账本](../../../apps/server/src/persistence/runtime/schema.ts#L303)提供当前责任方和状态；[交接回执](../../../apps/server/src/persistence/runtime/schema.ts#L326)按交付物与版本唯一，请求幂等按交付物与 requestKey 判断。操作计数看请求，正式变化按回执 ID 去重。[两端线程都可能收到标记](../../../apps/server/src/persistence/runtime/responsibility-store.ts#L1597)，因此不能累加线程事件。执行中断、换模型、授权意图、旧版 [responsibility_authorization](../../../packages/contracts/src/runtime/thread-read.ts#L210) 都不能代替正式回执。
+[责任账本](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/schema.ts#L303)提供当前责任方和状态；[交接回执](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/schema.ts#L326)按交付物与版本唯一，请求幂等按交付物与 requestKey 判断。操作计数看请求，正式变化按回执 ID 去重。[两端线程都可能收到标记](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/responsibility-store.ts#L1597)，因此不能累加线程事件。执行中断、换模型、授权意图、旧版 [responsibility_authorization](https://github.com/cacayue/workloom/blob/39d739a3/packages/contracts/src/runtime/thread-read.ts#L210) 都不能代替正式回执。
 
 ### 新语义只在投影里解释一次
 
@@ -150,11 +156,11 @@
 | 父运行读取结果 | 委派及结果批次、读取运行 ID、读取时刻，尝试明确时附其 ID | 同一运行重放同一次读取不重复计；另一运行重读另留一条 |
 | 父运行成功消费 | 同一结果对应的消费运行 ID 和消费时刻 | 以成功状态转换为准；失败沿用该运行的失败事实，不生成消费 |
 
-**合批与迟到。** [责任变更后的队列核对](../../../apps/server/src/persistence/runtime/responsibility-store.ts#L505)可以撤出部分结果，保留其他项；全部失效才取消这一批。[迟到结果](../../../apps/server/src/persistence/runtime/responsibility-store.ts#L410)已有 late_transferred_result 审计，新责任方收到提示不代表任务被重派或结果被消费。旧责任执行被阻止时单列 stale_responsibility_blocked。
+**合批与迟到。** [责任变更后的队列核对](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/responsibility-store.ts#L505)可以撤出部分结果，保留其他项；全部失效才取消这一批。[迟到结果](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/responsibility-store.ts#L410)已有 late_transferred_result 审计，新责任方收到提示不代表任务被重派或结果被消费。旧责任执行被阻止时单列 stale_responsibility_blocked。
 
 结果批次由原委派及其绑定的子运行、尝试等已有身份限定，避免追问后串轮。验收时按同一委派还原“甲读后失败，乙重读并消费”；采用成果另需明确决定。跨轮关系可借鉴 [Span Link](https://opentelemetry.io/docs/concepts/signals/traces/#span-links)，不强制组成一棵调用树。
 
-**实时和历史共用一种读法。** [thread-read-store.ts:178,208](../../../apps/server/src/persistence/runtime/thread-read-store.ts#L178) 取时间线和同一快照游标。每个线程分别从 throughSeq 补读；倒挂、缺口或超过 500 条时按现有协议重读。[桌面刷新委派](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L30)、[终态后重读](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L229)和[责任提示](../../../apps/desktop/src/features/thread/responsibility-readback.tsx#L51)分别反映不同视图进度。delegationSeq 是本地刷新信号，不是业务变更数；原生历史按当前权限取回。恢复时只重建视图，不触发工具或派发。
+**实时和历史共用一种读法。** [thread-read-store.ts:178,208](../../../apps/server/src/persistence/runtime/thread-read-store.ts#L178) 取时间线和同一快照游标。每个线程分别从 throughSeq 补读；倒挂、缺口或超过 500 条时按现有协议重读。[桌面刷新委派](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L30)、[终态后重读](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L229)和[责任提示](https://github.com/cacayue/workloom/blob/39d739a3/apps/desktop/src/features/thread/responsibility-readback.tsx#L51)分别反映不同视图进度。delegationSeq 是本地刷新信号，不是业务变更数；原生历史按当前权限取回。恢复时只重建视图，不触发工具或派发。
 
 ## 驱动用量不能用一个加法公式
 

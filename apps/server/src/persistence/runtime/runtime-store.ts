@@ -1,20 +1,11 @@
 import { observedWrite } from "./observed-write.ts";
 import { recordFollowUp } from "./delegation-store.ts";
-import {
-  assertDeliverableWritableByOwner,
-  bindDeliverableAssociation,
-  checkDeliverableAssociationStale,
-  checkInputResponsibilityStale,
-  findChildStaleDeliverables,
-  resolveInputAssociation,
-  resolveParentRunAssociation,
-} from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { POLICY_NOT_ALLOWED_REASONS, deriveThreadTitle, executionTargetKey, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
+import { deriveThreadTitle, executionTargetKey, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
 import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
@@ -43,12 +34,11 @@ function executionInputColumns(
 
 function queueRun(
   db: WriteTxDb,
-  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "retryOfInputId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments" | "deliverableRef">,
+  command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "retryOfInputId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy" | "executionMentions" | "promptFragments">,
   firstContext: FirstExecutionContext,
   payloadHash: string,
   resolvedExecution: ResolvedExecutionMetadata | undefined,
   at: string,
-  deliverableOwnerThreadId = command.threadId,
 ) {
   const { scope, commandId, threadId, prompt } = command;
   const inputId = randomUUID();
@@ -57,9 +47,6 @@ function queueRun(
     referencesJson: command.references, ...executionInputColumns(command, resolvedExecution),
     attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
     expectedBindingJson: normalizeThreadBinding(firstContext), createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
-  if (command.deliverableRef) {
-    bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, deliverableOwnerThreadId, at);
-  }
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
   const receipt = { scope, commandId, threadId, inputId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
   db.insert(runs).values({ inputId, id: run.id, status: run.status, threadId, firstContextJson: firstContext, createdAt: at }).run();
@@ -126,36 +113,6 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Thread:ReadOnly");
       if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
-      const deliverableOwnerThreadId = followUp?.parentThreadId ?? threadId;
-      if (command.deliverableRef) {
-        assertDeliverableWritableByOwner(db, command.deliverableRef, deliverableOwnerThreadId);
-      }
-      const isWritableFollowUp = Boolean(followUp && firstContext.policy.runtimeMode !== "read-only");
-      const activeParentAssoc = (() => {
-        if (!followUp || !isWritableFollowUp || command.deliverableRef) return null;
-        const parentAssoc = resolveParentRunAssociation(db, followUp.parentRunId);
-        const parentStale = checkDeliverableAssociationStale(db, parentAssoc, followUp.parentThreadId);
-        if (parentStale.stale) {
-          throw new RuntimeError(
-            "Runtime:PolicyNotAllowed",
-            `交付物 ${parentStale.deliverableRef} 责任已移交或结案，禁止向旧责任可写成员派发或插话。`,
-            { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
-          );
-        }
-        const inheritedAttribution = followUp.agentFollowUp ? parentAssoc : null;
-        if (!inheritedAttribution) {
-          const childStale = findChildStaleDeliverables(db, followUp.parentThreadId, threadId);
-          if (childStale.length > 0) {
-            const refs = childStale.map(item => item.deliverableRef).join("、");
-            throw new RuntimeError(
-              "Runtime:PolicyNotAllowed",
-              `该可写成员曾关联已移交或已结案的交付物（${refs}），新续问未提供当前父线程持有的有效 deliverableRef，已拒绝写入。请先用 handoff_read / agent_read_result / agent_read_thread 做只读核对，或确认归属后显式传入父线程当前有效的 deliverableRef（无预登记的无关新任务请另派新成员）。`,
-              { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
-            );
-          }
-        }
-        return inheritedAttribution;
-      })();
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
@@ -180,32 +137,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         const active = steerRunId && activeRun?.runId === steerRunId && thread.queueState !== "paused"
           ? db.select().from(runs).where(and(eq(runs.id, steerRunId),
             notExists(db.select().from(attempts).where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get() : null;
-        const activeStale = active
-          ? checkInputResponsibilityStale(db, active.inputId, threadId, active.id, null, active.firstContextJson.policy.runtimeMode)
-          : { stale: false as const };
-        if (command.deliveryMode === "steer" && active && activeStale.stale) {
-          throw new RuntimeError(
-            "Runtime:PolicyNotAllowed",
-            `交付物 ${activeStale.deliverableRef} 责任已移交或结案，禁止向旧责任运行插话。`,
-            { reason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale },
-          );
-        }
-        const effectiveSteerDeliverableRef = command.deliverableRef ?? activeParentAssoc?.deliverableRef;
-        const activeAssocMismatch = Boolean(
-          active &&
-          active.firstContextJson.policy.runtimeMode !== "read-only" &&
-          effectiveSteerDeliverableRef &&
-          resolveInputAssociation(db, active.inputId)?.deliverableRef !== effectiveSteerDeliverableRef,
-        );
-        if (command.deliveryMode === "steer" && activeAssocMismatch) {
-          throw new RuntimeError(
-            "Runtime:PolicyNotAllowed",
-            `目标运行未绑定同一有效交付物 ${effectiveSteerDeliverableRef}，禁止用其他 deliverableRef 对旧运行插话。请改用 queue 排队新任务或先中断旧运行。`,
-          );
-        }
         const target = active &&
-          !activeStale.stale &&
-          !activeAssocMismatch &&
           isDeepStrictEqual(active.firstContextJson.policy, firstContext.policy) &&
           executionTargetKey(active.firstContextJson.selection) === executionTargetKey(firstContext.selection)
           ? active.id : undefined;
@@ -220,9 +152,6 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           referencesJson: command.references,
           ...executionInputColumns(command, resolvedExecution),
           attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
-        if (command.deliverableRef) {
-          bindDeliverableAssociation(db, "input", inputId, command.deliverableRef, deliverableOwnerThreadId, at);
-        }
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (changed || thread.settledAt !== null) publishThreadState(db, threadId, at);
@@ -231,7 +160,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
       if (command.deliveryMode === "steer") throw new RuntimeError("Runtime:SteerUnavailable");
-      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at, deliverableOwnerThreadId);
+      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       bind(run.inputId, run.id);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       const updated = db.update(threads).set({ collaborationEnabled, settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;

@@ -14,9 +14,9 @@ export const expectedMcpTools = {
   parent: [
     "agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up",
     "agent_read_thread", "agent_answer", "agent_kill", "agent_interrupt", "agent_record_disposition",
-    "agent_presets", "handoff_read", "handoff_transfer", "board_read", "board_write", "agent_query_run_details",
+    "agent_presets", "board_read", "board_write", "agent_query_run_details",
   ],
-  root: ["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer", "agent_query_run_details"],
+  root: ["board_read", "board_write", "agent_read_thread", "agent_query_run_details"],
   board: ["board_read", "board_write", "agent_read_thread", "agent_query_run_details"],
 } as const;
 

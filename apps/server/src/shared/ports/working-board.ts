@@ -9,7 +9,7 @@ export interface BoardCaller {
 type BoardReceipt = { status: "written"; blockId: string; revision: number; cursor: number };
 type BoardConflict = { status: "conflict"; current: BoardBlock };
 export class BoardError extends Error {
-  readonly code: "caller_not_authorized" | "invalid_arguments" | "request_key_conflict" | "not_found" | "stale_decision";
+  readonly code: "caller_not_authorized" | "invalid_arguments" | "request_key_conflict" | "not_found";
   constructor(code: BoardError["code"]) {
     super(code);
     this.code = code;

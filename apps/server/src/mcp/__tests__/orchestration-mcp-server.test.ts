@@ -35,17 +35,17 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   const registry = new McpSessionRegistry();
   const { mount } = registry.issue("parent", "test");
   expect(mount.staticInstructions).toContain("per authorized thread");
-  expect(mount.staticInstructions).toContain("checkedThrough (include supplements)");
+  expect(mount.staticInstructions).toContain("rounds (include supplements)");
   expect(mount.staticInstructions).toContain("agent_interrupt");
   expect(mount.staticInstructions).toContain("agent_record_disposition");
-  expect(mount.staticInstructions).toContain("handoff_read");
-  expect(mount.staticInstructions).toContain("handoff_transfer");
-  expect(mount.staticInstructions).toContain("deliverableRef");
+  expect(mount.staticInstructions).not.toContain("handoff_read");
+  expect(mount.staticInstructions).not.toContain("handoff_transfer");
+  expect(mount.staticInstructions).not.toContain("deliverableRef");
   expect(orchestrationTools.find(tool => tool.name === "agent_spawn")?.inputSchema).toMatchObject({
-    properties: { deliverableRef: { type: "string" } }, required: ["prompt"],
+    properties: { prompt: { type: "string" } }, required: ["prompt"],
   });
   expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
-    properties: { expectedRunId: { type: "string" }, selection: { type: "object" }, deliverableRef: { type: "string" } },
+    properties: { expectedRunId: { type: "string" }, selection: { type: "object" } },
     required: ["childThreadId", "commandId", "prompt"],
   });
   expect(orchestrationTools.find(tool => tool.name === "agent_interrupt")?.inputSchema).toMatchObject({
@@ -53,29 +53,25 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
     required: ["handle", "expectedRunId"],
   });
   expect(orchestrationTools.find(tool => tool.name === "agent_record_disposition")?.inputSchema).toMatchObject({
-    properties: { handle: { type: "string" }, disposition: { type: "string" }, candidateRef: { type: "string" } },
+    properties: { handle: { type: "string" }, disposition: { type: "string" }, note: { type: "string" } },
     required: ["handle", "disposition"],
-  });
-  expect(orchestrationTools.find(tool => tool.name === "handoff_transfer")?.inputSchema).toMatchObject({
-    properties: { deliverableRef: { type: "string" }, authorizationInputId: { type: "string" } },
-    required: ["deliverableRef", "expectedVersion", "requestKey", "authorizationBasis"],
   });
   expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
   expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
     properties: { requestKey: { type: "string" } }, required: [],
   });
-  expect(mount.staticInstructions).toContain("transferTargets");
+  expect(mount.staticInstructions).not.toContain("transferTargets");
   expect(mount.staticInstructions).toContain("never claim members started or took over while status is queued");
-  expect(mount.staticInstructions).toContain("transferred or closed deliverables");
-  expect(mount.instructionFingerprint).toBe("fb0d982ac602327980407c541c8caba0096e17bb9a9bb558f1df268231776843");
+  expect(mount.staticInstructions).not.toContain("transferred or closed deliverables");
+  expect(mount.instructionFingerprint).toBe("45fdc27f6f10f341d9ecc4d5f78cdfc8376af4001b5a904d3a463b433a0fef36");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(expectedMcpTools.root);
-  expect(rootMount.staticInstructions).toContain("handoff_read");
-  expect(rootMount.staticInstructions).toContain("handoff_transfer");
+  expect(rootMount.staticInstructions).not.toContain("handoff_read");
+  expect(rootMount.staticInstructions).not.toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
-  expect(rootMount.staticInstructions).toContain("transferTargets");
-  expect(rootMount.instructionFingerprint).toBe("75452a355c0e3ab68543ce35b3564f61e9603e708a2e14d8f41a2b0a373b9c60");
+  expect(rootMount.staticInstructions).not.toContain("transferTargets");
+  expect(rootMount.instructionFingerprint).toBe("b08fe4d922c55a40cb278c082170fa1da3c131f71504346327b6749c9854283f");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
   expect(boardMount.tools).toEqual(expectedMcpTools.board);
@@ -83,7 +79,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(boardMount.staticInstructions).not.toContain("handoff_read");
   expect(boardMount.staticInstructions).not.toContain("handoff_transfer");
   expect(boardMount.staticInstructions).not.toContain("agent_spawn");
-  expect(boardMount.instructionFingerprint).toBe("89b180aca9d0777653c1e08f568a729b454da1a09e74fe6406c9131f315140f8");
+  expect(boardMount.instructionFingerprint).toBe("6e6d8765f3ccfea35560355166230623c26383cd75622189151fa3db3fb0be49");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -348,7 +344,7 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const notification = (yield* tool(a.token, "board_read")).currentInput;
   const decision = { ...note, kind: "decision", requestKey: "decision", sources: [anchor] };
   expect(yield* tool(a.token, "board_write", { ...decision, sources: [notification] })).toEqual({ code: "invalid_arguments" });
-  expect(yield* tool(a.token, "board_write", decision)).toMatchObject({ status: "written", revision: 1 });
+  expect(yield* tool(a.token, "board_write", { ...decision, kind: "note" })).toMatchObject({ status: "written", revision: 1 });
   const list = yield* tool(a.token, "agent_ps");
   expect(list[0]).not.toHaveProperty("requestKey");
   const writes = () => db.$client.prepare("SELECT total_changes() AS writes").get();

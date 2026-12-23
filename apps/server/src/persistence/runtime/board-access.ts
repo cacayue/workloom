@@ -68,12 +68,12 @@ export function latestUserInput(db: SqliteDb, threadId: string) {
     .groupBy(threadInputs.id).orderBy(desc(min(threadEvents.seq))).limit(1).get();
 }
 
-export function locate(db: SqliteDb, scope: BoardScope, positions: BoardWrite["sources"], decision = false) {
+export function locate(db: SqliteDb, scope: BoardScope, positions: BoardWrite["sources"]) {
   return (positions ?? []).map(({ threadId, inputId }) => {
     if (!mayReadSource(scope, threadId)) throw new BoardError("caller_not_authorized");
-    const input = db.select({ kind: threadInputs.sourceKind, status: threadInputs.status }).from(threadInputs)
+    const input = db.select({ status: threadInputs.status }).from(threadInputs)
       .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, inputId))).get();
-    if (!input || input.status !== "dispatched" || (decision && (threadId !== scope.rootId || input.kind !== "user")))
+    if (!input || input.status !== "dispatched")
       throw new BoardError("invalid_arguments");
     const acceptedSeq = db.select({ seq: min(threadEvents.seq) }).from(threadEvents).where(and(
       eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "inputUpdated"),

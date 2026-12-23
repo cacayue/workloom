@@ -56,11 +56,8 @@ export const delegationResultDispositionRecordSchema = z.object({
 });
 export type DelegationResultDispositionRecord = DeepReadonly<z.infer<typeof delegationResultDispositionRecordSchema>>;
 
-export const recordDelegationDispositionBodySchema = z.object({
+export const recordDelegationDispositionBodySchema = z.strictObject({
   disposition: z.enum(DELEGATION_RESULT_DISPOSITIONS),
-  basisInputId: z.string().min(1).exactOptional(),
-  boardBlockId: z.string().min(1).exactOptional(),
-  candidateRef: z.string().min(1).exactOptional(),
   note: z.string().max(1000).exactOptional(),
 });
 export type RecordDelegationDispositionBody = DeepReadonly<z.infer<typeof recordDelegationDispositionBodySchema>>;
@@ -85,7 +82,6 @@ export const delegationSummarySchema = z.object({
   parentRunId: z.string().min(1),
   role: z.string().regex(/\S/).exactOptional(),
   title: z.string().regex(/\S/).exactOptional(),
-  deliverableRef: z.string().min(1).exactOptional(),
   taskSummary: z.string().min(1).exactOptional(),
   handle: z.string().min(1),
   childThreadId: z.string().min(1),
@@ -179,7 +175,6 @@ export const interruptDelegationResultSchema = z.object({
   childThreadId: z.string().min(1),
   role: z.string().regex(/\S/).exactOptional(),
   title: z.string().regex(/\S/).exactOptional(),
-  deliverableRef: z.string().min(1).exactOptional(),
   taskSummary: z.string().min(1).exactOptional(),
   expectedRunId: z.string().min(1),
   actualRunId: z.string().min(1).nullable(),

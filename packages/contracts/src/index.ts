@@ -3,8 +3,6 @@ export * from "./provider/index.ts";
 export {
   RUNTIME_ERROR_CODES,
   type RuntimeErrorCode,
-  POLICY_NOT_ALLOWED_REASONS,
-  type PolicyNotAllowedReason,
   errorEnvelopeSchema,
   type ErrorInfo,
   type ErrorEnvelope,

@@ -1,4 +1,4 @@
-import { POLICY_NOT_ALLOWED_REASONS, RUNTIME_ERROR_CODES, type ErrorInfo, type RuntimeErrorCode } from "@workloom/contracts";
+import { RUNTIME_ERROR_CODES, type ErrorInfo, type RuntimeErrorCode } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
 
@@ -76,14 +76,8 @@ const codeKeys = {
 function resolveErrorCodeKey(
   code: string,
   params?: Readonly<Record<string, string | number>>,
-): (typeof codeKeys)[keyof typeof codeKeys] | "codePolicyDeliverableResponsibilityStale" | "codeProviderLoginRequired" | undefined {
+): (typeof codeKeys)[keyof typeof codeKeys] | "codeProviderLoginRequired" | undefined {
   if (code === RUNTIME_ERROR_CODES.ModelUnavailable && params?.reason === "unauthenticated") return "codeProviderLoginRequired";
-  if (
-    code === RUNTIME_ERROR_CODES.PolicyNotAllowed &&
-    params?.reason === POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale
-  ) {
-    return "codePolicyDeliverableResponsibilityStale";
-  }
   return Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
 }
 
@@ -95,25 +89,16 @@ export function formatPreflightError({ code, message, params }: ErrorInfo, t: TF
   return detail && detail !== code ? detail : null;
 }
 
-export function formatApiFailure(error: Error, t: TFunction<"errors">, action?: "memberFollowUp"): string {
+export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   if (!(error instanceof ApiClientError)) return error.message;
   const { code, message, params } = error.errorInfo;
   if (!code) return message;
   if (code === RUNTIME_ERROR_CODES.WorkspaceBusy) {
-    if (typeof params?.deliverableTitles === "string" && typeof params?.deliverableCount === "number") {
-      return t("deleteDeliverablesBlocked", {
-        count: params.deliverableCount,
-        titles: params.deliverableTitles,
-      });
-    }
     if (typeof params?.referenceId === "string" && params.referenceId.trim()) {
       return params.referenceId.trim();
     }
   }
   const key = resolveErrorCodeKey(code, params);
-  if (action === "memberFollowUp" && key === "codePolicyDeliverableResponsibilityStale") {
-    return `${t("codeMemberFollowUpStale")} (${code})`;
-  }
   const reason = key ? t(key, { replace: params }) : message;
   return `${reason} (${code})`;
 }

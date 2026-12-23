@@ -1,5 +1,4 @@
 import { isAccessDenied } from "@/features/thread/thread-failure";
-import { comparablePair } from "@/features/thread/member-projection";
 import { RUNTIME_ERROR_CODES, type ThreadSnapshotWithHistory, type DelegationSummary, type PendingRequest, type RespondRuntimeRequestBody } from "@workloom/contracts";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -239,7 +238,7 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
           {[...new Set(ordered.filter(other => other.childThreadId === task.childThreadId).map(other => other.boundRunId))]
             .map(run => run && <p key={run}>{run}</p>)}
         </details>
-        {task.resultReady && <><p data-i18n-preserve>{task.deliverableRef}</p><p data-i18n-preserve className="whitespace-pre-wrap break-words">{shell.results?.[task.id]?.body}</p>
+        {task.resultReady && <><p data-i18n-preserve className="whitespace-pre-wrap break-words">{shell.results?.[task.id]?.body}</p>
           <p className="text-xs text-secondary">{task.readAt ? t("decisionRead") : t("decisionUnread")} · {task.consumedAt ? t("inspectConsumedShort") : t("decisionUnused")} · {t("decisionUnverified")}</p></>}
         {ordered.filter(other => other.childThreadId === task.childThreadId && other.id !== task.id).map(other =>
           <Button key={other.id} onClick={() => inspect(other.id)}>{t(other.followUpInputId ? "decisionFollow" : "decisionOriginal")}</Button>)}
@@ -282,7 +281,7 @@ function Deliveries({ tasks, results, inspect }: { tasks: Task[]; results: Decis
   const { t } = useTranslation("workbench");
   const [comparison, setComparison] = useState<string>();
   const delivered = tasks.filter(task => task.resultReady);
-  const comparable = comparablePair(delivered) &&
+  const comparable = delivered.length === 2 &&
     delivered.every(task => results?.[task.id]?.delegationId === task.id && results[task.id]?.body);
   const pair = JSON.stringify(delivered.map(task => [task.id, task.boundRunId, task.resultDisposition]));
   const compare = comparable && comparison === pair;
@@ -292,15 +291,14 @@ function Deliveries({ tasks, results, inspect }: { tasks: Task[]; results: Decis
     <div className={compare ? "grid gap-4 @min-[660px]:grid-cols-2" : ""}>{delivered.map(task =>
       <div key={task.id} className="min-w-0 break-words py-2">
         <button className="flex w-full items-center gap-2 rounded-md text-left hover:bg-hover" onClick={() => inspect(task.id)}>
-          <FileText aria-hidden className="size-4 shrink-0"/><span data-i18n-preserve className="min-w-0 flex-1 font-medium">{task.deliverableRef ?? name(task)}</span>
+          <FileText aria-hidden className="size-4 shrink-0"/><span data-i18n-preserve className="min-w-0 flex-1 font-medium">{name(task)}</span>
           {task.resultDisposition?.candidateRef && <span data-i18n-preserve className="max-w-[45%] break-all font-mono-code text-xs text-secondary">{task.resultDisposition.candidateRef}</span>}
           <ChevronRight aria-hidden className="size-4 shrink-0"/>
         </button>
-        <p className="pl-6 text-secondary">{task.deliverableRef && name(task) + " · "}{task.resultDisposition?.disposition === "adopted" ? t("delegationDispositionAdopted") :
+        <p className="pl-6 text-secondary">{task.resultDisposition?.disposition === "adopted" ? t("delegationDispositionAdopted") :
           task.resultDisposition?.disposition === "rejected" ? t("delegationDispositionRejected") : t("delegationDispositionPending")} {task.resultDisposition?.note}</p>
         {compare && <p data-i18n-preserve className="whitespace-pre-wrap break-words pl-6">{results?.[task.id]?.body}</p>}
       </div>)}</div>
-    {comparable ? <Button onClick={() => setComparison(compare ? undefined : pair)}>{t(compare ? "decisionClose" : "decisionCompare")}</Button> :
-      delivered.length === 2 && <p className="text-secondary">{t("decisionBasis")}</p>}
+    {comparable && <Button onClick={() => setComparison(compare ? undefined : pair)}>{t(compare ? "decisionClose" : "decisionCompare")}</Button>}
   </section>;
 }

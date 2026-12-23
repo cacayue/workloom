@@ -6,7 +6,7 @@ import { agentRequests } from "../runtime/child-decisions.ts";
 import { classifyDelegationRecoveryPhase } from "../runtime/context-continuity.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
-import { boardReadSchema, boardWriteSchema, handoffReadQuerySchema, handoffTransferBodySchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema, type HandoffReadQuery, type HandoffReadResponse, type HandoffTransferBody, type HandoffTransferResult } from "@workloom/contracts";
+import { boardReadSchema, boardWriteSchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import {
   isMcpReachable,
@@ -61,15 +61,13 @@ const targetQuerySchema = z.strictObject({
   offset: z.number().int().min(0).exactOptional(),
 });
 const argumentHints: Record<string, string> = {
-  agent_spawn: 'Use {"prompt":"...","presetId":"...","deliverableRef":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
+  agent_spawn: 'Use {"prompt":"...","presetId":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
   agent_ps: 'Use {} to list tasks or {"requestKey":"..."} for an exact lookup in this parent thread.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
-  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."},"deliverableRef":"..."}.',
+  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."}}.',
   agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
-  agent_interrupt: 'First verify handle, title/taskSummary/deliverableRef, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
-  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
-  handoff_read: 'Use {} to list responsibilities, or pass {"deliverableRef":"..."}, {"ownerThreadId":"..."} or {"includeCandidate":true} to inspect the authoritative candidate.',
-  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}. Omit shared parent inputs from associatedInputIds when transferring only a subset of delegations.',
+  agent_interrupt: 'First verify handle, title/taskSummary, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
+  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","note":"..."}.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
@@ -101,7 +99,6 @@ const spawnArgsSchema = z.strictObject({
   interactionMode: z.enum(["default", "plan"]).exactOptional(),
   prompt: text,
   refs: z.array(text).exactOptional(),
-  deliverableRef: text.exactOptional(),
   requestKey: text.exactOptional(),
 });
 const answerArgsSchema = z.object({
@@ -144,24 +141,6 @@ type Dependencies = {
   store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
   facade: OrchestrationFacade;
   presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
-  handoff?: {
-    readonly read: (
-      threadId: string,
-      query: HandoffReadQuery,
-      caller?: { readonly callerKind: "agent" | "user"; readonly callerRunId?: string; readonly recheck?: () => void },
-    ) => Promise<HandoffReadResponse>;
-    readonly transfer: (
-      threadId: string,
-      body: HandoffTransferBody,
-      caller?: {
-        readonly callerKind: "agent" | "user";
-        readonly callerRunId?: string;
-        readonly verifiedDelegationIds?: ReadonlySet<string>;
-        readonly onTargetsPresented?: (delegationIds: readonly string[]) => void;
-        readonly recheck?: () => void;
-      },
-    ) => Promise<HandoffTransferResult>;
-  };
 };
 
 export const reachable = isMcpReachable;
@@ -199,24 +178,6 @@ export class ToolError extends Error {
 
 export function createOrchestrationHandler(deps: Dependencies) {
   const { sessions, store, facade } = deps;
-  const MAX_VERIFIED_RUNS = 256;
-  const verifiedDelegationsByRun = new Map<string, Set<string>>();
-  const verificationKey = (threadId: string, runId: string) => `${threadId}:${runId}`;
-  const recordVerifiedDelegations = (threadId: string, runId: string, ids: Iterable<string>) => {
-    const collected = [...ids];
-    if (!collected.length) return;
-    const key = verificationKey(threadId, runId);
-    let set = verifiedDelegationsByRun.get(key);
-    if (!set) {
-      if (verifiedDelegationsByRun.size >= MAX_VERIFIED_RUNS) {
-        const oldest = verifiedDelegationsByRun.keys().next().value;
-        if (oldest !== undefined) verifiedDelegationsByRun.delete(oldest);
-      }
-      set = new Set<string>();
-      verifiedDelegationsByRun.set(key, set);
-    }
-    for (const id of collected) set.add(id);
-  };
   return async (token: string, name: string, args: unknown, rpcId?: string | number) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
@@ -270,60 +231,6 @@ export function createOrchestrationHandler(deps: Dependencies) {
         return deps.board.write(caller, input.data, deps.now());
       } catch (error) {
         if (error instanceof BoardError) throw new ToolError(error.code);
-        throw error;
-      }
-    }
-    if (name === "handoff_read" || name === "handoff_transfer") {
-      if (session.scope !== "root" && session.scope !== "parent") reject("caller_not_authorized");
-      if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
-      if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
-      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
-      if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
-      if (!deps.handoff) reject("not_found");
-      const recheck = () => {
-        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
-        if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
-        const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
-        if (!current || current.runId !== caller.runId || current.context.selection.instanceId !== instanceId) {
-          reject("caller_not_authorized");
-        }
-      };
-      const agentCaller = { callerKind: "agent" as const, callerRunId: caller.runId, recheck };
-      try {
-        if (name === "handoff_read") {
-          const parsed = handoffReadQuerySchema.safeParse(args ?? {});
-          if (!parsed.success) {
-            throw new ToolError("invalid_arguments", argumentHints.handoff_read, zodIssueField(parsed.error));
-          }
-          const result = await deps.handoff.read(parentThreadId, parsed.data, agentCaller);
-          recheck();
-          return result;
-        }
-        const parsed = handoffTransferBodySchema.safeParse(args);
-        if (!parsed.success) {
-          throw new ToolError("invalid_arguments", argumentHints.handoff_transfer, zodIssueField(parsed.error));
-        }
-        const presentedDelegationIds: string[] = [];
-        const verifiedDelegationIds = verifiedDelegationsByRun.get(verificationKey(parentThreadId, caller.runId));
-        const result = await deps.handoff.transfer(parentThreadId, parsed.data, {
-          ...agentCaller,
-          ...(verifiedDelegationIds && { verifiedDelegationIds }),
-          onTargetsPresented: ids => { presentedDelegationIds.push(...ids); },
-        });
-        recheck();
-        if (presentedDelegationIds.length > 0) {
-          recordVerifiedDelegations(parentThreadId, caller.runId, presentedDelegationIds);
-        }
-        return result;
-      } catch (error) {
-        if (error instanceof RuntimeError) {
-          const code = error.code === "Thread:NotFound"
-            ? "not_found"
-            : error.code === "Thread:ReadOnly"
-              ? "caller_not_authorized"
-              : error.code;
-          throw new ToolError(code);
-        }
         throw error;
       }
     }
@@ -461,7 +368,6 @@ export function createOrchestrationHandler(deps: Dependencies) {
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
         if (match && !membersByChild.has(match.childThreadId)) return [];
         recheck();
-        recordVerifiedDelegations(parentThreadId, parentRunId, items.map(row => row.id));
         const parentCwd = normalizeCheckoutCwd(context.policy.cwd);
         const checkoutsById = new Map(items.map(row => [row.id, facade.checkout(row.childThreadId, row.boundRunId)]));
         const activeSiblingWriterCwds = new Set<string>();
@@ -493,7 +399,6 @@ export function createOrchestrationHandler(deps: Dependencies) {
             consumedAt: row.consumedAt,
             ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
             handle: row.handle, role: row.role, title: row.title,
-            ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
             ...(row.taskSummary && { taskSummary: row.taskSummary }),
             status: row.status,
             ...(checkoutWriterBlocked && { checkoutWriterBlocked: true }),

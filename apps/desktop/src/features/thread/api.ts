@@ -21,7 +21,6 @@ export interface FollowUpCommand {
   references?: NonNullable<LaunchThreadBody["references"]>;
   executionMentions?: readonly ExecutionMentionRef[];
   promptFragments?: readonly PromptFragment[];
-  deliverableRef?: string;
   attachments: AttachmentRef[];
 }
 
@@ -68,12 +67,11 @@ export const threads = {
     api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (threadId: string, { selection, executionMentions, promptFragments, deliverableRef, ...body }: FollowUpCommand, intent?: "retry", click?: SendClick) =>
+  send: (threadId: string, { selection, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry", click?: SendClick) =>
     measureSend(threadId, body.commandId, click, options => api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
       ...body,
       ...(promptFragments?.length && { promptFragments: [...promptFragments] }),
       ...(executionMentions?.length && { executionMentions: [...executionMentions] }),
-      ...(deliverableRef !== undefined && { deliverableRef }),
       selection: wireSelection(selection),
     } }, options)),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),

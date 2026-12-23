@@ -9,7 +9,7 @@ import { hostResources } from "../shared/runtime-paths.ts";
 
 export class HostStateDb extends Context.Service<HostStateDb, SqliteDb>()("HostStateDb") {}
 const defaultFolder = fileURLToPath(new URL("drizzle/", hostResources));
-export const HOST_STATE_BASELINE_USER_VERSION = 16;
+export const HOST_STATE_BASELINE_USER_VERSION = 17;
 
 /**
  * Archive pre-baseline test databases before Drizzle opens and recreates the clean M1.4 baseline.

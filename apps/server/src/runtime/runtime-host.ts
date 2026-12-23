@@ -13,11 +13,10 @@ import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
-import { canonicalizeCheckoutPath, inspectGitCandidateDetailed, verifyHandoffCandidate } from "./handoff-candidate.ts";
 import { constants, realpathSync } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, HandoffReadQuery, HandoffTransferBody, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -127,7 +126,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder) {
   return Effect.gen(function* () {
-    const { authorizeAgent, board, delegations, presets: presetsStore, responsibilities, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { authorizeAgent, board, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -655,15 +654,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ...(providerThreadId !== undefined && { targetProviderThreadId: providerThreadId }),
           loadMaterial: () => {
             const isManagedChild = !!delegations.managedChild(claim.threadId);
-            const responsibilityState = !isManagedChild && responsibilities &&
-              threadSnapshot && !threadSnapshot.thread.readOnly && threadSnapshot.thread.parentThreadId === null
-              ? responsibilities.read({ includeClosed: true }, {
-                  callerThreadId: claim.threadId,
-                  callerKind: "agent",
-                  projectId: context.projectId,
-                  worktreeId: context.worktreeId,
-                })
-              : null;
             return {
               board: board.view(claim.threadId),
               pendingRequests: executor.listPendingRequests(claim.threadId),
@@ -671,7 +661,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
                 collaborationRecords: delegations.listByParent(claim.threadId),
                 listPendingRequests: executor.listPendingRequests,
               }),
-              ...(responsibilityState && { responsibilityState }),
             };
           },
         })));
@@ -864,211 +853,18 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return history.value.messages.findLast(m => m.role === "assistant" && m.providerTurnId === turnId)?.text;
       },
     });
-    type HandoffCaller = {
-      readonly callerKind: "agent" | "user";
-      readonly callerRunId?: string;
-      readonly verifiedDelegationIds?: ReadonlySet<string>;
-      readonly onTargetsPresented?: (delegationIds: readonly string[]) => void;
-      readonly recheck?: () => void;
-    };
-    const resolveCheckoutBinding = (threadId: string) => {
+    const resolveCheckoutPath = (threadId: string) => {
       try {
         const bound = workspaceStore.readBinding(threadId);
-        const checkoutPath = bound.slot?.checkoutPath ?? bound.project?.workspaceRoot ?? null;
-        const isGitProject = bound.project !== null && bound.project.repositoryIdentity !== null;
-        return { binding: bound.binding, checkoutPath, isGitProject };
+        return bound.slot?.checkoutPath ?? bound.project?.workspaceRoot ?? null;
       } catch {
         return null;
       }
-    };
-    const readHandoff = async (
-      threadId: string,
-      query: HandoffReadQuery,
-      caller: HandoffCaller = { callerKind: "user" },
-    ) => {
-      await authorizeMutation(threadId);
-      caller.recheck?.();
-      if (caller.callerKind === "agent" && delegations.managedChild(threadId)) {
-        throw new RuntimeError("Thread:ReadOnly");
-      }
-      if (!responsibilities) return { responsibilities: [], handoffs: [] };
-      const resolved = resolveCheckoutBinding(threadId);
-      if (!resolved) throw new RuntimeError("Thread:NotFound");
-      let currentCandidate: Awaited<ReturnType<typeof inspectGitCandidateDetailed>> extends infer R
-        ? R extends { readonly ok: true; readonly candidate: infer C } ? C | undefined : undefined
-        : undefined;
-      let candidateIssue: string | undefined;
-      const shouldInspectCandidate =
-        query.includeCandidate !== false &&
-        (query.includeCandidate === true || query.deliverableRef !== undefined || query.ownerThreadId !== undefined);
-      if (shouldInspectCandidate) {
-        const source = responsibilities.resolveCandidateSource({
-          callerThreadId: threadId,
-          callerKind: caller.callerKind,
-          mode: "read",
-          ...(query.deliverableRef !== undefined && { deliverableRef: query.deliverableRef }),
-          ...(query.ownerThreadId !== undefined && { explicitSourceThreadId: query.ownerThreadId }),
-          ...(query.includeCandidate !== undefined && { includeCandidate: query.includeCandidate }),
-        });
-        if (source.authorized && source.sourceThreadId) {
-          const sourceCheckout = resolveCheckoutBinding(source.sourceThreadId);
-          if (sourceCheckout?.checkoutPath && sourceCheckout.isGitProject) {
-            const inspected = await inspectGitCandidateDetailed(sourceCheckout.checkoutPath);
-            if (inspected.ok) {
-              currentCandidate = inspected.candidate;
-            } else {
-              candidateIssue = inspected.message;
-            }
-          }
-        }
-      }
-      await authorizeMutation(threadId);
-      caller.recheck?.();
-      return responsibilities.read(query, {
-        callerThreadId: threadId,
-        callerKind: caller.callerKind,
-        projectId: resolved.binding.projectId,
-        worktreeId: resolved.binding.worktreeId,
-        ...(currentCandidate && { currentCandidate }),
-        ...(candidateIssue && { candidateIssue }),
-      });
-    };
-    const transferHandoff = async (
-      callerThreadId: string,
-      body: HandoffTransferBody,
-      caller: HandoffCaller = { callerKind: "user" },
-    ) => {
-      await authorizeMutation(callerThreadId);
-      caller.recheck?.();
-      if (!responsibilities) throw new RuntimeError("Runtime:PolicyNotAllowed", "交付责任台账未启用。");
-      if (delegations.managedChild(callerThreadId)) throw new RuntimeError("Thread:ReadOnly");
-      const operator = caller.callerKind === "agent" ? `agent:${callerThreadId}` : "user";
-      const action = body.action ?? "transfer";
-      const sourceResolution = responsibilities.resolveCandidateSource({
-        callerThreadId,
-        callerKind: caller.callerKind,
-        mode: "transfer",
-        action,
-        deliverableRef: body.deliverableRef,
-        ...(body.fromThreadId !== undefined && { explicitSourceThreadId: body.fromThreadId }),
-        ...(body.toThreadId !== undefined && { toThreadId: body.toThreadId }),
-      });
-      const sourceThreadId = sourceResolution.authorized ? sourceResolution.sourceThreadId : null;
-      const sourceCheckout = sourceThreadId ? resolveCheckoutBinding(sourceThreadId) : null;
-
-      let writerUnknown = false;
-      let writerUnknownReason: string | undefined;
-      const cwdsToCheck = new Set<string>();
-      const checkUnconfirmedCancel = (snap: Pick<ThreadSnapshot, "attempts" | "runs"> | null, label: string, checkedThreadId: string) => {
-        if (writerUnknown || !snap) return;
-        const latestAttempt = snap.attempts.at(-1);
-        if (!latestAttempt || latestAttempt.native.kind === "terminal") return;
-        if (latestAttempt.dispatch.kind === "notSent" || latestAttempt.dispatch.kind === "rejected") return;
-        if (!latestAttempt.cancellation) return;
-        const latestRun = snap.runs.find(run => run.id === latestAttempt.runId);
-        if (latestRun?.firstContext?.policy.runtimeMode === "read-only") return;
-        if (latestAttempt.cancellation.delivery === "pending") {
-          writerUnknown = true;
-          writerUnknownReason = `${label}中断确认状态未知，需先确认写者已退出后再正式操作。`;
-          return;
-        }
-        if (latestAttempt.cancellation.delivery === "unconfirmed") {
-          const runStillActive = !latestRun || !("finishedAt" in latestRun);
-          const runCwd = latestRun?.firstContext?.policy.cwd;
-          const stillUnconfirmed = runStillActive || executor.hasOpenSession(checkedThreadId) || (runCwd ? isWriterBlockedForCwd(runCwd) : false);
-          if (stillUnconfirmed) {
-            writerUnknown = true;
-            writerUnknownReason = `${label}中断确认状态未知，需先确认写者已退出后再正式操作。`;
-          }
-        }
-      };
-
-      if (sourceThreadId) {
-        const sourceSnap = readStore.snapshot(sourceThreadId);
-        checkUnconfirmedCancel(sourceSnap, "原责任线程", sourceThreadId);
-        const candidateCheckoutPaths: string[] = [];
-        if (sourceCheckout?.checkoutPath) {
-          cwdsToCheck.add(sourceCheckout.checkoutPath);
-          candidateCheckoutPaths.push(sourceCheckout.checkoutPath);
-        } else {
-          const latestCwd = sourceSnap?.runs.at(-1)?.firstContext?.policy.cwd;
-          if (latestCwd) {
-            cwdsToCheck.add(latestCwd);
-            candidateCheckoutPaths.push(latestCwd);
-          }
-        }
-        if (body.candidateBaseline?.checkoutPath) {
-          cwdsToCheck.add(body.candidateBaseline.checkoutPath);
-          candidateCheckoutPaths.push(body.candidateBaseline.checkoutPath);
-          const canonicalRequested = await canonicalizeCheckoutPath(body.candidateBaseline.checkoutPath);
-          if (canonicalRequested) {
-            cwdsToCheck.add(canonicalRequested);
-            candidateCheckoutPaths.push(canonicalRequested);
-          }
-        }
-        const relevantChildren = responsibilities.listRelevantChildWriters({
-          sourceThreadId,
-          deliverableRef: body.deliverableRef,
-          ...(body.associatedDelegationIds && { associatedDelegationIds: body.associatedDelegationIds }),
-          ...(body.associatedInputIds && { associatedInputIds: body.associatedInputIds }),
-          candidateCheckoutPaths,
-        });
-        for (const child of relevantChildren) {
-          const childSnap = readStore.snapshot(child.childThreadId);
-          checkUnconfirmedCancel(childSnap, `原责任线程关联写者成员 ${child.handle}`, child.childThreadId);
-          if (child.childCwd) cwdsToCheck.add(child.childCwd);
-        }
-      }
-      if (!writerUnknown) {
-        for (const cwd of cwdsToCheck) {
-          const canonicalCwd = await canonicalizeCheckoutPath(cwd);
-          if (isWriterBlockedForCwd(cwd) || (canonicalCwd && isWriterBlockedForCwd(canonicalCwd))) {
-            writerUnknown = true;
-            writerUnknownReason = `候选目录 ${cwd} 仍有未确认退出的写者进程，已阻止正式操作。`;
-            break;
-          }
-        }
-      }
-
-      const candidateCheck = writerUnknown || !sourceCheckout
-        ? {}
-        : await verifyHandoffCandidate({
-          action,
-          expectedCheckoutPath: sourceCheckout.checkoutPath,
-          isGitProject: sourceCheckout.isGitProject,
-          ...(body.candidateBaseline && { requested: body.candidateBaseline }),
-        });
-
-      await authorizeMutation(callerThreadId);
-      caller.recheck?.();
-      const result = responsibilities.transfer(
-        body,
-        now(),
-        {
-          callerThreadId,
-          callerKind: caller.callerKind,
-          ...(caller.callerRunId && { callerRunId: caller.callerRunId }),
-          operator,
-          ...(caller.verifiedDelegationIds && { verifiedDelegationIds: caller.verifiedDelegationIds }),
-          ...(caller.onTargetsPresented && { onTargetsPresented: caller.onTargetsPresented }),
-          ...(caller.recheck && { recheck: caller.recheck }),
-        },
-        {
-          writerUnknown,
-          ...(writerUnknownReason && { writerUnknownReason }),
-          ...(sourceCheckout && { candidateCheckoutPath: sourceCheckout.checkoutPath }),
-          ...candidateCheck,
-        },
-      );
-      if (result.kind === "transferred" && accepting) Queue.offerUnsafe(wake, undefined);
-      return result;
     };
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       delegationKernel,
       presets,
-      readHandoff,
-      transferHandoff,
       readBoardSource(threadId: string, query: BoardSourceQuery) {
         requireOpen();
         return readBoardSource(board, readStore.history, threadId, query);
@@ -1084,7 +880,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         facade: orchestrationFacade,
         createHandler: (queryRunDetails: QueryRunDetails) => createOrchestrationHandler({
           runDetails: { queryRunDetails, authorizeAgent }, sessions, board, now, store: delegations, facade: orchestrationFacade, presets,
-          handoff: { read: readHandoff, transfer: transferHandoff },
         }),
       },
       attachments,
@@ -1154,7 +949,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
           }
           await Effect.runPromise(executor.reclaimThread(threadId));
-          tryRecoverUnconfirmedWriters(threadId);
+          for (const id of ids) {
+            tryRecoverUnconfirmedWriters(id);
+            if (executor.hasOpenSession(id) || [...unconfirmedWriteCwds.values()].some(owners => owners.has(id)))
+              throw new RuntimeError("Workspace:Busy");
+          }
           workspaceStore.deleteThread(threadId);
           Queue.offerUnsafe(wake, undefined);
           return { threadId };
@@ -1190,7 +989,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           .filter(item => item.status === "queued" && item.deliveryMode !== "steer")
           .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0];
         const resumeMode = queuedHead?.policy?.runtimeMode ?? latestRun?.firstContext?.policy.runtimeMode;
-        const boundCheckout = resolveCheckoutBinding(threadId)?.checkoutPath ?? undefined;
+        const boundCheckout = resolveCheckoutPath(threadId) ?? undefined;
         const resumeCwd = latestRun?.firstContext?.policy.cwd ?? boundCheckout;
         const writerBlocked = Boolean(resumeCwd && resumeMode !== "read-only" && isWriterBlockedForCwd(resumeCwd));
         if (writerBlocked) {

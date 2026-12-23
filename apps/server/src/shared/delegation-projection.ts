@@ -57,7 +57,6 @@ export function toDelegationSummary(
     handle: row.shortHandle,
     ...(row.role && { role: row.role }),
     ...(row.title && { title: row.title }),
-    ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
     ...(row.taskSummary && { taskSummary: row.taskSummary }),
     childThreadId: row.childThreadId,
     followUpInputId: row.followUpInputId,
