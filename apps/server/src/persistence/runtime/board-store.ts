@@ -128,7 +128,7 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
       const cursor = boardCursor(tx, rootId).cursor + 1;
       const { blockId, revision } = block;
       tx.insert(ledger).values({ rootId, cursor, blockId, revision, authorThreadId: viewer,
-        requestKey: input.requestKey, request: input, block, checkedThrough: [] }).run();
+        requestKey: input.requestKey, request: input, block }).run();
 
       // Invalidation only: neither the durable event nor a replay contains Markdown or locators.
       appendThreadEvent(tx, rootId, { kind: "boardChanged" }, at);

@@ -1,7 +1,7 @@
 import { createCancellationStore } from "../runtime/cancellation-store.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validatePromptFragmentsConsistency, toExecutionMentionRef, type FirstExecutionContext } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
@@ -553,7 +553,7 @@ describe("SQLite v14 to v15 structured column backfill", () => {
         Effect.gen(function* () {
           const db = yield* HostStateDb;
           expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(16);
+          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(17);
           expect(Number((db.$client.prepare("SELECT count(*) AS n FROM thread_events").get() as { n: number }).n)).toBe(v14SeqCount);
 
           const readStore = createThreadReadStore(db);
@@ -649,6 +649,12 @@ describe("SQLite v14 to v15 structured column backfill", () => {
 });
 
 describe("SQLite v16 deliverable responsibilities migration", () => {
+  function historicalFolder(dir: string) {
+    const folder = join(dir, "v16");
+    if (!existsSync(folder)) cpSync(migrationsFolder, folder, { recursive: true,
+      filter: path => !/^\d{14}_/.test(basename(path)) || basename(path) <= "20261221061606_delegation_read_identity" });
+    return folder;
+  }
   const expectedTables = ["deliverable_responsibilities", "responsibility_handoffs", "deliverable_associations"];
   const expectedIndexes = [
     "deliverable_associations_ref",
@@ -722,7 +728,7 @@ describe("SQLite v16 deliverable responsibilities migration", () => {
           const journal = db.$client.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
           if (boot === 0) firstJournal = journal;
           else expect(journal).toEqual(firstJournal);
-        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, historicalFolder(dir)))),
       );
     }
     expect(readdirSync(dir).filter(entry => entry.startsWith("empty.sqlite.backup-"))).toHaveLength(0);
@@ -759,7 +765,7 @@ describe("SQLite v16 deliverable responsibilities migration", () => {
           const journal = db.$client.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
           if (boot === 0) firstJournal = journal;
           else expect(journal).toEqual(firstJournal);
-        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, historicalFolder(dir)))),
       );
     }
     expect(readdirSync(dir).filter(entry => entry.startsWith("formal-v15.sqlite.backup-"))).toHaveLength(0);
@@ -911,7 +917,7 @@ describe("SQLite v16 deliverable responsibilities migration", () => {
           const journal = raw.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
           if (boot === 0) firstJournal = journal;
           else expect(journal).toEqual(firstJournal);
-        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, historicalFolder(dir)))),
       );
     }
     expect(readdirSync(dir).filter(entry => entry.startsWith("bypass-v15.sqlite.backup-"))).toHaveLength(0);

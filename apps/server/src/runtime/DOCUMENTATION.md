@@ -30,7 +30,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 ## 协作接口破坏性变更（#480 R2）
 
-旧客户端须升级。已撤下 MCP `handoff_read`、`handoff_transfer` 和 POST `/api/threads/{threadId}/handoff/{read,transfer}`。启动、发送、派发和追问不再接受 `deliverableRef`。历史引文不授予写权限。v16 专表暂留，R4 完成存量迁移和恢复验收前仅在隔离新库运行。
+旧客户端须升级。已撤下 MCP `handoff_read`、`handoff_transfer` 和 POST `/api/threads/{threadId}/handoff/{read,transfer}`。启动、发送、派发和追问不再接受 `deliverableRef`。历史引文不授予写权限。v17 启动调度前撤出旧失效任务，移除三张责任表。未确认写者或映射失败会阻断切换；不要绕过检查强行启动。
 
 ## Working Board 读写与恢复
 
@@ -41,7 +41,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 - **合并增量**：先删除 `removedBlockIds` 指定的块，再按 ID **整块替换**返回的块（包括同修订块），最后保存本次读取游标。写回执只确认该次提交，不能代替已合并的读取游标。Board 的 `cursor` 与线程事件的 `throughSeq` 不通用。
 - **写入**：`board_write({requestKey, title, markdown, kind})` 新建；更新还须带 `blockId` 与 `baseRevision`。父级默认仅主线程可见；`visibility: "members"` 搭配 `memberThreadIds` 指定直属成员，`"shared"` 给本次协作共用。子级默认只分享给父级和自己，可新建共用贡献，不能更改父级记录或他人贡献。
 - **来源与历史**：可选 `sources` 为 `{threadId,inputId}` 数组。[来源核验](../persistence/runtime/board-access.ts)仅接受获授权线程已派发的输入。新块限 proposal、note、question、counterexample。看板不授予权限、不派发、不裁决。旧决定及替代链只读，按可见范围过滤来源和链接。
-- **R4 映射**：按原 rootId、blockId、revision、cursor 和作者保留历史，先按完整替代链标记被替代块，再按读者权限投影，不能把隐藏的替代者解释为恢复旧决定。旧处置的三个引用只随原委派审计记录保留，不生成新绑定。现有非空 checked_through 列新行只填空数组；前向迁移时去掉占位写入，保留原请求的幂等比较。
+- **R4 映射**：按原 rootId、blockId、revision、cursor 和作者保留历史，先按完整替代链标记被替代块，再按读者权限投影，不能把隐藏的替代者解释为恢复旧决定。旧处置的三个引用只随原委派审计记录保留，不生成新绑定。v17 将非空核对记录按原作者、根线程、块和修订保存到只读历史 retired_receipts，删除 checked_through 列。新写入不再填占位值，原请求仍用于幂等比较。
 - **事务**：[SQLite 仓储](../persistence/runtime/board-store.ts)在同一写事务内核验活跃 Run、Attempt 和直接绑定，按主线程、作者线程、请求键去重。同键同参返回原回执，异参拒绝。版本冲突返回 `{status:"conflict",current}`，重读合并后换键提交。迁移 v13 新增 `board_revisions`。v14 用 `board_access_cursors` 每板只记最近一次权限变化的游标，升级时对非空旧板从末次写入再推进一步。空板不写行，删除主线程时两表随其清除。
 - **协作切换**：已有成员和底稿时，关闭、恢复协作（含编辑排队输入添加成员）与失效通知在同一事务推进 [Board 游标](../persistence/runtime/board-cursor.ts)，不改块修订。父级跨过权限变化时，所有含成员署名、指定成员或成员来源的块按当前权限重发，即使离线期间还写过其他块。撤权时清除受限来源和成员，隐藏署名；恢复后仍按当前关系授权。
 - **用户只读**：`GET /api/threads/:threadId/board` 仅取当前授权投影。成员不再可读时移除其来源并用 `authorHidden` 阻止旧目录还原署名。展开时 `POST /api/threads/:threadId/board/source` 以当前读者投影复核 `blockId`、`threadId`、`inputId`、`acceptedSeq`，从 [F1 本地输入](board-source.ts) 只返回匹配的一条原文、类型、是否补充及创建时间。定位不符或撤权返回 404；两条路由均不缓存。提交后线程 SSE 只发送无正文的 `boardChanged`；撤权时旧读者收到失效通知，后续私有更新不向其分发。重连重新取授权视图，不写输入队列或唤醒模型。

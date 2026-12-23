@@ -17,7 +17,7 @@
 | 通知 · Orchestrator | notifiedInputId 与批次输入；[旧版移交撤出](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/responsibility-store.ts#L624)清除关联并重组有效批次 | delegation_history 按成员保留入队时间、领取运行、退出原因和时间 |
 | 读取与消费 · Orchestrator | [读取更新](../../apps/server/src/persistence/runtime/delegation-store.ts#L780)保留首次时间、更新读者；消费另记 Run 和时间 | [逐次历史](../../apps/server/src/persistence/runtime/delegation-history.ts)按当时绑定分列 read、consume；升级前缺失返回 unknown_before_upgrade |
 | 成果处置 · Orchestrator | [委派审计](../../apps/server/src/persistence/runtime/delegation-store.ts#L1178)记录 result_disposition | 复用原处置，不由消费推断采用或签字，F4 |
-| 旧版责任 · Host（仅现状，清理后退出） | deliverable_responsibilities 当前版本、responsibility_handoffs 授权与双方线程、deliverable_associations 版本关联 | 跨线程按交付物及回执版本去重，冲突和迟到结果分列，F4 |
+| 旧版交接与看板核对 · Host | v17 将旧回执和非空看板核对记录归入只读 retired_receipts，移除三张责任表与 checked_through | 仅作离线历史证据，不授予执行权限，不用于恢复当前责任人或决定 |
 | 同步 · Host | [thread_events](../../apps/server/src/persistence/runtime/thread-events.ts#L9)事务内追加线程局部序号，thread_clocks 保留裁剪后的水位 | 只作增量与有限回放，裁剪后不可视为完整审计，F1/F3 |
 | 用户等待 · Desktop | 业务创建时间无法证明点击和可见时间 | 分测准备、发送、回执、同步、可见，F2/F3 |
 | 请求正文 · 录制策略 | 现有输入与结果不是完整模型报文 | 禁止事后拼装成报文；仅 C 受控来源，F5 |

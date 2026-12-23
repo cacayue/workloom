@@ -115,8 +115,13 @@ describe("delegation-store and result notification schema", () => {
       const block = { blockId: "first", revision: 1, kind: request.kind, title: request.title, markdown: request.markdown,
         visibility: "parent", ownerThreadId: rootId, authorThreadId: rootId, authorRunId, updatedAt: at,
         sources: [], superseded: false } as const;
-      return db.insert(boardRevisions).values({ rootId, cursor: 1, blockId: block.blockId, revision: block.revision,
-        authorThreadId: rootId, requestKey: request.requestKey, request, block, checkedThrough: [] }).returning().get()!;
+      // Seed the historical layout, before v17 removed checked_through.
+      db.$client.prepare(`INSERT INTO board_revisions
+        (root_id, cursor, block_id, revision, author_thread_id, request_key, request, block, checked_through)
+        VALUES (?, 1, ?, ?, ?, ?, ?, ?, '[]')`).run(rootId, block.blockId, block.revision, rootId,
+          request.requestKey, JSON.stringify(request), JSON.stringify(block));
+      return { rootId, cursor: 1, blockId: block.blockId, revision: block.revision,
+        authorThreadId: rootId, requestKey: request.requestKey, request, block };
     })));
     for (let boot = 0; boot < 2; boot++) {
       await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -127,17 +132,16 @@ describe("delegation-store and result notification schema", () => {
     }
   });
 
-  it("applies v16 migration cleanly with triggers, delegation_result constraints and responsibility tables", async () => {
+  it("applies v17 migration cleanly with triggers, delegation_result constraints without responsibility tables", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(16);
-          expect(db.$client.prepare("SELECT count(*) AS n FROM deliverable_responsibilities").get()?.n).toBe(0);
-          expect(db.$client.prepare("SELECT count(*) AS n FROM responsibility_handoffs").get()?.n).toBe(0);
-          expect(db.$client.prepare("SELECT count(*) AS n FROM deliverable_associations").get()?.n).toBe(0);
+          expect(version).toBe(17);
+          expect(db.$client.prepare(`SELECT name FROM sqlite_schema WHERE tbl_name IN
+            ('deliverable_responsibilities', 'responsibility_handoffs', 'deliverable_associations')`).all()).toEqual([]);
           expect(db.$client.prepare("SELECT count(*) AS n FROM board_revisions").get()?.n).toBe(0);
           expect(db.$client.prepare("PRAGMA index_list(board_revisions)").all()).toEqual(expect.arrayContaining([
             expect.objectContaining({ name: "board_request", unique: 1 }),

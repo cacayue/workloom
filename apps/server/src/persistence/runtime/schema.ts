@@ -331,7 +331,6 @@ export const boardRevisions = sqliteTable("board_revisions", {
   requestKey: text("request_key").notNull(),
   request: text("request", { mode: "json" }).$type<BoardWrite>().notNull(),
   block: text("block", { mode: "json" }).$type<BoardBlock>().notNull(),
-  checkedThrough: text("checked_through", { mode: "json" }).$type<BoardBlock["sources"]>().notNull(),
 }, t => [
   primaryKey({ columns: [t.rootId, t.cursor] }),
   uniqueIndex("board_revision").on(t.rootId, t.blockId, t.revision),
@@ -344,62 +343,3 @@ export const boardAccessCursors = sqliteTable("board_access_cursors", {
   rootId: text("root_id").notNull().primaryKey().references(() => threads.id, { onDelete: "cascade" }),
   cursor: integer("cursor").notNull(),
 }, () => [check("board_access_cursor_positive", sql`cursor > 0`)]);
-
-// Formal deliverable responsibility ledger decoupled from individual thread deletion.
-export const deliverableResponsibilities = sqliteTable("deliverable_responsibilities", {
-  deliverableRef: text("deliverable_ref").notNull().primaryKey(),
-  projectId: text("project_id"),
-  title: text("title"),
-  scopeBoundary: text("scope_boundary"),
-  ownerThreadId: text("owner_thread_id").notNull(),
-  version: integer("version").notNull(),
-  status: text("status", { enum: ["active", "completed", "terminated"] }).notNull().default("active"),
-  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }),
-  evidenceRefsJson: text("evidence_refs_json", { mode: "json" }).$type<string[]>().notNull(),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-  closedAt: text("closed_at"),
-}, t => [
-  index("deliverable_responsibilities_owner").on(t.ownerThreadId, t.status),
-  index("deliverable_responsibilities_project").on(t.projectId, t.status),
-  check("deliverable_version_positive", sql`version > 0`),
-  check("deliverable_status_valid", sql`status IN ('active', 'completed', 'terminated')`),
-  check("deliverable_closed_at", sql`(status = 'active' AND closed_at IS NULL) OR (status IN ('completed', 'terminated') AND closed_at IS NOT NULL)`),
-]);
-
-// Append-only formal takeover/closure receipts fenced by (deliverable_ref, version) & request_key.
-export const responsibilityHandoffs = sqliteTable("responsibility_handoffs", {
-  id: text("id").notNull().primaryKey(),
-  deliverableRef: text("deliverable_ref").notNull().references(() => deliverableResponsibilities.deliverableRef),
-  version: integer("version").notNull(),
-  action: text("action", { enum: ["transfer", "complete", "terminate"] }).notNull(),
-  fromThreadId: text("from_thread_id"),
-  toThreadId: text("to_thread_id").notNull(),
-  authorizationInputId: text("authorization_input_id"),
-  authorizationBasis: text("authorization_basis").notNull(),
-  operator: text("operator").notNull(),
-  candidateBaselineJson: text("candidate_baseline_json", { mode: "json" }),
-  evidenceRefsJson: text("evidence_refs_json", { mode: "json" }).$type<string[]>().notNull(),
-  requestKey: text("request_key").notNull(),
-  payloadHash: text("payload_hash").notNull(),
-  createdAt: text("created_at").notNull(),
-}, t => [
-  uniqueIndex("responsibility_handoff_request").on(t.deliverableRef, t.requestKey),
-  uniqueIndex("responsibility_handoff_version").on(t.deliverableRef, t.version),
-  check("responsibility_handoff_version_positive", sql`version > 0`),
-  check("responsibility_handoff_action_valid", sql`action IN ('transfer', 'complete', 'terminate')`),
-]);
-
-// Explicit association between inputs/delegations and a deliverable responsibility version.
-export const deliverableAssociations = sqliteTable("deliverable_associations", {
-  entityKind: text("entity_kind", { enum: ["input", "delegation"] }).notNull(),
-  entityId: text("entity_id").notNull(),
-  deliverableRef: text("deliverable_ref").notNull(),
-  deliverableVersion: integer("deliverable_version").notNull(),
-  createdAt: text("created_at").notNull(),
-}, t => [
-  primaryKey({ columns: [t.entityKind, t.entityId] }),
-  index("deliverable_associations_ref").on(t.deliverableRef, t.entityKind),
-  check("deliverable_assoc_kind", sql`entity_kind IN ('input', 'delegation')`),
-  check("deliverable_assoc_version", sql`deliverable_version > 0`),
-]);
