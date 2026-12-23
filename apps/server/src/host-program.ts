@@ -2,7 +2,7 @@ import type { SelectMount } from "./shared/ports/session-mount.ts";
 import { MCP_PATH, McpSessionRegistry } from "./mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "./mcp/orchestration-handlers.ts";
 import { createMcpServer } from "./mcp/orchestration-mcp-server.ts";
-import { createRunQuery } from "./persistence/runtime/run-query.ts";
+import { createRunQuery, type Authorize } from "./persistence/runtime/run-query.ts";
 import { createHostMeasurement, type HostMeasurement } from "./persistence/host-measurement.ts";
 import type { ProviderDriver } from "@workloom/provider-core";
 import { LOCAL_COMMAND_SCOPE, type ThreadId } from "@workloom/contracts";
@@ -57,7 +57,7 @@ export const createHostProgram = (
   drivers?: ProviderDriver<unknown> | readonly ProviderDriver<unknown>[],
   session?: string,
   isolatedMeasurementDirectory?: string,
-  authorizeObject?: (scope: string, threadId: ThreadId) => void | Promise<void>,
+  authorizeObject?: Authorize,
 ) =>
   Effect.gen(function* () {
     const measurement = isolatedMeasurementDirectory
@@ -96,6 +96,7 @@ export const createHostProgram = (
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
         return authorizeObject?.(scope, threadId);
       };
+      if (authorizeObject?.isCurrent) authorize.isCurrent = authorizeObject.isCurrent.bind(authorizeObject);
       const sessions = new McpSessionRegistry();
       const mountSelector = yield* Deferred.make<SelectMount>();
       const runtimeHostLayer = makeRuntimeHostLayer(authorize, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,

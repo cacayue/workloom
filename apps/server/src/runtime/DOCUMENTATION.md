@@ -54,6 +54,8 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 每次 MCP 调用重验挂载会话、活动 Run、Attempt 和当前成员权限。仅 `parent` 可额外查当前直属成员；限时引用不授予整线程详情。未建线程的首发拒绝只允许原 local 按命令回查。无权与不存在统一返回 `not_found`；会话失效或访问被拒时清除旧页。查询不领取、不读取成员正文、不消费成果。待决请求只按匹配 Attempt 显示 `wait_kind`；仅剩等待标记时为 `unknown`。
 
+向 [Host](../host-program.ts) 注入可在查询期间变化的对象权限时，须给授权函数提供同步的 `isCurrent(scope, threadId)`。最后一次异步检查完成后，查询在同一轮同步代码中复核权限并构建快照。目标或调用者失权时拒绝查询；只有关联成员失权时，去掉该成员并重置旧游标。仅有异步回调的旧入口会再核权一次，但不能保证多个独立变化的权限在同一时刻都有效。
+
 ## MCP 目标发现与结果读取
 
 `agent_targets({})` 先看实例摘要，按 `instanceId` 分页查模型，再用 `{instanceId, model}` 查看具体选项。模型清单的分页只适用于 MCP，桌面仍使用完整目标列表。派发时把实例、模型和选项放进 `target`，不要把它们平铺到顶层。

@@ -10,7 +10,11 @@ import { collaborationFacts } from "./run-collaboration.ts";
 import { continuityFacts, deliveryFacts } from "./run-continuity.ts";
 import { readMeasurements, rejectionOwner, transportMeasurements } from "../measurement-reader.ts";
 
-type Authorize = (scope: string, threadId: ThreadId) => void | Promise<void>;
+export type Authorize = {
+  (scope: string, threadId: ThreadId): void | Promise<void>;
+  // Mutable policies must supply a synchronous view valid through the current JS turn.
+  isCurrent?: (scope: string, threadId: ThreadId) => boolean;
+};
 type Row = Record<string, SQLOutputValue>;
 type Entry = { key: string; fact: Row } | ReturnType<typeof projectMeasurements>["events"][number];
 const scope = LOCAL_COMMAND_SCOPE;
@@ -46,6 +50,10 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     try { await authorize(scope, id as ThreadId); }
     catch { denied(); }
   }
+  function current(id: string) {
+    try { return !authorize.isCurrent || authorize.isCurrent(scope, id as ThreadId) === true; }
+    catch { return false; }
+  }
   const cache = new Map<string, { expiry: NodeJS.Timeout; target: string; entries: Map<string, string>; pending: string[]; anchors: Map<string, string>; seq: number }>();
   return async function queryRunDetails(access, { by, id, cursor, limit = 100 }) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new RangeError("Invalid page size");
@@ -73,8 +81,8 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     // A launch can fail before the thread exists. The Host has one local principal;
     // authorize the original target, then return only the exact command's rejection.
     if (!exists) {
-      const current = locate();
-      if (current.exists || current.owner !== owner) denied();
+      const latest = locate();
+      if (latest.exists || latest.owner !== owner || !current(owner)) denied();
       const { rows, expires } = readMeasurements(directory, Date.now(), {
         thread: owner, whole: false, commands: [id], inputs: [], runs: [], attempts: [],
       });
@@ -104,18 +112,31 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     const topology = membership();
     const candidatesByThread = new Set(topology.map(otherThread));
     const related = new Set<string>();
+    const caller = access.kind === "agent" ? access.reader.threadId : owner;
     for (const thread of candidatesByThread) {
       try { await authorize(scope, thread as ThreadId); }
       catch {
-        // A related endpoint is optional unless it is the caller itself.
-        if (access.kind === "agent" && thread === access.reader.threadId) denied();
+        if (thread === caller) denied();
         continue;
       }
       related.add(thread);
     }
-    if (candidatesByThread.size) {
-      await authorizeObject(owner);
-      for (const thread of related) if (!all("SELECT id FROM threads WHERE id=?", thread).length) denied();
+    if (candidatesByThread.size) await authorizeObject(owner);
+    // Legacy void checks can catch revocation during owner authorization, but
+    // cannot establish an atomic snapshot across independently changing grants.
+    if (!authorize.isCurrent) {
+      if (caller !== owner) await authorizeObject(caller);
+      for (const thread of related) {
+        if (thread === caller) continue;
+        try { await authorize(scope, thread as ThreadId); }
+        catch { related.delete(thread); }
+      }
+    }
+    // No await from this point through projection and cursor creation.
+    if (!current(owner) || (caller !== owner && !current(caller))) denied();
+    for (const thread of related) {
+      if (thread !== caller && !current(thread)) related.delete(thread);
+      else if (!all("SELECT id FROM threads WHERE id=?", thread).length) denied();
     }
     if (access.kind === "agent") {
       access.reader.recheck();

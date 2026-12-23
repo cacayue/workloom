@@ -761,8 +761,31 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
   });
 });
 
-it("replaces a parent snapshot when only one related member loses access", async () => {
+it.each(["between queries", "during member query", "during caller query"])("enforces revocation %s", async scenario => {
+  let target: string | undefined;
+  let owner: string | undefined;
+  let passed = false;
+  let ownerChecks = 0;
+  let notifyChecking!: () => void;
+  const checking = new Promise<void>(resolve => { notifyChecking = resolve; });
+  let resume!: () => void;
+  const resumed = new Promise<void>(resolve => { resume = resolve; });
   let revoked: string | undefined;
+  const authorize: NonNullable<Parameters<typeof createHostProgram>[5]> = async (_, id) => {
+    if (id === revoked) throw new Error("revoked");
+    if (id === target) passed = true;
+    if (id === owner && ++ownerChecks === 2 && passed) {
+      notifyChecking();
+      await resumed;
+    }
+  };
+  async function revokeWhileChecking<T>(request: Promise<T>) {
+    await checking;
+    revoked = target;
+    resume();
+    return request;
+  }
+  if (scenario === "during caller query") authorize.isCurrent = (_, id) => id !== revoked;
   await withDelegationHost(async ({ url, repo, provider }) => {
     const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
       method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
@@ -800,8 +823,24 @@ it("replaces a parent snapshot when only one related member loses access", async
       expect(keys(page)).toEqual(expect.arrayContaining(both));
       expect(keys(page).filter(key => key.startsWith("history:")).length).toBeGreaterThanOrEqual(2);
     }
-    revoked = first.turn.threadId;
-    const narrowed = await local(parent.runId, before.body.cursor);
+    if (scenario === "during caller query") {
+      expect((await agent(first.turn.runId)).isError).toBe(false);
+      const missing = await agent("missing");
+      target = parent.threadId;
+      owner = first.turn.threadId;
+      const result = await revokeWhileChecking(agent(first.turn.runId));
+      expect(revoked).toBe(target);
+      expect(result).toEqual(missing);
+      return;
+    }
+    if (scenario === "during member query") {
+      target = first.turn.threadId;
+      owner = parent.threadId;
+    } else revoked = first.turn.threadId;
+    const request = local(parent.runId, before.body.cursor);
+    const narrowed = await (target ? revokeWhileChecking(request) : request);
+    expect(revoked).toBe(first.turn.threadId);
+    target = undefined;
     expect(narrowed.status).toBe(200);
     const limited = await agent(parent.runId, initial.data.cursor);
     expect(limited.isError).toBe(false);
@@ -819,9 +858,7 @@ it("replaces a parent snapshot when only one related member loses access", async
     expect((await local(first.turn.runId)).status).toBe(200);
     expect((await agent(first.turn.runId)).isError).toBe(false);
     expect(keys((await local(parent.runId, narrowed.body.cursor)).body)).toEqual(expect.arrayContaining(both));
-  }, undefined, undefined, undefined, (_, id) => {
-    if (id === revoked) throw new Error("revoked");
-  });
+  }, undefined, undefined, undefined, authorize);
 });
 
 it("reclaims active children on DELETE and archive without terminating a sibling", async () => {
