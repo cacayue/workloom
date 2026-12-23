@@ -51,8 +51,8 @@ function modelDisplay(model: ServerProviderModel) {
   return model.shortName ?? model.name;
 }
 
-function needsProviderSetup({ providers, loading, disabled, capabilities }: ComponentProps<typeof ModelPicker>) {
-  return !loading && !disabled && !capabilities.retry && !capabilities.retryOptions &&
+function needsProviderSetup(providers: readonly ServerProvider[], loading: boolean, capabilities: ComponentProps<typeof ModelPicker>["capabilities"]) {
+  return !loading && !capabilities.retry && !capabilities.retryOptions &&
     !providers.some(item => readyModels(item).length);
 }
 
@@ -416,13 +416,11 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
   });
-  const picker = {
-    capabilities: { preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
-      ...(retryProviders && { retry: retryProviders }), ...(retryOptions && { retryOptions }) },
-    anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
-    onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
+  const capabilities = {
+    preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
+    ...(retryProviders && { retry: retryProviders }), ...(retryOptions && { retryOptions }),
   };
-  const setup = needsProviderSetup(picker);
+  const setup = needsProviderSetup(providers, providersLoading, capabilities);
   const settingsOpen = useUiStore(state => state.settingsOpen);
   const restoreEditor = useRef(false);
   function configure() {
@@ -503,7 +501,10 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           skills: target.skills, commands: setup ? target.commands.map(item => item.id === "model" ? { ...item, description: t("inputProvider") } : item) : target.commands, onSlashCommand: commands.dispatch,
           draftSession, historyKey, promptHistory, olderPrompts,
         }}
-        picker={picker}
+        picker={{
+          capabilities, anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
+          onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
+        }}
         primary={{ motionSuppressed, ...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary), onAction: submit }}
         context={{
           project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
@@ -546,7 +547,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
-  const setup = needsProviderSetup(picker);
+  const setup = !picker.disabled && needsProviderSetup(picker.providers, picker.loading, picker.capabilities);
   const teamLabel = team
     ? (team.label ?? (team.badgeCount && team.badgeCount > 0
       ? t("teamTriggerLabelActive", { selected: team.badgeCount })
