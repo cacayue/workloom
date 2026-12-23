@@ -1,3 +1,4 @@
+import { ProviderSetup } from "@/features/thread/project-input";
 import { findReasoningDescriptor } from "@/features/thread/composer-options";
 import { optionEffort, presetSkillRef, sameSkill } from "./preset-selection";
 import { Input } from "@base-ui/react/input";
@@ -669,12 +670,12 @@ export function PresetEditorView({
           </label>
           <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
             {t("presetFieldModel")}
-            <Select
+            {!activeModels.length ? <ProviderSetup instance={activeProvider} /> : <Select
               aria-label={t("presetFieldModel")}
               value={draft.model}
               onValueChange={nextModel => setDraft(prev => ({ ...prev, model: nextModel, options: [] }))}
               options={modelOptions}
-            />
+            />}
           </label>
           <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
             {t("presetFieldEffort")}
@@ -859,7 +860,7 @@ export function PresetEditorView({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onBack}>
             {t("teamModalCancel")}
           </Button>
-          <Button size="sm" variant="ink" disabled={busy || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
+          <Button size="sm" variant="ink" disabled={busy || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
             {editingPreset ? t("presetSaveButton") : t("presetSaveCreateButton")}
           </Button>
         </div>

@@ -8,7 +8,8 @@ const aliases = new Map(Object.entries({
 }));
 
 export function FenceCode({ source, language }: { source: string; language: string }) {
-  const theme = useUiStore(state => state.theme);
+  const mode = useUiStore(state => state.theme);
+  const theme = `${mode}-high-contrast` as const;
   const name = language.toLowerCase();
   const lang = aliases.get(name) ?? name;
   const [result, setResult] = useState<{ source: string; lang: string; theme: string; lines: ThemedToken[][] }>();

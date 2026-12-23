@@ -233,7 +233,6 @@ function ComposerHarness({
             projectName={activeProject?.name}
             fallbackProject={SAMPLE_PROJECTS[0]}
             onSelectProject={selectProject}
-            onStarterPrompt={promptText => setText(promptText)}
             conversation={
               <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 sm:px-6">
                 <div className="mx-auto max-w-[760px] space-y-4">

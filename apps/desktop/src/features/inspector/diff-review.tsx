@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { ThreadBinding } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "@/api/orpc-client";
@@ -7,7 +8,7 @@ import type { DiffPatchPayload } from "@/lib/diff-tree";
 import type { InspectorDiffTab } from "./types";
 import { DiffTabView } from "./diff-tab-view";
 
-function useDiffPatches(threadId: string, tab: InspectorDiffTab, seq: number) {
+export function useDiffPatches(threadId: string, tab: Pick<InspectorDiffTab, "scope" | "runId">, seq: number) {
   const [record, setRecord] = useState<{ seq: number; patches: Record<string, DiffPatchPayload> }>({ seq, patches: {} });
   const request = useRef<(path: string, retry?: boolean) => void>(() => {});
   const generation = useRef(0);
@@ -40,10 +41,10 @@ function useDiffPatches(threadId: string, tab: InspectorDiffTab, seq: number) {
   return { patches: record.seq === seq ? record.patches : {}, request: useCallback((path: string, retry?: boolean) => request.current(path, retry), [seq]) };
 }
 
-export function DiffReview({ threadId, tab, narrow }: { threadId: string; tab: InspectorDiffTab; narrow: boolean }) {
+export function DiffReview({ threadId, binding, tab, narrow }: { binding: ThreadBinding; threadId: string; tab: InspectorDiffTab; narrow: boolean }) {
   const { t } = useTranslation("workbench");
   const actions = useRightPanelStore.getState();
-  const result = useQuery({ queryKey: ["inspector-diff", threadId, tab.scope, tab.runId], refetchOnWindowFocus: false, refetchOnReconnect: false, refetchOnMount: "always",
+  const result = useQuery({ queryKey: ["inspector-diff", threadId, tab.scope, tab.runId, binding.projectId, binding.worktreeId], refetchOnWindowFocus: false, refetchOnReconnect: false, refetchOnMount: "always",
     queryFn: ({ signal }) => api.threads.gitDiffSummary({ params: { threadId }, query: { scope: tab.scope, ...(tab.runId && { runId: tab.runId }) } }, { signal }) });
   const { patches, request } = useDiffPatches(threadId, tab, result.dataUpdatedAt);
   const openSourceFile = useCallback((p: string) => actions.openFileTab(threadId, p), [actions, threadId]);

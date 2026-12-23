@@ -52,7 +52,7 @@ function extractPreviewVersion(payload: InspectorFileContent): string | null {
 export function ThreadInspectorSurface({
   binding,
   threadKey,
-  threadsById,
+  resolveThread,
   threadsLoaded,
   modal,
   restoreFocus,
@@ -61,7 +61,7 @@ export function ThreadInspectorSurface({
 }: {
   binding: ThreadBinding;
   threadKey: string;
-  threadsById: ReadonlyMap<string, ThreadSummary>;
+  resolveThread: (id: string) => ThreadSummary | undefined;
   threadsLoaded: boolean;
   modal: boolean;
   restoreFocus: () => void;
@@ -73,12 +73,13 @@ export function ThreadInspectorSurface({
   const actions = useRightPanelStore.getState();
   const width = useUiStore(s => s.rightSurfaceWidth);
   const tab = panel.tabs.find(t => t.id === panel.activeTabId) ?? panel.tabs[0];
-  const path = tab?.kind === "file" && panel.open ? tab.path : undefined;
+  const canRead = threadKey !== "__draft__" && (!threadsLoaded || !!resolveThread(threadKey));
+  const path = canRead && tab?.kind === "file" && panel.open ? tab.path : undefined;
   const { content, retry } = useWorkspaceFile(threadKey, binding, path);
 
   const isActiveHtmlPreview =
     panel.open &&
-    threadKey !== "__draft__" &&
+    canRead &&
     tab?.kind === "file" &&
     tab.format === "html" &&
     tab.viewMode === "preview";
@@ -99,7 +100,8 @@ export function ThreadInspectorSurface({
       if (session.key === activeSessionKey && content.status === "error") return false;
     }
     if (threadsLoaded) {
-      const thread = threadsById.get(session.threadKey);
+      if (session.threadKey === threadKey) return canRead;
+      const thread = resolveThread(session.threadKey);
       if (!thread) return false;
       if ((thread.projectId ?? null) !== session.projectId || (thread.worktreeId ?? null) !== session.worktreeId) return false;
     }
@@ -262,7 +264,7 @@ export function ThreadInspectorSurface({
       width={width}
       resizeHandle={panel.open && <Handle />}
       onQuickLaunch={action => { if (action === "diff") actions.openDiffTab(threadKey, "working"); }}
-      diffContent={panel.open && tab?.kind === "diff" && <DiffReview key={threadKey + tab.id} threadId={threadKey} tab={tab} narrow={width < 560} />}
+      diffContent={canRead && panel.open && tab?.kind === "diff" && <DiffReview key={JSON.stringify([threadKey, binding.projectId, binding.worktreeId, tab.id])} binding={binding} threadId={threadKey} tab={tab} narrow={width < 560} />}
       fileContents={path ? { [path]: content } : {}}
       onRetryFile={() => void retry()}
       onReloadFile={handleReloadFile}

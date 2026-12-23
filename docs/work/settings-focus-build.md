@@ -42,3 +42,21 @@ ref: https://github.com/cacayue/workloom/issues/472
 - .local/focus/electron-debug：解包版因 chrome-sandbox 权限不符中止。桌面维护者需在支持沙箱的环境验证导入冲突；Web 导出不能代替。保留首次失败记录 fast、fast2、check、matrix。
 - v1 后差异：主题和发送沿用分段控件；模型摘要优先实例默认与收藏，保留自定义模型；Web 导出、桌面导入，项目保留归档与恢复。交用户复核，不视为新签字。独立验收仍待安排。
 - 根检查：pnpm run check 全部六项通过，pnpm test 39 文件 344 项通过。见 .local/focus/final-check、final-test。
+
+### S · Settings Focus v1 · verifying
+复验 .local/settings-live/answer.html。偏离：仅修正中英文筛选分区提示、读屏名和空态，不改变点击定位与开关分离。隔离 Host + 干净 Chrome，1440/400 双主题五区，S-ledger 搜索、双 Codex 关闭状态保留，Pi 选择不启用，手动启用后同目录换进程读回 true，再关写盘 false（on/off.json、host、restart）。错误路径清空成功，仍无可用 Pi；全关时新会话为选择服务商。/model 和设置 Esc 还焦，保留起草光标 3。窄窗 Ctrl+B 浮层内 Ctrl+, 未开设置（keys.log），Esc 后再开、定位 Ctrl+Shift+E、PageDown 187、Esc 成功（keys2.log）。Linux 不代验 macOS。沿用原空样本 32→2；多实例有项目缺同数据原版，不计达标，模型可用性、真实账号和安装版仍待验。
+tokens:check、check:fast、storybook:build 通过；settings-page.stories-BZqEewf7.js，ui:inspect 三项双主题双宽见 inspect/run-qo64h0。S 开发自验至此，增量另归 B3。
+
+### S 复核 · 1 个项目、4 个关闭实例
+
+2026-12-22：以 #473 合入前的桌面源码 4dfeb874 和当前工作树的桌面源码（6d76e677 加本地差量）分别连接同一隔离开发 Host。使用 S-ledger 和相同设置副本，Codex、Pi、Antigravity、Codex Ledger 全部关闭。每版新开 Chrome 会话，简体中文、Loom Vellum、1440×900，从 Ctrl+, 依次进入五区。整页计数，包括滚动范围内的默认内容，不展开详情。操作、控件值、普通标签和风险提示不计；重复出现逐条计。两版都保留的环境变量接管行各计一条。
+
+| 分区 | 原版 → 当前 | 原版状态文案明细 |
+|---|---:|---|
+| 通用 | 1 → 0 | 当前语言 |
+| 提供方 / 服务商 | 7 → 0 | 已禁用 5 处、模型计数、无匹配 |
+| 工作区 | 6 → 0 | 分组计数 2、目录路径 2、分支、无关联工作树 |
+| 快捷键 | 0 → 0 | 无 |
+| 系统与存储 | 22 → 1 | 连接 2、注册与健康计数 5、配置状态和说明及路径和版本 4、五项路径与大小或缺失 10、环境接管 1 |
+
+合计 36 → 1，减少 35/36（97.2%），该样本达到 80% 目标。与原空配置样本分开，无法推断登录后可用模型的数量和呈现。截图与整页文本在 `.local/ux-serial/settings-pair/{old,new}{0..4}.{png,txt}`，最终 log 显示两版均使用 Inter 和 JetBrains Mono。最初缺少历史 tsconfig.base.json，补齐后独立临时目录的字体请求受 Vite 目录限制，首次记录保留在 first-vite.log 和 font-fallback/。最终在工作树的本地资料目录复放同版桌面资源。开关另查 .local/settings-live/on.log 和 off.log：Pi 选择后仍关闭，手动开启，重启后读回开启，再关闭，Esc 返回光标偏移 3。真实模型可选性、桌面导入和安装版仍待验。

@@ -1,4 +1,3 @@
-import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { SquarePen, Undo2, X } from "lucide-react";
 import type { ThreadSummary } from "@workloom/contracts";
@@ -41,8 +40,8 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
       <button
         type="button"
         aria-current={active ? "true" : undefined}
-        aria-label={t("draftLabel", { project, title })}
         title={title}
+        data-draft-return={draft.id}
         onClick={onOpen}
         className={cn(
           "motion-interactive grid w-full cursor-pointer grid-cols-[minmax(0,1fr)] gap-1 rounded-md border border-draft-border bg-draft px-2 py-1.5 text-left",
@@ -51,6 +50,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
         )}
       >
         <span className={cn("flex w-full items-center gap-1.5 text-[11.5px]/4 text-secondary", canDiscardDraft(draft) && "pr-5")}>
+          <span className="sr-only">{t("drafts")}</span>
           <SquarePen className="size-3 shrink-0 text-amber" strokeWidth={1.8} aria-hidden="true" />
           {projectId && <ProjectBadge projectId={projectId} name={project} compact />}
           <span data-i18n-preserve className="min-w-0 truncate text-secondary">{project}</span>
@@ -76,18 +76,18 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   );
 }
 
-export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle, renderButton }: {
+export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle, intentProps }: {
   thread: ThreadSummary;
   project: string | undefined;
   active: boolean;
   settling?: boolean;
   onOpen: () => void;
   onUnsettle?: () => void;
-  renderButton?: (button: ReactElement) => ReactElement;
+  intentProps?: React.HTMLAttributes<HTMLButtonElement>;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const title = thread.title;
-  const button = <button
+  const button = <button {...intentProps}
     type="button"
     aria-current={active ? "true" : undefined}
     title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}
@@ -102,7 +102,7 @@ export function CompactThreadRow({ thread, project, active, settling, onOpen, on
   if (!onUnsettle) return button;
   return (
     <div className="group relative">
-      {renderButton ? renderButton(button) : button}
+      {button}
       <Tooltip content={t("unsettle")} side="right">
         <Button
           size="iconSm"

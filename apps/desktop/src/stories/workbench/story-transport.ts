@@ -1,3 +1,5 @@
+import { STORY_PROVIDERS, INITIAL_PRESETS, INITIAL_CREWS, validateCatalogSnapshot, validateSavePreset, validateSaveCrew } from "@/components/workbench/execution-presets-fixtures";
+import { presetsContract, runDetailsContract } from "@workloom/contracts";
 import { projectResponses, type WorkspaceFixture } from "./story-projects";
 import { themeStorageKey } from "@/stores/theme-key";
 import { THREAD_INDEX_STREAM_PATH, defaultServerSettings, settingsContract, workspaceFileReadResponseSchema, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
@@ -11,12 +13,21 @@ const scenes = ["draft", "sidebar", "conversation", "approval", "question", "fai
 export type Scene = typeof scenes[number];
 import { useRightPanelStore } from "@/stores/right-panel-store";
 
-type Fault = "outcomeUnknown" | "providerUnavailable" | "http500" | "unknownCode" | "missingCode" | "AlreadyExists" | "commandConflict" | "wrongReceipt";
+type Fault = "invalidInput" | "outcomeUnknown" | "providerUnavailable" | "http500" | "unknownCode" | "missingCode" | "AlreadyExists" | "commandConflict" | "wrongReceipt";
 interface Options {
   workspace?: WorkspaceFixture;
+  projectInput?: boolean;
+  loseQueueReceipt?: boolean;
+  bindingOnVerify?: Pick<ThreadSummary, "projectId" | "worktreeId">;
+  refreshedProvider?: ServerProvider;
+  team?: boolean;
+  preflight?: boolean;
   workspaceCatalog?: boolean;
   surface?: boolean;
   inspectorFile?: boolean;
+  replyText?: string;
+  reviewFiles?: Record<string, string>;
+  exchange?: { prompt: string; followUp: string; answer: string };
   settings?: boolean;
   providers?: readonly ServerProvider[];
   history?: boolean;
@@ -44,6 +55,7 @@ function checked(schema: Output | undefined, value: unknown, where: string) {
   return result.data;
 }
 export function storyTransport(id: string, scene: Scene, options: Options = {}) {
+  if (options.team) options = { ...options, providers: STORY_PROVIDERS };
   const liveStartedAt = new Date(Date.now() - 8000).toISOString();
   if (!scenes.includes(scene)) throw new Error(`Unsupported workbench scene: ${scene}`);
   if (window.workbenchFixture) return; // Storybook runs beforeEach again on toolbar changes.
@@ -68,6 +80,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       refund: { prompt: "", acceptedRun: busy.runId, pendingMessage: { runId: busy.runId, text: "Already accepted" } },
     } : scene === "failure" ? { refund: { prompt: "重新核对退款上限" } } : {} });
   }
+  let presets = options.team ? [...INITIAL_PRESETS] : [];
+  let crews = options.team ? [...INITIAL_CREWS] : [];
   const workspace = options.workspace;
   const readProject = workspace && projectResponses(workspace);
   useUiStore.setState({ pinnedThreadIds: ["pinned"], threadLastVisitedAt: backup ? ui.threadLastVisitedAt : {}, rightSurfaceWidth: 400, settingsOpen: !!options.settings || !!workspace?.settingsProject,
@@ -86,7 +100,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   let failed = scene === "failure";
   let healthChecks = 0;
   let attemptStep = 0;
-  const rows: ThreadSummary[] = workspace ? [...workspace.rows] : scene === "draft" ? [] : [{ ...row, activeRun: activeId ? busy : null },
+  const rows: ThreadSummary[] = workspace ? [...workspace.rows] : scene === "draft" ? [] : [{ ...row, title: options.exchange?.prompt ?? row.title, activeRun: activeId ? busy : null },
     { ...row, id: "pinned", title: "订单状态变更的验收清单", createdAt: earlier, updatedAt: earlier },
     { ...row, id: "worker", title: "排查重复记账", createdAt: "2026-11-29T08:00:00Z", updatedAt: "2026-11-29T08:00:00Z", activeRun: busy },
     { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
@@ -121,6 +135,14 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
 
   type Mutable<T> = { -readonly [K in keyof T]: T[K] };
   const inputs: Mutable<ThreadInput>[] = [];
+  if (options.preflight) {
+    const current = rows.find(item => item.id === row.id);
+    if (current) rows[rows.indexOf(current)] = { ...current, queueState: "paused", queuePauseReason: "preflight_failed" };
+    inputs.push({ id: "review-head", threadId: row.id, prompt: "核对退款凭证", deliveryMode: "queue", createdAt: at, updatedAt: at,
+      targetRunId: null, position: 0, sourceKind: "user", continuation: null,
+      policy: context("gpt-5.4").policy, selection: context("gpt-5.4").selection, attachments: [],
+      lastPreflightError: { code: "Provider:Unavailable", message: "所选模型不可用，请编辑队首消息。" }, status: "queued" });
+  }
   const cursors = new Map<string, number>();
   const sources = new Map<string, FixtureSource>();
   class FixtureSource extends EventTarget {
@@ -152,6 +174,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     cursors.set(threadId, seq);
     sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "inputUpdated", input } } });
   }
+  let lost: { commandId: string; inputId: string; threadId: string; acceptedAt: string } | undefined;
   const faults = new Map<string, Fault>();
   if (options.fault && !sessionStorage.getItem(backupKey + ":fault")) faults.set(options.fault.path, options.fault.kind);
   const requests: WorkbenchFixture["requests"][number][] = [];
@@ -188,8 +211,17 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       entry.status = status;
       return Response.json(data, { status });
     }
+    if (options.reviewFiles && method === "GET" && path === "/api/threads/refund/workspace-file") {
+      const file = new URLSearchParams(search).get("path") ?? "";
+      const content = options.reviewFiles[file];
+      if (typeof content === "string") return json(workspaceFileReadResponseSchema, {
+        path: file, content, sizeBytes: new TextEncoder().encode(content).length, mimeType: "text/plain",
+      });
+    }
     if (options.inspectorFile && method === "GET" && path === "/api/threads/refund/workspace-file" && new URLSearchParams(search).get("path") === "./refund.md") {
-      const content = "# 预览中的退款说明";
+      const content = options.bindingOnVerify
+        ? "# " + (rows.find(item => item.id === row.id)?.worktreeId ? slot.checkoutPath : project.workspaceRoot)
+        : options.replyText ? "# 退款规则\n\n## 第 4 条 · 部分退款与在途金额\n\n可退金额以实付金额为限，扣除已退金额和处理中金额。失败后释放预留金额。" : "# 预览中的退款说明";
       return json(workspaceFileReadResponseSchema, { path: "./refund.md", content, sizeBytes: new TextEncoder().encode(content).length, mimeType: "text/markdown" });
     }
     const fault = faults.get(path);
@@ -197,8 +229,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       faults.delete(path);
       if (options.fault?.path === path) sessionStorage.setItem(backupKey + ":fault", "used");
       if (fault !== "commandConflict" && fault !== "wrongReceipt") {
-        const code = { outcomeUnknown: "Runtime:OutcomeUnknown", providerUnavailable: "Provider:Unavailable", http500: "Server:InternalError", unknownCode: "Story:Unknown", AlreadyExists: "Thread:AlreadyExists", missingCode: undefined }[fault];
-        return json(errorEnvelopeSchema, { error: { ...(code && { code }), message: fault === "providerUnavailable" ? "检测服务暂不可用，请重试。" : "Fixture diagnostic" } }, fault === "AlreadyExists" || fault === "outcomeUnknown" ? 409 : fault === "providerUnavailable" ? 503 : 500);
+        const code = { invalidInput: "Http:InvalidInput", outcomeUnknown: "Runtime:OutcomeUnknown", providerUnavailable: "Provider:Unavailable", http500: "Server:InternalError", unknownCode: "Story:Unknown", AlreadyExists: "Thread:AlreadyExists", missingCode: undefined }[fault];
+        return json(errorEnvelopeSchema, { error: { ...(code && { code }), message: fault === "providerUnavailable" ? "检测服务暂不可用，请重试。" : "Fixture diagnostic" } }, fault === "invalidInput" ? 400 : fault === "AlreadyExists" || fault === "outcomeUnknown" ? 409 : fault === "providerUnavailable" ? 503 : 500);
       }
       if (method !== "POST" || !(path.endsWith("/send") || path.endsWith("/launch"))) throw new Error(`${where}: unsupported ${fault}`);
     }
@@ -216,6 +248,12 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       request.signal.throwIfAborted();
       request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
     });
+    if (options.refreshedProvider && method === "POST" && path === "/api/providers/refresh-instance" && body.instanceId === options.refreshedProvider.instanceId) {
+      const refreshed = options.refreshedProvider;
+      const providers = options.providers?.map(item => item.instanceId === refreshed.instanceId ? refreshed : item) ?? [];
+      options = { ...options, providers };
+      return json(providersContract.refreshInstance["~orpc"].outputSchema, { providers });
+    }
     if ((method === "GET" && path === "/api/providers") || (method === "POST" && path === "/api/providers/refresh"))
       return json(providersContract[method === "GET" ? "list" : "refresh"]["~orpc"].outputSchema,
         { providers: options.providers ?? [{ ...provider, supportsSteer: true, status: scene === "degraded" ? "warning" : "ready" }] });
@@ -223,6 +261,39 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       return json(providersContract.workspace["~orpc"].outputSchema, {
         cwd: body.cwd, instanceId: body.instanceId, checkedAt: at, skills: [], slashCommands: [], invalidFiles: [], invalidReferences: [],
       });
+    if (options.projectInput) {
+      if (method === "DELETE" && path.startsWith("/api/attachments/pending-")) {
+        entry.status = 204;
+        return new Response(null, { status: 204 });
+      }
+      if (path.endsWith("/diff/summary")) return json(threadsContract.gitDiffSummary["~orpc"].outputSchema, { kind: "unavailable" });
+      if (path.endsWith("/board")) return json(threadsContract.board["~orpc"].outputSchema,
+        { cursor: 0, blocks: [], checkedThrough: [], removedBlockIds: [] });
+      if (path === "/api/run-details/query") return json(runDetailsContract.query["~orpc"].outputSchema,
+        { mode: "replace", throughSeq: 0, cursor: "empty", hasMore: false, gaps: [], entries: lost && body.by === "command" && body.id === lost.commandId ? [
+          { key: "command:" + lost.commandId, fact: { command_id: lost.commandId, input_id: lost.inputId, run_id: null, created_at: lost.acceptedAt } },
+          { key: "input:" + lost.inputId, fact: { id: lost.inputId, status: "queued", delivery: "queued", delivery_mode: "queue" } },
+        ] : [], timings: [], clickToVisible: [], firstToken: [] });
+      if (method === "GET" && path.endsWith("/files")) {
+        const query = new URLSearchParams(search).get("query") ?? "";
+        return json(projectsContract.searchFiles["~orpc"].outputSchema, { items: ["rules/refund.md", "summary.md"].filter(name => name.includes(query)).map(path => ({ path })) });
+      }
+      if (path === "/api/presets/catalog" || path.startsWith("/api/crews/")) {
+        const data = validateCatalogSnapshot(presets, crews, options.providers ?? [provider], new URLSearchParams(search).get("projectId"));
+        if (path.startsWith("/api/crews/")) return json(presetsContract.getCrew["~orpc"].outputSchema, data.crewDetails[path.split("/").at(-1)!]);
+        return json(presetsContract.getCatalog["~orpc"].outputSchema, { presets, presetSummaries: data.presetSummaries, crews: data.crewSummaries });
+      }
+      if (method === "PUT" && path === "/api/presets") {
+        const saved = validateSavePreset(body, presets);
+        presets = [...presets.filter(item => item.id !== saved.id), saved];
+        return json(presetsContract.savePreset["~orpc"].outputSchema, saved);
+      }
+      if (method === "PUT" && path === "/api/crews") {
+        const saved = validateSaveCrew(body, crews);
+        crews = [...crews.filter(item => item.id !== saved.id), saved];
+        return json(presetsContract.saveCrew["~orpc"].outputSchema, saved);
+      }
+    }
     if (readProject && (path.startsWith("/api/projects") || path.startsWith("/api/filesystem/"))) {
       const response = await readProject(request, body);
       if (response) { entry.status = response.status; return response; }
@@ -289,6 +360,9 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         : { kind: "manual_resume", inputId: "input-2" });
     }
     if (method === "POST" && path.endsWith("/send") && body.deliveryMode && body.deliveryMode !== "auto") {
+      if (lost && lost.commandId === body.commandId && lost.threadId === threadId) {
+        return json(threadsContract.send["~orpc"].outputSchema, { kind: "accepted", receipt: { ...lost, scope: "local", runId: null } });
+      }
       const id = crypto.randomUUID();
       const steer = body.deliveryMode === "steer";
       inputs.push({ id, threadId, prompt: body.prompt, deliveryMode: body.deliveryMode, createdAt: at, updatedAt: at,
@@ -296,6 +370,10 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         policy: body.policy ?? null, selection: body.selection ?? null, attachments: [], lastPreflightError: null,
         status: steer ? "dispatched" : "queued" });
       publishInput(inputs.at(-1)!);
+      if (options.loseQueueReceipt && !lost && !steer) {
+        lost = { commandId: body.commandId, inputId: id, threadId, acceptedAt: liveStartedAt };
+        return json(errorEnvelopeSchema, { error: { code: "Runtime:OutcomeUnknown", message: "Receipt unavailable" } }, 409);
+      }
       return json(threadsContract.send["~orpc"].outputSchema, { kind: "accepted", receipt: {
         scope: "local", commandId: body.commandId, threadId, inputId: id, runId: steer ? busy.runId : null, acceptedAt: at,
       } });
@@ -306,7 +384,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       if (fault === "commandConflict") return json(schema, { kind: "commandConflict" });
       const threadId = launch ? body.threadId : decodeURIComponent(path.split("/")[3]!);
       const outcome = launch ? undefined : sendOutcomes.shift();
-      const thread = { ...row, ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), activeRun: busy };
+      const thread = { ...(options.projectInput ? rows.find(item => item.id === threadId) ?? row : row), ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), activeRun: busy };
       const receipt = { scope: LOCAL_COMMAND_SCOPE, commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: outcome === "queuedInput" ? null : "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         throughSeq++;
@@ -325,11 +403,15 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       return json(schema, { kind: "accepted", ...(launch && { thread }), receipt });
     }
     const thread = rows.find(item => path === "/api/threads/" + item.id);
+    if (thread && options.bindingOnVerify && new URLSearchParams(search).get("includeHistory") === "false" &&
+        requests.some(item => item.path === path + "/send" && item.status === 409)) {
+      Object.assign(thread, options.bindingOnVerify);
+    }
     if (method === "GET" && thread) {
       const running = thread.id === activeId;
       const resumed = options.restartContinuation && thread.id === row.id;
       const extended = (resumed || options.history) && thread.id === row.id;
-      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
+      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: options.projectInput && running ? liveStartedAt : at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
       const steps = options.attempts ?? [];
       const queued = queuedRun && thread.id === row.id;
       const snapshot: ThreadSnapshotWithHistory = { inputs: threadInputs, thread: { ...thread, activeRun: queued ? { ...busy, status: "queued" } : running ? busy : thread.activeRun }, throughSeq: cursors.get(thread.id) ?? 2,
@@ -340,9 +422,10 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
             : queued ? [{ id: run.id, inputId: run.inputId, threadId: run.threadId, createdAt: at, status: "queued" as const }] : running ? [{ ...run, status: "running" as const }] : [])],
         history: [{ status: "available", binding, value: { threadId: thread.id, providerThreadId: binding.providerThreadId, capturedAt: at,
           title: thread.title, latestTurn: null, pendingRequests: [], toolCalls: [], messages: thread.id === row.id ? [
-            { providerTurnId: "turn-1", messageId: "u1", role: "user", text: "部分退款的金额如何校验？" },
-            { providerTurnId: "turn-1", messageId: "a1", role: "assistant", text: options.inspectorFile ? "[退款规则文件](./refund.md)" : "**退款规则**以分为单位，不能超过实际支付额。\n\n```ts\nconst remaining = paid - refunded;\n```" },
-            { providerTurnId: "turn-2", messageId: "u2", role: "user", text: resumed ? "Continue where you left off. Check the previous action before repeating it." : "请对照入账凭证复核这条规则。" },
+            { providerTurnId: "turn-1", messageId: "u1", role: "user", text: options.exchange?.prompt ?? "部分退款的金额如何校验？" },
+            { providerTurnId: "turn-1", messageId: "a1", role: "assistant", text: options.replyText ?? (options.inspectorFile ? "[退款规则文件](./refund.md)" : "**退款规则**以分为单位，不能超过实际支付额。\n\n```ts\nconst remaining = paid - refunded;\n```") },
+            { providerTurnId: "turn-2", messageId: "u2", role: "user", text: resumed ? "Continue where you left off. Check the previous action before repeating it." : options.exchange?.followUp ?? "请对照入账凭证复核这条规则。" },
+            ...(options.exchange ? [{ providerTurnId: "turn-2", messageId: "a2", role: "assistant" as const, text: options.exchange.answer }] : []),
           ] : [] } }] };
       return json(threadsContract.snapshot["~orpc"].outputSchema, { ...snapshot, ...workspace?.snapshots?.[thread.id] });
     }

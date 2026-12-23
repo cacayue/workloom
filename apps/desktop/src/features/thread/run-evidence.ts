@@ -5,11 +5,11 @@ type Entry = RunDetailsPage["entries"][number];
 export type Observation = Extract<Entry, { point: unknown }>;
 export type Fact = Extract<Entry, { fact: unknown }>["fact"];
 export type InspectionSource =
-  | { kind: "member"; id: string; parentId: string; delegationId: string; runId: string | null }
+  | { kind: "member"; id: string; parentId: string; delegationId: string; runId: string | null; attemptId: string | null }
   | { kind: "approval"; id: string; attemptId: string | null }
   | { kind: "run"; id: string };
 export type Locate = (source: InspectionSource) => void;
-export type InspectionOrigin = { target: RunDetailsQuery; button: HTMLButtonElement };
+export type InspectionOrigin = { target: RunDetailsQuery; button: HTMLButtonElement; offset?: number };
 
 export function originalMessage({ target, button }: InspectionOrigin) {
   if (button.isConnected && target.by !== "input") return button;

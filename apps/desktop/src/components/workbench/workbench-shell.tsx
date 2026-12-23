@@ -1,3 +1,6 @@
+import { Weave } from "../ui/weave";
+import "./paper-scale.css";
+import { useDraftLabel } from "@/features/thread/project-input";
 import type { DesktopCommand } from "@/lib/desktop";
 import { ThreadSettings } from "@/features/thread/thread-settings";
 import { WorkbenchSettings } from "./workbench-settings";
@@ -10,13 +13,13 @@ import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { UsageDialog } from "@/features/usage/usage-dialog";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
-import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
+import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -74,11 +77,7 @@ function IconRail({ openUsage, running, openDiagnostics, returnToConversation }:
     <nav aria-label={t("workbench")} className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-r border-hairline bg-canvas py-2">
       <Tooltip content={t("home")}>
         <Button size="icon" className="mb-1 text-primary" aria-label={t("home")} onClick={returnToConversation}>
-          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
-            <rect x="1.5" y="1.5" width="13" height="13" rx="3" stroke="currentColor" strokeOpacity=".32" strokeWidth="1.2" />
-            <path d="M4.3 5.5L6.3 10.5L8 7L9.7 10.5L11.7 5.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="12.5" cy="3.5" r="1.4" className="fill-sage" />
-          </svg>
+          <Weave size={16} />
         </Button>
       </Tooltip>
       <Tooltip content={running ? t("activeRuns") : t("runs")}>
@@ -154,6 +153,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
 }
 
 export function WorkbenchShell() {
+  const draftLabel = useDraftLabel();
   const settings = useSettings().snapshot.data?.settings;
   const { t } = useTranslation("workbench");
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
@@ -176,6 +176,9 @@ export function WorkbenchShell() {
   const [sidebarOpen, setSidebarOpen] = useState(!viewport.matches);
   const activeParsed = activeId ? parseTabId(activeId) : null;
   const activeThreadId = activeParsed?.kind === "thread" ? activeParsed.value : undefined;
+  const activeBinding = activeThreadId ? index.byId.get(activeThreadId) : undefined;
+  const binding = activeParsed?.kind === "draft"
+    ? drafts[activeParsed.value]?.binding ?? generalBinding : activeBinding ?? generalBinding;
   const threadKey = activeThreadId ?? "__draft__";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
   const surfaceModal = surfaceOpen && overlayWidth;
@@ -209,7 +212,44 @@ export function WorkbenchShell() {
     if (activeThreadId && completedAt) useUiStore.getState().markThreadVisited(activeThreadId, completedAt);
   }, [activeThreadId, completedAt]);
 
+  const activeDraft = activeParsed?.kind === "draft" ? drafts[activeParsed.value] : undefined;
+  const drawerDestination = useRef<number | null>(null);
+  const closingDrawer = useRef(false);
+  function travel(offset: -1 | 1) {
+    if (drawerOpen) drawerDestination.current = tabs.historyIndex + offset;
+    tabs.travel(offset);
+  }
+
+  const dismissDrawer = useCallback(() => {
+    closingDrawer.current = true;
+    setSidebarOpen(false);
+  }, []);
+  // The drawer owns focus until React removes inert from the conversation.
+  useLayoutEffect(() => {
+    const destination = drawerDestination.current;
+    if (drawerOpen) {
+      // At either end of history the pressed button becomes disabled and loses focus.
+      const focused = document.activeElement;
+      if (destination === tabs.historyIndex && (focused === document.body || focused?.matches("[data-draft-return]:disabled"))) {
+        document.getElementById("thread-sidebar")?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    drawerDestination.current = null;
+    if (!closingDrawer.current) return;
+    closingDrawer.current = false;
+    if (surfaceModal || document.querySelector('[aria-modal="true"]')) return;
+    const editor = document.getElementById("message-input");
+    if (destination === tabs.historyIndex && activeDraft && draftHasUserContent(activeDraft)
+      && editor?.dataset.restoredDraft === activeDraft.id && editor.isContentEditable && !editor.closest("[inert]")) {
+      editor.focus();
+      return;
+    }
+    document.getElementById("thread-sidebar-toggle")?.focus();
+  }, [drawerOpen, surfaceModal, tabs.historyIndex, activeDraft]);
+
   const toggleSidebar = useCallback(() => {
+    if (drawerOpen) return dismissDrawer();
     const nextOpen = !sidebarOpen;
     const focusInSidebar = document.getElementById("thread-sidebar")?.contains(document.activeElement);
     const focusOnToggle = document.activeElement?.id === "thread-sidebar-toggle";
@@ -217,16 +257,18 @@ export function WorkbenchShell() {
     if (!nextOpen ? (focusInSidebar || focusOnToggle) : (!narrow && focusOnToggle)) {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
-  }, [narrow, sidebarOpen]);
-  const dismissDrawer = useCallback(() => {
-    setSidebarOpen(false);
-    requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
-  }, []);
+  }, [dismissDrawer, drawerOpen, narrow, sidebarOpen]);
   function openDiagnostics() {
     useUiStore.getState().openSettings({ section: "system" });
   }
+  const source = useRef<HTMLElement | null>(null);
   const restoreSurfaceFocus = useCallback(() => {
-    requestAnimationFrame(() => document.getElementById("right-surface-toggle")?.focus());
+    const link = source.current;
+    source.current = null;
+    requestAnimationFrame(() => {
+      if (link?.isConnected && link.getClientRects().length) link.focus({ preventScroll: true });
+      else document.getElementById("right-surface-toggle")?.focus();
+    });
   }, []);
   function toggleSurface() {
     if (document.getElementById("thread-inspector-panel")?.contains(document.activeElement)) {
@@ -238,7 +280,7 @@ export function WorkbenchShell() {
   useOverlayFocus(surfaceModal ? "thread-inspector-panel" : drawerOpen ? "thread-sidebar" : null, () => {
     if (surfaceModal) { togglePanel(threadKey); restoreSurfaceFocus(); }
     else dismissDrawer();
-  });
+  }, surfaceModal);
 
   const focusActiveComposer = useCallback(() => {
     requestAnimationFrame(() => document.getElementById('message-input')?.focus());
@@ -268,14 +310,6 @@ export function WorkbenchShell() {
     replaceTab(latest ? `thread:${latest.id}` : `draft:${openOrReuseDraft(generalBinding).id}`);
   }, [activeId, index.error, index.loading, index.rows, replaceTab]);
 
-  function bindingOf(id: WorkbenchTabId | null): ThreadBinding {
-    if (!id) return generalBinding;
-    const parsed = parseTabId(id);
-    return parsed.kind === "draft"
-      ? useDraftStore.getState().drafts[parsed.value]?.binding ?? generalBinding
-      : index.byId.get(parsed.value) ?? generalBinding;
-  }
-
   function selectFromSidebar(id: WorkbenchTabId) {
     const target = parseTabId(id);
     const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
@@ -287,7 +321,7 @@ export function WorkbenchShell() {
   function openFromSidebar(withProject: boolean) {
     if (drawerOpen) setSidebarOpen(false);
     if (!withProject) { openGeneral(); return; }
-    const { projectId, worktreeId } = bindingOf(tabs.activeId);
+    const { projectId, worktreeId } = binding;
     openNewDraft(projectId === null ? generalBinding : { projectId, worktreeId });
     focusActiveComposer();
   }
@@ -330,13 +364,15 @@ export function WorkbenchShell() {
     else openGeneral();
   }
 
-  const binding = bindingOf(activeId);
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
   return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
-    <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      <a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
+    <div onClickCapture={event => {
+      const link = event.target instanceof Element && event.target.closest<HTMLElement>("article [data-file-link]");
+      if (link) source.current = link;
+    }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
+      <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={() => setUsageOpen(true)} openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div
@@ -345,7 +381,7 @@ export function WorkbenchShell() {
           className="motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
         />
       )}
-      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
+      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         onProjectAdded={addedId => {
           const parsed = latestTabs.current.activeId ? parseTabId(latestTabs.current.activeId) : null;
           if (bindUnboundDraft(parsed?.kind === "draft" ? parsed.value : undefined, addedId)) {
@@ -364,8 +400,8 @@ export function WorkbenchShell() {
           if (updated) setNotice(current => current === n ? null : current);
         }} />
       <div inert={drawerOpen} className="isolate flex min-w-0 flex-1 flex-col">
-        <div inert={surfaceModal}><WorkbenchTopBar threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
-          title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftTitle(drafts[activeParsed.value]) : t("untitled")) : index.byId.get(activeParsed.value)?.title ?? t("untitled")}
+        <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
+          title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : index.byId.get(activeParsed.value)?.title ?? t("untitled")}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} /></div>
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
@@ -383,7 +419,7 @@ export function WorkbenchShell() {
               </div>
             )}
             {activeId && <ThreadSettings.Provider value={settings}><Conversation key={tabs.handoffKey}
-              model={{ lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
+              model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
                 providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending,
@@ -411,7 +447,7 @@ export function WorkbenchShell() {
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
           </main>
-          <ThreadInspectorSurface binding={binding} threadsById={index.byId} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+          <ThreadInspectorSurface binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}

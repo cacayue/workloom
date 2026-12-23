@@ -94,7 +94,7 @@ export function ComposerBranchControl({
   const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
   const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
   const exactExists = branches.some(item => item.name.toLowerCase() === needle);
-  const canCreate = !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
+  const canCreate = (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
   const dirtyInMain = !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
 
   const triggerText = isolateInWorktree
@@ -167,8 +167,8 @@ export function ComposerBranchControl({
                 ref={searchRef}
                 value={query}
                 onValueChange={setQuery}
-                aria-label={t(isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
-                placeholder={t(isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
+                aria-label={t(!branches.length && !projectGit.head ? "inputSearch" : isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
+                placeholder={t(!branches.length && !projectGit.head ? "inputSearch" : isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
                 className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs text-primary placeholder:text-muted focus:border-strong"
               />
             </div>
@@ -213,6 +213,8 @@ export function ComposerBranchControl({
 
               {loading && branches.length === 0 ? (
                 <p className="px-2 py-3 text-center text-xs text-secondary">{t("workspaceBranchesLoading")}</p>
+              ) : !branches.length && !projectGit.head && !error ? (
+                <p className="px-2 py-3 text-xs text-secondary">{t("inputUnborn")}</p>
               ) : isolateInWorktree ? (
                 allBaseBranches.length === 0 ? (
                   <p className="px-2 py-3 text-center text-xs text-muted">{t("workspaceBranchesEmpty")}</p>
@@ -271,6 +273,7 @@ export function ComposerBranchControl({
                                     <span data-i18n-preserve className="truncate font-mono-code text-xs text-primary">
                                       {slotLabel(slot, t)}
                                     </span>
+                                    {branches.some(item => item.occupiedSlotId === slot.id) && <span className="shrink-0 text-xs text-secondary">{t("inputOccupied")}</span>}
                                     {slot.readonly && <span className="shrink-0 text-[11px] text-secondary">· {t("slotReadonly")}</span>}
                                     {!usable && <span className="shrink-0 text-[11px] text-amber">· {t("slotInvalid")}</span>}
                                   </span>

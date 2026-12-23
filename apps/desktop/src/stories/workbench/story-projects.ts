@@ -8,6 +8,7 @@ export interface WorkspaceFixture {
   rows: readonly ThreadSummary[];
   snapshots?: Record<string, Pick<ThreadSnapshotWithHistory, "pendingRequests" | "runs">>;
   mainBranch: string;
+  unborn?: boolean;
   branches?: readonly string[];
   collapsed?: readonly string[];
   visits?: Record<string, string>;
@@ -50,8 +51,8 @@ export function projectResponses(fixture: WorkspaceFixture) {
     const index = projects.findIndex(p => p.id === projectId);
     const project = projects[index];
     if (!project) return;
-    const branch = heads.get(project.id) ?? null;
-    const overview = { isGit: branch !== null, branch, dirty: false, head: null };
+    const branch = fixture.unborn ? null : heads.get(project.id) ?? null;
+    const overview = { isGit: branch !== null || !!fixture.unborn, branch, dirty: false, head: null };
     const bound = slots.filter(s => s.projectId === project.id);
     if (method === "GET" && action === "git-overview") return json("gitOverview", overview);
     if (method === "GET" && action === "worktree-slots") return json("listWorktreeSlots", bound);

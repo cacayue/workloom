@@ -1,6 +1,7 @@
+import { Weave } from "@/components/ui/weave";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Layers3, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
@@ -12,12 +13,10 @@ export interface DraftHeroLayoutProps {
   composerLead?: ReactNode;
   composer: ReactNode;
   runningThreads?: number;
-  workspaceBrief?: ReactNode;
   projectName?: string | undefined;
   fallbackProject?: { id: string; name: string } | undefined;
   contextDisabled?: boolean;
   onSelectProject?: ((projectId: string | null) => void) | undefined;
-  onStarterPrompt?: (text: string) => void;
 }
 
 export function DraftHeroLayout({
@@ -27,13 +26,11 @@ export function DraftHeroLayout({
   conversation,
   composerLead,
   composer,
-  workspaceBrief, runningThreads = 0, projectName,
+  runningThreads = 0, projectName,
   fallbackProject,
   contextDisabled = false,
   onSelectProject,
-  onStarterPrompt,
 }: DraftHeroLayoutProps) {
-  const { t } = useTranslation("workbench");
   const anchorRef = useRef<HTMLDivElement>(null);
   const briefRef = useRef<HTMLDivElement>(null);
   const farewell = useRef<{ node: HTMLElement; rect: DOMRect } | null>(null);
@@ -75,25 +72,13 @@ export function DraftHeroLayout({
       return () => { animation?.cancel(); ghost?.node.remove(); };
     }
   }, [active, continuityId]);
-  const starterPrompts = projectName
-    ? [
-        { key: "branch", text: t("starterProjectBranch", { project: projectName }) },
-        { key: "structure", text: t("starterProjectStructure", { project: projectName }) },
-        { key: "debug", text: t("starterProjectDebug") },
-      ]
-    : [
-        { key: "design", text: t("starterGeneralDesign") },
-        { key: "compare", text: t("starterGeneralCompare") },
-        { key: "error", text: t("starterGeneralError") },
-      ];
-
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className={active && banners ? "shrink-0 px-4 pt-4 sm:px-6" : "hidden"}>
         <div className="mx-auto max-w-[760px] space-y-2">{active ? banners : null}</div>
       </div>
 
-      <div className={active ? "hidden" : "relative flex min-h-0 flex-1"}>
+      <div data-conversation-frame className={active ? "hidden" : "relative flex min-h-0 flex-1"}>
         {!active ? conversation : null}
       </div>
 
@@ -106,28 +91,14 @@ export function DraftHeroLayout({
       >
         <div className={cn("relative mx-auto w-full max-w-[760px]", active && "my-auto shrink-0")}>
           {active ? (
-            <div ref={briefRef}><LiveWorkspaceBrief {...{projectName, runningThreads, workspaceBrief, fallbackProject, contextDisabled, onSelectProject}} /></div>
+            <div ref={briefRef}><LiveWorkspaceBrief {...{projectName, runningThreads, fallbackProject, contextDisabled, onSelectProject}} /></div>
           ) : null}
 
           {!active ? composerLead : null}
 
           <div ref={anchorRef}>{composer}</div>
 
-          {active && onStarterPrompt ? (
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
-              {starterPrompts.map(({ key, text }) => (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={contextDisabled}
-                  onClick={() => onStarterPrompt(text)}
-                  className="max-w-full rounded-full border border-hairline bg-surface px-2.5 py-1 text-[12px] text-secondary motion-interactive hover:border-strong hover:bg-hover hover:text-primary"
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
-          ) : null}
+
         </div>
       </div>
     </div>
@@ -135,14 +106,13 @@ export function DraftHeroLayout({
 }
 
 
-function LiveWorkspaceBrief({ projectName, runningThreads, workspaceBrief, fallbackProject, contextDisabled, onSelectProject }: Pick<DraftHeroLayoutProps, "runningThreads" | "projectName" | "workspaceBrief" | "fallbackProject" | "contextDisabled" | "onSelectProject">) {
+function LiveWorkspaceBrief({ projectName, runningThreads, fallbackProject, contextDisabled, onSelectProject }: Pick<DraftHeroLayoutProps, "runningThreads" | "projectName" | "fallbackProject" | "contextDisabled" | "onSelectProject">) {
   const { t } = useTranslation("workbench");
   return (<header className="min-w-0 pb-5 text-center [overflow-wrap:anywhere]">
-              {!projectName && <span className="mx-auto mb-2 flex w-fit items-center gap-1.5 text-xs font-semibold tracking-tight text-secondary"><Layers3 aria-hidden="true" className="size-4 text-signal" />Workloom</span>}
+              {!projectName && <span className="mx-auto mb-2 flex w-fit items-center gap-1.5 text-sm font-semibold tracking-[-0.025em] text-secondary"><Weave size={16} />Workloom</span>}
               <h1 className={cn("tracking-tight text-primary", projectName ? "text-heading" : "text-display")}>
                 {projectName ? t("draftHeadingInProject", { project: projectName }) : t("draftHeading")}
               </h1>
-              {projectName && workspaceBrief}
               {projectName && !!runningThreads && <p className="mt-1 text-xs text-signal">{t("runningThreads", { count: runningThreads })}</p>}
               {projectName ? (
                 onSelectProject ? (

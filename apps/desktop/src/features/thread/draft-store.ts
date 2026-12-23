@@ -49,8 +49,11 @@ export interface ThreadInput {
   chipDoc?: JSONContent | undefined;
   selection?: ModelSelection | undefined;
   runtimeMode?: RuntimeMode | undefined;
-  commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
+  commandId?: string; // Legacy ID-only drafts support inspection but cannot be replayed.
   pendingCommand?: FollowUpCommand;
+  // Local only. Absence on pre-upgrade drafts is not an unbound thread.
+  pendingBinding?: Pick<ThreadSummary, "projectId" | "worktreeId">;
+  editedSinceSend?: boolean;
   acceptedRun?: string;
   pendingMessage?: {
     runId: string;
@@ -263,10 +266,13 @@ export function withoutCommand(input: ThreadInput) {
   if (next.pendingCommand && next.pendingMessage?.runId === next.pendingCommand.commandId) delete next.pendingMessage;
   delete next.commandId;
   delete next.pendingCommand;
+  delete next.pendingBinding;
+  delete next.editedSinceSend;
   return next;
 }
 
 function clearAcceptedDraft(input: ThreadInput): ThreadInput {
+  if (input.editedSinceSend) return withoutCommand(input);
   return {
     ...withoutCommand(input),
     ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined }),
@@ -277,11 +283,16 @@ function clearAcceptedDraft(input: ThreadInput): ThreadInput {
   };
 }
 
+// A receipt fact establishes acceptance, not a new send or an optimistic message.
+export function settleReviewedCommand(id: string, commandId: string) {
+  updateThreadInput(id, input => input.pendingCommand?.commandId === commandId ? clearAcceptedDraft(input) : input);
+}
+
 export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
   setState(state => {
     const input = state.threadInputs[id];
     if (!input || snapshot.thread.id !== id) return state;
-    // Edits detach pendingCommand, including a replacement with identical text.
+    // A replacement draft belongs to the editor, even when its text matches the command.
     const command = input.pendingCommand;
     const released = command && snapshot.systemMarkers?.some(({ marker }) =>
       marker.markerKind === "steer_released" && marker.commandId === command.commandId);
@@ -307,7 +318,7 @@ export function commitAcceptedSend(id: string, receipt: {
       next.pendingMessage = {
         runId: receipt.runId,
         text: command.prompt,
-        chipDoc: input.chipDoc,
+        chipDoc: input.editedSinceSend ? undefined : input.chipDoc,
         attachments: command.attachments,
         ...(receipt.executionMentions?.length && { executionMentions: receipt.executionMentions }),
       };

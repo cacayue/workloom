@@ -7,7 +7,7 @@ export function useBreakpoint(query: MediaQueryList) {
   }, () => query.matches);
 }
 
-export function useOverlayFocus(id: string | null, dismiss: () => void) {
+export function useOverlayFocus(id: string | null, dismiss: () => void, focusClose = false) {
   const close = useEffectEvent(dismiss);
   useLayoutEffect(() => {
     if (!id) return;
@@ -18,7 +18,7 @@ export function useOverlayFocus(id: string | null, dismiss: () => void) {
     )).filter(el => el.tabIndex >= 0 && el.getClientRects().length && !el.closest("[inert]"));
     const initialTarget =
       panel.querySelector<HTMLElement>("[data-overlay-initial-focus]")
-      ?? (panel.tabIndex === -1 ? panel : null)
+      ?? (!focusClose && panel.tabIndex === -1 ? panel : null)
       ?? panel.querySelector<HTMLElement>("[data-overlay-close]")
       ?? controls()[0];
     initialTarget?.focus({ preventScroll: true });
@@ -52,5 +52,5 @@ export function useOverlayFocus(id: string | null, dismiss: () => void) {
     }
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [id]);
+  }, [id, focusClose]);
 }

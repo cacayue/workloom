@@ -135,8 +135,8 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
   return <>
     {threadId && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
     <ProgressiveOutlineRail turns={turns} sideGutter={sideGutter} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
-    <div ref={view} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
-      <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
+    <div ref={view} data-reading-viewport onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
+      <div className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
         {banners}
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
@@ -146,7 +146,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
         {offset !== undefined && <Button size="xs" disabled={page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>
     </div>
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1">
+    <div data-reading-actions className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1">
       {quote && !snapshot?.thread.archivedAt && <Button className="pointer-events-auto" size="xs" onMouseDown={e => e.preventDefault()} onClick={() => {
         onQuote(quote); window.getSelection()?.removeAllRanges(); document.getElementById("message-input")?.focus();
       }}>{t("quoteSelection")}</Button>}

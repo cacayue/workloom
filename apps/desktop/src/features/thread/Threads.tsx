@@ -10,11 +10,14 @@ import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
+import { LeaveRecovery } from "./recovery-exit";
+import { FrozenTarget } from "./project-input";
 import { InspectionAction } from "./run-inspection";
 import { InspectionLocation, LiveRunInspection } from "./live-run-inspection";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
-import type { CrewMixSelection } from "./draft-store";
-import { slotLabel, usableSlot, toQueueTrayItems } from "./composer-options";
+import { facts } from "./run-evidence";
+import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
+import { toQueueTrayItems } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
@@ -52,8 +55,6 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
   const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
-  const activeSlots = localDraft && project && slotsRead.isSuccess ? slots.filter(slot => !slot.readonly && usableSlot(slot, project)) : [];
-  const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
   const targetCwdReady = !binding?.projectId || !!targetCwd;
@@ -85,12 +86,43 @@ export function Conversation(props: Parameters<typeof useConversationController>
     }
     : null;
   const execution = props.useExecution?.(executionContext);
-  const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
   const rejectedId = failure?.params?.referenceId;
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
-  const message = rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
-  const commandId = failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
-  const composerMessage = commandId && failure?.params?.inspection !== "unavailable" ? <>
+  const resolved = failure?.kind === "sendUnconfirmed" && failure.commandId !== draft.pendingCommand?.commandId;
+  const message = resolved ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
+  const commandId = resolved || failure?.params?.inspection === "unavailable" ? undefined : failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
+  const original = localDraft?.pending ?? draft.pendingCommand;
+  const recoveryId = original?.commandId ?? composer.recoveryId;
+  const composerMessage = recoveryId && !sending ? <>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
+      <output>{t("inputUnknown")}</output>
+      <InspectionAction target={{ by: "command", id: recoveryId }} caption={t("inputCheck")} />
+      <details className="min-w-0">
+        <summary className="cursor-pointer text-primary">{t("inputRecovery")}</summary>
+        {original && <>
+          <p className="max-h-24 overflow-auto whitespace-pre-wrap break-all" data-i18n-preserve>{original.prompt}</p>
+          <FrozenTarget selection={original.selection} mode={original.policy?.runtimeMode} attachments={original.attachments} />
+        </>}
+        {composer.recoveryId && <p data-i18n-preserve>{t("inputOriginalTarget")} · {draft.pendingBinding
+          ? draft.pendingBinding.projectId === null ? t("noProject")
+            : [projects.find(item => item.id === draft.pendingBinding?.projectId)?.name ?? draft.pendingBinding.projectId,
+              slots.find(item => item.id === draft.pendingBinding?.worktreeId)?.checkoutPath ?? draft.pendingBinding.worktreeId ?? t("mainDirectory")].join(" / ")
+          : t("inputMissingBinding")}</p>}
+        {composer.bindingBlocked || composer.unverified === recoveryId
+          ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
+        {original && <Button size="sm" disabled={composer.bindingBlocked || composer.sendBlocked || !!edit || stopping} onClick={() => void send(false, original.prompt)}>{t("inputReplay")}</Button>}
+        {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
+      </details>
+    </div>
+    {localDraft && <InspectionLocation />}
+  </> : commandId && (failure?.kind === "sendRejected" || failure?.kind === "promoteRejected") ? <>
+    <div className="flex flex-wrap items-center gap-x-3">
+      <output className="text-amber">{tErr(failure.kind)}</output>
+      <InspectionAction target={{ by: "command", id: commandId }} caption={t("inputCheck")} />
+      <details><summary className="cursor-pointer">{t("inspectInspect")}</summary>{message}</details>
+    </div>
+    {localDraft && <InspectionLocation />}
+  </> : commandId ? <>
     <Banner tone="danger"><div className="flex items-center justify-between gap-2">
       <div className="min-w-0">{message || t("inspectReceipt")}</div>
       <InspectionAction target={{ by: "command", id: commandId }} />
@@ -106,10 +138,22 @@ export function Conversation(props: Parameters<typeof useConversationController>
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   return (
-    <LiveRunInspection threadId={id ?? localDraft?.reservedThreadId}
+    <LiveRunInspection onReviewed={(target, page) => {
+      if (!id || error || snapshot?.thread.id !== id || target.by !== "command" ||
+          draft.pendingCommand?.commandId !== target.id || sending) return;
+      const command = facts(page, "command").find(row => row.command_id === target.id);
+      if (!command?.input_id || facts(page, "rejection").length) return;
+      // Command facts omit the owner. Join the input to this thread's authorized snapshot.
+      const input = snapshot.inputs?.find(item => item.threadId === id && item.id === command.input_id);
+      const fact = facts(page, "input").find(row => row.id === command.input_id);
+      if (!input || !fact || fact.status !== input.status || fact.delivery_mode !== input.deliveryMode) return;
+      const queued = input.status === "queued" && fact.delivery === "queued" && !input.targetRunId;
+      const delivered = input.status === "dispatched" && fact.delivery === "delivered";
+      if (queued || delivered) settleReviewedCommand(id, target.id);
+    }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
     <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
-      {!localDraft && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
+      {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && !thread.archivedAt && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
               title={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
               aria-description={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
@@ -129,18 +173,11 @@ export function Conversation(props: Parameters<typeof useConversationController>
         banners={banners}
         projectName={project?.name}
         runningThreads={localDraft && project ? props.model.threadRows.filter(row => !row.archivedAt && row.projectId === project.id && row.activeRun?.status === "running").length : 0}
-        workspaceBrief={<div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 font-mono-code text-xs text-secondary empty:hidden">
-          {currentBranch && <span>{currentBranch}</span>}
-          {activeSlots.length > 0 && <span>Worktree × {activeSlots.length}</span>}
-          {dirtySlots > 0 && <span className="text-amber">{t("dirtySlots", { count: dirtySlots })}</span>}
-          {worktreeIssue && <span className="text-amber">{worktreeIssue}</span>}
-        </div>}
         fallbackProject={fallbackProject}
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
-        onStarterPrompt={text => { setPrompt(text); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }}
         conversation={
-          <TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
+          <TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={<>{banners}{delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
             onQuote={text => {
               const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
               const doc = composer.chipDoc;
@@ -154,7 +191,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         composerLead={
           <>
             {delegation?.dock}
-            {requests.length > 0 && <RuntimeRequestDock>
+            {!delegation?.decisions && requests.length > 0 && <RuntimeRequestDock>
               {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.attemptId, request.id])} threadId={id} request={request} disabled={!requestsReady} refresh={refresh} />)}
             </RuntimeRequestDock>}
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
@@ -182,7 +219,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             )}
           </div>
         ) :
-          <ConnectedComposer allowTargetMentions={isRootThread}
+          <ConnectedComposer draftSession={localDraft ?? (id && !edit ? draft : undefined)} previousMode={lastContextRun?.firstContext?.policy.runtimeMode} frozenAttachments={original?.attachments} unconfirmed={!!recoveryId && !edit} allowTargetMentions={isRootThread}
             execution={execution}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}

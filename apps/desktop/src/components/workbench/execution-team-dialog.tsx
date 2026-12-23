@@ -200,12 +200,12 @@ function ExecutionTeamDialogBody({
     setTab("presets");
     setEditorTarget({
       create: true,
-      repair: {
+      repair: missingId ? {
         kind: "open_settings_presets",
         presetId: missingId,
         ...(draft.crewId ? { crewId: draft.crewId } : {}),
         reason: t("crewMissingPresetLabel", { id: missingId }),
-      },
+      } : undefined,
     });
     setSubview("preset-editor");
     setFocusReturnHint("none");

@@ -369,7 +369,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     {delegation && [...unmatched].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-    {"finishedAt" in run && <RunChangedFilesCard threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
+    {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
   </section>;
 }, (a, b) => a.current === b.current && a.stopping === b.stopping && a.providers === b.providers &&
   a.pendingMessage === b.pendingMessage && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&

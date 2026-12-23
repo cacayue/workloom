@@ -1,3 +1,4 @@
+import { type Dispatch, type SetStateAction, useLayoutEffect, useRef } from "react";
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { RunDetailsPage } from "@workloom/contracts";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
@@ -82,7 +83,17 @@ function MemberEvent({ fact, field }: { fact: Fact; field: "at" | "claimed_at" |
   </li>;
 }
 
-export function MemberHistory({ page, locate }: Props) {
+// Retain only navigation state when leaving the result list. Reopened facts always come from the Host.
+export type MemberReading = { expanded: ReadonlySet<string>; selected?: string };
+
+export function MemberHistory({ page, locate, reading, setReading }: Props & {
+  reading: MemberReading;
+  setReading: Dispatch<SetStateAction<MemberReading>>;
+}) {
+  const previous = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    previous.current?.scrollIntoView({ block: "nearest" });
+  }, [reading.selected]);
   const { t } = useTranslation("workbench");
   const links = facts(page, "delegation");
   const history = facts(page, "history");
@@ -104,8 +115,12 @@ export function MemberHistory({ page, locate }: Props) {
         <div className="mb-1 flex items-center justify-between gap-2">
           <h3 className="break-all font-mono-code text-section">{id}</h3>
           {locate && typeof id === "string" && typeof parentId === "string" && typeof delegationId === "string" &&
-            <Button size="xs" onClick={() => locate({ kind: "member", id, parentId, delegationId,
-              runId: typeof link.bound_run_id === "string" ? link.bound_run_id : null })}>
+            <Button size="xs" ref={reading.selected === delegationId ? previous : undefined} onClick={() => {
+              setReading({ ...reading, selected: delegationId });
+              locate({ kind: "member", id, parentId, delegationId,
+                attemptId: typeof link.bound_attempt_id === "string" ? link.bound_attempt_id : null,
+                runId: typeof link.bound_run_id === "string" ? link.bound_run_id : null });
+            }}>
             {t("inspectMember")} <ArrowUpRight aria-hidden="true" />
           </Button>}
         </div>
@@ -114,7 +129,12 @@ export function MemberHistory({ page, locate }: Props) {
           {notification && <> · {t("inspectRecipient")} <code>{link.parent_thread_id}</code></>}
           {notification?.wake_run_id && <> · {t("inspectWake")} <code>{notification.wake_run_id}</code></>}
         </p>
-        <Collapsible.Root>
+        <Collapsible.Root open={reading.expanded.has(String(delegationId))} onOpenChange={open => {
+          const expanded = new Set(reading.expanded);
+          if (open) expanded.add(String(delegationId));
+          else expanded.delete(String(delegationId));
+          setReading({ ...reading, expanded });
+        }}>
           <Collapsible.Trigger className="group mt-1 flex min-h-8 w-full items-center gap-1 rounded-md text-left hover:bg-hover">
             <ChevronRight className="size-3.5 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
             <span>{typeof link.read_count !== "number" ? t("inspectReadUnknown") :

@@ -1,3 +1,4 @@
+import { useDraftLabel } from "@/features/thread/project-input";
 import { copyThreadReference } from "@/features/thread/reference-clipboard";
 import { useSettings } from "@/features/settings/use-settings";
 import { DiagnosticError } from "./diagnostic-error";
@@ -5,19 +6,18 @@ import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { PreviewCard } from "@base-ui/react/preview-card";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
 import { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
 import { RenameThreadDialog } from "./rename-thread-dialog";
-import { ThreadHoverCard, type HoverPayload, type SidebarThread } from "./thread-hover-card";
+import type { SidebarThread } from "./paper-scale";
 import { SidebarUndoNotice, type SidebarUndo } from "./sidebar-undo-notice";
 import { groupPriority, indicators, rowKind } from "./sidebar-status";
 import { SidebarThreadItem } from "./sidebar-thread-item";
 import type { Project, ThreadSummary } from "@workloom/contracts";
-import { draftHasUserContent, draftTitle, type DraftSession } from "@/features/thread/draft-store";
+import { draftHasUserContent, type DraftSession } from "@/features/thread/draft-store";
 import type { useThreadIndex } from "@/features/thread/thread-index";
 import { useUiStore } from "@/stores/ui-store";
 import { cn } from "@/lib/cn";
@@ -51,6 +51,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   notice: SidebarUndo | null; onExpire: () => void; onUndo: (notice: SidebarUndo) => void;
 }) {
   const { t } = useTranslation("workbench");
+  const draftLabel = useDraftLabel();
   const workbench = useSettings().snapshot.data?.settings.workbench;
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(true);
@@ -67,8 +68,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
 
-  const [hover] = useState(() => PreviewCard.createHandle<HoverPayload>());
-  useEffect(() => { hover.close(); }, [activeId, hover]);
   const intent = useThreadIntentPrefetch();
   const [filter, setFilter] = useState<string | null>();
   const [rename, setRename] = useState<ThreadSummary | null>(null);
@@ -137,7 +136,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       }
     }
     return <SidebarThreadItem key={thread.id} row={row} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
-      hover={hover} intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
+      intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
       pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} onOpen={id => open(`thread:${id}`)} onAction={perform} />;
   }
 
@@ -163,7 +162,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
   const visibleDrafts = onlyArchived ? [] : Object.values(drafts).flatMap(draft => {
     if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length)) return [];
-    const title = draftTitle(draft);
+    const title = draftLabel(draft);
     const { projectId } = draft.binding;
     if (filter !== undefined && projectId !== filter) return [];
     const project = projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject");
@@ -214,15 +213,15 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
             <PanelLeft aria-hidden="true" />
           </Button>
         </Tooltip>
-        <span className="mr-auto text-xs font-medium">Workloom</span>
+        <span className="mr-auto text-sm font-semibold tracking-[-0.025em]">Workloom</span>
         <Tooltip content={t("addProject")} side="bottom">
           <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
         </Tooltip>
         <Tooltip content={t("back")} side="bottom">
-          <Button size="iconSm" aria-label={t("back")} disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
+          <Button size="iconSm" data-draft-return="history" aria-label={t("back")} disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
         </Tooltip>
         <Tooltip content={t("forward")} side="bottom">
-          <Button size="iconSm" aria-label={t("forward")} disabled={!canGoForward} onClick={() => travel(1)}><ArrowRight aria-hidden="true" /></Button>
+          <Button size="iconSm" data-draft-return="history" aria-label={t("forward")} disabled={!canGoForward} onClick={() => travel(1)}><ArrowRight aria-hidden="true" /></Button>
         </Tooltip>
       </div>}
       <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
@@ -318,7 +317,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
             : <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
         </CollapsiblePanel>}
       </Collapsible.Root>}
-      <ThreadHoverCard handle={hover} />
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
         error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={() => setRename(null)}
         onRename={title => mutation.mutate({ id: rename.id, title })} />}

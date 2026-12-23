@@ -19,6 +19,7 @@ import type {
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { formatPreflightError } from "./thread-failure";
 import { canReviseQueued } from "./queue-actions";
 import { cn } from "@/lib/cn";
 
@@ -123,6 +124,7 @@ export function QueueTray({
   className,
 }: QueueTrayProps) {
   const { t } = useTranslation("workbench");
+  const { t: errorText } = useTranslation("errors");
   const [internalExpanded, setInternalExpanded] = useState(false);
 
   if (items.length === 0 && queueState !== "paused") return null;
@@ -139,10 +141,14 @@ export function QueueTray({
   const visibleItems = effectiveExpanded ? items : items.slice(0, collapseLimit);
   const hiddenCount = items.length - visibleItems.length;
 
-  const unknownSteer = items.some(item => item.lastPreflightError?.code === "Runtime:OutcomeUnknown");
-  const preflightGuide = items[0]?.needsModel ? "queueMissingModelGuide"
+  const failure = preflightError ?? items[0]?.lastPreflightError;
+  const detail = failure && formatPreflightError(failure, errorText);
+  const unknownSteer = failure?.code === "Runtime:OutcomeUnknown"
+    || items.some(item => item.lastPreflightError?.code === "Runtime:OutcomeUnknown");
+  const preflightGuide = failure?.code === "Runtime:ThreadBindingChanged"
+    ? "queueBindingGuide"
+    : items[0]?.needsModel ? "queueMissingModelGuide"
     : items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
-  const resolvedPreflightError = preflightError ?? items[0]?.lastPreflightError ?? null;
   const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
   const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";
   const steerTooltip = canSteer ? t("queueSendNow") : (steerDisabledReason ?? t("queueSteerUnavailable"));
@@ -198,9 +204,9 @@ export function QueueTray({
               <StatusDot tone="danger" />
               <span className="font-medium text-primary">{t(unknownSteer ? "queuePausedUnknown" : "queuePausedPreflight")}</span>
             </div>
-            {resolvedPreflightError && resolvedPreflightError.code !== "Runtime:OutcomeUnknown" && (
+            {detail && (
               <p className="pl-3.5 text-[12px] text-danger">
-                {resolvedPreflightError.message}
+                {detail}
               </p>
             )}
             <p className="pl-3.5 text-[11px] text-secondary">{t(unknownSteer ? "queueUnknownSteerGuide" : preflightGuide)}</p>

@@ -1,4 +1,4 @@
-import { getView, seedThreadView } from "./thread-store";
+import { currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +15,25 @@ export interface ThreadLifecycleError {
   readonly action: Lifecycle;
   readonly error: unknown;
 }
+// Keep membership, permissions and lifecycle from the index. A location hint
+// from a previous checkout is not a fallback for the new one.
+function withTarget(row: ThreadSummary, target: ThreadSummary): ThreadSummary {
+  if (row.projectId === target.projectId && row.worktreeId === target.worktreeId) return row;
+  return {
+    ...row, ...(target.projectId === null ? { projectId: null, worktreeId: null }
+      : { projectId: target.projectId, worktreeId: target.worktreeId }),
+    ...(row.sidebarMeta && { sidebarMeta: { ...row.sidebarMeta, branch: null, path: null } }),
+  };
+}
+
+function resolveTarget(row: ThreadSummary) {
+  if (row.archivedAt) return row;
+  const view = getView(row.id);
+  if (!view || view.seeded || view.snapshot.thread.id !== row.id) return row;
+  const current = currentThread(view.snapshot, row);
+  return current && !current.archivedAt ? withTarget(row, current) : row;
+}
+
 function mergeThreads(rows: readonly ThreadSummary[]) {
   const sorted = [...rows].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id));
   const unique = new Map<string, ThreadSummary>();
@@ -39,9 +58,17 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
   const projectList = useQuery(projectsQuery());
   const projects = projectList.data ?? [];
+  useEffect(() => subscribeThreadTargets(id => {
+    setThreads(rows => {
+      const row = rows?.find(item => item.id === id);
+      if (!rows || !row) return rows;
+      const next = resolveTarget(row);
+      return next === row ? rows : rows.map(item => item.id === id ? next : item);
+    });
+  }), []);
   const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent) => {
     if (event.type === "threads.snapshot") {
-      setThreads(mergeThreads(event.threads));
+      setThreads(mergeThreads(event.threads.map(resolveTarget)));
       setError(null);
       const byId = new Map(event.threads.map(row => [row.id, row]));
       setLifecycleErrors(prev => {
@@ -58,7 +85,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         return changed ? next : prev;
       });
     } else if (event.type === "thread.upserted") {
-      setThreads(rows => mergeThreads([event.thread, ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
+      setThreads(rows => mergeThreads([resolveTarget(event.thread), ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
       if (!event.thread.archivedAt) {
         setLifecycleErrors(prev => {
           if (prev[event.thread.id]?.action !== "delete") return prev;
@@ -71,9 +98,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
     setThreads(rows => rows && mergeThreads(rows.map(row => {
       if (row.id !== thread.id) return row;
-      if (kind === "lifecycle" && row.updatedAt > thread.updatedAt) return row;
-      if (kind === "binding") return { ...row, ...(thread.projectId === null ? { projectId: null, worktreeId: null }
-        : { projectId: thread.projectId, worktreeId: thread.worktreeId }), updatedAt: thread.updatedAt };
+      if (row.updatedAt > thread.updatedAt) return row;
+      if (kind === "binding") return { ...withTarget(row, thread), updatedAt: thread.updatedAt };
       return { ...row, title: thread.title, settledAt: thread.settledAt, ...(thread.archivedAt !== undefined && { archivedAt: thread.archivedAt }), updatedAt: thread.updatedAt };
     })));
   }, []);

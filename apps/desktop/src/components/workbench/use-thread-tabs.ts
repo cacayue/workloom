@@ -57,6 +57,7 @@ export function useThreadTabs() {
 
   return {
     activeId: activeId ?? promotedTab ?? null, handoffKey: state.handoffFrom ?? (draftId ? `draft:${draftId}` : activeId), open, replace, promoteTab,
+    historyIndex: state.__TSR_index,
     canGoBack: state.__TSR_index > start, canGoForward: state.__TSR_index < end,
     travel: (offset: -1 | 1) => router.history.go(offset),
   };

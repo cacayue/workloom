@@ -44,7 +44,7 @@ export interface TaskControls {
   requests: DelegationRequests;
   results: Readonly<Record<string, DelegationResultView>>;
   cancellingIds: ReadonlySet<string>;
-  onCancel: (id: string) => void;
+  onCancel?: ((id: string) => void) | undefined;
   onInspect: (id: string) => void;
 }
 
@@ -79,7 +79,7 @@ function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }
           <TaskElapsed task={task} />
           <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
         </button>
-        {isDelegationActive(task.status) && (
+        {onCancel && isDelegationActive(task.status) && (
           <Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title })} title={t("delegationCancel")}
             onClick={() => onCancel(task.id)}><CircleStop aria-hidden="true" /></Button>
         )}

@@ -1,3 +1,6 @@
+import { useContext } from "react";
+import type { ThreadToolCall } from "@workloom/contracts";
+import { CheckpointFiles, ToolReport, TurnPatch } from "./turn-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { RunDiffSummary } from "@workloom/contracts";
@@ -22,8 +25,17 @@ export function TurnChangedFilesCard({ files, incomplete, duration, defaultOpen 
     {!summary && incomplete && <p className="text-xs text-secondary">{t("streamIncomplete")}</p>}</>;
 }
 
-export function RunChangedFilesCard({ threadId, runId, ...props }: Props & { threadId: string; runId: string }) {
+export function RunChangedFilesCard({ threadId, runId, tools, ...props }: Props & { threadId: string; runId: string; tools: readonly ThreadToolCall[] }) {
+  const Patch = useContext(TurnPatch);
   const result = useQuery({ queryKey: ["turn-diff", threadId, runId], staleTime: Infinity, refetchOnWindowFocus: false,
     queryFn: ({ signal }) => api.threads.gitDiffSummary({ params: { threadId }, query: { scope: "turn", runId } }, { signal }) });
-  return <TurnChangedFilesCard {...props} {...(result.data?.kind === "ready" && { summary: result.data.summary })} />;
+  const summary = !result.isError && !result.isFetching && result.data?.kind === "ready" ? result.data.summary : undefined;
+  if (summary?.source === "checkpoint" && summary.runId === runId) {
+    const open = props.onOpenDiff;
+    if (Patch && open) return <CheckpointFiles key={JSON.stringify([threadId, runId])} summary={summary}
+      duration={props.duration} open={open} renderFiles={(files, all) => <Patch key={all ? "all" : "file:" + files[0]?.path} threadId={threadId} runId={runId} files={files} all={all} open={open} />} />;
+    return <TurnChangedFilesCard {...props} summary={summary} />;
+  }
+  if (result.isPending || (!props.files.length && !props.incomplete)) return null;
+  return <ToolReport count={props.files.length} tools={tools.filter(call => call.status === "completed" && call.actionKind === "edit")} />;
 }

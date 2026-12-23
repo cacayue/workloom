@@ -1,6 +1,10 @@
-import { POLICY_NOT_ALLOWED_REASONS, RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
+import { POLICY_NOT_ALLOWED_REASONS, RUNTIME_ERROR_CODES, type ErrorInfo, type RuntimeErrorCode } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
+
+export function isAccessDenied(error: unknown) {
+  return error instanceof ApiClientError && (error.status === 401 || error.status === 403);
+}
 
 export type ThreadFailureKind =
   | "queueActionFailed"
@@ -81,6 +85,14 @@ function resolveErrorCodeKey(
     return "codePolicyDeliverableResponsibilityStale";
   }
   return Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
+}
+
+export function formatPreflightError({ code, message, params }: ErrorInfo, t: TFunction<"errors">): string | null {
+  if (code === RUNTIME_ERROR_CODES.OutcomeUnknown) return null;
+  const key = code && resolveErrorCodeKey(code, params);
+  if (key) return t(key, { replace: params });
+  const detail = message.trim();
+  return detail && detail !== code ? detail : null;
 }
 
 export function formatApiFailure(error: Error, t: TFunction<"errors">, action?: "memberFollowUp"): string {
