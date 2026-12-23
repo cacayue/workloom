@@ -11,6 +11,12 @@
 - [工作台视觉精修（M1.10 · v2 已签，正式接线）](2026-12-23-workbench-polish/PLAN.md)
 
 
+- [Workloom 架构演进 D8（M1.10 · foundation）](2026-12-23-workloom-architecture/PLAN.md) · [迁移与撤旧](2026-12-23-workloom-architecture/01-slices.md) · [文档清理](2026-12-23-workloom-architecture/02-docs.md) · [图文总览](2026-12-23-workloom-architecture/review.html)
+
+- [测试架构纠偏：业务反例、BDD 前移与持续验证](2026-12-23-test-system-refactor/correction/PLAN.md) · [文档工作项](../work/m1.10-test-architecture-correction.md)
+
+- [测试体系重构：让检查识别真实回归（M1.10 · foundation）](2026-12-23-test-system-refactor/PLAN.md) · [全仓实施](../work/m1.10-test-system-rebuild.md) · [执行基线](2026-12-23-test-system-refactor/baseline.tsv) · [历史回放](2026-12-23-test-system-refactor/01-audit.md) · [运行详情试点](2026-12-23-test-system-refactor/02-run-details.md) · [BDD 与功能地图](2026-12-23-test-system-refactor/03-journeys.md) · [效果评估](2026-12-23-test-system-refactor/04-evaluation.md)
+
 - [凭据请求：向 Agent 交付私密临时文件（Later · Workbench，设计待评审，仅规划）](2026-12-23-secret-request/PLAN.md)
 
 - [工作树初始化：依赖就绪后再启动 Agent（Later · Workbench，A 范围已确认，仅规划）](2026-12-23-worktree-setup/PLAN.md) · [技术调研](2026-12-23-worktree-setup/research.md) · [验收旅程](2026-12-23-worktree-setup/acceptance.md)
