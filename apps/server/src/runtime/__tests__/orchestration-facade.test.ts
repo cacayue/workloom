@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { defaultServerSettings, type ServerProvider } from "@workloom/contracts";
+import { defaultServerSettings, type RunDetailsPage, type ServerProvider } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -221,6 +221,7 @@ async function withDelegationHost<T>(
   beforeRestart?: (ctx: HostContext) => Promise<void>,
   session?: string,
   restart?: { mixed?: boolean; provider: HostContext["provider"]; prepare: (paths: ReturnType<typeof runtimePaths>, plain: HostContext["plain"]) => void },
+  authorizeObject?: Parameters<typeof createHostProgram>[5],
 ) {
   const root = mkdtempSync(join(tmpdir(), "workloom-f3a-"));
   const repo = join(root, "repo");
@@ -230,7 +231,7 @@ async function withDelegationHost<T>(
     const plain = restart?.mixed ? makeDelegationProvider(undefined, false, undefined, "pi") : undefined;
     setup?.prepare(paths, plain);
     const drivers = plain ? [provider.driver, plain.driver] : provider.driver;
-    const { url } = yield* createHostProgram(paths, 0, drivers, session);
+    const { url } = yield* createHostProgram(paths, 0, drivers, session, undefined, authorizeObject);
     return yield* Effect.promise(() => run({ url, repo, provider, plain }));
   })));
   try {
@@ -757,6 +758,69 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
 
       await provider.completeTurn(parentTurn);
     });
+  });
+});
+
+it("replaces a parent snapshot when only one related member loses access", async () => {
+  let revoked: string | undefined;
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+    });
+    const threadId = "parent";
+    const res = await httpJson(url, "/api/threads/launch", { method: "POST", body: JSON.stringify({
+      threadId, commandId: threadId, collaborationEnabled: true, prompt: "Review", policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null }, selection: { instanceId: "codex", model: "test" },
+    }) });
+    expect(res.status).toBe(200);
+    const parent = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.mountFor(parent.threadId);
+    async function spawn(requestKey: string) {
+      const result = await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
+        { prompt: requestKey, requestKey, runtimeMode: "read-only" }), res => !res.isError);
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      expect(turn.threadId).toBe(result.data.childThreadId);
+      await provider.completeTurn(turn, "reviewed");
+      await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_result",
+        { handle: result.data.handle }), read => !read.isError);
+      return { turn, delegationId: String(result.data.delegationId) };
+    }
+    const first = await spawn("one");
+    const sibling = await spawn("two");
+    const local = (id: string, cursor?: string) => httpJson<RunDetailsPage>(url, "/api/run-details/query", {
+      method: "POST", body: JSON.stringify({ by: "run", id, cursor }),
+    });
+    const agent = (id: string, cursor?: string) => mcpCall(mount.endpointUrl, mount.bearerToken,
+      "agent_query_run_details", { by: "run", id, cursor });
+    const before = await local(parent.runId);
+    const initial = await agent(parent.runId);
+    const keys = (page: RunDetailsPage) => page.entries.map(entry => entry.key);
+    const both = [first, sibling].map(child => "delegation:" + child.delegationId);
+    for (const page of [before.body, initial.data]) {
+      expect(keys(page)).toEqual(expect.arrayContaining(both));
+      expect(keys(page).filter(key => key.startsWith("history:")).length).toBeGreaterThanOrEqual(2);
+    }
+    revoked = first.turn.threadId;
+    const narrowed = await local(parent.runId, before.body.cursor);
+    expect(narrowed.status).toBe(200);
+    const limited = await agent(parent.runId, initial.data.cursor);
+    expect(limited.isError).toBe(false);
+    for (const page of [narrowed.body, limited.data]) {
+      expect(page).toMatchObject({ mode: "replace", gaps: expect.arrayContaining(["cursor_reset"]) });
+      expect(keys(page)).toContain("delegation:" + sibling.delegationId);
+      for (const value of [first.delegationId, first.turn.threadId, first.turn.runId, first.turn.attemptId])
+        expect(JSON.stringify(page)).not.toContain(value);
+    }
+    const denied = await local(first.turn.runId);
+    expect(denied.status).toBe(404);
+    expect(denied).toEqual(await local("missing"));
+    expect(await agent(first.turn.runId)).toEqual(await agent("missing"));
+    revoked = undefined;
+    expect((await local(first.turn.runId)).status).toBe(200);
+    expect((await agent(first.turn.runId)).isError).toBe(false);
+    expect(keys((await local(parent.runId, narrowed.body.cursor)).body)).toEqual(expect.arrayContaining(both));
+  }, undefined, undefined, undefined, (_, id) => {
+    if (id === revoked) throw new Error("revoked");
   });
 });
 

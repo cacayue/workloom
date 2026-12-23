@@ -101,10 +101,19 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     function otherThread(link: Row) {
       return String(link.parent_thread_id === owner ? link.child_thread_id : link.parent_thread_id);
     }
-    const members = membership();
-    const related = new Set(members.map(otherThread));
-    for (const thread of related) await authorizeObject(thread);
-    if (related.size) {
+    const topology = membership();
+    const candidatesByThread = new Set(topology.map(otherThread));
+    const related = new Set<string>();
+    for (const thread of candidatesByThread) {
+      try { await authorize(scope, thread as ThreadId); }
+      catch {
+        // A related endpoint is optional unless it is the caller itself.
+        if (access.kind === "agent" && thread === access.reader.threadId) denied();
+        continue;
+      }
+      related.add(thread);
+    }
+    if (candidatesByThread.size) {
       await authorizeObject(owner);
       for (const thread of related) if (!all("SELECT id FROM threads WHERE id=?", thread).length) denied();
     }
@@ -113,7 +122,8 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       if (!access.reader.canRead(owner)) denied();
     }
     const latest = locate();
-    if (!latest.exists || latest.owner !== owner || latest.input !== input || JSON.stringify(members) !== JSON.stringify(membership())) denied();
+    if (!latest.exists || latest.owner !== owner || latest.input !== input || JSON.stringify(topology) !== JSON.stringify(membership())) denied();
+    const members = topology.filter(link => related.has(otherThread(link)));
     const now = Date.now();
     const inputs = all(`SELECT i.id,i.status,i.source_kind,i.created_at,i.updated_at,i.target_run_id,i.retry_of_input_id,i.delivery_mode,
       CASE WHEN json_valid(i.last_preflight_error_json) THEN json_extract(i.last_preflight_error_json,'$.code')='Runtime:OutcomeUnknown' END uncertain,
@@ -214,7 +224,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
     if ((!events.length && !refusals.length) || selected.some(i => Date.parse(String(i.created_at)) <= now - 86_400_000)) gaps.add("expired_or_missing");
     if (by === "command" && !input && !refusals.length && !matched.some(({ point: p }) => p.source === "runtime" &&
       p.stage === "rejected" && p.commandId === id && p.threadId === owner)) denied();
-    const identity = JSON.stringify([access.kind === "local" ? scope : access.reader.key, by, id, owner, ...related]);
+    const identity = JSON.stringify([access.kind === "local" ? scope : access.reader.key, by, id, owner, members.map(link => [link.id, otherThread(link)])]);
     return paginate(identity, entries, anchors, seq, sync, gaps, Math.min(expires, transportExpiry), projection, attempts);
 
     function paginate(identity: string, entries: Entry[], anchors: Map<string, string>, seq: number,
