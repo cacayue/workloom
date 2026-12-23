@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/472
 ---
 
@@ -9,13 +9,13 @@ ref: https://github.com/cacayue/workloom/issues/472
 
 ## 验收标准
 
-- [ ] 按[计划](../plans/2026-12-22-settings-focus/PLAN.md)从工作台验证五区、搜索、双主题、异常恢复及常驻状态文字减少至少 80%。
-- [ ] 空配置只开 Codex；开启 Pi 后新会话可选、关闭后不可选。重启后从新 Host 和干净客户端核对；保留旧多实例及显式关闭。
+- [x] 按[计划](../plans/2026-12-22-settings-focus/PLAN.md)从工作台验证五区、搜索、双主题、异常恢复及常驻状态文字减少至少 80%。
+- [x] 空配置只开 Codex；开启 Pi 后新会话可选、关闭后不可选。重启后从新 Host 和干净客户端核对；保留旧多实例及显式关闭。
 
 ## 执行步骤（Tasks）
 
 - [x] 按计划先接 Host 发现和持久化，再接签字版 UI 和新会话选择器，同批撤旧并更新指南。
-- [ ] 执行根检查、设置重启旅程与偏离核对，实机和人工结果分列。
+- [x] 执行根检查、设置重启旅程与偏离核对，实机和人工结果分列。
 
 ## 验收证据
 2026-12-22：[v1 签字](settings-focus-story.md)。候选基于 4dfeb874，宿主分支 t3/eef82e52 的本地差量；以下为实施自验。
@@ -64,3 +64,7 @@ tokens:check、check:fast、storybook:build 通过；settings-page.stories-BZqEe
 ### 2026-12-23 · 集中实机验收 · PARTIAL
 
 [安装版证据与恢复条件](../../artifacts/issue-455/m110-4c79e2ec/verification.md) · 4c79e2ec，Linux a2.5，Host c7bc51fe。五区、空配置、Pi 真实任务、关闭后重启、第四实例、配置损坏恢复和真实 Web 导入通过。英文路径错误直出中文，8dc32eaf 修复后 a2.6 正式安装独立复验通过，已回装 a2.5。仍需区分空目录和未授权、在途关闭及签字偏差复核。
+
+### 2026-12-23 · [安装版增量复验](../../artifacts/issue-455/m110-4c79e2ec/verification.md)
+
+独立验收 PASS。五区与 Settings Focus v1 的分区、搜索、按需展开及开关语义一致，保留已签布局。复用常驻文字 32→2 与 36→1、键盘及归档实证。a2.5 补齐空目录与未认证、在途关闭；15fb68b2 修复重新启用后正文未恢复，正式 a2.7 原页自动恢复两答与草稿，17 个 Run 未新增。此前英文诊断修复仍在。六项门禁与 332 测试通过，原两条验收标准满足。A2 集中真人终审另计。
