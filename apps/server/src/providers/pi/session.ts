@@ -19,6 +19,7 @@ import {
   record,
   task,
   type Launch,
+  type Connection,
   type Rpc,
 } from "./rpc.ts";
 import { startEvents, textContent } from "./turn.ts";
@@ -109,7 +110,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const readIdentity = () => executableIdentity(config.binary, config.env.PATH ?? process.env.PATH ?? "", cwd);
     let identity: string | undefined;
     const unchanged = async () => identity !== undefined && identity === await readIdentity();
-    let rpc: Rpc;
+    let rpc: Connection;
     let binding: string;
     let active: ReturnType<typeof startEvents> | undefined;
     let latestTurn: ProviderThreadSnapshot["latestTurn"] = null;
@@ -142,6 +143,17 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         )
           return yield* Effect.fail(failure("Pi 未恢复原生会话"));
         if (!historyOnly) yield* task(() => configureModel(client, selection));
+        if (!client.isConnected()) return yield* Effect.fail(failure("Pi 已断开"));
+        client.watchDisconnect(() => {
+          if (!active) {
+            Queue.endUnsafe(events);
+            return;
+          }
+          void active.finish({
+            status: "failed",
+            error: { message: "Pi 连接中断，未自动重发" },
+          });
+        });
         rpc = client;
         binding = key + ":" + id;
         publish({
@@ -156,7 +168,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const runtime: ProviderSessionRuntime = {
       instanceId: selection.instanceId,
       driverKind: "pi",
-      canReuse: Effect.promise(unchanged),
+      canReuse: Effect.promise(async () => await unchanged() && rpc.isConnected()),
       providerSessionId,
       subscribeEvents: () =>
         Effect.succeed({ events: Stream.fromQueue(events) }),
@@ -190,6 +202,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             (result) => {
               latestTurn = { providerTurnId, ...result };
               active = undefined;
+              if (!rpc.isConnected()) Queue.endUnsafe(events);
             },
           );
           active = current;

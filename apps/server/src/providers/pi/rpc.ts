@@ -70,6 +70,7 @@ export function connect(
     const queue = yield* Queue.unbounded<Uint8Array>();
     const pending = new Map<string, (response?: Frame) => void>();
     let closed = false;
+    let onDisconnect: (() => void) | undefined;
     let ready = false;
     let mounted = !extension;
     const rpc = {
@@ -109,7 +110,7 @@ export function connect(
       closed = true;
       for (const finish of pending.values()) finish();
       pending.clear();
-      rpc.event({ type: "disconnect" });
+      onDisconnect?.();
     }
     function receive(line: string) {
       try {
@@ -147,16 +148,23 @@ export function connect(
       Effect.ensuring(onExit),
       Effect.forkScoped,
     );
+    // Scope finalizers run in reverse order: detach before interrupting the pipes.
+    yield* Effect.addFinalizer(() => Effect.sync(() => { onDisconnect = undefined; }));
     const state = yield* task(() => rpc.call("get_state"));
     if (!mounted) return yield* Effect.fail(failure("Pi 协作扩展未就绪"));
     if (!ready) return yield* Effect.fail(failure("Pi 权限扩展未就绪"));
     return {
       ...rpc,
       state,
+      isConnected: () => !closed,
+      watchDisconnect(handler: () => void) {
+        onDisconnect = handler;
+      },
       listen(handler: (frame: Frame) => void) {
         rpc.event = handler;
       },
     };
   });
 }
-export type Rpc = Effect.Success<ReturnType<typeof connect>>;
+export type Connection = Effect.Success<ReturnType<typeof connect>>;
+export type Rpc = Omit<Connection, "isConnected" | "watchDisconnect">;

@@ -102,13 +102,13 @@ export function startEvents(
       .call("get_session_stats")
       .then((stats) => delta(baseline, stats))
       .catch(() => undefined);
-    done(result);
     publish({
       ...envelope(),
       type: "turn.terminal",
       ...result,
       ...(usage && { usage }),
     });
+    done(result);
   }
   function receive(frame: Frame) {
     if (settled) return;
@@ -224,11 +224,6 @@ export function startEvents(
         ...(errorMessage && { errorMessage }),
       });
     }
-    if (frame.type === "disconnect")
-      void finish({
-        status: "failed",
-        error: { message: "Pi 连接中断，未自动重发" },
-      });
     if (frame.type === "agent_settled")
       void finish(cancelling ? { status: "cancelled" } : outcome);
   }
