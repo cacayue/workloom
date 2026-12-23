@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   SettingsSection,
@@ -16,6 +17,7 @@ import {
 } from "./settings-types";
 
 export interface SettingsGeneralSectionProps {
+  readonly pending?: boolean | undefined;
   readonly values: GeneralSettingsState;
   readonly defaults?: GeneralSettingsState | undefined;
   readonly envLocks?: GeneralSettingsEnvLocks | undefined;
@@ -24,6 +26,7 @@ export interface SettingsGeneralSectionProps {
 }
 
 export function SettingsGeneralSection({
+  pending,
   values,
   defaults = DEFAULT_GENERAL_SETTINGS,
   envLocks,
@@ -31,6 +34,15 @@ export function SettingsGeneralSection({
   onResetField,
 }: SettingsGeneralSectionProps) {
   const { t } = useTranslation(["settings", "workbench"]);
+
+  const languageChange = useRef(false);
+  useLayoutEffect(() => {
+    if (!languageChange.current || pending) return;
+    languageChange.current = false;
+    if (document.activeElement === document.body) {
+      document.getElementById("settings-ui-language")?.focus();
+    }
+  }, [pending, values.localePreference]);
 
   return (
     <div className="space-y-6">
@@ -41,7 +53,9 @@ export function SettingsGeneralSection({
           title={t("language")}
           value={values.localePreference}
           onValueChange={(next) => {
-            if (isPreference(next)) onChange("localePreference", next);
+            if (!isPreference(next) || next === values.localePreference) return;
+            languageChange.current = true;
+            onChange("localePreference", next);
           }}
           options={[
             { value: "system", label: "跟随系统 / Follow system", preserveI18n: true },

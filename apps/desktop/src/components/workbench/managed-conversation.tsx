@@ -579,7 +579,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         if (response.kind === "accepted") {
           setRevision(value => value + 1);
           child.refresh(true);
-          return true;
+          return response.receipt;
         }
         setFailure(t("sendCommandConflict"));
       } catch (error) {

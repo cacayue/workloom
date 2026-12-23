@@ -40,14 +40,22 @@ export const RestartContinuation: Story = { args: { path: "/?threadId=refund" },
   await userEvent.click(await canvas.findByRole("button", { name: i18n.t("hostRestartAutoResumed") }));
   await canvas.findByText("run-1", { selector: "code" });
 } };
-export const Approval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("approvalRequest")); } };
+export const Approval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
+  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
+  await canvas.findByRole("button", { name: i18n.t("approveOnce") });
+} };
 export const StopDuringApproval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
+  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
   await canvas.findByText(i18n.t("approvalRequest"));
   await userEvent.click(await canvas.findByRole("button", { name: i18n.t("stopRun") }));
   await canvas.findByRole("button", { name: i18n.t("stopping") });
 } };
-export const RequiredInput: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("answerAll")); } };
+export const RequiredInput: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => {
+  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
+  await canvas.findByRole("button", { name: storyOption });
+} };
 export const Responded: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
+  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
   const button = await canvas.findByRole("button", { name: i18n.t("approveOnce") });
   const removed = waitForElementToBeRemoved(button);
   await userEvent.click(button); await removed;
@@ -62,6 +70,7 @@ export const WorktreePicker: Story = { parameters: { scene: "sidebar" }, play: a
   await within(document.body).findByRole("menuitemradio", { name: /wt-1/ });
 } };
 export const AnswerSubmitted: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => {
+  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
   await userEvent.click(await canvas.findByRole("button", { name: storyOption }));
   await userEvent.type(canvas.getByRole("textbox", { name: storyQuestion }), "以结算凭证为准");
   const button = canvas.getByRole("button", { name: i18n.t("submitAnswers") });
@@ -74,8 +83,8 @@ export const RetryLaunch: Story = { parameters: { fixture: { fault: { path: "/ap
     const prompt = "Review the refund";
     const input = await canvas.findByRole("textbox", { name: i18n.t("composer") });
     await userEvent.type(input, prompt + "{Enter}");
-    await canvas.findByText(text => text.includes(i18n.t("errors:promoteUnconfirmed")));
-    await userEvent.click(canvas.getByRole("button", { name: i18n.t("send") }));
+    await userEvent.click(await canvas.findByText(i18n.t("inputRecovery")));
+    await userEvent.click(await canvas.findByRole("button", { name: i18n.t("inputReplay") }));
     await canvas.findByRole("heading", { name: prompt });
     await canvas.findByRole("button", { name: i18n.t("stopRun") });
   } };

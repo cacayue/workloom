@@ -22,6 +22,11 @@ export function SidebarThreadItem({ row, project, active, pinned, showProject = 
   const { thread, state } = row;
   const running = thread.activeDelegationCount ?? 0;
   const decisions = thread.pendingRequestCount ?? 0;
+  const both = running > 0 && decisions > 0;
+  const counts = <>
+    {running > 0 && <span className="text-xs text-secondary">{t("delegationRunningCount", { count: running })}</span>}
+    {decisions > 0 && <span className="text-xs text-amber">{t("delegationPending", { count: decisions })}</span>}
+  </>;
   const { icon: Icon, ink, text } = indicators[state];
   const status = state === "working" && thread.activeRun?.status === "queued" ? t("queued") : t(text);
   const context = (showProject ? name + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
@@ -49,16 +54,17 @@ export function SidebarThreadItem({ row, project, active, pinned, showProject = 
             data-i18n-preserve
             onPointerEnter={event => {
               const label = event.currentTarget;
-              label.title = label.scrollWidth > label.clientWidth ? thread.title : "";
+              label.title = label.scrollHeight > label.clientHeight || label.scrollWidth > label.clientWidth ? thread.title : "";
             }}
             onAnimationStart={!active && state === "working" ? event => anchorToDocumentClock(event, "motion-shimmer") : undefined}
-            className={cn("min-w-0 flex-1 font-medium text-[13px] [overflow-wrap:anywhere]", !active && state === "working" && "motion-shimmer")}
+            className={cn("line-clamp-2 min-w-0 flex-1 font-medium text-[13px] [overflow-wrap:anywhere]", !active && state === "working" && "motion-shimmer")}
           >
             {thread.title}
           </span>
-          {running > 0 && <span className="text-xs text-secondary">{t("delegationRunningCount", { count: running })}</span>}
-          {decisions > 0 && <span className="text-xs text-amber">{t("delegationPending", { count: decisions })}</span>}
-          <span className={ink} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span></span>
+          {!both && counts}
+          <span className={ink} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
+        </span>
+        {both && <span className="mb-1 flex flex-wrap gap-x-2">{counts}</span>}
         <span className={cn("flex min-w-0 items-center gap-1.5 text-muted", quickActions && "min-h-6 group-hover:pr-[76px] group-focus-within:pr-[76px] [@media(hover:none)]:pr-[76px]")}>
           {pinned ? (
             <ProjectBadge compact projectId={thread.projectId} name={name} />

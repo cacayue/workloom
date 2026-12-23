@@ -25,7 +25,7 @@ export type MemberView =
 
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
-  onFollowUp: (command: FollowUpBody, click?: SendClick) => void | Promise<boolean>;
+  onFollowUp: (command: FollowUpBody, click?: SendClick) => Promise<false | { inputId: string }>;
   onInterrupt?: (delegationId: string, expectedRunId: string) => Promise<InterruptDelegationResult | undefined>;
   onRetry: (id: string) => void;
 }

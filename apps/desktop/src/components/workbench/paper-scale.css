@@ -30,7 +30,7 @@
 }
 
 .paper-scale article [data-file-link] { color: var(--accent-blue); border-color: transparent; background: none; padding-inline: 0; }
-.paper-scale article [data-file-link]:focus { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+.paper-scale article [data-file-link]:focus { scroll-margin-block: 5px; outline: 2px solid var(--accent-blue); outline-offset: 2px; }
 .paper-scale article [data-i18n-preserve]:has(> h3) { padding-top: 8px; }
 
 .paper-scale #thread-inspector-panel[aria-modal=true] > div { max-width: 100% !important; }
