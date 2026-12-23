@@ -3,6 +3,8 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [工作台视觉精修（M1.10 · v2 已签，正式接线）](2026-12-23-workbench-polish/PLAN.md)
+
 
 - [凭据请求：向 Agent 交付私密临时文件（Later · Workbench，设计待评审，仅规划）](2026-12-23-secret-request/PLAN.md)
 

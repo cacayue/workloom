@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -93,14 +93,20 @@ export function InspectorPanel({
   const { t } = useTranslation("workbench");
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const activeTabRef = useRef<HTMLDivElement | null>(null);
+  const collapseRef = useRef<HTMLButtonElement>(null);
+  const focusAfterClose = useRef(false);
   const activeTab = tabs.find(t => t.id === activeTabId) ?? tabs[0] ?? null;
   const activeFile = activeTab?.kind === "file" ? activeTab : null;
   const activeFilePayload = activeFile ? fileContents[activeFile.path] : undefined;
 
-  useEffect(() => {
-    if (!open || !activeTab) return;
+  useLayoutEffect(() => {
+    if (focusAfterClose.current) {
+      focusAfterClose.current = false;
+      if (open) (activeTabRef.current?.querySelector("button") ?? collapseRef.current)?.focus();
+    }
+    if (!open) return;
     activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeTab?.id, open]);
+  }, [activeTab?.id, open, tabs.length]);
 
   const handleCopy = (path: string) => {
     onCopyPath?.(path);
@@ -109,11 +115,11 @@ export function InspectorPanel({
   };
 
   return (
-    <aside
+    <div
       id="thread-inspector-panel"
       inert={!open}
       aria-hidden={!open || undefined}
-      role={open && modal ? "dialog" : undefined}
+      role={open && modal ? "dialog" : "complementary"}
       aria-modal={(open && modal) || undefined}
       aria-label={t("inspectorPanelLabel")}
       style={{ width: open ? width : 0 }}
@@ -125,8 +131,7 @@ export function InspectorPanel({
       >
         {resizeHandle}
         <header className="flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
-          <div
-            role="tablist"
+          <fieldset
             aria-label={t("inspectorTabListLabel")}
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 [scrollbar-width:none]"
           >
@@ -148,8 +153,7 @@ export function InspectorPanel({
                   >
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={selected}
+                      aria-pressed={selected}
                       title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.title}
                       onClick={() => onSelectTab(tab.id)}
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
@@ -162,6 +166,7 @@ export function InspectorPanel({
                       aria-label={t("inspectorCloseTab", { title: tab.title })}
                       onClick={e => {
                         e.stopPropagation();
+                        focusAfterClose.current = e.currentTarget === document.activeElement;
                         onCloseTab(tab.id);
                       }}
                       className={cn(
@@ -175,12 +180,12 @@ export function InspectorPanel({
                 );
               })
             )}
-          </div>
+          </fieldset>
 
           <div className="flex shrink-0 items-center gap-1 border-l border-hairline px-2">
             <Kbd>⌘\</Kbd>
             <Tooltip content={t("inspectorCollapse")} side="bottom">
-              <Button data-overlay-close size="iconSm" aria-label={t("inspectorCollapse")} onClick={onClosePanel}>
+              <Button ref={collapseRef} data-overlay-close size="iconSm" aria-label={t("inspectorCollapse")} onClick={onClosePanel}>
                 <X aria-hidden="true" className="size-3.5" />
               </Button>
             </Tooltip>
@@ -297,6 +302,6 @@ export function InspectorPanel({
           )}
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

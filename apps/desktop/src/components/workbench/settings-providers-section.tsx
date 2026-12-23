@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { LoginGuide, type InstanceControls } from "./provider-instance-controls";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
@@ -138,6 +139,7 @@ function ProviderInstanceCard({
     setNewModelSlug("");
   }
 
+  const compactName = instance.displayName.length > 32;
   const preferred = values["provider:" + instance.instanceId]?.model;
   const summary = catalog.filter(m => !hidden[m.key] && (favorites[m.key] || m.model === preferred || m.isDefault));
   const displayed = all ? catalog : summary.length ? summary : catalog.filter(m => !hidden[m.key]).slice(0, 1);
@@ -148,7 +150,12 @@ function ProviderInstanceCard({
     <div className="min-w-0 space-y-1 py-3 text-xs [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2 px-4">
         <ProviderGlyph driver={instance.driver} className="size-5" />
-        <h2 className="min-w-0 flex-1 text-sm font-semibold">{instance.displayName}</h2>
+        {compactName ? <details className="group/name min-w-0 flex-1">
+          <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+            <span className="line-clamp-2 group-open/name:line-clamp-none">{instance.displayName}</span>
+            <ChevronDown aria-hidden className="size-4 shrink-0 group-open/name:rotate-180" />
+          </summary>
+        </details> : <h2 className="min-w-0 flex-1 text-sm font-semibold">{instance.displayName}</h2>}
       </div>
       {controls && <LoginGuide controls={controls} instance={instance} />}
       {instance.enabled && <div className="px-4 py-2"><ModelPicker scope={"provider:" + id} instanceId={id} /></div>}

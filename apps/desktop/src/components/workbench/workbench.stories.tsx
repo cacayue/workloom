@@ -45,7 +45,7 @@ export const InspectorOpen: Story = {
   args: { path: "/?threadId=refund" }, parameters: { scene: "conversation", inspectorFile: true },
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "退款规则文件" }));
-    await canvas.findByRole("tab", { name: "refund.md", selected: true });
+    await canvas.findByRole("button", { name: "refund.md", pressed: true });
     await canvas.findByText("预览中的退款说明");
   },
 };

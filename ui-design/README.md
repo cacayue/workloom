@@ -84,7 +84,7 @@ pnpm ui:inspect --story features-conversation--streaming-timeline --snap --tree 
 人工签字前重点核对（完整判据见 [DESIGN.md §6.4](DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线)）：
 
 - **双主题光学层次**：Loom Obsidian 与 Loom Vellum 下均通过 `pnpm tokens:check` 与 C14 对比度门禁，浅色侧栏无发虚投影，L2/L3 镜面边与边框层次清晰；
-- **窄屏零穿帮（`400x900`）**：侧栏抽屉全高 `inset-y-0` 配遮罩与 `inert`，首焦不误弹 Tooltip；设置页顶部 Tab 栏平滑横向滚动且末项不被硬裁切；右侧 Diff 面板窄宽不挤压截断；
+- **窄屏零穿帮（`400x900`）**：侧栏抽屉全高 `inset-y-0` 配遮罩与 `inert`，首焦不误弹 Tooltip；设置页顶部导航自动换行且末项完整可见；右侧 Diff 面板窄宽不挤压截断；
 - **控件与高危卡完整性**：全工作台零原生 `<select>`；阻塞级审批卡具朱砂铜/琥珀锚点与三级按钮权重；模型三栏浮层不遮挡告警条。
 
 要观察失败后切语、刷新及重试，可用下面的轨迹。刷新会回到新输入框；从侧栏打开原草稿后再发送。逐步 JSON 中的 `requestsDelta`、`controls` 和 `localStorage` 可对照两次请求及冻结状态。
