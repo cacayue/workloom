@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -211,13 +212,17 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
 
 type HostContext = { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
 
-async function withDelegationHost<T>(use: (ctx: HostContext) => Promise<T>, beforeRestart?: (ctx: HostContext) => Promise<void>) {
+async function withDelegationHost<T>(
+  use: (ctx: HostContext) => Promise<T>,
+  beforeRestart?: (ctx: HostContext) => Promise<void>,
+  session?: string,
+) {
   const root = mkdtempSync(join(tmpdir(), "workloom-f3a-"));
   const repo = join(root, "repo");
   const boot = <R>(run: (ctx: HostContext) => Promise<R>) => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const provider = makeDelegationProvider();
     const paths = runtimePaths({ WORKLOOM_HOME: root }, repo);
-    const { url } = yield* createHostProgram(paths, 0, provider.driver);
+    const { url } = yield* createHostProgram(paths, 0, provider.driver, session);
     return yield* Effect.promise(() => run({ url, repo, provider }));
   })));
   try {
@@ -281,6 +286,68 @@ it("waits for cold-start discovery before resolving a persisted model and never 
       await expect(registry.resolveModel({ ...saved, model: "removed" })).rejects.toThrow("Runtime:ModelUnavailable");
     });
   }).pipe(Effect.provide(layer)));
+});
+
+it("keeps local and MCP run-detail credentials separate on the same active run", async () => {
+  const session = randomBytes(32).toString("hex");
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const headers = { authorization: "Bearer " + session };
+    const project = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", headers, body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+    });
+    expect(project.status).toBe(200);
+    const launch = await httpJson(url, "/api/threads/launch", {
+      method: "POST", headers, body: JSON.stringify({
+        threadId: "auth", commandId: "start", prompt: "Review", collaborationEnabled: true,
+        selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" },
+        binding: { projectId: project.body.id, worktreeId: null },
+      }),
+    });
+    expect(launch.status).toBe(200);
+    const turn = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.mountFor(turn.threadId);
+    const query = { by: "run", id: turn.runId };
+    const local = (token: string) => httpJson(url, "/api/run-details/query", {
+      method: "POST", headers: { authorization: "Bearer " + token }, body: JSON.stringify(query),
+    });
+    const mcp = (token: string) => fetch(mount.endpointUrl, {
+      method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "agent_query_run_details", arguments: query } }),
+    });
+    const page = {
+      entries: expect.arrayContaining([
+        { key: "run:" + turn.runId, fact: expect.objectContaining({ id: turn.runId }) },
+      ]),
+    };
+    async function checkAccess() {
+      const desktop = await local(session);
+      expect(desktop.status).toBe(200);
+      expect(desktop.body).toMatchObject(page);
+      const agent = await mcp(mount.bearerToken);
+      expect(agent.status).toBe(200);
+      expect(await agent.json()).toMatchObject({ result: { structuredContent: page } });
+    }
+
+    await checkAccess();
+    const paths = runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo);
+    const db = new DatabaseSync(paths.dbPath, { readOnly: true });
+    try {
+      const version = db.prepare("PRAGMA data_version");
+      const before = version.get();
+      const denied = await local(mount.bearerToken);
+      expect(denied.status).toBe(401);
+      expect(denied.body).toEqual({ error: { code: "Http:UNAUTHORIZED", message: expect.any(String) } });
+      const wrongSession = await mcp(session);
+      expect(wrongSession.status).toBe(401);
+      expect(await wrongSession.text()).toBe("");
+      await checkAccess();
+      expect(version.get()).toEqual(before);
+    } finally {
+      db.close();
+    }
+    await provider.completeTurn(turn);
+  }, undefined, session);
 });
 
 it("recovers a lost spawn receipt by requestKey across MCP reconnect and Host restart", async () => {
