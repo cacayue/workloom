@@ -1,5 +1,24 @@
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
+
+interface SessionEntry {
+  type: string;
+  timestamp: string;
+  message?: { role: string; toolsAdded?: unknown[]; toolsRemoved?: unknown[] };
+}
+
+function restoredFromReadOnly(entries: SessionEntry[]) {
+  const file = process.env.WORKLOOM_PI_READ_ONLY_HISTORY;
+  if (!file) return false;
+  const change = entries.findLast(({ type, message }) =>
+    type === "message" && message?.role === "system" &&
+    (message.toolsAdded?.length || message.toolsRemoved?.length),
+  );
+  if (!change) return false;
+  const at = Date.parse(change.timestamp);
+  const intervals: { from: string; through: string }[] = JSON.parse(readFileSync(file, "utf8"));
+  return intervals.some(({ from, through }) => Date.parse(from) <= at && at <= Date.parse(through));
+}
 
 interface Context {
   cwd: string;
@@ -13,9 +32,12 @@ interface Context {
   };
 }
 interface Extension {
+  getActiveTools?(): string[];
+  getSettings?(): { defaultTools?: string[] };
+  setActiveTools?(names: string[]): void;
   on(
     name: "session_start",
-    handler: (event: unknown, context: Context) => void,
+    handler: (event: unknown, context: Context & { sessionManager: { getBranch(): SessionEntry[] } }) => void,
   ): void;
   on(
     name: "tool_call",
@@ -32,7 +54,7 @@ interface Extension {
 
 function policy(pi: Extension) {
   const mode = process.env.WORKLOOM_PI_MODE;
-  const mountedTools = new Set(process.env.WORKLOOM_PI_TOOLS?.split(","));
+  const mountedTools = new Set(process.env.WORKLOOM_PI_TOOLS?.split(",").filter(Boolean));
   const denied = {
     block: true,
     reason: "Workloom denied this operation",
@@ -60,9 +82,24 @@ function policy(pi: Extension) {
     );
     return approved ? undefined : denied;
   });
-  pi.on("session_start", (_, ctx) =>
-    ctx.ui.notify("workloom:policy:v1:" + mode),
-  );
+  pi.on("session_start", (_, ctx) => {
+    if (
+      (mode === "approval-required" || mode === "full-access") &&
+      pi.getActiveTools && pi.setActiveTools && pi.getSettings
+    ) {
+      const active = new Set(pi.getActiveTools());
+      const size = active.size;
+      // Pi replays the previous read-only loadout. Only add tools: removing
+      // restored names also discards pending MCP registrations.
+      if (restoredFromReadOnly(ctx.sessionManager.getBranch())) {
+        const defaults = pi.getSettings().defaultTools ?? ["read", "bash", "edit", "write"];
+        for (const name of defaults) active.add(name);
+      }
+      for (const name of mountedTools) active.add(name);
+      if (active.size !== size) pi.setActiveTools([...active]);
+    }
+    ctx.ui.notify("workloom:policy:v1:" + mode);
+  });
 }
 
 export default Object.assign(policy, { path: import.meta.filename });

@@ -106,6 +106,7 @@ function prepareAttempt(
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
+        ...(input.continuity?.readOnlyWindows && { readOnlyWindows: input.continuity.readOnlyWindows }),
         ...(measurement && { measurement }),
         ...(capabilities.compactionObservation && { compactionObservation: capabilities.compactionObservation }),
         ...(toolMount && { toolMount }),

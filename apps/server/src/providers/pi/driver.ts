@@ -1,3 +1,5 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { discover } from "./models.ts";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
@@ -190,7 +192,21 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
             getCapabilities: () => Effect.succeed(capabilities),
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
-            openSession: (open) => openSession(launch, open),
+            openSession: (open) => Effect.gen(function* () {
+              let evidence = "";
+              if (open.readOnlyWindows?.length && open.policy.runtimeMode !== "read-only") {
+                const dir = yield* Effect.acquireRelease(
+                  task(() => mkdtemp(join(tmpdir(), "workloom-pi-history-"))),
+                  path => Effect.promise(() => rm(path, { recursive: true, force: true })),
+                );
+                evidence = join(dir, "intervals.json");
+                yield* task(() => writeFile(evidence, JSON.stringify(open.readOnlyWindows), { mode: 0o400 }));
+              }
+              return yield* openSession({
+                ...launch,
+                env: { ...launch.env, WORKLOOM_PI_READ_ONLY_HISTORY: evidence },
+              }, open);
+            }),
           },
         };
       }),
