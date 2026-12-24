@@ -38,8 +38,9 @@ import { openClient, type AcquireClient } from "./_internal/client-lease.ts";
 
 import type { V2TurnStartParams__UserInput } from "./_generated/schema.gen.ts";
 
-function turnItems(input: Pick<ProviderTurnInput, "prompt" | "attachments">) {
+function turnItems(input: Pick<ProviderTurnInput, "prompt" | "attachments" | "skills">) {
   const items: V2TurnStartParams__UserInput[] = [];
+  for (const skill of input.skills ?? []) items.push({ type: "skill", ...skill });
   const text = input.prompt ? [input.prompt] : [];
   for (const ref of input.attachments ?? []) {
     if (ref.kind === "image") items.push({ type: "localImage", path: ref.absPath });

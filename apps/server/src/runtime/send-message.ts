@@ -43,7 +43,7 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
 }
 
 export function createSendMessageUseCase(deps: {
-  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal, attachments?: SendCommandInput["attachments"]) => Promise<void>;
+  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal, attachments?: SendCommandInput["attachments"], fragments?: SendCommandInput["promptFragments"]) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
   claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
@@ -96,7 +96,7 @@ export function createSendMessageUseCase(deps: {
       const { threadId, commandId, inputId } = result.receipt;
       const links = { threadId, commandId, inputId, runId: result.steerRunId };
       const end = begin({ source: "runtime", stage: "steer" }, links);
-      try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments); }
+      try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments, command.promptFragments); }
       catch (error) {
         observe({ source: "runtime", stage: "steer_failed" }, { ...links, reason: rejectionCode(error) });
         if (normalizeDeliveryMode(command.deliveryMode) !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;

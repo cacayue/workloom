@@ -19,7 +19,7 @@ import {
   type ProviderInstance,
 } from "@workloom/provider-core";
 import { defaultCodexSettings, parseCodexSettings } from "./_internal/settings.ts";
-import { codexSkills, executeCodexCommand } from "./_internal/composer.ts";
+import { codexSkills, executeCodexCommand, workspaceCodexSkills } from "./_internal/composer.ts";
 import { makeManagedCodexSnapshot } from "./_internal/managed-snapshot.ts";
 
 export { defaultCodexSettings, parseCodexSettings } from "./_internal/settings.ts";
@@ -115,7 +115,7 @@ export function createCodexDriver(
                     enabled: effectiveEnabled,
                     snapshot,
                     generateConfiguration: codexConfiguration(effectiveSettings, env, options),
-                    workspaceSkills: (cwd: string) => codexSkills(effectiveSettings, env, cwd),
+                    workspaceSkills: (cwd: string) => cwd ? workspaceCodexSkills(acquireClient, cwd) : codexSkills(effectiveSettings, env, ""),
                     executeCommand: (cwd: string, name: string, signal: AbortSignal) =>
                         executeCodexCommand(acquireClient, cwd || host.paths.cwd, name, signal),
                     adapter,

@@ -32,6 +32,16 @@ const limits = Schema.Struct({
 });
 const CLIENT_REQUEST_RESPONSES = {
   ...responses,
+  "skills/list": Schema.Struct({
+    data: Schema.Array(Schema.Struct({
+      cwd: Schema.String,
+      skills: Schema.Array(Schema.Struct({
+        name: Schema.String, description: Schema.String, path: Schema.String,
+        scope: Schema.String, enabled: Schema.Boolean,
+      })),
+      errors: Schema.Array(Schema.Struct({ message: Schema.String })),
+    })),
+  }),
   "config/read": Schema.Struct({
     config: Schema.Struct({ mcp_servers: Schema.optional(Schema.Record(Schema.String, Schema.Struct({}))) }),
   }),
@@ -64,6 +74,7 @@ type ServerNotificationParamsByMethod = { [M in ServerNotificationMethod]: (type
 
 // Generated turn/start omits experimental mode selection and application-owned context.
 export type ClientRequestParamsByMethod = Omit<GeneratedRequestParams, "turn/start" | "thread/start"> & {
+  readonly "skills/list": { cwds: string[]; forceReload: boolean };
   readonly "config/read": Record<string, never>;
   readonly "mcpServerStatus/list": { limit: number; threadId?: string; cursor?: string };
   readonly "thread/start": GeneratedRequestParams["thread/start"] & { readonly environments?: readonly never[] };

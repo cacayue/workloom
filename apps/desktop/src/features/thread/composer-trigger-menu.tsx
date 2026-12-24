@@ -146,7 +146,7 @@ export function ComposerTriggerMenu({
                         const index = skillOffset + idx;
                         const selected = activeIndex === index;
                         return (
-                          <li key={skill.name}>
+                          <li key={skill.path ?? skill.name}>
                             <button
                               id={`composer-option-${index}`}
                               type="button"
