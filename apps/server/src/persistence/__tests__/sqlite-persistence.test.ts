@@ -146,9 +146,12 @@ it("claims a validated head once and records Stop and promotion atomically", asy
     const at = "2026-12-02T00:00:00.000Z";
     const base = { at, firstContext, checkedBinding: checkedGeneral };
     const command = { threadId: "t", scope: "local", prompt: "start", commandId: "launch" };
-    commands.acceptLaunch({ ...base, command: { ...command, binding: generalBinding }, payloadFingerprint: "launch" });
+    const launched = commands.acceptLaunch({ ...base, command: { ...command, binding: generalBinding }, payloadFingerprint: "launch" });
+    if (launched.kind !== "accepted" || !launched.receipt.runId) throw Error("Expected launch");
     commands.accept({ ...base, command: { ...command, prompt: "drain", commandId: "queue" }, payloadFingerprint: "queue" });
     store.recoverPreviousProcess(at);
+    createCancellationStore(db).cancelQueued("t", launched.receipt.runId, at);
+    store.resumeThread("t", "resume", "", at, false);
     const head = store.nextInput()!;
     const checked = { firstContext, binding: checkedGeneral };
     db.$client.exec("CREATE TEMP TRIGGER reject_run BEFORE INSERT ON runs BEGIN SELECT RAISE(ABORT, 'run rejected'); END");
