@@ -21,6 +21,7 @@ function mentionStatusLabel(
 }
 
 export function ComposerExecutionMenuSections({
+  presetActionLabel,
   presetMentions,
   crewMentions,
   memberMentions,
@@ -30,6 +31,7 @@ export function ComposerExecutionMenuSections({
   onSelectCrew,
   onSelectMember,
 }: {
+  presetActionLabel?: string;
   presetMentions: readonly ComposerPresetMentionCandidate[];
   crewMentions: readonly ComposerCrewMentionCandidate[];
   memberMentions: readonly ComposerMemberMentionCandidate[];
@@ -57,7 +59,7 @@ export function ComposerExecutionMenuSections({
               const ready = item.status === "ready";
               const readyIdx = ready ? readyPresets.findIndex(entry => entry.id === item.id) : -1;
               const selected = ready && readyIdx >= 0 && activeIndex === readyIdx;
-              const reasonText = ready ? t("executionMentionRolePreset") : mentionStatusLabel(item.status, item.reason, t);
+              const reasonText = ready ? presetActionLabel ?? t("executionMentionRolePreset") : mentionStatusLabel(item.status, item.reason, t);
               return (
                 <li key={item.id}>
                   <button

@@ -876,7 +876,7 @@ export function PresetEditorView({
         {renderAssistant ? <>
           {frequentFields}
           <details className="space-y-3 border-t border-hairline pt-3">
-            <summary className="cursor-pointer text-xs text-secondary">执行配置 · {activeProvider?.displayName ?? draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? "默认"}</summary>
+            <summary className="cursor-pointer text-xs text-secondary">{t("assistExecution")} · {activeProvider?.displayName ?? draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? t("assistDefault")}</summary>
             {executionFields}
           </details>
         </> : executionFields}
@@ -963,5 +963,6 @@ export function PresetEditorView({
       </footer>
     </div>
   );
-  return renderAssistant ? renderAssistant(editor, { name: draft.name, description: draft.description, prompt: draft.prompt, skills: draft.skills }, patch => setDraft(prev => ({ ...prev, ...patch }))) : editor;
+  return renderAssistant ? renderAssistant(editor, { name: draft.name, description: draft.description, prompt: draft.prompt, skills: draft.skills }, patch => setDraft(prev => ({ ...prev, ...patch })),
+    { instanceId: draft.instanceId, model: draft.model, options: draft.options }) : editor;
 }

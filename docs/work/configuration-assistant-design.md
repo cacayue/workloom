@@ -22,4 +22,6 @@ ref: https://github.com/cacayue/workloom/issues/553
 
 设计入口：Design-Only / ConfigurationAssistant。用户于 2026-12-24 确认「UI通过，继续开发，完成独立验收后合并PR到milestone/m1.10」。签字范围为 v2 界面，真实链路待独立验收。
 
-当前设计切片：t3/e7ad420c，基线 fe466c83。
+交付切片：`feat/issue-553-configuration-assistant`，基线 `fe466c83`。从工作台附件旁的预设与 Crew 入口进入。选用已登录的 Pi 实例；不支持无工具调用的实例只能手填，不自动替换模型。
+
+开发自验：隔离工作区完成真实 Pi 预设生成、手改保护、补建返回、保存重开与消息引用；第二轮引用技能后局部撤销。待独立验收。UI 沿用签字版双栏及窄屏切换，真实弹窗保留返回入口。

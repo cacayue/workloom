@@ -1,4 +1,5 @@
-import type { PresetSkillRef } from "@workloom/contracts";
+import { useTranslation } from "react-i18next";
+import type { ModelSelection, PresetSkillRef } from "@workloom/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,13 +7,14 @@ import { ComposerExecutionMenuSections } from "@/features/thread/composer-execut
 import type { ComposerCrewMentionCandidate, ComposerPresetMentionCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 
 type Fields = { name: string; description: string; prompt?: string; skills?: readonly PresetSkillRef[]; selectedIds?: readonly string[] };
+type Reference = { kind: "preset" | "crew" | "skill"; id: string; token: string };
 type Patch = Partial<Fields>;
-export type AssistantRenderer = (editor: ReactNode, draft: Fields, write: (patch: Patch) => void) => ReactNode;
-type Reply = { patch?: Patch; note?: string; choices?: string[] };
-type Turn = { request: string; answer: string };
-const labels = { name: "名称", description: "职责", prompt: "提示词", skills: "技能", selectedIds: "成员" };
+export type AssistantRenderer = (editor: ReactNode, draft: Fields, write: (patch: Patch) => void, selection?: ModelSelection) => ReactNode;
+type Reply = { removeIds?: string[] | undefined; patch?: Patch; note?: string; choices?: string[] };
+export type Turn = { request: string; answer: string };
 
-function reconcile(current: Fields, expected: Fields, proposed: Patch) {
+
+function reconcile(labels: Record<keyof Fields, string>, current: Fields, expected: Fields, proposed: Patch) {
   const patch: Patch = {};
   const changed: string[] = [];
   const kept: string[] = [];
@@ -27,17 +29,26 @@ function reconcile(current: Fields, expected: Fields, proposed: Patch) {
   return { patch, changed, kept };
 }
 
-export function ConfigurationAssistant({ children, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
-  children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
-  write: (patch: Patch) => void; ask: (message: string, snapshot: Fields, signal: AbortSignal) => Promise<Reply>;
+export function ConfigurationAssistant({ children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+  embedded?: boolean; children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
+  write: (patch: Patch) => void; ask: (message: string, snapshot: Fields, signal: AbortSignal, references: Reference[]) => Promise<Reply>;
   presets: ComposerPresetMentionCandidate[]; crews: ComposerCrewMentionCandidate[]; skills: readonly ComposerSkillCandidate[];
   exit: () => void; history: Turn[]; record: (turn: Turn) => void;
 }) {
+  const { t, i18n } = useTranslation("workbench");
+  const labels = { name: t("assistName"), description: t("assistDescription"), prompt: t("assistPrompt"), skills: t("assistSkills"), selectedIds: t("assistMembers") };
+  function feedback(changed: string[], kept: string[], undoing = false) {
+    const join = (items: string[]) => items.join(i18n.language.startsWith("zh") ? "、" : ", ");
+    return (changed.length ? t(undoing ? "assistRevert" : "assistFill", { fields: join(changed) }) : "")
+      + (kept.length ? t("assistPreserve", { fields: join(kept) }) : "");
+  }
+  const [references, selectReferences] = useState<Reference[]>([]);
   const [open, show] = useState(expanded);
   const [input, edit] = useState(initial);
   const [pending, wait] = useState("");
   const [failure, fail] = useState("");
   const [choices, choose] = useState<string[]>([]);
+  const [removal, confirmRemoval] = useState<{ ids: readonly string[]; expected: readonly string[] }>();
   const [undo, remember] = useState<{ before: Patch; after: Fields }>();
   const [menu, toggle] = useState(false);
   const [index, select] = useState(0);
@@ -68,21 +79,26 @@ export function ConfigurationAssistant({ children, title, initial, expanded, dra
     toggle(false);
     fail("");
     choose([]);
+    confirmRemoval(undefined);
     try {
-      const result = await ask(message, draft, controller.signal);
+      const result = await ask(message, draft, controller.signal, references);
       if (controller.signal.aborted) return;
-      const { patch, changed, kept } = reconcile(latest.current, draft, result.patch ?? {});
+      selectReferences([]);
+      const { patch, changed, kept } = reconcile(labels, latest.current, draft, result.patch ?? {});
       if (changed.length) {
         const before = Object.fromEntries(Object.keys(patch).map(key => [key, draft[key as keyof Fields]]));
         remember({ before, after: { ...draft, ...patch } });
         write(patch);
       } else remember(undefined);
+      if (result.removeIds?.length && draft.selectedIds && !kept.includes(labels.selectedIds)) {
+        confirmRemoval({ ids: result.removeIds, expected: patch.selectedIds ?? draft.selectedIds });
+      }
       choose(result.choices ?? []);
-      const answer = [changed.length && "已填写" + changed.join("、") + "。", kept.length && "保留手改的" + kept.join("、") + "。", result.note].filter(Boolean).join("");
-      record({ request: message, answer: answer || "草稿已符合要求。" });
+      const answer = feedback(changed, kept) + (result.note ?? "");
+      record({ request: message, answer: answer || t("assistSame") });
     } catch (error) {
       if (!controller.signal.aborted) {
-        fail(error instanceof Error ? error.message : "请求失败");
+        fail(error instanceof Error ? error.message : t("assistFailed"));
         edit(message);
       }
     } finally {
@@ -92,8 +108,11 @@ export function ConfigurationAssistant({ children, title, initial, expanded, dra
       }
     }
   }
-  function insert(item: { name: string }) {
-    edit(input.replace(/@[^\s@]*$/, "") + (skills.some(skill => skill === item) ? "$" : "@") + item.name + " ");
+  function insert(item: ComposerPresetMentionCandidate | ComposerCrewMentionCandidate | ComposerSkillCandidate) {
+    const token = ("kind" in item ? "@" : "$") + item.name;
+    const ref: Reference = "kind" in item ? { token, kind: item.kind, id: item.id } : { token, kind: "skill", id: item.name };
+    selectReferences(prev => [...prev.filter(r => r.token !== token), ref]);
+    edit(input.replace(/@[^\s@]*$/, "") + token + " ");
     toggle(false);
     box.current?.focus();
   }
@@ -106,27 +125,30 @@ export function ConfigurationAssistant({ children, title, initial, expanded, dra
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (embedded && (!open || (!menu && document.querySelector("[role=listbox], [role=menu]")))) return;
+      event.preventDefault();
+      event.stopPropagation();
       if (menu) { toggle(false); box.current?.focus(); }
       else if (open) close();
       else exit();
     }
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [menu, open, exit]);
-  return <main className="grid h-dvh place-items-center bg-subtle p-2 text-sm text-primary">
-    <section className="flex h-full max-h-[760px] w-full min-w-0 max-w-[1100px] flex-col overflow-hidden rounded-xl border border-hairline bg-surface">
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [menu, open, exit, embedded]);
+  return <div data-configuration={embedded || undefined} className={embedded ? "flex min-h-0 flex-1 flex-col text-sm" : "grid h-dvh place-items-center bg-subtle p-2 text-sm text-primary"}>
+    <section className={embedded ? "flex min-h-0 flex-1 flex-col" : "flex h-full max-h-[760px] w-full min-w-0 max-w-[1100px] flex-col overflow-hidden rounded-xl border border-hairline bg-surface"}>
       <header className="flex items-center justify-between border-b border-hairline px-5 py-3">
-        <h1 className="font-semibold">{title}</h1>
+        {embedded ? <Button size="sm" variant="ghost" onClick={exit}>← {title}</Button> : <h1 className="font-semibold">{title}</h1>}
         <Button ref={button} size="sm" variant="outline" aria-expanded={open} onClick={() => open ? close() : show(true)}>
-          <Sparkles className="size-4" />{open ? <><span className="hidden md:inline">收起助手</span><span className="md:hidden">返回表单</span></> : "配置助手"}
+          <Sparkles className="size-4" />{open ? <><span className="hidden md:inline">{t("assistCollapse")}</span><span className="md:hidden">{t("assistBack")}</span></> : t("assistTitle")}
         </Button>
       </header>
       <div className="flex min-h-0 flex-1">
         <div className={open ? "hidden min-w-0 flex-1 flex-col md:flex" : "flex min-w-0 flex-1 flex-col"}>{children}</div>
-        {open && <aside aria-label="配置助手" className="flex min-h-0 w-full flex-col border-hairline md:w-2/5 md:border-l">
+        {open && <aside aria-label={t("assistTitle")} className="flex min-h-0 w-full flex-col border-hairline md:w-2/5 md:border-l">
           <div ref={log} className="flex-1 space-y-4 overflow-y-auto p-5 leading-relaxed wrap-anywhere" aria-live="polite">
-            <h2 className="flex items-center gap-2 font-medium"><Sparkles className="size-4 text-accent" />配置助手</h2>
-            {!history.length && !pending && <p className="text-secondary">描述要完成的工作，或引用现有配置。修改会直接填入草稿，保存后生效。</p>}
+            <h2 className="flex items-center gap-2 font-medium"><Sparkles className="size-4 text-accent" />{t("assistTitle")}</h2>
+            {!history.length && !pending && <p className="text-secondary">{t("assistIntro")}</p>}
             {history.map((turn, i) => <div key={i} className="space-y-3">
               {turn.request && <p className="ml-6 rounded-xl bg-subtle px-4 py-3">{turn.request}</p>}
               <p>{turn.answer}</p>
@@ -136,25 +158,39 @@ export function ConfigurationAssistant({ children, title, initial, expanded, dra
               active.current = null;
               edit(pending);
               wait("");
-            }}>停止生成</Button></> : <>
-              {failure && <p role="alert">{failure}，草稿已保留。</p>}
+            }}>{t("assistStop")}</Button></> : <>
+              {failure && <p role="alert">{failure} {t("assistKept")}</p>}
               {choices.map(choice => <Button key={choice} size="sm" variant="outline" onClick={() => void send(choice)}>{choice}</Button>)}
+              {removal && <Button size="sm" variant="danger" onClick={() => {
+                confirmRemoval(undefined);
+                if (JSON.stringify(removal.expected) !== JSON.stringify(draft.selectedIds)) {
+                  record({ request: "", answer: t("assistManual") });
+                  return;
+                }
+                const selectedIds = removal.expected.filter(id => !removal.ids.includes(id));
+                remember({ before: { selectedIds: removal.expected, ...undo?.before }, after: { ...(undo?.after ?? draft), selectedIds } });
+                write({ selectedIds });
+                record({ request: "", answer: t("assistRemoved") });
+              }}>{t("assistRemove")} {removal.ids.map(id => presets.find(p => p.id === id)?.name ?? id).join("、")}</Button>}
               {undo && <Button size="sm" variant="outline" onClick={() => {
-                const { patch, changed, kept } = reconcile(draft, undo.after, undo.before);
+                const { patch, changed, kept } = reconcile(labels, draft, undo.after, undo.before);
+                confirmRemoval(undefined);
                 write(patch);
                 remember(undefined);
-                record({ request: "", answer: (changed.length ? "已撤销" + changed.join("、") + "。" : "") + (kept.length ? "保留手改的" + kept.join("、") + "。" : "") });
-              }}>撤销本轮</Button>}
+                record({ request: "", answer: feedback(changed, kept, true) });
+              }}>{t("assistUndo")}</Button>}
             </>}
           </div>
           <form className="relative m-4 rounded-xl border border-hairline p-3 focus-within:ring-1 focus-within:ring-accent" onSubmit={event => { event.preventDefault(); void send(input); }}>
             {menu && <div className="absolute inset-x-0 bottom-full mb-2 max-h-[40dvh] overflow-auto rounded-lg border border-hairline bg-surface p-2">
-              <ComposerExecutionMenuSections presetMentions={roles} crewMentions={teams} memberMentions={[]} activeIndex={index} onHoverIndex={select} onSelectPreset={insert} onSelectCrew={insert}/>
+              <ComposerExecutionMenuSections presetActionLabel={t("assistReference")} presetMentions={roles} crewMentions={teams} memberMentions={[]} activeIndex={index} onHoverIndex={select} onSelectPreset={insert} onSelectCrew={insert}/>
               {tools.map((tool, i) => <Button key={tool.name} type="button" size="sm" variant={i + roles.length + teams.length === index ? "outline" : "ghost"} onClick={() => insert(tool)}>${tool.name}</Button>)}
-              {!options.length && <p>没有匹配的引用</p>}
+              {!options.length && <p>{t("assistNone")}</p>}
             </div>}
-            <textarea ref={box} aria-label="配置需求" readOnly={!!pending} className="w-full resize-none bg-transparent outline-none" placeholder="描述需求，或输入 @ 引用" value={input} onChange={event => {
-              edit(event.target.value);
+            <textarea ref={box} aria-label={t("assistInput")} readOnly={!!pending} className="w-full resize-none bg-transparent outline-none" placeholder={t("assistPlaceholder")} value={input} onChange={event => {
+              const value = event.target.value;
+              selectReferences(prev => prev.filter(ref => value.split(ref.token).slice(1).some(rest => !rest || /^\s/u.test(rest))));
+              edit(value);
               select(0);
               toggle(/@[^\s@]*$/.test(event.target.value));
             }} onKeyDown={event => {
@@ -165,12 +201,12 @@ export function ConfigurationAssistant({ children, title, initial, expanded, dra
               event.preventDefault();
             }}/>
             <div className="flex justify-between">
-              <Button disabled={!!pending} type="button" size="sm" variant="ghost" onClick={() => { toggle(!menu); select(0); box.current?.focus(); }}>@ 引用</Button>
-              <Button type="submit" variant="primary" size={failure ? "sm" : "iconSm"} aria-label={failure ? "重试" : "发送需求"} disabled={!!pending || !input.trim()}>{failure ? "重试" : <ArrowUp className="size-4"/>}</Button>
+              <Button disabled={!!pending} type="button" size="sm" variant="ghost" onClick={() => { toggle(!menu); select(0); box.current?.focus(); }}>{t("assistReference")}</Button>
+              <Button type="submit" variant="primary" size={failure ? "sm" : "iconSm"} aria-label={failure ? t("assistRetry") : t("assistSend")} disabled={!!pending || !input.trim()}>{failure ? t("assistRetry") : <ArrowUp className="size-4"/>}</Button>
             </div>
           </form>
         </aside>}
       </div>
     </section>
-  </main>;
+  </div>;
 }

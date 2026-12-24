@@ -500,7 +500,7 @@ export function CrewEditorView({
                   </label>
                 );
               })}
-              {renderAssistant && onCreatePresetForMissing && <p className="py-2 text-xs text-secondary">新预设单独保存，取消 Crew 后仍会保留。</p>}
+              {renderAssistant && onCreatePresetForMissing && <p className="py-2 text-xs text-secondary">{t("assistSeparate")}</p>}
               {onCreatePresetForMissing && <Button disabled={saving} variant="outline"
                 onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
                 <Plus className="size-3.5" aria-hidden="true" />{t("inputNewPreset")}

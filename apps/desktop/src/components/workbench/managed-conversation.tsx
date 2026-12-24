@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { Conversation, type ConversationExecutionContext } from "@/features/thread/Threads";
 import { useOriginalMember } from "@/features/thread/original-member";
-import { threads } from "@/features/thread/api";
+import { presetsApi, threads } from "@/features/thread/api";
 import {
   appendExecutionMentionChips,
   extractExecutionMentionRefs,
@@ -384,6 +384,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         readonly searchFiles: (query: string | null) => void;
       }) => (
         <ExecutionTeamDialog
+          configure={presetsApi.configure}
           open={modalOpen}
           onOpenChange={open => setTeamModal(prev => ({ ...prev, scopeKey, open }))}
           initialTab={teamModal.tab}
