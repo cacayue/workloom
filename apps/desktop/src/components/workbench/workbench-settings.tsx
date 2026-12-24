@@ -110,6 +110,14 @@ function OpenSettings({
   const drivers = catalog.data?.drivers ?? [];
   const refresh = useRefreshProviders();
   const hostStatus = useHostStatus();
+  const hostVersion = useQuery({
+    queryKey: ["host-version", location.origin],
+    enabled: section === "system" && hostStatus === "online",
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/healthz", { signal });
+      return response.ok ? response.headers.get("x-workloom-version") : null;
+    },
+  });
   const storage = useQuery(apiQuery.settings.get.queryOptions({
     enabled: section === "system",
     refetchInterval: ({ state }) => state.status === "success" && state.data?.storage.some(entry => entry.status === "measuring")
@@ -264,7 +272,7 @@ function OpenSettings({
         envLocks: data.meta.envLocks,
         hostStatus,
         hostEndpoint: location.origin,
-        hostVersion: "—",
+        hostVersion: hostStatus === "online" && hostVersion.isSuccess ? hostVersion.data ?? "—" : "—",
         providerCounts: {
           total: providers.length,
           ready: providers.filter((p) => p.status === "ready").length,

@@ -1,3 +1,4 @@
+import { buildInfo, checkReleaseTag } from "../../../scripts/version.mts";
 import builder from "electron-builder";
 import { build } from "esbuild";
 import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,11 +13,22 @@ mkdirSync(output, { recursive: true });
 const projectDir = mkdtempSync(join(output, "stage-"));
 const host = join(projectDir, "host");
 const pkg = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
+const info = buildInfo();
+const { version } = info;
 const candidate = process.argv.find(arg => arg.startsWith("--deb-candidate="))?.slice("--deb-candidate=".length);
-if (candidate !== undefined && !/^\d+\.\d+\.\d+-[a-z]+\d*\.\d+$/.test(candidate))
-  throw new Error("Expected a prerelease version such as 1.10.0-a2.1");
+if (candidate !== undefined && (candidate !== version || info.stage === "stable"))
+  throw Error("Candidate must match version.json: " + version);
 const distribution = candidate !== undefined || process.argv.includes("--linux");
-const release = "1.6.2";
+if (info.stage !== "dev" && info.dirty) throw Error("Release builds require a clean checkout");
+for (const dir of [server, join(desktop, "dist")]) {
+  if (readFileSync(join(dir, "version.json"), "utf8") !== JSON.stringify(info))
+    throw Error("Stale build: " + dir + "; run pnpm build");
+}
+const destination = join(output, version);
+if (distribution && info.stage !== "dev") {
+  checkReleaseTag(info);
+  mkdirSync(destination);
+}
 const electronDist = dirname(createRequire(import.meta.url)("electron"));
 cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
 cpSync(join(desktop, "dist/electron/preload.cjs"), join(projectDir, "preload.cjs"));
@@ -30,7 +42,7 @@ cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
 await build({
   entryPoints: {
     main: join(server, "main.js"),
-    ...(candidate && { "run-details": join(server, "../scripts/run-details-deb.mts") }),
+    ...(info.stage !== "stable" && { "run-details": join(server, "../scripts/run-details-deb.mts") }),
   },
   outdir: join(host, "bin"),
   bundle: true, platform: "node", format: "esm", target: "node24", minifyWhitespace: true,
@@ -46,6 +58,7 @@ await build({
 cpSync(join(server, "providers/pi/policy.js"), join(host, "bin/policy.js"));
 cpSync(join(server, "../src/providers/acp/protocol/LICENSE"), join(host, "LICENSE.acp.txt"));
 writeFileSync(join(host, "package.json"), '{"type":"module"}');
+cpSync(join(server, "version.json"), join(host, "version.json"));
 cpSync(join(server, "build-id"), join(host, "build-id"));
 cpSync(join(server, "drizzle"), join(host, "drizzle"), { recursive: true });
 
@@ -62,8 +75,7 @@ function secureDistribution(directory: string) {
   }
 }
 
-// Keep both versions for local upgrade verification. Neither target publishes artifacts.
-for (const version of candidate ? [candidate] : distribution ? [release + "-rc.1", release] : [release]) {
+async function packageDesktop() {
   const debName = `workloom_${version}_amd64.deb`;
   writeFileSync(join(projectDir, "package.json"), JSON.stringify({
     name: "workloom", version, type: "module", main: "main.js", desktopName: "workloom.desktop",
@@ -76,7 +88,7 @@ for (const version of candidate ? [candidate] : distribution ? [release + "-rc.1
     config: {
       appId: "io.workloom.desktop", productName: "Workloom", electronVersion: pkg.devDependencies.electron, electronDist,
       npmRebuild: false, toolsets: { appimage: "1.0.3" },
-      directories: { output: join(output, version) }, files: ["main.js", "preload.cjs", "workloom.png", "renderer/**/*"],
+      directories: { output: distribution || info.stage === "dev" ? destination : join(output, "unpacked", version) }, files: ["main.js", "preload.cjs", "workloom.png", "renderer/**/*"],
       extraResources: [{ from: host, to: "host" }],
       linux: { icon: "workloom.png", executableName: "workloom", syncDesktopName: true, category: "Development", executableArgs: [] },
       afterPack: async ({ appOutDir }) => {
@@ -87,7 +99,7 @@ for (const version of candidate ? [candidate] : distribution ? [release + "-rc.1
           const launcher = readFileSync(join(desktop, "electron/AppRun"), "utf8");
           writeFileSync(join(appOutDir, "AppRun"), launcher.replaceAll("@DEB_PACKAGE@", debName), { mode: 0o755 });
         }
-        if (candidate) {
+        if (info.stage !== "stable") {
           writeFileSync(join(appOutDir, "workloom-run-details"), `#!/bin/sh
 set -eu
 appdir=$(dirname "$(readlink -f -- "$0")")
@@ -102,3 +114,5 @@ exec "$appdir/workloom" "$appdir/resources/host/bin/run-details.js" "$@"
     },
   });
 }
+
+await packageDesktop();

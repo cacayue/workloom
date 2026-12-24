@@ -6,10 +6,10 @@
 
 ## 安装或换版本
 
-以下命令在存放安装包的目录运行。首次安装前确认系统没有其他 Workloom 安装、同名菜单项、`/usr/bin/workloom`、`/opt/Workloom` 或同名 AppArmor 配置；有冲突先确认归属，不覆盖。升级仅针对本次安装，先完整退出应用、备份并保留旧包。
+下例以 1.10.0-rc.5 示范文件名，请替换为实际版本。以下命令在存放安装包的目录运行。首次安装前确认系统没有其他 Workloom 安装、同名菜单项、`/usr/bin/workloom`、`/opt/Workloom` 或同名 AppArmor 配置；有冲突先确认归属，不覆盖。升级仅针对本次安装，先完整退出应用、备份并保留旧包。
 
-- **deb**：`sudo apt install ./workloom_1.6.2_amd64.deb`。从系统菜单启动，或运行 `/opt/Workloom/workloom`。更新时安装新版本的 deb；用 `dpkg-query -W workloom` 核对版本。卸载本次安装用 `sudo apt remove workloom`，用户目录另行保留。
-- **AppImage**：`chmod +x ./Workloom-1.6.2-x86_64.AppImage` 后双击或运行该文件。文件可移到其他目录；若桌面已有 AppImage 集成工具，重新指定新的文件位置。普通桌面也可以按下节注册菜单。更新时先退出，再将入口切到新版文件；卸载只移除本次创建的菜单项、图标和镜像。
+- **deb**：`sudo apt install ./workloom_1.10.0-rc.5_amd64.deb`。从系统菜单启动，或运行 `/opt/Workloom/workloom`。更新时安装新版本的 deb；用 `dpkg-query -W workloom` 核对版本。卸载本次安装用 `sudo apt remove workloom`，用户目录另行保留。
+- **AppImage**：`chmod +x ./Workloom-1.10.0-rc.5-x86_64.AppImage` 后双击或运行该文件。文件可移到其他目录；若桌面已有 AppImage 集成工具，重新指定新的文件位置。普通桌面也可以按下节注册菜单。更新时先退出，再将入口切到新版文件；卸载只移除本次创建的菜单项、图标和镜像。
 
 ### Ubuntu 提示无法启动 Chromium 沙箱
 
@@ -23,7 +23,7 @@
 
 ```sh
 set -e
-image="$HOME/Applications/Workloom-1.6.2-x86_64.AppImage"
+image="$HOME/Applications/Workloom-1.10.0-rc.5-x86_64.AppImage"
 data=${XDG_DATA_HOME:-"$HOME/.local/share"}
 entry="$data/applications/workloom.desktop"
 icon="$data/icons/workloom-appimage.png"
@@ -49,7 +49,10 @@ desktop-file-install --dir="$data/applications" --set-key=Icon --set-value="$ico
 
 在仓库根使用 Node 24 和锁定的 pnpm 运行 `pnpm install --frozen-lockfile`。保留本地 Web 开发入口 `pnpm dev`。
 
-- `pnpm desktop:unpacked`：生成 `.local/desktop/1.6.2/linux-unpacked/workloom`。
-- `pnpm desktop:package`：在 `.local/desktop/1.6.2-rc.1/` 和 `.local/desktop/1.6.2/` 各生成一份 deb 和 AppImage。两版来自同一源码，前一版供验证覆盖升级。deb 的包管理版本分别为 `1.6.2~rc.1` 和 `1.6.2`。
+先运行 `pnpm product:version show` 核对版本。[版本与送验流程](../../docs/handbook/workflows/issue-driven-development.md#产品版本与送验)说明何时换号。
+
+- `pnpm desktop:unpacked`：开发版入口为 `.local/desktop/<版本>/linux-unpacked/workloom`；候选与正式版在 `.local/desktop/unpacked/<版本>/` 下解包。
+- `pnpm desktop:package`：只在 `.local/desktop/<版本>/` 生成当前版本的 deb 和 AppImage。deb 将预发布分隔符转成 `~`。升级验证使用保留的上一版和本次真实产物，不再构造两个版本。
+- 在「设置 → 通用 → 关于 Workloom」复制版本信息或查看 GitHub 发布记录。开发版低于同目标的 RC，请用解包入口试用，不要覆盖已安装的 RC。
 
 构建中的 Electron 主进程、preload 和浏览器工作台分别检查类型。运行时由主进程启动私有 Host，工作台固定使用 `workloom://app`。首次构建需取得 Electron、AppImage 和 FPM 工具。制品只写到本地。
