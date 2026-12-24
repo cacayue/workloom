@@ -60,6 +60,7 @@ function policy(pi: Extension) {
     reason: "Workloom denied this operation",
   } as const;
   pi.on("tool_call", async (event, ctx) => {
+    if (mode === "configuration") return denied;
     if (mode === "full-access" || mountedTools.has(event.toolName)) return;
     if (["read", "grep", "find", "ls"].includes(event.toolName)) {
       try {
@@ -98,6 +99,7 @@ function policy(pi: Extension) {
       for (const name of mountedTools) active.add(name);
       if (active.size !== size) pi.setActiveTools([...active]);
     }
+    if (mode === "configuration" && pi.getActiveTools?.().length !== 0) return;
     ctx.ui.notify("workloom:policy:v1:" + mode);
   });
 }

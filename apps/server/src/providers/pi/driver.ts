@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolveExecutable } from "../executable-identity.ts";
+import { generateConfiguration } from "./configuration.ts";
 import { discover } from "./models.ts";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
@@ -176,6 +177,7 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
           enabled,
           continuationIdentity,
           snapshot,
+          generateConfiguration: generateConfiguration(launch),
           workspaceSkills: (cwd) =>
             Effect.runPromise(
               Effect.scoped(

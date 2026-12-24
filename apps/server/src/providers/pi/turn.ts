@@ -11,8 +11,9 @@ import type {
 } from "@workloom/provider-core";
 import { failure, record, type Frame, type Rpc } from "./rpc.ts";
 
-function modelError(message: Frame) {
+export function modelError(message: Frame) {
   const detail = String(message.errorMessage ?? "");
+  if (/429|quota|rate.limit/iu.test(detail)) return "Pi 模型额度不足或请求受限";
   if (/\b401\b|unauthorized|invalid.api.key|no api key/iu.test(detail))
     return "Pi 模型认证失败，请在 Pi 中运行 /login 后重试";
   if (/connection error|UND_ERR|ECONN|timeout/iu.test(detail))

@@ -1,3 +1,4 @@
+import { configure } from "../../runtime/configuration-assistant.ts";
 import type { TransportMeasurement } from "../../shared/measurement.ts";
 import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
@@ -157,6 +158,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     presets: {
+      configure: presets.configure.handler(({ input, context }) => runtimeResponse(() => configure(host, registry, input.body, context.signal))),
       getCatalog: presets.getCatalog.handler(({ input }) =>
         runtimeResponse(() => host.presets.getCatalog(input.query?.projectId))),
       listPresets: presets.listPresets.handler(({ input }) =>
