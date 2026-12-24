@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/541
 ---
 
 # UI 设计自审与独立体验 · 本地编号 2026122401
