@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
 interface SessionEntry {
@@ -8,15 +8,16 @@ interface SessionEntry {
 }
 
 function restoredFromReadOnly(entries: SessionEntry[]) {
-  const from = Date.parse(process.env.WORKLOOM_PI_READ_ONLY_FROM ?? "");
-  const through = Date.parse(process.env.WORKLOOM_PI_READ_ONLY_THROUGH ?? "");
+  const file = process.env.WORKLOOM_PI_READ_ONLY_HISTORY;
+  if (!file) return false;
   const change = entries.findLast(({ type, message }) =>
     type === "message" && message?.role === "system" &&
     (message.toolsAdded?.length || message.toolsRemoved?.length),
   );
   if (!change) return false;
   const at = Date.parse(change.timestamp);
-  return from <= at && at <= through;
+  const intervals: { from: string; through: string }[] = JSON.parse(readFileSync(file, "utf8"));
+  return intervals.some(({ from, through }) => Date.parse(from) <= at && at <= Date.parse(through));
 }
 
 interface Context {

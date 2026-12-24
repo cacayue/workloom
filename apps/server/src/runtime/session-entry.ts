@@ -163,8 +163,8 @@ function openEntry(
       const setup = Effect.gen(function*() {
         const links = attemptLinks(input);
         const runtime = yield* measureRun(input.measurement, "session_open", links, input.adapter.openSession({
-          ...(resumeId && resumeId === input.providerThreadId && input.readOnlyWindow && {
-            readOnlyWindow: input.readOnlyWindow,
+          ...(resumeId && resumeId === input.providerThreadId && input.readOnlyWindows && {
+            readOnlyWindows: input.readOnlyWindows,
           }),
           ...(mountResource && { orchestrationMcp: mountResource.mount }),
           selection: input.selection,
