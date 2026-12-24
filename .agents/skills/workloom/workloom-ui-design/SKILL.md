@@ -7,7 +7,7 @@ description: 对已确认需求制作同构页面 Story，停在人工签字。�
 
 ## 先定范围
 
-只问方案就给观察、影响与推荐，不做候选。仅文案间距且语义、结构、交互和状态不变交前端核相邻布局与可达性。新增默认信息先核批准范围；交互（含悬浮）、布局或状态矩阵变更重审。对象、权限或失败后果未定退 plan。
+只问方案就给观察、影响与推荐，不做候选。文案、间距微调由前端核对相邻布局与可达性；若改变语义或遮住关键信息，不按微调处理。新增默认信息先核批准范围；交互（含悬浮）、布局或状态矩阵变更重审。对象、权限或失败后果未定退 plan。
 
 ## 决定默认显示什么
 
@@ -19,4 +19,8 @@ description: 对已确认需求制作同构页面 Story，停在人工签字。�
 
 ## 送审前，找一个能推翻设计的反例
 
-根跑 pnpm tokens:check、pnpm run check:fast、pnpm storybook:build && pnpm storybook:preview。双主题实看默认、加载、空、失败重试、长文本及 a11y。用 pnpm ui:inspect --story <id> --snap --tree --viewport 1440x900,400x900，加 --script 回放连续操作，查途中遮挡和结果。误导、串写、阻断、丢失或实证偏差先修，同条件复验和查相邻功能；受阻留反例及恢复条件。按[交接](references/page-story.md)等人签对应版本，另需开发权。
+根跑 pnpm tokens:check、pnpm run check:fast、pnpm storybook:build && pnpm storybook:preview。双主题实看默认、加载、空、失败重试、长文本及 a11y。用 pnpm ui:inspect --story <id> --snap --tree --viewport 1440x900,400x900，加 --script 回放连续操作。
+
+在同一 Story 里按实际尺寸自审整屏：第一眼能否看出操作对象、当前值和下一步？看字重、间距、对齐和焦点边线是否让主次更清楚。选最容易误判的一步，查动作前的判断依据、途中的遮挡和返回后的状态。
+
+误导、串写、阻断、丢失或实证偏差先修，同条件复验和查相邻功能；受阻留反例及恢复条件。按[交接](references/page-story.md)等人签对应版本，另需开发权。
