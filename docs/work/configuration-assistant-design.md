@@ -22,6 +22,9 @@ ref: https://github.com/cacayue/workloom/issues/553
 
 设计入口：Design-Only / ConfigurationAssistant。用户于 2026-12-24 确认「UI通过，继续开发，完成独立验收后合并PR到milestone/m1.10」。签字范围为 v2 界面，真实链路待独立验收。
 
-交付切片：`feat/issue-553-configuration-assistant`，基线 `fe466c83`。从工作台附件旁的预设与 Crew 入口进入。选用已登录的 Pi 实例；不支持无工具调用的实例只能手填，不自动替换模型。
+交付切片：`feat/issue-553-configuration-assistant`，基线 `fe466c83`。从工作台附件旁的预设与 Crew 入口进入。选用已登录的 Codex 或 Pi 实例；不支持无工具调用的实例只能手填，不自动替换模型。
 
 开发自验：隔离工作区完成真实 Pi 预设生成、手改保护、补建返回、保存重开与消息引用；第二轮引用技能后局部撤销。待独立验收。UI 沿用签字版双栏及窄屏切换，真实弹窗保留返回入口。
+
+
+首轮独立验收 d281845b 失败：嵌套补建时隐藏列表拦截 Esc 判断，丢失父子草稿；补建成功后再次带入旧角色，取消后撤销记录丢失。原证据保存在本树 `.local/verification/d281845b/553-independent-1818/`。重写复用 TipTap、引用芯片、消息渲染与现有驱动。回归须复核无菜单与有菜单 Esc、取消后局部撤销、成功后再次新建、空库补建、双项目引用、真实驱动中断及重试。

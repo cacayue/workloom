@@ -303,7 +303,7 @@ function ExecutionTeamDialogBody({
             ? t("presetCreateButton")
             : t("pickerEdit");
 
-  const renderAssistant = useConfigurationAssistant({
+  const { renderAssistant, completed } = useConfigurationAssistant({
     configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
     title: subviewTitle, exit: handleBackFromSubview, listing: subview === "list",
     nested: subview === "preset-editor" && returnSubview !== "list",
@@ -474,6 +474,7 @@ function ExecutionTeamDialogBody({
           onBack={handleBackFromSubview}
           onSaved={saved => {
             if (savedCrewDraft && returnSubview !== "list") {
+              completed();
               const missing = editorTarget.repair?.presetId;
               const ids = savedCrewDraft.selectedIds;
               setSavedCrewDraft({

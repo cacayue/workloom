@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { type AssistantRenderer, ConfigurationAssistant } from "./configuration-assistant";
+import { type AssistantRenderer, ConfigurationAssistant, useAssistantDraft } from "./configuration-assistant";
 import { PresetEditorView } from "./execution-preset-editor";
 import { CrewEditorView, type CrewEditorDraftSnapshot } from "./crew-editor-view";
 import { INITIAL_CREWS, INITIAL_PRESETS, STORY_PROVIDERS, STORY_PROJECTS, STORY_SKILLS, STORY_FILES, validateCatalogSnapshot, validateSaveCrew, validateSavePreset } from "./execution-presets-fixtures";
@@ -17,6 +17,8 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
   const [presets, update] = useState(libraryEmpty ? [] : INITIAL_PRESETS.filter((_, i) => [0, 1, 2, 5].includes(i)));
   const base = INITIAL_PRESETS[0]!;
   const team = crew && !nested;
+  const parent = useAssistantDraft("组建验收小组，覆盖架构、界面和问题复现。");
+  const [missingRole, suggest] = useState("");
   const create = nested || empty || copy || clarify;
   const crews = libraryEmpty ? [] : INITIAL_CREWS.slice(0, 1);
   const catalog = validateCatalogSnapshot(presets, crews, STORY_PROVIDERS);
@@ -28,7 +30,8 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
     title={team ? "新建 Crew" : copy ? "复制预设" : create ? "新建预设" : "编辑预设"}
     expanded={team || create || failure} draft={fields} write={write} exit={back}
     history={nested ? child : history} record={turn => (nested ? reply : record)(prev => [...prev, turn])}
-    initial={empty || history.length && team ? "" : team ? "组建验收小组，覆盖架构、界面和问题复现。" : clarify ? "帮我处理缺陷。" : nested ? "创建问题复现预设。" : "让 @架构审校 的结论更容易复核。"}
+    session={team ? parent : undefined}
+    initial={empty ? "" : clarify ? "帮我处理缺陷。" : nested ? missingRole : "让 @架构审校 的结论更容易复核。"}
     presets={presets.map(p => ({ kind: "preset", id: p.id, name: p.name, description: p.description, status: "ready" }))}
     crews={crews.map(c => ({ kind: "crew", ...c, presetCount: c.presetIds.length, status: "ready" }))}
     skills={STORY_SKILLS}
@@ -41,6 +44,7 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
       if (failure && !failed.current) { failed.current = true; throw new Error("离线示例请求超时"); }
       if (clarify && message === "帮我处理缺陷。") return { note: "复现后还需要提出修复方案吗？", choices: ["仅复现", "同时给出方案"] };
       if (team) {
+        suggest("创建问题复现预设。");
         const ids = presets.filter(p => ["架构审校", "界面核验"].includes(p.name)).map(p => p.id);
         return { patch: { name: "交付验收组", description: "核对架构契约和界面体验", selectedIds: [...new Set([...(snapshot.selectedIds ?? []), ...ids])] },
           note: (ids.length ? "架构审校核对契约，界面核验检查体验。" : "") + "可在成员下方新建复现预设。单独保存后，取消 Crew 仍会保留该预设。" };
@@ -64,6 +68,7 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
           onBack={back} onDeletePreset={() => finish("已移除示例")} onSavePreset={async body => validateSavePreset(body, presets)}
           onSaved={saved => {
             if (!nested) return finish(saved.name);
+            suggest("");
             update([...presets, saved]);
             if (draft) restore({ ...draft, selectedIds: [...new Set([...draft.selectedIds, saved.id])] });
             back();

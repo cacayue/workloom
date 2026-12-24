@@ -3,7 +3,10 @@ import type { ModelSelection, PresetSkillRef } from "@workloom/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ComposerExecutionMenuSections } from "@/features/thread/composer-execution-menu";
+import type { JSONContent } from "@tiptap/core";
+import { TiptapComposer, type ComposerFocusHandle } from "@/features/thread/tiptap-composer";
+import { composerChips } from "@/features/thread/composer-target-validation";
+import { renderMessage } from "@/features/thread/message-markdown";
 import type { ComposerCrewMentionCandidate, ComposerPresetMentionCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 
 type Fields = { name: string; description: string; prompt?: string; skills?: readonly PresetSkillRef[]; selectedIds?: readonly string[] };
@@ -29,7 +32,24 @@ function reconcile(labels: Record<keyof Fields, string>, current: Fields, expect
   return { patch, changed, kept };
 }
 
-export function ConfigurationAssistant({ children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+export function useAssistantDraft(initial = "") {
+  const [input, edit] = useState(initial);
+  const [doc, setDoc] = useState<JSONContent>();
+  const [undo, remember] = useState<{ before: Patch; after: Fields }>();
+  const [choices, choose] = useState<string[]>([]);
+  const [removal, confirmRemoval] = useState<{ ids: readonly string[]; expected: readonly string[] }>();
+  function reset() {
+    edit("");
+    setDoc(undefined);
+    remember(undefined);
+    choose([]);
+    confirmRemoval(undefined);
+  }
+  return { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval, reset };
+}
+
+export function ConfigurationAssistant({ session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+  session?: ReturnType<typeof useAssistantDraft> | undefined;
   embedded?: boolean; children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
   write: (patch: Patch) => void; ask: (message: string, snapshot: Fields, signal: AbortSignal, references: Reference[]) => Promise<Reply>;
   presets: ComposerPresetMentionCandidate[]; crews: ComposerCrewMentionCandidate[]; skills: readonly ComposerSkillCandidate[];
@@ -42,17 +62,12 @@ export function ConfigurationAssistant({ children, embedded, title, initial, exp
     return (changed.length ? t(undoing ? "assistRevert" : "assistFill", { fields: join(changed) }) : "")
       + (kept.length ? t("assistPreserve", { fields: join(kept) }) : "");
   }
-  const [references, selectReferences] = useState<Reference[]>([]);
+  const local = useAssistantDraft(initial);
+  const { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval } = session ?? local;
   const [open, show] = useState(expanded);
-  const [input, edit] = useState(initial);
   const [pending, wait] = useState("");
   const [failure, fail] = useState("");
-  const [choices, choose] = useState<string[]>([]);
-  const [removal, confirmRemoval] = useState<{ ids: readonly string[]; expected: readonly string[] }>();
-  const [undo, remember] = useState<{ before: Patch; after: Fields }>();
-  const [menu, toggle] = useState(false);
-  const [index, select] = useState(0);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<ComposerFocusHandle>(null);
   const button = useRef<HTMLButtonElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
@@ -66,7 +81,6 @@ export function ConfigurationAssistant({ children, embedded, title, initial, exp
   }, [open]);
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [history, open, pending, failure]);
   function close() {
-    toggle(false);
     show(false);
     button.current?.focus();
   }
@@ -75,15 +89,21 @@ export function ConfigurationAssistant({ children, embedded, title, initial, exp
     const controller = new AbortController();
     active.current = controller;
     wait(message);
-    edit("");
-    toggle(false);
     fail("");
     choose([]);
     confirmRemoval(undefined);
     try {
+      const references: Reference[] = [];
+      for (const chip of composerChips(doc)) {
+        const { kind, value, label } = chip;
+        if ((kind !== "preset" && kind !== "crew" && kind !== "skill") ||
+            typeof value !== "string" || typeof label !== "string") throw new Error(t("assistStale"));
+        references.push({ kind, id: value, token: (kind === "skill" ? "$" : "@") + label });
+      }
       const result = await ask(message, draft, controller.signal, references);
       if (controller.signal.aborted) return;
-      selectReferences([]);
+      edit("");
+      setDoc(undefined);
       const { patch, changed, kept } = reconcile(labels, latest.current, draft, result.patch ?? {});
       if (changed.length) {
         const before = Object.fromEntries(Object.keys(patch).map(key => [key, draft[key as keyof Fields]]));
@@ -108,33 +128,21 @@ export function ConfigurationAssistant({ children, embedded, title, initial, exp
       }
     }
   }
-  function insert(item: ComposerPresetMentionCandidate | ComposerCrewMentionCandidate | ComposerSkillCandidate) {
-    const token = ("kind" in item ? "@" : "$") + item.name;
-    const ref: Reference = "kind" in item ? { token, kind: item.kind, id: item.id } : { token, kind: "skill", id: item.name };
-    selectReferences(prev => [...prev.filter(r => r.token !== token), ref]);
-    edit(input.replace(/@[^\s@]*$/, "") + token + " ");
-    toggle(false);
-    box.current?.focus();
-  }
-  const query = input.match(/@([^\s@]*)$/)?.[1] ?? "";
-  const match = (item: { name: string }) => item.name.includes(query);
-  const roles = presets.filter(match);
-  const teams = crews.filter(match);
-  const tools = skills.filter(match);
-  const options = [...roles, ...teams, ...tools];
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (embedded && (!open || (!menu && document.querySelector("[role=listbox], [role=menu]")))) return;
+      if (event.isComposing || (embedded && !open)) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[role="listbox"],[role="menu"],[aria-expanded="true"][aria-haspopup]')) return;
       event.preventDefault();
       event.stopPropagation();
-      if (menu) { toggle(false); box.current?.focus(); }
-      else if (open) close();
+      if (box.current?.dismissTrigger?.()) return;
+      if (open) close();
       else exit();
     }
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
-  }, [menu, open, exit, embedded]);
+  }, [open, exit, embedded]);
   return <div data-configuration={embedded || undefined} className={embedded ? "flex min-h-0 flex-1 flex-col text-sm" : "grid h-dvh place-items-center bg-subtle p-2 text-sm text-primary"}>
     <section className={embedded ? "flex min-h-0 flex-1 flex-col" : "flex h-full max-h-[760px] w-full min-w-0 max-w-[1100px] flex-col overflow-hidden rounded-xl border border-hairline bg-surface"}>
       <header className="flex items-center justify-between border-b border-hairline px-5 py-3">
@@ -150,8 +158,8 @@ export function ConfigurationAssistant({ children, embedded, title, initial, exp
             <h2 className="flex items-center gap-2 font-medium"><Sparkles className="size-4 text-accent" />{t("assistTitle")}</h2>
             {!history.length && !pending && <p className="text-secondary">{t("assistIntro")}</p>}
             {history.map((turn, i) => <div key={i} className="space-y-3">
-              {turn.request && <p className="ml-6 rounded-xl bg-subtle px-4 py-3">{turn.request}</p>}
-              <p>{turn.answer}</p>
+              {turn.request && renderMessage({ instance: "configuration", messageId: "q" + i, role: "user", text: turn.request })}
+              {renderMessage({ instance: "configuration", messageId: "a" + i, role: "assistant", text: turn.answer })}
             </div>)}
             {pending ? <><p>{pending}</p><Button size="sm" variant="outline" onClick={() => {
               active.current?.abort();
@@ -181,30 +189,23 @@ export function ConfigurationAssistant({ children, embedded, title, initial, exp
               }}>{t("assistUndo")}</Button>}
             </>}
           </div>
-          <form className="relative m-4 rounded-xl border border-hairline p-3 focus-within:ring-1 focus-within:ring-accent" onSubmit={event => { event.preventDefault(); void send(input); }}>
-            {menu && <div className="absolute inset-x-0 bottom-full mb-2 max-h-[40dvh] overflow-auto rounded-lg border border-hairline bg-surface p-2">
-              <ComposerExecutionMenuSections presetActionLabel={t("assistReference")} presetMentions={roles} crewMentions={teams} memberMentions={[]} activeIndex={index} onHoverIndex={select} onSelectPreset={insert} onSelectCrew={insert}/>
-              {tools.map((tool, i) => <Button key={tool.name} type="button" size="sm" variant={i + roles.length + teams.length === index ? "outline" : "ghost"} onClick={() => insert(tool)}>${tool.name}</Button>)}
-              {!options.length && <p>{t("assistNone")}</p>}
-            </div>}
-            <textarea ref={box} aria-label={t("assistInput")} readOnly={!!pending} className="w-full resize-none bg-transparent outline-none" placeholder={t("assistPlaceholder")} value={input} onChange={event => {
-              const value = event.target.value;
-              selectReferences(prev => prev.filter(ref => value.split(ref.token).slice(1).some(rest => !rest || /^\s/u.test(rest))));
-              edit(value);
-              select(0);
-              toggle(/@[^\s@]*$/.test(event.target.value));
-            }} onKeyDown={event => {
-              if (event.nativeEvent.isComposing || !menu || !options.length) return;
-              if (event.key === "Enter") insert(options[index]!);
-              else if (event.key === "ArrowDown" || event.key === "ArrowUp") select((index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
-              else return;
-              event.preventDefault();
-            }}/>
-            <div className="flex justify-between">
-              <Button disabled={!!pending} type="button" size="sm" variant="ghost" onClick={() => { toggle(!menu); select(0); box.current?.focus(); }}>{t("assistReference")}</Button>
-              <Button type="submit" variant="primary" size={failure ? "sm" : "iconSm"} aria-label={failure ? t("assistRetry") : t("assistSend")} disabled={!!pending || !input.trim()}>{failure ? t("assistRetry") : <ArrowUp className="size-4"/>}</Button>
-            </div>
-          </form>
+          <div className="relative m-4">
+            <TiptapComposer referenceOnly inputId="configuration-input" editorRef={box}
+              value={pending ? "" : input} chipDoc={pending ? undefined : doc}
+              placeholder={t("assistPlaceholder")} disabled={!!pending}
+              fileState={{ status: "ready", items: [] }} commands={[]} skills={skills}
+              presetMentions={presets} crewMentions={crews}
+              onChange={(text, chips) => { edit(text); setDoc(chips); }}
+              onSubmit={text => void send(text)}
+              footerLeft={<>
+                <Button disabled={!!pending} size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("@")}>{t("assistReference")}</Button>
+                <Button disabled={!!pending} size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("$")}>$ Skill</Button>
+              </>}
+              primaryAction={<Button variant="primary" size={failure ? "sm" : "iconSm"}
+                aria-label={failure ? t("assistRetry") : t("assistSend")} disabled={!!pending || !input.trim()}
+                onClick={() => void send(input)}>{failure ? t("assistRetry") : <ArrowUp className="size-4"/>}</Button>}
+            />
+          </div>
         </aside>}
       </div>
     </section>

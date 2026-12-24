@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { presetsApi } from "@/features/thread/api";
-import { ConfigurationAssistant, type AssistantRenderer, type Turn } from "./configuration-assistant";
+import { ConfigurationAssistant, useAssistantDraft, type AssistantRenderer, type Turn } from "./configuration-assistant";
 import type { ExecutionTeamDialogProps } from "./execution-team-dialog";
 import { presetSkillRef, sameSkill } from "./preset-selection";
 
@@ -12,21 +12,28 @@ export function useConfigurationAssistant({
   title, expanded, exit, nested, listing,
 }: Pick<ExecutionTeamDialogProps, "configure" | "activeProjectId" | "presetSummaries" | "crews" | "availableSkills" | "currentSelection" | "skillCwd"> & {
   title: string; expanded: boolean; exit: () => void; nested: boolean; listing: boolean;
-}): AssistantRenderer | undefined {
+}) {
   const { t } = useTranslation("workbench");
   const [history, record] = useState<Turn[]>([]);
   const [child, reply] = useState<Turn[]>([]);
   const [role, suggest] = useState("");
+  const parent = useAssistantDraft();
+  const [wasListing, setListing] = useState(listing);
+  if (wasListing !== listing) {
+    setListing(listing);
+    if (listing) parent.reset();
+  }
   if (listing && history.length) record([]);
   if (listing && role) suggest("");
   if (!nested && child.length) reply([]);
   const latest = useRef({ presetSummaries, availableSkills });
   useLayoutEffect(() => { latest.current = { presetSummaries, availableSkills }; });
-  if (!configure) return;
+  const completed = () => suggest("");
+  if (!configure) return { renderAssistant: undefined, completed };
   const presets = presetSummaries.filter(p => p.available).map(p => ({ ...p, kind: "preset" as const, status: "ready" as const }));
   const teams = crews.filter(c => !c.invalidPresetIds?.length).map(c => ({ ...c, kind: "crew" as const, status: "ready" as const }));
   const turns = nested ? child : history;
-  return (editor, draft, write, model) => <ConfigurationAssistant embedded title={title} expanded={expanded} exit={exit}
+  const renderAssistant: AssistantRenderer = (editor, draft, write, model) => <ConfigurationAssistant session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
     initial={nested ? role : ""} draft={draft} write={write} history={turns}
     record={turn => (nested ? reply : record)(prev => [...prev, turn])}
     presets={presets} crews={teams} skills={availableSkills}
@@ -64,4 +71,5 @@ export function useConfigurationAssistant({
       }
       return { patch: { ...patch, ...(result.prompt && { prompt: result.prompt }), ...(result.addSkills?.length && { skills }) } };
     }}>{editor}</ConfigurationAssistant>;
+  return { renderAssistant, completed };
 }
