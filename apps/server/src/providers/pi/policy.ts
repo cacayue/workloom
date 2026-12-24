@@ -1,6 +1,24 @@
 import { realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
+interface SessionEntry {
+  type: string;
+  timestamp: string;
+  message?: { role: string; toolsAdded?: unknown[]; toolsRemoved?: unknown[] };
+}
+
+function restoredFromReadOnly(entries: SessionEntry[]) {
+  const from = Date.parse(process.env.WORKLOOM_PI_READ_ONLY_FROM ?? "");
+  const through = Date.parse(process.env.WORKLOOM_PI_READ_ONLY_THROUGH ?? "");
+  const change = entries.findLast(({ type, message }) =>
+    type === "message" && message?.role === "system" &&
+    (message.toolsAdded?.length || message.toolsRemoved?.length),
+  );
+  if (!change) return false;
+  const at = Date.parse(change.timestamp);
+  return from <= at && at <= through;
+}
+
 interface Context {
   cwd: string;
   ui: {
@@ -18,7 +36,7 @@ interface Extension {
   setActiveTools?(names: string[]): void;
   on(
     name: "session_start",
-    handler: (event: unknown, context: Context) => void,
+    handler: (event: unknown, context: Context & { sessionManager: { getBranch(): SessionEntry[] } }) => void,
   ): void;
   on(
     name: "tool_call",
@@ -72,10 +90,7 @@ function policy(pi: Extension) {
       const size = active.size;
       // Pi replays the previous read-only loadout. Only add tools: removing
       // restored names also discards pending MCP registrations.
-      if (
-        ["read", "grep", "find", "ls"].every(name => active.has(name)) &&
-        !["bash", "edit", "write"].some(name => active.has(name))
-      ) {
+      if (restoredFromReadOnly(ctx.sessionManager.getBranch())) {
         const defaults = pi.getSettings().defaultTools ?? ["read", "bash", "edit", "write"];
         for (const name of defaults) active.add(name);
       }

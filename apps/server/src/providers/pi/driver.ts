@@ -190,7 +190,14 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
             getCapabilities: () => Effect.succeed(capabilities),
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
-            openSession: (open) => openSession(launch, open),
+            openSession: (open) => openSession({
+              ...launch,
+              env: {
+                ...launch.env,
+                WORKLOOM_PI_READ_ONLY_FROM: open.readOnlyWindow?.from ?? "",
+                WORKLOOM_PI_READ_ONLY_THROUGH: open.readOnlyWindow?.through ?? "",
+              },
+            }, open),
           },
         };
       }),

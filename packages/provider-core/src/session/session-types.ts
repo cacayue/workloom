@@ -35,6 +35,8 @@ export interface ProviderOrchestrationMcpMount {
 }
 
 export interface ProviderOpenSessionInput {
+  /** Latest confirmed read-only stretch on the native thread being resumed. */
+  readonly readOnlyWindow?: { readonly from: string; readonly through: string };
   readonly orchestrationMcp?: ProviderOrchestrationMcpMount;
   readonly selection: ModelSelection;
   readonly policy: ProviderRuntimePolicy;

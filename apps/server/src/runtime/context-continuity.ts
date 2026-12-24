@@ -10,7 +10,7 @@ import {
   type ThreadInput,
   type ThreadSnapshot,
 } from "@workloom/contracts";
-import type { HostInstructionBlock } from "@workloom/provider-core";
+import type { HostInstructionBlock, ProviderOpenSessionInput } from "@workloom/provider-core";
 import type { DelegationRecord } from "../shared/ports/delegations.ts";
 import type { LedgerSourceKind, ThreadContinuityLedger, ThreadContinuityLedgerInput } from "../shared/ports/thread-history.ts";
 import { deriveConsumptionState } from "../shared/delegation-projection.ts";
@@ -186,6 +186,7 @@ function buildCollaborationRecoverySummary(
 }
 
 export interface ContinuityIntentMeta {
+  readonly readOnlyWindow?: NonNullable<ProviderOpenSessionInput["readOnlyWindow"]>;
   readonly basis?: NonNullable<NonNullable<HistoryRound["continuity"]>["basis"]>;
   readonly previousRunId?: RunId;
   readonly previousInstanceId?: string;
@@ -610,7 +611,28 @@ export function buildContinuityPlan(input: {
         ? "delta"
         : "continue";
 
+  // A legacy resume may have run at a higher mode without ever replacing
+  // the native tool list. Keep the execution interval, not just the last mode.
+  let readOnlyWindow: ContinuityIntentMeta["readOnlyWindow"];
+  let consecutive = false;
+  for (const attempt of priorAttempts) {
+    if (attempt.instanceId !== targetInstanceId || attempt.providerThreadId !== targetProviderThreadId) continue;
+    const mode = runById.get(attempt.runId)?.firstContext?.policy.runtimeMode;
+    if (!mode || attempt.dispatch.kind !== "possiblyDelivered" || attempt.native.kind !== "terminal") {
+      consecutive = false;
+      readOnlyWindow = undefined;
+      continue;
+    }
+    if (mode === "read-only") {
+      readOnlyWindow = {
+        from: consecutive && readOnlyWindow ? readOnlyWindow.from : attempt.dispatchedAt,
+        through: attempt.native.observedAt,
+      };
+    }
+    consecutive = mode === "read-only";
+  }
   const continuity: ContinuityIntentMeta = {
+    ...(readOnlyWindow && { readOnlyWindow }),
     basis: {
       version: 1,
       previousAttemptId: previousAttempt.id,
