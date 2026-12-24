@@ -278,6 +278,26 @@ html.no-transitions .motion-menu-highlight,
   mask-image: linear-gradient(to right, black calc(100% - 20px), transparent);
 }
 
+/* Keep the workspace hierarchy independent of compact control defaults. */
+.workspace-settings {
+  & h2 {
+    @apply text-page-title;
+  }
+
+  & :is(.settings-fold, label) {
+    @apply text-ui;
+  }
+
+  & button {
+    font-size: var(--text-ui);
+    line-height: var(--text-ui--line-height);
+  }
+
+  & details > section > h3 {
+    @apply text-ui text-secondary;
+  }
+}
+
 /* Native disclosure keeps settings search and keyboard navigation intact. */
 .settings-fold {
   @apply flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-xs font-medium text-primary hover:bg-hover;

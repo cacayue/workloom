@@ -245,7 +245,9 @@ export function SettingsFocus({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface/60 px-4">
-          <h1 className="truncate text-sm font-semibold text-primary">{t(currentSectionMeta.labelKey)}</h1>
+          <h1 className={cn("truncate font-semibold text-primary", activeSection === "workspace" ? "text-heading" : "text-sm")}>
+            {t(currentSectionMeta.labelKey)}
+          </h1>
 
           <div className="flex shrink-0 items-center gap-1.5">
               <DialogClose
