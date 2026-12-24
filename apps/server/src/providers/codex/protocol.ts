@@ -32,6 +32,13 @@ const limits = Schema.Struct({
 });
 const CLIENT_REQUEST_RESPONSES = {
   ...responses,
+  "config/read": Schema.Struct({
+    config: Schema.Struct({ mcp_servers: Schema.optional(Schema.Record(Schema.String, Schema.Struct({}))) }),
+  }),
+  "mcpServerStatus/list": Schema.Struct({
+    data: Schema.Array(Schema.Struct({ name: Schema.String, runtimeStatus: Schema.optional(Schema.NullOr(Schema.String)) })),
+    nextCursor: Schema.NullOr(Schema.String),
+  }),
   "account/rateLimits/read": Schema.Struct({
     rateLimits: limits,
     rateLimitsByLimitId: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, limits))),
@@ -56,7 +63,10 @@ type ServerNotificationMethod = keyof typeof SERVER_NOTIFICATION_PARAMS;
 type ServerNotificationParamsByMethod = { [M in ServerNotificationMethod]: (typeof SERVER_NOTIFICATION_PARAMS)[M]["Type"] };
 
 // Generated turn/start omits experimental mode selection and application-owned context.
-export type ClientRequestParamsByMethod = Omit<GeneratedRequestParams, "turn/start"> & {
+export type ClientRequestParamsByMethod = Omit<GeneratedRequestParams, "turn/start" | "thread/start"> & {
+  readonly "config/read": Record<string, never>;
+  readonly "mcpServerStatus/list": { limit: number; threadId?: string; cursor?: string };
+  readonly "thread/start": GeneratedRequestParams["thread/start"] & { readonly environments?: readonly never[] };
   readonly "account/rateLimits/read": Record<string, never>;
   readonly "turn/start": GeneratedRequestParams["turn/start"] & {
     readonly collaborationMode: NonNullable<ClientRequestResponsesByMethod["thread/resume"]["collaborationMode"]>;

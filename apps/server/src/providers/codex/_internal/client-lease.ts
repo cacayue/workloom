@@ -14,9 +14,17 @@ export function openClient(
   cwd: string,
   options: CreateCodexDriverOptions,
   mount?: ProviderOrchestrationMcpMount,
+  purpose?: "configuration",
 ) {
   return Effect.gen(function* () {
     const launch = buildCodexClientOptions(settings, env, cwd, mount);
+    if (purpose === "configuration") {
+      for (const option of ["agents.enabled=false", "features.shell_tool=false", "features.plugins=false",
+        "features.hooks=false", "features.apps=false", "features.code_mode=false", "features.js_repl=false",
+        "features.image_generation=false", "web_search=\"disabled\"", "project_doc_max_bytes=0"]) {
+        launch.args.push("-c", option);
+      }
+    }
     const readIdentity = () => executableIdentity(launch.binaryPath, launch.env.PATH ?? "", cwd);
     const identity = yield* Effect.promise(readIdentity);
     const client = yield* makeCodexAppServerClient(launch).pipe(

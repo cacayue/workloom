@@ -1,3 +1,4 @@
+import { codexConfiguration } from "./_internal/configuration.ts";
 import { parseCodexEditableConfig } from "./_internal/editable-config.ts";
 import { makeCodexLease } from "./_internal/client-lease.ts";
 import type { ChildProcessSpawner } from "effect/process";
@@ -113,6 +114,7 @@ export function createCodexDriver(
                     ...(input.accentColor === undefined ? {} : { accentColor: input.accentColor }),
                     enabled: effectiveEnabled,
                     snapshot,
+                    generateConfiguration: codexConfiguration(effectiveSettings, env, options),
                     workspaceSkills: (cwd: string) => codexSkills(effectiveSettings, env, cwd),
                     executeCommand: (cwd: string, name: string, signal: AbortSignal) =>
                         executeCodexCommand(acquireClient, cwd || host.paths.cwd, name, signal),
