@@ -191,7 +191,7 @@ export function useConversationController({ model, actions, stream }: {
     editDraft(localDraft.id, {
       mainPresetId: presetId,
       presetBaseline: presetId && presetSelection ? { selection: presetSelection, runtimeMode: defaultBaseMode } : undefined,
-      selection: presetSelection ?? defaultBaseSelection,
+      selection: presetSelection,
       runtimeMode: defaultBaseMode,
     });
   }
@@ -204,7 +204,7 @@ export function useConversationController({ model, actions, stream }: {
   function undoOverride(presetSelection?: ModelSelection) {
     if (localDraft) {
       editDraft(localDraft.id, {
-        selection: presetSelection ?? defaultBaseSelection,
+        selection: presetSelection,
         runtimeMode: defaultBaseMode,
       });
     } else if (id) {

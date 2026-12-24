@@ -58,8 +58,6 @@ export function selectDefaultModel(providers: readonly ServerProvider[], setting
   if (configured) return configured;
   const provider = providers.find(item => readyModels(item).length);
   if (!provider) return;
-  const preferred = settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection;
-  if (preferred) return preferred;
   const models = readyModels(provider);
   const model = models.find(item => item.isDefault) ?? models[0];
   if (model) return restoreModelOptions({ instanceId: provider.instanceId, model: model.slug });

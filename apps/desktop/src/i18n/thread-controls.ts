@@ -235,7 +235,7 @@ export const threadControls = {
     "customAnswer": "其他 / 自定义输入",
     "submitAnswers": "提交回答",
     "reasoningEffort": "推理强度",
-    "serviceTier": "服务档位",
+    "serviceTier": "服务优先级",
     "effortLow": "低",
     "effortMedium": "中",
     "effortHigh": "高",

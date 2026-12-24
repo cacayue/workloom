@@ -1,4 +1,4 @@
-import { Check, Copy, HardDrive, Server } from "lucide-react";
+import { Check, Copy, Server } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
@@ -92,13 +92,8 @@ export function SettingsSystemSection({
         </Button>
       } />}
       </SettingsSection>
-      <details><summary className="cursor-pointer text-sm">{t("systemStorageGroup")}</summary>
-      <SettingsSection
-        id="settings-system-storage"
-        title={t("systemStorageGroup")}
-        description={t("systemStorageDesc")}
-        icon={<HardDrive />}
-      >
+      <details><summary className="settings-fold">{t("systemStorageGroup")}</summary>
+      <div id="settings-system-storage" className="divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-surface material-specular">
         {state.storageEntries.map((entry) => {
           const copied = copiedId === entry.id;
           return (
@@ -132,9 +127,9 @@ export function SettingsSystemSection({
             />
           );
         })}
-      </SettingsSection>
+      </div>
       </details>
-      <details><summary className="cursor-pointer text-sm">{t("diagnosticDetails")}</summary>
+      <details><summary className="settings-fold">{t("diagnosticDetails")}</summary>
       <SettingsSection
         id="settings-system-host"
         title={t("systemHostGroup")}
@@ -162,9 +157,9 @@ export function SettingsSystemSection({
           control={
             <div className="flex flex-wrap gap-1.5">
               <Badge tone="sage">{t("workbench:ready", { count: state.providerCounts.ready })}</Badge>
-              <Badge tone="amber">{t("workbench:warning", { count: state.providerCounts.warning })}</Badge>
-              <Badge tone="danger">{t("workbench:failed", { count: state.providerCounts.error })}</Badge>
-              <Badge tone="neutral">{t("workbench:disabled", { count: state.providerCounts.disabled })}</Badge>
+              {state.providerCounts.warning > 0 && <Badge tone="amber">{t("workbench:warning", { count: state.providerCounts.warning })}</Badge>}
+              {state.providerCounts.error > 0 && <Badge tone="danger">{t("workbench:failed", { count: state.providerCounts.error })}</Badge>}
+              {state.providerCounts.disabled > 0 && <Badge tone="neutral">{t("workbench:disabled", { count: state.providerCounts.disabled })}</Badge>}
             </div>
           }
         />
@@ -173,7 +168,7 @@ export function SettingsSystemSection({
       <SettingsSection id="settings-system-config" title={t("systemConfigGroup")}>
         <SettingsRow
           title={diagnostic?.corrupt ? t("diagnosticCorruptTitle") : t("systemConfigHealthyTitle")}
-          description={diagnostic?.corrupt ? diagnostic.errorDetail ?? t("diagnosticCorruptDesc") : t("systemConfigHealthyDesc")}
+          description={diagnostic?.corrupt ? diagnostic.errorDetail ?? t("diagnosticCorruptDesc") : undefined}
           status={
             diagnostic ? (
               <code className="block break-all font-mono-code text-xs text-secondary">{diagnostic.filePath}</code>

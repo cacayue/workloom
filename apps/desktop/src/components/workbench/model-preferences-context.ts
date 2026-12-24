@@ -19,12 +19,6 @@ export function usePreferences(
 ) {
   const [values, setValues] = useState<Record<string, ModelSelection | null>>({
     global: state.defaultModel,
-    ...Object.fromEntries(
-      state.instances.map((i) => [
-        "provider:" + i.instanceId,
-        i.defaultModel ?? null,
-      ]),
-    ),
   });
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
@@ -41,7 +35,7 @@ export function usePreferences(
           instanceId: instance.instanceId,
           model: m.slug,
           isDefault: false,
-          label: instance.displayName + " · " + (m.name ?? m.slug),
+          label: m.name ?? m.slug,
           descriptors: m.capabilities?.optionDescriptors ?? [],
         };
       }),

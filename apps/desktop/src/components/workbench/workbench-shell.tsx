@@ -2,7 +2,7 @@ import { Weave } from "../ui/weave";
 import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
 import type { DesktopCommand } from "@/lib/desktop";
-import { ThreadSettings } from "@/features/thread/thread-settings";
+import { RememberModel, ThreadSettings } from "@/features/thread/thread-settings";
 import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
@@ -154,7 +154,8 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
 
 export function WorkbenchShell() {
   const draftLabel = useDraftLabel();
-  const settings = useSettings().snapshot.data?.settings;
+  const { snapshot, change } = useSettings();
+  const settings = snapshot.data?.settings;
   const { t } = useTranslation("workbench");
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<SidebarUndo | null>(null);
@@ -432,7 +433,7 @@ export function WorkbenchShell() {
                 )}
               </div>
             )}
-            {activeId && <ThreadSettings.Provider value={settings}><Conversation key={tabs.handoffKey}
+            {activeId && <ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
               model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
@@ -459,7 +460,7 @@ export function WorkbenchShell() {
                   return deleted;
                 },
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
-                renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
+                renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider>}
           </main>
           <ThreadInspectorSurface binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>

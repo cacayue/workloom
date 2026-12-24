@@ -16,7 +16,6 @@ export function SettingsModal({ open, onOpenChange, ...viewProps }: SettingsModa
       size="xl"
       chrome="settings"
       title={t("title")}
-      description={t("description")}
       closeLabel={t("close")}
     >
       <SettingsFocus {...viewProps} />

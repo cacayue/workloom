@@ -19,7 +19,6 @@ export function savedModelPreferences(
     hidden: Record<string, boolean> = {},
     modes: Record<string, string> = {};
   for (const [id, p] of Object.entries(prefs)) {
-    values["provider:" + id] = p.defaultModelSelection;
     for (const slug of p.favoriteModels) favorites[id + ":" + slug] = true;
     for (const slug of p.hiddenModels) hidden[id + ":" + slug] = true;
   }
@@ -53,13 +52,6 @@ export function savedModelPreferences(
           projectOverrides: {
             ...overrides,
             [id]: { ...overrides[id], defaultModelSelection: value },
-          },
-        });
-      else
-        update({
-          providerModelPreferences: {
-            ...prefs,
-            [id]: { ...pref(id), defaultModelSelection: value },
           },
         });
     },

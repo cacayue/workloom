@@ -113,7 +113,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
     const selectionFor = (instance: ProviderInstance, purpose: "execution" | "history") => Effect.gen(function* () {
       const snapshot = yield* initialSnapshot(instance);
       const global = settings ? settings().defaultModelSelection : defaultModelSelection;
-      const configured = global?.instanceId === instance.instanceId ? global : settings?.().providerModelPreferences?.[instance.instanceId]?.defaultModelSelection;
+      const configured = global?.instanceId === instance.instanceId ? global : null;
       if (purpose === "execution" && !readyForExecution(snapshot)) return yield* Effect.fail(modelUnavailable(snapshot));
       const pending = configured && snapshot.models.find(item => item.slug === configured.model)?.optionsPending;
       const selected = purpose === "execution" && pending && configured?.options?.length

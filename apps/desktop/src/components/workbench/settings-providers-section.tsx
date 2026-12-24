@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide-react";
 import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { LoginGuide, type InstanceControls } from "./provider-instance-controls";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
@@ -7,7 +6,7 @@ import { ModelPicker } from "./settings-model-picker";
 import { Input } from "@base-ui/react/input";
 import { Switch } from "@base-ui/react/switch";
 import type { CustomModelSetting, RuntimeMode } from "@workloom/contracts";
-import { Plus, Star, X } from "lucide-react";
+import { Plus, RotateCcw, Star, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -71,7 +70,7 @@ function BlurCommitTextInput({
   }
 
   return (
-    <div className="w-[min(52cqw,220px)] min-w-0 space-y-1">
+    <div className="w-full min-w-0 space-y-1">
       <Input
         id={id}
         value={draft}
@@ -129,8 +128,7 @@ function ProviderInstanceCard({
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
 
-  const [all, showAll] = useState(false);
-  const { models, values, favorites, flag, hidden, hideModels } = useModelPreferences();
+  const { models, favorites, flag, hidden, hideModels } = useModelPreferences();
   const catalog = models.filter((m) => m.instanceId === instance.instanceId);
   function submitModel() {
     const trimmed = newModelSlug.trim();
@@ -140,87 +138,74 @@ function ProviderInstanceCard({
   }
 
   const compactName = instance.displayName.length > 32;
-  const preferred = values["provider:" + instance.instanceId]?.model;
-  const summary = catalog.filter(m => !hidden[m.key] && (favorites[m.key] || m.model === preferred || m.isDefault));
-  const displayed = all ? catalog : summary.length ? summary : catalog.filter(m => !hidden[m.key]).slice(0, 1);
-  const filtered = displayed.filter(m => (m.label + " " + m.model).toLowerCase().includes(filter.toLowerCase()));
+  const query = filter.trim().toLowerCase();
+  const filtered = catalog.filter(m => (m.label + " " + m.model).toLowerCase().includes(query));
   const visible = catalog.filter(m => !hidden[m.key]);
   const id = instance.instanceId;
+  const launchFields = ([
+    { key: "binaryPath", suffix: "binary", label: t("providersBinaryPath"),
+      placeholder: instance.driver === "codex" || instance.driver === "pi" ? instance.driver : t("providersBinaryPlaceholder"),
+      runtime: instance.executablePath && `${t("runtimeExecutable")}: ${instance.executablePath}` },
+    { key: "homePath", suffix: "home", label: t("providersHomePath"),
+      placeholder: t("providersHomePlaceholder"),
+      runtime: instance.runtimeHome && `${t("runtimeHome")}: ${instance.runtimeHome}` },
+    { key: "launchArgs", suffix: "args", label: t("providersLaunchArgs"),
+      placeholder: t("providersLaunchArgsPlaceholder"), runtime: undefined },
+  ] as const).filter(({ key }) => !controls || fields?.includes(key));
+  const count = launchFields.filter(({ key }) => instance[key].trim()).length;
+  const invalidPath = launchFields.some(({ key }) => key !== "launchArgs" && instance[`${key}Error`]);
+  const summary = invalidPath ? t("invalidProviderPath")
+    : count ? t("customLaunchFields", { total: count }) : t("launchDefaults");
   return (
     <div className="min-w-0 space-y-1 py-3 text-xs [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2 px-4">
         <ProviderGlyph driver={instance.driver} className="size-5" />
         {compactName ? <details className="group/name min-w-0 flex-1">
-          <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+          <summary className="settings-fold">
             <span className="line-clamp-2 group-open/name:line-clamp-none">{instance.displayName}</span>
-            <ChevronDown aria-hidden className="size-4 shrink-0 group-open/name:rotate-180" />
           </summary>
         </details> : <h2 className="min-w-0 flex-1 text-sm font-semibold">{instance.displayName}</h2>}
       </div>
       {controls && <LoginGuide controls={controls} instance={instance} />}
-      {instance.enabled && <div className="px-4 py-2"><ModelPicker scope={"provider:" + id} instanceId={id} /></div>}
       <details open={instance.enabled && instance.status === "error" && instance.auth?.status !== "unauthenticated"} className="px-4 py-2">
-        <summary className="cursor-pointer font-medium">{t("advancedSettings")}</summary>
-      {(!controls || fields?.includes("binaryPath")) && <SettingsRow
-        className="py-2" inlineControl description={t("binaryHint")} title={t("providersBinaryPath")}
-        titleFor={`provider-${instance.instanceId}-binary`}
-        envLocked={instance.envLocks?.binaryPath}
-        control={
-          <BlurCommitTextInput
-            id={`provider-${instance.instanceId}-binary`}
-            value={instance.binaryPath}
-            placeholder={t("providersBinaryPlaceholder")}
-            disabled={Boolean(instance.envLocks?.binaryPath)}
-            error={instance.binaryPathError}
-            blurHint={t("providersBlurHint")}
-            savedHint={t("providersSavedHint")}
-            onCommit={(next) => onCommitField("binaryPath", next)}
-          />
-        }
-      />}
-
-      {(!controls || fields?.includes("homePath")) && <SettingsRow
-        className="py-2" inlineControl description={t("homeHint")} title={t("providersHomePath")}
-        titleFor={`provider-${instance.instanceId}-home`}
-        envLocked={instance.envLocks?.homePath}
-        control={
-          <BlurCommitTextInput
-            id={`provider-${instance.instanceId}-home`}
-            value={instance.homePath}
-            placeholder={t("providersHomePlaceholder")}
-            disabled={Boolean(instance.envLocks?.homePath)}
-            error={instance.homePathError}
-            blurHint={t("providersBlurHint")}
-            savedHint={t("providersSavedHint")}
-            onCommit={(next) => onCommitField("homePath", next)}
-          />
-        }
-      />}
-
-      {(!controls || fields?.includes("launchArgs")) && <SettingsRow
-        className="py-2" inlineControl description={t("argsHint")} title={t("providersLaunchArgs")}
-        titleFor={`provider-${instance.instanceId}-args`}
-        envLocked={instance.envLocks?.launchArgs}
-        control={
-          <BlurCommitTextInput
-            id={`provider-${instance.instanceId}-args`}
-            value={instance.launchArgs}
-            placeholder={t("providersLaunchArgsPlaceholder")}
-            disabled={Boolean(instance.envLocks?.launchArgs)}
-            error={instance.launchArgsError}
-            blurHint={t("providersBlurHint")}
-            savedHint={t("providersSavedHint")}
-            onCommit={(next) => onCommitField("launchArgs", next)}
-          />
-        }
-      />}
-
+        <summary className="settings-fold after:ml-0!">
+          {t("advancedSettings")}
+          <span className={invalidPath ? "ml-auto text-danger" : "ml-auto text-secondary"}>{summary}</span>
+        </summary>
+        <div className="space-y-1 px-2 pt-1">
+          {launchFields.map(({ key, suffix, label, placeholder, runtime }) => {
+            const inputId = `provider-${id}-${suffix}`;
+            const lock = instance.envLocks?.[key];
+            const reset = `${t("resetRow")}: ${label}`;
+            return (
+              <div key={key} className="grid grid-cols-[5rem_minmax(0,1fr)_1.75rem] items-start gap-1">
+                <label htmlFor={inputId} className="py-2">{label}</label>
+                <div className="min-w-0" title={runtime || undefined}>
+                  <BlurCommitTextInput
+                    id={inputId}
+                    value={instance[key]}
+                    placeholder={placeholder}
+                    disabled={Boolean(lock)}
+                    error={instance[`${key}Error`]}
+                    blurHint={t("providersBlurHint")}
+                    savedHint={t("providersSavedHint")}
+                    onCommit={(next) => onCommitField(key, next)}
+                  />
+                  {lock && <p>{lock.label} <code>{lock.varName}</code></p>}
+                </div>
+                {!lock && instance[key].trim() && (
+                  <Button size="sm" className="mt-0.5 size-7 p-0" title={reset} aria-label={reset}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onCommitField(key, "")}>
+                    <RotateCcw className="size-3.5" />
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </details>
       {instance.enabled && <div className="space-y-2 border-t border-hairline px-4 pt-3">
-        <Button size="sm" aria-expanded={all} onClick={() => { showAll(!all); setFilter(""); setAdding(false); }}>
-          {t(all ? "collapseModels" : "modelCatalog")}
-        </Button>
-        {all && <>
         <div className="flex flex-wrap items-center gap-1">
           <Input aria-label={t("filterModels")} placeholder={t("filterModels")} value={filter} onValueChange={setFilter}
             className="h-7 min-w-24 flex-1 rounded-md border border-hairline bg-canvas px-2" />
@@ -233,13 +218,11 @@ function ProviderInstanceCard({
             placeholder={t("providersCustomModelSlugPlaceholder")} className="h-7 min-w-0 flex-1 rounded-md border border-hairline bg-canvas px-2 font-mono-code" />
           <Button variant="outline" size="sm" type="submit" disabled={!newModelSlug.trim() || catalog.some(m => m.model === newModelSlug.trim())}>{t("providersAddModel")}</Button>
         </form>}
-        {!filtered.length && <p className="py-2 text-secondary">{t("noMatches")}</p>}
-        </>}
+        {query && !filtered.length && <p className="py-2 text-secondary">{t("noMatches")}</p>}
         {[false, true].map(off => {
           const rows = filtered.filter(m => Boolean(hidden[m.key]) === off);
-          return rows.length > 0 && <div key={String(off)} className={off ? "border-t border-hairline pt-3 text-secondary" : ""}>
-            {off && <p className="mb-1">{t("hiddenGroup")}</p>}
-            {rows.map(m => <div key={m.key} className="flex items-center gap-1.5 py-2">
+          if (!rows.length) return null;
+          const items = rows.map(m => <div key={m.key} className="flex items-center gap-1.5 py-2">
               <Button size="iconSm" aria-label={t("favoriteModel") + " " + m.model} aria-pressed={!!favorites[m.key]}
                 onClick={() => flag(m.key, "favorites")}><Star className={favorites[m.key] ? "fill-current text-amber" : ""} /></Button>
               <div className="min-w-0 flex-1">
@@ -248,8 +231,12 @@ function ProviderInstanceCard({
               {(!controls || fields?.includes("customModels")) && instance.customModels.some(c => parseCustomModel(c).slug === m.model) &&
                 <Button size="iconSm" aria-label={t("providersRemoveModel", { slug: m.model })} onClick={() => onRemoveCustomModel(m.model)}><X /></Button>}
               <Toggle label={t("showModel") + " " + m.model} checked={!off} change={() => flag(m.key, "hidden")} />
-            </div>)}
-          </div>;
+            </div>);
+          if (!off) return <div key="visible">{items}</div>;
+          return <details key="hidden" open={Boolean(query)} className="border-t border-hairline pt-3 text-secondary">
+            <summary className="settings-fold">{t("hiddenGroup")} ({rows.length})</summary>
+            {items}
+          </details>;
         })}
       </div>}
     </div>
@@ -287,35 +274,14 @@ export function SettingsProvidersSection({
   const { controls, instances } = state;
   const active = instances.find(i => i.instanceId === selected) ?? instances[0];
   return (
-    <div className="space-y-3 text-xs">
+    <div className="space-y-6 text-xs">
 
-      {active && <div className="grid grid-cols-1 rounded-lg border border-hairline bg-surface md:@[820px]/settings-shell:grid-cols-[240px_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-1 rounded-lg bg-subtle p-2 md:@[820px]/settings-shell:border-r border-hairline">
-          {instances.map(i => <div key={i.instanceId} className={"flex items-center gap-2 rounded-md pr-2 " +
-            (active === i ? "bg-active" : "hover:bg-hover")}>
-            <button type="button" aria-current={active === i} onClick={() => select(i.instanceId)}
-              className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 p-2 text-left">
-              <ProviderGlyph driver={i.driver} className="size-4 shrink-0" />
-              <span className="min-w-0">
-                <span className="block truncate font-medium" title={i.displayName}>{i.displayName}</span>
-              </span>
-            </button>
-            <Toggle label={t("providersEnabledLabel") + " " + i.displayName} checked={i.enabled} disabled={!!i.envLocks?.enabled}
-              change={enabled => { select(i.instanceId); onToggleProviderEnabled(i.instanceId, enabled); }} />
-          </div>)}
-        </div>
-        <ProviderInstanceCard controls={controls} key={active.instanceId} instance={active}
-          onCommitField={(field, value) => onCommitProviderField(active.instanceId, field, value)}
-          onAddCustomModel={slug => onAddCustomModel(active.instanceId, slug)}
-          onRemoveCustomModel={slug => onRemoveCustomModel(active.instanceId, slug)} />
-      </div>}
-      <details id="settings-providers-defaults">
-        <summary className="cursor-pointer text-secondary">{t("providersDefaultsGroup")}</summary>
+      <details open id="settings-providers-defaults">
+        <summary className="settings-fold font-semibold!">{t("providersDefaultsGroup")}</summary>
         <SettingsRow
           id="settings-row-default-model"
           title={t("providersDefaultModelTitle")}
           envLocked={state.envLocks?.defaultModelKey}
-          description={t("providersDefaultModelDesc")}
         >
           <ModelPicker scope="global" />
         </SettingsRow>
@@ -337,6 +303,27 @@ export function SettingsProvidersSection({
           envLocked={state.envLocks?.defaultRuntimeMode}
         />
       </details>
+      {active && <div className="grid grid-cols-1 rounded-lg border border-hairline bg-surface md:@[820px]/settings-shell:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-1 rounded-lg bg-subtle p-2 md:@[820px]/settings-shell:border-r border-hairline">
+          {instances.map(i => <div key={i.instanceId} className={"flex items-center gap-2 rounded-md pr-2 " +
+            (active === i ? "bg-active" : "hover:bg-hover")}>
+            <button type="button" aria-current={active === i} onClick={() => select(i.instanceId)}
+              className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 p-2 text-left">
+              <ProviderGlyph driver={i.driver} className="size-4 shrink-0" />
+              <span className="min-w-0">
+                <span className="block truncate font-medium" title={i.displayName}>{i.displayName}</span>
+              </span>
+            </button>
+            <Toggle label={t("providersEnabledLabel") + " " + i.displayName} checked={i.enabled} disabled={!!i.envLocks?.enabled}
+              change={enabled => { select(i.instanceId); onToggleProviderEnabled(i.instanceId, enabled); }} />
+          </div>)}
+        </div>
+        <ProviderInstanceCard controls={controls} key={active.instanceId} instance={active}
+          onCommitField={(field, value) => onCommitProviderField(active.instanceId, field, value)}
+          onAddCustomModel={slug => onAddCustomModel(active.instanceId, slug)}
+          onRemoveCustomModel={slug => onRemoveCustomModel(active.instanceId, slug)} />
+      </div>}
+
     </div>
   );
 }

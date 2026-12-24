@@ -1,7 +1,7 @@
 import { useUiStore } from "@/stores/ui-store";
 import { InputTarget, ProviderSetup } from "@/features/thread/project-input";
 import { permissionCopy } from "./permission-copy";
-import { useThreadSettings } from "./thread-settings";
+import { RememberModel, useThreadSettings } from "./thread-settings";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
@@ -20,7 +20,7 @@ import {
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import { Check, ChevronDown, Users } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -106,9 +106,12 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
     ?? (effort !== undefined ? undefined : descriptor?.options.find(choice => choice.isDefault));
   const reasoningLabel = descriptor && reasoning ? formatOptionValue(descriptor.id, reasoning.id, descriptor, t)
     : effort !== undefined ? String(effort) + " · " + t("pickerUnsupported") : undefined;
+  const remember = useContext(RememberModel);
   function select(next: ModelSelection, model: ServerProviderModel | undefined) {
     selectionCommittedRef.current = true;
-    onChange(resolveOptions(next, model));
+    const resolved = resolveOptions(next, model);
+    onChange(resolved);
+    if (settings && model) remember?.(resolved);
   }
   function restoreEditorFocus() {
     if (returnFocusTarget?.()?.focus()) suppressFinalFocusRef.current = true;
@@ -225,7 +228,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                         if (disabled || provider === selectedProvider) return;
                         const preferred = settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection;
                         const model = preferred && preferred.instanceId === provider.instanceId && readyModels(provider).find(item => item.slug === preferred.model);
-                        if (model && preferred) select(restore(preferred), model);
+                        if (model && preferred && !settings?.providerModelPreferences[provider.instanceId]?.hiddenModels.includes(model.slug)) select(restore(preferred), model);
                       }}>
                       {provider === viewed && <MotionMenuHighlight layoutId="picker-provider" className="-z-10 bg-active" />}
                       <ProviderGlyph driver={provider.driver} className="size-4" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
@@ -265,7 +268,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                     }, selectedModel)}>{t("pickerClear")}</Button>}
                   {selectedProvider === viewed && selectedModel?.capabilities?.optionDescriptors?.map(option => {
                     const value = selection?.options?.find(entry => entry.id === option.id)?.value;
-                    const label = option.type === "select" && option.role === "reasoning" ? t("reasoningEffort") : option.label;
+                    const label = option.id === "serviceTier" ? t("serviceTier") : option.type === "select" && option.role === "reasoning" ? t("reasoningEffort") : option.label;
                     return (
                       <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={label}>
                         {option.type === "boolean" ? (
