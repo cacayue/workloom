@@ -92,8 +92,8 @@ export function SettingsSystemSection({
         </Button>
       } />}
       </SettingsSection>
-      <details><summary className="settings-fold">{t("systemStorageGroup")}</summary>
-      <div id="settings-system-storage" className="divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-surface material-specular">
+      <details><summary className="settings-fold px-0 text-sm">{t("systemStorageGroup")}</summary>
+      <div id="settings-system-storage" className="divide-y divide-hairline">
         {state.storageEntries.map((entry) => {
           const copied = copiedId === entry.id;
           return (
@@ -129,7 +129,7 @@ export function SettingsSystemSection({
         })}
       </div>
       </details>
-      <details><summary className="settings-fold">{t("diagnosticDetails")}</summary>
+      <details><summary className="settings-fold px-0 text-sm">{t("diagnosticDetails")}</summary>
       <SettingsSection
         id="settings-system-host"
         title={t("systemHostGroup")}

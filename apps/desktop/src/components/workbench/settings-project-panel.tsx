@@ -6,7 +6,7 @@ import {
   type CleanWorktreeRequest,
   type ThreadEnvMode,
 } from "@workloom/contracts";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Layers } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,6 @@ import {
   SettingsSelectRow,
 } from "@/components/ui/settings-primitives";
 import { Select } from "@/components/ui/select";
-import { ProjectBadge } from "./project-badge";
 import { ProjectWorktreesSection } from "./project-worktrees-section";
 import type { WorkspaceProjectAsset } from "./settings-types";
 
@@ -68,17 +67,19 @@ export function SelectedProjectPanel({
   ].filter(Boolean).length;
   return (
     <div className="min-w-0">
-      <div className="divide-y divide-hairline rounded-lg border border-hairline bg-surface">
-        <div className="flex flex-wrap items-center gap-3 rounded-t-lg bg-active px-4 py-2.5">
+      <div className="divide-y divide-hairline">
+        <div className="flex flex-wrap items-center gap-3 pb-2 border-b-0">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-active text-primary">
+            <Layers className="size-5" aria-hidden="true" />
+          </span>
           <Select
             aria-label={t("settings:workspaceSelectProject")}
-            className="w-auto min-w-0 max-w-full font-semibold sm:max-w-[48%]"
+            className="w-auto min-w-0 max-w-full px-0 text-heading tracking-tight sm:max-w-[48%]"
             value={asset.project.id}
             onValueChange={onSelectProject}
             options={projects.map(({ project }) => ({
               value: project.id,
               label: project.name,
-              icon: <ProjectBadge projectId={project.id} name={project.name} />,
             }))}
           />
           {asset.busy && (
@@ -139,15 +140,11 @@ export function SelectedProjectPanel({
             </form>
           </div>
         )}
-        <div className="flex items-start gap-2 px-4 py-2">
-          <details className="min-w-0 flex-1">
-            <summary className="settings-fold px-0">
-              {t("settings:projectDirectory")}
-            </summary>
-            <code className="block break-all font-mono-code text-xs text-secondary">
-              {asset.project.workspaceRoot}
-            </code>
-          </details>
+        <div className="flex items-center gap-2 pb-5">
+          <code className="min-w-0 break-all font-mono-code text-xs text-secondary">
+            <span className="sr-only">{t("settings:projectDirectory")}: </span>
+            {asset.project.workspaceRoot}
+          </code>
           <Button
             size="iconSm"
             variant="outline"
@@ -162,21 +159,19 @@ export function SelectedProjectPanel({
           </Button>
         </div>
 
-        <fieldset disabled={archived} className="min-w-0 pb-1">
-          <legend className="float-left flex w-full items-center justify-between px-4 pt-3 pb-1 text-section">
+        <fieldset disabled={archived} className="min-w-0 divide-y divide-hairline pb-1">
+          <legend className="float-left flex w-full items-center justify-between pt-6 pb-2 text-page-title border-b-0">
             {t("settings:projectOverrides")}
-            <span className="text-xs font-normal text-secondary">
-              {count
-                ? t("settings:customLaunchFields", { total: count })
-                : t("settings:inheritGlobal")}
-            </span>
+            {count > 0 && (
+              <span className="text-xs font-normal text-secondary">
+                {t("settings:customLaunchFields", { total: count })}
+              </span>
+            )}
           </legend>
           <SettingsRow
-            className="clear-both py-2"
-            title={
-              t("settings:projectModel") +
-              (customModel ? " · " + t("settings:customValue") : "")
-            }
+            className="clear-both py-3"
+            title={t("settings:projectModel")}
+            description={customModel ? t("settings:customValue") : t("settings:inheritGlobal")}
             control={
               <ModelPicker scope={"project:" + asset.project.id} inherit />
             }
@@ -209,11 +204,9 @@ export function SelectedProjectPanel({
             return (
               <SettingsSelectRow
                 key={key}
-                className="py-2"
-                title={
-                  row.title +
-                  (modes[key] ? " · " + t("settings:customValue") : "")
-                }
+                className="py-3"
+                title={row.title}
+                description={modes[key] ? t("settings:customValue") : t("settings:inheritGlobal")}
                 value={modes[key] || INHERIT_OVERRIDE_VALUE}
                 onValueChange={(next) =>
                   mode(key, next === INHERIT_OVERRIDE_VALUE ? "" : next)
@@ -238,8 +231,8 @@ export function SelectedProjectPanel({
             );
           })}
         </fieldset>
-        <details className="px-2 py-1.5">
-          <summary className="settings-fold">
+        <details className="py-3">
+          <summary className="settings-fold px-0 text-page-title">
             {t("settings:manageWorktrees")}{" "}
             <span className="text-muted">
               {asset.slotsStatus ?? asset.slots.length}

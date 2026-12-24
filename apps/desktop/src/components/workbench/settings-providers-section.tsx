@@ -164,7 +164,7 @@ function ProviderInstanceCard({
           <summary className="settings-fold">
             <span className="line-clamp-2 group-open/name:line-clamp-none">{instance.displayName}</span>
           </summary>
-        </details> : <h2 className="min-w-0 flex-1 text-sm font-semibold">{instance.displayName}</h2>}
+        </details> : <h2 className="min-w-0 flex-1 text-page-title font-semibold">{instance.displayName}</h2>}
       </div>
       {controls && <LoginGuide controls={controls} instance={instance} />}
       <details open={instance.enabled && instance.status === "error" && instance.auth?.status !== "unauthenticated"} className="px-4 py-2">
@@ -277,7 +277,7 @@ export function SettingsProvidersSection({
     <div className="space-y-6 text-xs">
 
       <details open id="settings-providers-defaults">
-        <summary className="settings-fold font-semibold!">{t("providersDefaultsGroup")}</summary>
+        <summary className="settings-fold px-0 text-page-title font-semibold!">{t("providersDefaultsGroup")}</summary>
         <SettingsRow
           id="settings-row-default-model"
           title={t("providersDefaultModelTitle")}
@@ -303,8 +303,8 @@ export function SettingsProvidersSection({
           envLocked={state.envLocks?.defaultRuntimeMode}
         />
       </details>
-      {active && <div className="grid grid-cols-1 rounded-lg border border-hairline bg-surface md:@[820px]/settings-shell:grid-cols-[240px_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-1 rounded-lg bg-subtle p-2 md:@[820px]/settings-shell:border-r border-hairline">
+      {active && <div className="grid grid-cols-1 md:@[820px]/settings-shell:grid-cols-[208px_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-1 rounded-lg bg-subtle p-2">
           {instances.map(i => <div key={i.instanceId} className={"flex items-center gap-2 rounded-md pr-2 " +
             (active === i ? "bg-active" : "hover:bg-hover")}>
             <button type="button" aria-current={active === i} onClick={() => select(i.instanceId)}

@@ -59,7 +59,7 @@ const SETTINGS_NAV_SECTIONS = [
     labelKey: "sectionWorkspace",
     icon: FolderGit2,
     keywords: [
-      "工作树", "目录", "模型", "推理", "workspace", "工作区", "worktree", "local", "origin", "project", "项目", "archive", "归档", "清理", "pin", "置顶",
+      "工作树", "模型", "推理", "workspace", "工作区", "local", "project", "项目", "archive", "归档", "清理", "pin", "置顶",
     ],
   },
   {
@@ -118,15 +118,17 @@ export function SettingsFocus({
 
   const [selectedProvider, selectProvider] = useState("");
   const [target, setTarget] = useState("");
+  const [projectScope, setProjectScope] = useState(true);
   const content = useRef<HTMLDivElement>(null);
   const matches = (value: string) => value.toLowerCase().includes(normalizedQuery);
+  const globalScopeMatch = [t("globalScope"), "全局", "global", "origin", "目录", "worktree"].some(matches);
   const shortcuts = useShortcutLabels();
   const filteredSections = normalizedQuery
     ? SETTINGS_NAV_SECTIONS.filter((section) => {
         const label = t(section.labelKey).toLowerCase();
         if (section.id === "keybindings" && shortcuts.some(matches)) return true;
         if (section.id === "providers" && providers.instances.some(i => matches(i.displayName))) return true;
-        if (section.id === "workspace" && projects.some(i => matches(i.project.name))) return true;
+        if (section.id === "workspace" && (globalScopeMatch || matches(t("projectScope")) || projects.some(i => matches(i.project.name)))) return true;
         return label.includes(normalizedQuery) || section.keywords.some((kw) => kw.includes(normalizedQuery));
       })
     : SETTINGS_NAV_SECTIONS;
@@ -156,13 +158,13 @@ export function SettingsFocus({
     SETTINGS_NAV_SECTIONS.find((section) => section.id === activeSection) ?? SETTINGS_NAV_SECTIONS[0]!;
 
   return (
-    <ModelPreferences state={providers} saved={saved}><div className="@container/settings-shell flex min-h-0 flex-1 flex-col bg-canvas text-primary">
+    <ModelPreferences state={providers} saved={saved}><div className="settings-center @container/settings-shell flex min-h-0 flex-1 flex-col bg-canvas text-primary">
       <div className="flex min-h-0 flex-1 flex-col @[640px]/settings-shell:flex-row">
         <nav
           aria-label={t("navAriaLabel")}
-          className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[220px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
+          className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[208px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
         >
-        <div className="p-2.5">
+        <div className="p-3"><div className="mb-4 hidden px-1 pt-2 text-page-title font-semibold @[640px]/settings-shell:block">{t("title")}</div>
           <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 material-recessed focus-within:border-strong">
             <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <Input
@@ -211,6 +213,7 @@ export function SettingsFocus({
                         onClick={() => {
                           if (normalizedQuery && section.id === "workspace") {
                             const match = projects.find(i => matches(i.project.name));
+                            setProjectScope(Boolean(match) || !globalScopeMatch);
                             if (match) callbacks.onSelectProject(match.project.id);
                           }
                           if (normalizedQuery && section.id === "providers") {
@@ -224,9 +227,9 @@ export function SettingsFocus({
                           content.current?.focus();
                         }}
                         className={cn(
-                          "relative isolate flex w-full cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs font-medium whitespace-nowrap motion-interactive",
+                          "relative isolate flex w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-left text-ui font-medium whitespace-nowrap motion-interactive",
                           active
-                            ? "border-hairline text-primary"
+                            ? "font-semibold text-primary"
                             : "border-transparent text-secondary hover:bg-hover hover:text-primary",
                         )}
                       >
@@ -244,8 +247,8 @@ export function SettingsFocus({
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface/60 px-4">
-          <h1 className={cn("truncate font-semibold text-primary", activeSection === "workspace" ? "text-heading" : "text-sm")}>
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-4 @[640px]/settings-shell:h-20 @[640px]/settings-shell:px-8">
+          <h1 className="truncate font-semibold text-display tracking-tight text-primary">
             {t(currentSectionMeta.labelKey)}
           </h1>
 
@@ -260,8 +263,8 @@ export function SettingsFocus({
           </div>
         </header>
 
-        <div ref={content} role={activeSection === "keybindings" ? "region" : undefined} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 @[640px]/settings-shell:px-6">
-          <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-2xl space-y-5">
+        <div ref={content} role={activeSection === "keybindings" ? "region" : undefined} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @[640px]/settings-shell:px-8">
+          <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-2xl space-y-8">
             {feedback && <p role="alert">{feedback}</p>}
             {diagnostic?.corrupt ? (
               <SettingsDiagnosticBanner
@@ -316,7 +319,10 @@ export function SettingsFocus({
             ) : null}
 
             {activeSection === "workspace" ? (
-              <SettingsWorkspaceSection globalMode={providers.defaultRuntimeMode}
+              <SettingsWorkspaceSection
+                projectScope={projectScope}
+                setProjectScope={setProjectScope}
+                globalMode={providers.defaultRuntimeMode}
                 policy={workspacePolicy}
                 projects={projects}
                 selectedProjectId={selectedProjectId}

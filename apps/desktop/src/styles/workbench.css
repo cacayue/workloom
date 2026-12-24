@@ -278,22 +278,16 @@ html.no-transitions .motion-menu-highlight,
   mask-image: linear-gradient(to right, black calc(100% - 20px), transparent);
 }
 
-/* Keep the workspace hierarchy independent of compact control defaults. */
-.workspace-settings {
-  & h2 {
-    @apply text-page-title;
-  }
+/* Let the type roles on headings and controls win over compact defaults. */
+.settings-center {
+  font-family: "Inter Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 
-  & :is(.settings-fold, label) {
+  & button[aria-haspopup="listbox"]:not(.text-heading),
+  & .workspace-settings button[aria-pressed] {
     @apply text-ui;
   }
 
-  & button {
-    font-size: var(--text-ui);
-    line-height: var(--text-ui--line-height);
-  }
-
-  & details > section > h3 {
+  & .workspace-settings details > section > h3 {
     @apply text-ui text-secondary;
   }
 }
@@ -301,6 +295,14 @@ html.no-transitions .motion-menu-highlight,
 /* Native disclosure keeps settings search and keyboard navigation intact. */
 .settings-fold {
   @apply flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-xs font-medium text-primary hover:bg-hover;
+}
+
+.settings-center .settings-fold {
+  @apply text-sm;
+}
+
+.settings-center .settings-fold.text-page-title {
+  @apply pl-0 pr-2 text-page-title font-semibold;
 }
 
 .settings-fold::after {
