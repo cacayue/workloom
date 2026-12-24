@@ -93,6 +93,7 @@ export const threads = {
 };
 
 export const presetsApi = {
+  configure: api.presets.configure,
   getCatalog: (projectId: string | null, signal?: AbortSignal) =>
     api.presets.getCatalog({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   getPreset: (presetId: string, projectId: string | null, signal: AbortSignal) =>

@@ -30,6 +30,7 @@ function agentUnavailableLabel(
 }
 
 export function ComposerTriggerMenu({
+  referenceOnly = false,
   trigger,
   activeIndex,
   fileState,
@@ -50,6 +51,7 @@ export function ComposerTriggerMenu({
   onSelectSkill,
   onRetryFiles,
 }: {
+  referenceOnly?: boolean;
   trigger: ComposerTriggerMatch | null;
   activeIndex: number;
   fileState: ComposerFileSearchState;
@@ -168,9 +170,10 @@ export function ComposerTriggerMenu({
           )}
         </section>
       ) : (
-        <section aria-label={t("workspaceFiles")} className="max-h-80 space-y-1 overflow-y-auto">
+        <section aria-label={t(referenceOnly ? "assistReference" : "workspaceFiles")} className="max-h-80 space-y-1 overflow-y-auto">
           {hasExecutionMentions && (
             <ComposerExecutionMenuSections
+              {...(referenceOnly && { presetActionLabel: t("assistReference") })}
               presetMentions={presetMentions}
               crewMentions={crewMentions}
               memberMentions={memberMentions}
@@ -229,7 +232,8 @@ export function ComposerTriggerMenu({
             </section>
           )}
 
-          <section
+          {referenceOnly && !hasExecutionMentions && <p className="px-2.5 py-2 text-xs text-secondary">{t("assistNone")}</p>}
+          {!referenceOnly && <section
             aria-label={t("delegationFilesHeading")}
             className={agents.length > 0 || hasExecutionMentions ? "border-t border-hairline pt-1" : undefined}
           >
@@ -301,7 +305,7 @@ export function ComposerTriggerMenu({
                 })}
               </ul>
             )}
-          </section>
+          </section>}
         </section>
       )}
     </MotionPopup>

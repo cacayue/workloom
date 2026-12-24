@@ -23,13 +23,10 @@ interface Target {
   doc: JSONContent | undefined;
 }
 
-export function useComposerTarget({ selection, cwd, checkout, isolated, threadId, prompt, doc }: Target) {
-  const { t } = useTranslation("workbench");
-  const { t: errors } = useTranslation("errors");
-  const chips = composerChips(doc);
-  const files = chips.filter(chip => chip.kind === "file").map(chip => String(chip.value));
-  const references = chips.filter(chip => chip.kind === "thread").map(chip => String(chip.value));
-  const selected = chips.filter(chip => chip.kind === "skill");
+export function useWorkspaceTarget(
+  { selection, cwd, checkout, isolated }: Pick<Target, "selection" | "cwd" | "checkout" | "isolated">,
+  files: string[] = [], references: string[] = [],
+) {
   const target = { instanceId: selection?.instanceId ?? "", cwd: cwd ?? "" };
   const key = [target, selection?.model, checkout, isolated];
   const query = useQuery({
@@ -44,6 +41,17 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
     .filter(skill => skill.enabled && skill.userInvocable !== false && !(isolated && skill.scope === "project"))
     .map(skill => ({ name: skill.name, path: skill.path, description: skill.description ?? "",
       scope: skill.scope === "project" ? "project" : "user" }));
+  return { target, key, query, snapshot, skills };
+}
+
+export function useComposerTarget({ selection, cwd, checkout, isolated, threadId, prompt, doc }: Target) {
+  const { t } = useTranslation("workbench");
+  const { t: errors } = useTranslation("errors");
+  const chips = composerChips(doc);
+  const files = chips.filter(chip => chip.kind === "file").map(chip => String(chip.value));
+  const references = chips.filter(chip => chip.kind === "thread").map(chip => String(chip.value));
+  const selected = chips.filter(chip => chip.kind === "skill");
+  const { target, key, query, snapshot, skills } = useWorkspaceTarget({ selection, cwd, checkout, isolated }, files, references);
   const commands: ComposerSlashCommand[] = [...defaultSlashCommands(t)];
   for (const command of snapshot?.slashCommands ?? []) {
     if (!commands.some(item => item.name === command.name)) commands.push({

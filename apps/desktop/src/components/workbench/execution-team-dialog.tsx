@@ -1,3 +1,4 @@
+import { useConfigurationAssistant, type Configure } from "./live-configuration-assistant";
 import type {
   AgentPreset,
   AgentPresetSummary,
@@ -27,6 +28,7 @@ export type TeamModalTab = "presets" | "crew";
 export type TeamModalSubview = "list" | "preset-editor" | "crew-save-as" | "crew-editor";
 
 export interface ExecutionTeamDialogProps {
+  readonly configure?: Configure | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly initialTab?: TeamModalTab | undefined;
@@ -76,6 +78,7 @@ export function ExecutionTeamDialog(props: ExecutionTeamDialogProps) {
   const { t } = useTranslation("workbench");
   const sessionKey = [
     props.open ? "1" : "0",
+    props.activeProjectId ?? "",
     props.initialTab ?? "presets",
     props.initialSubview ?? "list",
     props.initialCrewAdjusting ? "adj" : "lite",
@@ -90,7 +93,7 @@ export function ExecutionTeamDialog(props: ExecutionTeamDialogProps) {
     <Dialog
       open={props.open}
       onOpenChange={props.onOpenChange}
-      size="md"
+      size={props.configure ? "adaptive" : "md"}
       chrome="centered"
       title={t("teamModalTitle")}
       description={t("teamModalDesc")}
@@ -102,6 +105,7 @@ export function ExecutionTeamDialog(props: ExecutionTeamDialogProps) {
 }
 
 function ExecutionTeamDialogBody({
+  configure,
   onOpenChange,
   initialTab = "presets",
   initialSubview = "list",
@@ -299,9 +303,16 @@ function ExecutionTeamDialogBody({
             ? t("presetCreateButton")
             : t("pickerEdit");
 
+  const { renderAssistant, completed } = useConfigurationAssistant({
+    configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
+    title: subviewTitle, exit: handleBackFromSubview, listing: subview === "list",
+    nested: subview === "preset-editor" && returnSubview !== "list",
+    expanded: subview === "preset-editor" ? Boolean(editorTarget.create) : subview === "crew-save-as" || crewEditorTarget.mode === "create",
+  });
+  const assistantHeader = renderAssistant && subview !== "list" && !(subview === "crew-editor" && crewEditorTarget.confirmDelete);
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-surface text-primary">
-      <header className={subview !== "list" ? "shrink-0 border-b border-hairline px-4 py-2 [@media(max-height:420px)]:py-1" : "shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3"}>
+      {!assistantHeader && <header className={subview !== "list" ? "shrink-0 border-b border-hairline px-4 py-2 [@media(max-height:420px)]:py-1" : "shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3"}>
         <div className="flex items-center justify-between gap-2">
           {subview === "list" ? (
             <div className="min-w-0 flex-1">
@@ -342,7 +353,7 @@ function ExecutionTeamDialogBody({
             />
           </div>
         )}
-      </header>
+      </header>}
 
       {subview === "list" && tab === "presets" && (
         <PresetListView
@@ -443,6 +454,8 @@ function ExecutionTeamDialogBody({
 
       {subview === "preset-editor" && (
         <PresetEditorView
+          liveSkills={!!configure}
+          {...(renderAssistant && { renderAssistant })}
           presets={presets}
           presetSummaries={presetSummaries}
           providers={providers}
@@ -462,6 +475,7 @@ function ExecutionTeamDialogBody({
           onBack={handleBackFromSubview}
           onSaved={saved => {
             if (savedCrewDraft && returnSubview !== "list") {
+              completed();
               const missing = editorTarget.repair?.presetId;
               const ids = savedCrewDraft.selectedIds;
               setSavedCrewDraft({
@@ -488,6 +502,7 @@ function ExecutionTeamDialogBody({
         );
         return (
           <CrewEditorView
+            {...(renderAssistant && { renderAssistant })}
             key={isEdit
               ? `edit:${editingCrew?.id ?? ""}:${savedCrewDraft ? "restored" : "fresh"}`
               : `${subview}:${savedCrewDraft ? "restored" : "fresh"}`}

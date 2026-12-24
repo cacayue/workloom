@@ -5,7 +5,7 @@ import { Button } from "./button";
 
 const popup = cva("motion-popover fixed left-1/2 top-1/2 z-30 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-[10px] border border-strong bg-surface text-primary shadow-popover", {
   variants: {
-    size: { sm: "w-[min(440px,92vw)]", md: "w-[min(580px,92vw)]", lg: "w-[min(760px,94vw)]", xl: "w-[min(960px,94vw)]" },
+    size: { adaptive: "w-[min(580px,92vw)] has-[[data-configuration]]:h-[min(760px,96dvh)] has-[[data-configuration]]:w-[min(1100px,96vw)]", sm: "w-[min(440px,92vw)]", md: "w-[min(580px,92vw)]", lg: "w-[min(760px,94vw)]", xl: "w-[min(960px,94vw)]" },
     chrome: {
       default: "space-y-4 p-5",
       palette: "top-[min(14vh,120px)] flex max-h-[min(76vh,560px)] translate-y-0 flex-col overflow-hidden rounded-[12px] p-0",

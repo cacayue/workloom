@@ -108,6 +108,8 @@ export {
   executionMentionRefSchema,
   executionMentionsSchema,
   executionMentionMarkerEntrySchema,
+  configurationReplySchema,
+  type ConfigurationRequest,
   presetsContract,
   type PresetSkillRef,
   type PresetRepairPath,

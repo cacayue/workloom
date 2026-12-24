@@ -1,3 +1,4 @@
+import type { AssistantRenderer } from "./configuration-assistant";
 import {
   saveCrewBodySchema,
   type AgentPresetSummary,
@@ -37,6 +38,7 @@ export interface CrewEditorDraftSnapshot {
 }
 
 export interface CrewEditorViewProps {
+  readonly renderAssistant?: AssistantRenderer;
   readonly mode: "create" | "edit";
   readonly editingCrew?: CrewSummary | undefined;
   readonly crewDetail?: CrewDetail | undefined;
@@ -62,6 +64,7 @@ export function CrewEditorView({
   mode,
   editingCrew,
   crewDetail,
+  renderAssistant,
   restoredDraft,
   onLoadCrew,
   presets,
@@ -310,7 +313,7 @@ export function CrewEditorView({
 
   const canSubmit = !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
 
-  return (
+  const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-xs">
         {needsDetail && (
@@ -497,6 +500,7 @@ export function CrewEditorView({
                   </label>
                 );
               })}
+              {renderAssistant && onCreatePresetForMissing && <p className="py-2 text-xs text-secondary">{t("assistSeparate")}</p>}
               {onCreatePresetForMissing && <Button disabled={saving} variant="outline"
                 onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
                 <Plus className="size-3.5" aria-hidden="true" />{t("inputNewPreset")}
@@ -542,4 +546,9 @@ export function CrewEditorView({
       </footer>
     </div>
   );
+  return renderAssistant ? renderAssistant(editor, { name, description, selectedIds }, patch => {
+    if (patch.name !== undefined) setName(patch.name);
+    if (patch.description !== undefined) setDescription(patch.description);
+    if (patch.selectedIds) setEditedIds(patch.selectedIds);
+  }) : editor;
 }

@@ -39,12 +39,15 @@ type ComposerDraft = DraftSession | ThreadInput;
 const draftSelections = new WeakMap<ComposerDraft, ReturnType<Editor["state"]["selection"]["getBookmark"]>>();
 
 export interface ComposerFocusHandle {
+  readonly dismissTrigger?: () => boolean;
+  readonly insertTrigger?: (prefix: "@" | "$") => void;
   readonly contains: (node: Node | null) => boolean;
   readonly focus: () => boolean;
 }
 
 export interface TiptapComposerProps {
   inputId?: string;
+  referenceOnly?: boolean;
   editorRef?: RefObject<ComposerFocusHandle | null> | undefined;
   value?: string;
   chipDoc?: JSONContent | undefined;
@@ -85,6 +88,7 @@ export interface TiptapComposerProps {
 
 export function TiptapComposer({
   inputId = "message-input",
+  referenceOnly = false,
   editorRef,
   value, chipDoc, rejectedId, primaryAction, onEscape, initialText = "",
   placeholder,
@@ -116,7 +120,7 @@ export function TiptapComposer({
   promptHistory = [], olderPrompts,
 }: TiptapComposerProps) {
   const { t } = useTranslation("workbench");
-  const inputAriaLabel = t("composer");
+  const inputAriaLabel = t(referenceOnly ? "assistInput" : "composer");
   const [serialized, setSerialized] = useState(value ?? initialText);
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
   const [suppressedFrom, setSuppressedFrom] = useState<number | null>(null);
@@ -272,6 +276,16 @@ export function TiptapComposer({
     if (!editorRef) return;
     editorRef.current = editor && !editor.isDestroyed
       ? {
+          dismissTrigger: () => {
+            const current = bridgeRef.current.trigger;
+            if (!current) return false;
+            setSuppressedFrom(current.from);
+            setTrigger(null);
+            return true;
+          },
+          insertTrigger: prefix => {
+            editor.chain().focus("end").insertContent((editor.isEmpty ? "" : " ") + prefix).run();
+          },
           contains: node => editor.view.dom.contains(node),
           focus: () => {
             const dom = editor.view.dom;
@@ -462,6 +476,7 @@ export function TiptapComposer({
       <AnimatedHeight open={Boolean(queueTray)}>{queueTray}</AnimatedHeight>
 
       <ComposerTriggerMenu
+        referenceOnly={referenceOnly}
         trigger={trigger}
         activeIndex={clampedIndex}
         fileState={fileState}
@@ -511,9 +526,9 @@ export function TiptapComposer({
 
         <div data-composer-footer="" className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 pb-2">
           <div className="flex items-center gap-1">
-            <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
+            {!referenceOnly && <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
               <Paperclip className="size-[15px]" aria-hidden="true" />
-            </Button>
+            </Button>}
             {footerLeft}
           </div>
 

@@ -44,6 +44,12 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 [驱动](pi/driver.ts)为每个活动线程启动独立的 [RPC 进程](pi/rpc.ts)，关闭扩展自动发现并显式加载[审批扩展](pi/policy.ts)。只读工具白名单和单次审批是客户端策略，不是系统沙箱。审批超过五分钟默认拒绝。完整访问仍受 Host 上限约束。
 
+[配置助手](configuration.ts)复用已选实例及其模型，在临时空目录执行受限的一轮请求。多轮上下文来自编辑器，不创建工作台 Thread、Run 或委派。完成和中断都释放进程作用域。
+
+- [Codex](codex/_internal/configuration.ts)使用独立 app-server 客户端、临时原生线程、空环境列表和只读策略。按注册名禁用 MCP，核对实际状态，禁用子代理和 Shell 等能力；收到额外授权请求即终止。无隔离能力时不转普通执行。
+- [Pi](pi/configuration.ts)关闭会话保存、工具、MCP、Skill 和上下文自动加载。权限扩展须确认活动工具为空，并拒绝全部工具调用。
+- Antigravity 的 ACP 配置仅声明审批或完全访问，未提供等价的隔离调用；保留手填，不换实例。
+
 [会话](pi/session.ts)按实例与线程隔离，在 Host 状态目录的 pi-sessions 下保存原生文件。读取历史不变更模型；恢复前检查文件头、工作目录和原生 ID，失败时不自动新建。[执行事件](pi/turn.ts)在 agent_settled 后结算同会话用量差值。Pi 的 message_end 可原样回显用户输入，包括形似 Skill 展开的 XML。当前没有独立的原生采用回执，已选 Skill 记为 unknown；命令可见、已请求和正文回显均不能确认采用。
 
 ## Antigravity ACP
