@@ -59,7 +59,7 @@ const SETTINGS_NAV_SECTIONS = [
     labelKey: "sectionWorkspace",
     icon: FolderGit2,
     keywords: [
-      "全局", "工作树", "目录", "模型", "推理", "workspace", "工作区", "worktree", "local", "origin", "project", "项目", "archive", "归档", "清理", "pin", "置顶",
+      "工作树", "模型", "推理", "workspace", "工作区", "local", "project", "项目", "archive", "归档", "清理", "pin", "置顶",
     ],
   },
   {
@@ -121,13 +121,14 @@ export function SettingsFocus({
   const [projectScope, setProjectScope] = useState(true);
   const content = useRef<HTMLDivElement>(null);
   const matches = (value: string) => value.toLowerCase().includes(normalizedQuery);
+  const globalScopeMatch = [t("globalScope"), "全局", "global", "origin", "目录", "worktree"].some(matches);
   const shortcuts = useShortcutLabels();
   const filteredSections = normalizedQuery
     ? SETTINGS_NAV_SECTIONS.filter((section) => {
         const label = t(section.labelKey).toLowerCase();
         if (section.id === "keybindings" && shortcuts.some(matches)) return true;
         if (section.id === "providers" && providers.instances.some(i => matches(i.displayName))) return true;
-        if (section.id === "workspace" && projects.some(i => matches(i.project.name))) return true;
+        if (section.id === "workspace" && (globalScopeMatch || matches(t("projectScope")) || projects.some(i => matches(i.project.name)))) return true;
         return label.includes(normalizedQuery) || section.keywords.some((kw) => kw.includes(normalizedQuery));
       })
     : SETTINGS_NAV_SECTIONS;
@@ -212,7 +213,7 @@ export function SettingsFocus({
                         onClick={() => {
                           if (normalizedQuery && section.id === "workspace") {
                             const match = projects.find(i => matches(i.project.name));
-                            setProjectScope(Boolean(match) || !["origin", "目录", "全局", "worktree"].some(matches));
+                            setProjectScope(Boolean(match) || !globalScopeMatch);
                             if (match) callbacks.onSelectProject(match.project.id);
                           }
                           if (normalizedQuery && section.id === "providers") {
