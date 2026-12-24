@@ -1,3 +1,4 @@
+import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { useModelPreferences } from "./model-preferences-context";
 import { ModelPicker } from "./settings-model-picker";
@@ -140,11 +141,12 @@ export function SelectedProjectPanel({
             </form>
           </div>
         )}
-        <div className="flex items-center gap-2 pb-5">
+        <div className="flex flex-wrap items-center gap-2 pb-5">
           <code className="min-w-0 break-all font-mono-code text-xs text-secondary">
             <span className="sr-only">{t("settings:projectDirectory")}: </span>
             {asset.project.workspaceRoot}
           </code>
+          {!archived && <ProjectDirectoryAction key={asset.project.id + asset.project.workspaceRoot} project={asset.project} />}
           <Button
             size="iconSm"
             variant="outline"

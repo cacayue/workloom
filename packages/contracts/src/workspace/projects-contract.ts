@@ -52,7 +52,10 @@ export const projectsContract = {
     .input(z.object({ body: z.object({ name: name.refine(value => !/[\\/\0]/.test(value) && ![".", "..", ".git"].includes(value.trim().toLowerCase())),
       parentDir: z.string(), initGit: z.boolean() }) })).output(projectSchema),
   update: procedure.route({ method: "PATCH", path: "/api/projects/{projectId}" })
-    .input(z.object({ params, body: z.object({ name }) })).output(projectSchema),
+    .input(z.object({ params, body: z.union([
+      z.strictObject({ name }),
+      z.strictObject({ expectedRoot: z.string().min(1), workspaceRoot: z.string().regex(/\S/) }),
+    ]) })).output(projectSchema),
   archive: procedure.route({ method: "POST", path: "/api/projects/{projectId}/archive" })
     .input(z.object({ params })).output(projectSchema),
   restore: procedure.route({ method: "POST", path: "/api/projects/{projectId}/restore" })

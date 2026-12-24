@@ -25,6 +25,7 @@ interface MinimalBranchControl {
   readonly isolateBaseBranch: string | null;
   readonly locked?: boolean | undefined;
   readonly loading?: boolean | undefined;
+  readonly rootUnavailable?: boolean | undefined;
   readonly error?: string | undefined;
   readonly onSetIsolate: (isolated: boolean, baseBranch?: string) => void;
   readonly onSelectBranch: (branchName: string) => void;
@@ -140,6 +141,7 @@ export function ComposerContextStrip({
             disabled={contextDisabled || sending || project.status !== "active"}
             branches={branchControl.branches}
             loading={branchControl.loading}
+            rootUnavailable={branchControl.rootUnavailable}
             error={branchControl.error}
             onSelectSlot={onSlot}
             onSetIsolate={branchControl.onSetIsolate}

@@ -1,3 +1,4 @@
+import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, WorktreeSlotView } from "@workloom/contracts";
@@ -26,6 +27,7 @@ export interface ComposerBranchControlProps {
   readonly disabled?: boolean | undefined;
   readonly branches: readonly BranchItem[];
   readonly loading?: boolean | undefined;
+  readonly rootUnavailable?: boolean | undefined;
   readonly error?: string | undefined;
   readonly onSelectSlot: (worktreeId: string | null) => void;
   readonly onSetIsolate: (isolated: boolean, baseBranch?: string) => void;
@@ -50,6 +52,7 @@ export function ComposerBranchControl({
   bindOnly = false,
   disabled = false,
   branches,
+  rootUnavailable,
   loading = false,
   error,
   onSelectSlot,
@@ -188,6 +191,11 @@ export function ComposerBranchControl({
               </div>
             )}
 
+            {rootUnavailable && !selectedSlotId && (
+              <div className="flex flex-wrap px-2.5 py-2">
+                <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />
+              </div>
+            )}
             {dirtyInMain && (
               <p className="border-b border-hairline bg-amber-soft px-2.5 py-1.5 text-[11px] text-amber">
                 {t("workspaceDirtyCheckoutHint")}
@@ -216,7 +224,7 @@ export function ComposerBranchControl({
               ) : !branches.length && !projectGit.head && !error ? (
                 <p className="px-2 py-3 text-xs text-secondary">{t("inputUnborn")}</p>
               ) : isolateInWorktree ? (
-                allBaseBranches.length === 0 ? (
+                allBaseBranches.length === 0 ? error ? null : (
                   <p className="px-2 py-3 text-center text-xs text-muted">{t("workspaceBranchesEmpty")}</p>
                 ) : (
                   <section aria-label={t("workspaceSectionBaseBranches")}>
@@ -242,7 +250,7 @@ export function ComposerBranchControl({
                     </div>
                   </section>
                 )
-              ) : matchingSlots.length === 0 && freeBranches.length === 0 && !canCreate ? (
+              ) : matchingSlots.length === 0 && freeBranches.length === 0 && !canCreate ? error ? null : (
                 <p className="px-2 py-3 text-center text-xs text-muted">{t("workspaceBranchesEmpty")}</p>
               ) : (
                 <div className="space-y-2">

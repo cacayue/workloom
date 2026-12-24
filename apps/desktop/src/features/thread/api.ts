@@ -131,6 +131,8 @@ export const projectCommands = {
   browseDirectories: (path?: string) => api.filesystem.browseDirectories({ query: path ? { path } : {} }),
   register: (body: { name: string; workspaceRoot: string }) => api.projects.register({ body }),
   create: (body: { name: string; parentDir: string; initGit: boolean }) => api.projects.create({ body }),
+  relocate: (projectId: string, expectedRoot: string, workspaceRoot: string) =>
+    api.projects.update({ params: { projectId }, body: { expectedRoot, workspaceRoot } }),
   rename: (projectId: string, name: string) => api.projects.update({ params: { projectId }, body: { name } }),
   archive: (projectId: string) => api.projects.archive({ params: { projectId } }),
   restore: (projectId: string) => api.projects.restore({ params: { projectId } }),

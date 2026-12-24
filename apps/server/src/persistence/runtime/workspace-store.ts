@@ -82,6 +82,20 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       return thread;
     }),
     getProject,
+    relocateProject: (id, expectedRoot, next) => withWriteTx(db, db => {
+      const current = getProject(id);
+      if (current.status !== "active") throw new RuntimeError("Project:Archived");
+      if (current.workspaceRoot !== expectedRoot) throw new RuntimeError("Runtime:ThreadBindingChanged");
+      requireProjectIdle(id);
+      const owner = db.select().from(projects).where(eq(projects.workspaceRoot, next.workspaceRoot)).get();
+      if (owner && owner.id !== id) throw new RuntimeError("Project:AlreadyRegistered");
+      if (db.select().from(worktreeSlots).where(eq(worktreeSlots.checkoutPath, next.workspaceRoot)).get())
+        throw new RuntimeError("WorktreeSlot:AlreadyRegistered");
+      if (current.repositoryIdentity !== next.repositoryIdentity &&
+          db.select().from(worktreeSlots).where(eq(worktreeSlots.projectId, id)).get())
+        throw new RuntimeError("Runtime:WorktreeUnavailable");
+      return db.update(projects).set(next).where(eq(projects.id, id)).returning().get()!;
+    }),
     renameProject: (id, name) => {
       const project = db.update(projects).set({ name: name.trim() }).where(eq(projects.id, id)).returning().get();
       if (!project) throw new RuntimeError("Project:NotFound");

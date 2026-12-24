@@ -1,3 +1,4 @@
+import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { useUiStore } from "@/stores/ui-store";
 import { InputTarget, ProviderSetup } from "@/features/thread/project-input";
 import { permissionCopy } from "./permission-copy";
@@ -475,6 +476,8 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
       {(target.reasons.length > 0 || target.failed) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
         {target.reasons.join(" · ") || t("targetUnavailable")}
+        {target.unavailable && project && !thread?.worktreeId &&
+          <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />}
         {target.failed && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
       </p>}
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
