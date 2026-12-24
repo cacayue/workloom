@@ -146,7 +146,9 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       list: projects.list.handler(() => runtimeResponse(() => host.projects.list())),
       register: projects.register.handler(({ input: { body } }) => runtimeResponse(() => host.projects.register(body))),
       create: projects.create.handler(({ input: { body } }) => runtimeResponse(() => host.projects.create(body))),
-      update: projects.update.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.update(params.projectId, body.name))),
+      update: projects.update.handler(({ input: { params, body } }) => runtimeResponse(() =>
+        "name" in body ? host.projects.update(params.projectId, body.name)
+          : host.projects.relocate(params.projectId, body.expectedRoot, body.workspaceRoot))),
       archive: projects.archive.handler(({ input: { params } }) => runtimeResponse(() => host.projects.archive(params.projectId))),
       restore: projects.restore.handler(({ input: { params } }) => runtimeResponse(() => host.projects.restore(params.projectId))),
       listWorktreeSlots: projects.listWorktreeSlots.handler(({ input: { params } }) =>

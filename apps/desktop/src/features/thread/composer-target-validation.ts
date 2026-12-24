@@ -1,7 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
 import { useQuery } from "@tanstack/react-query";
-import type { ModelSelection } from "@workloom/contracts";
+import { RUNTIME_ERROR_CODES, type ModelSelection } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
+import { ApiClientError } from "@/api/orpc-client";
+import { formatApiFailure } from "./thread-failure";
 import { composerApi } from "./api";
 import { defaultSlashCommands, type ComposerSkillCandidate, type ComposerSlashCommand } from "./composer-trigger";
 
@@ -23,6 +25,7 @@ interface Target {
 
 export function useComposerTarget({ selection, cwd, checkout, isolated, threadId, prompt, doc }: Target) {
   const { t } = useTranslation("workbench");
+  const { t: errors } = useTranslation("errors");
   const chips = composerChips(doc);
   const files = chips.filter(chip => chip.kind === "file").map(chip => String(chip.value));
   const references = chips.filter(chip => chip.kind === "thread").map(chip => String(chip.value));
@@ -51,7 +54,10 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
   const command = commands.find(item => item.name === token);
   const reasons: string[] = [];
   const needsCheck = files.length || references.length || selected.length || (token && command?.routing !== "local");
-  if (needsCheck && !snapshot) {
+  const code = query.error instanceof ApiClientError ? query.error.errorInfo.code : undefined;
+  if (query.isError && (code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath)) {
+    reasons.push(formatApiFailure(query.error, errors));
+  } else if (needsCheck && !snapshot) {
     reasons.push(query.isFetching ? t("checkingInputs") : t("targetUnavailable"));
   } else if (snapshot) {
     for (const file of isolated ? files : snapshot.invalidFiles) reasons.push(t("invalidFile", { file }));
@@ -67,5 +73,5 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
   }
   if (command && prompt.trim() !== token) reasons.push(t("standaloneCommand"));
   return { commands, skills, command, reasons, target, key: JSON.stringify(key),
-    failed: query.isError, retry: query.refetch };
+    unavailable: code === RUNTIME_ERROR_CODES.WorktreeUnavailable, failed: query.isError, retry: query.refetch };
 }

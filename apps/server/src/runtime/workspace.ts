@@ -79,17 +79,23 @@ export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
 }
 
 export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSettings, baseDir?: string) {
-  async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
+  async function inspectProject(workspaceRoot: string) {
     const expanded = nonRootPath(expandHomePath(workspaceRoot));
     const root = nonRootPath(await directory(expanded, "read-only"));
     const repositoryIdentity = await checkoutIdentity(root);
     if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
-    return store.registerProject({ name: name.trim(), workspaceRoot: root, repositoryIdentity });
+    return { workspaceRoot: root, repositoryIdentity };
+  }
+  async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
+    return store.registerProject({ name: name.trim(), ...await inspectProject(workspaceRoot) });
   }
   return {
     listProjects: store.listProjects,
     ...workspaceGit(store, inspectCheckout, settings, baseDir),
     registerProject,
+    async relocateProject(id: string, expectedRoot: string, workspaceRoot: string) {
+      return store.relocateProject(id, expectedRoot, await inspectProject(workspaceRoot));
+    },
     async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
       const parent = nonRootPath(await directory(nonRootPath(expandHomePath(parentDir)), "full-access"));
       const workspaceRoot = join(parent, name.trim());

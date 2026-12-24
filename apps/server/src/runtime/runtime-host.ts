@@ -933,7 +933,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       projects: {
         searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject,
-        create: workspace.createProject, update: workspaceStore.renameProject,
+        create: workspace.createProject, update: workspaceStore.renameProject, relocate: workspace.relocateProject,
         archive: (id: string) => workspaceStore.setProjectStatus(id, "archived"),
         restore: (id: string) => workspaceStore.setProjectStatus(id, "active"),
         removeWorktree: (...args: Parameters<typeof workspace.removeWorktree>) => guarded(exclusive, () => workspace.removeWorktree(...args)),
