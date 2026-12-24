@@ -365,7 +365,7 @@ export function CrewEditorView({
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField
             id="crew-editor-name"
-            label={mode === "create" ? t("crewSaveAsName") : t("crewEditorName")}
+            label={t("presetFieldName")}
             placeholder={t("crewSaveAsNamePlaceholder")}
             value={name}
             onValueChange={setName}
@@ -396,9 +396,9 @@ export function CrewEditorView({
           onValueChange={setDescription}
         />
 
-        <section aria-label={t("crewEditorMembersHeading")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
+        <section aria-label={t("pickerMembers")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <h3 className="text-[11px] font-medium text-muted">{t("crewEditorMembersHeading")}</h3>
+            <h3 className="text-[11px] font-medium text-muted">{t("pickerMembers")}</h3>
             <span className="text-[11px] text-secondary">
               {t("crewEditorMembersCount", { count: validPresets.length })}
             </span>
@@ -482,65 +482,31 @@ export function CrewEditorView({
             </div>
           )}
 
-          {validPresets.length === 0 ? (
-            <p className="rounded-md border border-dashed border-hairline px-3 py-2.5 text-center text-[11px] text-secondary">
-              {t("crewEditorEmptyMembers")}
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {validPresets.map(preset => (
-                <Badge key={preset.id} tone={preset.available ? "neutral" : "amber"}>
-                  <span className="inline-flex max-w-[240px] items-center gap-1 py-0.5" title={preset.name}>
-                    <Sparkles className="size-3 shrink-0" aria-hidden="true" />
-                    <span data-i18n-preserve className="truncate">{preset.name}</span>
-                    <button
-                      type="button"
-                      aria-label={t("crewEditorRemoveMember", { name: preset.name })}
-                      disabled={saving}
-                      onClick={() => removeMember(preset.id)}
-                      className="inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded hover:text-primary disabled:opacity-45"
-                    >
-                      <X className="size-3" aria-hidden="true" />
-                    </button>
-                  </span>
-                </Badge>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section aria-label={t("crewEditorAddPresetHeading")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
-          <h3 className="text-[11px] font-medium text-muted">{t("crewEditorAddPresetHeading")}</h3>
-          {!presets.length && onCreatePresetForMissing ? (
-            <Button size="sm" onClick={() => onCreatePresetForMissing(captureDraft(), "")}>{t("inputNewPreset")}</Button>
-          ) : availableToAdd.length === 0 ? (
-            <p className="text-[11px] text-secondary">{t("teamEmptyExtraPresets")}</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {availableToAdd.map(preset => {
-                const pillTitle = !preset.available
-                  ? `${preset.name}${preset.unavailableReason ? ` · ${preset.unavailableReason}` : ""}`
-                  : `${preset.name}${preset.description ? ` · ${preset.description}` : ""}`;
+          {(
+            <div className="divide-y divide-hairline">
+              {presets.map(preset => {
+                const checked = selectedIds.includes(preset.id);
                 return (
-                  <Button
-                    key={preset.id}
-                    size="xs"
-                    variant="outline"
-                    disabled={saving || !preset.available}
-                    title={pillTitle}
-                    onClick={() => addMember(preset.id)}
-                    className="max-w-full"
-                  >
-                    <Plus className="size-3 shrink-0" aria-hidden="true" />
-                    <span data-i18n-preserve className="max-w-44 truncate">{preset.name}</span>
-                  </Button>
+                  <label key={preset.id} className="flex items-center gap-3 py-3 text-sm">
+                    <input className="size-4 shrink-0 accent-primary" type="checkbox" checked={checked} disabled={saving || (!checked && !preset.available)}
+                      onChange={() => checked ? removeMember(preset.id) : addMember(preset.id)} />
+                    <span className="min-w-0 break-words">
+                      {preset.name}
+                      <span className="block text-xs text-secondary">{preset.available ? preset.description : preset.unavailableReason}</span>
+                    </span>
+                  </label>
                 );
               })}
+              {onCreatePresetForMissing && <Button disabled={saving} variant="outline"
+                onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
+                <Plus className="size-3.5" aria-hidden="true" />{t("inputNewPreset")}
+              </Button>}
             </div>
           )}
+
         </section>
 
-        <p className="text-[11px] text-muted">{t("crewEditorSaveNote")}</p>
+        <p className="text-[11px] text-muted">{t("pickerNote")}</p>
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">

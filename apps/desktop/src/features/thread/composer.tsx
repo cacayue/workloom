@@ -327,10 +327,10 @@ export interface ConnectedComposerExecution {
   readonly invalidExecutionRefs?: TiptapComposerProps["invalidExecutionRefs"] | undefined;
   readonly headerLead?: ReactNode;
   readonly blocked?: boolean | undefined;
-  readonly forceFileQuery?: boolean | undefined;
   readonly renderPortal?: ((caps: {
     readonly skills: readonly ComposerSkillCandidate[];
     readonly files: readonly ComposerFileCandidate[];
+    readonly searchFiles: (query: string | null) => void;
   }) => ReactNode) | undefined;
 }
 
@@ -389,7 +389,12 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const [query, setQuery] = useState<string | null>(null);
   const files = useQuery({
     ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""),
-    enabled: !!project && (query !== null || !!execution?.forceFileQuery),
+    enabled: !!project && query !== null,
+  });
+  const [presetQuery, setPresetQuery] = useState<string | null>(null);
+  const presetFiles = useQuery({
+    ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, presetQuery ?? ""),
+    enabled: !!project && presetQuery !== null,
   });
   const canDispatch = providers.find(item => item.instanceId === selection?.instanceId)?.mcpReachable === true;
   const agents = allowTargetMentions ? providers.flatMap(instance => {
@@ -520,7 +525,8 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       />
       {execution?.renderPortal?.({
         skills: target.skills,
-        files: files.data?.items ?? [],
+        files: presetFiles.data?.items ?? [],
+        searchFiles: setPresetQuery,
       })}
     </div>
   );

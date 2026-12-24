@@ -333,7 +333,6 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       memberMentions: ctx.isDraft ? [] : catalog.memberMentions,
       invalidExecutionRefs,
       blocked,
-      forceFileQuery: modalOpen,
       headerLead: (
         <>
           {ctx.isDraft && (
@@ -379,9 +378,10 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           )}
         </>
       ),
-      renderPortal: ({ skills, files }: {
+      renderPortal: ({ skills, files, searchFiles }: {
         readonly skills: readonly ComposerSkillCandidate[];
         readonly files: readonly ComposerFileCandidate[];
+        readonly searchFiles: (query: string | null) => void;
       }) => (
         <ExecutionTeamDialog
           open={modalOpen}
@@ -410,6 +410,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           skillCwd={ctx.targetCwd}
           availableSkills={skills}
           availableFiles={files}
+          searchFiles={searchFiles}
           crewMix={ctx.crewMix}
           onCrewMixChange={next => {
             if (next.selectedPresetIds.length === 0 && ctx.crewMix.selectedPresetIds.length > 0) {

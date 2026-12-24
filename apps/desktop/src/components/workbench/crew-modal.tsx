@@ -286,7 +286,7 @@ export function CrewModalView({
         {catalogStatus === "ready" && !adjusting && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[180px] flex-1">
+              {(crews.length > 0) && <div className="relative min-w-[180px] flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
                 <Input
                   ref={searchRef}
@@ -297,8 +297,8 @@ export function CrewModalView({
                   onValueChange={setQuery}
                   className="h-8 w-full rounded-md border border-hairline bg-canvas pr-3 pl-8 text-xs text-primary placeholder:text-muted focus:border-strong"
                 />
-              </div>
-              {onCreateCrew && (
+              </div>}
+              {(crews.length > 0) && onCreateCrew && (
                 <Button
                   id="crew-create-btn"
                   size="sm"
@@ -317,9 +317,12 @@ export function CrewModalView({
             </div>
 
             {crews.length === 0 ? (
-              <p className="rounded-md border border-hairline bg-canvas px-3 py-4 text-center text-secondary">{t("crewNoCrews")}</p>
+              <p className="rounded-md border border-hairline bg-canvas px-3 py-4 text-center text-secondary"><span className="flex flex-col items-center gap-3">
+                {t("pickerNoCrew")}
+                {onCreateCrew && <Button variant="ink" onClick={onCreateCrew}>{t("crewCreateButton")}</Button>}
+              </span></p>
             ) : filteredCrews.length === 0 ? (
-              <p className="rounded-md border border-hairline bg-canvas px-3 py-4 text-center text-secondary">{t("teamSearchNoMatch")}</p>
+              <p className="rounded-md border border-hairline bg-canvas px-3 py-4 text-center text-secondary">{t("teamSearchNoMatch")} <Button onClick={() => setQuery("")}>{t("pickerClear")}</Button></p>
             ) : (
               <ul className="space-y-1.5">
                 {filteredCrews.map(crew => {
@@ -556,7 +559,7 @@ export function CrewModalView({
             <section aria-label={t("crewExtraPresetsHeading")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
               <h3 className="text-[11px] font-medium text-muted">{t("crewExtraPresetsHeading")}</h3>
               {extraPresets.length === 0 ? (
-                <p className="text-[11px] text-secondary">{t("teamEmptyExtraPresets")}</p>
+                <p className="text-[11px] text-secondary">{t(presets.length ? "pickerAll" : "pickerEmpty")}</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {extraPresets.map(preset => {
@@ -646,7 +649,7 @@ export function CrewModalView({
             </Button>
           </div>
         </footer>
-      ) : (
+      ) : !value.selectedPresetIds.length ? null : (
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
           <div className="flex flex-wrap items-center gap-2">
             {value.selectedPresetIds.length > 0 && (
@@ -664,21 +667,7 @@ export function CrewModalView({
                 {t("crewContinueAdjustButton", { selected: value.selectedPresetIds.length })}
               </Button>
             )}
-            <Button
-              id="crew-custom-mix-btn"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                selectSeqRef.current += 1;
-                setPendingCrewId(null);
-                awaitingInitCrewRef.current = null;
-                onChange({ baseCrewId: null, selectedPresetIds: [] });
-                setAdjusting(true);
-              }}
-            >
-              <Sparkles className="size-3.5" aria-hidden="true" />
-              {t("crewCustomMixButton")}
-            </Button>
+
           </div>
           <Button size="sm" variant="ghost" onClick={handleCancel}>
             {t("teamModalCancel")}
