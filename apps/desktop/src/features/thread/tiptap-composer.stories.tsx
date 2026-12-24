@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
-import { allowedRuntimeModes, type ModelSelection } from "@workloom/contracts";
+import { RUNTIME_MODES, projectsContract, allowedRuntimeModes, type ModelSelection } from "@workloom/contracts";
 import { provider } from "@/stories/workbench/story-data";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ComposerContextStrip } from "./composer-context-strip";
+import { ComposerContextStrip, ContextRow } from "./composer-context-strip";
 import { ModelPicker } from "./composer";
 import { ComposerPrimaryAction, type ComposerPrimaryActionMode } from "./composer-primary-action";
 import type {
@@ -67,6 +67,7 @@ const SAMPLE_SLOTS: readonly WorktreeSlotView[] = [
 ];
 
 function ComposerHarness({
+  policy,
   initialText = "",
   projectName = "Workloom",
   initialFileState,
@@ -76,6 +77,7 @@ function ComposerHarness({
   runningThreads = 0,
   runningMode,
 }: {
+  policy?: "default" | "readonly" | "empty" | "previous";
   initialText?: string;
   projectName?: string | undefined;
   initialFileState: ComposerFileSearchState;
@@ -96,13 +98,14 @@ function ComposerHarness({
   );
   const [mainBranch, setMainBranch] = useState("main");
   const [baseBranch, setBaseBranch] = useState<string | null>(null);
-  const [selectedSlotId, setSelectedSlotId] = useState<string | null>("wt-1");
-  const [mode, setMode] = useState<RuntimeMode>("auto");
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(policy === "readonly" ? "wt-audit" : policy ? null : "wt-1");
+  const [mode, setMode] = useState<RuntimeMode>(policy ? "full-access" : "auto");
 
   const activeProject = SAMPLE_PROJECTS.find(item => item.id === selectedProjectId);
 
   const slots = SAMPLE_SLOTS.filter(slot => slot.projectId === selectedProjectId);
-  const supported = provider.supportedRuntimeModes ?? [];
+  const Strip = policy ? ContextRow : ComposerContextStrip;
+  const supported = policy === "empty" ? [] : policy ? RUNTIME_MODES : provider.supportedRuntimeModes ?? [];
   const readOnly = slots.find(slot => slot.id === selectedSlotId)?.readonly;
   const [modelOpen, setModelOpen] = useState(false);
   const [preference, changePreference] = useState<"steer" | "queue">("steer");
@@ -199,9 +202,10 @@ function ComposerHarness({
         }
       />
       {layout !== "standalone" && (
-        <ComposerContextStrip
+        <Strip
+          {...(policy && { baseline: "full-access" as const, projectDefault: !!activeProject, previousMode: policy === "previous" ? "read-only" as const : undefined })}
           project={activeProject}
-          projects={SAMPLE_PROJECTS}
+          projects={policy ? projectsContract.list["~orpc"].outputSchema!.parse(SAMPLE_PROJECTS) : SAMPLE_PROJECTS}
           projectsRead
           selectedProjectId={selectedProjectId}
           slots={slots}
@@ -387,3 +391,8 @@ export const LongPathsAndNarrow: Story = {
     viewport: { value: "narrow", isRotated: false },
   },
 };
+
+export const PermissionMenu: Story = { args: { ...DraftHeroCentered.args, policy: "default" } };
+export const PermissionReadOnly: Story = { args: { ...PermissionMenu.args, policy: "readonly" } };
+export const PermissionEmpty: Story = { args: { ...PermissionMenu.args, policy: "empty" } };
+export const PermissionPrevious: Story = { args: { ...PermissionMenu.args, policy: "previous" } };

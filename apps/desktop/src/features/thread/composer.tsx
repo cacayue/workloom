@@ -1,6 +1,6 @@
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { useUiStore } from "@/stores/ui-store";
-import { InputTarget, ProviderSetup } from "@/features/thread/project-input";
+import { ProviderSetup } from "@/features/thread/project-input";
 import { permissionCopy } from "./permission-copy";
 import { RememberModel, useThreadSettings } from "./thread-settings";
 import { Input } from "@base-ui/react/input";
@@ -518,10 +518,6 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           describedBy: worktreeIssue ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
         }}
       />
-      {!providersLoading && <InputTarget
-        directory={branchControl?.isolateInWorktree ? undefined : chosen?.checkoutPath ?? project?.workspaceRoot}
-        base={branchControl?.isolateInWorktree ? branchControl.isolateBaseBranch ?? git?.branch : null}
-        />}
       {execution?.renderPortal?.({
         skills: target.skills,
         files: files.data?.items ?? [],
