@@ -56,7 +56,7 @@ Run 描述 Host 编排状态，Attempt 记录单次派发并挂接可空的原�
 ### 4. 断线重连与 Host 重启恢复（当前实现）
 
 - **界面断线补读**：单线程快照与游标取自同一数据库读事务；单线程 SSE 按 `afterSeq = throughSeq` 补读，差距超过 500 序号、载荷解码失败或收到 `sync.resync_required` 时重拉快照。对话正文按绑定读回原生历史，高频流式 delta 不逐 token 落库。**刷新与重连只同步事实，绝不重发命令。**
-- **Host 重启收口与可选续跑（[ADR 0013](../decisions/0013-t3-restart-recovery-and-process-cleanup.md) · [ADR 0017](../decisions/0017-optional-restart-continuation.md)）**：启动时将旧 `queued`/`running` Run 收口为 `cancelled`，缺原生终态的 Attempt 记通道丢失。自动续跑默认关闭；开启后仅对符合资格的原 `running` Run 新建 `continuation: { kind: "restart_auto", sourceRunId }` 输入；遇队列暂停、待处理输入、待答请求、已请求取消、5 分钟 3 次熔断或受管旧进程未确认退出（按工作目录隔离；目录不明时阻断全部）则不续跑。
+- **Host 重启收口与可选续跑（[ADR 0013](../decisions/0013-t3-restart-recovery-and-process-cleanup.md) · [ADR 0017](../decisions/0017-optional-restart-continuation.md)）**：启动时保留可证实未派发的原排队 Run：输入仍在队列、未预留派发、零 Attempt，且线程和委派仍有效。开关开启时按原顺序重新检查工作区和写锁，关闭时暂停，用户可继续队列或停止原 Run。其余活动 Run 收口为 `cancelled`，缺原生终态的 Attempt 记通道丢失。自动续跑默认关闭；开启后仅对符合资格的原 `running` Run 新建 `continuation: { kind: "restart_auto", sourceRunId }` 输入；遇队列暂停、待处理输入、待答请求、已请求取消、5 分钟 3 次熔断或受管旧进程未确认退出（按工作目录隔离；目录不明时阻断全部）则不续跑。
 
 恢复先结算失联执行、判断自动续跑，再恢复委派。后台消费可早于 HTTP 地址发布。需要 MCP 的任务在地址发布前不领取、不把队首输入提升为 Run。消费跳过该线程，其他无 MCP 的线程仍可执行。发布后重新扫描并核实权限；若监听失败，下次启动处理的是原排队输入，不重放旧 Run。普通继续有暂停队列时放行队首；无队列时只检查最近一次 Run 是否失败或取消，不能指定[因模块停用受阻的动作](03-workbench-and-tools.md#启停配置在-host-重启后生效)。
 

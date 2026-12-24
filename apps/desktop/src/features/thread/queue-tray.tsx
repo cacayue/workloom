@@ -41,6 +41,7 @@ export interface QueueTrayItem {
 
 export interface QueueTrayProps {
   items: readonly QueueTrayItem[];
+  heldRun?: boolean;
   queueState: QueueState;
   queuePauseReason: QueuePauseReason;
   /** Explicit preflight error to display; falls back to the head item's `lastPreflightError`. */
@@ -104,6 +105,7 @@ function ActionIconButton({
 
 export function QueueTray({
   items,
+  heldRun = false,
   queueState,
   queuePauseReason,
   preflightError,
@@ -149,6 +151,7 @@ export function QueueTray({
     ? "queueBindingGuide"
     : items[0]?.needsModel ? "queueMissingModelGuide"
     : items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
+  const pendingCount = items.length + Number(heldRun);
   const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
   const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";
   const steerTooltip = canSteer ? t("queueSendNow") : (steerDisabledReason ?? t("queueSteerUnavailable"));
@@ -171,8 +174,8 @@ export function QueueTray({
           <output className="flex min-w-0 items-center gap-2">
             <StatusDot tone="amber" />
             <span className="truncate font-medium text-primary">
-              {items.length > 0
-                ? t("queuePausedStopped", { count: items.length })
+              {pendingCount > 0
+                ? t("queuePausedStopped", { count: pendingCount })
                 : t("queuePausedStoppedEmpty")}
             </span>
           </output>
@@ -180,7 +183,7 @@ export function QueueTray({
             <Button
               size="xs"
               variant="outline"
-              disabled={busy || items.length === 0}
+              disabled={busy || pendingCount === 0}
               onClick={onResumeQueue}
               className="rounded-md [&_svg]:size-3"
             >

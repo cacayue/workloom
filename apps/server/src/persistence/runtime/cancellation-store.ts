@@ -51,7 +51,10 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
           ...(built.adoption && { adoption: built.adoption }),
         }, at);
       }
-      db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
+      const remaining = db.select({ id: threadInputs.id }).from(threadInputs)
+        .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get();
+      db.update(threads).set({ updatedAt: at, ...(!remaining && { queueState: "active" as const, queuePauseReason: null }) })
+        .where(eq(threads.id, threadId)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run: { id: runId, inputId: run.inputId, threadId,
         createdAt: run.createdAt, firstContext: run.firstContextJson, status: "cancelled", finishedAt: at } }, at);
       publishThreadState(db, threadId, at);

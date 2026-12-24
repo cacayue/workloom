@@ -214,7 +214,7 @@ export interface RuntimeExecutionStore {
     readonly fact: ExecutionFact;
     readonly resultBody?: string;
   }) => void;
-  /** Before accepting or claiming commands, cancel active runs/inputs and mark lost channels. */
+  /** On shutdown with continuation disabled, hold undelivered work and settle interrupted runs. */
   readonly shutdownActiveRuns: (at: IsoDateTime) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => void;
 }
@@ -247,7 +247,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string, resolvedMentions?: readonly ExecutionMentionMarkerEntry[]) => string;
   /** ACK dispatches, explicit rejection releases/cancels, and unknown delivery reserves the input until the user reconciles it. */
   readonly finishSteer: (id: string, ok: boolean | "unknown" | "unavailable", at: string) => void;
-  readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
+  readonly recoverPreviousProcess: (at: IsoDateTime, continueQueue?: boolean) => RestartCandidate[];
   /**
    * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).
    * Receipts in `command_receipts` (`scope = 'resume'`) store the resumed kind in `payload_hash`; cross-thread `commandId` reuse returns `commandConflict`.

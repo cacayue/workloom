@@ -230,7 +230,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
             action={action} motionSuppressed={motionSuppressed} tray={thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
-              onResumeQueue={!activeRun && !isSettled ? () => void mutate() : undefined}
+              heldRun={activeRun?.status === "queued"}
+              onResumeQueue={(!activeRun || (activeRun.status === "queued" && thread.queuePauseReason === "user_stop")) && !isSettled ? () => void mutate() : undefined}
               onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
               onEdit={editQueued}
               onCancelEdit={cancelEdit}

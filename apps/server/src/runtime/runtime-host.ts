@@ -231,7 +231,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       yield* Effect.addFinalizer(() => Effect.sync(unsubscribeExit));
     }
     const at = now();
-    const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
+    const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at, continueThreadsAfterRestart));
     const cutoff = new Date(Date.parse(at) - CONTINUATION_LOOP_WINDOW_MS).toISOString();
     for (const source of candidates) {
       if (source.firstContext.policy.runtimeMode !== "read-only" && isWriterBlockedForCwd(source.firstContext.policy.cwd)) {

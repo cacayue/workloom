@@ -18,13 +18,13 @@
 3. **统一启动恢复链（不设停机前预写双轨）**
    - 优雅停机（如 `Ctrl+C`/热重启）与强杀崩溃统一走 [runtime-host.ts](../../apps/server/src/runtime/runtime-host.ts) 的启动恢复路径，不引入 T3 `prepareForShutdown` 停机前预写状态机：
      1. 启动屏障物理清场（不变）；
-     2. [execution-store.ts](../../apps/server/src/persistence/runtime/execution-store.ts) `recoverPreviousProcess` 将遗留 `queued`/`running` Run 统一收敛为 `cancelled`（未决 Attempt 记 `lossReason: "hostRestart"`，旧 Outbox 作废），并仅返回**原为 `running` 且已绑定原生 `providerThreadId`** 的中断候选；
+     2. [execution-store.ts](../../apps/server/src/persistence/runtime/execution-store.ts) `recoverPreviousProcess` 先保留可证明未派发的排队任务（[#523](https://github.com/cacayue/workloom/issues/523)）：原 Run 和输入均排队、无 Attempt、无派发预留或待审批，托管委派仍有效且权限一致。保留原 ID、上下文和顺序；开关开启时沿原队列派发，关闭时暂停，可继续或取消。已暂停的队列不自动解锁。其余遗留活动 Run 收敛为 `cancelled`（未决 Attempt 记 `lossReason: "hostRestart"`，旧 Outbox 作废），并仅返回**原为 `running` 且已绑定原生 `providerThreadId`** 的中断候选；
      3. 仅当 `continueThreadsAfterRestart === true` 时，对候选逐项执行资格守卫与熔断检查，通过者沿用原 `firstContext` 写入新 `queued` Run + Outbox 并唤醒派发循环；
      4. Outbox 消费循环照常执行 `workspace.recheck`，若工作区或权限失效直接 `failPreparation`，不强行续跑。
 
 4. **资格守卫与 5 分钟 3 次连环崩溃熔断**
    - 命中以下任一条件跳过自动续跑，退回 ADR 0013 轻量中断提示且输入框立即可用：
-     - 原 Run 重启前仅处于 `queued`（尚未送达 Provider）；
+     - 原 Run 重启前仅处于 `queued`（不生成续跑输入；符合第 3 条的任务保留原 Run）；
      - 线程已收尾（`settled_at IS NOT NULL`）或无已绑定 `providerThreadId`；
      - 崩溃前用户已发起取消（`attempts.cancel_requested_at IS NOT NULL`）；
      - 崩溃前停在未决审批/交互请求（`run_timeline_items` 存在 `kind = 'request'` 且 `finished_at IS NULL`）；
@@ -39,7 +39,7 @@
 
 | 维度 | 备选 A：连同 `queued` 一并重放原 prompt | 备选 B：引入优雅停机预写（对标 T3 `prepareForShutdown`） | 选定方案（ADR 0017） |
 | --- | --- | --- | --- |
-| 语义与公理一致性 | 违反“重启作废旧 Outbox”公理，增加竞态面 | 需区分正常升级与崩溃两套配额计数，状态机翻倍 | 仅续跑已绑定会话的 `running` Run，单轨状态机极简 |
+| 语义与公理一致性 | 违反“重启作废旧 Outbox”公理，增加竞态面 | 需区分正常升级与崩溃两套配额计数，状态机翻倍 | 仅为已绑定会话的 `running` Run 创建续跑输入；未派发任务原位保留 |
 | 强杀崩溃覆盖度 | 覆盖但可能重放已过期的排队指令 | 仅优化正常升级，崩溃仍须走启动扫描 | 优雅停机与强杀统一走启动扫描 + 5 分钟 3 次熔断 |
 | 重复副作用风险 | 中等 | 低 | 低（物理清场前置 + 提示词约束先核对再执行） |
 
