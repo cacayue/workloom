@@ -477,6 +477,7 @@ export function TiptapComposer({
 
       <ComposerTriggerMenu
         referenceOnly={referenceOnly}
+        anchor={shellRef}
         trigger={trigger}
         activeIndex={clampedIndex}
         fileState={fileState}
@@ -510,7 +511,7 @@ export function TiptapComposer({
             <div data-composer-tray="" className="mb-2.5">{attachmentTray}</div>
           </AnimatedHeight>
 
-          <div className="relative">
+          <div className="relative flow-root">
             {activeSerialized.length === 0 && (
               <span
                 aria-hidden="true"
