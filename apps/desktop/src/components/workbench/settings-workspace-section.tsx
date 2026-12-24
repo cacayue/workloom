@@ -21,6 +21,8 @@ type WorkspaceEnvOptionValue =
   ThreadEnvMode | typeof DEFAULT_ENV_PROJECT_DECIDES;
 
 export interface SettingsWorkspaceSectionProps {
+  readonly projectScope: boolean;
+  readonly setProjectScope: (project: boolean) => void;
   readonly globalMode: string;
   readonly policy: WorkspacePolicyState;
   readonly projects: readonly WorkspaceProjectAsset[];
@@ -53,6 +55,8 @@ export interface SettingsWorkspaceSectionProps {
 }
 
 export function SettingsWorkspaceSection({
+  projectScope,
+  setProjectScope,
   globalMode,
   policy,
   projects,
@@ -103,7 +107,21 @@ export function SettingsWorkspaceSection({
     null;
 
   return (
-    <div className="workspace-settings space-y-6">
+    <div className="workspace-settings space-y-5">
+      <div className="flex gap-6 border-b border-hairline">
+        {[false, true].map((project) => (
+          <button
+            key={String(project)}
+            type="button"
+            aria-pressed={projectScope === project}
+            onClick={() => setProjectScope(project)}
+            className="cursor-pointer border-b-2 border-transparent pb-3 text-secondary hover:text-primary aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
+          >
+            {project ? t("projectScope") : t("globalScope")}
+          </button>
+        ))}
+      </div>
+      <div hidden={projectScope}>
       <SettingsSection
         id="settings-workspace-policy"
         title={t("workspacePolicyGroup")}
@@ -200,16 +218,17 @@ export function SettingsWorkspaceSection({
           />
         </details>
       </SettingsSection>
+      </div>
 
-      <section id="settings-workspace-projects" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="min-w-0 space-y-0.5">
+      <section hidden={!projectScope} id="settings-workspace-projects" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="sr-only">
             <h2 className="text-section font-semibold text-primary">
               {t("workspaceProjectsGroup")}
             </h2>
           </div>
           <div
-            className="flex shrink-0 gap-1 rounded-md border border-hairline bg-surface p-0.5"
+            className="flex shrink-0 gap-1 rounded-lg bg-surface p-1"
             role="tablist"
           >
             <Button

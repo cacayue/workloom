@@ -23,13 +23,13 @@ export function SettingsSection({
     <section
       id={id}
       aria-labelledby={id ? `${id}-heading` : undefined}
-      className={cn("space-y-2.5", className)}
+      className={cn("space-y-1", className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <h2
             id={id ? `${id}-heading` : undefined}
-            className="flex items-center gap-2 text-section font-semibold text-primary"
+            className="flex items-center gap-2 text-page-title font-semibold text-primary"
           >
             {icon ? (
               <span className="flex shrink-0 items-center text-secondary [&_svg]:size-4">
@@ -44,7 +44,7 @@ export function SettingsSection({
         </div>
         {headerAction ? <div className="flex shrink-0 items-center gap-2">{headerAction}</div> : null}
       </div>
-      <div className="divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-surface material-specular">
+      <div className="divide-y divide-hairline">
         {children}
       </div>
     </section>
@@ -89,7 +89,7 @@ export function SettingsRow({
     <div
       id={id}
       data-slot="settings-row"
-      className={cn("@container/settings-row px-4 py-3.5", className)}
+      className={cn("@container/settings-row py-3.5", className)}
     >
       <div
         className={cn(
@@ -99,18 +99,18 @@ export function SettingsRow({
             : "flex-col @[30rem]/settings-row:flex-row @[30rem]/settings-row:items-center @[30rem]/settings-row:justify-between @[30rem]/settings-row:gap-6",
         )}
       >
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {titleFor ? (
               <label
                 id={titleId}
                 htmlFor={titleFor}
-                className="cursor-pointer text-[13px] font-medium text-primary"
+                className="cursor-pointer text-sm font-medium text-primary"
               >
                 {title}
               </label>
             ) : (
-              <h3 id={titleId} className="text-[13px] font-medium text-primary">
+              <h3 id={titleId} className="text-sm font-medium text-primary">
                 {title}
               </h3>
             )}
