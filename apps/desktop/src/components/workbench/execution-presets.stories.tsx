@@ -458,3 +458,7 @@ export const LongTextAndNarrow: Story = {
     initialText: "核对超长预设与窄屏布局",
   },
 };
+
+export const EmptyPicker: Story = {
+  args: { emptyData: true, initialTeamModalOpen: true, initialTeamModalTab: "presets" },
+};
