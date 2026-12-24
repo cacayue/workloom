@@ -1,7 +1,7 @@
 import { Weave } from "@/components/ui/weave";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
@@ -84,9 +84,11 @@ export function DraftHeroLayout({
 
       <div
         className={cn(
+
           active
             ? "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-6 pb-6 sm:px-6 "
             : "relative z-20 shrink-0 bg-canvas px-4 pt-2 pb-3 sm:px-6",
+          active && "sm:pb-[10vh]",
         )}
       >
         <div className={cn("relative mx-auto w-full max-w-[760px]", active && "my-auto shrink-0")}>
@@ -110,7 +112,7 @@ function LiveWorkspaceBrief({ projectName, runningThreads, fallbackProject, cont
   const { t } = useTranslation("workbench");
   return (<header className="min-w-0 pb-5 text-center [overflow-wrap:anywhere]">
               {!projectName && <span className="mx-auto mb-2 flex w-fit items-center gap-1.5 text-sm font-semibold tracking-[-0.025em] text-secondary"><Weave size={16} />Workloom</span>}
-              <h1 className={cn("tracking-tight text-primary", projectName ? "text-heading" : "text-display")}>
+              <h1 className="text-balance text-heading tracking-tight text-primary sm:text-display">
                 {projectName ? t("draftHeadingInProject", { project: projectName }) : t("draftHeading")}
               </h1>
               {projectName && !!runningThreads && <p className="mt-1 text-xs text-signal">{t("runningThreads", { count: runningThreads })}</p>}
@@ -120,9 +122,10 @@ function LiveWorkspaceBrief({ projectName, runningThreads, fallbackProject, cont
                     type="button"
                     disabled={contextDisabled}
                     onClick={() => onSelectProject(null)}
-                    className="mt-1 text-[12px] text-muted motion-interactive hover:text-primary disabled:opacity-50"
+                    className="motion-interactive mt-1 inline-flex min-h-6 items-center gap-1.5 rounded-md px-2 text-xs text-secondary hover:bg-hover hover:text-primary disabled:opacity-50"
                   >
-                    {t("draftSwitchGeneral")}
+                    <MessageCircle aria-hidden className="size-3.5" />
+                    {t("draftFreeAction")}
                   </button>
                 ) : null
               ) : fallbackProject && onSelectProject ? (
@@ -130,9 +133,9 @@ function LiveWorkspaceBrief({ projectName, runningThreads, fallbackProject, cont
                   type="button"
                   disabled={contextDisabled}
                   onClick={() => onSelectProject(fallbackProject.id)}
-                  className="mt-1 text-[12px] text-muted motion-interactive hover:text-primary disabled:opacity-50"
+                  className="motion-interactive mt-1 inline-flex min-h-6 items-center gap-1.5 rounded-md px-2 text-xs text-secondary hover:bg-hover hover:text-primary disabled:opacity-50"
                 >
-                  {t("draftBindProject", { project: fallbackProject.name })}
+                  {t("draftProjectAction", { project: fallbackProject.name })}
                 </button>
               ) : null}
             </header>);
