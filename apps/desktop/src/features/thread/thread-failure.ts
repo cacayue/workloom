@@ -76,8 +76,16 @@ const codeKeys = {
 function resolveErrorCodeKey(
   code: string,
   params?: Readonly<Record<string, string | number>>,
-): (typeof codeKeys)[keyof typeof codeKeys] | "codeProviderLoginRequired" | undefined {
-  if (code === RUNTIME_ERROR_CODES.ModelUnavailable && params?.reason === "unauthenticated") return "codeProviderLoginRequired";
+) {
+  if (code === RUNTIME_ERROR_CODES.WorktreeUnavailable) {
+    switch (params?.reason) {
+      case "directory": return "codeDirectoryInaccessible" as const;
+      case "pathChanged": return "codeProjectPathChanged" as const;
+      case "repositoryMismatch": return "codeRepositoryMismatch" as const;
+      case "unverifiedRepository": return "codeUnverifiedRepository" as const;
+    }
+  }
+  if (code === RUNTIME_ERROR_CODES.ModelUnavailable && params?.reason === "unauthenticated") return "codeProviderLoginRequired" as const;
   return Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
 }
 
@@ -100,6 +108,7 @@ export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   }
   const key = resolveErrorCodeKey(code, params);
   const reason = key ? t(key, { replace: params }) : message;
+  if (code === RUNTIME_ERROR_CODES.WorktreeUnavailable) return reason;
   return `${reason} (${code})`;
 }
 

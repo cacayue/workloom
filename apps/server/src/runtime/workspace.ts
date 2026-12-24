@@ -8,7 +8,8 @@ import { expandHomePath } from "./filesystem.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { WorkspaceBinding, WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 
-const unavailable = () => new RuntimeError("Runtime:WorktreeUnavailable");
+const unavailable = (reason?: "directory" | "pathChanged" | "repositoryMismatch") =>
+  new RuntimeError("Runtime:WorktreeUnavailable", undefined, reason && { reason });
 function nonRootPath(path: string) {
   const normalized = resolve(path);
   if (!isAbsolute(path) || normalized === dirname(normalized)) throw new RuntimeError("Workspace:InvalidPath");
@@ -24,7 +25,7 @@ async function directory(path: string, mode: RuntimeMode) {
       (mode === "read-only" || mode === "approval-required" ? 0 : constants.W_OK));
     return root;
   } catch {
-    throw unavailable();
+    throw unavailable("directory");
   }
 }
 
@@ -61,7 +62,8 @@ async function checkoutIdentity(root: string) {
 }
 
 async function inspectCheckout(root: string, project: Pick<Project, "workspaceRoot" | "repositoryIdentity">, mode: RuntimeMode) {
-  if (await directory(root, mode) !== root || await checkoutIdentity(root) !== project.repositoryIdentity) throw unavailable();
+  if (await directory(root, mode) !== root) throw unavailable(root === project.workspaceRoot ? "pathChanged" : undefined);
+  if (await checkoutIdentity(root) !== project.repositoryIdentity) throw unavailable("repositoryMismatch");
   if (project.repositoryIdentity === null) {
     if (root !== project.workspaceRoot) throw unavailable();
     return null;
@@ -94,7 +96,14 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
     ...workspaceGit(store, inspectCheckout, settings, baseDir),
     registerProject,
     async relocateProject(id: string, expectedRoot: string, workspaceRoot: string) {
-      return store.relocateProject(id, expectedRoot, await inspectProject(workspaceRoot));
+      const current = store.getProject(id);
+      const next = await inspectProject(workspaceRoot);
+      // Only an explicitly selected alias of both the old checkout and Git common directory proves continuity.
+      const previousIdentity = current.repositoryIdentity;
+      const alias = previousIdentity && next.repositoryIdentity && previousIdentity !== next.repositoryIdentity &&
+        await realpath(expectedRoot).catch(() => null) === next.workspaceRoot &&
+        await realpath(previousIdentity).catch(() => null) === next.repositoryIdentity;
+      return store.relocateProject(id, expectedRoot, next, alias ? previousIdentity : undefined);
     },
     async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
       const parent = nonRootPath(await directory(nonRootPath(expandHomePath(parentDir)), "full-access"));
