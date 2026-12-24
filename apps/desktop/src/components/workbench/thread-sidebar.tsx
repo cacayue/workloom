@@ -284,6 +284,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
               const dot = kinds && groupPriority.find(k => k === "working" ? kinds.has("running") || kinds.has("queued") : kinds.has(k));
               const unpinned = rows.filter(row => !pins.has(row.id));
               return <SidebarProjectGroup key={projectKey} projectId={projectKey || null} name={name} open={isOpen}
+                currentDraft={activeId?.startsWith("draft:") && drafts[activeId.slice(6)]?.binding.projectId === projectKey}
                 count={rows.length} pinned={pinnedProjects.includes(projectKey)} onToggle={() => setCollapsed(projectKey, isOpen)}
                 onNew={() => openForProject(projectKey || null)} onAction={project ? action => projectAction(project, action) : undefined}
                 signal={dot && <span className={cn("size-1.5 rounded-full", indicators[dot].dot)}><span className="sr-only">{t(indicators[dot].text)}</span></span>}>
@@ -306,7 +307,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         <Collapsible.Trigger className="group flex h-9 w-full items-center gap-1.5 px-3 text-[12px] font-medium text-secondary hover:bg-hover">
           <span>{t("settled")}</span>
           <span className="ml-auto flex items-center gap-1.5 font-mono-code text-[11px] text-muted">
-            <span>{settled.length}</span>
+            {settled.length > 0 && <span>{settled.length}</span>}
             <ChevronRight className="size-3.5 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </span>
         </Collapsible.Trigger>
