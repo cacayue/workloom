@@ -37,5 +37,9 @@ type ToolProfile = {
 2. [MCP 列表](../../../apps/server/src/mcp/orchestration-mcp-server.ts#L49)不再重选数组。[Pi](../../../apps/server/src/providers/pi/orchestration-extension.ts#L20)消费选中定义而非过滤 parent 全集；扩展[驱动挂载契约](../../../packages/provider-core/src/session/session-types.ts#L27)，Codex 所需名称从定义派生。Antigravity 保留[旧说明去除](../../../apps/server/src/providers/antigravity/runtime.ts#L28)并读回新说明。撤掉重复选择逻辑，不删除协议特有错误和结构化返回。
 3. [root 与 board](../../../apps/server/src/mcp/orchestration-tools.ts#L44)同名工具不代表同权。[Registry](../../../apps/server/src/mcp/mcp-session-registry.ts#L73)按角色和稳定描述复用工厂，不逐轮创建闭包；只缓存描述，不缓存许可。保留同一注册表、实例、会话、线程、有效凭据、策略与驱动检查。正文版本、时间、Run ID 不进工具指纹。挂载不兼容时沿用[关闭连接后恢复原生线程](../../../apps/server/src/runtime/session-entry.ts#L281)，不承诺任意驱动热切换。
 4. [通知合并](../../../apps/server/src/persistence/runtime/delegation-store.ts#L277)当前按父线程查找排队批次。专业任务出现后必须补来源归属与分批，覆盖预留 Run、迟到、停止和重启；本期不新增空 Task 表。
-5. Dream 手动与空闲入口复用同一整理用例。记录批次来源、进度和模型选择，复用已有执行器；[输入来源约束](../../../apps/server/src/persistence/runtime/schema.ts#L64)不允许伪造用户消息或成员通知。F3 先核定内部触发归属与恢复路径，不另建队列、常驻 Bot 或 Provider 管理器。
-6. 逐来源进度不等于逐条删除。F2 保存可定位的条目与原始依据关系，删除后仅保留阻止同一旧依据再生所需的最小标识，不复制正文。F3 验证同一来源两条经验可分别处理，不用主题黑名单或整段跳过。
+5. Dream 手动与空闲入口复用同一整理用例。记录批次来源、进度和模型选择，复用已有执行器；[输入来源约束](../../../apps/server/src/persistence/runtime/schema.ts#L64)不允许伪造用户消息或成员通知。F7 先核定内部触发归属与恢复路径，不另建队列、常驻 Bot 或 Provider 管理器。
+6. 逐来源进度不等于逐条删除。F3 保存可定位的条目与原始依据关系，删除后仅保留阻止同一旧依据再生所需的最小标识，不复制正文。F7 验证同一来源两条经验可分别处理，不用主题黑名单或整段跳过。
+
+### 2026-12-24 接入补充
+
+[ADR 0035](../../decisions/0035-knowledge-workbench.md) 下，Dream 在调用执行器前选出一个可运行项目。用来源进度、首次就绪时间、批次和预算恢复候选，不改普通 Run 领取算法。项目与目标 Provider 的原始资料授权在发送前复核。稳定短指令随能力挂载，动态提示仅作当前回合低权限参考，不能改变工具指纹。Desktop 共用工作台容器、右侧标签、线程与草稿，不让记忆工具写 Git 正文。

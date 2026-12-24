@@ -22,3 +22,11 @@
 前期定位实验固定 Workloom `67e92f9a`，架构目录顶层 16 份 Markdown、1,395 个非空行；Node 24.21、中文 `Intl.Segmenter`、NFKC、大小写归一化、FTS5 分词后 AND。目标是[委派查账说明](../../../architecture/09-delegation.md)里的 `agent_ps` 行。
 
 “刚才没收到回复，怎么避免再派一次？”没有命中。单搜 `requestKey` 有 9 行，目标排第 4；加 `agent_ps` 后唯一命中。按行实验只能说明口语与标识符之间有落差，不能证明正式段落索引的召回率。先让 Agent 根据任务语境改写、浏览并核验原文；若保留题仍反复漏检，再对照混合检索的准确性、额外成本和维护负担。
+
+## 2026-12-24｜为什么先写最小经验，再编排主题
+
+[本地资料索引](../../../../Reference/SourceDOC/agent-memory/README.md)含上下篇、读者讨论和原始资料，09 缺正文，32 仅笔记。以其编号定位：
+
+- [Karpathy 的 LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) 用一句摘要导航；多写者避免共改总表。[结构笔记](https://zettelkasten.de/posts/three-layers-structure-zettelkasten/)按问题组织入口，[Obsidian 反链](https://help.obsidian.md/plugins/backlinks)和[标签](https://help.obsidian.md/tags)提供横向探索。44 A-MEM 启发动态关联，不照搬每条都运行模型。
+- 02、05 区分用途与上下文；24、31 支持文件和按需阅读。33、40 对照事实更新与历史有效性，01、47 的时间信号不作为自动删除依据。27、36 启发后台整理与可纠正性。
+- 32 与 43 提醒不同报告不能直接排名。37 LoCoMo、38 LongMemEval、39 MemoryAgentBench 分别借鉴长程找回、更新与拒答、增量学习与遗忘；Workloom 另核工具副作用与跨驱动真实行动。[评测设计](../04-evaluation.md)不把外部跑分当本机证据。

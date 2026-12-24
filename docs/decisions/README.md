@@ -18,12 +18,13 @@
 
 **目标架构（未上线 / 部分待实施）**：
 
-- [ADR 0033](0033-project-memory-and-dream.md)：本机项目经验与 Git 正式知识分开。[ADR 0034](0034-memory-scope-and-dream-recovery.md) 明确按运行模式写入、按批次取证与按来源版本恢复；首版含手动和空闲 Dream，以另一任务复用及反例修订验收（[M1.11 草案](../milestones/M1.11.md)）。
+- [ADR 0033](0033-project-memory-and-dream.md)：本机项目经验与 Git 正式知识分开。[ADR 0034](0034-memory-scope-and-dream-recovery.md) 明确按运行模式写入、按批次取证与按来源版本恢复；首版含手动和空闲 Dream，以另一任务复用及反例修订验收（[M1.11 草案](../milestones/M1.11.md)）。 后续修订见 [ADR 0035](0035-knowledge-workbench.md)。
 - [ADR 0022](0022-unix-ui-design-canvas-and-handoff-boundary.md)：UI 设计与工程开发按 Unix 单一职责解耦——纯设计画布 `design-studio`（只识别 HTML + CSS 沙盒与 PNG 对比两种原语）→ `design-handoff/<feature>/` 交接包 → 开发侧按栈插拔的 Token 转换与 Skill；取代 ADR 0005 的三源画布、生产 Inspector 与 AST 直写，保留 ADR 0015 / ADR 0012 作为开发与验收侧基线（Later Canvas-Collab）。
 **实施差异**：[ADR 0031](0031-thread-work-context-and-continuity.md) 第 4 条的切换与恢复已接线；末句登记移责与 [#480](../work/collaboration-cleanup.md) 后的[任务归属](../architecture/09-orchestrator.md#交付责任接管)冲突，待单独修订。旧接管不再开放。[A2](../milestones/A2.md) 复验和人工终审仍独立。
 
 ## 当前记录
 
+- [ADR 0035：知识与记忆工作台](0035-knowledge-workbench.md)：修订 0033、0034，明确经验提醒、跨服务商授权、全局 Dream 和独立效果评价。
 - [ADR 0034：项目经验按运行模式写入，Dream 按来源版本续查](0034-memory-scope-and-dream-recovery.md)：修订 ADR 0033；沿用已有权限，重启不自动补写正式文件。
 - [ADR 0033：项目共享经验，Dream 以最佳实践的后续复用为终点](0033-project-memory-and-dream.md)：修订 ADR 0007、0008、0019；不要求专用标记，后台按项目开启。
 - [ADR 0032](0032-agent-led-orchestration.md)：用户管理预设和 Crew，父子 Agent 维护共享 Board，父 Agent 自主组织交付（M1.8 主体已交付，长路径终审承接 A2）。
