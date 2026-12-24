@@ -560,6 +560,17 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         if (id === member) child.refresh(true);
       }
     } : undefined,
+    onResumeQueue: canManage && canStreamChild && member ? async () => {
+      setFailure("");
+      try {
+        const result = await threads.resumeThread(member, crypto.randomUUID());
+        if (result.kind === "blocked" || result.kind === "commandConflict") setFailure(tWorkbench("resumeUnavailable"));
+      } catch (error) {
+        setFailure(message(error));
+      } finally {
+        child.refresh(true);
+      }
+    } : undefined,
     onInterrupt: canManage ? async (delegationId, expectedRunId) => {
       setFailure("");
       try {

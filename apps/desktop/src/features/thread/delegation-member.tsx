@@ -15,6 +15,7 @@ import { InspectionAction } from "./run-inspection";
 import { api } from "@/api/orpc-client";
 import type { SendClick } from "@/api/send-measurement";
 import { useQuery } from "@tanstack/react-query";
+import { QueueTray } from "./queue-tray";
 import { groupRuns } from "./stream-merge";
 
 export type MemberView =
@@ -26,6 +27,7 @@ export type MemberView =
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
   onFollowUp: (command: FollowUpBody, click?: SendClick) => Promise<false | { inputId: string }>;
+  onResumeQueue?: () => Promise<void>;
   onInterrupt?: (delegationId: string, expectedRunId: string) => Promise<InterruptDelegationResult | undefined>;
   onRetry: (id: string) => void;
 }
@@ -76,18 +78,19 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ historical, task, member, view, result, onInterrupt, onRetry }: {
+export function DelegationMember({ historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
   historical?: boolean;
   task: DelegationSummary;
   member?: DelegationMemberSummary | undefined;
   view: MemberView;
   result: DelegationResultView | undefined;
+  onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRetry: MemberActions["onRetry"];
 }) {
   const { t } = useTranslation("workbench");
   const [diff, setDiff] = useState<{ runId: string; path?: string | undefined }>();
-  const [interrupting, setInterrupting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [interruptNote, setInterruptNote] = useState<string>();
   if (view.status === "loading") return <output className="m-auto text-sm text-secondary">{t("loading")}</output>;
   if (view.status === "error") return <div role="alert" className="m-auto space-y-2 p-4 text-center text-sm">
@@ -102,9 +105,21 @@ export function DelegationMember({ historical, task, member, view, result, onInt
   const adoption = result?.adoption ?? task.adoption;
   const disposition = result?.resultDisposition ?? task.resultDisposition;
   const canInterruptActiveRun = Boolean(!historical && onInterrupt && isDelegationActive(task.status) && task.boundRunId);
+  const held = !historical && task.status === "queued" && task.boundRunId === run?.id && run?.status === "queued" &&
+    snapshot.thread.id === task.childThreadId && snapshot.thread.queueState === "paused" &&
+    snapshot.thread.queuePauseReason === "user_stop";
+  async function resumeQueue() {
+    if (!held || !onResumeQueue || busy) return;
+    setBusy(true);
+    try {
+      await onResumeQueue();
+    } finally {
+      setBusy(false);
+    }
+  }
   async function handleInterrupt() {
-    if (!onInterrupt || !task.boundRunId || interrupting) return;
-    setInterrupting(true);
+    if (!onInterrupt || !task.boundRunId || busy) return;
+    setBusy(true);
     setInterruptNote(undefined);
     try {
       const outcome = await onInterrupt(task.id, task.boundRunId);
@@ -121,17 +136,20 @@ export function DelegationMember({ historical, task, member, view, result, onInt
         setInterruptNote(outcome.message ?? t("delegationInterruptUnknown"));
       }
     } finally {
-      setInterrupting(false);
+      setBusy(false);
     }
   }
   const queue = snapshot.inputs?.filter(input => input.status === "queued" ||
     input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
   return <LiveRunInspection requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}
     revision={JSON.stringify([snapshot.throughSeq, view.live?.phase, view.live?.pendingRequests.length])}>
+    {held && <QueueTray items={[]} heldRun queueState="paused" queuePauseReason="user_stop" canSteer={false}
+      busy={busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
+      onResumeQueue={onResumeQueue ? () => void resumeQueue() : undefined} />}
     {canInterruptActiveRun && (
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-secondary">
         {interruptNote ? <output>{interruptNote}</output> : <span />}
-        <Button size="xs" variant="outline" disabled={interrupting} onClick={() => void handleInterrupt()}>
+        <Button size="xs" variant="outline" disabled={busy} onClick={() => void handleInterrupt()}>
           <CircleStop className="size-3.5" aria-hidden="true" />
           {t("delegationInterruptRun")}
         </Button>
