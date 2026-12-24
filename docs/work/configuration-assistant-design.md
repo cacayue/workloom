@@ -1,0 +1,25 @@
+---
+milestone: M1.10
+feature: foundation
+status: verifying
+ref: https://github.com/cacayue/workloom/issues/553
+---
+
+# 预设与 Crew 对话填表设计
+
+## 验收标准
+
+- [x] [计划与设计](../plans/2026-12-24-configuration-assistant/PLAN.md)经人工评审。用户已授权开发及分阶段 PR 合并。
+
+## 执行步骤（Tasks）
+
+- [x] 梳理现有编辑、引用、保存和补建返回路径。
+- [x] 在团队编辑器内审阅双栏和窄屏。发送后手改名称，保留名称并自动填入其余字段。新版界面人工签字后接入 Host。
+- [ ] 真实 Provider 完成预设和 Crew 配置，保存重开并引用；独立验收及门禁通过后，功能 PR 合入 `milestone/m1.10`。
+- [ ] M1.10 整期验收及全量门禁通过后，里程碑 PR 合入 `dev`。
+
+## 验收证据
+
+设计入口：Design-Only / ConfigurationAssistant。用户于 2026-12-24 确认「UI通过，继续开发，完成独立验收后合并PR到milestone/m1.10」。签字范围为 v2 界面，真实链路待独立验收。
+
+当前设计切片：t3/e7ad420c，基线 fe466c83。

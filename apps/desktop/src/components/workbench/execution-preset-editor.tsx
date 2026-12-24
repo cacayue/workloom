@@ -1,3 +1,4 @@
+import type { AssistantRenderer } from "./configuration-assistant";
 import { ProviderSetup } from "@/features/thread/project-input";
 import { findReasoningDescriptor } from "@/features/thread/composer-options";
 import { optionEffort, presetSkillRef, sameSkill } from "./preset-selection";
@@ -331,6 +332,7 @@ export function PresetListView({
 }
 
 export interface PresetEditorViewProps {
+  readonly renderAssistant?: AssistantRenderer;
   readonly presets: readonly AgentPreset[];
   readonly presetSummaries: readonly AgentPresetSummary[];
   readonly providers: readonly ServerProvider[];
@@ -547,6 +549,7 @@ export function PresetEditorView({
   availableFiles,
   searchFiles,
   initialPresetId,
+  renderAssistant,
   initialCreate = false,
   initialDuplicateFromId,
   repairContext,
@@ -572,6 +575,7 @@ export function PresetEditorView({
   });
   const [duplicateFromId, setDuplicateFromId] = useState<string>(initialDuplicateSource?.id ?? "__none__");
   const [advancedOpen, setAdvancedOpen] = useState<boolean>(() => {
+    if (renderAssistant) return false;
     const src = initialDuplicateSource ?? initialTarget;
     return !!src && ((src.skills?.length ?? 0) > 0 || !!src.prompt || (src.refs?.length ?? 0) > 0);
   });
@@ -724,7 +728,98 @@ export function PresetEditorView({
 
   const repairText = repairContext?.reason ?? selectedSummary?.unavailableReason;
 
-  return (
+  const frequentFields = <>
+            <div className="space-y-1.5">
+
+              <AttachmentPicker title={t("pickerSkills")} placeholder={t("pickerSkill")}
+                options={skillChoices.map((skill, index) => ({
+                  key: JSON.stringify(skill),
+                  label: skill.name,
+                  detail: availableSkills[index]?.description,
+                  selected: selectedSkills.some(item => sameSkill(item, skill)),
+                  toggle: () => toggleSkill(skill),
+                }))} />
+              <div className="flex flex-wrap gap-1.5 empty:hidden">
+                {selectedSkills
+                  .filter(ref => !skillChoices.some(s => sameSkill(s, ref)))
+                  .map(missing => (
+                    <Badge key={JSON.stringify(missing)} tone="amber">
+                      <span className="inline-flex items-center gap-1 py-0.5 font-mono-code">
+                        ${missing.name} · {t("executionMentionMissing")}
+                        <button
+                          type="button"
+                          aria-label={t("executionMentionRemove", { label: missing.name })}
+                          onClick={() =>
+                            setDraft(prev => ({ ...prev, skills: prev.skills.filter(s => !sameSkill(presetSkillRef(s, cwd), missing)) }))
+                          }
+                          className="cursor-pointer hover:text-primary"
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </button>
+                      </span>
+                    </Badge>
+                  ))}
+              </div>
+            </div>
+
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
+              {t("pickerPrompt")}
+              <textarea
+                rows={3}
+                placeholder={t("presetFieldPromptPlaceholder")}
+                value={draft.prompt}
+                onChange={event => setDraft(prev => ({ ...prev, prompt: event.target.value }))}
+                className={editorTextArea}
+              />
+            </label>
+  </>;
+  const executionFields = (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
+            {t("presetFieldInstance")}
+            <Select
+              aria-label={t("presetFieldInstance")}
+              value={draft.instanceId}
+              onValueChange={nextId => {
+                const prov = providers.find(p => p.instanceId === nextId);
+                setDraft(prev => ({
+                  ...prev,
+                  instanceId: nextId,
+                  model: prov?.models[0]?.slug ?? prev.model,
+                  options: [],
+                }));
+              }}
+              options={instanceOptions}
+            />
+          </label>
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
+            {t("presetFieldModel")}
+            {!activeModels.length ? <ProviderSetup instance={activeProvider} /> : <Select
+              aria-label={t("presetFieldModel")}
+              value={draft.model}
+              onValueChange={nextModel => setDraft(prev => ({ ...prev, model: nextModel, options: [] }))}
+              options={modelOptions}
+            />}
+          </label>
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
+            {t("presetFieldEffort")}
+            <Select
+              aria-label={t("presetFieldEffort")}
+              value={typeof effort === "string" ? effort : "__default__"}
+              onValueChange={nextEffort => {
+                if (!reasoningDesc) return;
+                setDraft(prev => {
+                  const options = prev.options.filter(item => item.id !== reasoningDesc.id && !isReasoningOptionId(item.id));
+                  if (nextEffort !== "__default__") options.push({ id: reasoningDesc.id, value: nextEffort });
+                  return { ...prev, options };
+                });
+              }}
+              options={effortOptions}
+            />
+          </label>
+        </div>
+  );
+  const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={formStartRef} className={cn("min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4", "[@media(max-height:420px)]:py-2")}>
         {repairText && (
@@ -778,50 +873,13 @@ export function PresetEditorView({
             onChange={event => { const description = event.currentTarget.value; setDraft(prev => ({ ...prev, description })); }} />
         </label>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
-            {t("presetFieldInstance")}
-            <Select
-              aria-label={t("presetFieldInstance")}
-              value={draft.instanceId}
-              onValueChange={nextId => {
-                const prov = providers.find(p => p.instanceId === nextId);
-                setDraft(prev => ({
-                  ...prev,
-                  instanceId: nextId,
-                  model: prov?.models[0]?.slug ?? prev.model,
-                  options: [],
-                }));
-              }}
-              options={instanceOptions}
-            />
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
-            {t("presetFieldModel")}
-            {!activeModels.length ? <ProviderSetup instance={activeProvider} /> : <Select
-              aria-label={t("presetFieldModel")}
-              value={draft.model}
-              onValueChange={nextModel => setDraft(prev => ({ ...prev, model: nextModel, options: [] }))}
-              options={modelOptions}
-            />}
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
-            {t("presetFieldEffort")}
-            <Select
-              aria-label={t("presetFieldEffort")}
-              value={typeof effort === "string" ? effort : "__default__"}
-              onValueChange={nextEffort => {
-                if (!reasoningDesc) return;
-                setDraft(prev => {
-                  const options = prev.options.filter(item => item.id !== reasoningDesc.id && !isReasoningOptionId(item.id));
-                  if (nextEffort !== "__default__") options.push({ id: reasoningDesc.id, value: nextEffort });
-                  return { ...prev, options };
-                });
-              }}
-              options={effortOptions}
-            />
-          </label>
-        </div>
+        {renderAssistant ? <>
+          {frequentFields}
+          <details className="space-y-3 border-t border-hairline pt-3">
+            <summary className="cursor-pointer text-xs text-secondary">执行配置 · {activeProvider?.displayName ?? draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? "默认"}</summary>
+            {executionFields}
+          </details>
+        </> : executionFields}
 
         <details
           open={advancedOpen}
@@ -841,49 +899,7 @@ export function PresetEditorView({
           </summary>
 
           <div className="space-y-3 pt-3">
-            <div className="space-y-1.5">
-
-              <AttachmentPicker title={t("pickerSkills")} placeholder={t("pickerSkill")}
-                options={skillChoices.map((skill, index) => ({
-                  key: JSON.stringify(skill),
-                  label: skill.name,
-                  detail: availableSkills[index]?.description,
-                  selected: selectedSkills.some(item => sameSkill(item, skill)),
-                  toggle: () => toggleSkill(skill),
-                }))} />
-              <div className="flex flex-wrap gap-1.5 empty:hidden">
-                {selectedSkills
-                  .filter(ref => !skillChoices.some(s => sameSkill(s, ref)))
-                  .map(missing => (
-                    <Badge key={JSON.stringify(missing)} tone="amber">
-                      <span className="inline-flex items-center gap-1 py-0.5 font-mono-code">
-                        ${missing.name} · {t("executionMentionMissing")}
-                        <button
-                          type="button"
-                          aria-label={t("executionMentionRemove", { label: missing.name })}
-                          onClick={() =>
-                            setDraft(prev => ({ ...prev, skills: prev.skills.filter(s => !sameSkill(presetSkillRef(s, cwd), missing)) }))
-                          }
-                          className="cursor-pointer hover:text-primary"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </span>
-                    </Badge>
-                  ))}
-              </div>
-            </div>
-
-            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
-              {t("pickerPrompt")}
-              <textarea
-                rows={3}
-                placeholder={t("presetFieldPromptPlaceholder")}
-                value={draft.prompt}
-                onChange={event => setDraft(prev => ({ ...prev, prompt: event.target.value }))}
-                className={editorTextArea}
-              />
-            </label>
+            {!renderAssistant && frequentFields}
 
             <AttachmentPicker title={t("pickerFiles")} placeholder={t("pickerPath")} onAddPath={addRef} searchFiles={searchFiles}
               options={[...new Set([...draft.refs, ...availableFiles.map(file => file.path)])].map(path => ({
@@ -947,4 +963,5 @@ export function PresetEditorView({
       </footer>
     </div>
   );
+  return renderAssistant ? renderAssistant(editor, { name: draft.name, description: draft.description, prompt: draft.prompt, skills: draft.skills }, patch => setDraft(prev => ({ ...prev, ...patch }))) : editor;
 }
