@@ -1,5 +1,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { resolveExecutable } from "../executable-identity.ts";
 import { discover } from "./models.ts";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
@@ -130,11 +131,13 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
         let last = initial;
         const probe = Effect.scoped(
           Effect.gen(function* () {
+            const executable = yield* Effect.promise(() => resolveExecutable(launch.binary, launch.env.PATH ?? process.env.PATH ?? "", host.paths.cwd));
             const rpc = yield* connect(launch, host.paths.cwd, "read-only");
             const models = yield* task(() => discover(rpc));
             catalogs.set(instanceId, models);
             last = {
               ...initial,
+              ...(executable && { executablePath: executable.file }),
               installed: true,
               models,
               checkedAt: new Date().toISOString(),

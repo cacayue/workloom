@@ -107,6 +107,7 @@ export const serverProviderSchema = z.object({
     canDelete: optionalFlag,
   }).exactOptional(),
   configurableProviders: optionalFlag,
+  executablePath: z.string().exactOptional(),
   runtimePaths: z.object({ homePath: z.string(), shadowHomePath: nullableText }).exactOptional(),
   enabled: z.boolean(),
   installed: z.boolean(),

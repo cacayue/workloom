@@ -123,7 +123,7 @@ const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
     driver: validatedProviders.providers[0]!.driver,
     displayName: validatedProviders.providers[0]!.displayName ?? "Codex",
     status: validatedProviders.providers[0]!.status,
-    defaultModel: {instanceId:"codex",model:"gpt-5.4"},
+    executablePath: "/usr/local/bin/codex",
     auth: validatedProviders.providers[0]!.auth,
     version: validatedProviders.providers[0]!.version,
     enabled: true,
@@ -264,7 +264,7 @@ function SettingsPageStoryScene({
   const [providers, setProviders] = useState<ProvidersSettingsState>(() => ({
     defaultModel: {instanceId:"codex", model:"gpt-5.4", options:[{id:"reasoningEffort",value:"high"}]},
     availableModels: [
-      { key: "codex:gpt-5.4", instanceId: "codex", model: "gpt-5.4", label: "Codex · GPT-5.4", descriptors:[{type:"select",id:"reasoningEffort",label:"推理强度",currentValue:"high",options:[{id:"low",label:"低"},{id:"medium",label:"中"},{id:"high",label:"高"}]},{type:"boolean",id:"fastMode",label:"Fast mode",currentValue:false}] },
+      { key: "codex:gpt-5.4", instanceId: "codex", model: "gpt-5.4", label: "GPT-5.4", descriptors:[{type:"select",id:"reasoningEffort",label:"推理强度",currentValue:"high",options:[{id:"low",label:"低"},{id:"medium",label:"中"},{id:"high",label:"高"}]},{type:"boolean",id:"fastMode",label:"Fast mode",currentValue:false}] },
     ],
     defaultRuntimeMode: "auto",
     supportedRuntimeModes: ["read-only", "approval-required", "auto-accept-edits", "auto", "full-access"],

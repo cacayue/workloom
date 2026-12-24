@@ -149,7 +149,7 @@ function OpenSettings({
       instanceId,
       driver: entry?.driver ?? p?.driver ?? instanceId,
       displayName: entry?.displayName ?? p?.displayName ?? instanceId,
-      ...(p && { auth: p.auth, version: p.version }),
+      ...(p && { auth: p.auth, version: p.version, runtimeHome: p.runtimePaths?.homePath, executablePath: p.executablePath }),
       ...(p?.message && { providerMessage: p.message }),
       status: p?.status ?? ("pending" as const),
       enabled: entry?.enabled ?? p?.enabled ?? false,

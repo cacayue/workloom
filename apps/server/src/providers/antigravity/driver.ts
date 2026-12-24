@@ -115,7 +115,7 @@ export function antigravityDriver(
           let detected = initial;
           const inspect = Effect.gen(function* () {
             const profile = yield* prepare(launch);
-            detected = { ...initial, installed: true };
+            detected = { ...initial, installed: true, executablePath: profile.binary };
             const loggedIn = yield* signedIn(profile);
             detected = {
               ...detected,
