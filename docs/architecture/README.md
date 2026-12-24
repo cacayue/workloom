@@ -31,7 +31,7 @@ Workloom 在本机 Host 中协调输入的受理、执行与恢复。普通对�
 | **排查成员委派、权限或工作区冲突** | [09 委派与执行](09-delegation.md) → [04 协作与并发](04-collaboration.md) → [运行时模块说明](../../apps/server/src/runtime/DOCUMENTATION.md#共享工作区委派) | 委派工具与底稿授权分开；同检出单活跃写 Run 互斥，并行写用独立 Worktree；消费需同一父 Run 读取并成功 |
 | **排查设置损坏、重载或存储状态** | [设置恢复说明](../product/settings-and-recovery.md) → [代码地图 · 设置与诊断](codebase-domain-map.md#设置与诊断) → [前端总览](../../apps/desktop/src/DOCUMENTATION.md#设置与连接) | 区分 `settings.get` 与 `settings.reload`；`resetWorkbench` 与续跑开关无共同回滚 |
 | **核对归档、恢复与物理删除** | [产品 · 对话与归档](../product/README.md#对话与归档) → [代码地图 · 归档与删除](codebase-domain-map.md#归档与删除) → [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定) | 软归档撤回提示约 6 秒；现行 Host 另有物理删除路径，与软归档目标存在差距 |
-| **区分预设、底稿与后续知识库或画布** | [09 委派](09-delegation.md#执行预设与计划派发) · [09 协作](09-collaboration.md#共享工作底稿) · [07 知识与记忆](07-knowledge-memory.md) · [10 UI 设计画布](10-ui-design-canvas.md) | 预设与底稿已接线；项目经验与 Dream 设计已确认，M1.11 仍是草案；正式知识索引和画布仍属 Later |
+| **区分预设、底稿与后续知识库或画布** | [09 委派](09-delegation.md#执行预设与计划派发) · [09 协作](09-collaboration.md#共享工作底稿) · [07 知识与记忆](07-knowledge-memory.md) · [10 UI 设计画布](10-ui-design-canvas.md) | 预设与底稿已接线；M1.11 草案含限定正式文档索引、项目经验、工作台和 Dream；领域知识库、代码图谱和画布属 Later |
 
 ## 当前系统图与目标架构图
 
@@ -59,7 +59,7 @@ Workloom 在本机 Host 中协调输入的受理、执行与恢复。普通对�
 
 | 层 | 核心职责 | 边界与现状差异 |
 | --- | --- | --- |
-| 双布局前端 | 对话与右侧检查器（已实现）；工作台、知识库、设计画布回嵌（Later 目标） | 不持有 Provider 密钥，不直接执行 Shell；未上线入口保持隐藏 |
+| 双布局前端 | 对话与右侧检查器（已实现）；知识与记忆工作台（M1.11 草案）；专业工作台、领域知识库和设计画布（Later 目标） | 不持有 Provider 密钥，不直接执行 Shell；未上线入口保持隐藏 |
 | [Host 接入](01-technology-stack.md#本机客户端接入) | 回环 HTTP/oRPC、两条 SSE、文件与附件守卫（已实现）；终端 WS 与局域网多成员认证（Later 目标） | HTTP 仅回环，含 CLI 的 Linux deb 候选另有只读连接，不认证成员身份 |
 | 运行核心与可选流程 | 线程、队列、Run/Attempt、恢复、单层委派（已实现）；预设、底稿、历史索引与执行者切换（已接线）、研发阶段插件（Later） | 普通对话无需研发流程，委派按权限和能力挂载 |
 | 能力端口 | Codex / Pi RPC / Antigravity ACP 与本机 Git/FS（已实现）；CodeGraph 产品检索、浏览器、终端 PTY、PM 适配器（Later） | 外部执行器直连各自模型服务，Workloom 不建模型网关 |

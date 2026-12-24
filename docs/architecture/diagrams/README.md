@@ -15,7 +15,7 @@
 | 图 2 | 输入受理、执行与恢复 | **当前实现（含插话未知）** | [runtime-execution-recovery.mmd](runtime-execution-recovery.mmd) | [SVG](runtime-execution-recovery.svg) · [PNG](runtime-execution-recovery.png) | [02 运行核心](../02-runtime-and-providers.md#发送原生回合与中断恢复) |
 | 图 3 | 成员委派与回执核对 | **当前实现（含原键查账）** | [member-delegation.mmd](member-delegation.mmd) | [SVG](member-delegation.svg) · [PNG](member-delegation.png) | [09 委派](../09-delegation.md) · [09 协作](../09-collaboration.md) |
 | 图 4 | 工作区并发与写入隔离 | **当前写互斥 vs 未来受控通道** | [workspace-concurrency.mmd](workspace-concurrency.mmd) | [SVG](workspace-concurrency.svg) · [PNG](workspace-concurrency.png) | [04 协作与并发](../04-collaboration.md) |
-| 图 5 | 项目记忆与最佳实践闭环 | **历史与底稿已接线，记忆与 Dream 为目标** | [context-and-knowledge.mmd](context-and-knowledge.mmd) | [SVG](context-and-knowledge.svg) · [PNG](context-and-knowledge.png) | [07 知识与记忆](../07-knowledge-memory.md) |
+| 图 5 | 项目记忆与最佳实践闭环 | **历史与底稿已接线；前台直接提案与 Dream 补漏为 M1.11 目标** | [context-and-knowledge.mmd](context-and-knowledge.mmd) | [SVG](context-and-knowledge.svg) · [PNG](context-and-knowledge.png) | [07 知识与记忆](../07-knowledge-memory.md) |
 | 图 6 | 设计交接三段式管道 | **目标架构（Later Canvas-Collab）** | [design-handoff-pipeline.mmd](design-handoff-pipeline.mmd) | [SVG](design-handoff-pipeline.svg) · [PNG](design-handoff-pipeline.png) | [10 UI 设计画布](../10-ui-design-canvas.md#三段式管道) |
 
 正文内嵌 Mermaid 图（[09 三层架构](../09-orchestrator.md#总体架构与三层分层)、[10 三段式管道](../10-ui-design-canvas.md#三段式管道)）与上述导出图保持口径一致。

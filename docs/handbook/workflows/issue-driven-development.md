@@ -25,7 +25,9 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 
 ## 按复杂度实施
 
-讨论默认留在对话。里程碑中的 Feature 引用架构章节并定义能力验收口径；开工时才按可独立审查合入的范围拆 Issue。一个 PR 能交付的小 Feature 不硬拆。在 `docs/work/<slug>.md` 用二级标题「验收标准」「执行步骤（Tasks）」「验收证据」；不按状态移动文件。会话内的临时步骤可留在 Thread。
+讨论默认留在对话。围绕一个里程碑目标，按[可独立验收的结果](../../decisions/0036-feature-boundaries.md)划分 Feature，不设数量上下限。每项引用架构章节并写明验收口径。共享实现不要求合并验收，纯接入步骤不单列 Feature。
+
+开工时才按可独立审查合入的范围拆 Issue。一个 PR 能交付的小 Feature 不硬拆。在 `docs/work/<slug>.md` 用二级标题「验收标准」「执行步骤（Tasks）」「验收证据」；不按状态移动文件。会话内的临时步骤可留在 Thread。
 
 复杂任务获授权后可附设计、备选与分析；已有工作包沿用原路径。计划说明输入版本、调用方、配置、验证和恢复条件，不重复维护工作项状态。
 
@@ -84,4 +86,4 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 1. 逐项核对 Issue 验收证据；确认每个 Feature 的端到端验收和整个里程碑的实机结果（构建型里程碑以独立 Verifier 证据包放行，人工验收里程碑以人工 Dogfood 签字放行），复盘遗留问题。按授权将里程碑从 `active` 改为 `shipped`，记录交付标记并冻结。
 2. 运行 L2 全量门禁，按授权以 merge commit 将里程碑 PR 合入 `dev`。合入且工作区闲置后，按授权清理。
 3. 合入 `milestone/*` 或 `dev` 的工作项或里程碑变更由 `.github/workflows/pm-sync.yml` 单向同步，并在内容变化时刷新确定性 `ROADMAP.md`。离线由主仓运行 `pnpm pm:roadmap`。日常从 `pnpm pm:status` 或 `docs/progress.base` 看进度，不更新进度文件。
-4. 根据复盘反馈做一次头脑风暴，裁剪下期目标与不做项。只锁定一个新 `active` 里程碑及 2–5 个 Feature，再从最新 `origin/dev` 开下一条 `milestone/<next>`。启动任何新构建里程碑前，必须确认其下游对应的专门人工验收里程碑已在 `docs/milestones/` 与 `ROADMAP.md` 中明确挂载（无则补建）。下期候选只记愿景，更远主题只记方向，均保留 `draft`。
+4. 根据复盘反馈做一次头脑风暴，裁剪下期目标与不做项。只锁定一个新 `active` 里程碑及其[可独立验收的 Feature](#按复杂度实施)，再从最新 `origin/dev` 开下一条 `milestone/<next>`。启动任何新构建里程碑前，必须确认其下游对应的专门人工验收里程碑已在 `docs/milestones/` 与 `ROADMAP.md` 中明确挂载（无则补建）。下期候选只记愿景，更远主题只记方向，均保留 `draft`。
