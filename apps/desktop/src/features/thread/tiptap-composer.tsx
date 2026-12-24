@@ -429,9 +429,14 @@ export function TiptapComposer({
   const handleSelectCommand = useCallback(
     (command: ComposerSlashCommand) => {
       if (!editor || !trigger) return;
-      editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).run();
+      const range = { from: trigger.from, to: trigger.to };
+      if (command.routing === "provider") {
+        editor.chain().focus().insertContentAt(range, command.name + " ").run();
+      } else {
+        editor.chain().focus().deleteRange(range).run();
+        onSlashCommand?.(command);
+      }
       setTrigger(null);
-      onSlashCommand?.(command);
     },
     [editor, trigger, onSlashCommand],
   );

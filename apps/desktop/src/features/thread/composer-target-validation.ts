@@ -58,10 +58,11 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
       id: command.name, name: command.name, description: command.description ?? "", routing: "provider",
     });
   }
-  const token = /^\s*(\/[\w-]+)(?=\s|$)/.exec(prompt)?.[1];
-  const command = commands.find(item => item.name === token);
+  // Only a complete command uses the command API. Prefixes and arguments are message text.
+  const text = prompt.trim();
+  const command = commands.find(item => item.name === text);
   const reasons: string[] = [];
-  const needsCheck = files.length || references.length || selected.length || (token && command?.routing !== "local");
+  const needsCheck = files.length || references.length || selected.length;
   const code = query.error instanceof ApiClientError ? query.error.errorInfo.code : undefined;
   if (query.isError && (code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath)) {
     reasons.push(formatApiFailure(query.error, errors));
@@ -77,9 +78,7 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
       if (isolated || chip.value === threadId || snapshot.invalidReferences.includes(chip.value))
         reasons.push(t("invalidReference", { name: chip.label }));
     }
-    if (token && !command) reasons.push(t("invalidCommand", { name: token }));
   }
-  if (command && prompt.trim() !== token) reasons.push(t("standaloneCommand"));
   return { commands, skills, command, reasons, target, key: JSON.stringify(key),
     unavailable: code === RUNTIME_ERROR_CODES.WorktreeUnavailable, failed: query.isError, retry: query.refetch };
 }
