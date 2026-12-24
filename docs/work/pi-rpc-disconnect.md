@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/520
 ---
 
@@ -10,7 +10,7 @@ ref: https://github.com/cacayue/workloom/issues/520
 ## 验收标准
 
 - [x] 空闲 Pi 退出后 Host 移除旧会话，旧 MCP 返回 401；以原生身份重新连接可用，正常关闭不报异常。
-- [ ] 独立复核回合中及结束后失活、终态唯一、不重发、延迟清理不影响新会话。
+- [x] 独立复核回合中及结束后失活、终态唯一、不重发、延迟清理不影响新会话。
 
 ## 执行步骤（Tasks）
 
@@ -20,3 +20,5 @@ ref: https://github.com/cacayue/workloom/issues/520
 ## 验收证据
 
 隔离历史副本，挂载后未发起回合。终止独占 Pi，3 秒后原现场仍在线且 MCP 200；修复后离线、401，仅一次异常通知。原生 ID 不变，新连接 200，显式关闭后 401。
+
+独立验收 473c92a6：真实 Pi 离线失活后 canReuse=false，旧 MCP 401，新会话恢复同一原生 ID，MCP 200（14 项），三次前缀长度 2696、0、0。显式关闭无额外异常通知。受控无推理 RPC 进程分别在请求未确认、回合在途时断开，各仅一次 failed 且无重发；完成后断开仅一次 completed。旧会话延迟清理未关闭新会话，旧 401、新 200。全量检查 6 项通过，43 文件 434 项测试通过。
