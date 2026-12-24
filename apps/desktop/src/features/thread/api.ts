@@ -57,6 +57,8 @@ export const threads = {
     api.threads.interruptDelegation({ params: { threadId, delegationId }, body }),
   followUp: (threadId: string, body: FollowUpBody, click?: SendClick) =>
     measureSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
+  referencePreview: (threadId: string, sourceId: string, signal: AbortSignal) =>
+    api.threads.reference({ params: { threadId }, query: { sourceId, preview: "true" } }, { signal }),
   reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
   launch: ({ selection, ...body }: LaunchThreadBody, click?: SendClick) =>

@@ -97,6 +97,7 @@ export interface SendCommandStore {
 
 export interface ThreadReadStore {
   readonly history: ThreadHistory;
+  readonly referencePreview: (sourceId: string) => string | null;
   readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
   readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
   readonly authorizedReferenceCutoff?: (
