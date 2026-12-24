@@ -505,6 +505,12 @@ export const Providers: Story = {
   },
 };
 
+export const WorkspaceReview: Story = {
+  args: { initialSection: "workspace", initialProjectId: "myagent" },
+};
+export const WorkspaceLong: Story = { args: { ...WorkspaceReview.args, workspaceScene: "long" } };
+export const WorkspaceEmpty: Story = { args: { ...WorkspaceReview.args, workspaceScene: "empty" } };
+
 export const Workspace: Story = {
   args: { initialSection: "workspace", initialProjectId: "myagent" },
   play: async () => {
