@@ -638,6 +638,8 @@ export function createDelegationStore(db: SqliteDb) {
             sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
             sql`json_extract(${threadInputs.continuationJson}, '$.sourceRunId') = ${row.boundRunId}`)).get()) continue;
         const run = tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get();
+        // Execution recovery leaves only proven undelivered Runs queued.
+        if (row.status === "queued" && run?.status === "queued" && !row.boundAttemptId && !row.cancelRequestedAt) continue;
         const built = run
           ? buildRunAdoptionAndReceipt(tx, run, "cancelled", undefined, { boundAttemptId: row.boundAttemptId })
           : undefined;

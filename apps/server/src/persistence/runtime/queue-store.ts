@@ -276,7 +276,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           if (managed) cancelPendingFollowUp(db, id, at);
         }
         updatePositions(rows, at);
-        if (!rows.length) {
+        if (!rows.length && !db.select({ id: runs.id }).from(runs)
+          .where(and(eq(runs.threadId, threadId), eq(runs.status, "queued"))).get()) {
           db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
           publishThreadState(db, threadId, at);
         }

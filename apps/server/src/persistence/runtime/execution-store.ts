@@ -60,12 +60,40 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     }
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
-  const settleActiveRuns = (at: string) => withWriteTx(db, db => {
+  // A queued Run alone is not proof: claiming the input reserves delivery before an Attempt exists.
+  function undelivered(tx: WriteTxDb, run: typeof runs.$inferSelect) {
+    if (run.status !== "queued" || run.awaitingRequest || latestRun(run.threadId)?.id !== run.id) return false;
+    const input = tx.select().from(threadInputs).where(eq(threadInputs.id, run.inputId)).get();
+    if (!input || input.threadId !== run.threadId || input.status !== "queued" || input.targetRunId !== null ||
+      input.deliveryMode === "steer" || input.continuationJson?.kind === "restart_auto" ||
+      tx.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
+    const thread = tx.select().from(threads).where(eq(threads.id, run.threadId)).get();
+    if (!thread || thread.archivedAt || thread.settledAt) return false;
+    const child = tx.select().from(delegations).where(eq(delegations.boundRunId, run.id)).get();
+    if (!child) return !thread.readOnly;
+    return child.childThreadId === run.threadId && child.status === "queued" && !child.boundAttemptId &&
+      !child.cancelRequestedAt && !child.settledAt && child.cleanupState === "none" &&
+      child.runtimeMode === run.firstContextJson.policy.runtimeMode;
+  }
+  const settleActiveRuns = (at: string, continueQueue = false) => withWriteTx(db, db => {
     recoverPendingCancellations(db, at);
+    const active = db.select().from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])).orderBy(runs.createdAt, runs.id).all();
+    const interrupted: typeof active = [];
+    for (const run of active) {
+      if (!undelivered(db, run)) {
+        interrupted.push(run);
+        continue;
+      }
+      if (!continueQueue) {
+        const paused = db.update(threads).set({ queueState: "paused", queuePauseReason: "user_stop", updatedAt: at })
+          .where(and(eq(threads.id, run.threadId), eq(threads.queueState, "active"))).run();
+        if (paused.changes) publishThreadState(db, run.threadId, at);
+      }
+    }
     const cancelled = db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
       .where(and(eq(threadInputs.status, "queued"), or(
         sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
-        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])))))).returning({ id: threadInputs.id }).all();
+        inArray(threadInputs.id, interrupted.map(run => run.inputId))))).returning({ id: threadInputs.id }).all();
     for (const input of cancelled) cancelNotificationBatch(db, input.id, at);
     for (const row of db.select().from(threadInputs).where(and(eq(threadInputs.status, "queued"), sql`${threadInputs.targetRunId} IS NOT NULL`)).all()) {
       pauseUnknownSteer(db, row.id, row.threadId, at);
@@ -81,7 +109,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       affected.add(run.threadId);
     }
     const candidates: RestartCandidate[] = [];
-    for (const run of db.select().from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])).orderBy(runs.createdAt, runs.id).all()) {
+    for (const run of interrupted) {
       if (run.status === "running" && db.select().from(bindings).where(and(eq(bindings.threadId, run.threadId),
         eq(bindings.instanceId, run.firstContextJson.selection.instanceId))).get()?.providerThreadId) {
         candidates.push({ runId: run.id, threadId: run.threadId, firstContext: run.firstContextJson, createdAt: run.createdAt, finishedAt: at, awaitingRequest: run.awaitingRequest });
@@ -93,14 +121,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     return candidates;
   }, { source: "runtime", stage: "settle_active_tx" });
   const latestRun = (threadId: string) => db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
-  function blocked(threadId: string, pending: boolean) {
+  function blocked(threadId: string, pending: boolean, held = false) {
     const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
     if (!thread) throw new RuntimeError("Thread:NotFound");
     if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
     if (thread.readOnly && !(thread.queueState === "paused" && db.select().from(delegations)
       .where(eq(delegations.childThreadId, threadId)).get())) throw new RuntimeError("Thread:ReadOnly");
     if (thread.settledAt !== null) return "settled" as const;
-    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get()) return "busy" as const;
+    if (!held && db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get()) return "busy" as const;
     if (pending) return "pending_request" as const;
     return null;
   }
@@ -126,13 +154,18 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         }
         return { kind: "commandConflict" };
       }
-      const reason = blocked(threadId, pending);
+      const latest = latestRun(threadId);
+      const held = latest && undelivered(db, latest) && db.select().from(threads)
+        .where(and(eq(threads.id, threadId), eq(threads.queueState, "paused"), eq(threads.queuePauseReason, "user_stop"))).get();
+      const reason = blocked(threadId, pending, !!held);
       if (reason) return { kind: "blocked", reason };
-      const head = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
+      const head = held ? null : db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).get();
-      const kind = head ? "resumed_queue" : "manual_resume";
+      const kind = held || head ? "resumed_queue" : "manual_resume";
       let inputId;
-      if (head) {
+      if (held) {
+        inputId = latest.inputId;
+      } else if (head) {
         const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
         if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
         inputId = head.id;
@@ -153,7 +186,6 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
           .where(eq(threadInputs.id, inputId)).run();
       } else {
-        const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
         const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
           .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();

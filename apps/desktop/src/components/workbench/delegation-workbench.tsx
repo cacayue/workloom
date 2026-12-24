@@ -57,6 +57,7 @@ export interface DelegationWorkbenchProps {
   renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
   onMemberChange?: (id: string | undefined) => void;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
+  onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRespond?: MemberActions["onRespond"] | undefined;
   onRetry?: MemberActions["onRetry"] | undefined;
@@ -243,6 +244,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           selectedMember={selectedMember}
           dock={narrow && dock}
           onFollowUp={props.onFollowUp}
+          onResumeQueue={props.onResumeQueue}
           onInterrupt={props.onInterrupt}
           onRetry={props.onRetry}
         />
@@ -263,6 +265,7 @@ function MemberFollowUpPane({
   selectedMember,
   dock,
   onFollowUp,
+  onResumeQueue,
   onInterrupt,
   onRetry,
 }: {
@@ -276,6 +279,7 @@ function MemberFollowUpPane({
   selectedMember?: DelegationMemberSummary | undefined;
   dock: React.ReactNode;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
+  onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRetry?: MemberActions["onRetry"] | undefined;
 }) {
@@ -417,7 +421,7 @@ function MemberFollowUpPane({
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
             {evidence}
             <DelegationMember historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
-              result={results[selected.id]} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
+              result={results[selected.id]} onResumeQueue={onResumeQueue} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
           </div>
         </div>
       }
