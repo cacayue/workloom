@@ -10,9 +10,9 @@ import { renderMessage } from "@/features/thread/message-markdown";
 import type { ComposerCrewMentionCandidate, ComposerPresetMentionCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 
 type Fields = { name: string; description: string; prompt?: string; skills?: readonly PresetSkillRef[]; selectedIds?: readonly string[] };
-type Reference = { kind: "preset" | "crew" | "skill"; id: string; token: string };
+type Reference = { kind: "preset" | "crew" | "skill"; id: string; token: string; skillPath?: string };
 type Patch = Partial<Fields>;
-export type AssistantRenderer = (editor: ReactNode, draft: Fields, write: (patch: Patch) => void, selection?: ModelSelection) => ReactNode;
+export type AssistantRenderer = (editor: ReactNode, draft: Fields, write: (patch: Patch) => void, selection?: ModelSelection, catalog?: { skills: readonly ComposerSkillCandidate[]; cwd: string; source: string }) => ReactNode;
 type Reply = { removeIds?: string[] | undefined; patch?: Patch; note?: string; choices?: string[] };
 export type Turn = { request: string; answer: string };
 
@@ -48,7 +48,8 @@ export function useAssistantDraft(initial = "") {
   return { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval, reset };
 }
 
-export function ConfigurationAssistant({ session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+export function ConfigurationAssistant({ requestScope, session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+  requestScope?: string;
   session?: ReturnType<typeof useAssistantDraft> | undefined;
   embedded?: boolean; children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
   write: (patch: Patch) => void; ask: (message: string, snapshot: Fields, signal: AbortSignal, references: Reference[]) => Promise<Reply>;
@@ -73,7 +74,7 @@ export function ConfigurationAssistant({ session, children, embedded, title, ini
   const active = useRef<AbortController | null>(null);
   const latest = useRef(draft);
   useLayoutEffect(() => { latest.current = draft; });
-  useLayoutEffect(() => () => active.current?.abort(), []);
+  useLayoutEffect(() => () => active.current?.abort(), [requestScope]);
   useEffect(() => {
     if (!open) return;
     const id = requestAnimationFrame(() => box.current?.focus());
@@ -98,7 +99,7 @@ export function ConfigurationAssistant({ session, children, embedded, title, ini
         const { kind, value, label } = chip;
         if ((kind !== "preset" && kind !== "crew" && kind !== "skill") ||
             typeof value !== "string" || typeof label !== "string") throw new Error(t("assistStale"));
-        references.push({ kind, id: value, token: (kind === "skill" ? "$" : "@") + label });
+        references.push({ kind, id: value, ...(chip.skillPath && { skillPath: chip.skillPath }), token: (kind === "skill" ? "$" : "@") + label });
       }
       const result = await ask(message, draft, controller.signal, references);
       if (controller.signal.aborted) return;

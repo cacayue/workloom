@@ -26,50 +26,56 @@ export function useConfigurationAssistant({
   if (listing && history.length) record([]);
   if (listing && role) suggest("");
   if (!nested && child.length) reply([]);
-  const latest = useRef({ presetSummaries, availableSkills });
-  useLayoutEffect(() => { latest.current = { presetSummaries, availableSkills }; });
+  const latest = useRef({ presetSummaries });
+  useLayoutEffect(() => { latest.current = { presetSummaries }; });
   const completed = () => suggest("");
   if (!configure) return { renderAssistant: undefined, completed };
   const presets = presetSummaries.filter(p => p.available).map(p => ({ ...p, kind: "preset" as const, status: "ready" as const }));
   const teams = crews.filter(c => !c.invalidPresetIds?.length).map(c => ({ ...c, kind: "crew" as const, status: "ready" as const }));
   const turns = nested ? child : history;
-  const renderAssistant: AssistantRenderer = (editor, draft, write, model) => <ConfigurationAssistant session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
-    initial={nested ? role : ""} draft={draft} write={write} history={turns}
-    record={turn => (nested ? reply : record)(prev => [...prev, turn])}
-    presets={presets} crews={teams} skills={availableSkills}
-    ask={async (message, snapshot, signal, references) => {
-      const selection = model ?? currentSelection;
-      if (!selection) throw new Error(t("assistModel"));
-      const stale = t("assistStale");
-      for (const ref of references) {
-        const options = ref.kind === "preset" ? presets : ref.kind === "crew" ? teams : availableSkills;
-        if (!options.some(item => ("id" in item ? item.id : item.name) === ref.id && item.name === ref.token.slice(1))) throw new Error(stale);
-      }
-      const result = await configure({ body: {
-        cwd: skillCwd ?? "", projectId: activeProjectId, selection: { ...selection, options: [...selection.options ?? []] },
-        message, history: turns.slice(-12), references: references.map(({ kind, id }) => ({ kind, id })),
-        skills: availableSkills.map(s => s.name),
-        draft: { name: snapshot.name, description: snapshot.description,
-          ...(snapshot.selectedIds ? { selectedIds: [...snapshot.selectedIds] } : { prompt: snapshot.prompt ?? "", skills: [...snapshot.skills ?? []] }) },
-      } }, { signal });
-      signal.throwIfAborted();
-      if (result.kind === "question") return { note: result.note, choices: result.choices };
-      const patch = { ...(result.name && { name: result.name }), ...(result.description && { description: result.description }) };
-      if (result.kind === "crew") {
-        if (result.addIds?.some(id => !latest.current.presetSummaries.some(p => p.id === id && p.available))) throw new Error(stale);
-        suggest(result.missingRole ?? "");
-        const selectedIds = [...new Set([...(snapshot.selectedIds ?? []), ...result.addIds ?? []])];
-        return { patch: { ...patch, ...(result.addIds?.length && { selectedIds }) }, removeIds: result.removeIds,
-          note: result.note + (result.missingRole ? t("assistMissing") + result.missingRole : "") };
-      }
-      const skills = [...snapshot.skills ?? []];
-      for (const name of result.addSkills ?? []) {
-        const matches = latest.current.availableSkills.filter(s => s.name === name);
-        if (matches.length !== 1) throw new Error(stale);
-        const ref = presetSkillRef(matches[0]!, skillCwd ?? "");
-        if (!skills.some(s => sameSkill(s, ref))) skills.push(ref);
-      }
-      return { patch: { ...patch, ...(result.prompt && { prompt: result.prompt }), ...(result.addSkills?.length && { skills }) } };
-    }}>{editor}</ConfigurationAssistant>;
+  const renderAssistant: AssistantRenderer = (editor, draft, write, model, catalog) => {
+    const skillsForTarget = catalog?.skills ?? availableSkills;
+    const cwd = catalog?.cwd ?? skillCwd ?? "";
+    const selection = model ?? currentSelection;
+    const requestScope = JSON.stringify([activeProjectId, cwd, selection, catalog?.source, catalog?.skills.map(s => [s.name, s.path, s.scope])]);
+    return <ConfigurationAssistant requestScope={requestScope} session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
+      initial={nested ? role : ""} draft={draft} write={write} history={turns}
+      record={turn => (nested ? reply : record)(prev => [...prev, turn])}
+      presets={presets} crews={teams} skills={skillsForTarget}
+      ask={async (message, snapshot, signal, references) => {
+        if (!selection) throw new Error(t("assistModel"));
+        const stale = t("assistStale");
+        for (const ref of references) {
+          if (ref.kind === "skill" && ref.skillPath && !skillsForTarget.some(s => s.name === ref.id && s.path === ref.skillPath)) throw new Error(stale);
+          const options = ref.kind === "preset" ? presets : ref.kind === "crew" ? teams : skillsForTarget;
+          if (!options.some(item => ("id" in item ? item.id : item.name) === ref.id && item.name === ref.token.slice(1))) throw new Error(stale);
+        }
+        const result = await configure({ body: {
+          cwd, projectId: activeProjectId, selection: { ...selection, options: [...selection.options ?? []] },
+          message, history: turns.slice(-12), references: references.map(({ kind, id }) => ({ kind, id })),
+          skills: skillsForTarget.map(s => s.name),
+          draft: { name: snapshot.name, description: snapshot.description,
+            ...(snapshot.selectedIds ? { selectedIds: [...snapshot.selectedIds] } : { prompt: snapshot.prompt ?? "", skills: [...snapshot.skills ?? []] }) },
+        } }, { signal });
+        signal.throwIfAborted();
+        if (result.kind === "question") return { note: result.note, choices: result.choices };
+        const patch = { ...(result.name && { name: result.name }), ...(result.description && { description: result.description }) };
+        if (result.kind === "crew") {
+          if (result.addIds?.some(id => !latest.current.presetSummaries.some(p => p.id === id && p.available))) throw new Error(stale);
+          suggest(result.missingRole ?? "");
+          const selectedIds = [...new Set([...(snapshot.selectedIds ?? []), ...result.addIds ?? []])];
+          return { patch: { ...patch, ...(result.addIds?.length && { selectedIds }) }, removeIds: result.removeIds,
+            note: result.note + (result.missingRole ? t("assistMissing") + result.missingRole : "") };
+        }
+        const skills = [...snapshot.skills ?? []];
+        for (const name of result.addSkills ?? []) {
+          const matches = skillsForTarget.filter(s => s.name === name);
+          if (matches.length !== 1) throw new Error(stale);
+          const ref = presetSkillRef(matches[0]!, cwd);
+          if (!skills.some(s => sameSkill(s, ref))) skills.push(ref);
+        }
+        return { patch: { ...patch, ...(result.prompt && { prompt: result.prompt }), ...(result.addSkills?.length && { skills }) } };
+      }}>{editor}</ConfigurationAssistant>;
+  };
   return { renderAssistant, completed };
 }

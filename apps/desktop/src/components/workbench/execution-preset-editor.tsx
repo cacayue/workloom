@@ -1,3 +1,4 @@
+import { useWorkspaceTarget } from "@/features/thread/composer-target-validation";
 import type { AssistantRenderer } from "./configuration-assistant";
 import { ProviderSetup } from "@/features/thread/project-input";
 import { findReasoningDescriptor } from "@/features/thread/composer-options";
@@ -332,6 +333,7 @@ export function PresetListView({
 }
 
 export interface PresetEditorViewProps {
+  readonly liveSkills?: boolean;
   readonly renderAssistant?: AssistantRenderer;
   readonly presets: readonly AgentPreset[];
   readonly presetSummaries: readonly AgentPresetSummary[];
@@ -537,30 +539,7 @@ function AttachmentPicker({ title, placeholder, options, onAddPath, searchFiles 
   );
 }
 
-export function PresetEditorView({
-  presets,
-  presetSummaries,
-  providers,
-  projects,
-  activeProjectId,
-  defaultSelection,
-  skillCwd,
-  availableSkills,
-  availableFiles,
-  searchFiles,
-  initialPresetId,
-  renderAssistant,
-  initialCreate = false,
-  initialDuplicateFromId,
-  repairContext,
-  pending = false,
-  errorMessage,
-  onSavePreset,
-  onDeletePreset,
-  onBack,
-  onSaved,
-  autoFocusName = false,
-}: PresetEditorViewProps) {
+function usePresetDraft({ initialCreate, initialPresetId, initialDuplicateFromId, presets, providers, activeProjectId, defaultSelection, renderAssistant }: PresetEditorViewProps) {
   const { t } = useTranslation("workbench");
   const initialTarget = initialCreate ? undefined : presets.find(item => item.id === initialPresetId);
   const initialDuplicateSource = initialCreate && initialDuplicateFromId
@@ -579,6 +558,49 @@ export function PresetEditorView({
     const src = initialDuplicateSource ?? initialTarget;
     return !!src && ((src.skills?.length ?? 0) > 0 || !!src.prompt || (src.refs?.length ?? 0) > 0);
   });
+  return { draft, setDraft, duplicateFromId, setDuplicateFromId, advancedOpen, setAdvancedOpen };
+}
+
+type FormProps = PresetEditorViewProps & { state: ReturnType<typeof usePresetDraft> };
+
+export function PresetEditorView(props: PresetEditorViewProps) {
+  const state = usePresetDraft(props);
+  return props.liveSkills ? <LivePresetForm {...props} state={state} /> : <PresetForm {...props} state={state} />;
+}
+
+function LivePresetForm(props: FormProps) {
+  const { instanceId, model, options } = props.state.draft;
+  const cwd = props.skillCwd ?? props.projects.find(project => project.id === props.activeProjectId)?.workspaceRoot;
+  const { skills } = useWorkspaceTarget({
+    selection: instanceId ? { instanceId, model, options } : undefined, cwd, checkout: [], isolated: false,
+  });
+  return <PresetForm {...props} availableSkills={skills} />;
+}
+
+function PresetForm({
+  presets,
+  presetSummaries,
+  providers,
+  projects,
+  activeProjectId,
+  defaultSelection,
+  skillCwd,
+  availableSkills,
+  availableFiles,
+  searchFiles,
+  renderAssistant,
+  repairContext,
+  pending = false,
+  errorMessage,
+  onSavePreset,
+  onDeletePreset,
+  onBack,
+  onSaved,
+  autoFocusName = false,
+  state,
+}: FormProps) {
+  const { t } = useTranslation("workbench");
+  const { draft, setDraft, duplicateFromId, setDuplicateFromId, advancedOpen, setAdvancedOpen } = state;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | undefined>();
@@ -964,5 +986,5 @@ export function PresetEditorView({
     </div>
   );
   return renderAssistant ? renderAssistant(editor, { name: draft.name, description: draft.description, prompt: draft.prompt, skills: draft.skills }, patch => setDraft(prev => ({ ...prev, ...patch })),
-    { instanceId: draft.instanceId, model: draft.model, options: draft.options }) : editor;
+    { instanceId: draft.instanceId, model: draft.model, options: draft.options }, { skills: availableSkills, cwd, source: draft.id ?? duplicateFromId }) : editor;
 }

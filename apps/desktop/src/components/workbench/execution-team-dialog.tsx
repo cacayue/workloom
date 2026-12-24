@@ -454,6 +454,7 @@ function ExecutionTeamDialogBody({
 
       {subview === "preset-editor" && (
         <PresetEditorView
+          liveSkills={!!configure}
           {...(renderAssistant && { renderAssistant })}
           presets={presets}
           presetSummaries={presetSummaries}
