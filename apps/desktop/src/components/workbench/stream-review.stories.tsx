@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   threadsContract,
+  type ThreadToolCall,
   runDiffSummarySchema,
   diffPatchResponseSchema,
 } from "@workloom/contracts";
@@ -56,7 +57,7 @@ const patches = summary.files.map((file) =>
     ].join("\n"),
   }),
 );
-const calls = [
+const calls: ThreadToolCall[] = [
   "read",
   "read",
   "read",
@@ -68,7 +69,7 @@ const calls = [
   "write",
   "edit",
   "edit",
-].map((name, i) => ({
+].map((name, i): ThreadToolCall => ({
   providerTurnId: "turn-2",
   toolCallId: String(i + 1),
   name,
@@ -79,7 +80,23 @@ const calls = [
         ? "rg 验收 docs/PLAN.md"
         : "ls docs"
       : files[i === 10 ? 0 : i % 4]!.path,
-  detail: { output: i === 4 ? "未找到验收入口 · exit 1" : "完成" },
+  detail:
+    name === "bash"
+      ? {
+          command: i === 4 ? "rg 验收 docs/PLAN.md" : "ls docs",
+          exitCode: i === 4 ? 1 : 0,
+          output:
+            i === 4
+              ? "未找到验收入口"
+              : "PLAN.md  01-stream.md  02-diff.md  03-acceptance.md",
+        }
+      : {
+          inputSummary: files[i === 10 ? 0 : i % 4]!.path,
+          output: name === "read" ? "已读取文档" : "已保存",
+          ...(name === "edit"
+            ? { diff: "- 联合验收\n+ [联合验收](./03-acceptance.md)" }
+            : {}),
+        },
 }));
 function snapshot(step: number, tools = calls) {
   return threadsContract.snapshot["~orpc"].outputSchema!.parse({
@@ -197,6 +214,7 @@ function Demo({
 }) {
   const [phase, set] = useState(initial);
   const [extra, extend] = useState(false);
+  const [answered, answer] = useState(false);
   const [scopes] = useState<ReviewScope[]>(() => {
     const failures = new Set(["失败.md"]);
     const exceptions = [
@@ -274,7 +292,7 @@ function Demo({
     ? [
         ...calls,
         ...Array.from({ length: 20 }, (_, i) => ({
-          ...calls[0]!,
+          ...calls[i % 3]!,
           toolCallId: String(12 + i),
         })),
       ]
@@ -285,7 +303,8 @@ function Demo({
         prompt={prompt}
         first={first}
         last={last}
-        elapsed={extra ? "2:08" : "1:37"}
+        answered={answered || phase === "已完成"}
+        elapsed={extra ? (phase === "已完成" ? "2:08" : "2:03") : "1:37"}
         phase={phase}
         open={opened}
         scopes={scopes}
@@ -293,8 +312,8 @@ function Demo({
           snapshot(
             2,
             steps.map((c, i) =>
-              phase === "运行中" && i === steps.length - 1
-                ? { ...c, status: "running" }
+              phase === "运行中" && !answered && i === steps.length - 1
+                ? { ...c, status: "running", detail: {} }
                 : c,
             ),
           ).history?.flatMap((h) =>
@@ -305,8 +324,8 @@ function Demo({
           set(["停止", "拒绝"].includes(a) ? "已停止" : "运行中")
         }
       />
-      <div className="flex h-9 shrink-0 items-center gap-4 border-b border-hairline bg-subtle px-4 text-xs text-secondary">
-        <span>情景回放</span>
+      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-hairline bg-subtle px-4 text-xs text-secondary">
+        <span className="max-sm:hidden">情景回放</span>
         <select
           aria-label="回放阶段"
           className="bg-subtle"
@@ -324,14 +343,23 @@ function Demo({
             <option key={v}>{v}</option>
           ))}
         </select>
-        <button
-          onClick={() => {
-            extend(true);
-            set("已完成");
-          }}
-        >
-          追加 20 步并结算
-        </button>
+        {["追加 20 步", "追加正文", "结算"].map((label, i) => (
+          <button
+            key={label}
+            className="disabled:text-muted disabled:opacity-50"
+            disabled={
+              phase !== "运行中" || i !== (answered ? 2 : extra ? 1 : 0)
+            }
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (i === 0) extend(true);
+              else if (i === 1) answer(true);
+              else set("已完成");
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
