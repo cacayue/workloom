@@ -195,8 +195,9 @@ it.live("round-trips structured promptFragments across queued send, edit, reopen
     ]);
   })));
 
-it.live("keeps partial edit fragments consistent across same-name preset swap, SSE, mixed file+thread refs, conflicts, and dispatch", () =>
-  Effect.promise(() => withHost(async ({ url, repo, provider }) => {
+it.live("keeps partial edit fragments consistent across same-name preset swap, SSE, mixed file+thread refs, conflicts, and dispatch", () => {
+  const frameDeadline = AbortSignal.timeout(4_000);
+  return Effect.promise(() => withHost(async ({ url, repo, provider }) => {
     const project = await post(url, "/api/projects", { name: "Demo", workspaceRoot: repo });
     // Launch, finish, and settle source thread first so its session closes and does not contend on provider.events.
     await post(url, "/api/threads/launch", {
@@ -251,7 +252,10 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
     const initialSnap = await fetch(url + "/api/threads/t").then(r => r.json());
     const abort = new AbortController();
     try {
-      const nextFrame = await readFrames(url + "/api/threads/t/stream?afterSeq=" + initialSnap.throughSeq, abort.signal);
+      const signal = AbortSignal.any([abort.signal, frameDeadline]);
+      const nextFrame = await readFrames(url + "/api/threads/t/stream?afterSeq=" + initialSnap.throughSeq, signal).catch(cause => {
+        throw new Error(`Missing stream thread=t seq>${initialSnap.throughSeq} expected preset B:${presetB.id}; last=none; lastTarget=none`, { cause });
+      });
 
       // 1. Enqueue `普通 @Amber；真正 @Amber` where only the 2nd @Amber is bound to presetA.
       const queuedA = await post(url, "/api/threads/t/send", {
@@ -266,20 +270,39 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
       });
       const inputId = queuedA.receipt.inputId as string;
 
-      // Partial content or mention edits without whole-package promptFragments must reject 409.
-      const partialMentionRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "edit", executionMentions: [{ kind: "preset", presetId: presetBob.id }] }),
+      const readQueued = async () => {
+        const snap = await fetch(url + "/api/threads/t").then(r => r.json());
+        const input = snap.inputs.find((item: { id: string }) => item.id === inputId);
+        const { first } = await post(url, "/api/threads/t/segment", { threadId: "t", view: "input", inputId });
+        return {
+          throughSeq: snap.throughSeq, position: input?.position, prompt: input?.prompt,
+          promptFragments: input?.promptFragments, inputId: first.inputId, acceptedSeq: first.acceptedSeq,
+          deliverySeq: first.deliverySeq, executionMentions: first.executionMentions,
+        };
+      };
+      const before = await readQueued();
+      expect(presetA.id).not.toBe(presetB.id);
+      expect(before).toMatchObject({
+        inputId, prompt: "普通 @Amber；真正 @Amber",
+        promptFragments: [
+          { kind: "text", text: "普通 @Amber；真正 " },
+          { kind: "preset", presetId: presetA.id, label: "Amber" },
+        ],
+        executionMentions: [{ kind: "preset", presetId: presetA.id }],
       });
-      expect(partialMentionRes.status).toBe(409);
-
-      const partialPromptRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "edit", prompt: "普通 @Amber；真正 @Amber!" }),
+      const rejectPartial = async (label: string, edit: object) => {
+        const response = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "edit", ...edit }),
+        });
+        const after = await readQueued();
+        expect({ [label]: { status: response.status, after } }).toEqual({ [label]: { status: 409, after: before } });
+      };
+      await rejectPartial("executionMentions only: Amber → Bob", {
+        executionMentions: [{ kind: "preset", presetId: presetBob.id }],
       });
-      expect(partialPromptRes.status).toBe(409);
+      await rejectPartial("prompt only: append !", { prompt: "普通 @Amber；真正 @Amber!" });
 
       // Whole-package promptFragments edit swaps A -> B cleanly and derives executionMentions on the server.
       const expectedSwapped = [
@@ -292,21 +315,36 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
         promptFragments: expectedSwapped,
       });
 
-      // Verify SSE stream delivers consistent hydrated inputUpdated with promptFragments & executionMentions.
-      let sawHydratedSwap = false;
-      for (let i = 0; i < 20; i++) {
-        const frame = await nextFrame();
-        if (frame.type === "sync.event" && frame.entry.change.kind === "inputUpdated" && frame.entry.change.input.id === inputId) {
-          if (JSON.stringify(frame.entry.change.input.promptFragments) === JSON.stringify(expectedSwapped) &&
-            frame.entry.change.input.executionMentions?.length === 1 &&
-            frame.entry.change.input.executionMentions[0]?.kind === "preset" &&
-            frame.entry.change.input.executionMentions[0].presetId === presetB.id) {
-            sawHydratedSwap = true;
-            break;
-          }
+      // The first fresh target update must already contain both identities.
+      let last = "none";
+      let lastTarget = "none";
+      const context = () => `inputUpdated target=${inputId} seq>${before.throughSeq} expected fragments/mentions=B:${presetB.id}; last=${last}; lastTarget=${lastTarget}`;
+      const readSwap = async () => {
+        for (let i = 0; i < 20; i++) {
+          const frame = await nextFrame();
+          const change = frame.entry?.change;
+          const input = change?.input;
+          last = `${frame.type}/${change?.kind ?? "-"} seq=${frame.entry?.seq ?? frame.throughSeq ?? "-"} input=${input?.id ?? change?.inputId ?? "-"}`;
+          if (frame.type !== "sync.event" || change.kind !== "inputUpdated" || input.id !== inputId) continue;
+          const fragment = input.promptFragments?.find((part: { kind: string }) => part.kind === "preset");
+          lastTarget = `seq=${frame.entry.seq} fragment=${fragment?.presetId ?? "missing"} mention=${input.executionMentions?.[0]?.presetId ?? "missing"}`;
+          if (frame.entry.seq > before.throughSeq) return input;
         }
+        throw new Error("20-frame limit reached");
+      };
+      let swapped;
+      try {
+        swapped = await readSwap();
+      } catch (cause) {
+        throw new Error(`Missing fresh ${context()}`, { cause });
       }
-      expect(sawHydratedSwap).toBe(true);
+      const update = context();
+      expect({ [update]: {
+        promptFragments: swapped.promptFragments, executionMentions: swapped.executionMentions,
+      } }).toEqual({ [update]: {
+        promptFragments: expectedSwapped,
+        executionMentions: [expect.objectContaining({ kind: "preset", presetId: presetB.id })],
+      } });
 
       const snapAfterSwap = await fetch(url + "/api/threads/t").then(r => r.json());
       expect(snapAfterSwap.inputs.find((i: { id: string }) => i.id === inputId)?.promptFragments).toEqual(expectedSwapped);
@@ -389,7 +427,8 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
     } finally {
       abort.abort();
     }
-  }, false, true)));
+  }, false, true));
+});
 
 it("strips host context blocks in any order including legacy and new thread_references formats", () => {
   const realPrompt = "用户真实原话：只研究导出隐私，不改动代码。";
