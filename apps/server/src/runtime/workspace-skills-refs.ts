@@ -35,7 +35,7 @@ function extractPromptSkillNames(prompt: string | undefined): string[] {
   return [...names];
 }
 
-function isInsideRoot(root: string, candidate: string): boolean {
+export function isInsideRoot(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   return rel !== "" && !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep);
 }

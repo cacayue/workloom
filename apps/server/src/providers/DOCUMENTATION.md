@@ -7,6 +7,8 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 ## 职责与非职责
 
 [ProviderDriverRegistry](driver-registry.ts) 按驱动创建实例。[ProviderRegistry](provider-registry.ts) 查找启用实例、校验模型与选项并提供适配器。它不推进 Run/Attempt。空配置按驱动的 hasDefaultInstance 启用；已有实例按原 ID 和开关加载，缺失驱动补一个关闭项。列出关闭项不会触发首次探测。
+Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的不同路径。隔离草稿可预选项目技能；首发时按目标工作树重定位并复验，失败则回滚新工作树。已选标签随 `turn/start` 发送名称和路径；正文中的普通 $ 提及不推断路径。请求不代表模型已采用。
+
 
 ## 拥有的状态与唯一写入入口
 

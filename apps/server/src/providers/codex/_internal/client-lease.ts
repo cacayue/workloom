@@ -59,7 +59,7 @@ export function makeCodexLease(instanceId: string, settings: CodexSettings, env:
       if (!identity) return yield* openClient(settings, env, cwd, options);
       const { value, retire } = yield* acquire({ instanceId, cwd, policyHash: policyHash + ":" + identity });
       const request: CodexAppServerClient["request"] = (method, ...args) => {
-        if (!["account/read", "account/rateLimits/read", "model/list", "thread/read"].includes(method)) retire();
+        if (!["account/read", "account/rateLimits/read", "model/list", "skills/list", "thread/read"].includes(method)) retire();
         return value.client.request(method, ...args).pipe(Effect.onError(() => Effect.sync(retire)));
       };
       return { ...value, client: { ...value.client, request } };

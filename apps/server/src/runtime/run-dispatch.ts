@@ -3,7 +3,7 @@ import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
-import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
+import type { ProviderTurnInput, HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { ThreadId, RunId, ModelSelection, ProviderThreadId, AttemptId, ProviderSessionId, ProviderTurnId } from "@workloom/contracts";
 import { type ProviderRuntimePolicy, buildRuntimeInfoBlock, selectionReasoningEffort, type ProviderSessionError } from "@workloom/provider-core";
 import {
@@ -29,6 +29,7 @@ interface DispatchRunInput {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly prompt: string;
+  readonly skills?: ProviderTurnInput["skills"];
   readonly attachments?: readonly ResolvedProviderAttachment[];
   readonly selection: ModelSelection;
   readonly policy: ProviderRuntimePolicy;
@@ -222,6 +223,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
           runId: input.runId,
           attemptId,
           prompt: input.prompt,
+          ...(input.skills && { skills: input.skills }),
           ...(input.attachments && { attachments: input.attachments }),
           hostInstructions: [buildRuntimeInfoBlock({
             harness: state.options.resolveDriverDisplayName?.(lease.runtime.driverKind) ?? lease.runtime.driverKind,

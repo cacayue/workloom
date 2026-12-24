@@ -8,7 +8,7 @@ export function createLaunchThreadUseCase(deps: {
   isolate?: (projectId: string, base: string) => Promise<{ slot: { id: string; projectId: string }; unlock: () => Promise<string>; rollback: () => Promise<void> }>;
   claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  prepare: (command: LaunchCommand) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
+  prepare: (command: LaunchCommand, isolated: boolean) => Promise<{ promptFragments?: LaunchCommand["promptFragments"]; checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
   store: Pick<SendCommandStore, "replayLaunch" | "acceptLaunch">;
   now: () => IsoDateTime;
 }) {
@@ -40,7 +40,8 @@ export function createLaunchThreadUseCase(deps: {
     if (created) command = { ...command, binding: { projectId: created.slot.projectId, worktreeId: created.slot.id } };
     let result: LaunchThreadResult;
     try {
-      workspace = await deps.prepare(command);
+      workspace = await deps.prepare(command, !!created);
+      if (workspace.promptFragments) command = { ...command, promptFragments: workspace.promptFragments };
       if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
       result = deps.store.acceptLaunch({ command, payloadFingerprint, ...workspace, at: deps.now() });
     } catch (error) {

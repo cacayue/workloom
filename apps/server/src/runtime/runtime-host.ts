@@ -36,6 +36,8 @@ import type { FrozenDelegationAdoptionSnapshot } from "../shared/ports/delegatio
 import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
+import { relative, resolve } from "node:path";
+import { isInsideRoot, verifyDriverSkills } from "./workspace-skills-refs.ts";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { ProviderProcessMonitor } from "../process/provider-process-registry.ts";
 import { makeRunExecutor, type RunExecutorShape } from "./run-executor.ts";
@@ -418,7 +420,20 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       return resolved;
     }
-    async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, phase: "launch" | "send" | "queue" = "send") {
+    function selectedSkills(fragments: SendCommandInput["promptFragments"]) {
+      return fragments?.flatMap(f => f.kind === "skill" && f.path ? [{ name: f.name, path: f.path }] : []);
+    }
+    async function verifySelection(fragments: SendCommandInput["promptFragments"], cwd: string, instanceId: string) {
+      const requested = selectedSkills(fragments)?.map(skill => ({
+        ...skill, source: "explicit" as const, ...(isInsideRoot(cwd, skill.path) && { scope: "project" }),
+      }));
+      if (!requested?.length) return;
+      const { instance, snapshot } = await composer(instanceId);
+      const { issues } = await verifyDriverSkills({ canonicalCwd: cwd, requested, mode: "thread", instanceId, instance, snapshot });
+      if (issues.length) throw new ExecutionPresetError("conflict", "Runtime:TargetBlocked",
+        issues.map(issue => issue.message).join("; "));
+    }
+    async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, phase: "launch" | "send" | "queue" = "send", isolated = false) {
       const isLaunch = phase === "launch";
       // Receipt lookup precedes prepare: an unpinned legacy retry can only replay an accepted command.
       if (command.intent === "retry" && command.executionMentions?.some(ref => ref.kind === "crew" && !ref.expectedPresetIds?.length)) {
@@ -514,6 +529,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
       }
 
+      const sourceRoot = isolated ? checkedBinding.project?.workspaceRoot : undefined;
+      const promptFragments = command.promptFragments?.map(fragment => {
+        if (fragment.kind !== "skill" || !fragment.path || !sourceRoot || !isInsideRoot(sourceRoot, fragment.path)) return fragment;
+        return { ...fragment, path: resolve(cwd, relative(sourceRoot, fragment.path)) };
+      });
+      await verifySelection(promptFragments, cwd, selection.instanceId);
       if (phase !== "queue") {
         const adapter = await Effect.runPromise(resolveAdapter(selection.instanceId));
         if (adapter.checkAuthentication) {
@@ -540,12 +561,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         : { ...binding, selection, checkout: checkout!, policy: { ...policy, cwd } };
       return {
         checkedBinding,
+        ...(isolated && promptFragments && { promptFragments }),
         firstContext,
         ...(resolvedExecution && { resolvedExecution }),
       };
     }
-    async function deliverSteer(id: string, runId: string, prompt: string, signal?: AbortSignal, refs?: SendCommandInput["attachments"]) {
-      try { await executor.steer(runId, prompt, signal, resolveRefs(refs)); }
+    async function deliverSteer(id: string, runId: string, prompt: string, signal?: AbortSignal, refs?: SendCommandInput["attachments"], fragments?: SendCommandInput["promptFragments"]) {
+      try { await executor.steer(runId, prompt, signal, resolveRefs(refs), selectedSkills(fragments)); }
       catch (error) {
         await Effect.runPromise(storeOperation(() => store.finishSteer(id, error instanceof RuntimeError && error.code === "Runtime:OutcomeUnknown" ? "unknown"
           : error instanceof RuntimeError && error.code === "Runtime:SteerUnavailable" ? "unavailable" : false, now())));
@@ -573,9 +595,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
       },
     } });
-    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: async command => {
+    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: async (command, isolated) => {
       const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "launch" });
-      try { return await prepare(command, workspaceStore.resolveBinding(command.binding), "launch"); }
+      try { return await prepare(command, workspaceStore.resolveBinding(command.binding), "launch", isolated); }
       finally { end(); }
     }, store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
@@ -634,6 +656,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             ? resolveEffectiveThreadContext(head.threadId, head.selection ?? undefined, head.policy ?? undefined)
             : { selection: head.selection ?? undefined, policy: head.policy ?? undefined };
           const preflight = yield* Effect.promise(() => prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
+            ...(head.promptFragments && { promptFragments: head.promptFragments }),
             ...(effective.selection && { selection: effective.selection }), ...(effective.policy && { policy: effective.policy }) }, binding, "queue"));
           return preflight;
         }));
@@ -706,8 +729,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ...(continuityPlan?.block ? [continuityPlan.block] : []),
           ...executionContextBlocks(threadSnapshot, delegationSnapshot, claim.inputId, claim.runId),
         ]);
+        const skills = selectedSkills(threadSnapshot?.inputs?.find(item => item.id === claim.inputId)?.promptFragments);
         yield* executor.dispatchClaimed(
-          { ...claim, blocks, ...(continuityPlan && { continuity: continuityPlan.continuity }) },
+          { ...claim, ...(skills?.length && { skills }), blocks, ...(continuityPlan && { continuity: continuityPlan.continuity }) },
           providerThreadId,
           resolveRefs(claim.attachmentRefs),
         );
@@ -1053,6 +1077,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           const resolved = await resolveModel(queuedItem.selection, queuedItem.policy.interactionMode, true);
           if (!resolved.supportedRuntimeModes.includes(queuedItem.policy.runtimeMode))
             throw new RuntimeError("Runtime:PolicyNotAllowed");
+          if (selectedSkills(queuedItem.promptFragments)?.length) {
+            const checkout = await workspace.prepare(workspaceStore.readBinding(threadId), queuedItem.policy.runtimeMode);
+            const cwd = checkout?.root ?? await resolveScratchDirectory(queuedItem.policy.runtimeMode);
+            await verifySelection(queuedItem.promptFragments, cwd, resolved.selection.instanceId);
+          }
           target = executor.steerTarget(threadId, resolved.selection);
         } else {
           target = executor.steerTarget(threadId);
@@ -1079,7 +1108,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (action.kind === "edit" && action.attachments?.length) action = { ...action, attachments: await attachments.claim(threadId, action.attachments) };
         const prompt = store.mutateInput(threadId, inputId, action, target, now(), resolvedMentions);
         try {
-          if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal, readStore.snapshot(threadId)?.inputs?.find(row => row.id === inputId)?.attachments);
+          if (action.kind === "promote_to_steer" && target) {
+            const row = readStore.snapshot(threadId)?.inputs?.find(item => item.id === inputId);
+            await deliverSteer(inputId, target, prompt, signal, row?.attachments, row?.promptFragments);
+          }
         } finally { Queue.offerUnsafe(wake, undefined); }
         return { inputId };
       },

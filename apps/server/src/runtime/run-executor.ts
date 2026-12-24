@@ -2,7 +2,7 @@ import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { MeasurementRecorder } from "../shared/measurement-context.ts";
 import type { SelectMount } from "../shared/ports/session-mount.ts";
 import type { DelegationStore } from "../shared/ports/delegations.ts";
-import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
+import type { ProviderTurnInput, HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
 import type {
   ProviderDriverKind,
@@ -63,11 +63,11 @@ export interface RunExecutorOptions {
 
 export interface RunExecutorShape {
   readonly steerTarget: (threadId: string, target?: ModelSelection | string, expectedRunId?: RunId) => string | undefined;
-  readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) => Promise<void>;
+  readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[], skills?: ProviderTurnInput["skills"]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
-  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & { blocks: Effect.Effect<readonly HostInstructionBlock[]>; continuity?: ContinuityIntentMeta }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
+  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & Pick<ProviderTurnInput, "skills"> & { blocks: Effect.Effect<readonly HostInstructionBlock[]>; continuity?: ContinuityIntentMeta }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
   readonly readThreadSnapshot: (input: {
     readonly threadId: ThreadId;
@@ -126,7 +126,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
 
   return {
     steerTarget: (threadId, target, expectedRunId) => steerTarget(state, threadId, target, expectedRunId),
-    steer: (runId, prompt, signal, attachments) => steer(state, runId, prompt, signal, attachments),
+    steer: (runId, prompt, signal, attachments, skills) => steer(state, runId, prompt, signal, attachments, skills),
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     respondToRuntimeRequest: (threadId, requestId, body, signal, validateAgent) => respondToPendingRequest(state, threadId, requestId, body, signal, validateAgent),
     readLiveHistory: state.sessionManager.readLiveHistory,
