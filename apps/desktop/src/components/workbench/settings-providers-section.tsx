@@ -10,7 +10,7 @@ import { Plus, RotateCcw, Star, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { SettingsRow, SettingsSelectRow } from "@/components/ui/settings-primitives";
+import { SettingsSelectRow } from "@/components/ui/settings-primitives";
 import type { ProviderInstanceFormItem, ProvidersSettingsState } from "./settings-types";
 
 function parseCustomModel(model: CustomModelSetting): {
@@ -129,7 +129,6 @@ function ProviderInstanceCard({
     setNewModelSlug("");
   }
 
-  const compactName = instance.displayName.length > 32;
   const query = filter.trim().toLowerCase();
   const filtered = catalog.filter(m => (m.label + " " + m.model).toLowerCase().includes(query));
   const visible = filtered.filter(m => !hidden[m.key]);
@@ -149,17 +148,9 @@ function ProviderInstanceCard({
   const summary = invalidPath ? t("invalidProviderPath")
     : count ? t("customLaunchFields", { total: count }) : t("launchDefaults");
   return (
-    <div className="min-w-0 space-y-1 py-3 text-xs [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap items-center gap-2 px-4">
-        <ProviderGlyph driver={instance.driver} className="size-5" />
-        {compactName ? <details className="group/name min-w-0 flex-1">
-          <summary className="settings-fold">
-            <span className="line-clamp-2 group-open/name:line-clamp-none">{instance.displayName}</span>
-          </summary>
-        </details> : <h2 className="min-w-0 flex-1 text-page-title font-semibold">{instance.displayName}</h2>}
-      </div>
+    <div className="min-w-0 space-y-1 text-sm [overflow-wrap:anywhere]">
       {controls && <LoginGuide controls={controls} instance={instance} />}
-      <details open={instance.enabled && instance.status === "error" && instance.auth?.status !== "unauthenticated"} className="px-4 py-2">
+      <details open={instance.enabled && instance.status === "error" && instance.auth?.status !== "unauthenticated"} className="py-2">
         <summary className="settings-fold after:ml-0!">
           {t("advancedSettings")}
           <span className={invalidPath ? "ml-auto text-danger" : "ml-auto text-secondary"}>{summary}</span>
@@ -197,10 +188,10 @@ function ProviderInstanceCard({
           })}
         </div>
       </details>
-      {instance.enabled && <div className="space-y-2 border-t border-hairline px-4 pt-3">
+      {instance.enabled && <div className="space-y-2 border-t border-hairline pt-3">
         <div className="flex flex-wrap items-center gap-1">
           <Input aria-label={t("filterModels")} placeholder={t("filterModels")} value={filter} onValueChange={setFilter}
-            className="h-8 min-w-28 flex-1 rounded-md border border-strong bg-canvas px-2.5 text-ui" />
+            className="h-9 min-w-28 flex-1 rounded-md border border-strong bg-canvas px-2.5 text-ui" />
           <Button size="sm" disabled={!visible.length} onClick={() => hideModels(id, visible.map(m => m.model))}>{t(query ? "hideMatching" : "hideAll")}</Button>
           {(!controls || fields?.includes("customModels")) && <Button size="sm" onClick={() => setAdding(!adding)} aria-expanded={adding}>
             <Plus className="size-3.5" />{t("customModel")}</Button>}
@@ -214,7 +205,7 @@ function ProviderInstanceCard({
         {[false, true].map(off => {
           const rows = filtered.filter(m => Boolean(hidden[m.key]) === off);
           if (!rows.length) return null;
-          const items = rows.map(m => <div key={m.key} className="flex items-center gap-1.5 py-2">
+          const items = rows.map(m => <div key={m.key} className="flex items-center gap-1.5 py-2.5">
               <Button size="iconSm" aria-label={t("favoriteModel") + " " + m.model} aria-pressed={!!favorites[m.key]}
                 onClick={() => flag(m.key, "favorites")}><Star className={favorites[m.key] ? "fill-current text-amber" : ""} /></Button>
               <div className="min-w-0 flex-1">
@@ -266,16 +257,11 @@ export function SettingsProvidersSection({
   const { controls, instances } = state;
   const active = instances.find(i => i.instanceId === selected) ?? instances[0];
   return (
-    <div className="space-y-6 text-xs">
+    <div className="space-y-6 text-sm">
 
       <details open id="settings-providers-defaults">
-        <summary className="settings-fold px-0 text-page-title font-semibold!">{t("providersDefaultsGroup")}</summary>
-        <SettingsRow
-          id="settings-row-default-model"
-          title={t("providersDefaultModelTitle")}
-          envLocked={state.envLocks?.defaultModelKey}
-          control={<ModelPicker scope="global" />}
-        />
+        <summary className="settings-fold px-0 text-page-title font-semibold!"><h2>{t("providersDefaultsGroup")}</h2></summary>
+        <ModelPicker scope="global" envLocked={state.envLocks?.defaultModelKey} />
 
         <SettingsSelectRow<RuntimeMode>
           id="settings-row-default-mode"
@@ -294,27 +280,32 @@ export function SettingsProvidersSection({
           envLocked={state.envLocks?.defaultRuntimeMode}
         />
       </details>
-      {active && <div className="grid grid-cols-1 md:@[820px]/settings-shell:grid-cols-[208px_minmax(0,1fr)]">
-        <div className="min-w-0 self-start space-y-1 rounded-lg bg-subtle p-2">
-          {instances.map(i => <div key={i.instanceId} className={"flex items-center gap-2 rounded-md pr-2 " +
-            (active === i ? "bg-active" : "hover:bg-hover")}>
-            <button type="button" aria-current={active === i} onClick={() => select(i.instanceId)}
-              className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 p-2 text-left">
-              <ProviderGlyph driver={i.driver} className="size-4 shrink-0" />
-              <span className="min-w-0">
-                <span className="block truncate font-medium" title={i.displayName}>{i.displayName}</span>
-              </span>
-            </button>
-            <SettingsSwitch aria-label={t("providersEnabledLabel") + " " + i.displayName} checked={i.enabled} disabled={!!i.envLocks?.enabled}
-              onCheckedChange={enabled => { select(i.instanceId); onToggleProviderEnabled(i.instanceId, enabled); }} />
-          </div>)}
-        </div>
+      <section aria-labelledby="provider-management">
+        <h2 id="provider-management" className="sr-only">{t("providersInstancesGroup")}</h2>
+        {active ? <>
+          <fieldset aria-label={t("providersInstancesGroup")} className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-hairline">
+            {instances.map(i => (
+              <button key={i.instanceId} type="button" aria-pressed={active === i}
+                onClick={() => select(i.instanceId)} title={i.displayName}
+                className="flex min-h-10 min-w-0 max-w-full cursor-pointer items-center gap-2 border-b-2 border-transparent text-secondary hover:text-primary aria-pressed:border-primary aria-pressed:font-medium aria-pressed:text-primary">
+                <ProviderGlyph driver={i.driver} className="size-4 shrink-0" />
+                <span className="line-clamp-2 text-left [overflow-wrap:anywhere]">{i.displayName}</span>
+              </button>
+            ))}
+            <label className="ml-auto flex min-h-10 items-center gap-2">
+              {t("providersEnabledLabel")}
+              {active.envLocks?.enabled && <code className="text-xs text-secondary">{active.envLocks.enabled.varName}</code>}
+              <SettingsSwitch aria-label={t("providersEnabledLabel") + " " + active.displayName}
+                checked={active.enabled} disabled={!!active.envLocks?.enabled}
+                onCheckedChange={enabled => onToggleProviderEnabled(active.instanceId, enabled)} />
+            </label>
+          </fieldset>
         <ProviderInstanceCard controls={controls} key={active.instanceId} instance={active}
           onCommitField={(field, value) => onCommitProviderField(active.instanceId, field, value)}
           onAddCustomModel={slug => onAddCustomModel(active.instanceId, slug)}
           onRemoveCustomModel={slug => onRemoveCustomModel(active.instanceId, slug)} />
-      </div>}
-
+        </> : <p className="text-secondary">{t("noProviders")}</p>}
+      </section>
     </div>
   );
 }

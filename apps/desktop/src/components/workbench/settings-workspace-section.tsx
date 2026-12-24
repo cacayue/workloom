@@ -222,14 +222,14 @@ export function SettingsWorkspaceSection({
             </h2>
           </div>
           <div
-            className="flex shrink-0 gap-1 rounded-lg bg-surface p-1"
+            className="flex shrink-0 gap-1 rounded-lg bg-subtle p-1 [&_button]:h-8 [&_button]:text-sm [&_button[aria-selected=true]]:bg-surface [&_button[aria-selected=true]]:text-primary"
             role="tablist"
           >
             <Button
               size="xs"
               role="tab"
               aria-selected={filterTab === "active"}
-              variant={filterTab === "active" ? "ink" : "ghost"}
+              variant="ghost"
               onClick={() => {
                 setFilterTab("active");
                 onSelectProject(activeProjects[0]?.project.id ?? "");
@@ -241,7 +241,7 @@ export function SettingsWorkspaceSection({
               size="xs"
               role="tab"
               aria-selected={filterTab === "archived"}
-              variant={filterTab === "archived" ? "ink" : "ghost"}
+              variant="ghost"
               onClick={() => {
                 setFilterTab("archived");
                 onSelectProject(archivedProjects[0]?.project.id ?? "");

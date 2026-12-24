@@ -52,12 +52,12 @@ export function SettingsKeybindingsSection() {
   const { t } = useTranslation("settings");
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7">
       {KEYBINDING_GROUPS.map((group) => (
         <section key={group.id} id={`settings-kb-${group.id}`} aria-labelledby={`settings-kb-${group.id}-heading`}>
           <h2
             id={`settings-kb-${group.id}-heading`}
-            className="mb-1 flex items-center gap-3 text-xs font-medium text-secondary after:h-px after:flex-1 after:bg-hairline"
+            className="mb-2 text-page-title font-semibold"
           >
             {t(group.titleKey)}
           </h2>
@@ -69,10 +69,10 @@ export function SettingsKeybindingsSection() {
                   key={item.id}
                   id={`settings-kb-row-${item.id}`}
                   data-slot="settings-row"
-                  className="flex min-h-10 items-center justify-between gap-3 py-2"
+                  className="flex min-h-11 items-center justify-between gap-3 py-2"
                 >
                   <dt className="text-sm text-primary">{t(item.titleKey)}</dt>
-                  <dd className="flex shrink-0 items-center gap-1 text-xs text-muted [&_kbd]:h-6 [&_kbd]:min-w-6 [&_kbd]:border-strong [&_kbd]:px-1.5 [&_kbd]:text-xs [&_kbd]:text-primary">
+                  <dd className="flex shrink-0 items-center gap-1 text-xs text-muted [&_kbd]:h-7 [&_kbd]:min-w-7 [&_kbd]:border-strong [&_kbd]:px-1.5 [&_kbd]:text-xs [&_kbd]:text-primary">
                     {combo.map((key, index) => (
                       <Fragment key={key}>
                         {index > 0 && <span>+</span>}

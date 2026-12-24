@@ -151,6 +151,7 @@ interface StorageDirectoryEntry {
 
 export interface SystemSettingsState {
   readonly transfer?: TransferTargets;
+  readonly transferMode?: "import" | "export";
   readonly envLocks?: Record<string,string>;
   readonly hostStatus: "online" | "offline" | "checking";
   readonly hostEndpoint: string;

@@ -293,9 +293,26 @@ html.no-transitions .motion-menu-highlight,
 .settings-center {
   font-family: "Inter Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 
+  font-size: 14px;
+  line-height: 22px;
+
+  & .text-display { font-size: 22px; line-height: 30px; }
+  & :is(button, input, .material-recessed, [role="group"]):not(:focus-visible) {
+    box-shadow: none;
+  }
+  & [data-slot="settings-row"] :is(h3, label) { font-weight: 400; }
+  & .settings-reset { opacity: .55; }
+  & [data-slot="settings-row"]:is(:hover, :focus-within) .settings-reset { opacity: 1; }
+  & nav button[aria-current="page"]::before {
+    content: "";
+    @apply absolute left-0 h-4 w-0.5 rounded-full bg-primary;
+  }
+  & .text-page-title { @apply text-base; }
+  & .text-xs { font-size: 13px; line-height: 20px; }
+  & .text-ui,
   & button[aria-haspopup="listbox"]:not(.text-heading),
   & .workspace-settings button[aria-pressed] {
-    @apply text-ui;
+    @apply text-sm;
   }
 
   & .workspace-settings details > section > h3 {
@@ -309,11 +326,11 @@ html.no-transitions .motion-menu-highlight,
 }
 
 .settings-center .settings-fold {
-  @apply text-sm;
+  @apply pl-0 text-sm hover:bg-hover/40;
 }
 
 .settings-center .settings-fold.text-page-title {
-  @apply pl-0 pr-2 text-page-title font-semibold;
+  @apply pl-0 pr-2 text-base font-semibold;
 }
 
 .settings-fold::after {

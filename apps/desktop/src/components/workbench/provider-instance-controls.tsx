@@ -21,10 +21,10 @@ export function LoginGuide({ controls, instance }: { controls: InstanceControls;
   const ready = feedback === "success" && instance.status === "ready";
   const guide = controls.drivers.find(item => item.driverKind === instance.driver)?.authGuidance;
   const command = instance.auth?.status === "unauthenticated" ? guide?.cliCommand : undefined;
-  if (!instance.enabled || (instance.status === "ready" && instance.auth?.status !== "unauthenticated" && feedback !== "failed")) return null;
+  if (!instance.enabled || (instance.status === "ready" && instance.auth?.status !== "unauthenticated" && !feedback)) return null;
   if (instance.status === "pending" || (instance.status === "warning" && instance.installed === false && !instance.providerMessage))
     return <output className="px-4">{t("instancePending")}</output>;
-  return <div className="space-y-2 px-4 py-2 text-xs">
+  return <div className="space-y-2 py-2 text-xs">
     <div className="flex flex-wrap items-center gap-2">
       {instance.auth?.status === "unauthenticated" ? <span>{t("notAuthenticated")}</span>
         : instance.status === "warning" && instance.auth?.status === "unknown" ? <span>{t("noDiscoveredModels")}</span>

@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { SettingsSwitch } from "@/components/ui/settings-control-rows";
 import { FormField } from "@/components/ui/form-field";
 import {
-  SettingsRow,
   SettingsSelectRow,
 } from "@/components/ui/settings-primitives";
 import { SettingsSelect } from "@/components/ui/settings-control-rows";
@@ -89,9 +88,7 @@ export function SelectedProjectPanel({
               {t("settings:workspaceStatusBusy")}
             </span>
           )}
-          {archived ? (
-            <span className="text-xs">{t("workbench:archivedProject")}</span>
-          ) : (
+          {!archived && (
             <div className="ml-auto flex items-center gap-4">
               <Button
                 size="xs"
@@ -163,20 +160,12 @@ export function SelectedProjectPanel({
         <fieldset disabled={archived} className="min-w-0 divide-y divide-hairline pb-1">
           <legend className="float-left flex w-full items-center justify-between pt-6 pb-2 text-page-title border-b-0">
             {t("settings:projectOverrides")}
-            {count > 0 && (
-              <span className="text-xs font-normal text-secondary">
-                {t("settings:customLaunchFields", { total: count })}
-              </span>
-            )}
+            <span className="text-xs font-normal text-secondary">
+              {count ? t("settings:overrideCount", { total: count }) : t("settings:allInherited")}
+            </span>
           </legend>
-          <SettingsRow
-            className="clear-both py-3"
-            title={t("settings:projectModel")}
-            description={customModel ? t("settings:customValue") : t("settings:inheritGlobal")}
-            control={
-              <ModelPicker scope={"project:" + asset.project.id} inherit />
-            }
-          />
+          <ModelPicker scope={"project:" + asset.project.id} inherit
+            description={customModel ? t("settings:customValue") : undefined} />
           {[
             {
               id: "env",
@@ -207,7 +196,10 @@ export function SelectedProjectPanel({
                 key={key}
                 className="py-3"
                 title={row.title}
-                description={modes[key] ? t("settings:customValue") : t("settings:inheritGlobal")}
+                description={modes[key] ? t("settings:customValue") : undefined}
+                isModified={Boolean(modes[key]) && !archived}
+                onReset={() => mode(key, "")}
+                resetLabel={t("settings:inheritGlobal")}
                 value={modes[key] || INHERIT_OVERRIDE_VALUE}
                 onValueChange={(next) =>
                   mode(key, next === INHERIT_OVERRIDE_VALUE ? "" : next)

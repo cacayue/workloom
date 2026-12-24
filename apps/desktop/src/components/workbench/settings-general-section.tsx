@@ -171,7 +171,6 @@ export function SettingsGeneralSection({
         <SettingsSection id="settings-general-about" title={t("aboutProduct")}>
           <SettingsRow
             title={info.version}
-            description={`${info.milestone} · ${info.stage} · ${info.commit.slice(0, 8)}`}
             control={<Button size="xs" variant="ghost" onClick={copyVersion} aria-live="polite">{t(copyLabel)}</Button>}
           />
           <SettingsRow title={<a href="https://github.com/cacayue/workloom/releases" target="_blank" rel="noreferrer">{t("checkUpdates")} ↗</a>} />

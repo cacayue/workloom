@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import {
@@ -143,6 +144,9 @@ const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
 ];
 
 const initialSystemState: SystemSettingsState = {
+  envLocks: { baseDir: "WORKLOOM_HOME" },
+  transferMode: "import",
+  transfer: { projects: validatedProjects, rows: [] },
   hostStatus: "online",
   hostEndpoint: "http://127.0.0.1:3773",
   hostVersion: "v1.5.0-dev",
@@ -242,6 +246,7 @@ function SettingsPageStoryScene({
   initialProjectId = "myagent",
 }: StorySceneProps) {
   const [open, setOpen] = useState(true);
+  const [client] = useState(() => new QueryClient());
   const [section, setSection] = useState<SettingsSectionId>(initialSection);
   const storeTheme = useUiStore((s) => s.theme);
   const storeLocale = useUiStore((s) => s.localePreference);
@@ -262,8 +267,8 @@ function SettingsPageStoryScene({
   }));
 
   const [providers, setProviders] = useState<ProvidersSettingsState>(() => ({
-    defaultModel: {instanceId:"codex", model:"gpt-5.4", options:[{id:"reasoningEffort",value:"high"}]},
-    availableModels: [
+    defaultModel: providerScene === "empty" ? null : {instanceId:"codex", model:"gpt-5.4", options:[{id:"reasoningEffort",value:"high"}]},
+    availableModels: providerScene === "empty" ? [] : [
       { key: "codex:gpt-5.4", instanceId: "codex", model: "gpt-5.4", label: "GPT-5.4", descriptors:[{type:"select",id:"reasoningEffort",label:"推理强度",currentValue:"high",options:[{id:"low",label:"低"},{id:"medium",label:"中"},{id:"high",label:"高"}]},{type:"boolean",id:"fastMode",label:"Fast mode",currentValue:false}] },
     ],
     defaultRuntimeMode: "auto",
@@ -438,13 +443,11 @@ function SettingsPageStoryScene({
         ),
       );
     },
-    onCopyPath: (path) => {
-      void navigator.clipboard?.writeText(path).catch(() => {});
-    },
+    onCopyPath: (path) => navigator.clipboard.writeText(path),
   };
 
   return (
-    <TooltipProvider>
+    <QueryClientProvider client={client}><TooltipProvider>
       <div className="flex min-h-dvh items-center justify-center bg-canvas p-4 text-primary">
         {!open ? (
           <Button variant="ink" onClick={() => setOpen(true)}>
@@ -476,7 +479,7 @@ function SettingsPageStoryScene({
           callbacks={callbacks}
         />
       </div>
-    </TooltipProvider>
+    </TooltipProvider></QueryClientProvider>
   );
 }
 

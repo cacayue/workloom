@@ -11,11 +11,11 @@ export function SettingsSelect<T extends string>({ className, ...props }: Select
     <Select
       {...props}
       className={cn(
-        "h-8 w-full max-w-full border-strong px-3 text-ui focus-visible:ring-2 focus-visible:ring-strong",
-        "@[30rem]/settings-row:w-60",
+        "h-9 w-full max-w-full border-strong px-3 text-ui focus-visible:ring-2 focus-visible:ring-strong",
+        "@[30rem]/settings-row:w-64",
         className,
       )}
-      popupClassName="[&_[role=option]]:py-2 [&_[role=option]]:text-ui [&_[data-highlighted]]:ring-1 [&_[data-highlighted]]:ring-inset [&_[data-highlighted]]:ring-strong"
+      popupClassName="[&_[role=option]]:py-2 [&_[role=option]]:text-sm [&_[data-highlighted]]:ring-1 [&_[data-highlighted]]:ring-inset [&_[data-highlighted]]:ring-strong"
     />
   );
 }

@@ -215,7 +215,7 @@ export function SettingsFocus({
       <div className="flex min-h-0 flex-1 flex-col @[640px]/settings-shell:flex-row">
         <nav
           aria-label={t("navAriaLabel")}
-          className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[208px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
+          className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[188px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
         >
         <div className="p-3"><div className="mb-4 hidden px-1 pt-2 text-page-title font-semibold @[640px]/settings-shell:block">{t("title")}</div>
           <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 material-recessed field-frame">
@@ -277,13 +277,13 @@ export function SettingsFocus({
                         aria-current={active ? "page" : undefined}
                         onClick={() => chooseSection(section.id)}
                         className={cn(
-                          "relative isolate flex w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-left text-ui font-medium whitespace-nowrap motion-interactive",
+                          "relative isolate flex w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-left text-ui font-normal whitespace-nowrap motion-interactive",
                           active
-                            ? "font-semibold text-primary"
-                            : "border-transparent text-secondary hover:bg-hover hover:text-primary",
+                            ? "font-medium text-primary"
+                            : "border-transparent text-secondary hover:bg-hover/40 hover:text-primary",
                         )}
                       >
-                        {active && <MotionMenuHighlight layoutId="settings-section" className="-z-10 bg-active" />}
+                        {active && <MotionMenuHighlight layoutId="settings-section" className="-z-10 bg-active ring-1 ring-inset ring-primary/10" />}
                         <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted")} aria-hidden="true" />
                         <span className="truncate">{t(section.labelKey)}</span>
                       </button>
@@ -297,12 +297,12 @@ export function SettingsFocus({
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-4 @[640px]/settings-shell:h-20 @[640px]/settings-shell:px-8">
-          <h1 className="truncate font-semibold text-display tracking-tight text-primary">
+        <header className="relative flex h-14 shrink-0 items-center justify-between gap-2 px-4 @[640px]/settings-shell:h-16 @[640px]/settings-shell:px-8">
+          <h1 className="mx-auto w-full max-w-[640px] truncate pr-8 font-semibold text-display tracking-tight text-primary">
             {t(currentSectionMeta.labelKey)}
           </h1>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="absolute right-4 flex items-center">
               <DialogClose
                 render={
                   <Button size="iconSm" variant="ghost" aria-label={t("close")}>
@@ -314,7 +314,7 @@ export function SettingsFocus({
         </header>
 
         <div ref={content} role={activeSection === "keybindings" ? "region" : undefined} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @[640px]/settings-shell:px-8">
-          <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-2xl space-y-8">
+          <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-[640px] space-y-7">
             {feedback && <p role="alert">{feedback}</p>}
             {diagnostic?.corrupt ? (
               <SettingsDiagnosticBanner

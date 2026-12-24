@@ -1,4 +1,4 @@
-import { RotateCcw } from "lucide-react";
+import { SettingsRow, type SettingsEnvLock } from "@/components/ui/settings-primitives";
 import type { ReactNode } from "react";
 import {
   isReasoningOptionId,
@@ -8,7 +8,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatOptionValue } from "@/features/thread/composer-options";
-import { SettingsSelect } from "@/components/ui/settings-control-rows";
+import { SettingsSelect, SettingsSwitch } from "@/components/ui/settings-control-rows";
 import type { ProvidersSettingsState } from "./settings-types";
 import {
   ModelPreferencesContext,
@@ -38,9 +38,13 @@ export function ModelPreferences({
 export function ModelPicker({
   scope,
   inherit = false,
+  envLocked,
+  description,
 }: {
   scope: string;
   inherit?: boolean;
+  envLocked?: SettingsEnvLock | undefined;
+  description?: string | undefined;
 }) {
   const { t } = useTranslation("settings");
   const { t: workbench } = useTranslation("workbench");
@@ -93,20 +97,32 @@ export function ModelPicker({
   ];
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <SettingsSelect
-        aria-label={t("providersDefaultModelTitle")}
-        size="md"
-        value={model?.key ?? AUTO_MODEL_VALUE}
-        onValueChange={(nextKey) => {
-          if (nextKey === AUTO_MODEL_VALUE) {
-            set(null);
-            return;
-          }
-          const m = models.find((item) => item.key === nextKey);
-          set(m ? { instanceId: m.instanceId, model: m.model } : null);
-        }}
-        options={modelOptions}
+    <>
+      <SettingsRow
+        id={inherit ? "settings-project-model" : "settings-row-default-model"}
+        className="clear-both"
+        title={t(inherit ? "projectModel" : "providersDefaultModelTitle")}
+        description={description}
+        envLocked={envLocked}
+        isModified={Boolean(value)}
+        onReset={() => set(null)}
+        resetLabel={t("resetRow")}
+        control={
+          <SettingsSelect
+            aria-label={t(inherit ? "projectModel" : "providersDefaultModelTitle")}
+            size="md"
+            value={model?.key ?? AUTO_MODEL_VALUE}
+            onValueChange={(nextKey) => {
+              if (nextKey === AUTO_MODEL_VALUE) {
+                set(null);
+                return;
+              }
+              const m = models.find((item) => item.key === nextKey);
+              set(m ? { instanceId: m.instanceId, model: m.model } : null);
+            }}
+            options={modelOptions}
+          />
+        }
       />
       {model?.descriptors.map((d) => {
         if (!value) return null;
@@ -132,7 +148,8 @@ export function ModelPicker({
           return (
             <div
               key={d.id}
-              className="flex items-center gap-1.5 text-xs text-secondary"
+              inert={Boolean(envLocked)}
+              className="flex items-center gap-1.5 text-sm text-secondary"
             >
               <span>
                 {workbench("serviceTier")} ·{" "}
@@ -166,17 +183,8 @@ export function ModelPicker({
         const v = saved ?? d.currentValue;
         if (d.type === "boolean") {
           return (
-            <label
-              key={d.id}
-              className="flex items-center gap-1.5 text-xs text-secondary"
-            >
-              <input
-                type="checkbox"
-                checked={v === true}
-                onChange={(e) => change(e.target.checked)}
-              />
-              <span>{d.label}</span>
-            </label>
+            <SettingsRow key={d.id} title={d.label} inlineControl envLocked={envLocked}
+              control={<SettingsSwitch aria-label={d.label} checked={v === true} onCheckedChange={change} />} />
           );
         }
         const label =
@@ -187,12 +195,10 @@ export function ModelPicker({
           v ?? d.options.find((o) => o.isDefault)?.id ?? d.options[0]?.id ?? "",
         );
         return (
-          <div key={d.id} className="flex items-center gap-1.5 text-xs">
-            <span className="shrink-0 text-secondary">{label}</span>
+          <SettingsRow key={d.id} title={label} envLocked={envLocked} control={
             <SettingsSelect
               aria-label={label}
               size="md"
-              className="w-auto min-w-24 @[30rem]/settings-row:w-auto"
               value={selectedOption}
               onValueChange={(nextOption) => change(nextOption)}
               options={d.options.map((o) => ({
@@ -200,20 +206,9 @@ export function ModelPicker({
                 label: formatOptionValue(d.id, o.id, d, workbench),
               }))}
             />
-          </div>
+          } />
         );
       })}
-      {value && (
-        <Button
-          size="iconSm"
-          aria-label={t("resetRow")}
-          title={t("resetRow")}
-          variant="ghost"
-          onClick={() => set(null)}
-        >
-          <RotateCcw className="size-3.5" aria-hidden="true" />
-        </Button>
-      )}
-    </div>
+    </>
   );
 }

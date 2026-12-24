@@ -65,7 +65,6 @@ export function ProjectWorktreesSection({
 
   return (
     <section aria-label={t("projectWorktrees")} className="space-y-2.5 border-t border-hairline pt-3">
-      <h3 className="text-sm font-semibold">{t("projectWorktrees")}</h3>
       {slotsStatus && <output className="block text-xs text-secondary">{slotsStatus}</output>}
       {actionError && <p role="alert" className="text-xs text-danger">{actionError}</p>}
 
