@@ -55,6 +55,8 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const instance = randomUUID();
+  const manifest = new URL("version.json", hostResources);
+  const product = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : undefined;
   const stamp = new URL("build-id", hostResources);
   const buildId = import.meta.filename.endsWith(".ts") ? "dev-" + instance :
     existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
@@ -78,6 +80,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             if (session !== undefined && req.headers.authorization !== "Bearer " + session) throw new ORPCError("UNAUTHORIZED");
             if (req.method === "GET" && req.url === "/healthz") {
               res.setHeader("x-workloom-instance", instance);
+              if (product) res.setHeader("x-workloom-version", product.version);
               if (buildId) res.setHeader("x-workloom-build", buildId);
               if (launch) res.setHeader("x-workloom-launch", launch);
               res.setHeader("cache-control", "no-store");

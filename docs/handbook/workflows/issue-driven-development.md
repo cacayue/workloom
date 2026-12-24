@@ -63,6 +63,15 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 3. 同步受影响的故事板 `milestone`、`capabilityIds` 与路线图引用。只有同一切片修改了里程碑定义或 PM 生成器时，才在切片内运行 `pnpm pm:roadmap` 刷新 `ROADMAP.md`；其余情况由合入后的同步刷新，勿手改快照。
 4. 运行 `pnpm pm:check --scan`（或经管道 `pnpm pm:scan | pnpm pm:check`），检查里程碑、Feature、工作项和架构引用；再核对受影响的故事板及路线图差量是否反映新归属。
 
+## 产品版本与送验
+
+根 [version.json](../../../version.json) 是唯一产品版本配置，由 [版本脚本](../../../scripts/version.mts) 读取。运行 `pnpm product:version show` 核对版本、阶段、里程碑与提交。以下命令只改配置，按切片流程提交后再构建，不自动发布。
+
+1. 开期：M1.11 对应 `1.11.0`、`dev`、序号 0。里程碑分支与目标不符会拒绝构建。A1/A2 和任务编号不进入版本。日常使用完整历史，开发号由提交计数和短提交号生成；dirty 只供本机试用。
+2. 送验：干净工作树执行 `pnpm product:version rc`，递增保留的候选序号（M1.10 从 4 递增到 5）。提交并合入后，从待验提交运行 `git fetch --tags`、`pnpm desktop:package`，核对应用、Host、deb 和 AppImage。按授权登记并推送对应的 v 版本标签后才分发；同名标签禁止改指。保留旧包做升级验证。失败产物单独归档后重试，不覆盖已有候选目录。
+3. 退回：`pnpm product:version dev` 保留序号，修复后重新送验。禁止用旧编号分发新代码。既有单包参数 `--deb-candidate=` 只能指定当前预发布版本。
+4. 放行：按下节验收并取得发布授权后运行 `pnpm product:version stable`。核对与通过验收的 RC 仅有版本配置差异，重建、复核正式包，按发布权限在对应提交打标签（如 `v1.10.0`）并推送。补丁从正式版本执行 `pnpm product:version patch`，进入下一补丁的开发阶段，重新送验。
+
 ## 里程碑收口
 
 已封账模块冻结 UI：体验微调与批量治理转入专属治理波次，不再挤占当期产品交付。单周期横向治理事项占比目标为 <= 25%。

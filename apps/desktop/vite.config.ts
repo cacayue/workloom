@@ -1,3 +1,4 @@
+import { buildInfo } from "../../scripts/version.mts";
 import { themeStorageKey } from "./src/stores/theme-key.ts";
 import { validateResources } from "./src/i18n/validate.ts";
 import { resources } from "./src/i18n/resources.ts";
@@ -8,9 +9,15 @@ import { defineConfig } from "vite";
 
 const serverTarget = `http://127.0.0.1:${Number(process.env.PORT ?? 3775)}`;
 
-// https://vite.dev/config/
+const info = buildInfo();
 export default defineConfig({
-  plugins: [{ name: "theme-bootstrap", transformIndexHtml: html => html.replace("__THEME_STORAGE_KEY__", themeStorageKey) }, react(), tailwindcss(), { name: "validate-locale-resources", buildStart() { validateResources(resources); } }],
+  define: { "import.meta.env.WORKLOOM_BUILD": JSON.stringify(info) },
+  plugins: [{
+    name: "workloom-version",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify(info) });
+    },
+  }, { name: "theme-bootstrap", transformIndexHtml: html => html.replace("__THEME_STORAGE_KEY__", themeStorageKey) }, react(), tailwindcss(), { name: "validate-locale-resources", buildStart() { validateResources(resources); } }],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     proxy: {

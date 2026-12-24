@@ -1,11 +1,13 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  SettingsRow,
   SettingsSection,
   SettingsSegmentedRow,
   SettingsSelectRow,
   SettingsSwitchRow,
 } from "@/components/ui/settings-primitives";
+import { Button } from "@/components/ui/button";
 import { isPreference } from "@/i18n/locale";
 import {
   DEFAULT_GENERAL_SETTINGS,
@@ -34,6 +36,17 @@ export function SettingsGeneralSection({
   onResetField,
 }: SettingsGeneralSectionProps) {
   const { t } = useTranslation(["settings", "workbench"]);
+
+  const info = import.meta.env.WORKLOOM_BUILD;
+  const [copyLabel, setCopyLabel] = useState<"copyVersion" | "versionCopied" | "versionFailed">("copyVersion");
+  async function copyVersion() {
+    try {
+      await navigator.clipboard.writeText(`Workloom ${info.version} · ${info.milestone} · ${info.stage} · ${info.commit}`);
+      setCopyLabel("versionCopied");
+    } catch {
+      setCopyLabel("versionFailed");
+    }
+  }
 
   const languageChange = useRef(false);
   useLayoutEffect(() => {
@@ -154,6 +167,16 @@ export function SettingsGeneralSection({
           envLocked={envLocks?.sidebarGroupRunning}
         />
       </SettingsSection>
+      {info && (
+        <SettingsSection id="settings-general-about" title={t("aboutProduct")}>
+          <SettingsRow
+            title={info.version}
+            description={`${info.milestone} · ${info.stage} · ${info.commit.slice(0, 8)}`}
+            control={<Button size="xs" variant="ghost" onClick={copyVersion} aria-live="polite">{t(copyLabel)}</Button>}
+          />
+          <SettingsRow title={<a href="https://github.com/cacayue/workloom/releases" target="_blank" rel="noreferrer">{t("checkUpdates")} ↗</a>} />
+        </SettingsSection>
+      )}
     </div>
   );
 }
