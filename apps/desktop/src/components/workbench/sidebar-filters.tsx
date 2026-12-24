@@ -34,7 +34,7 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
           if (search) setSearch("");
           else event.currentTarget.blur();
         }}
-        className="h-7 w-full rounded-sm bg-transparent pr-6 pl-6 text-[12px] placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+        className="h-7 w-full rounded-sm border border-transparent bg-transparent pr-6 pl-6 text-[12px] placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
       />
       {search && <Button size="iconSm" aria-label={t("clearSearch")} className="absolute right-0.5 top-0.5 size-6" onClick={() => setSearch("")}><X className="size-3" /></Button>}
     </div>

@@ -8,7 +8,6 @@
 }
 .paper-scale #thread-sidebar [aria-current=true] .truncate:first-child { font-weight: 600; }
 .paper-scale #thread-sidebar .truncate:first-child { font-size: 13px; line-height: 18px; }
-.paper-scale .shadow-composer:focus-within { border-color: var(--text-muted); }
 .paper-scale article div[data-i18n-preserve]:has(> :is(p,h2,h3,pre,ul)) {
   max-width: 45em;
   font-size: 15px;
@@ -23,7 +22,7 @@
 .paper-scale article [data-i18n-preserve] a:focus { outline: 2px solid var(--accent-blue); outline-offset: 3px; }
 .paper-scale article pre code { padding: 0; background: transparent; border-radius: 0; font-size: 13px; line-height: 20px; }
 
-.paper-scale :focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 1px; }
+.paper-scale :focus-visible:not(input, textarea, [contenteditable]) { outline: 2px solid var(--accent-blue); outline-offset: 1px; }
 .paper-scale #thread-sidebar .motion-interactive { transition: background-color 80ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   :root:has(.paper-scale) .motion-popover, :root:has(.paper-scale) .motion-backdrop, .paper-scale *, .paper-scale *::before, .paper-scale *::after { animation: none !important; transition: none !important; }

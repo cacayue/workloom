@@ -1,5 +1,5 @@
 import type { Project, WorktreeSlotView } from "@workloom/contracts";
-import { AlertTriangle, Copy, Folder, FolderGit, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Copy, Folder, FolderGit, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ export interface ProjectWorktreesSectionProps {
   readonly archived: boolean;
   readonly pending?: boolean | undefined;
   readonly slotsStatus?: string | undefined;
+  readonly copiedPath?: string | null;
   readonly onCopy: (path: string) => void;
   readonly projectGit?: ProjectGitState | undefined;
   readonly dirtySlots?: ReadonlySet<string> | undefined;
@@ -29,6 +30,7 @@ export function ProjectWorktreesSection({
   archived,
   pending = false,
   slotsStatus,
+  copiedPath,
   onCopy,
   projectGit,
   dirtySlots,
@@ -124,7 +126,7 @@ export function ProjectWorktreesSection({
                 <code className="block break-all text-xs text-muted">{project.workspaceRoot}</code>
               </div>
               <Button size="iconSm" aria-label={t("copyProjectPath")} onClick={() => onCopy(project.workspaceRoot)}>
-                <Copy />
+                {copiedPath === project.workspaceRoot ? <Check className="text-sage" /> : <Copy />}
               </Button>
             </li>
           )}
@@ -152,7 +154,7 @@ export function ProjectWorktreesSection({
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <Button size="iconSm" aria-label={t("copyWorktreePath", { slot: label })} onClick={() => onCopy(slot.checkoutPath)}>
-                    <Copy />
+                    {copiedPath === slot.checkoutPath ? <Check className="text-sage" /> : <Copy />}
                   </Button>
                   {!archived && onCleanWorktree && (
                     <Button

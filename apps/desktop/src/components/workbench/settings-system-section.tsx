@@ -1,4 +1,4 @@
-import { Check, Copy, Server } from "lucide-react";
+import { Check, Copy, RotateCcw, Server } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
@@ -81,10 +81,20 @@ export function SettingsSystemSection({
 
   return (
     <div className="space-y-6">
-      {diagnostic && !diagnostic.corrupt && <div>{diagnostic.errorDetail && <p>{diagnostic.errorDetail}</p>}<Button onClick={onReload}>{t("diagnosticReload")}</Button></div>}
-      {Object.entries(state.envLocks ?? {}).map(([key,env])=><p key={key}><code>{key} · {env}</code></p>)}
+      {diagnostic?.errorDetail && !diagnostic.corrupt && <p role="alert">{diagnostic.errorDetail}</p>}
       {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
-      <SettingsSection title={t("dataGroup")}>
+      <SettingsSection title={t("dataGroup")} headerAction={diagnostic && !diagnostic.corrupt && (
+        <Button size="sm" variant="ghost" onClick={onReload}>
+          <RotateCcw className="size-3.5" aria-hidden="true" />
+          {t("diagnosticReload")}
+        </Button>
+      )}>
+        {Object.entries(state.envLocks ?? {}).map(([key, env]) => (
+          <SettingsRow key={key}
+            title={key === "baseDir" || key === "stateDir" || key === "settingsPath" ? t(key) : key}
+            status={<>{t("envLockedLabel")} · <code className="font-mono-code">{env}</code></>}
+          />
+        ))}
       {state.transfer && <LocalDrafts targets={state.transfer} />}
       {directory && <SettingsRow title={t("settingsDirectory")} control={
         <Button variant="outline" onClick={() => copy("directory", directory)}>

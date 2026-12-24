@@ -8,7 +8,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatOptionValue } from "@/features/thread/composer-options";
-import { Select } from "@/components/ui/select";
+import { SettingsSelect } from "@/components/ui/settings-control-rows";
 import type { ProvidersSettingsState } from "./settings-types";
 import {
   ModelPreferencesContext,
@@ -93,11 +93,10 @@ export function ModelPicker({
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Select
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <SettingsSelect
         aria-label={t("providersDefaultModelTitle")}
         size="md"
-        className="w-auto min-w-[200px] max-w-full"
         value={model?.key ?? AUTO_MODEL_VALUE}
         onValueChange={(nextKey) => {
           if (nextKey === AUTO_MODEL_VALUE) {
@@ -190,10 +189,10 @@ export function ModelPicker({
         return (
           <div key={d.id} className="flex items-center gap-1.5 text-xs">
             <span className="shrink-0 text-secondary">{label}</span>
-            <Select
+            <SettingsSelect
               aria-label={label}
               size="md"
-              className="w-auto min-w-[96px]"
+              className="w-auto min-w-24 @[30rem]/settings-row:w-auto"
               value={selectedOption}
               onValueChange={(nextOption) => change(nextOption)}
               options={d.options.map((o) => ({

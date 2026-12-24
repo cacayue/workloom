@@ -38,6 +38,14 @@ import { SettingsWorkspaceSection } from "./settings-workspace-section";
 const SETTINGS_NAV_SECTIONS = [
   {
     id: "general",
+    labels: [
+      "generalAppearanceGroup", "language", "theme",
+      "generalConversationGroup", "generalFollowUpTitle", "generalContinueRestartTitle",
+      "generalCollapseRepliesTitle", "generalSidebarGroup", "generalProjectSortTitle",
+      "generalGroupRunningTitle", "aboutProduct", "checkUpdates",
+      "restoreGeneralDefaults", "sortNameAsc", "sortPinnedRecent",
+      "sortRecent",
+    ],
     labelKey: "sectionGeneral",
     icon: Settings2,
     keywords: [
@@ -47,6 +55,13 @@ const SETTINGS_NAV_SECTIONS = [
   },
   {
     id: "providers",
+    labels: [
+      "providersDefaultsGroup", "providersDefaultModeTitle", "providersDefaultModelTitle",
+      "providersEnabledLabel", "advancedSettings", "providersBinaryPath",
+      "providersHomePath", "providersLaunchArgs", "providersAddModel",
+      "customModel", "hiddenGroup", "hideAll",
+      "filterModels", "runtimeExecutable", "runtimeHome",
+    ],
     labelKey: "sectionProviders",
     icon: Bot,
     keywords: [
@@ -56,6 +71,11 @@ const SETTINGS_NAV_SECTIONS = [
   },
   {
     id: "workspace",
+    labels: [
+      "projectScope", "workspaceProjectsGroup", "workspaceActiveTab",
+      "workspaceArchivedTab", "projectDirectory", "projectModel",
+      "manageWorktrees", "projectOverrides", "editName",
+    ],
     labelKey: "sectionWorkspace",
     icon: FolderGit2,
     keywords: [
@@ -64,6 +84,10 @@ const SETTINGS_NAV_SECTIONS = [
   },
   {
     id: "keybindings",
+    labels: [
+      "keybindingsNavGroup", "keybindingsSidebarGroup", "keybindingsChatGroup",
+      "keybindingsOverlayGroup",
+    ],
     labelKey: "sectionKeybindings",
     icon: Keyboard,
     keywords: [
@@ -72,6 +96,14 @@ const SETTINGS_NAV_SECTIONS = [
   },
   {
     id: "system",
+    labels: [
+      "baseDir", "stateDir", "settingsPath", "envLockedLabel",
+      "dataGroup", "workbench:transferTitle", "workbench:transferChoose",
+      "workbench:transferExport", "settingsDirectory", "systemCopyPath",
+      "systemStorageGroup", "diagnosticDetails", "diagnosticReload",
+      "systemHostGroup", "systemHostStatusTitle", "systemProviderHealthTitle",
+      "systemConfigGroup", "systemConfigHealthyTitle",
+    ],
     labelKey: "sectionSystem",
     icon: HardDrive,
     keywords: [
@@ -117,19 +149,22 @@ export function SettingsFocus({
   const normalizedQuery = filterQuery.trim().toLowerCase();
 
   const [selectedProvider, selectProvider] = useState("");
-  const [target, setTarget] = useState("");
-  const [projectScope, setProjectScope] = useState(true);
+  const [selection, setSelection] = useState({ target: "" });
+  const [projectScope, setProjectScope] = useState(projects.length > 0);
   const content = useRef<HTMLDivElement>(null);
   const matches = (value: string) => value.toLowerCase().includes(normalizedQuery);
-  const globalScopeMatch = [t("globalScope"), "全局", "global", "origin", "目录", "worktree"].some(matches);
+  const globalScopeMatch = [t("globalScope"), t("workspaceNewThreadEnv"), "新建对话", "new conversations", t("workspaceDefaultEnvTitle"),
+    t("worktreeSettings"), t("workspaceWorktreesDirTitle"), t("workspaceOriginTitle"),
+    t("workspaceEnvLocal"), t("workspaceEnvWorktree"), "工作树", "全局", "global", "origin", "目录", "worktree"].some(matches);
   const shortcuts = useShortcutLabels();
   const filteredSections = normalizedQuery
     ? SETTINGS_NAV_SECTIONS.filter((section) => {
         const label = t(section.labelKey).toLowerCase();
         if (section.id === "keybindings" && shortcuts.some(matches)) return true;
+        if (section.id === "system" && Object.values(system.envLocks ?? {}).some(matches)) return true;
         if (section.id === "providers" && providers.instances.some(i => matches(i.displayName))) return true;
         if (section.id === "workspace" && (globalScopeMatch || matches(t("projectScope")) || projects.some(i => matches(i.project.name)))) return true;
-        return label.includes(normalizedQuery) || section.keywords.some((kw) => kw.includes(normalizedQuery));
+        return matches(label) || section.labels.some(key => matches(t(key))) || section.keywords.some((kw) => kw.includes(normalizedQuery));
       })
     : SETTINGS_NAV_SECTIONS;
 
@@ -139,16 +174,34 @@ export function SettingsFocus({
   }, [activeSection]);
 
   useEffect(() => {
+    const { target } = selection;
     if (!target) return;
-    if (activeSection === "keybindings") {
-      const row = [...(content.current?.querySelectorAll('[id^="settings-kb-row-"]') ?? [])]
-        .find(item => item.textContent?.toLowerCase().includes(target));
-      row?.scrollIntoView({ block: "nearest" });
+    const panel = content.current;
+    if (!panel) return;
+    for (const fold of panel.querySelectorAll("details")) {
+      if (!fold.closest("[hidden]") && fold.textContent?.toLowerCase().includes(target)) fold.open = true;
     }
-    for (const fold of content.current?.querySelectorAll("details") ?? []) {
-      if (fold.textContent?.toLowerCase().includes(target)) fold.open = true;
+    const row = [...panel.querySelectorAll<HTMLElement>('[data-slot="settings-row"], summary, h2, label, button')]
+      .find(item => item.getClientRects().length && item.textContent?.toLowerCase().includes(target));
+    row?.scrollIntoView({ block: "center" });
+  }, [selection, activeSection]);
+
+  function chooseSection(section: SettingsSectionId) {
+    if (normalizedQuery && section === "workspace") {
+      const match = projects.find(i => matches(i.project.name));
+      setProjectScope(Boolean(match) || !globalScopeMatch);
+      if (match) callbacks.onSelectProject(match.project.id);
     }
-  }, [target, activeSection]);
+    if (normalizedQuery && section === "providers") {
+      const match = providers.instances.find(i => matches(i.displayName));
+      if (match) selectProvider(match.instanceId);
+    }
+    setSelection({ target: normalizedQuery });
+    setFilterQuery("");
+    callbacks.onChangeSection(section);
+    content.current?.scrollTo(0, 0);
+    content.current?.focus();
+  }
 
   const hasGeneralChanges = (Object.keys(generalDefaults) as (keyof GeneralSettingsState)[]).some(
     (key) => general[key] !== generalDefaults[key],
@@ -165,15 +218,27 @@ export function SettingsFocus({
           className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[208px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
         >
         <div className="p-3"><div className="mb-4 hidden px-1 pt-2 text-page-title font-semibold @[640px]/settings-shell:block">{t("title")}</div>
-          <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 material-recessed focus-within:border-strong">
+          <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 material-recessed field-frame">
             <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <Input
               type="text"
               value={filterQuery}
               onValueChange={setFilterQuery}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter" && normalizedQuery && filteredSections.length === 1) {
+                  event.preventDefault();
+                  chooseSection(filteredSections[0]!.id);
+                }
+                if (event.key === "Escape" && filterQuery) {
+                  event.stopPropagation();
+                  event.preventDefault();
+                  setFilterQuery("");
+                }
+              }}
               placeholder={t("filterPlaceholder")}
               aria-label={t("filterAriaLabel")}
-              className="min-w-0 flex-1 rounded-sm bg-transparent text-xs text-primary placeholder:text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-strong"
+              className="field-editor min-w-0 flex-1 bg-transparent text-xs text-primary placeholder:text-muted"
             />
             {filterQuery ? (
               <Button
@@ -210,22 +275,7 @@ export function SettingsFocus({
                         ref={active ? activeTabRef : undefined}
                         type="button"
                         aria-current={active ? "page" : undefined}
-                        onClick={() => {
-                          if (normalizedQuery && section.id === "workspace") {
-                            const match = projects.find(i => matches(i.project.name));
-                            setProjectScope(Boolean(match) || !globalScopeMatch);
-                            if (match) callbacks.onSelectProject(match.project.id);
-                          }
-                          if (normalizedQuery && section.id === "providers") {
-                            const match = providers.instances.find(i => matches(i.displayName));
-                            if (match) selectProvider(match.instanceId);
-                          }
-                          setTarget(normalizedQuery);
-                          setFilterQuery("");
-                          callbacks.onChangeSection(section.id);
-                          content.current?.scrollTo(0, 0);
-                          content.current?.focus();
-                        }}
+                        onClick={() => chooseSection(section.id)}
                         className={cn(
                           "relative isolate flex w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-left text-ui font-medium whitespace-nowrap motion-interactive",
                           active

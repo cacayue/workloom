@@ -215,7 +215,7 @@ export function TiptapComposer({
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": inputAriaLabel,
-        class: "outline-none focus:outline-none focus-visible:outline-none -m-1 block min-h-[calc(2lh+0.5rem)] max-h-52 overflow-y-auto p-1 text-[14px]/relaxed text-primary",
+        class: "field-editor -m-1 block min-h-[calc(2lh+0.5rem)] max-h-52 overflow-y-auto p-1 text-[14px]/relaxed text-primary",
       },
       handlePaste: (_view, event) => {
         const content = event.clipboardData && pastedContent(event.clipboardData);
@@ -486,7 +486,7 @@ export function TiptapComposer({
       <div
         ref={shellRef}
         className={cn(
-          "rounded-composer border border-hairline bg-elevated shadow-composer motion-interactive focus-within:border-strong",
+          "rounded-composer border border-hairline bg-elevated shadow-composer motion-interactive field-frame",
           disabled && "opacity-70",
         )}
       >

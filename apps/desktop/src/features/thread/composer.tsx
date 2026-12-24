@@ -238,7 +238,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                 </div>
                 <div className="min-w-0 space-y-1.5 border-l border-hairline p-2">
                   <Input ref={input} aria-label={t("searchModels")} placeholder={t("searchModels")} value={search} onValueChange={setSearch}
-                    className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs focus-visible:border-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-strong/40 placeholder:text-secondary" />
+                    className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs placeholder:text-secondary" />
                   <div className="max-h-52 overflow-y-auto" aria-label={t("availableModels")}>
                     {models.map(model => {
                       const selected = selectedProvider === viewed && selectedModel === model;

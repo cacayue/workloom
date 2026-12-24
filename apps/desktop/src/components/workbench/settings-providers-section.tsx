@@ -4,8 +4,8 @@ import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { useModelPreferences } from "./model-preferences-context";
 import { ModelPicker } from "./settings-model-picker";
 import { Input } from "@base-ui/react/input";
-import { Switch } from "@base-ui/react/switch";
-import type { CustomModelSetting, RuntimeMode } from "@workloom/contracts";
+import { SettingsSwitch } from "@/components/ui/settings-control-rows";
+import { defaultServerSettings, type CustomModelSetting, type RuntimeMode } from "@workloom/contracts";
 import { Plus, RotateCcw, Star, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,15 +18,6 @@ function parseCustomModel(model: CustomModelSetting): {
   readonly name?: string | undefined;
 } {
   return typeof model === "string" ? { slug: model } : model;
-}
-
-function Toggle({ label, checked, disabled, change }: {
-  label: string; checked: boolean; disabled?: boolean; change: (value: boolean) => void;
-}) {
-  return <Switch.Root aria-label={label} checked={checked} disabled={disabled} onCheckedChange={change}
-    className="flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full border border-strong bg-canvas p-0.5 disabled:cursor-not-allowed data-checked:border-ink data-checked:bg-ink">
-    <Switch.Thumb className="size-2.5 rounded-full bg-muted motion-safe:transition-transform data-checked:translate-x-3 data-checked:bg-ink-fg" />
-  </Switch.Root>;
 }
 
 function BlurCommitTextInput({
@@ -50,7 +41,7 @@ function BlurCommitTextInput({
 }) {
   const [draft, setDraft] = useState(value);
   const [synced, setSynced] = useState(value);
-  const [savedFlash, setSavedFlash] = useState(false);
+  const [submitted, setSubmitted] = useState<string>();
 
   if (synced !== value) {
     setSynced(value);
@@ -65,8 +56,8 @@ function BlurCommitTextInput({
       setDraft(value);
       return;
     }
+    setSubmitted(trimmed);
     onCommit(trimmed);
-    setSavedFlash(true);
   }
 
   return (
@@ -81,15 +72,16 @@ function BlurCommitTextInput({
         aria-invalid={Boolean(error) || undefined}
         onValueChange={(next) => {
           setDraft(next);
-          setSavedFlash(false);
+          setSubmitted(undefined);
         }}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") {
             event.preventDefault();
-            commit();
-          } else if (event.key === "Escape") {
+            event.currentTarget.blur();
+          } else if (event.key === "Escape" && draft !== value) {
+            event.stopPropagation();
             event.preventDefault();
             setDraft(value);
           }
@@ -102,7 +94,7 @@ function BlurCommitTextInput({
         </p>
       ) : dirty ? (
         <p className="text-[11px] text-muted">{blurHint}</p>
-      ) : savedFlash ? (
+      ) : submitted === value ? (
         <p className="text-[11px] text-sage">{savedHint}</p>
       ) : null}
     </div>
@@ -140,7 +132,7 @@ function ProviderInstanceCard({
   const compactName = instance.displayName.length > 32;
   const query = filter.trim().toLowerCase();
   const filtered = catalog.filter(m => (m.label + " " + m.model).toLowerCase().includes(query));
-  const visible = catalog.filter(m => !hidden[m.key]);
+  const visible = filtered.filter(m => !hidden[m.key]);
   const id = instance.instanceId;
   const launchFields = ([
     { key: "binaryPath", suffix: "binary", label: t("providersBinaryPath"),
@@ -208,14 +200,14 @@ function ProviderInstanceCard({
       {instance.enabled && <div className="space-y-2 border-t border-hairline px-4 pt-3">
         <div className="flex flex-wrap items-center gap-1">
           <Input aria-label={t("filterModels")} placeholder={t("filterModels")} value={filter} onValueChange={setFilter}
-            className="h-7 min-w-24 flex-1 rounded-md border border-hairline bg-canvas px-2" />
-          <Button size="sm" disabled={!visible.length} onClick={() => hideModels(id, visible.map(m => m.model))}>{t("hideAll")}</Button>
+            className="h-8 min-w-28 flex-1 rounded-md border border-strong bg-canvas px-2.5 text-ui" />
+          <Button size="sm" disabled={!visible.length} onClick={() => hideModels(id, visible.map(m => m.model))}>{t(query ? "hideMatching" : "hideAll")}</Button>
           {(!controls || fields?.includes("customModels")) && <Button size="sm" onClick={() => setAdding(!adding)} aria-expanded={adding}>
             <Plus className="size-3.5" />{t("customModel")}</Button>}
         </div>
         {adding && <form className="flex gap-2" onSubmit={event => { event.preventDefault(); submitModel(); }}>
           <Input value={newModelSlug} onValueChange={setNewModelSlug} aria-label={t("providersCustomModelSlugPlaceholder")}
-            placeholder={t("providersCustomModelSlugPlaceholder")} className="h-7 min-w-0 flex-1 rounded-md border border-hairline bg-canvas px-2 font-mono-code" />
+            placeholder={t("providersCustomModelSlugPlaceholder")} className="h-8 min-w-0 flex-1 rounded-md border border-strong bg-canvas px-2.5 font-mono-code" />
           <Button variant="outline" size="sm" type="submit" disabled={!newModelSlug.trim() || catalog.some(m => m.model === newModelSlug.trim())}>{t("providersAddModel")}</Button>
         </form>}
         {query && !filtered.length && <p className="py-2 text-secondary">{t("noMatches")}</p>}
@@ -226,11 +218,11 @@ function ProviderInstanceCard({
               <Button size="iconSm" aria-label={t("favoriteModel") + " " + m.model} aria-pressed={!!favorites[m.key]}
                 onClick={() => flag(m.key, "favorites")}><Star className={favorites[m.key] ? "fill-current text-amber" : ""} /></Button>
               <div className="min-w-0 flex-1">
-                <strong className="break-words">{m.label}</strong>
+                <strong className="break-words text-ui font-medium">{m.label}</strong>
               </div>
               {(!controls || fields?.includes("customModels")) && instance.customModels.some(c => parseCustomModel(c).slug === m.model) &&
                 <Button size="iconSm" aria-label={t("providersRemoveModel", { slug: m.model })} onClick={() => onRemoveCustomModel(m.model)}><X /></Button>}
-              <Toggle label={t("showModel") + " " + m.model} checked={!off} change={() => flag(m.key, "hidden")} />
+              <SettingsSwitch aria-label={t("showModel") + " " + m.model} checked={!off} onCheckedChange={() => flag(m.key, "hidden")} />
             </div>);
           if (!off) return <div key="visible">{items}</div>;
           return <details key="hidden" open={Boolean(query)} className="border-t border-hairline pt-3 text-secondary">
@@ -282,9 +274,8 @@ export function SettingsProvidersSection({
           id="settings-row-default-model"
           title={t("providersDefaultModelTitle")}
           envLocked={state.envLocks?.defaultModelKey}
-        >
-          <ModelPicker scope="global" />
-        </SettingsRow>
+          control={<ModelPicker scope="global" />}
+        />
 
         <SettingsSelectRow<RuntimeMode>
           id="settings-row-default-mode"
@@ -297,14 +288,14 @@ export function SettingsProvidersSection({
             value: mode,
             label: t(RUNTIME_MODE_LABEL_KEYS[mode]),
           }))}
-          isModified={state.defaultRuntimeMode !== "auto"}
+          isModified={state.defaultRuntimeMode !== defaultServerSettings.defaultRuntimeMode}
           resetLabel={t("resetRow")}
           onReset={onResetDefaultRuntimeMode}
           envLocked={state.envLocks?.defaultRuntimeMode}
         />
       </details>
       {active && <div className="grid grid-cols-1 md:@[820px]/settings-shell:grid-cols-[208px_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-1 rounded-lg bg-subtle p-2">
+        <div className="min-w-0 self-start space-y-1 rounded-lg bg-subtle p-2">
           {instances.map(i => <div key={i.instanceId} className={"flex items-center gap-2 rounded-md pr-2 " +
             (active === i ? "bg-active" : "hover:bg-hover")}>
             <button type="button" aria-current={active === i} onClick={() => select(i.instanceId)}
@@ -314,8 +305,8 @@ export function SettingsProvidersSection({
                 <span className="block truncate font-medium" title={i.displayName}>{i.displayName}</span>
               </span>
             </button>
-            <Toggle label={t("providersEnabledLabel") + " " + i.displayName} checked={i.enabled} disabled={!!i.envLocks?.enabled}
-              change={enabled => { select(i.instanceId); onToggleProviderEnabled(i.instanceId, enabled); }} />
+            <SettingsSwitch aria-label={t("providersEnabledLabel") + " " + i.displayName} checked={i.enabled} disabled={!!i.envLocks?.enabled}
+              onCheckedChange={enabled => { select(i.instanceId); onToggleProviderEnabled(i.instanceId, enabled); }} />
           </div>)}
         </div>
         <ProviderInstanceCard controls={controls} key={active.instanceId} instance={active}

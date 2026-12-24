@@ -11,12 +11,13 @@ import { Check, Copy, Layers } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { FormField, ToggleField } from "@/components/ui/form-field";
+import { SettingsSwitch } from "@/components/ui/settings-control-rows";
+import { FormField } from "@/components/ui/form-field";
 import {
   SettingsRow,
   SettingsSelectRow,
 } from "@/components/ui/settings-primitives";
-import { Select } from "@/components/ui/select";
+import { SettingsSelect } from "@/components/ui/settings-control-rows";
 import { ProjectWorktreesSection } from "./project-worktrees-section";
 import type { WorkspaceProjectAsset } from "./settings-types";
 
@@ -41,7 +42,7 @@ export function SelectedProjectPanel({
   readonly globalEnv: ThreadEnvMode | null;
   readonly globalMode: string;
   readonly asset: WorkspaceProjectAsset;
-  readonly copiedPath: boolean;
+  readonly copiedPath: string | null;
   readonly onCopy: (path: string) => void;
   readonly onRename: (name: string) => void;
   readonly onPin: (pinned: boolean) => void;
@@ -73,9 +74,9 @@ export function SelectedProjectPanel({
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-active text-primary">
             <Layers className="size-5" aria-hidden="true" />
           </span>
-          <Select
+          <SettingsSelect
             aria-label={t("settings:workspaceSelectProject")}
-            className="w-auto min-w-0 max-w-full px-0 text-heading tracking-tight sm:max-w-[48%]"
+            className="min-w-0 w-[calc(100%-3.25rem)] sm:w-60 sm:max-w-[48%]"
             value={asset.project.id}
             onValueChange={onSelectProject}
             options={projects.map(({ project }) => ({
@@ -103,12 +104,10 @@ export function SelectedProjectPanel({
               >
                 {t("settings:editName")}
               </Button>
-              <ToggleField
-                label={t("workbench:pinInSidebar")}
-                disabled={archived}
-                checked={asset.pinned}
-                onChange={onPin}
-              />
+              <label className="flex cursor-pointer items-center gap-3 text-ui">
+                {t("workbench:pinInSidebar")}
+                <SettingsSwitch checked={asset.pinned} onCheckedChange={onPin} />
+              </label>
             </div>
           )}
         </div>
@@ -153,7 +152,7 @@ export function SelectedProjectPanel({
             aria-label={t("workbench:copyProjectPath")}
             onClick={() => onCopy(asset.project.workspaceRoot)}
           >
-            {copiedPath ? (
+            {copiedPath === asset.project.workspaceRoot ? (
               <Check className="size-3.5 text-sage" aria-hidden="true" />
             ) : (
               <Copy className="size-3.5" aria-hidden="true" />
@@ -246,6 +245,7 @@ export function SelectedProjectPanel({
             busySlots={asset.busySlots}
             archived={archived}
             slotsStatus={asset.slotsStatus}
+            copiedPath={copiedPath}
             onCopy={onCopy}
             projectGit={asset.projectGit}
             dirtySlots={asset.dirtySlots}

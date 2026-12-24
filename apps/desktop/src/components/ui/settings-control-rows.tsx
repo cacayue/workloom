@@ -1,10 +1,35 @@
 import type { SettingsSwitchRowProps, SettingsSelectRowProps, SettingsSegmentedRowProps } from "./settings-primitives";
 import { Switch } from "@base-ui/react/switch";
-import { useId } from "react";
+import { useId, type ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 import { SegmentedControl } from "./segmented-control";
-import { Select } from "./select";
+import { Select, type SelectProps } from "./select";
 import { SettingsRow } from "./settings-layout";
+
+export function SettingsSelect<T extends string>({ className, ...props }: SelectProps<T>) {
+  return (
+    <Select
+      {...props}
+      className={cn(
+        "h-8 w-full max-w-full border-strong px-3 text-ui focus-visible:ring-2 focus-visible:ring-strong",
+        "@[30rem]/settings-row:w-60",
+        className,
+      )}
+      popupClassName="[&_[role=option]]:py-2 [&_[role=option]]:text-ui [&_[data-highlighted]]:ring-1 [&_[data-highlighted]]:ring-inset [&_[data-highlighted]]:ring-strong"
+    />
+  );
+}
+
+export function SettingsSwitch(props: ComponentProps<typeof Switch.Root>) {
+  return (
+    <Switch.Root
+      {...props}
+      className="flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-strong bg-canvas p-0.5 material-recessed motion-interactive focus-visible:ring-2 focus-visible:ring-strong disabled:cursor-not-allowed disabled:opacity-60 data-checked:border-ink data-checked:bg-ink data-checked:shadow-none"
+    >
+      <Switch.Thumb className="size-3.5 rounded-full bg-muted motion-safe:transition-transform data-checked:translate-x-4 data-checked:bg-ink-fg" />
+    </Switch.Root>
+  );
+}
 
 export function SettingsSwitchRow({
   id,
@@ -43,17 +68,14 @@ export function SettingsSwitchRow({
       inlineControl
       className={className}
       control={
-        <Switch.Root
+        <SettingsSwitch
           id={switchId}
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
           disabled={locked}
           checked={checked}
           onCheckedChange={onCheckedChange}
-          className="flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-hairline bg-canvas p-0.5 material-recessed motion-interactive disabled:cursor-not-allowed data-checked:border-ink data-checked:bg-ink data-checked:shadow-none"
-        >
-          <Switch.Thumb className="size-3.5 rounded-full bg-muted motion-safe:transition-transform data-checked:translate-x-4 data-checked:bg-ink-fg" />
-        </Switch.Root>
+        />
       }
     />
   );
@@ -100,7 +122,7 @@ export function SettingsSelectRow<T extends string = string>({
       disabled={disabled}
       className={className}
       control={
-        <Select<T>
+        <SettingsSelect<T>
           id={selectId}
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
@@ -110,7 +132,7 @@ export function SettingsSelectRow<T extends string = string>({
           placeholder={placeholder}
           size={size}
           disabled={locked}
-          className={cn("w-full min-w-[180px] @[30rem]/settings-row:w-[216px]", controlClassName)}
+          className={controlClassName}
         />
       }
     />

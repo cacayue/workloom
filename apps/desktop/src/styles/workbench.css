@@ -14,6 +14,17 @@
   :focus-visible { outline: 1.5px solid var(--text-secondary); outline-offset: 1px; }
 }
 
+/* Text focus belongs to one boundary. Buttons inside a field keep their own outline. */
+.field-frame:has(.field-editor:focus-visible),
+:is(input, textarea).border:focus-visible:not([aria-invalid="true"]) {
+  border-color: var(--text-secondary);
+}
+
+.field-frame .field-editor:focus-visible,
+:is(input, textarea).border:focus-visible:not([aria-invalid="true"]) {
+  outline: none;
+}
+
 @utility font-mono-code {
   @apply font-mono tabular-nums;
 }

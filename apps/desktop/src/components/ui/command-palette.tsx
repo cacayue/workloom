@@ -45,13 +45,13 @@ export function CommandPaletteHeader({
 }: CommandPaletteHeaderProps) {
   const { className, ...rest } = inputProps;
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2.5">
+    <div className="field-frame flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2.5">
       {startAddon ? <div className="flex shrink-0 items-center text-muted">{startAddon}</div> : null}
       <input
         ref={inputRef}
         {...rest}
         className={cn(
-          "min-w-0 flex-1 bg-transparent text-sm text-primary outline-none placeholder:text-muted",
+          "field-editor min-w-0 flex-1 bg-transparent text-sm text-primary placeholder:text-muted",
           className,
         )}
       />

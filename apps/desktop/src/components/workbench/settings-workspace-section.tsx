@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   SettingsRow,
-  SettingsSection,
   SettingsSelectRow,
   SettingsSwitchRow,
 } from "@/components/ui/settings-primitives";
@@ -83,7 +82,7 @@ export function SettingsWorkspaceSection({
   );
   const [syncedDir, setSyncedDir] = useState(policy.worktreesDirectory);
   const [copyFailed, setCopyFailed] = useState(false);
-  const [copiedPath, setCopiedPath] = useState(false);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
 
   if (syncedDir !== policy.worktreesDirectory) {
     setSyncedDir(policy.worktreesDirectory);
@@ -121,16 +120,12 @@ export function SettingsWorkspaceSection({
           </button>
         ))}
       </div>
-      <div hidden={projectScope}>
-      <SettingsSection
-        id="settings-workspace-policy"
-        title={t("workspacePolicyGroup")}
-      >
+      <div hidden={projectScope} id="settings-workspace-policy" className="divide-y divide-hairline">
         <SettingsSelectRow<WorkspaceEnvOptionValue>
           className="py-2"
           id="settings-row-default-env-mode"
           controlId="settings-default-env-mode"
-          title={t("workspaceDefaultEnvTitle")}
+          title={t("workspaceNewThreadEnv")}
           value={policy.defaultThreadEnvMode ?? DEFAULT_ENV_PROJECT_DECIDES}
           onValueChange={(next) => {
             onChangePolicy(
@@ -153,10 +148,10 @@ export function SettingsWorkspaceSection({
         />
 
         <details
-          className="px-2 py-1"
+          className="py-1"
           open={!!policy.worktreesDirectoryError || undefined}
         >
-          <summary className="settings-fold">{t("worktreeSettings")}</summary>
+          <summary className="settings-fold px-0!">{t("worktreeSettings")}</summary>
           <SettingsRow
             id="settings-row-worktrees-dir"
             title={t("workspaceWorktreesDirTitle")}
@@ -177,6 +172,7 @@ export function SettingsWorkspaceSection({
                   onValueChange={setWorktreesDirDraft}
                   onBlur={() => {
                     const trimmed = worktreesDirDraft.trim();
+                    setWorktreesDirDraft(trimmed);
                     if (trimmed !== policy.worktreesDirectory)
                       onChangePolicy("worktreesDirectory", trimmed);
                   }}
@@ -184,10 +180,9 @@ export function SettingsWorkspaceSection({
                     if (event.nativeEvent.isComposing) return;
                     if (event.key === "Enter") {
                       event.preventDefault();
-                      const trimmed = worktreesDirDraft.trim();
-                      if (trimmed !== policy.worktreesDirectory)
-                        onChangePolicy("worktreesDirectory", trimmed);
-                    } else if (event.key === "Escape") {
+                      event.currentTarget.blur();
+                    } else if (event.key === "Escape" && worktreesDirDraft !== policy.worktreesDirectory) {
+                      event.stopPropagation();
                       event.preventDefault();
                       setWorktreesDirDraft(policy.worktreesDirectory);
                     }
@@ -217,7 +212,6 @@ export function SettingsWorkspaceSection({
             envLocked={policy.envLocks?.newWorktreesStartFromOrigin}
           />
         </details>
-      </SettingsSection>
       </div>
 
       <section hidden={!projectScope} id="settings-workspace-projects" className="space-y-3">
@@ -267,7 +261,7 @@ export function SettingsWorkspaceSection({
         {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
         {selectedAsset ? (
           <SelectedProjectPanel
-            key={selectedAsset.project.id}
+            key={`${selectedAsset.project.id}:${selectedAsset.project.status}`}
             projects={visibleProjects}
             onSelectProject={onSelectProject}
             asset={selectedAsset}
@@ -279,11 +273,12 @@ export function SettingsWorkspaceSection({
                 await onCopyPath(path);
                 setCopyFailed(false);
               } catch {
+                setCopiedPath(null);
                 setCopyFailed(true);
                 return;
               }
-              setCopiedPath(true);
-              window.setTimeout(() => setCopiedPath(false), 1500);
+              setCopiedPath(path);
+              window.setTimeout(() => setCopiedPath(current => current === path ? null : current), 1500);
             }}
             onRename={(name) => onRenameProject(selectedAsset.project.id, name)}
             onPin={(pinned) => onPinProject(selectedAsset.project.id, pinned)}
