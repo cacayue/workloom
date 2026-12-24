@@ -214,7 +214,7 @@ export function PresetListView({
                             </span>
                           </Badge>
                         )}
-                        {scopeProject && <Badge tone="neutral">{scopeProject}</Badge>}
+                        {scopeProject && <Badge tone="neutral" truncate>{scopeProject}</Badge>}
                       </div>
 
                       {(preset.description || (!available && unavailableReason)) && (
