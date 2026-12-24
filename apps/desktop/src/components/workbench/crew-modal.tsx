@@ -352,7 +352,7 @@ export function CrewModalView({
                           {hasInvalidMembers ? (
                             <Badge tone="amber">{t("crewInvalidMembers", { count: invalidCount })}</Badge>
                           ) : null}
-                          {scopeProject && <Badge tone="neutral">{scopeProject}</Badge>}
+                          {scopeProject && <Badge tone="neutral" truncate>{scopeProject}</Badge>}
                         </div>
                         {crew.description && (
                           <p className="truncate text-xs text-secondary" title={crew.description}>{crew.description}</p>
