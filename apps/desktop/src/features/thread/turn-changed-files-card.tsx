@@ -29,7 +29,7 @@ export function RunChangedFilesCard({ threadId, runId, tools, ...props }: Props 
     queryFn: ({ signal }) => api.threads.gitDiffSummary({ params: { threadId }, query: { scope: "turn", runId } }, { signal }) });
   const summary = !result.isError && !result.isFetching && result.data?.kind === "ready" ? result.data.summary : undefined;
   if (summary?.source === "checkpoint" && summary.runId === runId) {
-    return <TurnChangedFilesCard {...props} summary={summary} defaultOpen />;
+    return <TurnChangedFilesCard {...props} summary={summary} />;
   }
   if (result.isPending || (!props.files.length && !props.incomplete)) return null;
   return <ToolReport count={props.files.length} tools={tools.filter(call => call.status === "completed" && call.actionKind === "edit")} />;

@@ -1,3 +1,6 @@
+import { LiveTask, UserProgress } from "@/features/thread/latest-process";
+import { Collapsible } from "@base-ui/react/collapsible";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { TurnStats } from "./change-review";
 import { ReviewText, ReviewTranscript } from "./review-transcript";
 import { ReviewApproval, ReviewComposer } from "./review-composer";
@@ -9,7 +12,7 @@ import {
 import { ReviewCalls } from "./review-calls";
 
 import { useRef, useState, useLayoutEffect } from "react";
-import type { PendingRequest, ThreadToolCall } from "@workloom/contracts";
+import type { LivePlan, PendingRequest, ThreadToolCall } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { TurnDiffTreeCard } from "@/features/thread/turn-diff-tree-card";
 import { Inspector, type ReviewScope } from "./stream-review-inspector";
@@ -25,6 +28,8 @@ export type Phase =
   | "已停止";
 type ActiveTab = number | { thread: string; report: boolean };
 interface Props {
+  plan?: LivePlan;
+  concise?: boolean;
   members: readonly ReviewMember[];
   approval: PendingRequest;
 
@@ -53,6 +58,8 @@ export function StreamReview({
   phase,
   elapsed,
   onAction,
+  plan,
+  concise = false,
   open = false,
 }: Props) {
   const [openedMembers, remember] = useState<string[]>([]);
@@ -153,63 +160,88 @@ export function StreamReview({
             <p className="ml-auto w-fit rounded-xl bg-subtle px-4 py-3">
               {prompt}
             </p>
+            {concise && (
+              <UserProgress
+                key={phase}
+                calls={calls}
+                label={
+                  <>
+                    {phase === "已完成"
+                      ? "工作了"
+                      : phase === "运行中"
+                        ? "已工作"
+                        : phase}{" "}
+                    {elapsed.replace(/^(\d+):(\d{2})$/, "$1 分 $2 秒")}
+                  </>
+                }
+              />
+            )}
             <ReviewText text={first} />
-            <div>
-              <div className="flex items-center gap-2 text-xs text-secondary">
-                <button
-                  aria-expanded={expanded}
-                  className="flex min-w-0 items-center gap-2 hover:text-primary"
-                  onClick={() => expand(!expanded)}
-                >
-                  <span>{expanded ? "⌄" : "›"}</span>
-                  <span
-                    title={action}
-                    className={
-                      phase === "运行中" ? "review-action truncate" : "truncate"
-                    }
-                  >
-                    {action}
-                  </span>
-                  <span className="shrink-0 tabular-nums">
-                    {elapsed} · {calls.length} 步
-                  </span>
-                </button>
-                {!!failed.length && (
-                  <button
-                    className="shrink-0 text-danger"
-                    onClick={() => {
-                      expand(true);
-                      const call = failed[failure % failed.length]!;
-                      next(failure + 1);
-                      requestAnimationFrame(() => {
-                        const item =
-                          list.current?.querySelector<HTMLDetailsElement>(
-                            `details[data-call="${CSS.escape(call.toolCallId)}"]`,
-                          );
-                        if (item) {
-                          item.open = true;
-                          item.querySelector("summary")?.focus();
-                        }
-                      });
-                    }}
-                  >
-                    {failed.length} 次失败
-                  </button>
-                )}
-                {!done && (
-                  <button className="shrink-0" onClick={() => onAction("停止")}>
-                    停止
-                  </button>
-                )}
-              </div>
-              <div
-                ref={list}
-                hidden={!expanded}
-                className="mt-2 border-l border-hairline pl-2 text-xs leading-6 text-secondary"
-              >
-                <ReviewCalls calls={calls} />
-              </div>
-            </div>
+            {!concise && (
+              <Collapsible.Root open={expanded} onOpenChange={expand}>
+                <div className="flex items-center gap-2 text-xs text-secondary">
+                  <Collapsible.Trigger className="flex min-w-0 items-center gap-2 hover:text-primary">
+                    <span
+                      aria-hidden
+                      className="transition-transform motion-reduce:transition-none data-[open=true]:rotate-90"
+                      data-open={expanded}
+                    >
+                      ›
+                    </span>
+                    <span
+                      title={action}
+                      className={
+                        phase === "运行中"
+                          ? "review-action truncate"
+                          : "truncate"
+                      }
+                    >
+                      {action}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {elapsed} · {calls.length} 步
+                    </span>
+                  </Collapsible.Trigger>
+                  {!!failed.length && (
+                    <button
+                      className="shrink-0 text-danger"
+                      onClick={() => {
+                        expand(true);
+                        const call = failed[failure % failed.length]!;
+                        next(failure + 1);
+                        requestAnimationFrame(() => {
+                          const item =
+                            list.current?.querySelector<HTMLDetailsElement>(
+                              `details[data-call="${CSS.escape(call.toolCallId)}"]`,
+                            );
+                          if (item) {
+                            item.open = true;
+                            item.querySelector("summary")?.focus();
+                          }
+                        });
+                      }}
+                    >
+                      {failed.length} 次失败
+                    </button>
+                  )}
+                  {!done && (
+                    <button
+                      className="shrink-0"
+                      onClick={() => onAction("停止")}
+                    >
+                      停止
+                    </button>
+                  )}
+                </div>
+                <CollapsiblePanel keepMounted>
+                  <div ref={list} className="pt-2">
+                    <div className="border-l border-hairline pl-2 text-xs leading-6 text-secondary">
+                      <ReviewCalls calls={calls} />
+                    </div>
+                  </div>
+                </CollapsiblePanel>
+              </Collapsible.Root>
+            )}
             {phase === "等待输入" && (
               <Button variant="outline" onClick={() => onAction("继续")}>
                 使用中文标题继续
@@ -225,6 +257,13 @@ export function StreamReview({
               />
             )}
             {answered && <ReviewText text={last} />}
+            {concise && phase === "运行中" && (
+              <LiveTask
+                plan={plan}
+                calls={calls}
+                stop={() => onAction("停止")}
+              />
+            )}
             {phase === "连接中断" && (
               <output className="block text-sm text-secondary">
                 尚未收到后续进度，已保留当前记录。{" "}
@@ -233,22 +272,28 @@ export function StreamReview({
                 </Button>
               </output>
             )}
+            {concise && phase === "执行失败" && (
+              <p role="alert">没能完成索引更新，验收入口仍需核对。</p>
+            )}
             {(phase === "已停止" || phase === "执行失败") && (
               <Button onClick={() => onAction("重试")}>重试</Button>
             )}
-            <TurnDiffTreeCard
-              heading={
-                <h2 tabIndex={-1} ref={heading} className="font-semibold">
-                  本轮变更{" "}
-                  {main.summary.total.truncated &&
-                    `· 已显示 ${main.summary.files.length} / 总量 ${main.summary.total.fileCount}`}
-                </h2>
-              }
-              activePath={visible && tab === 0 ? currentPath : undefined}
-              summary={main.summary}
-              onOpenDiff={(b) => reveal(b)}
-              onSelectFile={(path, b) => reveal(b, path)}
-            />
+            {(!concise || phase === "已完成") && (
+              <TurnDiffTreeCard
+                defaultOpen={!concise}
+                heading={
+                  <h2 tabIndex={-1} ref={heading} className="font-semibold">
+                    本轮变更{" "}
+                    {main.summary.total.truncated &&
+                      `· 已显示 ${main.summary.files.length} / 总量 ${main.summary.total.fileCount}`}
+                  </h2>
+                }
+                activePath={visible && tab === 0 ? currentPath : undefined}
+                summary={main.summary}
+                onOpenDiff={(b) => reveal(b)}
+                onSelectFile={(path, b) => reveal(b, path)}
+              />
+            )}
           </ReviewTranscript>
           {phase === "等待审批" && (
             <div className="mx-auto w-full max-w-3xl px-4">

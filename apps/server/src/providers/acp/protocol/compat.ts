@@ -1,5 +1,8 @@
 import * as Schema from "effect/Schema";
 import type * as V2 from "./_generated/schema.gen.ts";
+import { PlanEntry } from "./_generated/schema.gen.ts";
+
+export const isPlanEntries = Schema.is(Schema.Array(PlanEntry));
 
 type Meta = AcpMeta | null;
 type AcpMeta = NonNullable<V2.InitializeRequest["_meta"]>;

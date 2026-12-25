@@ -130,3 +130,14 @@ export const ReclaimAfterDisconnect: Story = { args: { path: "/?threadId=refund"
 } }, play: async ({ canvas }) => {
   await canvas.findByRole("button", { name: i18n.t("stopRun") }, { timeout: 8000 });
 } };
+
+
+export const LiveTaskProgress: Story = {
+  parameters: { scene: "conversation", fixture: {
+    history: true, providers: providersByState, attempts: [historyAttempts],
+    plan: [
+      { step: "核对退款上限", status: "completed" },
+      { step: "检查导出凭证", status: "inProgress" },
+    ],
+  } },
+};

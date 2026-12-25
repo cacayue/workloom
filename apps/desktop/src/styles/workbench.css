@@ -342,11 +342,26 @@ details[open] > .settings-fold::after {
   rotate: 225deg;
 }
 
+.review-fold > summary {
+  list-style: none;
+}
+
+.review-fold > summary::before {
+  content: "›";
+  @apply mr-2 inline-block;
+}
+
+.review-fold[open] > summary::before {
+  rotate: 90deg;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .review-fold:not([data-motion-suppressed="true"] *),
   details:has(> .settings-fold):not([data-motion-suppressed="true"] *) {
     interpolate-size: allow-keywords;
 
-    & > .settings-fold::after {
+    & > .settings-fold::after,
+    & > summary::before {
       transition: rotate var(--motion-normal) var(--ease-out);
     }
 

@@ -1,5 +1,6 @@
 import { Effect, Deferred } from "effect";
-import type { PendingRequest, AttemptUsage } from "@workloom/contracts";
+import { isPlanEntries } from "./protocol/compat.ts";
+import type { LivePlan, PendingRequest, AttemptUsage } from "@workloom/contracts";
 import type {
   ProviderSessionEvent,
   ProviderTurnRef,
@@ -33,6 +34,7 @@ export function begin(
   const replies = new Map<string, (decision: string) => void>();
   const tools = new Map<string, ToolCallUpdate>();
   const compactionSummaries = new Map<string, string>();
+  const plans = new Map<string | null, LivePlan>();
   const running = new Set<string>();
   let stopping = false,
     ended = false,
@@ -128,6 +130,20 @@ export function begin(
         ...(summary && { summary }),
         ...(errorMessage && { errorMessage }),
       });
+      return;
+    }
+    if (u.sessionUpdate === "plan" || u.sessionUpdate === "plan_update" || u.sessionUpdate === "plan_removed") {
+      const id = u.sessionUpdate === "plan" ? null : u.sessionUpdate === "plan_removed" ? u.planId : u.plan.planId;
+      const entries = u.sessionUpdate === "plan" ? u.entries
+        : u.sessionUpdate === "plan_update" && u.plan.type === "items" && isPlanEntries(u.plan.entries) ? u.plan.entries : [];
+      const plan = entries.flatMap<LivePlan[number]>(({ content, status }) => {
+        if (status === "in_progress") return [{ step: content, status: "inProgress" }];
+        if (status === "completed" || status === "pending") return [{ step: content, status }];
+        return [];
+      });
+      if (plan.length) plans.set(id, plan);
+      else plans.delete(id);
+      publish({ ...envelope(), type: "turn.plan", plan: Array.from(plans.values()).flat() });
       return;
     }
     if (u.sessionUpdate === "usage_update")

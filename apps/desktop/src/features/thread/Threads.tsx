@@ -189,7 +189,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
-          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={<>{banners}{!queueInTranscript && delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
+          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} sideGutter={sideGutter} banners={<>{banners}{!queueInTranscript && delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
             onQuote={text => {
               const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
               const doc = composer.chipDoc;

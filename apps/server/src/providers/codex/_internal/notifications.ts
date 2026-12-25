@@ -1,4 +1,4 @@
-import type { ServerProviderUsageLimits } from "@workloom/contracts";
+import { livePlanSchema, type ServerProviderUsageLimits } from "@workloom/contracts";
 import { mapLimits } from "./usage-limits.ts";
 import type { ProviderSessionId } from "@workloom/contracts";
 import type { ProviderTurnRef } from "@workloom/provider-core";
@@ -145,6 +145,16 @@ export function makeNotificationHandler(options: Options) {
   const texts = new Map<string, TurnText>();
   return (event: CodexServerNotification) => {
     if (isUnknownServerNotification(event)) {
+      if (event.method === "turn/plan/updated" && isObject(event.params)) {
+        const { threadId, turnId, plan } = event.params;
+        const parsed = livePlanSchema.safeParse(plan);
+        if (typeof threadId !== "string" || typeof turnId !== "string" || !parsed.success) return Effect.void;
+        return Effect.gen(function* () {
+          const ref = yield* options.turnRegistry.resolve(threadId, turnId);
+          if (ref) yield* options.events.publish({ ...ref, type: "turn.plan", plan: parsed.data,
+            providerSessionId: options.providerSessionId, at: nowIso() });
+        });
+      }
       if (event.method === "thread/compacted" && isObject(event.params) && typeof event.params.threadId === "string") {
         const providerThreadId = event.params.threadId;
         const turnId = typeof event.params.turnId === "string" ? event.params.turnId : undefined;

@@ -1,4 +1,4 @@
-import type { AttemptUsage, CompactionEventPhase, ProviderThreadId, IsoDateTime, ProviderSessionId, RuntimeRequest, RunId, AttemptId, ProviderTurnId } from "@workloom/contracts";
+import type { LivePlan, AttemptUsage, CompactionEventPhase, ProviderThreadId, IsoDateTime, ProviderSessionId, RuntimeRequest, RunId, AttemptId, ProviderTurnId } from "@workloom/contracts";
 import type {
   ProviderSessionNotice, ProviderSessionReasoning, ProviderResumeThreadInput, ProviderSessionMessage, ProviderSessionToolCall,
   ProviderTurnRef, ProviderTurnTerminalOutcome,
@@ -13,6 +13,7 @@ export type ProviderSessionEvent = EventEnvelope & (
   | { readonly type: "session.updated"; readonly status: "ready" | "closing" }
   | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
   | ({ readonly type: "turn.started"; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)
+  | ({ readonly type: "turn.plan"; readonly plan: LivePlan } & ProviderTurnRef)
   | ({ readonly type: "turn.usage"; readonly usage: AttemptUsage } & ProviderTurnRef)
   | ({ readonly type: "turn.terminal"; readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage; readonly startedAt?: IsoDateTime | null; readonly endedAt?: IsoDateTime | null } & ProviderTurnRef & ProviderTurnTerminalOutcome)
   | { readonly type: "session.notice"; readonly notice: ProviderSessionNotice; readonly providerThreadId?: ProviderThreadId }

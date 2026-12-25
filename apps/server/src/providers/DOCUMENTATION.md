@@ -67,3 +67,5 @@ Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的
 ## 上下文压缩观测能力
 
 各驱动通过 `ProviderCapabilities.compactionObservation` 诚实声明压缩观测层级并通过 `compaction.updated` 事件上报，由运行时落盘为 `context_compaction` 系统标记：Codex（`post_notification`，解析 `contextCompaction` 条目与 `thread/compacted`）、Pi（`post_notification`，区分 `auto_compaction_start` 与 `auto_compaction_end` 的完成/失败/取消）、Antigravity ACP（`unknown`，握手声明 `clientCapabilities.session.compaction` 并按实接收 `compaction_update`/`compaction_summary_chunk`，协议无信号时不伪造压缩完成）。
+
+Codex 普通会话的新建、恢复与分叉在请求中启用 `tools.update_plan.enabled`，不修改用户全局配置或配置编辑专用会话。工具是否调用由模型决定。`turn/plan/updated` 通过注册表匹配原生回合；ACP 的 plan、plan_update 和 plan_removed 在本次执行内合并结构化条目。两者以 turn.plan 更新当前尝试的实时快照，重新订阅读回最新计划。文件和 Markdown 提案不用于推算完成数，计划不作为工具执行或最终结果持久化。

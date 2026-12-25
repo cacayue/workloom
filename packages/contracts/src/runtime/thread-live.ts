@@ -15,8 +15,13 @@ const pendingRequests = z.array(pendingRequestSchema);
 const threadLiveMessageSchema = z.object({
   messageId: z.string(), providerTurnId: z.string(), role: z.literal("assistant"), text: z.string(),
 });
+export const livePlanSchema = z.array(z.object({
+  step: z.string(), status: z.enum(["pending", "inProgress", "completed"]),
+}));
+export type LivePlan = DeepReadonly<z.infer<typeof livePlanSchema>>;
 const threadLiveSnapshotSchema = z.object({
   ...ids, providerId: z.string(), startedAt, phase,
+  plan: livePlanSchema.exactOptional(),
   timelineOrder: z.array(runTimelineEntrySchema).exactOptional(),
   reasonings: z.array(threadReasoningSchema).exactOptional(),
   notices: z.array(sessionNoticeSchema).exactOptional(),
