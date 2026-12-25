@@ -16,7 +16,7 @@ const overflowingInputs = new WeakMap<object, Set<string>>();
 
 export function CollapsibleUserBubble({
   children, attachments, reveal, history, messageId,
-}: { history?: object | undefined; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
+}: { history?: readonly unknown[] | null | undefined; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
   const contentRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(() => !!(history && messageId && overflowingInputs.get(history)?.has(messageId)));
