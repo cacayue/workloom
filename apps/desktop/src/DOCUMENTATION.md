@@ -40,7 +40,11 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 工作台顶栏、按住 Shift 新建对话、输入区和右栏共用[当前线程解析](features/thread/thread-store.ts)：较新的索引优先，同时间已归档索引优先，否则采用当前快照。侧栏按索引可见范围解析绑定，监听目标和更新时间变化，不订阅正文增量，文件与差异按绑定隔离缓存。
 
-[右栏 Store](stores/right-panel-store.ts)按线程持久化标签和选中项，不保存文件正文或实时拖动宽度，并在删除线程时清理对应标签状态。[文件查询](features/inspector/api/use-workspace-file.ts)的键包含线程、项目、工作树和路径。图片另走带绑定参数的资源 URL；HTML 沙箱预览使用 Host 签发的受限能力令牌路径 `/api/workspace-preview/<token>/...` 保持 `sandbox="allow-scripts"` 与独立响应 CSP，使同工作区相对脚本与静态资源可运行且不授予宿主源权限，源码切换仍读取原始正文。[ThreadInspectorSurface](features/inspector/thread-inspector-surface.tsx) 按 `(threadKey, projectId, worktreeId, tabId)` 保活受限数量的已打开 HTML 预览 `<iframe>` 会话（切线程、切标签、切换源码或收起面板时以 `hidden` + `inert` 原位保留不重排、不因同版本后台查询重载；显式关闭标签、删除线程、解绑/换绑、主动点击刷新或磁盘文件版本变更时按既有语义卸载或重载）。
+[右栏 Store](stores/right-panel-store.ts)按线程持久化标签和选中项，不保存文件正文或实时拖动宽度，并在删除线程时清理对应标签状态。[检查器](features/inspector/thread-inspector-surface.tsx)每次进入成员文件标签先向 Host 核对父线程的读取权限和成员身份，再用成员自己的项目与工作树读取文件。显示期间复查授权；明确拒绝会关闭该成员的详情与文件标签，复查失败则隐藏文件并提供重试。
+
+[文件查询](features/inspector/api/use-workspace-file.ts)按线程、项目、工作树、路径和可选历史 `runId` 隔离，成员文件再按访问会话隔离。历史文件只从对应回合的 Git checkpoint 读取。主线程实时 HTML 使用 Host 签发的 `/api/workspace-preview/<token>/...`，通过 `sandbox="allow-scripts"` 与独立 CSP 允许工作区相对资源运行。成员和历史 HTML 使用 [StaticHtmlPreview](features/thread/static-html-preview.tsx) 清理后在空 `sandbox` 中静态渲染，不执行脚本。
+
+关闭来源文件时优先选择仍打开的来源标签；回到成员时先还焦报告按钮，再回退到成员标签。实时 HTML iframe 保活数量有上限；切线程、切标签、切换源码或收起面板时以 `hidden` 与 `inert` 原位保留，显式关闭、解绑、换绑或读取错误时卸载，主动刷新或文件版本变更时重载。
 
 [改绑成功](features/thread/use-conversation-controller.ts)后，先取消该线程在途的 turn-diff 和 inspector-diff，再使两组查询失效并刷新。仅标失效可能复用尚未返回的首次请求。复核时对照[旧响应晚到](../../../docs/work/m1.5-diff-inflight-rebind-race.md)下的回合卡片与右侧补丁。
 
