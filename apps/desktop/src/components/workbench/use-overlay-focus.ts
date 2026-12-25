@@ -22,35 +22,34 @@ export function useOverlayFocus(id: string | null, dismiss: () => void, focusClo
       ?? panel.querySelector<HTMLElement>("[data-overlay-close]")
       ?? controls()[0];
     initialTarget?.focus({ preventScroll: true });
-    function onKey(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented
-        || !panel?.contains(event.target as Node)
-        || document.querySelector('[role="menu"], [role="listbox"]')
-      ) {
+    const handles = (event: KeyboardEvent) => !event.defaultPrevented
+      && panel.contains(event.target as Node)
+      && !document.querySelector('[role="menu"], [role="listbox"]');
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || !handles(event)) return;
+      event.preventDefault();
+      close();
+    }
+    function onTab(event: KeyboardEvent) {
+      if (event.key !== "Tab" || !handles(event)) return;
+      const elements = controls();
+      if (elements.length === 0) {
+        event.preventDefault();
         return;
       }
-      if (event.key === "Escape") {
+      const first = elements[0], last = elements.at(-1);
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !elements.includes(active) || (event.shiftKey ? active === first : active === last)) {
         event.preventDefault();
-        close();
-      } else if (event.key === "Tab") {
-        const elements = controls();
-        if (elements.length === 0) {
-          event.preventDefault();
-          return;
-        }
-        const first = elements[0], last = elements.at(-1);
-        const active = document.activeElement as HTMLElement | null;
-        if (!active || !elements.includes(active)) {
-          event.preventDefault();
-          (event.shiftKey ? last : first)?.focus();
-        } else if (event.shiftKey ? active === first : active === last) {
-          event.preventDefault();
-          (event.shiftKey ? last : first)?.focus();
-        }
+        (event.shiftKey ? last : first)?.focus();
       }
     }
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    // A nested control can consume Escape before it dismisses the surface.
+    document.addEventListener("keydown", onEscape);
+    document.addEventListener("keydown", onTab, true);
+    return () => {
+      document.removeEventListener("keydown", onEscape);
+      document.removeEventListener("keydown", onTab, true);
+    };
   }, [id, focusClose]);
 }

@@ -15,6 +15,8 @@ import { InspectionAction } from "./run-inspection";
 import { RunReviewActivity } from "./run-review-activity";
 import type { ReviewActivity } from "./run-review-model";
 import { useRunReviewPage, type ReviewPageReader } from "./use-run-review-page";
+import { WindowReading } from "./run-insight-readings";
+import type { ReviewWindow } from "./run-insight-model";
 
 export type ReviewTurn = {
   run: Run; model: string; question: string;
@@ -199,11 +201,12 @@ export function RunReviewSummary({ turn, onOpen, buttonRef }: {
   </Button>;
 }
 
-export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFailed, retryTools }: {
+export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFailed, retryTools, usageDetails }: {
   turn: ReviewTurn; previous?: Composition | undefined; onLocate?: ((request: PendingRequest) => void) | undefined;
   onMember?: ((source: MemberSource, button: HTMLButtonElement) => void) | undefined;
   toolReadFailed?: boolean;
   retryTools?: (() => void) | undefined;
+  usageDetails?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const { run, question, model, target, read, approval, usage, activity, pending } = turn;
@@ -273,39 +276,20 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
       <Continuity page={evidence} record={run} context={context} onMember={onMember} />
     </> : evidence.entries.length ? <Evidence page={evidence} target={target} record={run} context={context} />
       : <p>{t("inspectEmpty")}</p>)}
-    {usage && <details className="border-t border-hairline py-3">
+    {usageDetails ?? (usage && <details className="border-t border-hairline py-3">
       <summary className="cursor-pointer font-medium marker:text-secondary">{t("reviewUsage")}</summary>
       <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-2 tabular-nums">
         {usage.inputTokens != null && <><dt>{t("reviewInput")}</dt><dd className="text-right">{usage.inputTokens.toLocaleString()}</dd></>}
         {usage.cachedReadTokens != null && <><dt className="pl-3 text-secondary">{t("reviewCache")}</dt><dd className="text-right text-secondary">{usage.cachedReadTokens.toLocaleString()}</dd></>}
         {usage.outputTokens != null && <><dt>{t("reviewOutput")}</dt><dd className="text-right">{usage.outputTokens.toLocaleString()}</dd></>}
       </dl>
-    </details>}
+    </details>)}
   </div>;
 }
 
-export type ReviewWindow = { round: number; used: number; capacity: number; stale?: boolean };
-
-function WindowReading({ window }: { window: ReviewWindow | null }) {
-  const { t } = useTranslation("workbench");
-  return <section aria-label={t("reviewContextWindow")} className="space-y-2">
-    <h3 className="font-medium">{t("reviewContextWindow")}</h3>
-    {window ? <>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span><strong className="text-page-title tabular-nums">{window.used.toLocaleString()}</strong>
-          <span className="text-secondary"> / {window.capacity.toLocaleString()} Token</span></span>
-        <span className="text-meta text-secondary">{t(window.stale ? "reviewWindowStale" : "reviewWindowLatest", { round: window.round })}</span>
-      </div>
-      <progress aria-label={t("reviewContextOccupancy")} value={window.used} max={window.capacity}
-        className="block h-1.5 w-full appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-subtle [&::-webkit-progress-value]:bg-sage" />
-      <p className="text-meta text-secondary">{t("reviewNoComposition")}</p>
-    </> : <p className="text-secondary">{t("reviewNoWindow")}</p>}
-  </section>;
-}
-
-export function RunReviewOverview({ turns, selected, choose, window, partial }: {
+export function RunReviewOverview({ turns, selected, choose, window, contextRecords, partial, recordsFallback }: {
   turns: readonly ReviewTurn[]; selected: number | undefined; choose: (index: number) => void;
-  window?: ReviewWindow | null | undefined; partial?: boolean | undefined;
+  window?: ReviewWindow | null | undefined; contextRecords?: ReactNode; partial?: boolean | undefined; recordsFallback?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const samples = turns.flatMap(turn => turn.composition ? [turn.composition] : []);
@@ -316,7 +300,8 @@ export function RunReviewOverview({ turns, selected, choose, window, partial }: 
     {samples.length > 0 && samples.length === turns.length && selected !== undefined
       ? <ContextEvolution samples={samples} capacity={turns.at(-1)?.capacity} selected={selected} choose={choose} />
       : window !== undefined && <WindowReading window={window} />}
-    <section>
+    {contextRecords}
+    {recordsFallback ?? <section>
       <h3 className="border-b border-hairline pb-2 font-medium">{t("reviewRecords")}</h3>
       {partial && <p className="py-2 text-secondary">{t("reviewPartialRounds")}</p>}
       {!turns.length && <p className="py-2 text-secondary">{t("reviewNoRuns")}</p>}
@@ -335,7 +320,7 @@ export function RunReviewOverview({ turns, selected, choose, window, partial }: 
           </li>;
         })}
       </ol>
-    </section>
+    </section>}
     {known.length > 1 && <details className="border-y border-hairline py-3">
       <summary className="cursor-pointer font-medium">每轮{known.length === turns.length ? "" : "已知"}用量 · {total.toLocaleString()} Token</summary><section className="mt-3">
       <div className="flex items-center justify-between">

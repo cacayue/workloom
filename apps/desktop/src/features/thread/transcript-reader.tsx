@@ -17,9 +17,9 @@ import { ProgressiveOutlineRail } from "./progressive-outline-rail";
 import { ReturnToBottom } from "./draft-hero-layout";
 import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
 
-export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail, onForked, onQuote, accessDenied, ...props }: ComponentProps<typeof ServerConversation> & {
+export function TranscriptReader({ threadId, projectId, sideGutter, banners, snapshot: tail, onForked, onQuote, accessDenied, ...props }: ComponentProps<typeof ServerConversation> & {
   accessDenied?: boolean | undefined;
-  threadId: string | undefined; sideGutter: number; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
+  threadId: string | undefined; projectId: string | null | undefined; sideGutter: number; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
   onQuote: (text: string) => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -186,7 +186,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
   return <>
     {threadId && reviewOutlet?.dataset.reviewOwner === threadId && createPortal(
       accessDenied ? <p className="p-4">{t("inspectUnavailable")}</p> :
-        <ThreadRunReview key={threadId} threadId={threadId} tail={tail} snapshot={snapshot} live={props.live}
+        <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
           providers={props.providers} disconnected={!!props.error} onReturn={backToMessage} onRequest={backToRequest} member={member ? { open(source, origin) {
             const run = view.current?.querySelector('[data-run-id="' + CSS.escape(origin.target.id) + '"]');
             const button = run?.querySelector<HTMLButtonElement>("[data-review]");

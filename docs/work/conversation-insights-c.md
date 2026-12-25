@@ -21,14 +21,14 @@ status: verifying
 
 ## D 如何取数
 
-使用已有桌面 oRPC 客户端的 `runDetails.insights`，即 [POST /api/run-details/insights](../../../../packages/contracts/src/runtime/conversation-insights.ts)。传 `{threadId, projectId}`；通用线程传 `projectId: null`。默认 50 条，最多 100 条；`entries` 按 Host `seq` 倒序，传回 `nextBefore` 作为 `before` 翻历史。每次请求按当前权限重读，无服务端响应缓存。切项目、换线程、收到 401/404 时丢弃旧读数；重连从首页取当前窗口。数据仍在排队时返回 `recording_pending`，结算后可重读，不重发 prompt。
+使用已有桌面 oRPC 客户端的 `runDetails.insights`，即 [POST /api/run-details/insights](../../packages/contracts/src/runtime/conversation-insights.ts)。传 `{threadId, projectId}`；通用线程传 `projectId: null`。默认 50 条，最多 100 条；`entries` 按 Host `seq` 倒序，传回 `nextBefore` 作为 `before` 翻历史。每次请求按当前权限重读，无服务端响应缓存。切项目、换线程、收到 401/404 时丢弃旧读数；重连从首页取当前窗口。数据仍在排队时返回 `recording_pending`，结算后可重读，不重发 prompt。
 
 - **窗口**：`latestWindow` 不随历史翻页变化。只有 `used` 和 `capacity` 同时可用才画占用率；`used: null` 不回填先前读数。与 `latestAttempt.generation` 不同，或采样明显早于当前操作时，标最近观测时点，不标当前轮。窗口为会话级，不能据此生成 Run 归属。模型、会话代次、来源口径变化或缺页时断开比较。
 - **用量**：按 `sample.runId` / `sample.attemptId` 取 Attempts，不按时间配对。看 `coverage`、`reason` 和 `counts`；`counts: null` 表示无可报告用量。Codex 的缓存读已含在 input；Pi 与 ACP 的缓存读单列。读取模型不算费用、不把总量当窗口，也不从父线程合计扣算成员用量。
 - **压缩**：`kind: "compaction"` 按原生生命周期键读同一事件。Codex 记录同 item 起止，重算窗口标估算；Pi 只记录有原生条目键的成功完成，随即给出占用未知。ACP 不生成压缩事件。三个来源都不返回请求组成、末次请求快照或压缩节省量。
 - **缺口**：`collector_loss` 表示乱序、写入或队列丢样，`retention` 表示所取历史已裁剪，`attempt_unobserved` 表示保留期内已结束的 Attempt 没有可读采集记录。断线后同一进程已观察到的累计可作为基线；重新打开进程不跨代求差，Codex 对恢复后首个无法排除重发的窗口不刷新。相同 Attempt 的采集记录只接受更晚的源序号，不能累加重投记录。
 
-[独立 SQLite 增量迁移](../../../../apps/server/drizzle/20261225025954_conversation_insights/migration.sql)沿用业务库版本 17，新建两张表，不重写旧会话。每线程最多 1,024 条、保留 30 天，随线程删除；到期立即从查询剔除，后台分批物理清理。Host 采集队列最多 256 条、正常每批最多 16 条；繁忙写锁不等待，业务写入不依赖采集是否成功。历史业务表的用量和原 `/api/run-details/query` 不变。
+[独立 SQLite 增量迁移](../../apps/server/drizzle/20261225025954_conversation_insights/migration.sql)沿用业务库版本 17，新建两张表，不重写旧会话。每线程最多 1,024 条、保留 30 天，随线程删除；到期立即从查询剔除，后台分批物理清理。Host 采集队列最多 256 条、正常每批最多 16 条；繁忙写锁不等待，业务写入不依赖采集是否成功。历史业务表的用量和原 `/api/run-details/query` 不变。
 
 ## 验收证据
 

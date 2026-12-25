@@ -1,8 +1,8 @@
 import { ArrowLeft } from "lucide-react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { PendingRequest, ServerProvider, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ConversationInsightsPage, PendingRequest, ServerProvider, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useRightPanelStore } from "@/stores/right-panel-store";
@@ -11,6 +11,9 @@ import { projectRunReview, runReviewModel, type ReviewExecution } from "./run-re
 import { RunReviewDetail, RunReviewOverview, type ReviewTurn } from "./run-review-tab";
 import type { InspectionSource } from "./run-evidence";
 import type { OriginalMember } from "./original-member";
+import { AttemptUsageReading, InsightReadStatus } from "./run-insight-readings";
+import { SessionInsightHistory } from "./session-insight-history";
+import { useAttemptInsights, useConversationInsights } from "./use-conversation-insights";
 
 type MemberSource = Extract<InspectionSource, { kind: "member" }>;
 
@@ -23,8 +26,8 @@ function toTurn(execution: ReviewExecution, question: string, providers: readonl
   };
 }
 
-function ExecutionDetail({ turn, execution, deferred, onRequest, onMember }: {
-  turn: ReviewTurn; execution: ReviewExecution; deferred: boolean;
+function ExecutionDetail({ turn, execution, deferred, onRequest, onMember, usageDetails }: {
+  turn: ReviewTurn; execution: ReviewExecution; deferred: boolean; usageDetails: ReactNode;
   onRequest: (request: PendingRequest) => boolean;
   onMember?: ((source: MemberSource, button: HTMLButtonElement) => void) | undefined;
 }) {
@@ -43,13 +46,23 @@ function ExecutionDetail({ turn, execution, deferred, onRequest, onMember }: {
   });
   return <>
     <RunReviewDetail turn={{ ...turn, activity }} onLocate={request => setRequestGone(!onRequest(request))}
-      onMember={onMember} toolReadFailed={process.isError} retryTools={() => void process.refetch()} />
+      onMember={onMember} usageDetails={usageDetails} toolReadFailed={process.isError} retryTools={() => void process.refetch()} />
     {requestGone && <output className="block py-2 text-secondary">{t("inspectRequestUnavailable")}</output>}
   </>;
 }
 
-export function ThreadRunReview({ threadId, tail, snapshot, live, disconnected, providers, onReturn, onRequest, member }: {
-  threadId: string; tail: ThreadSnapshotWithHistory | undefined; snapshot: ThreadSnapshotWithHistory | undefined;
+function LiveAttemptUsage({ owner, execution, head, disconnected, revoke }: {
+  owner: { threadId: string; projectId: string | null }; execution: ReviewExecution; head: ConversationInsightsPage;
+  disconnected: boolean; revoke: () => void;
+}) {
+  const attempts = execution.attempts.filter(attempt => attempt.dispatch.kind === "possiblyDelivered").map(attempt => attempt.id);
+  const [opened, setOpened] = useState(false);
+  const usage = useAttemptInsights(owner, execution.run.id, attempts, head, threads.insights, opened, disconnected, revoke);
+  return <AttemptUsageReading attempts={attempts} usage={usage} pending={head.gaps.includes("recording_pending")} onOpen={() => setOpened(true)} />;
+}
+
+export function ThreadRunReview({ threadId, projectId, tail, snapshot, live, disconnected, providers, onReturn, onRequest, member }: {
+  threadId: string; projectId: string | null | undefined; tail: ThreadSnapshotWithHistory | undefined; snapshot: ThreadSnapshotWithHistory | undefined;
   live: ThreadLiveSnapshot | null; disconnected: boolean; providers: readonly ServerProvider[];
   onReturn: (runId: string | undefined) => void; onRequest: (request: PendingRequest) => boolean;
   member: Pick<OriginalMember, "open"> | undefined;
@@ -57,6 +70,10 @@ export function ThreadRunReview({ threadId, tail, snapshot, live, disconnected, 
   const { t } = useTranslation("workbench");
   const tab = useRightPanelStore(state => state.byThreadId[threadId]?.tabs.find(item => item.kind === "run-review"));
   const [overviewOffset, setOverviewOffset] = useState<number>();
+  const recent = tail?.runs.at(-1);
+  const insightRevision = JSON.stringify([recent?.id, recent?.status, live?.attemptId, live?.phase]);
+  const insights = useConversationInsights({ threadId, projectId }, threads.insights, insightRevision, disconnected);
+  const recentStart = live?.startedAt ?? (recent && "startedAt" in recent && recent.startedAt || recent?.createdAt);
   const selectedId = tab?.runId;
   const scope = tab?.scope ?? "thread";
   const inTail = tail?.runs.some(run => run.id === selectedId);
@@ -84,6 +101,7 @@ export function ThreadRunReview({ threadId, tail, snapshot, live, disconnected, 
   const detail = round && execution && toTurn(execution, round.question || t("reviewPromptUnavailable"), providers, disconnected);
   const changeScope = (value: "thread" | "run", runId?: string) => useRightPanelStore.getState().openRunReview(threadId, value, runId);
   const back = useRef<HTMLButtonElement>(null);
+  const focusBack = () => back.current?.focus({ preventScroll: true });
   useLayoutEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
   return <>
     <div className="shrink-0 space-y-3 border-b border-hairline px-4 py-3">
@@ -99,13 +117,18 @@ export function ThreadRunReview({ threadId, tail, snapshot, live, disconnected, 
     </div>
     <div key={scope + (scope === "run" ? selectedId ?? "" : "")} className="min-h-0 flex-1 overflow-y-auto p-4">
       {disconnected && <output className="mb-3 block text-secondary">{t("reviewDisconnected")}</output>}
-      {scope === "thread" ? (overviewSnapshot ? <>
-        <RunReviewOverview turns={turns} selected={selected === -1 ? undefined : selected} window={null}
+      {scope === "thread" ? <>
+        <RunReviewOverview turns={turns} selected={selected === -1 ? undefined : selected}
+          contextRecords={<SessionInsightHistory reader={insights} disconnected={disconnected} currentStartedAt={recentStart} />}
+          recordsFallback={overviewSnapshot ? undefined : history.isError ? <div className="space-y-2"><p role="alert">{t("inspectError")}</p>
+            <Button variant="outline" onClick={() => void history.refetch()}>{t("inspectRetry")}</Button>
+            <Button variant="outline" onClick={() => setOverviewOffset(undefined)}>{t("laterTurns")}</Button>
+          </div> : <output>{t("loading")}</output>}
           partial={overview?.partial} choose={i => {
             changeScope("run", turns[i]?.run.id);
             back.current?.focus({ preventScroll: true });
           }} />
-        {(pageStart > 0 || overviewOffset !== undefined) && <div className="mt-3 flex flex-wrap gap-2">
+        {overviewSnapshot && (pageStart > 0 || overviewOffset !== undefined) && <div className="mt-3 flex flex-wrap gap-2">
           {pageStart > 0 && <Button variant="outline" size="xs" onClick={() => {
             setOverviewOffset(Math.max(0, pageStart - HISTORY_PAGE)); back.current?.focus();
           }}>{t("earlierTurns")}</Button>}
@@ -114,10 +137,7 @@ export function ThreadRunReview({ threadId, tail, snapshot, live, disconnected, 
             setOverviewOffset(next >= latestOffset ? undefined : next); back.current?.focus();
           }}>{t("laterTurns")}</Button>}
         </div>}
-      </> : history.isError ? <div className="space-y-2"><p role="alert">{t("inspectError")}</p>
-        <Button variant="outline" onClick={() => void history.refetch()}>{t("inspectRetry")}</Button>
-        <Button variant="outline" onClick={() => setOverviewOffset(undefined)}>{t("laterTurns")}</Button>
-      </div> : <output>{t("loading")}</output>)
+      </>
         : detail && execution && round ? <>
           {round.executions.length > 1 && <fieldset aria-label={t("reviewExecutions")} className="mb-3 flex flex-wrap gap-1.5">
             {round.executions.map((entry, i) => <Button size="xs" key={entry.run.id} aria-pressed={entry === execution} variant="outline"
@@ -126,6 +146,11 @@ export function ThreadRunReview({ threadId, tail, snapshot, live, disconnected, 
             </Button>)}
           </fieldset>}
           <ExecutionDetail key={execution.run.id} turn={detail} execution={execution} deferred={!!current?.deferredProcess?.includes(execution.run.id)}
+            usageDetails={<>
+              <InsightReadStatus reader={insights} disconnected={disconnected} onRetry={focusBack} />
+              {insights.head && projectId !== undefined && <LiveAttemptUsage owner={{ threadId, projectId }} execution={execution}
+                head={insights.head} disconnected={disconnected} revoke={insights.revoke} />}
+            </>}
             onRequest={onRequest} onMember={member ? (source, button) => {
               if (source.parentId !== threadId) return;
               useRightPanelStore.getState().setPanelOpen(threadId, false);

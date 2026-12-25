@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ChartNoAxesColumn, FileDiff, X } from "lucide-react";
 import type { PendingRequest, RunDiffSummary } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { RunReviewDetail, RunReviewOverview, RunReviewSummary, type ReviewTurn, type ReviewWindow } from "./run-review-tab";
+import { RunReviewDetail, RunReviewOverview, RunReviewSummary, type ReviewTurn } from "./run-review-tab";
+import type { ReviewWindow } from "./run-insight-model";
 import { TurnDiffTreeCard } from "./turn-diff-tree-card";
 import { RuntimeRequestView } from "./runtime-request-card";
 
@@ -32,10 +33,10 @@ function Message({ turn, open, openDiff, cardRef }: {
 type View = "thread" | "run";
 type Props = {
   initialIndex?: number; turns: PreviewTurn[]; initial: View | null; title: string;
-  window?: ReviewWindow | null; partial?: boolean; request?: PendingRequest | undefined;
+  window?: ReviewWindow | null; partial?: boolean; contextRecords?: ReactNode; request?: PendingRequest | undefined;
 };
 
-export function RunReviewPreview({ turns, initial, initialIndex, title, window, partial, request }: Props) {
+export function RunReviewPreview({ turns, initial, initialIndex, title, window, partial, contextRecords, request }: Props) {
   const [active, setActive] = useState<View | "diff" | null>(initial);
   const [chosen, setSelected] = useState(initialIndex ?? (initial === "run" ? turns.length - 1 : undefined));
   const selected = chosen ?? turns.length - 1;
@@ -109,7 +110,7 @@ export function RunReviewPreview({ turns, initial, initialIndex, title, window, 
         }} options={[{ value: "thread", label: "整段对话" }, { value: "run", label: chosen === undefined ? "本次运行" : "本次运行 · 第 " + (selected + 1) + " 轮" }]} />
       </div>}
       <div key={active + selected} className="min-h-0 flex-1 overflow-auto p-5">
-        {active === "thread" && <RunReviewOverview turns={turns} selected={chosen} choose={choose} window={window} partial={partial} />}
+        {active === "thread" && <RunReviewOverview turns={turns} selected={chosen} choose={choose} window={window} contextRecords={contextRecords} partial={partial} />}
         {active === "run" && <RunReviewDetail turn={turn} previous={turns[selected - 1]?.composition}
           onLocate={request ? () => { locatingRequest.current = true; close(); } : undefined} />}
         {active === "diff" && Array.from(patches, ([file, patch]) => (!path || file === path) &&
