@@ -12,6 +12,7 @@ import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
   AttemptDispatch,
+  AttemptTrace, TraceQuery,
   AttemptId,
   AttemptUsage,
   CompactionEventPhase,
@@ -27,7 +28,7 @@ import type {
   Run,
   RunUsageItem,
   UsageAggregate,
-  UsageRange,
+  UsageRange, UsageSummaryResponse,
   LaunchThreadBody,
   LaunchThreadResult,
   ThreadBinding,
@@ -101,6 +102,7 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
+  readonly trace: (query: TraceQuery) => AttemptTrace;
   readonly records?: ConversationStore;
   readonly history: ThreadHistory;
   readonly referencePreview: (sourceId: string) => string | null;
@@ -131,11 +133,17 @@ export interface ThreadReadStore {
     readonly limit: number;
   }) => ThreadChangesPage;
   readonly usageSummary: (input: {
+    readonly projectId?: string;
+    readonly model?: string;
     readonly instanceId?: string;
     readonly range?: UsageRange;
     readonly threadId?: string;
     readonly limit?: number;
   }) => {
+    readonly coverage: readonly string[];
+    readonly attempts: NonNullable<UsageSummaryResponse["attempts"]>;
+    readonly byProject: NonNullable<UsageSummaryResponse["byProject"]>;
+    readonly byThread: NonNullable<UsageSummaryResponse["byThread"]>;
     readonly totals: UsageAggregate;
     readonly byInstance: ReadonlyMap<string, UsageAggregate>;
     readonly byRun: readonly RunUsageItem[];

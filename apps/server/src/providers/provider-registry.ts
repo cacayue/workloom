@@ -143,6 +143,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (!readyForExecution(snapshot)) throw new RuntimeError("Runtime:ModelUnavailable");
         return { instance, snapshot };
       },
+      cachedSnapshots: Effect.forEach(instances, i => i.snapshot.getSnapshot),
       listSnapshots: Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" }),
       refreshAll: Effect.forEach(instances, i => !i.enabled ? i.snapshot.getSnapshot : i.snapshot.refresh.pipe(Effect.flatMap(snapshot => withCapabilities(i, snapshot))), { concurrency: "unbounded" }),
       refreshOne(id: ProviderInstanceId, model?: string) {
@@ -261,6 +262,7 @@ function liveRegistry(options: Options) {
     return {
       login: async (input:ProviderLogin) => (await Effect.runPromise(current)).login(input),
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
+      cachedSnapshots: Effect.suspend(() => view.cachedSnapshots),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
       refreshOne: (id: ProviderInstanceId, model?: string) => current.pipe(Effect.flatMap(registry => registry.refreshOne(id, model))),
@@ -280,7 +282,7 @@ function liveRegistry(options: Options) {
 }
 
 type Registry = Effect.Success<ReturnType<typeof liveRegistry>>;
-type RegistryService = Omit<Registry,"login"> & Partial<Pick<Registry,"login">>;
+type RegistryService = Omit<Registry, "login" | "cachedSnapshots"> & Partial<Pick<Registry, "login" | "cachedSnapshots">>;
 export class ProviderRegistry extends Context.Service<ProviderRegistry, RegistryService>()("ProviderRegistry") {}
 
 export function makeProviderRegistryLayer(options: Options) {

@@ -17,12 +17,14 @@ function share(value: number | null, total: number | null) {
 }
 type Props = { data: UsageSummaryResponse; metric: Metric };
 
-function DailyChart({ data, metric }: Props) {
+function DailyChart({ data, metric, price }: Props & { price?: "estimatedUsd" | "reportedUsd" }) {
   const { t } = useTranslation("workbench");
   const id = useId();
   const days = data.byDay;
-  const title = t(metric === "totalTokens" ? "usageDailyTokens" : "usageDailyCost");
-  const values = days.flatMap(d => d.byProvider.flatMap(p => p.usage[metric] ?? []));
+  const title = price ? t(price === "estimatedUsd" ? "usageEstimated" : "usageReported")
+    : t(metric === "totalTokens" ? "usageDailyTokens" : "usageDailyCost");
+  const field = price ?? metric;
+  const values = days.flatMap(d => d.byProvider.flatMap(p => p.usage[field] ?? []));
   const peak = Math.max(...values, 0);
   const first = Date.parse(days[0]?.date ?? "");
   const span = Date.parse(days.at(-1)?.date ?? "") - first;
@@ -47,7 +49,7 @@ function DailyChart({ data, metric }: Props) {
         {data.byProvider.map((provider, index) => {
           const segments: { x: number; y: number; date: string; value: number }[][] = [];
           for (const day of days) {
-            const value = day.byProvider.find(p => p.instanceId === provider.instanceId)?.usage[metric];
+            const value = day.byProvider.find(p => p.instanceId === provider.instanceId)?.usage[field];
             if (value == null) continue;
             const prev = segments.at(-1)?.at(-1);
             if (!prev || Date.parse(day.date) - Date.parse(prev.date) > 86400000) segments.push([]);
@@ -88,6 +90,8 @@ function Totals({ usage, metric }: { usage: UsageAggregate; metric: Metric }) {
     [t("usageInput"), uncached], [t("usageCached"), cachedReadTokens], [t("usageOutput"), outputTokens],
   ] as const;
   const stats = metric === "totalTokens" ? [[t("usageProcessed"), totalTokens], parts[1], parts[0], parts[2]] as const :
+    usage.reportedUsd !== undefined ? [[t("usageReported"), usage.reportedUsd], [t("usageEstimated"), usage.estimatedUsd ?? null],
+      [t("usageKnown"), knownCostCount], [t("usageUnknownCount"), unknownCostCount]] as const :
     [[t("usageCost"), costUsd], [t("usageAverage"), costUsd !== null && knownCostCount ? costUsd / knownCostCount : null],
       [t("usageKnown"), knownCostCount], [t("usageUnknownCount"), unknownCostCount]] as const;
   return <section className="space-y-3 border-t border-hairline pt-4">
@@ -116,13 +120,19 @@ export function UsageMetrics({ data, metric }: Props) {
   const total = data.totals[metric];
   const missing = metric === "totalTokens" ? data.totals.unknownTokensCount : data.totals.unknownCostCount;
   function display(usage: UsageAggregate, key: Metric) {
+    if (key === "costUsd" && usage.reportedUsd !== undefined && (usage.reportedUsd !== null || usage.estimatedUsd != null)) {
+      return <span className="inline-flex flex-col">
+        {usage.reportedUsd !== null && <span>{t("usageReported")} {format(usage.reportedUsd, key)}</span>}
+        {usage.estimatedUsd != null && <span>{t("usageEstimated")} {format(usage.estimatedUsd, key)}</span>}
+      </span>;
+    }
     if (usage[key] === null) return t("usageUnknown");
     const partial = key === "costUsd" ? usage.hasUnknownCost : usage.hasUnknownTokens;
     const value = format(usage[key], key);
     return partial ? <span title={t("usagePartialHint")}>≥ {value}</span> : value;
   }
   const rows = (detail === "model" ? data.byModel.map(m => ({
-    key: m.instanceId + ":" + m.model, label: m.model, driver: m.driver, usage: m.usage,
+    key: m.instanceId + ":" + m.model, label: m.model === "unknown" ? t("usageUnknown") : m.model === "mixed" ? t("usageMixedModels") : m.model, driver: m.driver, usage: m.usage,
     provider: data.byProvider.find(p => p.instanceId === m.instanceId)?.displayName,
   })) : data.byDay.map(day => ({ key: day.date, label: day.date, driver: undefined, provider: undefined, usage: day.totals })))
     .sort((a, b) => (b.usage[metric] ?? -1) - (a.usage[metric] ?? -1));
@@ -144,7 +154,10 @@ export function UsageMetrics({ data, metric }: Props) {
           <strong>{display(p.usage, metric)}</strong><span className="w-12 text-right text-secondary">{share(p.usage[metric], total)}</span>
         </div>)}
       </div>
-      <DailyChart data={data} metric={metric} />
+      {metric === "costUsd" && data.totals.reportedUsd != null && data.totals.estimatedUsd != null
+        ? <div><DailyChart data={data} metric={metric} price="reportedUsd" />
+          <DailyChart data={data} metric={metric} price="estimatedUsd" /></div>
+        : <DailyChart data={data} metric={metric} />}
     </div>
     {metric === "costUsd" && data.totals.hasEstimatedCost && <p className="text-secondary">
       {t("usageBasis", { basis: data.totals.estimateBases.join(" · ") || t("usageUnknown") })}

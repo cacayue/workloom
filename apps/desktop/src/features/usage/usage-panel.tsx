@@ -91,6 +91,9 @@ export function UsagePanel({ open, onOpenChange, data, providers, filter, onFilt
         {t(data ? "usageRefreshFail" : "usageFail")}
         <Button variant="outline" disabled={refreshing} onClick={refresh}>{t("usageRetry")}</Button>
       </div>}
+      {view !== "limits" && data?.coverage?.includes("deleted_sources_excluded") && <p className="mb-3 text-secondary">{t("usageDeleted")}</p>}
+      {view !== "limits" && data?.coverage?.includes("legacy_summary_only") && <p className="mb-3 text-amber">{t("usageLegacy")}</p>}
+      {view !== "limits" && data?.coverage?.includes("parent_scope_unknown") && <p className="mb-3 text-amber">{t("usageParentScope")}</p>}
       {data ? view === "limits" ? data.providerLimits.length ? <AccountLimits data={data} /> : <p>{t("usageUnavailable")}</p>
         : data.totals.attemptCount ? <UsageMetrics data={data} metric={view} /> : <p>{t("usageEmpty")}</p>
         : !failed && <DelayedFeedback><output>{t("usageLoading")}</output></DelayedFeedback>}

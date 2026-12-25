@@ -24,6 +24,7 @@ import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
 import {
+  type TraceQuery,
   DELEGATION_ACTIVE_STATUSES,
   LOCAL_COMMAND_SCOPE,
   THREAD_RUNTIME_MODE,
@@ -934,6 +935,21 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     return {
       delegationKernel,
       presets,
+      async trace(query: TraceQuery) {
+        requireOpen();
+        const ids = new Set([query.readerThreadId, query.threadId]);
+        try {
+          for (const id of ids) await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, id);
+          for (const id of ids) {
+            if (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id))
+              throw new RuntimeError("Thread:NotFound");
+          }
+        } catch {
+          throw new RuntimeError("Thread:NotFound");
+        }
+        requireOpen();
+        return readStore.trace(query);
+      },
       async readConversationInsights(query: ConversationInsightsQuery) {
         try {
           await authorizeMutation(query.threadId);

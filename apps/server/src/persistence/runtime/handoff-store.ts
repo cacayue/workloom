@@ -115,6 +115,34 @@ function position(current: Current, rows: Row[]): HandoffPosition {
   return { through, gaps };
 }
 
+// Source resolution and receipt checks must share the caller’s read snapshot.
+export function handoffsForAttempt(db: SqliteDb, targetAttemptId: string, canRead: HandoffAccess) {
+  const target = binding(db, targetAttemptId, canRead);
+  return db.select().from(transfers).where(eq(transfers.targetAttemptId, targetAttemptId))
+    .orderBy(transfers.at, transfers.id).all().map(row => {
+      const source = binding(db, row.sourceAttemptId, canRead);
+      const current = scope(db, source, target, canRead);
+      const unavailable = row.sources.filter(ref => !available(current, ref)).map(ref => ref.messageId);
+      return { ...row, source, target, unavailable };
+    });
+}
+
+export function handoffPosition(db: SqliteDb, sourceAttemptId: string, targetAttemptId: string, canRead: HandoffAccess) {
+  const source = binding(db, sourceAttemptId, canRead);
+  const target = binding(db, targetAttemptId, canRead);
+  const current = scope(db, source, target, canRead);
+  const rows = db.select().from(transfers).where(and(
+    inArray(transfers.sourceAttemptId, generation(db, source)),
+    inArray(transfers.targetAttemptId, generation(db, target)),
+  )).all();
+  for (const row of rows) {
+    if (!canRead(source.threadId, row.sourceAttemptId) || !canRead(target.threadId, row.targetAttemptId)) {
+      throw new HandoffError("unavailable");
+    }
+  }
+  return position(current, rows);
+}
+
 export function createHandoffStore(db: SqliteDb): HandoffStore {
   return {
     record: (input, canRead) => withWriteTx(db, tx => {
@@ -143,30 +171,7 @@ export function createHandoffStore(db: SqliteDb): HandoffStore {
       tx.update(transfers).set({ receipts: [...row.receipts, receipt] }).where(eq(transfers.id, row.id)).run();
       return "recorded" as const;
     }),
-    forAttempt: (targetAttemptId, canRead) => withReadTx(db.$client, () => {
-      const target = binding(db, targetAttemptId, canRead);
-      return db.select().from(transfers).where(eq(transfers.targetAttemptId, targetAttemptId))
-        .orderBy(transfers.at, transfers.id).all().map(row => {
-          const source = binding(db, row.sourceAttemptId, canRead);
-          const current = scope(db, source, target, canRead);
-          const unavailable = row.sources.filter(ref => !available(current, ref)).map(ref => ref.messageId);
-          return { ...row, source, target, unavailable };
-        });
-    }),
-    position: (sourceAttemptId, targetAttemptId, canRead) => withReadTx(db.$client, () => {
-      const source = binding(db, sourceAttemptId, canRead);
-      const target = binding(db, targetAttemptId, canRead);
-      const current = scope(db, source, target, canRead);
-      const rows = db.select().from(transfers).where(and(
-        inArray(transfers.sourceAttemptId, generation(db, source)),
-        inArray(transfers.targetAttemptId, generation(db, target)),
-      )).all();
-      for (const row of rows) {
-        if (!canRead(source.threadId, row.sourceAttemptId) || !canRead(target.threadId, row.targetAttemptId)) {
-          throw new HandoffError("unavailable");
-        }
-      }
-      return position(current, rows);
-    }),
+    forAttempt: (target, canRead) => withReadTx(db.$client, () => handoffsForAttempt(db, target, canRead)),
+    position: (source, target, canRead) => withReadTx(db.$client, () => handoffPosition(db, source, target, canRead)),
   };
 }

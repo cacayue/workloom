@@ -1,3 +1,5 @@
+import { usageReport } from "./usage-report.ts";
+import { attemptTrace } from "./attempt-trace.ts";
 import { createConversationStore } from "./conversation-store.ts";
 import { createThreadHistory } from "./thread-history.ts";
 import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
@@ -6,15 +8,13 @@ import { appendThreadEvent, planProjection, requestDecisionProjection, timelineP
 import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
-  groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
   delegationPermissions, threadChangeSchema,
   type Run,
-  type RunUsageItem,
   type ThreadChange,
   type ThreadSummary,
 } from "@workloom/contracts";
-import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import { and, desc, eq, getColumns, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
@@ -149,6 +149,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
     records,
     history: createThreadHistory(db),
+    trace: query => withReadTx(db.$client, () => attemptTrace(db, records, query)),
     activeRun: threadId => withReadTx(db.$client, () =>
       db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
         ? readActiveRun(db, threadId) : undefined),
@@ -282,42 +283,6 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         }));
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),
-    usageSummary: ({ threadId, instanceId, range = "all", limit = 50 }) => withReadTx(db.$client, () => {
-      const days = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
-      const filter = and(
-        sql`NOT EXISTS (SELECT 1 FROM ${conversationDeletions} WHERE ${conversationDeletions.threadId} = ${runs.threadId})`,
-        threadId ? eq(runs.threadId, threadId) : undefined,
-        instanceId ? eq(sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`, instanceId) : undefined,
-        range === "all" ? undefined : gte(runs.createdAt, new Date(Date.now() - days[range] * 86400000).toISOString()),
-      );
-      const runRows = db.select({ id: runs.id, threadId: runs.threadId, createdAt: runs.createdAt, firstContextJson: runs.firstContextJson })
-        .from(runs).where(filter).orderBy(desc(runs.createdAt), desc(runs.id)).limit(limit).all();
-      const entries = db.select({
-        attemptId: attempts.id, runId: attempts.runId, instanceId: attempts.instanceId, usage: attempts.usageJson,
-        model: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.model')`,
-        date: sql<string>`date(${runs.createdAt})`,
-      }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id)).where(filter).all();
-      const byRunMap = groupUsageEntries(entries, row => row.runId);
-      const byInstance = (rows: typeof entries) => new Map(
-        [...groupUsageEntries(rows, row => row.instanceId)].map(([id, group]) => [id, aggregateAttemptUsages(group)] as const),
-      );
-      const byModel = [...groupUsageEntries(entries, row => row.instanceId)].flatMap(([id, rows]) =>
-        [...groupUsageEntries(rows, row => row.model)].map(([model, group]) => ({
-          instanceId: id, model, usage: aggregateAttemptUsages(group),
-        })),
-      ).sort((a, b) => (b.usage.totalTokens ?? -1) - (a.usage.totalTokens ?? -1)
-        || (b.usage.costUsd ?? -1) - (a.usage.costUsd ?? -1));
-      const byDay = [...groupUsageEntries(entries, row => row.date)].sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, rows]) => ({ date, totals: aggregateAttemptUsages(rows), byInstance: byInstance(rows) }));
-      const byRun: RunUsageItem[] = runRows.map(run => ({
-        runId: run.id,
-        threadId: run.threadId,
-        instanceId: run.firstContextJson.selection.instanceId,
-        model: run.firstContextJson.selection.model,
-        createdAt: run.createdAt,
-        usage: aggregateAttemptUsages(byRunMap.get(run.id) ?? []),
-      }));
-      return { totals: aggregateAttemptUsages(entries), byInstance: byInstance(entries), byRun, byModel, byDay };
-    }),
+    usageSummary: input => withReadTx(db.$client, () => usageReport(db, input)),
   };
 }

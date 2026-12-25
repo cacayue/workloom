@@ -108,11 +108,11 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             }
             if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
-            const runDetails = ["/api/run-details/query", "/api/run-details/insights"].includes(req.url?.split("?")[0] ?? "");
+            const privateReads = ["/api/run-details/query", "/api/run-details/insights", "/api/usage", "/api/usage/trace"].includes(req.url?.split("?")[0] ?? "");
             // An MCP credential never authenticates a local-user request.
-            if (runDetails && session === undefined && req.headers.authorization !== undefined)
+            if (privateReads && session === undefined && req.headers.authorization !== undefined)
               throw new ORPCError("UNAUTHORIZED");
-            if (runDetails || /^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
+            if (privateReads || /^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined, previews)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;

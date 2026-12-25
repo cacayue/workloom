@@ -1,3 +1,4 @@
+export { traceContract, type TraceQuery, type AttemptTrace } from "./trace.ts";
 export {
   PROPOSAL_RESPONSE_KINDS,
   boardReadSchema,
