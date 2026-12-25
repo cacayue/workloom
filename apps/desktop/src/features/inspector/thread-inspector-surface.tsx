@@ -378,8 +378,8 @@ export function ThreadInspectorSurface({
 
   const [navigation, setNavigation] = useState<HTMLDivElement | null>(null);
   const mount = useCallback((node: HTMLDivElement | null) => {
-    attach?.(node && navigation ? { node, threadKey, navigation } : null);
-  }, [attach, threadKey, navigation]);
+    attach?.(node && navigation ? { node, navigation } : null);
+  }, [attach, navigation]);
   const overlay = attach && (memberModal || modal);
   const memberMount = attach ? (
     <div

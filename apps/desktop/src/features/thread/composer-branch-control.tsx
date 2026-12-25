@@ -34,6 +34,7 @@ export interface ComposerBranchControlProps {
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 function validBranchName(value: string) {
@@ -60,6 +61,7 @@ export function ComposerBranchControl({
   onSelectBranch,
   onCreateBranch,
   onRetry,
+  onOpenChange,
 }: ComposerBranchControlProps) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
@@ -110,6 +112,7 @@ export function ComposerBranchControl({
       onOpenChange={next => {
         if (next) setQuery("");
         setOpen(next);
+        onOpenChange?.(next);
       }}
     >
       <Popover.Trigger

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 import { Children, createContext, memo, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttachmentRef, ThreadHistoryMessage } from "@workloom/contracts";
-import Markdown, { type Components, type ExtraProps } from "react-markdown";
+import { getView } from "./thread-store";
+import compileMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CollapsibleUserBubble } from "./assistant-turn-footer";
 import { previewAttachment } from "./attachment-client";
@@ -90,23 +91,61 @@ const components: Components = {
   },
   h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6",
 };
+// Settled prose needs native elements only; interactive links and code still resolve in context.
+const settledComponents: Components = {
+  ...components, td: "td", th: "th", p: "p", li: "li", strong: "strong", em: "em",
+};
+// The synchronous react-markdown renderer produces a tree of context consumers, not resolved links.
+// Keep it only for the lifetime of this exact history page and URL policy.
+const compiled = new WeakMap<object, { transform: (url: string) => string; blocks: Map<string, ReactNode> }>();
+function renderBlock(props: BodyProps, transform: (url: string) => string) {
+  // A hash or hyphen inside a word is literal. Leave headings, lists, links,
+  // line breaks and all other Markdown syntax to the full parser.
+  if (!props.streaming && /^[a-zA-Z0-9\u0080-\uFFFF][a-zA-Z0-9 #\u0080-\uFFFF-]*$/.test(props.text) &&
+      props.text === props.text.trim()) return <p>{props.text}</p>;
+  const history = !props.streaming && getView(props.threadId)?.snapshot.history;
+  let page = history ? compiled.get(history) : undefined;
+  if (history && page?.transform !== transform) {
+    page = { transform, blocks: new Map() };
+    compiled.set(history, page);
+  }
+  const cached = page?.blocks.get(props.text);
+  if (cached) return cached;
+  const tree = compileMarkdown({ children: props.text, components: props.streaming ? components : settledComponents, skipHtml: true, remarkPlugins: [remarkGfm],
+    urlTransform: (url, key) => key === "href" && decodeThreadLink(url) ? url : transform(url) });
+  if (page && page.blocks.size < 512) page.blocks.set(props.text, tree);
+  return tree;
+}
+
 export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
   const links = useContext(MarkdownLinks);
   return <BodyContext.Provider value={props}><div data-i18n-preserve className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
     [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
     [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
-    <Markdown urlTransform={(url, key) => key === "href" && decodeThreadLink(url) ? url : links.transform(url)} components={components} skipHtml remarkPlugins={[remarkGfm]}>{props.text}</Markdown>
+    {renderBlock(props, links.transform)}
   </div></BodyContext.Provider>;
 }, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
-function MessageBody({ text: source, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
-  const { text, growing, added, lead, spread } = usePacedReply(source, !!streaming && !reveal && reply?.delivery !== "snapshot");
+function MessageBody(props: BodyProps) {
+  return props.streaming ? <StreamingBody {...props} /> : <RecordedBody {...props} />;
+}
+
+function RecordedBody({ text, threadId, files, reveal, reply, collapsed }: BodyProps) {
+  // Parse a confirmed document once. Only a growing reply needs incremental block boundaries.
+  const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
+  return <div ref={body} className="space-y-2">
+    <MessageMarkdown text={text} threadId={threadId} files={files} reveal={!!reveal} streaming={false} />
+  </div>;
+}
+
+function StreamingBody({ text: source, threadId, files, reveal, reply, collapsed }: BodyProps) {
+  const { text, growing, added, lead, spread } = usePacedReply(source, !reveal && reply?.delivery !== "snapshot");
   const [split] = useState(createMarkdownSplitter);
   const parts = useMemo(() => split(text), [split, text]);
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
   return <div ref={body} data-stream-growth={growing ? "" : undefined} className="space-y-2">{parts.blocks.map((block, index) =>
-    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
+    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={index === parts.blocks.length - 1} />)}</div>;
 }
 
 function LongReply(props: BodyProps) {
@@ -165,14 +204,14 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter)
   </>;
 }
 
-export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
+export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text" | "stage" | "revision" | "complete"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
 export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
   const key = `${instance}:${messageId}`;
   const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
   const props = { reveal, streaming, text, threadId, files, reply };
   const body = long ? footer ? <FoldedReply {...props} {...footer} /> : <LongReply {...props} /> : <MessageBody {...props} />;
-  if (role === "user") return <CollapsibleUserBubble reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
+  if (role === "user") return <CollapsibleUserBubble source={text} history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <div key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
     {body}

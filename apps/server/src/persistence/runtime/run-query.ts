@@ -66,7 +66,7 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       const owner = by === "thread" ? id : by === "command" ? receipt?.thread_id ?? rejectionOwner(directory, id, Date.now())
         : by === "input" ? all("SELECT thread_id FROM thread_inputs WHERE id=?", id)[0]?.thread_id
         : by === "run" ? all("SELECT thread_id FROM runs WHERE id=?", id)[0]?.thread_id : undefined;
-      if (typeof owner !== "string") denied();
+      if (typeof owner !== "string" || all("SELECT 1 FROM conversation_deletions WHERE thread_id=?", owner).length) denied();
       const exists = all("SELECT id FROM threads WHERE id=?", owner).length > 0;
       if (!exists && (by !== "command" || receipt)) denied();
       return { owner, exists, input: by === "input" ? id : receipt?.input_id };
@@ -96,7 +96,8 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
         SELECT id FROM runs WHERE thread_id=? AND (id=? OR input_id=? OR id IN
           (SELECT target_run_id FROM thread_inputs WHERE thread_id=? AND id=?))
       ) SELECT id,parent_thread_id,child_thread_id FROM delegations d
-      WHERE (parent_thread_id=? OR child_thread_id=?) AND (?='thread' OR
+      WHERE NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id IN (d.parent_thread_id, d.child_thread_id))
+        AND (parent_thread_id=? OR child_thread_id=?) AND (?='thread' OR
         parent_run_id IN selected OR bound_run_id IN selected OR follow_up_input_id=? OR EXISTS (
           SELECT 1 FROM delegation_history h WHERE h.delegation_id=d.id AND
           (h.parent_run_id IN selected OR h.bound_run_id IN selected OR h.input_id=? OR

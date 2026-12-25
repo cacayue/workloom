@@ -23,7 +23,7 @@ export function createConversationInsightsStore(db: DatabaseSync): ConversationI
   let saturated = false;
   let immediate: NodeJS.Immediate | undefined;
   let closed = false;
-  const ownsThread = db.prepare("SELECT 1 FROM threads WHERE id=?");
+  const ownsThread = db.prepare("SELECT 1 FROM threads WHERE id=? AND NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id=threads.id)");
   const ownsBinding = db.prepare("SELECT 1 FROM thread_provider_bindings WHERE thread_id=? AND instance_id=? AND provider_thread_id=?");
   const oldest = db.prepare("SELECT seq,thread_id FROM conversation_insight_samples WHERE received_at<=? ORDER BY received_at LIMIT ?");
   const overflow = db.prepare("SELECT seq,thread_id FROM conversation_insight_samples WHERE thread_id=? ORDER BY seq DESC LIMIT -1 OFFSET ?");
@@ -31,7 +31,7 @@ export function createConversationInsightsStore(db: DatabaseSync): ConversationI
   const pruneGap = db.prepare(`INSERT INTO conversation_insight_gaps(thread_id, pruned) VALUES(?, 1)
     ON CONFLICT(thread_id) DO UPDATE SET pruned=1`);
   const lossGap = db.prepare(`INSERT INTO conversation_insight_gaps(thread_id, loss)
-    SELECT id, 1 FROM threads WHERE id=? ON CONFLICT(thread_id) DO UPDATE SET loss=1`);
+    SELECT id, 1 FROM threads WHERE id=? AND NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id=threads.id) ON CONFLICT(thread_id) DO UPDATE SET loss=1`);
   const linkedAttempt = db.prepare(`SELECT 1 FROM attempts a JOIN runs r ON r.id=a.run_id
     WHERE r.thread_id=? AND r.id=? AND a.id=? AND a.dispatch_kind='possiblyDelivered'
     AND a.instance_id=? AND a.provider_thread_id=? AND a.provider_session_id=?`);
@@ -118,7 +118,7 @@ export function createConversationInsightsStore(db: DatabaseSync): ConversationI
   const maintenance = setInterval(() => {
     if (flush(true) && (queue.length || missed.size)) schedule();
   }, 30_000).unref();
-  const lookup = db.prepare("SELECT project_id FROM threads WHERE id=?");
+  const lookup = db.prepare("SELECT project_id FROM threads WHERE id=? AND NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id=threads.id)");
   const page = db.prepare(`SELECT seq,payload FROM conversation_insight_samples
     WHERE thread_id=? AND seq<? AND received_at>? ORDER BY seq DESC LIMIT ?`);
   const window = db.prepare(`SELECT seq,payload FROM conversation_insight_samples

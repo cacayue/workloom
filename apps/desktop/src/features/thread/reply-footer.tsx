@@ -35,12 +35,13 @@ export function ReplyCompletionLine({ bodyAction, actions, files, duration, comp
   const [diffInMenu, setDiffInMenu] = useState(false);
   useLayoutEffect(() => {
     const node = row.current!;
-    const measure = () => setDiffInMenu(node.clientWidth < 260);
-    measure();
-    const observer = new ResizeObserver(measure);
+    if (!files?.onOpenDiff && !files?.viewDiff) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setDiffInMenu(entry.contentRect.width < 260);
+    });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [files?.onOpenDiff, files?.viewDiff]);
   const label = [t("runDetails"), t("reviewRunDone"), duration].filter(Boolean).join(" · ");
   return <div className="@container/turn-footer">
     <div ref={row} data-reply-completion="" className="flex min-w-0 items-center gap-0.5 text-xs text-secondary">
@@ -49,7 +50,7 @@ export function ReplyCompletionLine({ bodyAction, actions, files, duration, comp
       <span aria-hidden className="min-w-0 flex-1" />
       {files?.toggle}
       {!diffInMenu && files?.viewDiff}
-      <Button data-review="" size="xs" aria-label={label} title={label} onClick={onOpen}
+      <Button native data-review="" size="xs" aria-label={label} title={label} onClick={onOpen}
         className="min-h-8 gap-1 whitespace-nowrap px-1.5 tabular-nums @max-[340px]/turn-footer:px-1">
         <Check aria-hidden className="size-3 shrink-0 text-sage" />
         {compactDuration ?? t("runDetails")}

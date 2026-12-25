@@ -1,5 +1,7 @@
 # ADR 0018：输入信箱解耦、统一续跑原语与单一因果时间线账本
 
+> 会话正文归属以 [ADR 0036](0036-conversation-records.md) 为准。以下保留历史决定。
+
 日期：2026-12-02。所属任务：[Issue #189](https://github.com/cacayue/workloom/issues/189)（能力槽：`m1.4-inbox-continuation-kernel`）。
 状态：已实现（[PR #195](https://github.com/cacayue/workloom/pull/195)，详见[归档计划](../plans/archive/2026-12-02-issue-189-inbox-continuation-kernel/PLAN.md)）。
 

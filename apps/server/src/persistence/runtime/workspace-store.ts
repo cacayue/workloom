@@ -1,10 +1,14 @@
+import { removeDerivedRecords } from "./remove-derived-records.ts";
+import { blockDeletedImports } from "./import-store.ts";
+import { rememberDeletion } from "./deletion-evidence.ts";
+import { createConversationStore } from "./conversation-store.ts";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { attempts, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
+import { attempts, conversationDeletions, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
@@ -33,7 +37,9 @@ export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {
 }
 
 export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
+  const { blocked } = createConversationStore(db);
   const getThread = (id: string) => {
+    if (blocked(id)) throw new RuntimeError("Thread:NotFound");
     const row = db.select().from(threads).where(eq(threads.id, id)).get();
     if (!row) throw new RuntimeError("Thread:NotFound");
     return row;
@@ -49,6 +55,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     return row;
   };
   function changeThread(db: WriteTxDb, id: string, fields: Partial<Pick<typeof threads.$inferInsert, "projectId" | "worktreeId" | "title" | "settledAt" | "archivedAt">>, at: string) {
+    if (blocked(id)) throw new RuntimeError("Thread:NotFound");
     const row = db.update(threads).set({ ...fields, updatedAt: at }).where(eq(threads.id, id)).returning().get();
     if (!row) throw new RuntimeError("Thread:NotFound");
     if ("archivedAt" in fields) invalidateBoard(db, id, at);
@@ -65,6 +72,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
   }
   return {
     recordFork: (sourceId, runId, turnNumber, childId, providerThreadId, context, at) => withWriteTx(db, db => {
+      if (blocked(childId)) throw new RuntimeError("Thread:NotFound");
       const source = getThread(sourceId);
       if (source.archivedAt) throw new RuntimeError("Thread:Archived");
       if (source.readOnly) throw new RuntimeError("Thread:ReadOnly");
@@ -156,22 +164,40 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       requireWritableThread(id);
       return changeThread(db, id, { title: title.trim() }, at);
     }),
+    pendingDeletions: () => {
+      const pending = db.select({ id: threads.id, parent: threads.parentThreadId }).from(threads)
+        .innerJoin(conversationDeletions, eq(conversationDeletions.threadId, threads.id)).all();
+      const ids = new Set(pending.map(row => row.id));
+      return pending.filter(row => !row.parent || !ids.has(row.parent)).map(row => row.id);
+    },
     prepareDelete: (id, at) => withWriteTx(db, tx => {
-      const row = getThread(id);
-      if (row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
+      const row = tx.select().from(threads).where(eq(threads.id, id)).get();
+      if (!row) {
+        if (blocked(id)) return [];
+        throw new RuntimeError("Thread:NotFound");
+      }
+      if (!blocked(id) && row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
       invalidateBoard(tx, row.parentThreadId ?? id, at);
-      // Fence admission while the Host releases Provider scopes outside the transaction.
-      return tx.update(threads).set({ archivedAt: at, updatedAt: at })
+      // Fence every owned thread and its native bindings before releasing any Provider scope.
+      const ids = tx.update(threads).set({ archivedAt: at, updatedAt: at })
         .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).returning({ id: threads.id }).all().map(t => t.id);
+      for (const threadId of ids) {
+        tx.insert(conversationDeletions).values({ threadId, state: "cleaning", at }).onConflictDoNothing().run();
+        blockDeletedImports(tx, threadId);
+      }
+      removeDerivedRecords(tx, ids);
+      rememberDeletion(tx, ids);
+      return ids;
     }),
     deleteThread: id => withWriteTx(db, tx => {
       const tree = tx.select().from(threads).where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all();
       if (!tree.some(t => t.id === id)) throw new RuntimeError("Thread:NotFound");
       const ids = tree.map(t => t.id);
       const owned = or(inArray(delegations.parentThreadId, ids), inArray(delegations.childThreadId, ids));
-      if (tree.some(t => !t.archivedAt) || tx.select().from(delegations)
+      if (tree.some(t => !t.archivedAt || !blocked(t.id)) || tx.select().from(delegations)
         .where(and(owned, or(sql`${delegations.settledAt} IS NULL`, eq(delegations.cleanupState, "pending")))).get())
         throw new RuntimeError("Workspace:Busy");
+      removeDerivedRecords(tx, ids);
       tx.delete(delegationAuditEvents).where(inArray(delegationAuditEvents.delegationId,
         tx.select({ id: delegations.id }).from(delegations).where(owned))).run();
       tx.delete(delegations).where(owned).run();
@@ -185,6 +211,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       tx.delete(threadInputs).where(inArray(threadInputs.threadId, ids)).run();
       tx.delete(threadProviderBindings).where(inArray(threadProviderBindings.threadId, ids)).run();
       tx.delete(threads).where(inArray(threads.id, ids)).run();
+      tx.update(conversationDeletions).set({ state: "deleted" }).where(inArray(conversationDeletions.threadId, ids)).run();
     }),
     archive: (id, at) => withWriteTx(db, db => {
       const row = requireWritableThread(id);

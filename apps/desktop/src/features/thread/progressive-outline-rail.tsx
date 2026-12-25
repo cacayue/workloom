@@ -29,9 +29,9 @@ export function useOutlineGutter() {
   const [sideGutter, setSideGutter] = useState(0);
   const paneRef = useCallback((pane: HTMLElement | null) => {
     if (!pane) return;
-    const measure = () => setSideGutter((pane.clientWidth - 760) / 2);
-    measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSideGutter((entry.contentRect.width - 760) / 2);
+    });
     observer.observe(pane);
     return () => observer.disconnect();
   }, []);

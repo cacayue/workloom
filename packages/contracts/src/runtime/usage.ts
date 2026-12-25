@@ -23,6 +23,10 @@ export const attemptUsageSchema = z.object({
 export type AttemptUsage = DeepReadonly<z.infer<typeof attemptUsageSchema>>;
 
 export const usageAggregateSchema = z.object({
+  runCount: nonNegInt.exactOptional(),
+  failedAttemptCount: nonNegInt.exactOptional(),
+  reportedUsd: nonNegNum.nullable().exactOptional(),
+  estimatedUsd: nonNegNum.nullable().exactOptional(),
   attemptCount: nonNegInt,
   knownTokensCount: nonNegInt,
   unknownTokensCount: nonNegInt,
@@ -124,6 +128,16 @@ const providerLimitItemSchema = z.object({
 });
 
 export const usageSummaryResponseSchema = z.object({
+  coverage: z.array(z.string()).exactOptional(),
+  attempts: z.array(z.object({
+    attemptId: z.string(), runId: z.string(), threadId: z.string(), inputId: z.string(),
+    projectId: z.string().nullable(), instanceId: z.string(), requestedModel: z.string(),
+    actualModel: z.string().nullable(), outcome: z.string(), dispatchedAt: timestamp,
+    sessionCosts: z.array(z.object({ amount: z.number(), currency: z.string().regex(/^[A-Z]{3}$/), at: timestamp })).exactOptional(),
+    issues: z.array(z.string()), usage: usageAggregateSchema,
+  })).exactOptional(),
+  byProject: z.array(z.object({ projectId: z.string().nullable(), usage: usageAggregateSchema })).exactOptional(),
+  byThread: z.array(z.object({ threadId: z.string(), usage: usageAggregateSchema })).exactOptional(),
   totals: usageAggregateSchema,
   byProvider: z.array(providerUsageItemSchema),
   byRun: z.array(runUsageItemSchema),
@@ -150,6 +164,8 @@ export const usageContract = {
     .input(z.object({ query: z.object({
       threadId: z.string().min(1).exactOptional(),
       instanceId: z.string().min(1).exactOptional(),
+      projectId: z.string().min(1).exactOptional(),
+      model: z.string().min(1).exactOptional(),
       range: usageRangeSchema.exactOptional(),
       limit: z.string().exactOptional(),
     }) }))

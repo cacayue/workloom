@@ -11,7 +11,6 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
-import { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
 import { RenameThreadDialog } from "./rename-thread-dialog";
 import type { SidebarThread } from "./paper-scale";
 import { SidebarUndoNotice, type SidebarUndo } from "./sidebar-undo-notice";
@@ -69,7 +68,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
 
-  const intent = useThreadIntentPrefetch();
   const [filter, setFilter] = useState<string | null>();
   const [rename, setRename] = useState<ThreadSummary | null>(null);
   const { t: errors } = useTranslation("errors");
@@ -114,7 +112,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pinnedRows = pinnedThreadIds.flatMap(id => visiblePins.get(id) ?? []);
   const activeCount = working.length + pinnedRows.length + unpinnedRows.length;
 
-  function renderThreadRow(thread: ThreadSummary, showProject: boolean, pinned = false) {
+  function renderThreadRow(thread: ThreadSummary, position: number, showProject: boolean, pinned = false) {
     const context = index.contexts[thread.id];
     const kind = kindOf(thread);
     const row: SidebarThread = { thread, state: kind === "running" || kind === "queued" ? "working" : kind,
@@ -136,8 +134,8 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         case "copyPath": if (row.path) void copyPath(row.path); break;
       }
     }
-    return <SidebarThreadItem key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
-      intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
+    return <SidebarThreadItem position={position} key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
+      active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
       pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} onOpen={id => open(`thread:${id}`)} onAction={perform} />;
   }
 
@@ -251,7 +249,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         {working.length > 0 && (
           <section className={cn("space-y-0.5", (visibleDrafts.length > 0 || pinnedRows.length > 0 || unpinnedRows.length > 0) && "border-b border-hairline pb-2")}>
             <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("workingThreads")}</h3>
-            {working.map(row => renderThreadRow(row, true, pins.has(row.id)))}
+            {working.map((row, i) => renderThreadRow(row, i, true, pins.has(row.id)))}
           </section>
         )}
         {visibleDrafts.length > 0 && (
@@ -276,7 +274,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
         {pinnedRows.length > 0 && (
           <section aria-label={t("pins")} className={cn("space-y-0.5", unpinnedRows.length > 0 && "border-b border-hairline pb-2")}>
-            {pinnedRows.map(row => renderThreadRow(row, true, true))}
+            {pinnedRows.map((row, i) => renderThreadRow(row, i, true, true))}
           </section>
         )}
 
@@ -295,13 +293,13 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
                 onNew={() => openForProject(projectKey || null)} onAction={project ? action => projectAction(project, action) : undefined}
                 signal={dot && <span className={cn("size-1.5 rounded-full", indicators[dot].dot)}><span className="sr-only">{t(indicators[dot].text)}</span></span>}>
                 {rows.length > 0 && !unpinned.length && <p className="px-2 py-1.5 text-xs text-muted">{t("allThreadsPinned")}</p>}
-                {unpinned.map(row => renderThreadRow(row, false))}
+                {unpinned.map((row, i) => renderThreadRow(row, i, false))}
               </SidebarProjectGroup>;
             })}
           </div>
         ) : (
           <div className="space-y-0.5">
-            {unpinnedRows.map(row => renderThreadRow(row, true))}
+            {unpinnedRows.map((row, i) => renderThreadRow(row, i, true))}
           </div>
         )}
 
@@ -320,7 +318,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         </SidebarUndoNotice>
         {!onlyArchived && <CollapsiblePanel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
           {settled.length > 0
-            ? settled.map(thread => renderThreadRow(thread, true))
+            ? settled.map((thread, i) => renderThreadRow(thread, i, true))
             : index.loading
               ? <ConversationLoading className="block px-2 py-1.5 text-[11.5px] text-muted" />
               : query && projectsPending

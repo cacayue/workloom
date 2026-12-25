@@ -1,11 +1,11 @@
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { shallow } from "zustand/shallow";
 import { m } from "motion/react";
-import type { PointerEvent } from "react";
 import { Check, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Project } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { MOTION_FAST } from "@/components/ui/motion";
-import type { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
 import { cn } from "@/lib/cn";
 import { CompactThreadRow, SidebarTime } from "./sidebar-items";
 import { ProjectBadge } from "./project-badge";
@@ -13,11 +13,24 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-export function SidebarThreadItem({ row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, intent, pending = false, filtered = false, quickActions = false }: {
-  row: SidebarThread; project: Project | undefined; projectLabel: string;
+type ItemProps = {
+  position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction) => void;
-  intent?: ReturnType<typeof useThreadIntentPrefetch>; pending?: boolean; filtered?: boolean; quickActions?: boolean;
-}) {
+  pending?: boolean; filtered?: boolean; quickActions?: boolean;
+};
+
+// The sidebar owns the callbacks, but selection changes need only repaint the affected rows.
+export function SidebarThreadItem({ onOpen, onAction, ...props }: ItemProps) {
+  const current = useRef({ onOpen, onAction });
+  useLayoutEffect(() => { current.current = { onOpen, onAction }; }, [onOpen, onAction]);
+  const actions = useMemo(() => ({
+    onOpen: (id: string) => current.current.onOpen(id),
+    onAction: (action: ThreadAction) => current.current.onAction(action),
+  }), []);
+  return <ThreadRow {...props} {...actions} />;
+}
+
+const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: ItemProps) {
   const { t } = useTranslation("workbench");
   const { thread, state } = row;
   const running = thread.activeDelegationCount ?? 0;
@@ -25,17 +38,11 @@ export function SidebarThreadItem({ row, project, projectLabel, active, pinned, 
   const { icon: Icon, ink, text } = indicators[state];
   const status = state === "working" && thread.activeRun?.status === "queued" ? t("queued") : t(text);
   const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
-  const trigger = {
-    onPointerEnter: (event: PointerEvent) => intent?.enter(thread.id, event.pointerType),
-    onPointerDown: () => { intent?.down(thread.id); },
-    onPointerLeave: () => intent?.leave(thread.id),
-  };
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
-      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")}
-      intentProps={trigger} /> : <m.div layout="position" transition={MOTION_FAST} className="group relative">
-      <button {...trigger} type="button" aria-current={active || undefined}
+      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative">
+      <button type="button" aria-current={active || undefined}
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
           "motion-interactive flex h-9 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
@@ -63,4 +70,4 @@ export function SidebarThreadItem({ row, project, projectLabel, active, pinned, 
       </div>}
     </m.div>}
   </ThreadContextMenu>;
-}
+}, ({ row: a, ...left }, { row: b, ...right }) => shallow(a, b) && shallow(left, right));

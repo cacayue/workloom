@@ -989,7 +989,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
           deliverables: [],
         };
       }
-      const body = row.resultBody ?? (row.resultRefJson ? await readBody(row) : undefined);
+      const body = await readBody(row);
       await authorizeTarget(targetParent, row.childThreadId, false);
       const canFollowUp = await canFollowUpFor(row);
       await authorizeTarget(targetParent, row.childThreadId, false);

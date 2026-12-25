@@ -1045,11 +1045,12 @@ it("pins a peer segment to its original reference and rejects a shrinking cutoff
     expect(JSON.stringify((await read()).data)).toContain(middle);
     checks = 0;
     let cancelled = false;
-    provider.historyHooks.set("source", async () => {
+    afterRead = async () => {
       await post("threads/reader/inputs/" + expanded, { kind: "cancel" });
       cancelled = true;
-    });
+    };
     const runs = await read({ view: undefined });
+    checks = 0;
     expect(cancelled).toBe(true);
     expect(runs.data).toEqual({ code: "caller_not_authorized" });
     expect((await read({ view: "input", inputId: middle })).data).toEqual({ code: "not_found" });
@@ -1135,7 +1136,15 @@ it("isolates board, root, parent and local segment grants", async () => {
 
 it("denies segment reads when synchronous access is revoked or fails during history lookup", async () => {
   let failure: "revoked" | "error" | undefined;
-  const authorize: NonNullable<Parameters<typeof createHostProgram>[5]> = () => undefined;
+  let afterRead: (() => void) | undefined;
+  let checks = 0;
+  const authorize: NonNullable<Parameters<typeof createHostProgram>[5]> = () => {
+    if (afterRead && ++checks === 2) {
+      afterRead();
+      afterRead = undefined;
+      checks = 0;
+    }
+  };
   authorize.isCurrent = () => {
     if (failure === "error") throw new Error("authorization unavailable");
     return failure !== "revoked";
@@ -1153,14 +1162,14 @@ it("denies segment reads when synchronous access is revoked or fails during hist
     await Effect.runPromise(Queue.take(provider.started));
     const mount = provider.mountFor(threadId);
     for (const mode of ["revoked", "error"] as const) {
-      const duringRead = async () => { failure = mode; };
-      provider.historyHooks.set(threadId, duringRead);
+      const duringRead = () => { failure = mode; };
+      afterRead = duringRead;
       const local = await post("threads/reader/segment", { threadId });
       expect(failure).toBe(mode);
       expect(local.status).toBe(409);
       expect(local.body).toMatchObject({ error: { code: "Thread:ReadOnly" } });
       failure = undefined;
-      provider.historyHooks.set(threadId, duringRead);
+      afterRead = duringRead;
       const agent = await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_thread", { threadId });
       expect(failure).toBe(mode);
       expect(agent.isError).toBe(true);

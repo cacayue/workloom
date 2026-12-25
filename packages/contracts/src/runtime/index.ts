@@ -1,3 +1,4 @@
+export { traceContract, type TraceQuery, type AttemptTrace } from "./trace.ts";
 export {
   PROPOSAL_RESPONSE_KINDS,
   boardReadSchema,
@@ -76,7 +77,7 @@ export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./thread.ts";
 export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { threadSegmentQuerySchema } from "./thread-read.ts";
-export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
+export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, type HistoryImportCommand, type HistoryImportStatus, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
 export {
   THREAD_CONTEXT_MIME,
   threadReferencesSchema,

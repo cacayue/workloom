@@ -4,7 +4,7 @@ import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import type { LivePlan, ThreadToolCall } from "@workloom/contracts";
-import { Children, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Children, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RevealFold } from "./assistant-turn-footer";
 import type { TaskRunStatus } from "./task-progress-card";
@@ -221,7 +221,7 @@ export function ProcessTrace({
 }) {
   const { t } = useTranslation("workbench");
   const listRef = useRef<HTMLDivElement>(null);
-  const grouped = useMemo(() => groupTraceEntries(entries), [entries]);
+  const panelId = useId();
   const failedSteps = useMemo(
     () =>
       entries
@@ -241,6 +241,10 @@ export function ProcessTrace({
     [entries],
   );
   const expandable = entries.length > 0 || Children.toArray(extraFooter).length > 0 || deferred;
+  const [hasOpened, setHasOpened] = useState(false);
+  // A kept-mounted Base UI panel measures its animation even when first
+  // rendered closed. Keep nested disclosure state only after the first reveal.
+  if (expandable && expanded && !hasOpened) setHasOpened(true);
   const isActive = (runStatus === "running" || runStatus === "finalizing") && !stopping && !offline;
   const showSweep = isActive && !approvalPending;
   const firstFailed = failedSteps[0];
@@ -292,16 +296,17 @@ export function ProcessTrace({
 
   return (
     <div className="border-b border-hairline pb-2 text-sm text-secondary">
-      <Collapsible.Root open={expandable && expanded} onOpenChange={onExpandedChange}>
+      <div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {expandable ? (
-            <Collapsible.Trigger className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
+            <button type="button" aria-expanded={expanded} aria-controls={hasOpened ? panelId : undefined}
+              onClick={() => onExpandedChange(!expanded)} className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
               {headerContent}
               <ChevronDown
                 aria-hidden
                 className="size-3.5 shrink-0 text-muted transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
               />
-            </Collapsible.Trigger>
+            </button>
           ) : (
             <span className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm">
               {headerContent}
@@ -342,88 +347,90 @@ export function ProcessTrace({
           </div>
         )}
 
-        {expandable && (
-          <CollapsiblePanel keepMounted>
-            <div
-              ref={listRef}
-              className="mt-2 space-y-1 border-l border-tree-guide pl-2.5 text-xs text-secondary"
-              aria-label={t("processTraceLabel")}
-            >
-              {grouped.map((item) => {
-                if (item.kind === "boundary") {
-                  const isApproval = item.entry.boundaryKind === "approval";
-                  const Icon = isApproval ? ShieldCheck : Users;
+        {expandable && (expanded || hasOpened) && (
+          <Collapsible.Root open={expanded} onOpenChange={onExpandedChange}>
+            <CollapsiblePanel id={panelId} keepMounted>
+              <div
+                ref={listRef}
+                className="mt-2 space-y-1 border-l border-tree-guide pl-2.5 text-xs text-secondary"
+                aria-label={t("processTraceLabel")}
+              >
+                {groupTraceEntries(entries).map((item) => {
+                  if (item.kind === "boundary") {
+                    const isApproval = item.entry.boundaryKind === "approval";
+                    const Icon = isApproval ? ShieldCheck : Users;
+                    return (
+                      <div
+                        key={item.entry.id}
+                        role="note"
+                        className={cn(
+                          "my-1.5 flex items-center gap-1.5 rounded-sm px-2 py-1 text-[11px]",
+                          isApproval ? "bg-amber-soft/50 text-amber" : "bg-subtle text-secondary",
+                        )}
+                      >
+                        <Icon className="size-3.5 shrink-0" aria-hidden />
+                        <span data-i18n-preserve>{item.entry.label}</span>
+                      </div>
+                    );
+                  }
+                  if (item.kind === "reasoning") {
+                    return (
+                      <div data-find-item={item.entry.id} key={item.entry.id}>
+                        {item.entry.node}
+                      </div>
+                    );
+                  }
+                  const first = item.items[0]!;
+                  const last = item.items.at(-1)!;
+                  if (
+                    first.call.status === "failed" ||
+                    first.call.status === "declined" ||
+                    item.items.length === 1
+                  ) {
+                    return (
+                      <CallDetailsRow
+                        key={item.key}
+                        stepNumber={first.stepNumber}
+                        call={first.call}
+                        attemptId={first.attemptId}
+                      />
+                    );
+                  }
                   return (
-                    <div
-                      key={item.entry.id}
-                      role="note"
-                      className={cn(
-                        "my-1.5 flex items-center gap-1.5 rounded-sm px-2 py-1 text-[11px]",
-                        isApproval ? "bg-amber-soft/50 text-amber" : "bg-subtle text-secondary",
-                      )}
-                    >
-                      <Icon className="size-3.5 shrink-0" aria-hidden />
-                      <span data-i18n-preserve>{item.entry.label}</span>
-                    </div>
+                    <details className="review-fold" key={item.key}>
+                      <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
+                        <span className="w-16 shrink-0 tabular-nums text-muted">
+                          {t("processStepRange", {
+                            from: first.stepNumber,
+                            to: last.stepNumber,
+                          })}
+                        </span>
+                        <span className="text-primary">
+                          {actionGroupLabel(item.name, item.actionKind, t)}
+                        </span>
+                        <span className="tabular-nums text-muted">
+                          · {t("processRepeatCount", { count: item.items.length })}
+                        </span>
+                      </summary>
+                      <div className="mt-1 space-y-1 border-l border-hairline pl-3">
+                        {item.items.map((sub) => (
+                          <CallDetailsRow
+                            key={`${sub.attemptId ?? ""}:${sub.call.toolCallId}`}
+                            stepNumber={sub.stepNumber}
+                            call={sub.call}
+                            attemptId={sub.attemptId}
+                          />
+                        ))}
+                      </div>
+                    </details>
                   );
-                }
-                if (item.kind === "reasoning") {
-                  return (
-                    <div data-find-item={item.entry.id} key={item.entry.id}>
-                      {item.entry.node}
-                    </div>
-                  );
-                }
-                const first = item.items[0]!;
-                const last = item.items.at(-1)!;
-                if (
-                  first.call.status === "failed" ||
-                  first.call.status === "declined" ||
-                  item.items.length === 1
-                ) {
-                  return (
-                    <CallDetailsRow
-                      key={item.key}
-                      stepNumber={first.stepNumber}
-                      call={first.call}
-                      attemptId={first.attemptId}
-                    />
-                  );
-                }
-                return (
-                  <details className="review-fold" key={item.key}>
-                    <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
-                      <span className="w-16 shrink-0 tabular-nums text-muted">
-                        {t("processStepRange", {
-                          from: first.stepNumber,
-                          to: last.stepNumber,
-                        })}
-                      </span>
-                      <span className="text-primary">
-                        {actionGroupLabel(item.name, item.actionKind, t)}
-                      </span>
-                      <span className="tabular-nums text-muted">
-                        · {t("processRepeatCount", { count: item.items.length })}
-                      </span>
-                    </summary>
-                    <div className="mt-1 space-y-1 border-l border-hairline pl-3">
-                      {item.items.map((sub) => (
-                        <CallDetailsRow
-                          key={`${sub.attemptId ?? ""}:${sub.call.toolCallId}`}
-                          stepNumber={sub.stepNumber}
-                          call={sub.call}
-                          attemptId={sub.attemptId}
-                        />
-                      ))}
-                    </div>
-                  </details>
-                );
-              })}
-              {extraFooter}
-            </div>
-          </CollapsiblePanel>
+                })}
+                {extraFooter}
+              </div>
+            </CollapsiblePanel>
+          </Collapsible.Root>
         )}
-      </Collapsible.Root>
+      </div>
     </div>
   );
 }

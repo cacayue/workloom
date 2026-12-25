@@ -1,3 +1,4 @@
+import { historyOwner } from "./history-owner";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type { ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
@@ -22,6 +23,11 @@ const initial: Reading = {
 };
 
 const useReadings = create(() => new Map<string, Reading>());
+
+export function clearReading(id: string) {
+  const states = new Map(useReadings.getState());
+  if (states.delete(id)) useReadings.setState(states, true);
+}
 
 export function savedReading(id: string | undefined) {
   return id ? useReadings.getState().get(id) : undefined;
@@ -73,6 +79,7 @@ export function useReadingViewport(
     returning.current = false;
   }, [scroll]);
   const recordedTop = useRef(0);
+  const needsInitialRecord = useRef(false);
   const touchY = useRef(0);
   const record = useCallback(() => {
     const view = scroll.current;
@@ -119,9 +126,11 @@ export function useReadingViewport(
     }
     const saved = useReadings.getState().get(id) ?? initial;
     if (tail && saved.pinnedToBottom) {
-      // ResizeObserver follows actual growth. A live packet alone need not measure every Run.
-      if (previous.current?.id !== id || previous.current.revision.history !== history ||
-          previous.current.revision.runCount !== runCount || previous.current.revision.pending !== pending) {
+      // ResizeObserver anchors the initial layout before paint, after prompt sizes are known.
+      // Reading scrollHeight here as well forces a second full layout during the mount.
+      if (previous.current?.id !== id) needsInitialRecord.current = true;
+      else if (previous.current.revision.history !== history || previous.current.revision.runCount !== runCount ||
+          previous.current.revision.pending !== pending) {
         view.scrollTo(0, view.scrollHeight);
         record();
       }
@@ -172,6 +181,13 @@ export function useReadingViewport(
         return;
       }
       const saved = savedReading(id);
+      if (needsInitialRecord.current) {
+        needsInitialRecord.current = false;
+        if (selectedRef.current?.scrolling) return;
+        if (tail && (!saved || saved.pinnedToBottom)) view.scrollTo(0, view.scrollHeight);
+        record();
+        return;
+      }
       if (tail && saved?.pinnedToBottom) {
         view.scrollTo(0, view.scrollHeight);
         return;
@@ -280,13 +296,13 @@ export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined
   const turns = useMemo(() => {
     if (!snapshot) return [];
     const prompts = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
-    const runsByTurn = new Map(snapshot.attempts.flatMap(a => a.native.kind === "unobserved" ? [] : [[a.instanceId + "\0" + a.native.turnId, a.runId] as const]));
+    const resolve = historyOwner(snapshot.attempts);
     const echoes = new Map<string, string>();
     const answers = new Map<string, string>();
     for (const entry of snapshot.history ?? []) {
       if (entry.status !== "available") continue;
       for (const message of entry.value.messages) {
-        const runId = runsByTurn.get(entry.binding.instanceId + "\0" + message.providerTurnId);
+        const runId = resolve(entry.binding, message)?.runId;
         if (!runId) continue;
         if (message.role === "assistant") answers.set(runId, message.text);
         else if (!echoes.has(runId)) echoes.set(runId, message.text);

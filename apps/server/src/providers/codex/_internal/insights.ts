@@ -1,25 +1,12 @@
 import type { ProviderTurnRef } from "@workloom/provider-core";
 import { makeInsightSource, tokenCount } from "../../insight-source.ts";
 import type { SessionEvents } from "./session-events.ts";
+import { counters, reset, type Counters, type Snapshot } from "./usage-observation.ts";
 
-type Counters = { inputTokens: number; outputTokens: number; cachedInputTokens: number; totalTokens: number; reasoningOutputTokens: number };
-type Snapshot = { total?: unknown; last: { totalTokens?: unknown; reasoningOutputTokens?: unknown; inputTokens: number; outputTokens: number; cachedInputTokens: number }; modelContextWindow?: unknown };
-function counters(value: unknown): Counters | undefined {
-  if (!value || typeof value !== "object") return;
-  const raw = value as Record<string, unknown>;
-  const { inputTokens, outputTokens, cachedInputTokens, totalTokens, reasoningOutputTokens } = raw;
-  if (tokenCount(inputTokens) && tokenCount(outputTokens) && tokenCount(cachedInputTokens) &&
-      tokenCount(totalTokens) && tokenCount(reasoningOutputTokens) && cachedInputTokens <= inputTokens && reasoningOutputTokens <= outputTokens)
-    return { inputTokens, outputTokens, cachedInputTokens, totalTokens, reasoningOutputTokens };
-}
 const same = (a: Counters, b: Counters) =>
   a.inputTokens === b.inputTokens && a.outputTokens === b.outputTokens &&
   a.cachedInputTokens === b.cachedInputTokens && a.totalTokens === b.totalTokens &&
   a.reasoningOutputTokens === b.reasoningOutputTokens;
-const reset = (a: Counters, b: Counters) =>
-  b.inputTokens < a.inputTokens || b.outputTokens < a.outputTokens ||
-  b.cachedInputTokens < a.cachedInputTokens || b.totalTokens < a.totalTokens ||
-  b.reasoningOutputTokens < a.reasoningOutputTokens;
 
 export function makeCodexInsights(version: string | null, generation: string, publish: SessionEvents["publish"]) {
   if (version !== "0.180.0") return;

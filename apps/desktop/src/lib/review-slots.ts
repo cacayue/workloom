@@ -10,7 +10,7 @@ export interface MemberOutlet {
 export const ReviewOutlet = createContext<{
   setMemberThread: (id: string | null) => void;
   target: MemberOutlet | null;
-  attach: (target: MemberOutlet | null) => void;
+  attach: (target: Omit<MemberOutlet, "threadKey"> | null) => void;
   rememberReportTrigger?: (sourceThreadId: string, element: HTMLElement | null) => void;
   focusReportTrigger?: (sourceThreadId: string) => boolean;
 } | null>(null);

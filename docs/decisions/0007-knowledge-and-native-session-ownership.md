@@ -1,5 +1,7 @@
 # ADR 0007：分离知识可见性与业务效力，采用原生会话历史
 
+> 会话正文归属以 [ADR 0036](0036-conversation-records.md) 为准。以下保留历史决定。
+
 > 2026-12-19：[ADR 0033](0033-project-memory-and-dream.md) 修订项目经验与正式知识的存放边界。以下保留原决定。
 
 状态：已接受的目标架构，尚未实现。决定来源：[Issue #26](https://github.com/cacayue/workloom/issues/26)，承接 [#23](https://github.com/cacayue/workloom/issues/23)；用户确认接受本次契约修订。

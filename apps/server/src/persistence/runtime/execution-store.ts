@@ -1,3 +1,4 @@
+import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
 import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
@@ -17,8 +18,10 @@ import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
 import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { recordAttemptUsage } from "./usage-observation.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
+  const records = createConversationStore(db);
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
   const touch = (id: string, at: string) => db.update(threads).set({ updatedAt: at }).where(eq(threads.id, id)).run();
   function updateRun(
@@ -214,12 +217,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(runs).set({ awaitingRequest: awaiting })
         .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
-    recordAttemptUsage: ({ runId, attemptId, usage }) => withWriteTx(db, db => {
-      db.update(attempts).set({ usageJson: usage })
-        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
-    }),
+    recordAttemptUsage: input => withWriteTx(db, tx => recordAttemptUsage(tx, input)),
     recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, providerTurnId, compactionId, phase, capability, summary, errorMessage, at }) => observedWrite(db, (db, decided) => {
-      if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return false;
+      if (records.blocked(threadId) || !db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return false;
 
       let resolvedRunId: string | undefined;
       let resolvedAttemptId: string | undefined;
@@ -345,8 +345,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         { threadId, runId: resolvedRunId, attemptId: resolvedAttemptId, reason: phase }, Date.parse(at));
       return true;
     }, { source: "runtime", stage: "record_compaction_tx" }),
+    records,
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;
+      if (records.blocked(threadId)) throw new RuntimeError("Thread:NotFound");
       const items = timelineProjection(db, threadId, runId)[runId];
       const old = items?.get(timelineItemKey(entry));
       if (old && (!entry.finishedAt || old.finishedAt)) return old;
@@ -356,6 +358,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return item;
     }),
     recordPlanSnapshot: ({ threadId, runId, attemptId, plan, at }) => withWriteTx(db, db => {
+      if (records.blocked(threadId)) return null;
       const parsed = livePlanSchema.safeParse(plan);
       if (!parsed.success) return null;
       const owned = db.select({ id: attempts.id }).from(attempts)
@@ -370,6 +373,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return { runId, attemptId, revision, plan: parsed.data, updatedAt: at };
     }),
     recordRequestDecision: ({ threadId, decision }) => withWriteTx(db, db => {
+      if (records.blocked(threadId)) return null;
       const parsed = runtimeRequestDecisionRecordSchema.safeParse(decision);
       if (!parsed.success) return null;
       const owned = db.select({ id: attempts.id }).from(attempts)

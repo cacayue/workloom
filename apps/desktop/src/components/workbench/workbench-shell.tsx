@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
@@ -6,12 +6,10 @@ import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
 import type { DesktopCommand } from "@/lib/desktop";
 import { RememberModel, ThreadSettings } from "@/features/thread/thread-settings";
-import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
 
-const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
 import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
@@ -20,15 +18,15 @@ import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
-import { UsageDialog } from "@/features/usage/usage-dialog";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
 import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
+import { beginThreadOpen, useThreadAdmission } from "@/features/thread/use-thread-stream";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
-import { providerSignal } from "@/features/providers/provider-format";
+import { providerCheckPending, providerSignal } from "@/features/providers/provider-format";
 import { StatusDot } from "../ui/badge";
 import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
@@ -41,6 +39,10 @@ import type { SidebarUndo } from "./sidebar-undo-notice";
 import { ThreadSidebar } from "./thread-sidebar";
 import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
 import { WorkbenchTopBar } from "./workbench-top-bar";
+
+const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
+const WorkbenchSettings = lazy(() => import("./workbench-settings").then(module => ({ default: module.WorkbenchSettings })));
+const UsageDialog = lazy(() => import("@/features/usage/usage-dialog").then(module => ({ default: module.UsageDialog })));
 
 function useProviderSignal() {
   const { t } = useTranslation("workbench");
@@ -56,10 +58,9 @@ function useProviderSignal() {
   return { tone: "muted", label: t("providerLoading") } as const;
 }
 
-function IconRail({ openUsage, running, openDiagnostics, returnToConversation }: {
+const IconRail = memo(function IconRail({ openUsage, running, returnToConversation }: {
   openUsage: () => void;
   running: boolean;
-  openDiagnostics: () => void;
   returnToConversation: () => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -94,7 +95,7 @@ function IconRail({ openUsage, running, openDiagnostics, returnToConversation }:
       </Tooltip>
       <div className="mt-auto flex flex-col gap-1">
         <Tooltip content={t("diagnosticStatus", { status: diagnostics.label })}>
-          <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={openDiagnostics}>
+          <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={() => useUiStore.getState().openSettings({ section: "system" })}>
             <Activity aria-hidden="true" />
             <span className="absolute top-1 right-1 flex"><StatusDot tone={diagnostics.tone} /></span>
           </Button>
@@ -118,7 +119,7 @@ function IconRail({ openUsage, running, openDiagnostics, returnToConversation }:
       </div>
     </nav>
   );
-}
+});
 
 function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThread }: {
   openNew: () => void;
@@ -157,14 +158,30 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
   }, [openNew, toggleSidebar, toggleSurface, openThread]);
 }
 
+// Linux resolves each size and weight through the sandbox font service. Use the
+// localized UI label to resolve prose and inline-code fonts without opening a thread.
+function prepareReadingFonts(label: string) {
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return;
+  const family = getComputedStyle(document.body).fontFamily;
+  for (const font of [`13.5px ${family}`, `15px ${family}`, `bold 15px ${family}`, '13.8px "JetBrains Mono Variable", ui-monospace, monospace']) {
+    context.font = font;
+    context.measureText(label);
+  }
+}
+
 export function WorkbenchShell() {
   const [runReviewTarget, setRunReviewTarget] = useState<HTMLDivElement | null>(null);
   const [memberThread, setMemberThread] = useState<string | null>(null);
-  const [memberOutlet, attach] = useState<MemberOutlet | null>(null);
+  const [memberOutlet, attach] = useState<Omit<MemberOutlet, "threadKey"> | null>(null);
   const draftLabel = useDraftLabel();
   const { snapshot, change } = useSettings();
   const settings = snapshot.data?.settings;
   const { t } = useTranslation("workbench");
+  useEffect(() => {
+    const task = requestIdleCallback(() => prepareReadingFonts(t("home")));
+    return () => cancelIdleCallback(task);
+  }, [t]);
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<SidebarUndo | null>(null);
   const tabs = useThreadTabs();
@@ -177,13 +194,16 @@ export function WorkbenchShell() {
   const latestTabs = useRef(tabs);
   useEffect(() => { latestTabs.current = tabs; }, [tabs]);
   const [usageOpen, setUsageOpen] = useState(false);
+  const settingsOpen = useUiStore(state => state.settingsOpen);
   const providerList = useQuery(providersQueryOptions());
   const [viewport] = useState(() => window.matchMedia("(width < 768px)"));
   const [overlayViewport] = useState(() => window.matchMedia("(width < 1024px)"));
   const narrow = useBreakpoint(viewport);
   const overlayWidth = useBreakpoint(overlayViewport);
   const [desktopOpen, setDesktopOpen] = useState(!viewport.matches);
-  const activeParsed = activeId ? parseTabId(activeId) : null;
+  const selected = activeId ? parseTabId(activeId) : null;
+  const admission = useThreadAdmission(selected?.kind === "thread" ? selected.value : undefined);
+  const activeParsed = admission.ready ? selected : null;
   const activeThreadId = activeParsed?.kind === "thread" ? activeParsed.value : undefined;
   const activeBinding = activeThreadId ? index.byId.get(activeThreadId) : undefined;
   const binding = activeParsed?.kind === "draft"
@@ -241,7 +261,7 @@ export function WorkbenchShell() {
   const drawerDestination = useRef<number | null>(null);
   const closingDrawer = useRef(false);
   function travel(offset: -1 | 1) {
-    if (drawerOpen) drawerDestination.current = tabs.historyIndex + offset;
+    drawerDestination.current = tabs.historyIndex + offset;
     tabs.travel(offset);
   }
 
@@ -260,8 +280,19 @@ export function WorkbenchShell() {
       }
       return;
     }
+    if (!admission.ready && !admission.error) return;
     drawerDestination.current = null;
-    if (!closingDrawer.current) return;
+    if (!closingDrawer.current) {
+      if (destination !== tabs.historyIndex || surfaceModal) return;
+      const frame = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active !== document.body && !active?.matches('[data-draft-return="history"]')) return;
+        const input = document.getElementById("message-input");
+        if (input?.isContentEditable && !input.closest("[inert]") && !document.querySelector('[aria-modal="true"]'))
+          input.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     closingDrawer.current = false;
     if (surfaceModal || document.querySelector('[aria-modal="true"]')) return;
     const editor = document.getElementById("message-input");
@@ -271,7 +302,7 @@ export function WorkbenchShell() {
       return;
     }
     document.getElementById("thread-sidebar-toggle")?.focus();
-  }, [drawerOpen, surfaceModal, tabs.historyIndex, activeDraft]);
+  }, [drawerOpen, surfaceModal, tabs.historyIndex, activeDraft, admission]);
 
   const toggleSidebar = useCallback(() => {
     if (drawerOpen) return dismissDrawer();
@@ -283,9 +314,7 @@ export function WorkbenchShell() {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
   }, [dismissDrawer, drawerOpen, narrow, sidebarOpen, setSidebarOpen]);
-  function openDiagnostics() {
-    useUiStore.getState().openSettings({ section: "system" });
-  }
+  const openUsage = useCallback(() => setUsageOpen(true), []);
   const source = useRef<HTMLElement | null>(null);
   const reportTriggers = useRef(new Map<string, HTMLElement>());
   const rememberReportTrigger = useCallback((sourceThreadId: string, element: HTMLElement | null) => {
@@ -363,18 +392,51 @@ export function WorkbenchShell() {
   useWorkbenchShortcuts({ openNew: openGeneral, toggleSidebar, toggleSurface, openThread: id => selectFromSidebar(`thread:${id}`) });
 
   useEffect(() => {
-    if (activeId !== null || index.loading || index.error) return;
-    const awaiting = new Set(Object.values(useDraftStore.getState().drafts).filter(draft => draft.pending).map(draft => draft.reservedThreadId));
-    const latest = index.rows.find(row => row.settledAt === null && !awaiting.has(row.id));
-    replaceTab(latest ? `thread:${latest.id}` : `draft:${openOrReuseDraft(generalBinding).id}`);
-  }, [activeId, index.error, index.loading, index.rows, replaceTab]);
+    if (activeId === null) replaceTab(`draft:${openOrReuseDraft(generalBinding).id}`);
+  }, [activeId, replaceTab]);
+
+  const sidebarFocus = useRef<{ id: WorkbenchTabId; source: Element | null } | null>(null);
+  useLayoutEffect(() => {
+    const pending = sidebarFocus.current;
+    if (!pending) return;
+    if (pending.id !== activeId || admission.error) {
+      sidebarFocus.current = null;
+      return;
+    }
+    if (!admission.ready || drawerOpen) return;
+    const frame = requestAnimationFrame(() => {
+      if (sidebarFocus.current !== pending) return;
+      sidebarFocus.current = null;
+      const active = document.activeElement;
+      if (active !== document.body && active !== pending.source) return;
+      const editor = document.getElementById("message-input");
+      if (editor?.isContentEditable && !editor.closest("[inert]") && !document.querySelector('[aria-modal="true"]'))
+        editor.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeId, admission, drawerOpen]);
 
   function selectFromSidebar(id: WorkbenchTabId) {
+    // Re-selecting the pending destination must not abort its only snapshot.
+    if (id === activeId && !admission.ready && !admission.error) return;
+    const source = document.activeElement;
     const target = parseTabId(id);
-    const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
-    if (at) useUiStore.getState().markThreadVisited(target.value, at);
-    openTab(id);
-    if (drawerOpen) { setSidebarOpen(false); focusActiveComposer(); }
+    beginThreadOpen(id !== activeId && target.kind === "thread" ? target.value : undefined, () => {
+      if (latestTabs.current.activeId !== activeId) return;
+      const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
+      if (at) useUiStore.getState().markThreadVisited(target.value, at);
+      if (id !== activeId) sidebarFocus.current = { id, source };
+      else focusActiveComposer();
+      openTab(id);
+      if (drawerOpen) setSidebarOpen(false);
+    }, () => {
+      // Removing the denied sidebar row can leave keyboard input on the document.
+      requestAnimationFrame(() => {
+        if (latestTabs.current.activeId === activeId && document.activeElement === document.body) {
+          document.getElementById("message-input")?.focus();
+        }
+      });
+    });
   }
 
   function openFromSidebar(withProject: boolean) {
@@ -413,20 +475,15 @@ export function WorkbenchShell() {
     return updated;
   }
 
-  function returnToConversation() {
-    if (tabs.activeId !== null) {
-      focusTarget.current?.focus();
-      return;
-    }
-    const latest = index.rows.find(row => row.settledAt === null);
-    if (latest) openTab(`thread:${latest.id}`);
+  const returnToConversation = useCallback(() => {
+    if (latestTabs.current.activeId !== null) focusTarget.current?.focus();
     else openGeneral();
-  }
+  }, [openGeneral]);
 
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
-  return (<ReviewOutlet.Provider value={{ target: memberOutlet, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
+  return (<ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
   <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
@@ -438,7 +495,7 @@ export function WorkbenchShell() {
       if (link) source.current = link;
     }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
-      <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={() => setUsageOpen(true)} openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
+      <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div
           aria-hidden="true"
@@ -471,23 +528,13 @@ export function WorkbenchShell() {
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
-            {tabs.activeId === null && (
-              <div className="grid h-full place-content-center justify-items-center gap-3 p-4">
-                {index.error ? (
-                  <>
-                    <Banner tone="amber" role="alert"><DiagnosticError error={index.error} action="threads" /></Banner>
-                    <Button variant="ink" onClick={openGeneral}>{t("newThread")}</Button>
-                  </>
-                ) : (
-                  <DelayedFeedback><output className="text-[13px] text-secondary">{t("entering")}</output></DelayedFeedback>
-                )}
-              </div>
-            )}
-            {activeId && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
+            {admission.error && <Banner role="alert" tone="amber"><DiagnosticError error={admission.error.cause} action="reconnect" /></Banner>}
+            {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
               model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting,
-                providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending,
+                providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending ||
+                  (!providerList.isError && !!providerList.data?.providers.some(providerCheckPending)),
                 ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
               actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
                 onRestore: async id => {
@@ -503,7 +550,6 @@ export function WorkbenchShell() {
                   const deleted = await index.deleteThread(thread.id);
                   if (deleted) {
                     useUiStore.getState().unpinThread(thread.id);
-                    useRightPanelStore.getState().removeThread(thread.id);
                     leaveConversation(`thread:${thread.id}`, thread);
                     setNotice(current => current?.threadId === thread.id ? null : current);
                   }
@@ -515,8 +561,10 @@ export function WorkbenchShell() {
           <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} overlayHeight={inspectorHeight} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
-      {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
-      <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projectList={index.projectList} projectsWaiting={index.projectsWaiting} rows={index.rows} />} />
+      <Suspense fallback={null}>
+        {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
+        {settingsOpen && <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projectList={index.projectList} projectsWaiting={index.projectsWaiting} rows={index.rows} />} />}
+      </Suspense>
     </div>
   </MarkdownLinks.Provider>
   </ReviewOutlet.Provider>);

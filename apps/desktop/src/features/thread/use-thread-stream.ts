@@ -1,15 +1,106 @@
-import { ApiClientError } from "@/api/orpc-client";
+import { isAccessDenied } from "@/api/member-access";
+import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { useCallback, useEffect, useState, useRef } from "react";
-import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ServerProvider, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
-import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
-import { threads } from "./api";
+import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
+import { checkedHistory, HISTORY_PAGE, onHistoryDenied, threads } from "./api";
+import { ApiClientError, openThreadPage } from "@/api/orpc-client";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
-import { getView, putView, recoverableHistoryKey, useThreadView } from "./thread-store";
+import { clearView, getView, onViewCleared, putView, touchView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
+
+// Only a committed navigation starts this read. The mounted stream takes ownership;
+// an unclaimed response is never published to the view cache.
+type Opening = {
+  id: string;
+  controller: AbortController;
+  result: ReturnType<typeof threads.snapshot>;
+  authorized?: ThreadSnapshotWithHistory;
+};
+let opening: Opening | undefined;
+// Browser back/forward and direct links do not pass through the sidebar.
+export function useThreadAdmission(id: string | undefined) {
+  const initial = () => ({
+    id, ready: !id || !!getView(id)?.seeded ||
+      (opening?.id === id && !opening.controller.signal.aborted && !!opening.authorized),
+    error: null as { cause: unknown } | null,
+  });
+  const [state, setState] = useState(initial);
+  if (state.id !== id) setState(initial());
+  const pending = state.id === id && !state.ready && !state.error;
+  useEffect(() => {
+    if (!id) return;
+    return onViewCleared(id, () => {
+      setState({ id, ready: false, error: { cause: new ApiClientError({ code: "Thread:NotFound", message: "Thread unavailable" }, 404) } });
+    });
+  }, [id]);
+  useEffect(() => {
+    if (!id || !pending) return;
+    const controller = new AbortController();
+    const stop = onViewCleared(id, () => controller.abort());
+    // A sidebar cold read already checks access after the full response arrives.
+    // Admit its snapshot and editor together instead of laying out an empty thread first.
+    const initial = opening?.id === id ? opening : undefined;
+    const admission = initial?.result ?? checkedHistory(id, controller.signal, { throughSeq: getView(id)?.snapshot.throughSeq ?? 0 });
+    void admission.then(value => {
+      if (controller.signal.aborted) return;
+      if (initial && "thread" in value) {
+        if (initial.controller.signal.aborted || opening !== initial || value.thread.id !== id) {
+          setState({ id, ready: false, error: { cause: new Error("Thread read superseded") } });
+          return;
+        }
+        initial.authorized = value;
+        snapshotReceived(value);
+        putView({ snapshot: value, delegationSeq: 1 });
+      }
+      setState({ id, ready: true, error: null });
+    },
+      cause => { if (!controller.signal.aborted) setState({ id, ready: false, error: { cause } }); },
+    );
+    return () => { stop(); controller.abort(); };
+  }, [id, pending]);
+  return state;
+}
+
+export function beginThreadOpen(id: string | undefined, navigate: () => void, onRemoved: () => void) {
+  opening?.controller.abort();
+  opening = undefined;
+  if (!id) return navigate();
+  const cached = getView(id);
+  if (cached?.seeded || cached?.settling) return navigate();
+  const controller = new AbortController();
+  const result = checkedHistory(id, controller.signal, cached
+    ? cached.snapshot
+    : openThreadPage(id, HISTORY_PAGE, controller.signal));
+  const request: Opening = { id, controller, result };
+  opening = request;
+  const unsubscribe = onViewCleared(id, () => controller.abort());
+  const release = () => {
+    unsubscribe();
+    if (opening === request) opening = undefined;
+  };
+  if (!cached) {
+    void result.then(() => requestAnimationFrame(release), release);
+    return navigate();
+  }
+  // Do not mount a cached destination (including its title) under a former grant.
+  void result.then(snapshot => {
+    if (opening !== request || controller.signal.aborted) return release();
+    request.authorized = snapshot;
+    navigate();
+    requestAnimationFrame(release);
+  }, () => {
+    // A denied reader is removed by the index. Transport failures use the normal error UI.
+    if (opening === request) {
+      if (controller.signal.aborted) onRemoved();
+      else navigate();
+    }
+    release();
+  });
+}
 
 function isDelegationRelevantChange(
   previous: ThreadSnapshotWithHistory,
@@ -45,15 +136,20 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
   }
 }
 
-export function useThreadStream(id: string | undefined, active: boolean, providers: readonly ServerProvider[]) {
-  const view = useThreadView(id);
+export function useThreadStream(id: string | undefined, active: boolean) {
+  const client = useQueryClient();
+  const cachedView = useThreadView(id);
+  const [retrySession, setRetrySession] = useState(0);
   const [liveThread, setLiveThread] = useState<string>();
   const streamScope = active && id ? id : null;
-  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1 }));
+  const permitted = !!(opening?.id === id && opening?.authorized && opening.authorized === cachedView?.snapshot &&
+    !opening.controller.signal.aborted);
+  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1, permitted }));
   if (sessionState.scope !== streamScope) {
-    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
+    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1, permitted }));
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
+  const view = active && (sessionState.scope === streamScope ? sessionState.permitted : permitted) ? cachedView : undefined;
   const [board, setBoard] = useState<{ session: number; value: BoardView | "error" }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
@@ -66,7 +162,9 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
     const setError = (value: { cause: unknown } | null) => {
       setErrorState(value ? { scope: id, session: activeSession, cause: value.cause } : null);
     };
-    const controller = new AbortController();
+    const initial = opening?.id === id ? opening : undefined;
+    if (initial) opening = undefined;
+    const controller = initial?.controller ?? new AbortController();
     const signal = controller.signal;
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
@@ -90,9 +188,10 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
     }
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
     function accept(snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
+      setSessionState(prev => prev.session !== activeSession || prev.permitted ? prev : { ...prev, permitted: true });
       settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
-    async function read(force = false) {
+    async function read(admission?: Opening["result"]) {
       clearTimeout(session.timer);
       // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
       if (!current()?.settling) clearBoard();
@@ -100,8 +199,9 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
       try {
-        const value = await ((!force ? claimThreadPrefetch(id!) : undefined) ?? threads.snapshot(id!, signal));
+        const value = await (admission ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
+        if (value.thread.id !== id) throw new Error("Unexpected thread snapshot");
         snapshotReceived(value);
         const previous = current();
         const target = previous?.settling;
@@ -137,7 +237,8 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
         if (!signal.aborted && request === session.generation) {
           clearBoard();
           setError({ cause });
-          if (!isThreadNotFound(cause) && !(cause instanceof ApiClientError && cause.status === 403)) retry(read);
+          if (isThreadNotFound(cause) || isAccessDenied(cause)) clearView(id, client);
+          else retry(read);
         }
       }
     }
@@ -152,7 +253,8 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
         stream.close(); delete session.source;
         setLiveThread(undefined);
         setError({ cause: new Error("Thread stream disconnected") });
-        retry(connect);
+        // EventSource hides 403/404. Recheck access on the local snapshot before reconnecting.
+        retry(read);
       };
       let ready = false;
       let buffered: ThreadLiveSnapshot | null = null;
@@ -190,6 +292,16 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
           if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
+          if (change.kind === "historyChanged") {
+            void client.invalidateQueries({ queryKey: ["transcript-page", id] });
+            void read();
+            return;
+          }
+          if (change.kind === "timelineItemRecorded" && change.item.kind === "assistant_message" &&
+              change.item.finishedAt && previous.snapshot.runs.some(run => run.id === change.runId && "finishedAt" in run)) {
+            void read();
+            return;
+          }
           if (ready && change.kind === "boardChanged") {
             refreshBoard();
           }
@@ -232,7 +344,7 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
                 snapshot.inputs?.some(input => input.id === change.run.inputId && input.executionMentions?.some(entry => entry.kind === "target")) ||
                 snapshot.systemMarkers?.some(({ marker }) => marker.markerKind === "delegation_requested" && marker.inputId === change.run.inputId)
               )) {
-              void refreshDelegations(id!, signal).catch(() => { if (!signal.aborted) void read(true); });
+              void refreshDelegations(id!, signal).catch(() => { if (!signal.aborted) void read(); });
             }
           }
         } else if (event.type === "live.terminal") {
@@ -250,11 +362,28 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
       };
       for (const schema of threadStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
-    refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(force); };
+    refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(); };
     const cached = current();
-    if (!cached || cached.seeded || cached.settling) void read();
-    else { putView(cached); accept(cached.snapshot); connect(); }
-    return () => {
+    if (!cached || cached.seeded || cached.settling) void read(initial?.result);
+    else if (initial?.authorized === cached.snapshot) {
+      touchView(id);
+      accept(cached.snapshot);
+      connect();
+    } else {
+      const validated = initial?.result ?? checkedHistory(id, signal, cached.snapshot);
+      void validated.then(() => {
+        if (signal.aborted || session.generation) return;
+        touchView(id);
+        accept(cached.snapshot);
+        connect();
+      }, cause => {
+        if (signal.aborted || session.generation) return;
+        setError({ cause });
+        if (isThreadNotFound(cause) || isAccessDenied(cause)) clearView(id, client);
+        else retry(read);
+      });
+    }
+    const close = () => {
       retryBoard.current = () => {};
       refreshRef.current = () => {};
       session.boardRequest?.abort();
@@ -264,13 +393,22 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
       clearTimeout(session.timer);
       setLiveThread(undefined);
     };
-  }, [id, active, activeSession]);
-  // Provider recovery emits no thread event. Never interrupt a live or settling turn.
-  const recovery = active && !error && !view?.live && !view?.settling && !view?.snapshot.thread.activeRun
-    ? recoverableHistoryKey(view?.snapshot, providers) : undefined;
-  useEffect(() => {
-    if (recovery) refreshRef.current(id, true);
-  }, [id, recovery]);
+    const unsubscribe = onViewCleared(id, () => {
+      close();
+      clearBoard();
+      // An explicit access retry must acquire a new signal, never reuse the revoked reader.
+      refreshRef.current = (threadId, force) => {
+        if (force && threadId === id) setRetrySession(value => value + 1);
+      };
+    });
+    const stopDenied = onHistoryDenied((threadId, cause) => {
+      if (threadId === id) {
+        setSessionState(prev => prev.session !== activeSession ? prev : { ...prev, permitted: false });
+        setError({ cause });
+      }
+    });
+    return () => { stopDenied(); unsubscribe(); close(); };
+  }, [id, active, activeSession, client, retrySession]);
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
     retryBoard: useCallback(() => retryBoard.current(), []),

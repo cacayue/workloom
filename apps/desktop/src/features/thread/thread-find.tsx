@@ -1,3 +1,4 @@
+import { historyOwner } from "./history-owner";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -9,8 +10,7 @@ import { threads } from "./api";
 export type FindHit = { runId: string; item: string; occurrence: number; query: string; excerpt: string };
 
 function matches(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot | null, query: string) {
-  const turns = new Map(snapshot.attempts.flatMap(a => a.native.kind === "unobserved" ? [] :
-    [[JSON.stringify([a.instanceId, a.providerThreadId, a.native.turnId]), a.runId] as const]));
+  const resolve = historyOwner(snapshot.attempts);
   const items = new Map<string, { runId: string; item: string; text: string }>();
   const add = (runId: string, item: string, text: string) => {
     if (runId || !branched) items.set(JSON.stringify([runId, item]), { runId, item, text });
@@ -19,14 +19,13 @@ function matches(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot |
   const branched = snapshot.systemMarkers?.some(e => e.marker.markerKind === "branchOrigin");
   for (const h of snapshot.history ?? []) {
     if (h.status !== "available") continue;
-    const run = (turn: string) => turns.get(JSON.stringify([h.binding.instanceId, h.binding.providerThreadId, turn])) ?? "";
     for (const m of h.value.messages) {
-      const id = run(m.providerTurnId);
+      const id = resolve(h.binding, m)?.runId ?? "";
       if (m.role === "user") echoed.add(id);
       add(id, m.role + "_message:" + m.messageId, m.text);
     }
-    for (const r of h.value.reasonings ?? []) add(run(r.providerTurnId), "reasoning:" + r.reasoningId, r.text);
-    for (const c of h.value.toolCalls) add(run(c.providerTurnId), "tool_call:" + c.toolCallId,
+    for (const r of h.value.reasonings ?? []) add(resolve(h.binding, r)?.runId ?? "", "reasoning:" + r.reasoningId, r.text);
+    for (const c of h.value.toolCalls) add(resolve(h.binding, c)?.runId ?? "", "tool_call:" + c.toolCallId,
       [c.title ?? c.name, c.target, c.detail?.command, c.detail?.inputSummary, c.detail?.output, c.detail?.diff].filter(Boolean).join("\n"));
   }
   const inputs = new Map(snapshot.inputs?.map(i => [i.id, i]));

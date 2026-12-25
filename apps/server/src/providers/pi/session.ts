@@ -275,7 +275,12 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
                   ? userText(textContent(item))
                   : textContent(item);
               if (text)
-                messages.push({ messageId, providerTurnId, role, text });
+                messages.push({ messageId, providerTurnId, role, text,
+                  ...(thread.purpose === "import" && {
+                    weakId: true, complete: role === "user" || item.stopReason === "stop" || item.stopReason === "toolUse",
+                    stage: item.stopReason === "toolUse" ? "process" : item.stopReason === "stop" ? "answer" : "unknown",
+                  }),
+                });
             }
             return {
               ...thread,

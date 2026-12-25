@@ -16,8 +16,10 @@ export function SidebarTime({ value }: { value: string }) {
   </time>;
 }
 
+let formatter: { locale: string; relative: Intl.RelativeTimeFormat } | undefined;
 function formatTime(value: string, locale: string, now: string) {
-  const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" });
+  if (formatter?.locale !== locale) formatter = { locale, relative: new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" }) };
+  const relativeTime = formatter.relative;
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
   if (minutes < 1) return now;
   if (minutes < 60) return relativeTime.format(-minutes, "minute");
@@ -76,18 +78,17 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   );
 }
 
-export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle, intentProps }: {
+export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle }: {
   thread: ThreadSummary;
   project: string | undefined;
   active: boolean;
   settling?: boolean;
   onOpen: () => void;
   onUnsettle?: () => void;
-  intentProps?: React.HTMLAttributes<HTMLButtonElement>;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const title = thread.title;
-  const button = <button {...intentProps}
+  const button = <button
     type="button"
     aria-current={active ? "true" : undefined}
     title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}

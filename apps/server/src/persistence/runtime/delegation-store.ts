@@ -24,6 +24,7 @@ import {
 import {
   attempts,
   delegationAuditEvents,
+  conversationDeletions,
   delegations,
   runs,
   threadInputs,
@@ -744,7 +745,8 @@ export function createDelegationStore(db: SqliteDb) {
 
     readDelegationResult: (key: DelegationResultMeta, at: string, runId: string, parentAttemptId?: string, readKey?: string) => withWriteTx(db, tx => {
       const row = tx.select().from(delegations).where(matches(key)).get();
-      if (!row?.settledAt) return null;
+      if (!row?.settledAt || tx.select().from(conversationDeletions)
+        .where(inArray(conversationDeletions.threadId, [row.parentThreadId, row.childThreadId])).get()) return null;
       const reader = tx.select().from(runs).where(and(eq(runs.id, runId),
         eq(runs.threadId, row.parentThreadId), eq(runs.status, "running"))).get();
       if (!reader) return null;

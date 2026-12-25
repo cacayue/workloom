@@ -153,6 +153,7 @@ describe("J5 first dispatch after Host restart", () => {
       const paths = runtimePaths({ WORKLOOM_HOME: join(root, "restart") }, ctx.repo);
       mkdirSync(paths.stateDir, { recursive: true });
       copyFileSync(runtimePaths({ WORKLOOM_HOME: root }, ctx.repo).dbPath + ".snapshot", paths.dbPath);
+      copyFileSync(join(root, "conversation-deletions.json"), join(paths.baseDir, "conversation-deletions.json"));
       const trace: string[] = [];
       const provider = makeDelegationProvider(undefined, true, trace);
       const readInput = () => {

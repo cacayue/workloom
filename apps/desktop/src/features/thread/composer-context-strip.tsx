@@ -29,6 +29,7 @@ interface MinimalBranchControl {
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 export interface ComposerContextStripProps {
@@ -48,6 +49,7 @@ export interface ComposerContextStripProps {
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
+  providerState?: "pending" | "failed" | undefined;
   onProject: (projectId: string | null) => void;
   onSlot: (worktreeId: string | null) => void;
   onMode: (mode: RuntimeMode) => void;
@@ -142,6 +144,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
             onSelectBranch={branchControl.onSelectBranch}
             onCreateBranch={branchControl.onCreateBranch}
             onRetry={branchControl.onRetry}
+            onOpenChange={branchControl.onOpenChange}
           />
         ) : null}
       </div>

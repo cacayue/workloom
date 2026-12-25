@@ -43,38 +43,58 @@ const procedures = new Map<string, Procedure>([
 
 type RequestContext = SendContext & { projectListStarted?: () => () => void };
 
+const localHeaders = { "X-Workloom-Local": "1" };
+async function requestBody(request: Request, init: RequestInit, context: RequestContext) {
+  let response: Response;
+  let body: string;
+  const finish = requestStarted(request, context);
+  let finishProjectList: (() => void) | undefined;
+  try {
+    const pending = fetch(request, init);
+    finishProjectList = context.projectListStarted?.();
+    response = await pending;
+    body = await response.text();
+  } catch (error) {
+    finish?.("network_failure");
+    if (isAbort(error)) throw error;
+    throw new ApiClientError({ code: "Client:NetworkError", message: error instanceof Error ? error.message : "网络请求失败" });
+  } finally {
+    finishProjectList?.();
+  }
+  finish?.("response");
+  let data: unknown;
+  try { data = JSON.parse(body); } catch {
+    throw new ApiClientError({
+      code: response.ok ? "Client:InvalidResponse" : "Client:HttpError",
+      message: response.ok ? "响应不是有效的 JSON" : `HTTP ${response.status}`,
+    }, response.status);
+  }
+  if (!response.ok) {
+    const parsed = errorEnvelopeSchema.safeParse(data);
+    throw new ApiClientError(parsed.success ? parsed.data.error : { code: "Client:HttpError", message: `HTTP ${response.status}` }, response.status);
+  }
+  return { data, response };
+}
+
+// Start the local GET in the click task, before the router mounts the conversation.
+// Share the oRPC route, error mapping and output schema without re-encoding a large validated body.
+export async function openThreadPage(id: string, limit: number, signal: AbortSignal) {
+  const procedure = threadsContract.snapshot["~orpc"];
+  const path = procedure.route.path!.replace("{threadId}", encodeURIComponent(id));
+  const url = new URL(path, window.location.origin);
+  url.search = new URLSearchParams({ includeHistory: "true", runsLimit: String(limit) }).toString();
+  const { data, response } = await requestBody(new Request(url, { headers: localHeaders, signal }), {}, {});
+  const parsed = await procedure.outputSchema!["~standard"].validate(data);
+  if (parsed.issues) throw new ApiClientError({ code: "Client:InvalidResponse",
+    message: parsed.issues[0]?.message ?? "响应不符合契约" }, response.status);
+  return parsed.value;
+}
+
 export const api: ContractRouterClient<typeof contract, RequestContext> = createORPCClient(new OpenAPILink<RequestContext>(contract, {
   url: () => window.location.origin,
-  headers: { "X-Workloom-Local": "1" },
+  headers: localHeaders,
   fetch: async (request, init, options, path) => {
-    let response: Response;
-    let body: string;
-    const finish = requestStarted(request, options.context);
-    let finishProjectList: (() => void) | undefined;
-    try {
-      const pending = fetch(request, init);
-      finishProjectList = options.context.projectListStarted?.();
-      response = await pending;
-      body = await response.text();
-    } catch (error) {
-      finish?.("network_failure");
-      if (isAbort(error)) throw error;
-      throw new ApiClientError({ code: "Client:NetworkError", message: error instanceof Error ? error.message : "网络请求失败" });
-    } finally {
-      finishProjectList?.();
-    }
-    finish?.("response");
-    let data: unknown;
-    try { data = JSON.parse(body); } catch {
-      throw new ApiClientError({
-        code: response.ok ? "Client:InvalidResponse" : "Client:HttpError",
-        message: response.ok ? "响应不是有效的 JSON" : `HTTP ${response.status}`,
-      }, response.status);
-    }
-    if (!response.ok) {
-      const parsed = errorEnvelopeSchema.safeParse(data);
-      throw new ApiClientError(parsed.success ? parsed.data.error : { code: "Client:HttpError", message: `HTTP ${response.status}` }, response.status);
-    }
+    const { data, response } = await requestBody(request, init, options.context);
     const schema = procedures.get(path.join("."))?.["~orpc"].outputSchema;
     const parsed = await schema?.["~standard"].validate(data);
     if (!parsed || parsed.issues) {

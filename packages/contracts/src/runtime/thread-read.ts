@@ -46,6 +46,10 @@ export const threadSummarySchema = z.union([
 ]);
 
 const threadHistoryMessageSchema = z.object({
+  attemptId: z.string().exactOptional(),
+  stage: z.enum(["plan", "process", "answer", "unknown"]).exactOptional(),
+  revision: z.int().positive().exactOptional(),
+  complete: z.boolean().exactOptional(),
   messageId: z.string(),
   attachments: z.array(attachmentRefSchema).exactOptional(),
   providerTurnId: z.string(),
@@ -297,6 +301,7 @@ const toolCallDetailSchema = z.object({
   inputSummary: z.string().exactOptional(),
 });
 export const threadToolCallSchema = z.object({
+  attemptId: z.string().exactOptional(),
   toolCallId: z.string(), providerTurnId: z.string(), name: z.string(),
   status: z.enum(["running", "completed", "failed", "declined"]),
   actionKind: z.enum(TOOL_ACTION_KINDS).exactOptional(), title: z.string().exactOptional(),
@@ -315,6 +320,10 @@ export type ThreadHistoryReasoning = DeepReadonly<z.infer<typeof threadReasoning
 export type SessionNotice = DeepReadonly<z.infer<typeof sessionNoticeSchema>>;
 
 const threadHistoryValueSchema = z.object({
+  conflicts: z.array(z.object({
+    messageId: z.string(), attemptId: z.string(), nativeId: z.string(), source: z.string(),
+    reason: z.enum(["weak_identity", "version_mismatch"]),
+  })).exactOptional(),
   threadId: z.string(),
   providerThreadId: z.string(),
   capturedAt: timestamp,
@@ -346,6 +355,7 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
 });
 
 const sharedChanges = [
+  z.object({ kind: z.literal("historyChanged") }),
   z.object({ kind: z.literal("boardChanged") }),
   z.object({ kind: z.literal("proposalResponded"), response: proposalResponseRecordSchema }),
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),

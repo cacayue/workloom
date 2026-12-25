@@ -177,9 +177,7 @@ export function TurnDiffTreeCard({
   const expandedDirs = dirExpansion ?? defaults;
 
   const hasFiles = summary.total.fileCount > 0 || summary.files.length > 0;
-  if (!hasFiles && !frame) {
-    return null;
-  }
+  if (!hasFiles) return frame ? frame() : null;
 
   const toggleDir = (dirId: string) => {
     setExpandedDirs(prev => {
@@ -203,7 +201,7 @@ export function TurnDiffTreeCard({
   const rows = <DiffTreeRows nodes={tree} depth={0} expandedDirs={expandedDirs}
     activePath={activePath} onToggleDir={toggleDir} onSelectFile={onSelectFile} />;
   if (frame) return <Collapsible.Root open={hasFiles && open} onOpenChange={setOpen}>
-    {frame(hasFiles ? {
+    {frame({
       toggle: <Collapsible.Trigger render={<Button size="xs" className="min-h-8 whitespace-nowrap px-1.5 @max-[340px]/turn-footer:px-1" />}
         aria-label={t(open ? "diffCollapse" : "diffExpand") + " · " + t("replyFiles", { count: summary.total.fileCount })}>
         <span className="@max-[340px]/turn-footer:hidden">{t("replyFiles", { count: summary.total.fileCount })}</span>
@@ -222,7 +220,7 @@ export function TurnDiffTreeCard({
         </div>
       </CollapsiblePanel>,
       onOpenDiff,
-    } : undefined)}
+    })}
   </Collapsible.Root>;
   if (compact) return <Collapsible.Root open={open} onOpenChange={setOpen}>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2">

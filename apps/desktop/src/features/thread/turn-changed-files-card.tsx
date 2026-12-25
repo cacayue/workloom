@@ -26,8 +26,6 @@ export function TurnChangedFilesCard({ files, incomplete, duration, defaultOpen 
     {!summary && incomplete && <p className="text-xs text-secondary">{t("streamIncomplete")}</p>}</>;
 }
 
-const emptyFileList: RunDiffSummary = { source: "checkpoint", files: [], total: { fileCount: 0, truncated: false } };
-
 export function RunChangedFilesCard({ threadId, runId, tools, frame, ...props }: Props & {
   threadId: string; runId: string; tools: readonly ThreadToolCall[];
   frame?: TurnDiffTreeCardProps["frame"];
@@ -51,8 +49,8 @@ export function RunChangedFilesCard({ threadId, runId, tools, frame, ...props }:
       </div>}{report}</>;
     if (!frame) return notice;
     return <>
-      <TurnDiffTreeCard frame={frame} summary={checkpoint ?? emptyFileList} defaultOpen={false}
-        onOpenDiff={() => props.onOpenDiff?.()} onSelectFile={path => (props.onSelectFile ?? props.onOpenDiff)?.(path)} />
+      {checkpoint ? <TurnDiffTreeCard frame={frame} summary={checkpoint} defaultOpen={false}
+        onOpenDiff={() => props.onOpenDiff?.()} onSelectFile={path => (props.onSelectFile ?? props.onOpenDiff)?.(path)} /> : frame()}
       {!checkpoint && notice}
     </>;
   }

@@ -81,11 +81,30 @@ interface DraftState {
 export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
+// A ThreadSummary is structurally assignable to ThreadBinding, but it also carries
+// the previous conversation's title, identity and execution state.
+function draftBinding(source: ThreadBinding): ThreadBinding {
+  return source.projectId === null ? generalBinding : { projectId: source.projectId, worktreeId: source.worktreeId };
+}
+
 export const useDraftStore = create<DraftState>()(persist(
   (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, memberDrafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
+    version: 1,
+    migrate(stored, version) {
+      if (version !== 0) throw new Error("Unsupported draft storage version");
+      const state = stored as DraftState;
+      for (const draft of Object.values(state.drafts ?? {})) {
+        draft.binding = draftBinding(draft.binding);
+        const pending = draft.pending;
+        if (pending && !pending.binding.isolateWorktree) {
+          draft.pending = { ...pending, binding: draftBinding(pending.binding) };
+        }
+      }
+      return state;
+    },
     onRehydrateStorage: () => state => {
       if (state) state.optionsByModel ??= {};
       if (state && !state.lastRuntimeMode) state.lastRuntimeMode = DEFAULT_DRAFT_RUNTIME_MODE;
@@ -147,7 +166,8 @@ function removeDraft(drafts: DraftState["drafts"], id: string) {
   return next;
 }
 
-export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
+export function openOrReuseDraft(source: ThreadBinding, replacing?: string) {
+  const binding = draftBinding(source);
   const { drafts } = getState();
   const replaced = replacing === undefined ? undefined : drafts[replacing];
   const reusable = (replaced && reusableDraft(replaced) && replaced.binding.projectId === binding.projectId ? replaced : undefined)
@@ -169,6 +189,7 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "mainPre
   const current = drafts[id];
   if (!current || !editable(current)) return;
   const draft = { ...current, ...patch };
+  if (patch.binding) draft.binding = draftBinding(patch.binding);
   if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
     draft.environmentInitialized = patch.binding.worktreeId !== null;
     draft.isolateInWorktree = false;
@@ -193,6 +214,18 @@ export function discardDraft(id: string) {
   if (!draft || !canDiscardDraft(draft)) return false;
   setState({ drafts: removeDraft(drafts, id) });
   return true;
+}
+
+export function discardThreadInput(id: string) {
+  setState(state => {
+    const { [id]: _input, ...threadInputs } = state.threadInputs;
+    const { [id]: _edit, ...edits } = state.edits;
+    const memberDrafts = Object.fromEntries(Object.entries(state.memberDrafts).filter(([key]) => {
+      const [, , parent, child] = JSON.parse(key);
+      return parent !== id && child !== id;
+    }));
+    return { threadInputs, edits, memberDrafts };
+  });
 }
 
 export function updateThreadInput(id: string, update: (input: ThreadInput) => ThreadInput) {
@@ -250,10 +283,10 @@ function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHisto
     delete next.acceptedRun;
     return next;
   }
-  const hasHistory = snapshot.attempts.some(({ runId, instanceId, native }) =>
+  const hasHistory = snapshot.attempts.some(({ id, runId, instanceId, providerThreadId, native }) =>
     runId === run.id && native.kind !== "unobserved" && snapshot.history?.some(entry =>
       entry.status === "available" && entry.binding.instanceId === instanceId &&
-      entry.value.messages.some(m => m.role === "user" && m.providerTurnId === native.turnId)));
+      entry.binding.providerThreadId === providerThreadId && entry.value.messages.some(m => m.role === "user" && (m.attemptId ? m.attemptId === id : m.providerTurnId === native.turnId))));
   const recorded = snapshot.inputs?.some(input => input.id === run.inputId && input.sourceKind === "user");
   const clearingAccepted = draft.acceptedRun === run.id;
   if (!clearingAccepted && !hasHistory && !recorded) return draft;

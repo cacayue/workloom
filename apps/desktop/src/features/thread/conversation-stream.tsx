@@ -1,3 +1,4 @@
+import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
 import { ReviewRun, ReviewQueue } from "@/lib/review-slots";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
@@ -8,7 +9,7 @@ import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
+import { replaceEqualDeep, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { readTurnProcess } from "./api";
 import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
 import { ReplyCompletionLine, ReplyRunSummary } from "./reply-footer";
@@ -199,9 +200,16 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
     {notices.map(n => <Banner key={n.noticeId} tone={n.level === "warning" ? "amber" : n.level === "error" ? "danger" : "neutral"} role={n.level === "info" ? "note" : "alert"}>
       <strong data-i18n-preserve>{n.title}</strong><p data-i18n-preserve className="whitespace-pre-wrap break-words">{n.message}</p>
     </Banner>)}
+    {history?.map(entry => entry.status === "available" && entry.value.conflicts?.length ? (
+      <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
+        {t("recordConflict", { instance: entry.binding.instanceId, count: entry.value.conflicts.length })}
+      </Banner>
+    ) : null)}
+    {history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
+      threadId={snapshot.thread.id} history={history} providers={providers} />}
     {history?.map(entry => entry.status === "unavailable" && (
-      <Banner key={entry.binding.instanceId} tone="amber" role="alert">
-        {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message })}
+      <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
+        {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message === "Local history unavailable" ? t("archiveGap") : entry.message })}
       </Banner>
     ))}
     {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>
@@ -218,18 +226,55 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
 
 function QueueEnd() { return useContext(ReviewQueue); }
 
-const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit }: {
+type TurnProps = {
   stop: (() => void) | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; offline?: boolean | undefined; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
   onOpenReview: ConversationProps["onOpenReview"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
+};
+
+let turnTime: Intl.DateTimeFormat | undefined;
+let turnLocale: string | undefined;
+function formatTurnTime(date: Date, locale: string) {
+  if (!turnTime || locale !== turnLocale) {
+    turnTime = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
+    turnLocale = locale;
+  }
+  return turnTime.format(date);
+}
+
+function FinishedTime({ at, locale }: { at: string; locale: string }) {
+  return new Date(at).toLocaleString(locale);
+}
+
+const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
+  const [expanded, setExpanded] = useState(false);
+  return props.turn.deferred
+    ? <DeferredTurn {...props} expanded={expanded} setExpanded={setExpanded} />
+    : <TurnBody {...props} expanded={expanded} setExpanded={setExpanded} />;
+}, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
+  a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
+  a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
+
+type ExpandableTurn = TurnProps & { expanded: boolean; setExpanded: (open: boolean) => void };
+
+function DeferredTurn(props: ExpandableTurn) {
+  const { threadId, run, offset } = props.turn;
+  const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
+    enabled: props.expanded || !!props.hit,
+    queryFn: ({ signal }) => readTurnProcess(threadId, run.id, offset, signal),
+    staleTime: Infinity, retry: false });
+  return <TurnBody {...props} details={details} />;
+}
+
+function TurnBody({ stop, turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
+  details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const hasRunReview = onOpenReview !== undefined;
-  const { run, threadId, offset, index, previousSelection, continuation, multiple, attemptGroup } = turn;
+  const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
-  const [expanded, setExpanded] = useState(false);
   const [focusStepRequest, setFocusStepRequest] = useState<FocusStepRequest | null>(null);
   const locateStep = (stepNumber: number, target?: FocusStepTarget) => {
     setExpanded(true);
@@ -240,11 +285,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       seq: (prev?.seq ?? 0) + 1,
     }));
   };
-  const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
-    enabled: !!turn.deferred && (expanded || !!hit),
-    queryFn: ({ signal }) => readTurnProcess(threadId, run.id, offset, signal),
-    staleTime: Infinity, retry: false });
-  const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details.data }, turn.timeline, current);
+  const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details?.data }, turn.timeline, current);
   const delegation = useContext(DelegationContext);
   const tasks = delegation?.items.filter(task => task.parentRunId === run.id) ?? [];
   const rejected = delegation?.notDispatched.filter(record => record.parentRunId === run.id) ?? [];
@@ -311,7 +352,8 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       row.node = <TaskRows {...delegation} tasks={group} />;
     }
   }
-  const answer = rows.findLast(row => row.message?.role === "assistant");
+  const answer = rows.findLast(({ message }) => message?.role === "assistant" &&
+    message.stage !== "plan" && message.stage !== "process" && message.complete !== false);
   const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
   const inspection = <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />;
@@ -447,7 +489,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     if (!finished) return null;
     const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
       retryPending={retryPending} markdown={text} model={hasRunReview || multiple ? undefined : model}
-      timestamp={new Date(run.finishedAt).toLocaleString(i18n.language)}
+      timestamp={<FinishedTime at={run.finishedAt} locale={i18n.language} />}
       branchCount={turn.branchCount}
       onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
       forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
@@ -473,7 +515,10 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         ? row === answer && finished ? { inlineFold: singleLine, actions: collapse => actionRow(message.text, collapse) } : {}
         : undefined,
     ) : row.node;
-    return [<Fragment key={row.key}><div data-find-item={row.id}>{node}</div>
+    return [<Fragment key={row.key}><div data-find-item={row.id}>
+      {message?.stage === "plan" && <span className="text-xs text-secondary">{t("recordPlan")}</span>}
+      {finished && message?.complete === false && <output>{t("recordPartial")}</output>}
+      {node}</div>
       {!hasRunReview && row === answer && message && actionRow(message.text)}
     </Fragment>];
   });
@@ -490,7 +535,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     return false;
   });
   return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
-    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{created.toLocaleString(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></div>}
+    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{formatTurnTime(created, i18n.language)}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
       <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -527,15 +572,15 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       }}
       focusStepRequest={focusStepRequest}
       onFocusStep={locateStep}
-      deferred={!!turn.deferred && !details.data}
+      deferred={!!turn.deferred && !details?.data}
       durationLabel={hasRunReview && finished ? t("processTraceLabel") : offline && (running || run.status === "running")
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
         : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
         : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
-      extraFooter={(!hasRunReview || details.isFetching || details.isError || match) && <>
-        {details.isFetching && <ConversationLoading />}
-        {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
+      extraFooter={(!hasRunReview || details?.isFetching || details?.isError || match) && <>
+        {details?.isFetching && <ConversationLoading />}
+        {details?.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
       </>}
     />}
@@ -591,6 +636,4 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> : inspection}
     </div>}
   </section>;
-}, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
-  a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
-  a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
+}

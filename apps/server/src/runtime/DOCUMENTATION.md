@@ -28,6 +28,10 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 [附件](attachment-store.ts)上传临时文件完成后进入 pending，claim 时校验归属并生成线程副本。清扫按修改时间处理超过一小时的残片或孤儿副本、超过一天的待绑定文件；存活线程的副本不按此期限删除。上传成功不是输入已受理。
 
+**删除与恢复**：归档和收尾不清正文。删除命令先在[受理事务](../persistence/runtime/workspace-store.ts)封锁本线程和所属子线程、使相关引用失效，再回收执行、移除附件和可识别记录。清理中断仍拒读；重启时先重试清理，无法完成时保持隔离。既有排队引用保留来源不可用的缺口，不能据此重读原文。
+
+恢复旧库时，必须另行保留当前 `WORKLOOM_HOME/conversation-deletions.json`，不能拿备份当时的文件替代。该文件仅含本机库标识、删除时间和拒绝重新导入所需的标识。恢复前[核对独立依据](../persistence/runtime/deletion-evidence.ts)，先补回缺失的删除标记，再开放请求；已登记的库缺依据或归属不符时拒绝启动。
+
 ## 协作接口破坏性变更（#480 R2）
 
 旧客户端须升级。已撤下 MCP `handoff_read`、`handoff_transfer` 和 POST `/api/threads/{threadId}/handoff/{read,transfer}`。启动、发送、派发和追问不再接受 `deliverableRef`。历史引文不授予写权限。v17 启动调度前撤出旧失效任务，移除三张责任表。未确认写者或映射失败会阻断切换；不要绕过检查强行启动。
@@ -71,11 +75,11 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 `agent_presets` 提供只读配置目录发现：空参或 `{"view":"catalog"}` 按当前线程 `projectId` 可见范围列出预设与 Crew 摘要；`{"view":"crew","crewId":"..."}` 展开成员状态；`{"view":"preset","presetId":"..."}` 读取预设详情。不可用、缺失或越界项目引用返回对应状态与 `open_settings_presets` 修复路径，不提供 Agent 写入口。用户管理与发现通过 [执行预设服务](execution-presets.ts) 与 [SQLite 仓储](../persistence/runtime/execution-presets-store.ts) 持久化（HTTP 提供单一 `GET /api/presets/catalog` 快照、按需 `getCrew` 与 `deleteCrew`）；`savePreset` / `saveCrew`（`presetIds` 至少 1 项）缺省 `id` 创建新实体，传入 `id` 仅在写事务内更新现存实体并保留原 `createdAt`，已删或缺失实体明确返回 `404`（不 upsert 复活）。
 
-用 `agent_read_thread({"threadId":"T","view":"rounds","limit":10})` 查受理记录，将返回的 `nextBeforeInputId` 作为下一页的 `beforeInputId`。用 `{"threadId":"T","view":"input","inputId":"I"}` 展开首条或补充所在的整轮。`inputs` 是本地指令，`turns` 按 Attempt 返回原生消息，只有同一线程内的 `deliverySeq` 可比较送达顺序。未识别回合、原生历史不可用、找不到回合或消息不全时看 `gap`。无 Attempt 时 `turns` 为空，先看输入状态。直属子线程不传 `view` 时额外附带权威 `member`（标识、续问资格与授权更正）和 `memberRuns`，并在返回前复核授权。
+用 `agent_read_thread({"threadId":"T","view":"rounds","limit":10})` 查受理记录，将返回的 `nextBeforeInputId` 作为下一页的 `beforeInputId`。用 `{"threadId":"T","view":"input","inputId":"I"}` 展开首条或补充所在的整轮。`inputs` 是本地指令，`turns` 按 Attempt 返回本地消息、版本和完整性，只有同一线程内的 `deliverySeq` 可比较送达顺序。未识别回合、本地缺档、找不到回合或消息不全时看 `gap`。无 Attempt 时 `turns` 为空，先看输入状态。直属子线程不传 `view` 时额外附带权威 `member`（标识、续问资格与授权更正）和 `memberRuns`，并在返回前复核授权。
 
 轮次中的 `first` 和 `supplements` 用 `sourceKind` 区分用户、委派首发（delegation）、委派追问（delegation_follow_up）、系统续跑（continuation）和委派通知（delegation_result）。追问不推断操作者。用 `delegationId` 查 `tasks` 的当前绑定；通知的 `delegationResults` 保留整批原始绑定，续跑用 `continuation.sourceRunId` 回溯。任务摘要不作为关联键。
 
-`resultAccess` 在轮次页为 native_lookup（可定位，未核实正文）或 unavailable。任务项只有尚未结算才是 pending；本地已有结果为 available，取消且没有 Run 则是 unavailable、无消费状态。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
+`resultAccess` 根据本地确认答案、部分记录和缺档分别返回 available、partial_history 或 unavailable。任务项只有尚未结算才是 pending；本地已有结果为 available，取消且没有 Run 则是 unavailable、无消费状态。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
 
 不传 `view` 仍按 `offset`、`limit` 读取 Run 页。两种入口都只允许当前线程和获授权的直属子线程。读取前和异步返回前复核权限，重连后使用当前会话凭据。
 
@@ -120,7 +124,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 ## 不能破坏的约束
 
-取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。恢复使用原生历史，不把 SSE 正文写进 SQLite，见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。
+取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。已确认正文和部分检查点由 Host 独立持久化，重连用本地快照和同一业务游标。只有执行恢复、授权迁移或显式补缺可以查询原生记录，见 [ADR 0036](../../../../docs/decisions/0036-conversation-records.md)。重启处置见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。
 
 [历史查询](../persistence/runtime/thread-history.ts)通过 ThreadReadStore.history.page 从最新受理的轮次向前翻页，使用同线程的 nextBeforeInputId。未建 Run 的输入也独立占一轮。用 expand(threadId, inputId) 从首条或插话读回整轮输入的当前持久化正文，不还原队列编辑前的版本。跨线程或找不到定位项时返回 null。
 
@@ -134,6 +138,6 @@ acceptedSeq 是输入事件序号。deliverySeq 只给确认送达的输入：�
 
 ## M1.9 连续性、精确中断
 
-- **连续性边界与增量恢复**：[context-continuity.ts](context-continuity.ts) 复用 [thread-history.ts](../persistence/runtime/thread-history.ts) `continuityLedger` 按 SQLite 账本顺序（非时间戳/UUID）与还原后的 `sourceKind`（区分用户原话与 `delegation`/`delegation_follow_up`）及 `targetRunId` 插话送达归属计算 `continue` / `delta` / `rebuild` 计划：同一原生会话中确认未送达并撤回/拒绝的输入不破坏连续覆盖，真实未知送达（`OutcomeUnknown` / `ackLost`）绝不跳过；A→B→A 首次切回注入一次 `delta` 并确认送达后，后续同会话回合回归惰性 `continue`（不重复 `delta`，且 `continue` 路径不读取 Board/委派摘要）；目标会话发生 `context_compaction(completed)` 后建立持久断点（压缩前输入永久不计入原生窗口覆盖，完成一次压缩后 `rebuild` 后后续回合不再无效重复重建）；恢复块统一受 12,000 字符硬预算约束并显式标明截断与补读指针（`nextBeforeInputId`、`omittedDelegations`、`paginationHint`）。压缩事件在 [session-entry.ts](session-entry.ts)、[attempt-events.ts](attempt-events.ts) 与 [execution-store.ts](../persistence/runtime/execution-store.ts) 按 `(instanceId, providerThreadId, providerTurnId)` 归属并去重，无活跃 Attempt 的迟到事件仍落盘，无法定位时保留未知归属且写入异常记告警不静默吞掉。[thread-read.ts](thread-read.ts) 合并 `attempts` 与 `bindings` 的历史会话谱系，避免换回旧驱动后原生历史断层。`delegation_result` 唤醒取线程当前有效执行者选型，同时保留原 `parentRunId` 归属。未确认退出的写者按目录登记，队列预检与认领将同目录后续写任务保持在 `queued`（不永久暂停队列，不阻断无关目录与只读任务），绝不超时自动放锁；仅在原生终态、会话回收且[进程监测](../process/provider-process-registry.ts)确认无存活子进程后自动解锁并唤醒排队与手动恢复。
+- **连续性边界与增量恢复**：[context-continuity.ts](context-continuity.ts) 复用 [thread-history.ts](../persistence/runtime/thread-history.ts) `continuityLedger` 按 SQLite 账本顺序（非时间戳/UUID）与还原后的 `sourceKind`（区分用户原话与 `delegation`/`delegation_follow_up`）及 `targetRunId` 插话送达归属计算 `continue` / `delta` / `rebuild` 计划：同一原生会话中确认未送达并撤回/拒绝的输入不破坏连续覆盖，真实未知送达（`OutcomeUnknown` / `ackLost`）绝不跳过；A→B→A 首次切回注入一次 `delta` 并确认送达后，后续同会话回合回归惰性 `continue`（不重复 `delta`，且 `continue` 路径不读取 Board/委派摘要）；目标会话发生 `context_compaction(completed)` 后建立持久断点（压缩前输入永久不计入原生窗口覆盖，完成一次压缩后 `rebuild` 后后续回合不再无效重复重建）；恢复块统一受 12,000 字符硬预算约束并显式标明截断与补读指针（`nextBeforeInputId`、`omittedDelegations`、`paginationHint`）。压缩事件在 [session-entry.ts](session-entry.ts)、[attempt-events.ts](attempt-events.ts) 与 [execution-store.ts](../persistence/runtime/execution-store.ts) 按 `(instanceId, providerThreadId, providerTurnId)` 归属并去重，无活跃 Attempt 的迟到事件仍落盘，无法定位时保留未知归属且写入异常记告警不静默吞掉。[thread-read.ts](thread-read.ts) 合并 `attempts` 与 `bindings` 的历史会话谱系，按实际 Attempt 组装本地消息，不为阅读启动驱动。`delegation_result` 唤醒取线程当前有效执行者选型，同时保留原 `parentRunId` 归属。未确认退出的写者按目录登记，队列预检与认领将同目录后续写任务保持在 `queued`（不永久暂停队列，不阻断无关目录与只读任务），绝不超时自动放锁；仅在原生终态、会话回收且[进程监测](../process/provider-process-registry.ts)确认无存活子进程后自动解锁并唤醒排队与手动恢复。
 - **成员原位切换、精确中断与成果处置**：托管子成员追问与排队编辑允许在 `validateManagedSelection` 校验既有权限上限后原位更换模型/驱动（不放宽 `runtimeMode` / `interactionMode`），同实例不同模型或选项绝不插话给旧 Run；因原模型/实例下线进入 `target_unavailable` 的成员仍可通过主线程 `@child_thread` 点名与成员工作台原位换模型续接（已取消/归档/检出不可用/无权仍拦截）。[编排接口](orchestration-facade.ts) 与 [member-reuse.ts](member-reuse.ts) 在单次 `listMembers` 内共享 `listSnapshots` 与适配器能力查询，在带替代 `selection` 的 `sendFollowUp` 中跳过已无意义的旧目标可用性探测与重复子线程鉴权，同时完整保留异步目录检查后的父/子授权复核；另提供按 `(handle/delegationId, expectedRunId, requestKey)` 幂等精确中断（不把委派打成终态取消，保留 `canFollowUp` 并诚实回报 `writerExitConfirmed`）与追加式 `resultDisposition`（`pending_review`/`adopted`/`rejected` 及可选备注）。恢复摘要独立投影读取（`completed_unread`/`completed_rereadable`）、技术消费（`consumed`）、业务处置；[delegation-store.ts](../persistence/runtime/delegation-store.ts) 禁止对未完成委派标记 `adopted`、禁止对未结算委派标记 `rejected`。
 - **自然交接补读、上下文剥离**：[host-context-blocks.ts](../shared/host-context-blocks.ts) 统一 `<thread_references>`、`<context_continuity>`、预设与点名标签并按不动点循环顺序无关剥离（兼容旧版纯文本引用前缀与历史 `<responsibility_authorization>`），[Pi](../providers/pi/session.ts) 与 [Antigravity](../providers/antigravity/runtime.ts)（含 `STATIC_ORCHESTRATION_PREFIXES`）读史时完整剥离内部块防止误认用户原话。[thread-reference.ts](thread-reference.ts) 派发时仅注入有权来源的轻量索引与按需 `agent_read_thread` 指针（禁止整段历史复制），来源不可用或已删时明示 `source_unavailable` 缺口而不拖垮无关工作；跨线程 `agent_read_thread` 在 `rounds`、`input` 与默认 Run 页三视图统一按 [persistence/runtime/thread-reference.ts](../persistence/runtime/thread-reference.ts) `authorizedReferenceCutoff`（事件 `rowid` 截止点）隔离引用之后新增的未来消息，并剥离源线程私有 `tasks`、`delegation_result` 与 `child_thread` 点名，异步读史前后复核权限（托管子成员 `board` 仅可补读自身或用户显式发送给它的引用，Agent 追问不能传递引用授权）。

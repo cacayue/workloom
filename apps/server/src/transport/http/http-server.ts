@@ -38,7 +38,7 @@ interface TransportOptions {
   measurement?: TransportMeasurement | undefined;
   drivers: ProviderDriverRegistry;
   bus: ThreadEventBus;
-  reads: Pick<ThreadReadStore, "changes" | "list">;
+  reads: Pick<ThreadReadStore, "changes" | "list" | "records">;
   threadCursor: (id: string) => number | undefined;
   host: string;
   port: number;
@@ -86,6 +86,9 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               res.setHeader("cache-control", "no-store");
             }
             guardWrite(req);
+            const threadPath = /^\/api\/threads\/([^/?]+)/.exec(req.url ?? "");
+            if (threadPath && threadPath[1] !== "launch" && reads.records?.blocked(decodeURIComponent(threadPath[1]!)))
+              throw new RuntimeError("Thread:NotFound");
             if (measurement && req.method === "POST" && req.url === "/api/measurements/desktop") {
               const chunks: Buffer[] = [];
               let size = 0;
@@ -105,11 +108,11 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             }
             if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
-            const runDetails = ["/api/run-details/query", "/api/run-details/insights"].includes(req.url?.split("?")[0] ?? "");
+            const privateReads = /^\/api\/threads\/[^/]+\/history-import(?:\?|$)/.test(req.url ?? "") || ["/api/run-details/query", "/api/run-details/insights", "/api/usage", "/api/usage/trace"].includes(req.url?.split("?")[0] ?? "");
             // An MCP credential never authenticates a local-user request.
-            if (runDetails && session === undefined && req.headers.authorization !== undefined)
+            if (privateReads && session === undefined && req.headers.authorization !== undefined)
               throw new ORPCError("UNAUTHORIZED");
-            if (runDetails || /^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
+            if (privateReads || /^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined, previews)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
@@ -118,16 +121,43 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
               const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);
+              if (id) await host.threadRead.authorizeLocalRead(id);
               const cursorForThread = id ? threadCursor(id) : undefined;
               if (id && cursorForThread === undefined) throw new RuntimeError("Thread:NotFound");
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
-              const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
-                if (res.destroyed) return;
+              const write = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
+                if (res.destroyed || res.writableEnded) return;
                 if (res.writableLength > SSE_MAX_BUFFERED_BYTES) { res.destroy(); return; }
                 try { res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); }
                 catch { res.destroy(); }
+              };
+              // Serialize authorization with delivery so asynchronous policies cannot reorder replay and live frames.
+              let delivery = Promise.resolve();
+              let queued = 0;
+              const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
+                if (res.destroyed || res.writableEnded) return;
+                if (++queued > MAX_REPLAY_EVENTS + 2) { res.destroy(); return; }
+                delivery = delivery.then(async () => {
+                  queued--;
+                  if (res.destroyed || res.writableEnded) return;
+                  if (event.type === "threads.snapshot") {
+                    const allowed = await host.threadRead.readableIds(event.threads.map(thread => thread.id));
+                    return write({ ...event, threads: event.threads.filter(thread => allowed.has(thread.id)) });
+                  }
+                  if (event.type === "thread.upserted") {
+                    if ((await host.threadRead.readableIds([event.thread.id])).size) write(event);
+                    return;
+                  }
+                  if (event.type === "sync.event" && event.entry.change.kind === "delegationUpdated") {
+                    const child = event.entry.change.delegation.childThreadId;
+                    if (!(await host.threadRead.readableIds([child])).size)
+                      event = { ...event, entry: { ...event.entry, change: { kind: "historyChanged" } } };
+                  }
+                  if (id) await host.threadRead.authorizeLocalRead(id);
+                  write(event);
+                }).catch(() => { res.end(); });
               };
               let unsubscribe: () => void;
               if (id) {
@@ -146,12 +176,17 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                   else { for (const frame of frames) send(frame); send({ type: "sync.ready", throughSeq: highWater }); }
                 }
                 const off = host.subscribeLiveStream(id, send);
-                unsubscribe = () => { unbind(); off(); };
+                const onInvalidation = host.subscribeReadInvalidations(ids => {
+                  if (ids.includes(id)) res.end();
+                });
+                unsubscribe = () => { unbind(); off(); onInvalidation(); };
               } else {
                 const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
-                unsubscribe = () => bus.index.delete(upsert);
+                const snapshot = () => send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
+                snapshot();
+                const onInvalidation = host.subscribeReadInvalidations(snapshot);
+                unsubscribe = () => { bus.index.delete(upsert); onInvalidation(); };
               }
               if (res.destroyed) { unsubscribe(); return; }
               connected?.();

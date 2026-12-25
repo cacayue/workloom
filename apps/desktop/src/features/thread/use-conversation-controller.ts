@@ -100,7 +100,7 @@ export function useConversationController({ model, actions, stream }: {
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
   const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
-  const { slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active);
+  const { slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active, true);
   const slots = slotsRead.data ?? [];
   const slot = slots.find(option => option.id === binding?.worktreeId);
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode
@@ -474,7 +474,9 @@ export function useConversationController({ model, actions, stream }: {
     updateThreadInput(id, editInput);
     clearDraftFailure();
   } : undefined;
+  const [editingSelection, setEditingSelection] = useState(false);
   function setPrompt(prompt: string, chipDoc?: JSONContent) {
+    if (!editingSelection) setEditingSelection(true);
     if (failure?.params?.referenceId) setFailure(null);
     else if (draft.pendingCommand && !edit) clearDraftFailure();
     if (id && edit) setQueueEdit(id, { ...edit, prompt, chipDoc });
@@ -504,20 +506,22 @@ export function useConversationController({ model, actions, stream }: {
   const optionProbe = useRef<string | undefined>(undefined);
   const instanceId = rawSelection?.instanceId;
   const selectedModel = rawSelection?.model;
+  const mayProbeOptions = !!localDraft || editingSelection;
   useEffect(() => {
     const key = JSON.stringify([instanceId, selectedModel]);
     if (optionProbe.current !== key || !currentModel?.optionsPending) optionProbe.current = undefined;
-    if (!active || !instanceId || !selectedModel || !currentModel?.optionsPending || optionProbe.current === key) return;
-    // A restored selection needs the same probe as a click. Do not retry on each catalog update.
+    if (!active || !mayProbeOptions || !instanceId || !selectedModel || !currentModel?.optionsPending || optionProbe.current === key) return;
+    // Reading a saved thread never probes the execution provider.
     optionProbe.current = key;
     refreshOptions({ instanceId, model: selectedModel });
-  }, [active, instanceId, selectedModel, currentModel, refreshOptions]);
+  }, [active, mayProbeOptions, instanceId, selectedModel, currentModel, refreshOptions]);
   // The POST can succeed with an error snapshot. Use the refreshed catalog, never the mutation's old model list.
   const retryOptions = active && !probing && typeof probed === "object" &&
     probed.instanceId === instanceId && probed.model === selectedModel &&
     (currentModel?.optionsPending || currentProvider?.status === "error")
     ? () => refreshOptions(probed) : undefined;
   function setSelection(selection: ModelSelection) {
+    setEditingSelection(true);
     if (draft.pendingCommand) clearDraftFailure();
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });

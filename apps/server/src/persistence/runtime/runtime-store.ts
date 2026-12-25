@@ -1,3 +1,4 @@
+import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { recordFollowUp } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
@@ -55,9 +56,11 @@ function queueRun(
 }
 
 export function createSendCommandStore(db: SqliteDb): SendCommandStore {
+  const { blocked } = createConversationStore(db);
   const lookup: SendCommandStore["lookup"] = ({ scope, commandId }) => {
     const row = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
     if (!row) return null;
+    if (blocked(row.threadId)) throw new RuntimeError("Thread:NotFound");
     const input = row.runId !== null ? db.select().from(threadInputs).where(eq(threadInputs.id, row.inputId)).get() : undefined;
     const steerFailed = input?.deliveryMode === "steer" && input.status === "cancelled";
     const steerUnconfirmed = input?.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown" && input.targetRunId === row.runId;
@@ -65,6 +68,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   };
   const findThread = (id: string) => db.select().from(threads).where(eq(threads.id, id)).get();
   const readLaunch: SendCommandStore["replayLaunch"] = (key, fingerprint) => {
+    if (blocked(key.threadId)) throw new RuntimeError("Thread:NotFound");
     const stored = lookup(key);
     if (!stored) return null;
     const result = matchReceipt(stored, key.threadId, fingerprint);
@@ -99,6 +103,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
     }),
     accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => observedWrite(db, (db, decided) => {
       const { threadId } = command;
+      if (blocked(threadId)) throw new RuntimeError("Thread:NotFound");
       const stored = lookup(command);
       if (stored) {
         const existing = matchReceipt(stored, threadId, payloadFingerprint);

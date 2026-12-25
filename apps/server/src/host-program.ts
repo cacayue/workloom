@@ -43,7 +43,7 @@ function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, sessio
   return Effect.gen(function* () {
     const db = yield* HostStateDb;
     const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
-    const cursor = db.$client.prepare("SELECT coalesce(thread_clocks.high_water,0) AS seq FROM threads LEFT JOIN thread_clocks ON thread_clocks.thread_id=threads.id WHERE threads.id=?");
+    const cursor = db.$client.prepare("SELECT coalesce(thread_clocks.high_water,0) AS seq FROM threads LEFT JOIN thread_clocks ON thread_clocks.thread_id=threads.id WHERE threads.id=? AND NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id=threads.id)");
     return yield* createHttpTransportServer({ queryRunDetails, mcp, measurement, drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
       const row = cursor.get(id);
       return row && Number(row.seq);
@@ -91,7 +91,7 @@ export const createHostProgram = (
         cwd: providerHost.paths.cwd,
         defaultModelSelection: settings.defaultModelSelection,
       });
-      const stateDbLayer = makeHostStateDbLayer(paths.dbPath, undefined, measurement);
+      const stateDbLayer = makeHostStateDbLayer(paths.dbPath, undefined, measurement, paths.baseDir);
       const authorize = (scope: string, threadId: ThreadId) => {
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
         return authorizeObject?.(scope, threadId);

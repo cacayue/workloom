@@ -33,7 +33,9 @@ export class AttachmentStore {
   private lastSweep = 0;
   private readonly dir: string;
   private readonly threadIds: () => readonly string[];
-  constructor(dir: string, threadIds: () => readonly string[]) {
+  private readonly authorize: ((threadId: string) => Promise<void>) | undefined;
+  constructor(dir: string, threadIds: () => readonly string[], authorize?: (threadId: string) => Promise<void>) {
+    this.authorize = authorize;
     this.dir = dir;
     this.threadIds = threadIds;
   }
@@ -87,6 +89,23 @@ export class AttachmentStore {
     } finally { await rm(temp, { force: true }); }
   }
 
+  // Uploads remain readable before claim. A claimed file requires a still-readable owner, not just its filename.
+  async readContent(id: string) {
+    const { owner } = parseId(id);
+    // A pending URL must not bypass revocation while its claimed copy awaits cleanup.
+    const owners = owner === "pending"
+      ? (await readdir(this.dir)).filter(name => name !== id && fileId.test(name) && name.endsWith(id.slice("pending".length)))
+        .map(name => parseId(name).owner)
+      : [owner];
+    for (const claimed of owners) {
+      const threadId = this.threadIds().find(thread => segment(thread) === claimed);
+      if (!threadId) throw new ORPCError("NOT_FOUND");
+      try { await this.authorize?.(threadId); }
+      catch { throw new ORPCError("NOT_FOUND"); }
+      if (!this.threadIds().includes(threadId)) throw new ORPCError("NOT_FOUND");
+    }
+    return this.content(id);
+  }
   content(id: string) {
     const { ext } = parseId(id);
     return { absPath: join(this.dir, id), mimeType: contentTypes.get(ext) ?? "application/octet-stream" };
@@ -102,7 +121,7 @@ export class AttachmentStore {
     for (const ref of refs) {
       const parsed = parseId(ref.id);
       if (parsed.owner !== owner && parsed.owner !== "pending") throw new ORPCError("FORBIDDEN");
-      const { absPath, mimeType } = this.content(ref.id);
+      const { absPath, mimeType } = parsed.owner === "pending" ? await this.readContent(ref.id) : this.content(ref.id);
       const data = await readFile(absPath).catch(error => {
         if (error.code === "ENOENT") throw new ORPCError("NOT_FOUND");
         throw error;
@@ -122,6 +141,15 @@ export class AttachmentStore {
   }
   async removeThread(threadId: string) {
     const prefix = segment(threadId) + "-";
-    for (const name of await readdir(this.dir)) if (name.startsWith(prefix)) await rm(join(this.dir, name), { force: true });
+    const files = await readdir(this.dir).catch(error => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    for (const name of files) {
+      if (!name.startsWith(prefix) || !fileId.test(name)) continue;
+      // The pending upload and its claimed copy share the upload UUID. Never follow paths supplied by a message.
+      await rm(join(this.dir, "pending-" + name.slice(prefix.length)), { force: true });
+      await rm(join(this.dir, name), { force: true });
+    }
   }
 }

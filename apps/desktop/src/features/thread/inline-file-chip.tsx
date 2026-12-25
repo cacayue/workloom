@@ -22,7 +22,6 @@ function resolveKnownFile(candidate: string | undefined, files: readonly string[
 export function InlineFileChip({ raw, files, onOpen }: {
   raw: string; files: readonly string[]; onOpen?: (path: string, line?: number) => void;
 }) {
-  const { t } = useTranslation("workbench");
   const target = classifyLinkTarget(raw);
   const direct = resolveKnownFile(raw, files);
   const path = target.kind === "file" ? target.path : "";
@@ -30,6 +29,13 @@ export function InlineFileChip({ raw, files, onOpen }: {
   const resolved = direct ?? resolveKnownFile(path, files) ?? (guessed ? path : undefined);
   if (!resolved) return <code>{raw}</code>;
   const line = !direct && target.kind === "file" ? target.line : undefined;
+  return <ResolvedFile raw={raw} resolved={resolved} line={line} onOpen={onOpen} />;
+}
+
+function ResolvedFile({ raw, resolved, line, onOpen }: {
+  raw: string; resolved: string; line: number | undefined; onOpen: ((path: string, line?: number) => void) | undefined;
+}) {
+  const { t } = useTranslation("workbench");
   const Icon = /\.(tsx?|jsx?|css|json)$/.test(resolved) ? FileCode : /\.(md|txt)$/.test(resolved) ? FileText : File;
   const first = raw.search(/[\\/]/) + 1;
   const last = Math.max(raw.lastIndexOf("/"), raw.lastIndexOf("\\")) + 1;

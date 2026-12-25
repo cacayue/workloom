@@ -1,15 +1,17 @@
-import { currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
+import { useRightPanelStore } from "@/stores/right-panel-store";
+import { clearReading } from "./viewport-scroll-store";
+import { clearView, currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { useUnknownProjectLabel } from "./project-read-label";
 import { FEEDBACK_DELAY_MS } from "@/components/ui/use-delayed-feedback";
 import { useTranslation } from "react-i18next";
-import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
+import { discardThreadInput, reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
 import { apiQuery } from "@/api/orpc-client";
-import { projectsQuery, slotsQuery, threads } from "./api";
+import { onHistoryDenied, projectsQuery, slotsQuery, threads } from "./api";
 
 type Lifecycle = "settle" | "unsettle" | "archive" | "restore" | "delete";
 export interface ThreadLifecycleError {
@@ -47,6 +49,15 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const { t } = useTranslation("workbench");
   const [listedThreads, setThreads] = useState<readonly ThreadSummary[]>();
   const [error, setError] = useState<Error | null>(null);
+  const client = useQueryClient();
+  const listed = useRef(new Set<string>());
+  const forget = useCallback((id: string) => {
+    clearView(id, client);
+    clearReading(id);
+    useRightPanelStore.getState().removeThread(id);
+    listed.current.delete(id);
+    void client.invalidateQueries({ queryKey: apiQuery.usage.summary.key() });
+  }, [client]);
   const pendingLifecycle = useRef(new Set<string>());
   const lifecycleSeq = useRef(new Map<string, number>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -78,11 +89,21 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       return next === row ? rows : rows.map(item => item.id === id ? next : item);
     });
   }), []);
-  const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent) => {
+  const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent, revoked: Set<string>) => {
     if (event.type === "threads.snapshot") {
       setThreads(mergeThreads(event.threads.map(resolveTarget)));
       setError(null);
       const byId = new Map(event.threads.map(row => [row.id, row]));
+      for (const id of listed.current) if (!byId.has(id)) {
+        revoked.add(id);
+        forget(id);
+      }
+      // The full index includes archived threads. A previous window may have closed during cleanup.
+      const panels = useRightPanelStore.getState();
+      for (const key of Object.keys(panels.byThreadId)) {
+        if (key !== "__draft__" && !byId.has(key)) panels.removeThread(key);
+      }
+      listed.current = new Set(byId.keys());
       setLifecycleErrors(prev => {
         let changed = false;
         const next: Record<string, ThreadLifecycleError> = {};
@@ -97,6 +118,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         return changed ? next : prev;
       });
     } else if (event.type === "thread.upserted") {
+      listed.current.add(event.thread.id);
       setThreads(rows => mergeThreads([resolveTarget(event.thread), ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
       if (!event.thread.archivedAt) {
         setLifecycleErrors(prev => {
@@ -106,7 +128,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         });
       }
     }
-  }, []);
+  }, [forget]);
   const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
     setThreads(rows => rows && mergeThreads(rows.map(row => {
       if (row.id !== thread.id) return row;
@@ -120,6 +142,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
 
   useEffect(() => {
+    const denied = new Set<string>();
     let source: EventSource | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function connect() {
@@ -137,19 +160,37 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         if (stream !== source) return;
         try {
           const event = decodeSseFrame(threadIndexStreamEventSchema, frame.data);
-          applyIndexEvent(event);
+          applyIndexEvent(event, denied);
         } catch (cause) { reconnect(cause instanceof Error ? cause : new Error(String(cause))); }
       };
       for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
     connect();
+    const restored = subscribeThreadTargets(id => {
+      if (!denied.has(id) || getView(id)?.seeded) return;
+      denied.delete(id);
+      clearTimeout(timer);
+      source?.close();
+      connect();
+    });
+    const unsubscribe = onHistoryDenied(id => {
+      denied.add(id);
+      forget(id);
+      setThreads(rows => rows?.filter(row => row.id !== id));
+      // Drop buffered upserts from the former grant and get a fresh authorized index.
+      clearTimeout(timer);
+      source?.close();
+      connect();
+    });
     return () => {
+      unsubscribe();
+      restored();
       const current = source;
       source = undefined;
       if (current) { current.onerror = null; current.close(); }
       clearTimeout(timer);
     };
-  }, [applyIndexEvent]);
+  }, [applyIndexEvent, forget]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
     seedThreadView(thread);
@@ -209,6 +250,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     clearLifecycleError(id);
     try {
       await threads.deleteThread(id);
+      forget(id);
+      discardThreadInput(id);
       setThreads(rows => rows?.filter(row => row.id !== id));
       lifecycleSeq.current.delete(id);
       clearLifecycleError(id);

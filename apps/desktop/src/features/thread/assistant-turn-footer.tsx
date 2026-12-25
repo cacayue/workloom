@@ -12,35 +12,54 @@ import { cn } from "@/lib/cn";
 
 const USER_COLLAPSE_THRESHOLD_PX = 216;
 
+const overflowingInputs = new WeakMap<object, Set<string>>();
+
 export function CollapsibleUserBubble({
-  children, attachments, reveal,
-}: { children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
+  children, attachments, reveal, history, messageId, source,
+}: { source?: string; history?: readonly unknown[] | null | undefined; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
+  // Keep the entire authored input selectable while folded. Never reveal a link target,
+  // hidden markup or a thread reference in place of its authorized rendering.
+  const multiline = source && source.split("\n", 24).length === 24 &&
+    !/workloom-thread:|\]\s*[(\[:]|<[/!a-z?]/i.test(source);
   const contentRef = useRef<HTMLDivElement>(null);
-  const [overflowing, setOverflowing] = useState(false);
+  const [overflowing, setOverflowing] = useState(() => !!(history && messageId && overflowingInputs.get(history)?.has(messageId)));
   const [expanded, setExpanded] = useState(false);
 
   useLayoutEffect(() => {
     const el = contentRef.current;
-    if (!el) return;
-    const measure = () => setOverflowing(el.scrollHeight > USER_COLLAPSE_THRESHOLD_PX);
-    measure();
-    const observer = new ResizeObserver(measure);
+    if (!el || multiline) return;
+    // The inner flow-root is never clipped. Read its measured size instead of
+    // forcing layout once per message while the transcript is mounting.
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const tall = Math.round(entry.contentRect.height) > USER_COLLAPSE_THRESHOLD_PX;
+      if (history && messageId) {
+        const ids = overflowingInputs.get(history);
+        if (!tall) ids?.delete(messageId);
+        else if (ids) ids.add(messageId);
+        else overflowingInputs.set(history, new Set([messageId]));
+      }
+      setOverflowing(tall);
+    });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [history, messageId, multiline]);
 
-  const clipped = overflowing && !expanded && !reveal;
+  const collapsible = multiline || overflowing;
+  const clipped = collapsible && !expanded && !reveal;
 
   return (
     <div className="ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
       {attachments}
       <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
         <div className={clipped ? "max-h-44 overflow-hidden" : ""}>
-          <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">{children}</div>
+          <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">
+            {clipped && multiline ? <p data-i18n-preserve>{source}</p> : children}
+          </div>
         </div>
       </div>
-      {overflowing && (
+      {collapsible && (
         <Button
           size="xs"
           variant="ghost"
@@ -98,6 +117,7 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
 }) {
   const { t } = useTranslation("workbench");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!menuOpen) return;
@@ -107,20 +127,21 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
     document.addEventListener("scroll", closeOnScroll, true);
     return () => document.removeEventListener("scroll", closeOnScroll, true);
   }, [menuOpen]);
-  return (
-    <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <Popover.Trigger
-        ref={trigger}
-        render={
-          <Button size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
-            className={spacious ? "@max-[280px]/turn-footer:w-7" : undefined} aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
-        }
-      >
-        <Ellipsis className="size-3.5" aria-hidden="true" />
-      </Popover.Trigger>
+  const label = t("moreTurnActions");
+  const button = <Button native size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
+    className={spacious ? "@max-[280px]/turn-footer:w-7" : undefined} aria-label={label} title={label}
+    ref={trigger} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => {
+      setMounted(true);
+      setMenuOpen(open => !open);
+    }}>
+    <Ellipsis className="size-3.5" aria-hidden="true" />
+  </Button>;
+  return <>
+    {button}
+    {mounted && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup className={popoverSurfaceClass(spacious ? "w-64 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs" : "w-52 p-1.5 text-xs")}>
+        <Popover.Positioner anchor={trigger} side="bottom" align="start" sideOffset={6} className="z-50">
+          <Popover.Popup finalFocus={trigger} className={popoverSurfaceClass(spacious ? "w-64 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs" : "w-52 p-1.5 text-xs")}>
             {header}
             {diffShortcut && <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => {
               setMenuOpen(false);
@@ -131,21 +152,21 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
-    </Popover.Root>
-  );
+    </Popover.Root>}
+  </>;
 }
 
 export function AssistantTurnFooter({
   markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, checklist, diffShortcut,
 }: {
-  markdown?: string | undefined; timestamp: string; model?: string | undefined; duration?: string | null;
+  markdown?: string | undefined; timestamp: ReactNode; model?: string | undefined; duration?: string | null;
   details: ReactNode; retryPending?: boolean; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
   bodyAction?: ReactNode; compact?: boolean; checklist?: ReactNode;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const retryLabel = t(retryPending ? "checkRetryReceipt" : "retryTurn");
+  const retryLabel = () => t(retryPending ? "checkRetryReceipt" : "retryTurn");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const menu = (
     <MessageActions markdown={markdown} spacious={!!compact} diffShortcut={diffShortcut} header={<>
@@ -165,7 +186,7 @@ export function AssistantTurnFooter({
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
         >
           <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
-          <span>{retryLabel}</span>
+          <span>{retryLabel()}</span>
         </button>
         <button
           type="button"
@@ -211,8 +232,8 @@ export function AssistantTurnFooter({
           <Button
             size="iconSm"
             variant="ghost"
-            aria-label={retryLabel}
-            title={onRetry ? retryLabel : t("retryTurnUnavailable")}
+            aria-label={retryLabel()}
+            title={onRetry ? retryLabel() : t("retryTurnUnavailable")}
             disabled={!onRetry}
             onClick={onRetry}
           >
