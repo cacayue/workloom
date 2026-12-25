@@ -1,8 +1,8 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 117 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 118 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-12-15。
+更新日期：2026-12-25。
 
 ## 分组一览
 
@@ -15,7 +15,7 @@
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 11 | 设计工具、设计系统与前端审美约束 |
 | 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 12 | 协议标准、架构可视化与项目协作工具 |
 | Yjs 协作编辑 | [`Yjs/`](Yjs/) | 5 | 协作数据、编辑器绑定、持久化与应用参考 |
-| 后端框架 | [`backend/`](backend/) | 2 | .NET Web 与企业应用框架 |
+| 后端框架 | [`backend/`](backend/) | 3 | .NET Web 与企业应用框架 |
 | 独立参考项目 | [`./`](./) | 2 | 保留原路径的独立项目 |
 
 ## Yjs 协作编辑（5）
@@ -180,10 +180,11 @@ Agent 技能及其按需查阅的上游工程资料。
 | [gepa](protocols-tools/gepa/) | 基于执行轨迹反思与帕累托进化搜索的提示词与智能体优化引擎 | [gepa-ai/gepa](https://github.com/gepa-ai/gepa) | [参考说明](catalog/protocols-tools/gepa/README.md) | [AGENTS.md](protocols-tools/gepa/AGENTS.md) |
 | [WrenAI](protocols-tools/WrenAI/) | 开源语义层与 GenBI 引擎，为 Agent 提供可信数据访问指引与取数能力 | [Canner/WrenAI](https://github.com/Canner/WrenAI) | [参考说明](catalog/protocols-tools/WrenAI/README.md) | [AGENTS.md](protocols-tools/WrenAI/AGENTS.md) |
 
-## 后端框架（2）
+## 后端框架（3）
 
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
+| [layerfs](backend/layerfs/) | 为并行 Agent 提供分支工作区、提交、合并与去重存储的文件系统 | [Ephemeral-AI-Lab/layerfs](https://github.com/Ephemeral-AI-Lab/layerfs) | [参考说明](catalog/backend/layerfs/README.md) | [AGENTS.md](backend/layerfs/AGENTS.md) |
 | [abp](backend/abp/) | 在 ASP.NET Core 上构建模块化企业应用的 .NET 框架 | [abpframework/abp](https://github.com/abpframework/abp) | [参考说明](catalog/backend/abp/README.md) | — |
 | [aspnetcore](backend/aspnetcore/) | 用于构建 Web 应用、API 和实时服务的跨平台 .NET 框架 | [dotnet/aspnetcore](https://github.com/dotnet/aspnetcore) | [参考说明](catalog/backend/aspnetcore/README.md) | — |
 

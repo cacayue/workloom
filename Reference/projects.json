@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-25",
   "groups": [
     {
       "dir": "agent-runtimes",
@@ -872,6 +872,14 @@
       "description": "开源语义层与 GenBI 引擎，为 Agent 提供可信数据访问指引与取数能力",
       "repo": "Canner/WrenAI",
       "url": "https://github.com/Canner/WrenAI",
+      "agentsMd": true
+    },
+    {
+      "group": "backend",
+      "name": "layerfs",
+      "description": "为并行 Agent 提供分支工作区、提交、合并与去重存储的文件系统",
+      "repo": "Ephemeral-AI-Lab/layerfs",
+      "url": "https://github.com/Ephemeral-AI-Lab/layerfs",
       "agentsMd": true
     },
     {
