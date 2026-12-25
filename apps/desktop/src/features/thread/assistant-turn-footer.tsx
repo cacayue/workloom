@@ -159,7 +159,7 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
 export function AssistantTurnFooter({
   markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, checklist, diffShortcut,
 }: {
-  markdown?: string | undefined; timestamp: string; model?: string | undefined; duration?: string | null;
+  markdown?: string | undefined; timestamp: ReactNode; model?: string | undefined; duration?: string | null;
   details: ReactNode; retryPending?: boolean; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
   bodyAction?: ReactNode; compact?: boolean; checklist?: ReactNode;

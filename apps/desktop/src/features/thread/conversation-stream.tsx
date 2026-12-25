@@ -9,7 +9,7 @@ import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
+import { replaceEqualDeep, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { readTurnProcess } from "./api";
 import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
 import { ReplyCompletionLine, ReplyRunSummary } from "./reply-footer";
@@ -226,18 +226,45 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
 
 function QueueEnd() { return useContext(ReviewQueue); }
 
-const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit }: {
+type TurnProps = {
   stop: (() => void) | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; offline?: boolean | undefined; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
   onOpenReview: ConversationProps["onOpenReview"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
+};
+
+function FinishedTime({ at, locale }: { at: string; locale: string }) {
+  return new Date(at).toLocaleString(locale);
+}
+
+const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
+  const [expanded, setExpanded] = useState(false);
+  return props.turn.deferred
+    ? <DeferredTurn {...props} expanded={expanded} setExpanded={setExpanded} />
+    : <TurnBody {...props} expanded={expanded} setExpanded={setExpanded} />;
+}, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
+  a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
+  a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
+
+type ExpandableTurn = TurnProps & { expanded: boolean; setExpanded: (open: boolean) => void };
+
+function DeferredTurn(props: ExpandableTurn) {
+  const { threadId, run, offset } = props.turn;
+  const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
+    enabled: props.expanded || !!props.hit,
+    queryFn: ({ signal }) => readTurnProcess(threadId, run.id, offset, signal),
+    staleTime: Infinity, retry: false });
+  return <TurnBody {...props} details={details} />;
+}
+
+function TurnBody({ stop, turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
+  details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const hasRunReview = onOpenReview !== undefined;
-  const { run, threadId, offset, index, previousSelection, continuation, multiple, attemptGroup } = turn;
+  const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
-  const [expanded, setExpanded] = useState(false);
   const [focusStepRequest, setFocusStepRequest] = useState<FocusStepRequest | null>(null);
   const locateStep = (stepNumber: number, target?: FocusStepTarget) => {
     setExpanded(true);
@@ -248,11 +275,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       seq: (prev?.seq ?? 0) + 1,
     }));
   };
-  const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
-    enabled: !!turn.deferred && (expanded || !!hit),
-    queryFn: ({ signal }) => readTurnProcess(threadId, run.id, offset, signal),
-    staleTime: Infinity, retry: false });
-  const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details.data }, turn.timeline, current);
+  const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details?.data }, turn.timeline, current);
   const delegation = useContext(DelegationContext);
   const tasks = delegation?.items.filter(task => task.parentRunId === run.id) ?? [];
   const rejected = delegation?.notDispatched.filter(record => record.parentRunId === run.id) ?? [];
@@ -456,7 +479,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     if (!finished) return null;
     const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
       retryPending={retryPending} markdown={text} model={hasRunReview || multiple ? undefined : model}
-      timestamp={new Date(run.finishedAt).toLocaleString(i18n.language)}
+      timestamp={<FinishedTime at={run.finishedAt} locale={i18n.language} />}
       branchCount={turn.branchCount}
       onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
       forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
@@ -539,15 +562,15 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       }}
       focusStepRequest={focusStepRequest}
       onFocusStep={locateStep}
-      deferred={!!turn.deferred && !details.data}
+      deferred={!!turn.deferred && !details?.data}
       durationLabel={hasRunReview && finished ? t("processTraceLabel") : offline && (running || run.status === "running")
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
         : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
         : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
-      extraFooter={(!hasRunReview || details.isFetching || details.isError || match) && <>
-        {details.isFetching && <ConversationLoading />}
-        {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
+      extraFooter={(!hasRunReview || details?.isFetching || details?.isError || match) && <>
+        {details?.isFetching && <ConversationLoading />}
+        {details?.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
       </>}
     />}
@@ -603,6 +626,4 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> : inspection}
     </div>}
   </section>;
-}, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
-  a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
-  a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
+}
