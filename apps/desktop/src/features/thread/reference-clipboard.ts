@@ -15,7 +15,8 @@ import { extractPromptFragments } from "./composer-ergonomics";
 
 const webMime = "web " + THREAD_CONTEXT_MIME;
 
-export async function copyThreadReference({ id: threadId, title, projectId }: ThreadSummary) {
+export async function copyThreadReference({ id: threadId, title, projectId }: Pick<ThreadSummary, "id" | "title" | "projectId">, projectName?: string) {
+  if (projectName) title = projectName + " · " + title;
   const record = { kind: "thread", threadId, title, projectId };
   const text = threadMarkdown(record);
   // Async Clipboard's "web " formats are not exposed to Chromium paste events.

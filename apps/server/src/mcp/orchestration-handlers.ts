@@ -281,6 +281,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (!parsed.success) {
           throw new ToolError("invalid_arguments", argumentHints.agent_follow_up, zodIssueField(parsed.error));
         }
+        if (parsed.data.references !== undefined) reject("caller_not_authorized");
         return await facade.sendFollowUp(parent, parsed.data);
       }
       if (name === "agent_read_thread") {

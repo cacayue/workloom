@@ -98,14 +98,13 @@ export interface SendCommandStore {
 export interface ThreadReadStore {
   readonly history: ThreadHistory;
   readonly referencePreview: (sourceId: string) => string | null;
-  readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
-  readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
+  readonly referenceSource: (sourceId: string) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> & { projectName: string | null } | null;
+  readonly hasReference: (targetId: string, inputId: string, sourceId: string) => boolean;
   readonly authorizedReferenceCutoff?: (
     targetId: string,
     sourceId: string,
-    target: ThreadBinding,
     specificInputId?: string,
-  ) => { readonly maxEventRowId: number } | null;
+  ) => { readonly maxEventRowId: number; readonly grantedAt: string } | null;
   readonly threadIds: () => readonly string[];
   /** Undefined for a missing thread, null when the thread is idle. */
   readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;

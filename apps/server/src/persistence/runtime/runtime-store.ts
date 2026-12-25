@@ -86,7 +86,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (findThread(threadId)) throw new RuntimeError("Thread:AlreadyExists");
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
-      checkReferences(db, command, binding);
+      checkReferences(db, command);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
         collaborationEnabled: command.collaborationEnabled ?? true, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
@@ -127,7 +127,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, command.retryOfInputId))).get())) {
         throw new RuntimeError("Runtime:PolicyNotAllowed", "重试来源必须是本线程的输入。");
       }
-      checkReferences(db, command, normalizeThreadBinding(thread));
+      checkReferences(db, command);
       const collaborationEnabled = command.collaborationEnabled ?? (command.executionMentions?.length ? true : undefined);
       const changed = collaborationEnabled !== undefined && collaborationEnabled !== thread.collaborationEnabled;
       if (changed) invalidateBoard(db, threadId, at);

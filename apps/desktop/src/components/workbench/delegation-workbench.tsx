@@ -22,6 +22,8 @@ import {
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
+import { chipReferences } from "@/features/thread/reference-clipboard";
+import { CopyThreadReference } from "@/features/thread/thread-reference";
 import { filesQuery } from "@/features/thread/api";
 import { UnifiedComposer } from "@/features/thread/composer";
 import { readyModels, resolveOptions, unsupportedOptions } from "@/features/thread/composer-options";
@@ -387,6 +389,7 @@ function MemberFollowUpPane({
   });
   const draft = useDraftStore(state => draftKey ? state.memberDrafts[draftKey] : undefined);
   const draftText = draft?.prompt ?? "";
+  const references = chipReferences(draft?.chipDoc);
   const switchedSelection = selectionDrafts[thread];
   const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider => {
     if (provider.instanceId !== switchedSelection.instanceId || provider.availability === "unavailable") return false;
@@ -419,14 +422,16 @@ function MemberFollowUpPane({
   }, [receipt]);
 
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
+    if (pinned && chipReferences(doc).length) setMode("queue");
     if (draftKey) updateMemberDraft(draftKey, text, doc);
   }
 
   async function submit(invert: boolean, prompt = draftText) {
     if (!draftKey || !prompt.trim() || locked || needsTargetReselection || invalidSwitchedSelection || !onFollowUp) return;
     if (stale || (invert && !steerRunId)) return;
+    if (references.length && (invert || pinned)) return;
     const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
-    const selectionKey = switchedSelection ? executionTargetKey(switchedSelection) : "";
+    const selectionKey = JSON.stringify([switchedSelection && executionTargetKey(switchedSelection), references]);
     setSending(true);
     try {
       const last = attempts.current.get(thread);
@@ -436,6 +441,7 @@ function MemberFollowUpPane({
         commandId,
         childThreadId: thread,
         prompt,
+        ...(references.length && { references }),
         ...(switchedSelection && { selection: switchedSelection }),
         ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
       }, click));
@@ -458,6 +464,7 @@ function MemberFollowUpPane({
         <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
             {evidence}
+            {child && child.id === thread && <CopyThreadReference thread={child} projectName={project?.name} />}
             <DelegationMember historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
               result={results[selected.id]} onResumeQueue={onResumeQueue} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
           </div>
@@ -504,7 +511,7 @@ function MemberFollowUpPane({
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}
           delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
-            options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale,
+            options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale || !!references.length,
               label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
           primary={{ mode: locked || stale || needsTargetReselection || invalidSwitchedSelection || !draftText.trim() ? "blocked" : mode,
             ...(stale
@@ -512,7 +519,7 @@ function MemberFollowUpPane({
               : (needsTargetReselection || invalidSwitchedSelection) && unavailableReason
                 ? { blockedReason: unavailableReason }
                 : {}),
-            canSteer: !!steerRunId, onAction: submit }}
+            canSteer: !!steerRunId && !references.length, onAction: submit }}
           context={{
             project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,

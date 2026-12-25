@@ -164,11 +164,14 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       .from(threadInputs).where(and(eq(threadInputs.threadId, id), eq(threadInputs.sourceKind, "user"),
         eq(threadInputs.status, "dispatched"), isNull(threadInputs.delegationId)))
       .orderBy(desc(sql`rowid`)).limit(1).get()?.text ?? null,
-    referenceSource: (id, target) => referenceSource(db, id, target),
+    referenceSource: id => referenceSource(db, id),
     hasReference: (...args) => hasReference(db, ...args),
     authorizedReferenceCutoff: (...args) => {
       const cut = authorizedReferenceCutoff(db, ...args);
-      return cut ? { maxEventRowId: cut.maxEventRowId } : null;
+      if (!cut) return null;
+      const event = db.select({ grantedAt: threadEvents.createdAt }).from(threadEvents)
+        .where(eq(sql`${threadEvents}.rowid`, cut.maxEventRowId)).get();
+      return event ? { maxEventRowId: cut.maxEventRowId, grantedAt: event.grantedAt } : null;
     },
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
     list: ({ settled, includeArchived, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {

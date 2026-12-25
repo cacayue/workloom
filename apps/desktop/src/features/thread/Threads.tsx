@@ -1,4 +1,5 @@
 import { ReviewQueue } from "@/lib/review-slots";
+import { CopyThreadReference } from "./thread-reference";
 import { useContext } from "react";
 import type { JSONContent } from "@tiptap/core";
 import type { ModelSelection, Project, RuntimeMode, ServerProvider } from "@workloom/contracts";
@@ -166,6 +167,9 @@ export function Conversation(props: Parameters<typeof useConversationController>
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
     <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
+      {thread && (!isRootThread || thread.archivedAt) && (
+        <CopyThreadReference thread={thread} projectName={project?.name} />
+      )}
       {thread && !thread.archivedAt && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
               title={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
               aria-description={!isSettled && settleBlocked ? t("settleBlocked") : undefined}

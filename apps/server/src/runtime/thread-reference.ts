@@ -32,19 +32,21 @@ export function createReferenceReader(
       const target = workspace.readBinding(targetId);
       const current = () => {
         if (signal?.aborted || !isDeepStrictEqual(target, workspace.readBinding(targetId))) return null;
-        if (inputId && !store.hasReference(targetId, inputId, sourceId, target.binding)) return null;
-        return store.referenceSource(sourceId, target.binding);
+        if (inputId && !store.hasReference(targetId, inputId, sourceId)) return null;
+        return store.referenceSource(sourceId);
       };
       await prepare(target, "read-only");
       await verifyScope();
       const source = current();
       if (!source) return unavailable;
       // Draft previews only. Stored references must not see content beyond their grant.
+      const grant = preview ? undefined : store.authorizedReferenceCutoff?.(targetId, sourceId, inputId);
       const text = preview && !inputId ? store.referencePreview(sourceId) : null;
       return {
         status: source.archivedAt ? "archived" : source.settledAt ? "settled" : "active",
         threadId: sourceId,
-        title: source.title,
+        title: source.title, projectName: source.projectName,
+        ...(grant && { grantedAt: grant.grantedAt }),
         ...(text !== null && { messages: [{ role: "user" as const, text }] }),
       };
     } catch { return unavailable; }
@@ -55,7 +57,6 @@ export async function referenceBlocks(
   claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>,
   read: ReturnType<typeof createReferenceReader>,
   store: ThreadReadStore,
-  workspace: WorkspaceStore,
   signal: AbortSignal,
 ): Promise<HostInstructionBlock[]> {
   if (!claim.references?.length) return [];
@@ -71,8 +72,7 @@ export async function referenceBlocks(
     const source = await read(claim.threadId, threadId, claim.inputId, signal);
     if (source.status === "unavailable") return unavailableEntry(threadId);
     try {
-      const target = workspace.readBinding(claim.threadId);
-      const cutoff = store.authorizedReferenceCutoff?.(claim.threadId, threadId, target.binding, claim.inputId);
+      const cutoff = store.authorizedReferenceCutoff?.(claim.threadId, threadId, claim.inputId);
       if (!cutoff) return unavailableEntry(threadId);
       const index = store.history.authorizedInputIdsThrough?.(threadId, {
         maxEventRowId: cutoff.maxEventRowId,

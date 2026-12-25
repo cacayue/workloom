@@ -54,7 +54,7 @@ export function checkComposerTarget(
     for (const id of references) {
       try {
         await authorize(LOCAL_COMMAND_SCOPE, id);
-        if (reads.referenceSource(id, binding)) continue;
+        if (reads.referenceSource(id)) continue;
       } catch { /* Do not disclose inaccessible sources. */ }
       invalidReferences.push(id);
     }

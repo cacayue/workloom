@@ -75,7 +75,7 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
         reasons.push(t("invalidSkill", { name: chip.value }));
     }
     for (const chip of chips.filter(item => item.kind === "thread")) {
-      if (isolated || chip.value === threadId || snapshot.invalidReferences.includes(chip.value))
+      if (chip.value === threadId || snapshot.invalidReferences.includes(chip.value))
         reasons.push(t("invalidReference", { name: chip.label }));
     }
   }

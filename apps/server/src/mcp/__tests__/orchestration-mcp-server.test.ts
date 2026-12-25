@@ -86,7 +86,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   for (const name of ["agent_spawn", "agent_targets", "agent_presets", "agent_read_result", "agent_follow_up", "agent_kill"]) {
     expect(mount.staticInstructions).toContain(name);
   }
-  expect(boardMount.instructionFingerprint).toBe("6e6d8765f3ccfea35560355166230623c26383cd75622189151fa3db3fb0be49");
+  expect(boardMount.instructionFingerprint).toBe("000064a9a45670acd1d16550353a8485d64a85832d3f47900fbb181e2ab5e87c");
 });
 
 const rpcScenario = (scenario: "authentication" | "isolation" | "CAS") => Effect.scoped(Effect.gen(function* () {

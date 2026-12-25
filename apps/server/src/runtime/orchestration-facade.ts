@@ -399,8 +399,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
     }
     function snapshotGrant(): Grant | undefined {
       if (id === target) return { kind: "self" };
-      if (scope === "board") return undefined;
-      if (scope !== "root" && kernel.listByParent(id).some(row => row.childThreadId === target)) {
+      if (scope !== "board" && scope !== "root" && kernel.listByParent(id).some(row => row.childThreadId === target)) {
         return { kind: "member" };
       }
       const cutoff = authorizeReferenceCutoff?.(id, target);

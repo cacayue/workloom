@@ -11,7 +11,7 @@ const sharedBoardInstructions = [
 ].join("\n");
 const boardInstructions = [
   sharedBoardInstructions,
-  "For gaps in your own thread only, use agent_read_thread({threadId, view:'rounds'}) then view:'input' for relevant originals. Never read other threads.",
+  "For gaps in your own thread or a thread explicitly referenced by the user, use agent_read_thread({threadId, view:'rounds'}) then view:'input' for relevant originals. References do not grant access to other threads.",
   "Subagent delegation is unavailable in managed child threads; never use driver-native subagents or claim other members took over work.",
 ].join("\n");
 const sharedRootInstructions = [
