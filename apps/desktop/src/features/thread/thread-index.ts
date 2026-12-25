@@ -3,6 +3,8 @@ import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
+import { useUnknownProjectLabel } from "./project-read-label";
+import { FEEDBACK_DELAY_MS } from "@/components/ui/use-delayed-feedback";
 import { useTranslation } from "react-i18next";
 import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
@@ -56,7 +58,17 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       return rest;
     });
   }, []);
-  const projectList = useQuery(projectsQuery());
+  const [slowProjectRequest, setSlowProjectRequest] = useState<number | null>(null);
+  const projectListStarted = useCallback(() => {
+    // Query pending can precede fetch and span the idle time between retry attempts.
+    const timer = window.setTimeout(() => setSlowProjectRequest(timer), FEEDBACK_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSlowProjectRequest(current => current === timer ? null : current);
+    };
+  }, []);
+  const projectList = useQuery(projectsQuery(projectListStarted));
+  const projectsWaiting = projectList.isPending && slowProjectRequest !== null;
   const projects = projectList.data ?? [];
   useEffect(() => subscribeThreadTargets(id => {
     setThreads(rows => {
@@ -215,6 +227,9 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const allRows = listedThreads ?? [];
   const rows = allRows.filter(row => !row.archivedAt);
   const projectsById = new Map(projects.map(project => [project.id, project]));
+  const unknownProjectLabel = useUnknownProjectLabel(projectList.isSuccess, projectList.isError, projectsWaiting);
+  const projectLabel = (id: string | null | undefined) =>
+    id ? projectsById.get(id)?.name ?? unknownProjectLabel : t("noProject");
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
   const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
   const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
@@ -231,7 +246,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         : (project && mainByProject.get(project.id) ? mainByProject.get(project.id)!.branch : meta?.branch ?? null),
       path: row.worktreeId ? slot?.checkoutPath ?? meta?.path ?? null : project?.workspaceRoot ?? meta?.path ?? null,
       warning: meta?.failure?.message || (row.worktreeId && slots && (!slot || project && !usableSlot(slot, project)) ? t("slotStale") : undefined),
-      projectName: project?.name ?? t(row.projectId ? "projectMissing" : "noProject"),
+      projectName: project?.name,
     }] as const;
   }));
   return {
@@ -240,7 +255,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     archivedRows: allRows.filter(row => row.archivedAt),
     byId: new Map(allRows.map(row => [row.id, row])),
     contexts,
-    projectList, projectsById,
+    projectList, projectsById, projectLabel, projectsWaiting,
     recordPromotion,
     seedThreadIfAbsent, mergeCommandThread,
     archive: (id: string) => changeLifecycle(id, "archive"),

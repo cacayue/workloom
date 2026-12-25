@@ -41,20 +41,27 @@ const procedures = new Map<string, Procedure>([
   ...Object.entries(runDetailsContract).map(([key, value]) => [`runDetails.${key}`, value] as const),
 ]);
 
-export const api: ContractRouterClient<typeof contract, SendContext> = createORPCClient(new OpenAPILink<SendContext>(contract, {
+type RequestContext = SendContext & { projectListStarted?: () => () => void };
+
+export const api: ContractRouterClient<typeof contract, RequestContext> = createORPCClient(new OpenAPILink<RequestContext>(contract, {
   url: () => window.location.origin,
   headers: { "X-Workloom-Local": "1" },
   fetch: async (request, init, options, path) => {
     let response: Response;
     let body: string;
     const finish = requestStarted(request, options.context);
+    let finishProjectList: (() => void) | undefined;
     try {
-      response = await fetch(request, init);
+      const pending = fetch(request, init);
+      finishProjectList = options.context.projectListStarted?.();
+      response = await pending;
       body = await response.text();
     } catch (error) {
       finish?.("network_failure");
       if (isAbort(error)) throw error;
       throw new ApiClientError({ code: "Client:NetworkError", message: error instanceof Error ? error.message : "网络请求失败" });
+    } finally {
+      finishProjectList?.();
     }
     finish?.("response");
     let data: unknown;

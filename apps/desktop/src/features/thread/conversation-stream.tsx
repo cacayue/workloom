@@ -1,3 +1,4 @@
+import { ConversationLoading } from "./conversation-loading";
 import { ReviewRun, ReviewQueue } from "@/lib/review-slots";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
 import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
@@ -131,11 +132,10 @@ function deriveHistoricalAttemptStatus(attempt: Attempt | undefined): TaskRunSta
 }
 
 export function ServerConversation(props: ConversationProps) {
-  const { t } = useTranslation("workbench");
   const { snapshot, pendingMessage, error } = props;
   if (snapshot) return <ConversationStream {...props} snapshot={snapshot} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
-  return !error && <output className="my-auto text-center text-secondary">{t("loading")}</output>;
+  return !error && <ConversationLoading className="block my-auto text-center text-secondary" />;
 }
 
 function groupTurns(snapshot: ThreadSnapshotWithHistory) {
@@ -474,7 +474,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
         : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
       extraFooter={<>
-        {details.isFetching && <output>{t("loading")}</output>}
+        {details.isFetching && <ConversationLoading />}
         {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
       </>}

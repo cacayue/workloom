@@ -74,7 +74,8 @@ export interface ComposerFileCandidate {
 
 export type ComposerFileSearchState =
   | { readonly status: "unbound" }
-  | { readonly status: "loading" }
+  | { readonly status: "loading"; readonly message?: string }
+  | { readonly status: "projects-pending"; readonly visible: boolean }
   | { readonly status: "ready"; readonly items: readonly ComposerFileCandidate[] }
   | { readonly status: "empty" }
   | { readonly status: "error"; readonly message: string };

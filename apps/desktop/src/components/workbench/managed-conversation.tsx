@@ -1,3 +1,4 @@
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { describeSelectionOverride } from "./preset-selection";
 import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { MemberDecisions, type DecisionProps } from "./member-decisions";
@@ -618,7 +619,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
             for (const item of deliveryQueries) if (item.isError && !isMemberReadRejected(item.error)) void item.refetch();
           }}>{tWorkbench("decisionRetry")}</Button>}
         </Banner>
-      : (taskId && !initialSelected && directoryPending && <output>{tWorkbench("loading")}</output>),
+      : (taskId && !initialSelected && directoryPending && <DelayedFeedback><output>{tWorkbench("delegationDirectoryLoading")}</output></DelayedFeedback>),
     onMemberChange: id => { setFailure(""); setTaskId(id); },
     onRetry: () => {
       if (member) clearView(member);

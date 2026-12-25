@@ -13,19 +13,18 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-export function SidebarThreadItem({ row, project, active, pinned, showProject = pinned, onOpen, onAction, intent, pending = false, filtered = false, quickActions = false }: {
-  row: SidebarThread; project: Project | undefined;
+export function SidebarThreadItem({ row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, intent, pending = false, filtered = false, quickActions = false }: {
+  row: SidebarThread; project: Project | undefined; projectLabel: string;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction) => void;
   intent?: ReturnType<typeof useThreadIntentPrefetch>; pending?: boolean; filtered?: boolean; quickActions?: boolean;
 }) {
   const { t } = useTranslation("workbench");
-  const name = project?.name ?? t(row.thread.projectId ? "projectMissing" : "noProject");
   const { thread, state } = row;
   const running = thread.activeDelegationCount ?? 0;
   const decisions = thread.pendingRequestCount ?? 0;
   const { icon: Icon, ink, text } = indicators[state];
   const status = state === "working" && thread.activeRun?.status === "queued" ? t("queued") : t(text);
-  const context = (showProject ? name + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
+  const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   const trigger = {
     onPointerEnter: (event: PointerEvent) => intent?.enter(thread.id, event.pointerType),
     onPointerDown: () => { intent?.down(thread.id); },
@@ -45,7 +44,7 @@ export function SidebarThreadItem({ row, project, active, pinned, showProject = 
             : "group-hover:pr-20 group-has-[:focus-visible]:pr-20 [@media(hover:none)]:pr-20"),
           active ? "bg-active text-primary" : "text-secondary hover:bg-hover hover:text-primary",
         )}>
-        {showProject && <ProjectBadge compact projectId={thread.projectId} name={name} />}
+        {showProject && <ProjectBadge compact projectId={thread.projectId} name={project?.name ?? ""} />}
         <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[13px]">{thread.title}</span>
         {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>↳{running}</span>}
         {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
@@ -58,7 +57,7 @@ export function SidebarThreadItem({ row, project, active, pinned, showProject = 
         "[&_button]:size-6 [&_svg]:size-3.5",
         active ? "bg-active" : "bg-hover",
       )}>
-        <InspectThread row={row} project={project} />
+        <InspectThread row={row} projectLabel={projectLabel} projectName={project?.name} />
         <Button size="iconSm" aria-label={t(pinned ? "unpin" : "pin")} onClick={() => onAction("pin")}><Pin className="size-3" /></Button>
         {!thread.activeRun && <Button size="iconSm" disabled={pending} aria-label={t("namedAction", { action: t(thread.settledAt ? "unsettle" : "settle"), title: thread.title })} onClick={() => onAction("settle")}><Check className="size-3" /></Button>}
       </div>}

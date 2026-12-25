@@ -335,7 +335,7 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
+export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   draftSession?: TiptapComposerProps["draftSession"];
   previousMode?: RuntimeMode | undefined;
@@ -347,6 +347,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
   projectsRead: boolean;
+  projectsFailed: boolean;
+  projectsWaiting: boolean;
+  retryProjects: () => void;
   projects: readonly Project[];
   project: Project | undefined;
   slots: readonly WorktreeSlotView[];
@@ -392,6 +395,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const files = useQuery({
     ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""),
     enabled: !!project && query !== null,
+    retry: false,
   });
   const [presetQuery, setPresetQuery] = useState<string | null>(null);
   const presetFiles = useQuery({
@@ -525,11 +529,15 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           ...(execution?.memberMentions && { memberMentions: execution.memberMentions }),
           ...(execution?.invalidExecutionRefs && { invalidExecutionRefs: execution.invalidExecutionRefs }),
           ...upload.props, value: prompt, chipDoc, rejectedId, onChange: (text, doc) => { setBlockedAttempt(undefined); onPrompt(text, doc); }, onNativeEdit,
-          placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
+          placeholder: thread?.projectId ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
           queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
           onSubmit: (submission, inverted) => submit(inverted, submission),
-          onQueryFiles: setQuery, onRetryFiles: () => void files.refetch(),
-          fileState: !project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
+          onQueryFiles: setQuery, onCloseFiles: () => setQuery(null),
+          onRetryFiles: project ? () => void files.refetch() : !projectsRead && projectsFailed ? retryProjects : undefined,
+          fileState: !project ? !thread?.projectId ? { status: "unbound" }
+            : projectsRead ? { status: "error", message: t("projectMissing") }
+            : projectsFailed ? { status: "error", message: t("projectsReadError") }
+            : { status: "projects-pending", visible: projectsWaiting } : files.isPending ? { status: "loading" } :
             files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
           skills: target.skills, commands: setup ? target.commands.map(item => item.id === "model" ? { ...item, description: t("inputProvider") } : item) : target.commands, onSlashCommand: commands.dispatch,
           draftSession, historyKey, promptHistory, olderPrompts,
@@ -541,7 +549,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
         primary={{ motionSuppressed, ...(blocked && !keepPrimary ? { mode: "blocked" as const, blockedReason } : primary),
           ...((inputLocked || primary.mode === "stop" || primary.mode === "resume") && { onAction: submit }) }}
         context={{
-          project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
+          project, projects, projectsRead, projectsFailed, projectsWaiting, selectedProjectId: thread?.projectId, slots, branchControl,
           slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
           describedBy: worktreeIssue ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
         }}

@@ -3,6 +3,7 @@ import { RefreshCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -86,11 +87,13 @@ export function UsagePanel({ open, onOpenChange, data, providers, filter, onFilt
       <DialogClose render={<Button size="iconSm" aria-label={t("usageClose")}><X /></Button>} />
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto p-4 text-xs [overflow-wrap:anywhere] md:p-6">
-      {failed ? <div role="alert" className="flex items-center justify-between text-danger">{t("usageFail")}
-        <Button variant="outline" onClick={refresh}>{t("usageRetry")}</Button></div>
-        : !data ? <output>{t("usageLoading")}</output>
-        : view === "limits" ? data.providerLimits.length ? <AccountLimits data={data} /> : <p>{t("usageUnavailable")}</p>
-        : data.totals.attemptCount ? <UsageMetrics data={data} metric={view} /> : <p>{t("usageEmpty")}</p>}
+      {failed && <div role="alert" className="mb-3 flex items-center justify-between text-danger">
+        {t(data ? "usageRefreshFail" : "usageFail")}
+        <Button variant="outline" disabled={refreshing} onClick={refresh}>{t("usageRetry")}</Button>
+      </div>}
+      {data ? view === "limits" ? data.providerLimits.length ? <AccountLimits data={data} /> : <p>{t("usageUnavailable")}</p>
+        : data.totals.attemptCount ? <UsageMetrics data={data} metric={view} /> : <p>{t("usageEmpty")}</p>
+        : !failed && <DelayedFeedback><output>{t("usageLoading")}</output></DelayedFeedback>}
     </div>
   </Dialog>;
 }

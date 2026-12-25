@@ -187,7 +187,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         banners={banners}
         projectName={project?.name}
         runningThreads={localDraft && project ? props.model.threadRows.filter(row => !row.archivedAt && row.projectId === project.id && row.activeRun?.status === "running").length : 0}
-        fallbackProject={fallbackProject}
+        fallbackProject={binding?.projectId ? undefined : fallbackProject}
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
@@ -267,7 +267,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         ) :
           <ConnectedComposer draftSession={localDraft ?? (id && !edit ? draft : undefined)} previousMode={lastContextRun?.firstContext?.policy.runtimeMode} frozenAttachments={original?.attachments} unconfirmed={!!recoveryId && !edit} allowTargetMentions={isRootThread}
             execution={execution}
-            branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+            branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} projectsFailed={projectsFailed} projectsWaiting={props.model.projectsWaiting} retryProjects={() => void props.model.projectList.refetch()} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
             providers={providers} providersLoading={providersLoading} retryProviders={props.model.retryProviders} retryOptions={composer.retryOptions} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}

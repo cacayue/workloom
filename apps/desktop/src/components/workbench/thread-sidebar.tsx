@@ -1,3 +1,4 @@
+import { ConversationLoading } from "@/features/thread/conversation-loading";
 import { useDraftLabel } from "@/features/thread/project-input";
 import { copyThreadReference } from "@/features/thread/reference-clipboard";
 import { useSettings } from "@/features/settings/use-settings";
@@ -98,7 +99,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const key = row.projectId ?? "";
     if (row.updatedAt > (latest.get(key) ?? "")) latest.set(key, row.updatedAt);
     const context = index.contexts[row.id];
-    const matches = [row.title, context?.projectName, context?.branch, row.latestProvider]
+    const matches = [row.title, row.projectId ? index.projectsById.get(row.projectId)?.name : t("noProject"), context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
     if (row.settledAt !== null && !row.activeRun) {
@@ -128,14 +129,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         case "rename": mutation.reset(); setRename(thread); break;
         case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
         case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;
-        case "copyReference": void copyThreadReference(thread, thread.projectId ? context?.projectName ?? undefined : t("freeReference")).then(() => setCopyError(false), () => setCopyError(true)); break;
+        case "copyReference": void copyThreadReference(thread, thread.projectId ? context?.projectName : t("freeReference")).then(() => setCopyError(false), () => setCopyError(true)); break;
         case "copyTitle": void copyPath(thread.title); break;
         case "copyId": void copyPath(thread.id); break;
         case "copyBranch": if (row.branch) void copyPath(row.branch); break;
         case "copyPath": if (row.path) void copyPath(row.path); break;
       }
     }
-    return <SidebarThreadItem key={thread.id} row={row} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
+    return <SidebarThreadItem key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
       intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
       pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} onOpen={id => open(`thread:${id}`)} onAction={perform} />;
   }
@@ -165,15 +166,20 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const title = draftLabel(draft);
     const { projectId } = draft.binding;
     if (filter !== undefined && projectId !== filter) return [];
-    const project = projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject");
-    return [title, project].some(value => value.toLowerCase().includes(query))
+    const project = index.projectLabel(projectId);
+    return [title, projectId ? index.projectsById.get(projectId)?.name : project].some(value => value?.toLowerCase().includes(query))
       ? [{ draft, title, project, projectId }]
       : [];
   });
 
   const noResults = !groups.size && visibleDrafts.length + activeCount + settled.length + archived.length === 0;
-  const empty = index.loading || (groupByProject && index.projectList.isPending)
-    ? t("loading")
+  const needsProjects = (groupByProject && !onlyArchived) || !!query;
+  const projectsPending = needsProjects && index.projectList.isPending;
+  const projectsFailed = needsProjects && !index.projectList.data && index.projectList.isError;
+  const empty = index.loading
+    ? <ConversationLoading className="block px-2 py-2 text-[12px] text-secondary" />
+    : projectsPending ? (index.projectsWaiting ? t("projectsLoading") : null)
+    : projectsFailed ? null
     : noResults && query ? t("noMatches")
     : onlyRunning && activeCount === 0 ? t("noRunning")
     : noResults ? t(onlyArchived ? "noArchivedThreads" : "noThreads")
@@ -228,17 +234,17 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         scope={scope} setScope={setScope} openNew={openNew} />
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-        {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectsById.get(filter ?? "")?.name ?? t("noProject")}</Button>}
+        {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectLabel(filter)}</Button>}
         {modal && activeLifecycleError && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></div>}
         {index.error && <div role="alert" className="px-2 py-1 text-[12px] text-danger"><DiagnosticError error={index.error} action="threads" /></div>}
 
-        {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
+        {needsProjects && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
         {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
         {(onlyArchived || archived.length > 0) && (
           <section className="space-y-0.5" aria-label={t("archivedThreads")}>
             <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("archivedThreads")}</h3>
             {archived.map(thread => <CompactThreadRow key={thread.id} thread={thread}
-              project={thread.projectId ? index.projectsById.get(thread.projectId)?.name ?? t("projectMissing") : t("noProject")}
+              project={index.projectLabel(thread.projectId)}
               active={activeId === `thread:${thread.id}`} onOpen={() => open(`thread:${thread.id}`)} />)}
           </section>
         )}
@@ -278,7 +284,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           <div className="space-y-1.5">
             {orderedGroups.map(([projectKey, rows]) => {
               const project = index.projectsById.get(projectKey);
-              const name = project?.name ?? t(projectKey ? "projectMissing" : "noProject");
+              const name = index.projectLabel(projectKey);
               const isOpen = !!query || !collapsedProjects.includes(projectKey);
               const kinds = isOpen ? null : new Set(rows.map(kindOf));
               const dot = kinds && groupPriority.find(k => k === "working" ? kinds.has("running") || kinds.has("queued") : kinds.has(k));
@@ -299,7 +305,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           </div>
         )}
 
-        {!index.error && empty && <p className="px-2 py-2 text-[12px] text-secondary">{empty}</p>}
+        {!index.error && (typeof empty === "string" ? <p className="px-2 py-2 text-[12px] text-secondary">{empty}</p> : empty)}
       </div>
 
       {(!onlyArchived || notice) && <Collapsible.Root defaultOpen={false} className="shrink-0">
@@ -315,7 +321,11 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         {!onlyArchived && <CollapsiblePanel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
           {settled.length > 0
             ? settled.map(thread => renderThreadRow(thread, true))
-            : <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
+            : index.loading
+              ? <ConversationLoading className="block px-2 py-1.5 text-[11.5px] text-muted" />
+              : query && projectsPending
+                ? (index.projectsWaiting && <output className="block px-2 py-1.5 text-[11.5px] text-muted">{t("projectsLoading")}</output>)
+              : !index.error && !(query && projectsFailed) && <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
         </CollapsiblePanel>}
       </Collapsible.Root>}
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}

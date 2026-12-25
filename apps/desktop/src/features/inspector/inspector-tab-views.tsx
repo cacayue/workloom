@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { cn } from "@/lib/cn";
 import type {
   InspectorBrowserTab,
@@ -220,7 +221,7 @@ export function FileTabBody({
   readonly renderStaticHtml?: ((source: string) => ReactNode) | undefined;
 }) {
   if (!payload || payload.status === "loading") {
-    return <FileLoadingSkeleton />;
+    return <DelayedFeedback><FileLoadingSkeleton /></DelayedFeedback>;
   }
   if (payload.status === "error") {
     return (

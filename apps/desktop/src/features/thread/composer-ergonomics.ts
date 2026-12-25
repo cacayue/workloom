@@ -32,8 +32,7 @@ export interface ComposerKeydownBridge {
   filteredCommands: readonly ComposerSlashCommand[];
   filteredSkills: readonly ComposerSkillCandidate[];
   fileState: ComposerFileSearchState;
-  setSuppressedFrom: (pos: number | null) => void;
-  setTrigger: (trigger: ComposerTriggerMatch | null) => void;
+  dismissTrigger: () => boolean;
   setActiveIndex: (fn: (prev: number) => number) => void;
   selectPresetMention: (item: ComposerPresetMentionCandidate) => void;
   selectCrewMention: (item: ComposerCrewMentionCandidate) => void;
@@ -330,8 +329,7 @@ export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, br
   if (bridge.trigger && (bridge.trigger.kind !== "command" || bridge.optionCount > 0)) {
     if (event.key === "Escape") {
       event.preventDefault();
-      bridge.setSuppressedFrom(bridge.trigger.from);
-      bridge.setTrigger(null);
+      bridge.dismissTrigger();
       return true;
     }
     if (event.key === "ArrowDown") {

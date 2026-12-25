@@ -1,3 +1,4 @@
+import { useUnknownProjectLabel } from "./project-read-label";
 import { useThreadSettings } from "./thread-settings";
 import { PermissionMenu } from "./permission-toolbar";
 import { Menu } from "@base-ui/react/menu";
@@ -34,6 +35,8 @@ export interface ComposerContextStripProps {
   project: Project | undefined;
   projects: readonly Project[];
   projectsRead: boolean;
+  projectsFailed?: boolean | undefined;
+  projectsWaiting?: boolean | undefined;
   selectedProjectId: string | null | undefined;
   slots: readonly WorktreeSlotView[];
   slotsLoading: boolean;
@@ -59,10 +62,12 @@ export function ComposerContextStrip(props: ComposerContextStripProps) {
 
 export function ContextRow(props: ComposerContextStripProps & { baseline?: RuntimeMode | undefined; projectDefault?: boolean }) {
   const {
-    project, projects, projectsRead, selectedProjectId, slots, selectedSlotId,
+    project, projects, projectsRead, projectsFailed = false, projectsWaiting = false, selectedProjectId, slots, selectedSlotId,
     contextDisabled, sending, onProject, onSlot, branchControl,
   } = props;
   const { t } = useTranslation("workbench");
+  const unknownProjectLabel = useUnknownProjectLabel(projectsRead, projectsFailed, projectsWaiting);
+  const projectLabel = project?.name ?? (selectedProjectId ? unknownProjectLabel : t("chooseProject"));
   const projectLocked = !!project && (branchControl?.locked || contextDisabled);
   const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
 
@@ -78,13 +83,13 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
           <Menu.Root>
             <Menu.Trigger
               title={project?.workspaceRoot}
-              aria-label={t("switchProject") + " · " + (project?.name ?? (selectedProjectId ? t("projectMissing") : t("chooseProject")))}
+              aria-label={projectLabel ? t("switchProject") + " · " + projectLabel : t("switchProject")}
               disabled={contextDisabled}
               render={<ComposerControl size="xs" className="max-w-[200px]" />}
             >
               <Folder className="shrink-0" aria-hidden="true" />
               <span data-i18n-preserve={project ? true : undefined} className="truncate">
-                {project?.name ?? (selectedProjectId ? t("projectMissing") : t("chooseProject"))}
+                {projectLabel}
               </span>
               <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
             </Menu.Trigger>

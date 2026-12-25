@@ -538,6 +538,7 @@ function MemberFollowUpPane({
             disabled: locked, onChange: updateDraft, onSubmit: submit,
             ...(fileScope && {
               onQueryFiles: queryFiles,
+              onCloseFiles: () => setSearch(null),
               onRetryFiles: () => void files.refetch(),
             }),
             fileState: !fileScope ? { status: "unbound" } : query === null || files.isPending ? { status: "loading" } :

@@ -4,6 +4,7 @@ import { revealActiveRow } from "@/components/ui/reveal-active-row";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, FileCode2, FolderOpen, Loader2, RefreshCw, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
@@ -54,6 +55,7 @@ export function ComposerTriggerMenu({
   onSelectCommand,
   onSelectSkill,
   onRetryFiles,
+  onEscape,
 }: {
   referenceOnly?: boolean;
   anchor: RefObject<HTMLDivElement | null>;
@@ -76,6 +78,7 @@ export function ComposerTriggerMenu({
   onSelectCommand: (command: ComposerSlashCommand) => void;
   onSelectSkill: (skill: ComposerSkillCandidate) => void;
   onRetryFiles?: (() => void) | undefined;
+  onEscape: () => void;
 }) {
   const { t } = useTranslation("workbench");
   const open = trigger !== null;
@@ -91,7 +94,11 @@ export function ComposerTriggerMenu({
   const hasExecutionMentions = presetMentions.length > 0 || crewMentions.length > 0 || memberMentions.length > 0;
 
   return (
-    <Popover.Root open={open} modal={false}>
+    <Popover.Root open={open} modal={false} onOpenChange={(next, details) => {
+      // Escape can reach the popover without passing through the editor key handler.
+      if (trigger?.kind === "file" && !next && details.reason === "escape-key" &&
+          details.event instanceof KeyboardEvent && details.event.keyCode !== 229) onEscape();
+    }}>
       <Popover.Portal>
         <Popover.Positioner anchor={anchor} side="top" sideOffset={8} collisionPadding={12} className="z-30">
           <Popover.Popup
@@ -258,11 +265,19 @@ export function ComposerTriggerMenu({
                     </div>
                   )}
 
-                  {fileState.status === "loading" && (
+                  {fileState.status === "projects-pending" && fileState.visible && (
                     <output className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
                       <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-                      <span>{projectName ? t("searchProjectFiles", { project: projectName }) : t("searchWorkspaceFiles")}</span>
+                      <span>{t("projectsLoading")}</span>
                     </output>
+                  )}
+                  {fileState.status === "loading" && (
+                    <DelayedFeedback key={trigger?.query}>
+                      <output className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
+                        <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+                        <span>{fileState.message ?? (projectName ? t("searchProjectFiles", { project: projectName }) : t("searchWorkspaceFiles"))}</span>
+                      </output>
+                    </DelayedFeedback>
                   )}
 
                   {fileState.status === "empty" && (

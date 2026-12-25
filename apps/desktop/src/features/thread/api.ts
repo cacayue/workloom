@@ -149,7 +149,8 @@ export const presetsApi = {
   deleteCrew: (crewId: string) => api.presets.deleteCrew({ params: { crewId } }),
 };
 
-export const projectsQuery = () => apiQuery.projects.list.queryOptions();
+export const projectsQuery = (projectListStarted?: () => () => void) =>
+  apiQuery.projects.list.queryOptions(projectListStarted ? { context: { projectListStarted } } : {});
 export const slotsQuery = (projectId: string) => apiQuery.projects.listWorktreeSlots.queryOptions({ input: { params: { projectId } } });
 
 export const projectCommands = {

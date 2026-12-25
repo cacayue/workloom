@@ -1,3 +1,4 @@
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/dialog";
@@ -24,9 +25,14 @@ import { providersQueryOptions } from "@/features/providers/api/queries";
 import { projectCommands, projectsQuery } from "@/features/thread/api";
 import { useWorkspaceBranches } from "@/features/thread/use-workspace-branches";
 import { useUiStore } from "@/stores/ui-store";
+import type { useThreadIndex } from "@/features/thread/thread-index";
 import type { useSettings } from "@/features/settings/use-settings";
 
-type Props = { projects: readonly Project[]; rows: readonly ThreadSummary[] };
+type Props = {
+  projectList: Pick<ReturnType<typeof useThreadIndex>["projectList"], "data" | "isError" | "refetch">;
+  projectsWaiting: boolean;
+  rows: readonly ThreadSummary[];
+};
 function general(
   s: Pick<
     SettingsSnapshot["settings"],
@@ -50,7 +56,7 @@ export function WorkbenchSettings({
   settings,
   ...props
 }: Props & { settings: ReturnType<typeof useSettings> }) {
-  const { t } = useTranslation(["settings", "workbench"]);
+  const { t } = useTranslation("settings");
   const open = useUiStore((s) => s.settingsOpen);
   const { snapshot, change } = settings;
   if (!open) return null;
@@ -62,9 +68,9 @@ export function WorkbenchSettings({
         title={t("title")}
         closeLabel={t("close")}
       >
-        <output>
-          {snapshot.error?.message ?? t("workbench:loadingInstances")}
-        </output>
+        {snapshot.error ? <p role="alert">{snapshot.error.message}</p> : (
+          <DelayedFeedback><output>{t("loadingSettings")}</output></DelayedFeedback>
+        )}
         {snapshot.error && (
           <button onClick={() => void snapshot.refetch()}>
             {t("diagnosticReload")}
@@ -81,7 +87,8 @@ export function WorkbenchSettings({
   );
 }
 function OpenSettings({
-  projects,
+  projectList,
+  projectsWaiting,
   rows,
   data,
   change,
@@ -98,6 +105,7 @@ function OpenSettings({
   const [selectedId, setSelectedId] = useState(
     ui.settingsTarget?.projectId,
   );
+  const projects = projectList.data ?? [];
   const id = selectedId ?? projects.find(p => p.status === "active")?.id ?? projects[0]?.id ?? "";
   const branches = useWorkspaceBranches(projects.find((p) => p.id === id));
   function select(next: string) {
@@ -244,6 +252,10 @@ function OpenSettings({
       }}
       workspacePolicy={s}
       selectedProjectId={id}
+      initialProjectScope={selectedId !== undefined}
+      projectRead={projectList.data ? undefined : projectList.isError
+        ? { state: "failed", retry: () => void projectList.refetch() }
+        : { state: "pending", visible: projectsWaiting }}
       projects={projects.map((project) => {
         const running = rows.filter(
           (r) => r.projectId === project.id && r.activeRun,

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
 import { ServerConversation } from "./conversation-stream";
 import { LiveRunInspection } from "./live-run-inspection";
@@ -40,9 +41,15 @@ function MemberPatch({ threadId, runId, path }: { threadId: string; runId: strin
   });
   return <div className="space-y-1">
     <p data-i18n-preserve className="break-all font-mono-code text-xs">{path}</p>
-    <pre data-i18n-preserve className="overflow-x-auto font-mono-code text-xs leading-5 text-secondary">
-      {patch.isPending ? t("loading") : patch.data?.patch ?? t("diffUnavailable")}
-    </pre>
+    {patch.isPending ? (
+      <DelayedFeedback>
+        <output className="text-xs leading-5 text-secondary">{t("loading")}</output>
+      </DelayedFeedback>
+    ) : (
+      <pre data-i18n-preserve className="overflow-x-auto font-mono-code text-xs leading-5 text-secondary">
+        {patch.data?.patch ?? t("diffUnavailable")}
+      </pre>
+    )}
     {patch.data?.truncated && <p className="text-xs text-secondary">{t("streamIncomplete")}</p>}
   </div>;
 }
@@ -67,7 +74,7 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
       <h2 className="truncate">{t("delegationDiff")}</h2>
       <Button size="iconSm" onClick={onClose} aria-label={t("delegationCloseDiff")}><X aria-hidden="true" /></Button>
     </header>
-    {summary.isPending ? <output>{t("loading")}</output> : files.length ? files.map(file =>
+    {summary.isPending ? <DelayedFeedback><output>{t("loading")}</output></DelayedFeedback> : files.length ? files.map(file =>
       <MemberPatch key={file.path} threadId={threadId} runId={runId} path={file.path} />)
       : !calls.length ? <p>{t("diffUnavailable")}</p> : calls.map(call => {
       return <div key={call.toolCallId} className="space-y-1">
@@ -92,7 +99,11 @@ export function DelegationMember({ historical, task, member, view, result, onRes
   const [diff, setDiff] = useState<{ runId: string; path?: string | undefined }>();
   const [busy, setBusy] = useState(false);
   const [interruptNote, setInterruptNote] = useState<string>();
-  if (view.status === "loading") return <output className="m-auto text-sm text-secondary">{t("loading")}</output>;
+  if (view.status === "loading") return (
+    <DelayedFeedback>
+      <output className="m-auto text-sm text-secondary">{t("loading")}</output>
+    </DelayedFeedback>
+  );
   if (view.status === "error") return <div role="alert" className="m-auto space-y-2 p-4 text-center text-sm">
     <p data-i18n-preserve>{view.message}</p>
     <Button variant="outline" onClick={() => onRetry(task.id)}>{t("delegationResultRetry")}</Button>

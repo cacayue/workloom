@@ -41,6 +41,7 @@ export function useConversationController({ model, actions, stream }: {
     active: boolean;
     settling: boolean;
     projectList: UseQueryResult<readonly Project[]>;
+    projectsWaiting: boolean;
     providers: readonly ServerProvider[];
     providersLoading: boolean;
     retryProviders?: () => void;

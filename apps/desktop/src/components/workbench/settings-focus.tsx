@@ -33,7 +33,7 @@ import {
   type WorkspacePolicyState,
   type WorkspaceProjectAsset,
 } from "./settings-types";
-import { SettingsWorkspaceSection } from "./settings-workspace-section";
+import { SettingsWorkspaceSection, type SettingsWorkspaceSectionProps } from "./settings-workspace-section";
 
 const SETTINGS_NAV_SECTIONS = [
   {
@@ -125,6 +125,8 @@ export interface SettingsViewProps {
   readonly providers: ProvidersSettingsState;
   readonly workspacePolicy: WorkspacePolicyState;
   readonly projects: readonly WorkspaceProjectAsset[];
+  readonly initialProjectScope?: boolean;
+  readonly projectRead?: SettingsWorkspaceSectionProps["projectRead"];
   readonly selectedProjectId: string | null;
   readonly system: SystemSettingsState;
   readonly callbacks: SettingsPageCallbacks;
@@ -139,6 +141,8 @@ export function SettingsFocus({
   providers,
   workspacePolicy,
   projects,
+  initialProjectScope,
+  projectRead,
   selectedProjectId,
   system,
   callbacks,
@@ -150,7 +154,7 @@ export function SettingsFocus({
 
   const [selectedProvider, selectProvider] = useState("");
   const [selection, setSelection] = useState({ target: "" });
-  const [projectScope, setProjectScope] = useState(projects.length > 0);
+  const [projectScope, setProjectScope] = useState(initialProjectScope || !!projectRead || projects.length > 0);
   const content = useRef<HTMLDivElement>(null);
   const matches = (value: string) => value.toLowerCase().includes(normalizedQuery);
   const globalScopeMatch = [t("globalScope"), t("workspaceNewThreadEnv"), "新建对话", "new conversations", t("workspaceDefaultEnvTitle"),
@@ -375,6 +379,7 @@ export function SettingsFocus({
                 globalMode={providers.defaultRuntimeMode}
                 policy={workspacePolicy}
                 projects={projects}
+                projectRead={projectRead}
                 selectedProjectId={selectedProjectId}
                 onChangePolicy={callbacks.onChangeWorkspacePolicy}
                 onResetPolicyField={callbacks.onResetWorkspaceField}

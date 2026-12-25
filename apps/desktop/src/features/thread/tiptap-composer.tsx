@@ -79,6 +79,7 @@ export interface TiptapComposerProps {
   onNativeEdit?: (() => void) | undefined;
   onChange?: (serializedText: string, chipDoc?: JSONContent) => void;
   onQueryFiles?: (query: string) => void;
+  onCloseFiles?: () => void;
   onRetryFiles?: (() => void) | undefined;
   onSubmit?: (submission: ComposerSubmission, invert: boolean) => void;
   onSlashCommand?: (command: ComposerSlashCommand) => void;
@@ -115,6 +116,7 @@ export function TiptapComposer({
   onChange,
   onNativeEdit,
   onQueryFiles,
+  onCloseFiles,
   onRetryFiles,
   onSubmit,
   onSlashCommand,
@@ -128,7 +130,7 @@ export function TiptapComposer({
   const inputAriaLabel = t(referenceOnly ? "assistInput" : "composer");
   const [serialized, setSerialized] = useState(value ?? initialText);
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
-  const [suppressedFrom, setSuppressedFrom] = useState<number | null>(null);
+  const suppressedFrom = useRef<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const { handleArrowHistory, notifyUserEdit, resetHistoryCursor } = useComposerPromptHistory(historyKey, promptHistory, olderPrompts);
 
@@ -180,9 +182,18 @@ export function TiptapComposer({
 
   const bridgeRef = useRef<ComposerKeydownBridge>({
     trigger: null, optionCount: 0, clampedIndex: 0, selectablePresets: [], selectableCrews: [], selectableMembers: [], selectableAgents: [], filteredCommands: [], filteredSkills: [], fileState,
-    setSuppressedFrom: () => {}, setTrigger: () => {}, setActiveIndex: () => {},
+    dismissTrigger: () => false, setActiveIndex: () => {},
     selectPresetMention: () => {}, selectCrewMention: () => {}, selectMemberMention: () => {}, selectAgent: () => {}, selectFile: () => {}, selectCommand: () => {}, selectSkill: () => {}, handleHistoryKey: () => false, submit: () => {},
   });
+
+  const dismissTrigger = useCallback(() => {
+    const current = bridgeRef.current.trigger;
+    if (!current) return false;
+    suppressedFrom.current = current.from;
+    setTrigger(null);
+    if (current.kind === "file") onCloseFiles?.();
+    return true;
+  }, [onCloseFiles]);
 
   const syncTrigger = useCallback(
     (editorInstance: NonNullable<ReturnType<typeof useEditor>>) => {
@@ -197,10 +208,10 @@ export function TiptapComposer({
       const detected = detectComposerTrigger(textBefore, $from.pos, isFirstBlock);
       if (!detected) {
         setTrigger(null);
-        setSuppressedFrom(null);
+        suppressedFrom.current = null;
         return;
       }
-      if (suppressedFrom !== null && detected.from === suppressedFrom) {
+      if (detected.from === suppressedFrom.current) {
         setTrigger(null);
         return;
       }
@@ -210,7 +221,7 @@ export function TiptapComposer({
         onQueryFiles?.(detected.query);
       }
     },
-    [onQueryFiles, suppressedFrom],
+    [onQueryFiles],
   );
 
   const editor = useEditor({
@@ -281,13 +292,7 @@ export function TiptapComposer({
     if (!editorRef) return;
     editorRef.current = editor && !editor.isDestroyed
       ? {
-          dismissTrigger: () => {
-            const current = bridgeRef.current.trigger;
-            if (!current) return false;
-            setSuppressedFrom(current.from);
-            setTrigger(null);
-            return true;
-          },
+          dismissTrigger,
           insertTrigger: prefix => {
             editor.chain().focus("end").insertContent((editor.isEmpty ? "" : " ") + prefix).run();
           },
@@ -301,7 +306,7 @@ export function TiptapComposer({
         }
       : null;
     return () => { editorRef.current = null; };
-  }, [editor, editorRef]);
+  }, [dismissTrigger, editor, editorRef]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -476,12 +481,12 @@ export function TiptapComposer({
   useLayoutEffect(() => {
     bridgeRef.current = {
       trigger, optionCount, clampedIndex, selectablePresets, selectableCrews, selectableMembers, selectableAgents, filteredCommands, filteredSkills, fileState,
-      setSuppressedFrom, setTrigger, setActiveIndex,
+      dismissTrigger, setActiveIndex,
       selectPresetMention: handleSelectExecutionMention, selectCrewMention: handleSelectExecutionMention, selectMemberMention: handleSelectExecutionMention,
       selectAgent: handleSelectAgent, selectFile: handleSelectFile, selectCommand: handleSelectCommand, selectSkill: handleSelectSkill,
       handleHistoryKey, onEscape, submit: handleSubmit,
     };
-  }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectAgent, handleSelectCommand, handleSelectExecutionMention, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, selectableAgents, selectableCrews, selectableMembers, selectablePresets, trigger]);
+  }, [clampedIndex, dismissTrigger, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectAgent, handleSelectCommand, handleSelectExecutionMention, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, selectableAgents, selectableCrews, selectableMembers, selectablePresets, trigger]);
 
   const activeSerialized = value !== undefined ? value : serialized;
   const canSend = !disabled && activeSerialized.trim().length > 0;
@@ -494,6 +499,7 @@ export function TiptapComposer({
         referenceOnly={referenceOnly}
         anchor={shellRef}
         trigger={trigger}
+        onEscape={() => { if (dismissTrigger()) editor?.view.focus(); }}
         activeIndex={clampedIndex}
         fileState={fileState}
         presetMentions={filteredPresets}
@@ -541,7 +547,7 @@ export function TiptapComposer({
         </div>
 
         <div data-composer-footer="" className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 pb-2">
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1">
             {!referenceOnly && <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
               <Paperclip className="size-[15px]" aria-hidden="true" />
             </Button>}
