@@ -20,11 +20,12 @@ function Message({ turn, open, openDiff, cardRef }: {
   openDiff: (file: string, button: HTMLButtonElement) => void;
   cardRef: (button: HTMLButtonElement | null) => void;
 }) {
+  const { t } = useTranslation("workbench");
   const { question, answer, changes } = turn;
   return <article className="space-y-4">
         <p className="ml-auto w-fit max-w-full break-words rounded-xl bg-subtle px-4 py-3">{question}</p>
-        <p className="whitespace-pre-wrap break-words">{answer}</p>
-        <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
+        <p className="whitespace-pre-wrap break-words">{turn.run.status === "queued" ? t("queued") : answer}</p>
+        <div className="flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden">
           {changes && <TurnDiffTreeCard summary={changes} onOpenDiff={button => openDiff("", button)} onSelectFile={openDiff} />}
           <RunReviewSummary turn={turn} onOpen={open} buttonRef={cardRef} />
         </div>

@@ -189,6 +189,7 @@ export function RunReviewSummary({ turn, onOpen, buttonRef }: {
 }) {
   const { t } = useTranslation("workbench");
   const { model, usage, tools, approval, run, pending } = turn;
+  if (!("finishedAt" in run)) return null;
   const summary = [...new Set(turn.calls?.map(call => actionLabel(call, t)))].slice(0, 2).join(" · ");
   const { dot, status, duration } = presentation(turn, t);
   return <Button ref={buttonRef} data-review="" variant="outline" className="h-auto w-60 max-w-full flex-col items-stretch gap-0 rounded-lg bg-surface p-0 text-left" onClick={event => {

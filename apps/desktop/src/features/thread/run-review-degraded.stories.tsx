@@ -8,7 +8,7 @@ import type { TFunction } from "i18next";
 import { delegationScenario } from "@/stories/workbench/delegation-story-fixtures";
 import { projectRunReview, reviewExcerpt, reviewHeading } from "./run-review-model";
 
-type Scene = "complex" | "plain" | "window" | "interrupted" | "running" | "failed" | "approval";
+type Scene = "queued" | "complex" | "plain" | "window" | "interrupted" | "running" | "failed" | "approval";
 const start = Date.parse("2026-12-22T02:24:00Z");
 const at = (ms: number) => new Date(start + ms).toISOString();
 
@@ -22,7 +22,8 @@ function fixture(scene: Scene, t: TFunction<"workbench">) {
   const waiting = scene === "approval";
   const running = waiting || scene === "running";
   const parallel = scene === "interrupted";
-  const turns = Array.from({ length: scene === "window" ? 3 : 1 }, (_, index) => {
+  const turns = Array.from({ length: scene === "window" ? 3 : scene === "queued" ? 2 : 1 }, (_, index) => {
+    const queued = scene === "queued" && index === 1;
     const id = "run-a-" + index;
     const startedAt = at(index * 60000);
     const finishedAt = at(index * 60000 + 6400);
@@ -30,8 +31,8 @@ function fixture(scene: Scene, t: TFunction<"workbench">) {
     const request = waiting && approval.kind === "approval" ? { ...approval, prompt: "允许读取安装版验收日志吗？" } : undefined;
     const question = [parallel ? "请并行核对安装包和性能日志。" : "这次发布还缺哪项验收？",
       "安装包核对完了吗？", "下一步应该检查什么？"][index]!;
-    const answer = complex ? "日期边界检查已返回，长文件名仍在验证。" : waiting ? "需要先读取安装版验收日志。" : running ? "正在核对验收记录。" : "还需要核对安装版的恢复路径。";
-    const status = running ? { status: "running" } : { status: "succeeded", finishedAt, result: {} };
+    const answer = queued ? "" : complex ? "日期边界检查已返回，长文件名仍在验证。" : waiting ? "需要先读取安装版验收日志。" : running ? "正在核对验收记录。" : "还需要核对安装版的恢复路径。";
+    const status = queued ? { status: "queued" } : running ? { status: "running", startedAt } : { status: "succeeded", startedAt, finishedAt, result: {} };
     const snapshot = threadsContract.snapshot["~orpc"].outputSchema!.parse({
       thread: { ...row, id: "parent", ...(complex && { title: "核对订单导出的日期与长文件名" }) }, throughSeq: 42, bindings: [binding],
       ...(complex && {
@@ -45,7 +46,7 @@ function fixture(scene: Scene, t: TFunction<"workbench">) {
       attempts: parallel || complex ? [{ id: "attempt-1", runId: id, instanceId: binding.instanceId, providerThreadId: binding.providerThreadId,
         dispatchedAt: startedAt, native: { kind: "identified", startedAt, turnId: "turn" },
         dispatch: { kind: "possiblyDelivered", loss: null } }] : [],
-      runs: [{ id, inputId: "input-" + index, threadId: "parent", createdAt: startedAt, startedAt, ...status }],
+      runs: [{ id, inputId: "input-" + index, threadId: "parent", createdAt: startedAt, ...status }],
       pendingRequests: request ? [request] : [],
       timelineByRun: { [id]: [
         ...(complex ? calls.map((call, i) => ({ seq: 30 + i, kind: "tool_call", refId: call.toolCallId, startedAt: at(500 + i * 100) })) : []),
@@ -54,7 +55,7 @@ function fixture(scene: Scene, t: TFunction<"workbench">) {
           { seq: 39, kind: "tool_call", refId: "performance", startedAt: at(650), finishedAt: at(5200) },
         ] : []),
         ...(request ? [{ seq: 40, kind: "request", refId: request.id, startedAt: at(1200) }] : []),
-        ...(running ? [] : [{ seq: 41, kind: "assistant_message", refId: "answer", startedAt: at(index * 60000 + 6100) }]),
+        ...(running || queued ? [] : [{ seq: 41, kind: "assistant_message", refId: "answer", startedAt: at(index * 60000 + 6100) }]),
       ] },
       history: parallel || complex ? [{
       status: "available", binding, value: { threadId: "parent", providerThreadId: binding.providerThreadId,
@@ -94,7 +95,7 @@ function Candidate({ scene }: { scene: Scene }) {
   const { t } = useTranslation("workbench");
   const { turns, request } = useMemo(() => fixture(scene, t), [scene, t]);
   const overview = scene === "plain" || scene === "window";
-  return <RunReviewPreview title={turns[0]?.topic || "发布验收"} turns={turns} initial={overview ? "thread" : "run"}
+  return <RunReviewPreview title={turns[0]?.topic || "发布验收"} turns={turns} initial={scene === "queued" ? null : overview ? "thread" : "run"}
     window={scene === "window" ? { round: 2, used: 8200, capacity: 32000, stale: true } : null}
     partial={scene === "interrupted"} request={request} />;
 }
@@ -106,6 +107,7 @@ export const Complex = story("complex");
 export const NoSnapshot = story("plain");
 export const WindowOnly = story("window");
 export const Interrupted = story("interrupted");
+export const Queued = story("queued");
 export const Running = story("running");
 export const ReadFailed = story("failed");
 export const WaitingForApproval = story("approval");
