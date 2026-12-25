@@ -48,6 +48,7 @@ export interface InspectorPanelProps {
   readonly open: boolean;
   readonly width?: number | undefined;
   readonly modal?: boolean | undefined;
+  readonly overlayHeight?: number | undefined;
   readonly tabs: readonly InspectorTab[];
   readonly activeTabId: string | null;
   readonly fileContents: Readonly<Record<string, InspectorFileContent>>;
@@ -83,6 +84,7 @@ export function InspectorPanel({
   resizeHandle, diffContent, runReviewContent, memberContent, activeMemberVisible = false,
   width = 480,
   modal,
+  overlayHeight,
   tabs,
   activeTabId,
   fileContents,
@@ -133,7 +135,7 @@ export function InspectorPanel({
       role={open && modal ? "dialog" : "complementary"}
       aria-modal={(open && modal) || undefined}
       aria-label={t("inspectorPanelLabel")}
-      style={{ width: open ? width : 0 }}
+      style={{ width: open ? width : 0, height: overlayHeight }}
       className="motion-width relative z-10 flex min-h-0 max-w-full shrink-0 flex-col overflow-clip max-lg:absolute max-lg:inset-y-0 max-lg:right-0"
     >
       <div

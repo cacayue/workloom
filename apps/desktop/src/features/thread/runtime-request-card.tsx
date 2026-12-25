@@ -96,8 +96,8 @@ export function ApprovalPreview({ request, pending }: { request: PendingRequest;
   </Card>;
 }
 
-export function RuntimeRequestDock({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
-  return <div ref={ref} tabIndex={-1} className={requestDockHeight + " mb-2 space-y-2 overflow-y-auto"}>
+export function RuntimeRequestDock({ children, ref, pendingApproval }: { children: ReactNode; ref?: Ref<HTMLDivElement>; pendingApproval?: boolean }) {
+  return <div ref={ref} tabIndex={-1} data-pending-approval-dock={pendingApproval ? "" : undefined} className={requestDockHeight + " mb-2 space-y-2 overflow-y-auto"}>
     {children}
   </div>;
 }

@@ -64,6 +64,7 @@ export function ThreadInspectorSurface({
   resolveThread,
   threadsLoaded,
   modal,
+  overlayHeight,
   memberModal,
   restoreFocus,
   runReviewTarget,
@@ -76,6 +77,7 @@ export function ThreadInspectorSurface({
   resolveThread: (id: string) => ThreadSummary | undefined;
   threadsLoaded: boolean;
   modal: boolean;
+  overlayHeight?: number | undefined;
   memberModal?: boolean;
   restoreFocus: () => void;
   runReviewTarget?: ((node: HTMLDivElement | null) => void) | undefined;
@@ -388,9 +390,10 @@ export function ThreadInspectorSurface({
         : "flex min-h-0 w-[440px] max-w-full flex-1 empty:hidden"}
     />
   ) : null;
-  return (<div id="member-inspector" role={overlay ? "dialog" : undefined} aria-modal={overlay || undefined}
-    aria-label={overlay ? (memberModal ? "成员会话" : "检查器") : undefined}
-    style={overlay ? { width: memberModal ? 440 : width } : undefined}
+  const modalOverlay = overlay && overlayHeight === undefined;
+  return (<div id="member-inspector" role={modalOverlay ? "dialog" : undefined} aria-modal={modalOverlay || undefined}
+    aria-label={modalOverlay ? (memberModal ? "成员会话" : "检查器") : undefined}
+    style={overlay ? { width: memberModal ? 440 : width, height: overlayHeight } : undefined}
     className={cn(
       overlay ? "absolute inset-y-0 right-0 z-10 flex max-w-full flex-col bg-surface [&>#thread-inspector-panel]:relative" :
         attach && !modal ? "flex min-h-0 shrink-0 flex-col" : "contents",
@@ -403,7 +406,8 @@ export function ThreadInspectorSurface({
       tabs={labeledTabs}
       runReviewContent={(canRead || inspecting) && panel.open && tab?.kind === "run-review" &&
         <div key={threadKey} ref={runReviewTarget} data-review-owner={threadKey} className="flex min-h-0 flex-1 flex-col" />}
-      modal={modal && !attach}
+      modal={modal && !attach && overlayHeight === undefined}
+      overlayHeight={!attach ? overlayHeight : undefined}
       width={width}
       resizeHandle={panel.open && <Handle />}
       onQuickLaunch={canRead ? () => actions.openDiffTab(threadKey, "working") : undefined}
