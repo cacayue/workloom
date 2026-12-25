@@ -82,8 +82,8 @@ export function createCodexDriver(
                     instanceId: input.instanceId,
                 });
 
-                const acquireClient = yield* makeCodexLease(input.instanceId, effectiveSettings, env, options);
-                const probeStatus = options.probeStatus ?? makeDefaultCodexStatusProbe(options.spawner, acquireClient);
+                const { acquireClient, acquireReadClient } = yield* makeCodexLease(input.instanceId, effectiveSettings, env, options);
+                const probeStatus = options.probeStatus ?? makeDefaultCodexStatusProbe(options.spawner, acquireReadClient);
                 const snapshot = yield* makeManagedCodexSnapshot({
                     input,
                     settings: effectiveSettings,
@@ -100,7 +100,7 @@ export function createCodexDriver(
                     applyUsageLimits: snapshot.applyUsageLimits,
                     instanceId: input.instanceId,
                     driverKind: CODEX_DRIVER_KIND,
-                    settings: effectiveSettings, acquireClient,
+                    settings: effectiveSettings, acquireClient, acquireReadClient,
                     env,
                     spawner: options.spawner,
                     ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),

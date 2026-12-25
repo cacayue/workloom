@@ -13,10 +13,11 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-export function SidebarThreadItem({ row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, intent, pending = false, filtered = false, quickActions = false }: {
+export function SidebarThreadItem({ row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, intent, pending = false, filtered = false, quickActions = false, layoutVersion }: {
   row: SidebarThread; project: Project | undefined; projectLabel: string;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction) => void;
   intent?: ReturnType<typeof useThreadIntentPrefetch>; pending?: boolean; filtered?: boolean; quickActions?: boolean;
+  layoutVersion: string;
 }) {
   const { t } = useTranslation("workbench");
   const { thread, state } = row;
@@ -26,15 +27,19 @@ export function SidebarThreadItem({ row, project, projectLabel, active, pinned, 
   const status = state === "working" && thread.activeRun?.status === "queued" ? t("queued") : t(text);
   const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   const trigger = {
-    onPointerEnter: (event: PointerEvent) => intent?.enter(thread.id, event.pointerType),
-    onPointerDown: () => { intent?.down(thread.id); },
+    onPointerEnter: (event: PointerEvent) => { if (event.pointerType === "mouse") intent?.enter(thread.id); },
+    onPointerDown: (event: PointerEvent) => { if (event.button === 0) intent?.down(thread.id); },
     onPointerLeave: () => intent?.leave(thread.id),
+    onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (event.currentTarget.matches(":focus-visible")) intent?.enter(thread.id);
+    },
+    onBlur: () => intent?.leave(thread.id),
   };
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")}
-      intentProps={trigger} /> : <m.div layout="position" transition={MOTION_FAST} className="group relative">
+      intentProps={trigger} /> : <m.div layout="position" layoutDependency={layoutVersion} transition={MOTION_FAST} className="group relative">
       <button {...trigger} type="button" aria-current={active || undefined}
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(

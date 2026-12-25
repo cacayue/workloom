@@ -14,6 +14,8 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [入口](main.tsx)等待语言初始化，创建 QueryClient，挂载 DesktopWindow 和[路由](router.tsx)。Web 与 Electron 共用 `/` 的 WorkbenchShell；`/threads` 保留有效的 threadId、runId 查询参数转回首页。原生窗口通过[预加载桥](../electron/preload.mts)连接[主进程](../electron/main.mts)，[菜单](../electron/menus.mts)和[任务通知](../electron/tasks.mts)是额外入口。重复跳转先查菜单与页面监听的注册、卸载和目标线程，不能据通知次数推断执行次数。
 
+未指定线程或草稿时，工作台直接进入普通草稿，不等侧栏索引、不自动打开旧对话。Electron 首次启动先加载本地页面；只读 GET/HEAD 可等待首个通过身份与健康检查的 Host。连接前的写请求不排队，替换 Host 时重新加载页面以更新订阅身份。
+
 [工作台外壳](components/workbench/workbench-shell.tsx)统一使用[阅读样式](components/workbench/paper-scale.css)和[交织标志](components/ui/weave.tsx)。悬停截断标题可看全名；在会话行按 Tab 打开详情按钮，Enter 查看，Esc 返回原位。引用选区与返回底部共用阅读区外的固定操作行。
 
 ## 拥有的状态与唯一写入入口

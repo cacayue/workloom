@@ -43,7 +43,7 @@ import {
 
 export function ManagedConversation(props: Omit<ComponentProps<typeof Conversation>, "stream">) {
   const { threadId, draftId, active, providers, projectList } = props.model;
-  const stream = useThreadStream(threadId, active, providers);
+  const stream = useThreadStream(threadId, active, providers, true);
   const restricted = useRightPanelStore(state => (threadId && state.restrictedReads[threadId]) || noRestrictedReads);
   const revoke = useCallback((id: string) => {
     if (threadId) useRightPanelStore.getState().revokeThreadRead(threadId, id);

@@ -200,7 +200,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} accessDenied={isAccessDenied(error?.cause)} /></ReviewQueue.Provider>
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot}
+            preview={props.stream.preview} isStopping={isStopping} pendingMessage={pendingMessage} error={error} accessDenied={isAccessDenied(error?.cause)} /></ReviewQueue.Provider>
         }
         composerLead={
           <>

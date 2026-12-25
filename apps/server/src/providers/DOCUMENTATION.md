@@ -18,6 +18,8 @@ Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的
 
 [createCodexAdapter](codex/codex-adapter.ts) 实现 provider-core 的适配器契约。[resolveModel](provider-registry.ts) 按[快照策略](snapshot-policy.ts)取实例声明与适配器实现的交集，返回模型选择和 supportedRuntimeModes。launch 与 send 的权限裁决归 [runtime 的 prepare](../runtime/runtime-host.ts)。
 
+历史阅读按已绑定、启用的实例走只读入口，与执行选型分离。Codex 向原生 App Server 请求 `thread/read` 并核对线程 ID；相同实例、目录和可执行身份的首检与历史可共享正在建立的只读连接，启动执行会话仍走独占路径。Pi 在核对原生会话 ID 与目录后用只读 RPC 取 `get_entries`。两者不等模型、账号、额度或 Skill 首检；缺失和原生 RPC 错误仍由线程读层报告。活动回合优先使用原执行会话的实时历史。
+
 [派发](../runtime/run-dispatch.ts)在打开执行会话前刷新目标实例，按固定模型、档位和交互方式复核；记录投递意图后、启动原生回合前再次核对适配器身份与当前快照，不再启动探测。刷新中、超时、中断或缺少模式声明时不使用旧目录放权。界面刷新结束后重新读取 Host 目录，不直接采用可能迟到的刷新回包。探测成功不代表账号可完成模型请求。
 
 [Pi](pi/models.ts)逐模型读取推理档位，设置后校验模型和档位。[Antigravity](antigravity/models.ts)对未探测选项标记 optionsPending。选择时通过 refresh-instance 的可选 model 字段在探测会话内切换并读回描述符，实际执行时再次核对。两者换选型重开会话。[Codex](codex/_internal/model-options.ts)从原生模型描述生成选项，按回合编码；策略变化仍须重新建立会话。

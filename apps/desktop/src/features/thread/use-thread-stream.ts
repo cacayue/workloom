@@ -8,7 +8,7 @@ import { threads } from "./api";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
-import { getView, putView, recoverableHistoryKey, useThreadView } from "./thread-store";
+import { getView, putView, touchView, recoverableHistoryKey, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
 function isDelegationRelevantChange(
@@ -45,7 +45,7 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
   }
 }
 
-export function useThreadStream(id: string | undefined, active: boolean, providers: readonly ServerProvider[]) {
+export function useThreadStream(id: string | undefined, active: boolean, providers: readonly ServerProvider[], previewInput = false) {
   const view = useThreadView(id);
   const [liveThread, setLiveThread] = useState<string>();
   const streamScope = active && id ? id : null;
@@ -55,6 +55,7 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
   const [board, setBoard] = useState<{ session: number; value: BoardView | "error" }>();
+  const [preview, setPreview] = useState<{ session: number; id: string; snapshot: ThreadSnapshotWithHistory }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
     ? { cause: errorState.cause }
@@ -99,9 +100,20 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
       const request = ++session.generation;
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
+      const prefetched = force ? undefined : claimThreadPrefetch(id!, signal);
+      const localRead = new AbortController();
+      if (previewInput && !current()?.snapshot.history && !force && !prefetched?.ready) {
+        // Never seed the stream, send gates or member state from a partial snapshot.
+        void threads.snapshot(id!, AbortSignal.any([signal, localRead.signal]), false).then(snapshot => {
+          if (!signal.aborted && !localRead.signal.aborted && request === session.generation && snapshot.thread.id === id) {
+            setPreview({ session: activeSession, id, snapshot });
+          }
+        }, () => { /* The authoritative read reports failures. */ });
+      }
       try {
-        const value = await ((!force ? claimThreadPrefetch(id!) : undefined) ?? threads.snapshot(id!, signal));
+        const value = await (prefetched?.request ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
+        if (value.thread.id !== id) throw new Error("Unexpected thread snapshot");
         snapshotReceived(value);
         const previous = current();
         const target = previous?.settling;
@@ -139,6 +151,9 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
           setError({ cause });
           if (!isThreadNotFound(cause) && !(cause instanceof ApiClientError && cause.status === 403)) retry(read);
         }
+      } finally {
+        localRead.abort();
+        if (!signal.aborted && request === session.generation) setPreview(undefined);
       }
     }
     function connect() {
@@ -253,7 +268,7 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
     refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(force); };
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read();
-    else { putView(cached); accept(cached.snapshot); connect(); }
+    else { touchView(id); accept(cached.snapshot); connect(); }
     return () => {
       retryBoard.current = () => {};
       refreshRef.current = () => {};
@@ -264,7 +279,7 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
       clearTimeout(session.timer);
       setLiveThread(undefined);
     };
-  }, [id, active, activeSession]);
+  }, [id, active, activeSession, previewInput]);
   // Provider recovery emits no thread event. Never interrupt a live or settling turn.
   const recovery = active && !error && !view?.live && !view?.settling && !view?.snapshot.thread.activeRun
     ? recoverableHistoryKey(view?.snapshot, providers) : undefined;
@@ -274,7 +289,9 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
     retryBoard: useCallback(() => retryBoard.current(), []),
-    snapshot: view?.snapshot, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
+    snapshot: view?.snapshot,
+    preview: active && !error && preview?.id === id && preview?.session === activeSession ? preview.snapshot : undefined,
+    delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
   };

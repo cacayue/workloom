@@ -73,6 +73,7 @@ export function useReadingViewport(
     returning.current = false;
   }, [scroll]);
   const recordedTop = useRef(0);
+  const needsInitialRecord = useRef(false);
   const touchY = useRef(0);
   const record = useCallback(() => {
     const view = scroll.current;
@@ -123,7 +124,8 @@ export function useReadingViewport(
       if (previous.current?.id !== id || previous.current.revision.history !== history ||
           previous.current.revision.runCount !== runCount || previous.current.revision.pending !== pending) {
         view.scrollTo(0, view.scrollHeight);
-        record();
+        if (previous.current?.id !== id) needsInitialRecord.current = true;
+        else record();
       }
     } else if (previous.current?.id !== id) {
       // Long prompts collapse after their first measurement. Scrolling now would queue a
@@ -172,6 +174,13 @@ export function useReadingViewport(
         return;
       }
       const saved = savedReading(id);
+      if (needsInitialRecord.current) {
+        needsInitialRecord.current = false;
+        if (selectedRef.current?.scrolling) return;
+        if (tail && (!saved || saved.pinnedToBottom)) view.scrollTo(0, view.scrollHeight);
+        record();
+        return;
+      }
       if (tail && saved?.pinnedToBottom) {
         view.scrollTo(0, view.scrollHeight);
         return;

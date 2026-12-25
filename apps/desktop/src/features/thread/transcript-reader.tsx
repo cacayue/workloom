@@ -1,9 +1,8 @@
 import { RunReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
-import { ThreadRunReview } from "./thread-run-review";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
@@ -15,6 +14,9 @@ import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
 import { ProgressiveOutlineRail } from "./progressive-outline-rail";
 import { ReturnToBottom } from "./draft-hero-layout";
 import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
+import { ConversationLoading } from "./conversation-loading";
+
+const ThreadRunReview = lazy(() => import("./thread-run-review").then(module => ({ default: module.ThreadRunReview })));
 
 export function TranscriptReader({ threadId, projectId, sideGutter, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
   accessDenied?: boolean | undefined;
@@ -202,8 +204,10 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
     {(!inspection || inspection.returnToReview) && threadId && reviewOutlet?.node?.dataset.reviewOwner === threadId && createPortal(
       <div hidden={!!inspection} className={inspection ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         {accessDenied ? <p className="p-4">{t("inspectUnavailable")}</p> :
-          <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
-            providers={props.providers} disconnected={!!props.error} onReturn={backToMessage} onRequest={backToRequest} />}
+          <Suspense fallback={<ConversationLoading className="block p-4 text-xs text-secondary" />}>
+            <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
+              providers={props.providers} disconnected={!!props.error} onReturn={backToMessage} onRequest={backToRequest} />
+          </Suspense>}
       </div>,
       reviewOutlet.node,
     )}

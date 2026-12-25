@@ -137,7 +137,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       }
     }
     return <SidebarThreadItem key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
-      intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
+      intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} layoutVersion={layoutVersion} quickActions
       pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} onOpen={id => open(`thread:${id}`)} onAction={perform} />;
   }
 
@@ -171,6 +171,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       ? [{ draft, title, project, projectId }]
       : [];
   });
+
+  // A selection changes the highlight, not the row geometry. Re-measure only
+  // when sections or the visible order can actually move.
+  const ids = (rows: readonly ThreadSummary[]) => rows.map(row => row.id);
+  const layoutVersion = JSON.stringify([expanded, filter, archived.length, ids(working), ids(pinnedRows),
+    visibleDrafts.map(({ draft }) => draft.id), groupByProject ? orderedGroups.map(([id, rows]) => [
+      id, !!query || !collapsedProjects.includes(id), ids(rows),
+    ]) : ids(unpinnedRows)]);
 
   const noResults = !groups.size && visibleDrafts.length + activeCount + settled.length + archived.length === 0;
   const needsProjects = (groupByProject && !onlyArchived) || !!query;

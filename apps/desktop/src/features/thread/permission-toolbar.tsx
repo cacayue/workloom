@@ -12,7 +12,7 @@ type Props = ComposerContextStripProps & { baseline?: RuntimeMode | undefined; p
 
 export function PermissionMenu(props: Props) {
   const { t } = useTranslation("workbench");
-  const { baseline, projectDefault, previousMode, mode, supported, allowed, onMode } = props;
+  const { baseline, projectDefault, previousMode, mode, supported, allowed, onMode, providerState } = props;
   const readonly = props.slots.find(slot => slot.id === props.selectedSlotId)?.readonly;
   const full = mode === "full-access" && allowed.includes(mode);
   const Icon = full ? ShieldAlert : Shield;
@@ -43,11 +43,12 @@ export function PermissionMenu(props: Props) {
     </Menu.RadioItem>;
   };
   const caption = "px-2 py-1.5 text-xs text-secondary";
+  const unavailable = providerState === "pending" ? t("policyChecking") : providerState === "failed" ? t("policyReadFailed") : undefined;
   return (
     <Menu.Root>
       <Menu.Trigger disabled={props.sending} render={<ComposerControl className={full ? "bg-amber/10 text-amber" : ""} />}>
         <Icon aria-hidden />
-        {allowed.length ? t("policyThis") + " · " + label(mode, true) : t("policyNone")}
+        {allowed.length ? t("policyThis") + " · " + label(mode, true) : unavailable ?? t("policyNone")}
         <ChevronDown className="size-3" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
@@ -55,7 +56,7 @@ export function PermissionMenu(props: Props) {
           <Menu.Popup aria-label={t("policyTitle")} className={popoverSurfaceClass("max-h-[var(--available-height)] w-[min(292px,calc(100vw-24px))] overflow-auto p-1.5 text-[13px]")}>
             <p className={caption}>{t("policyTitle")}</p>
             {readonly && <p className={caption}>{t("readOnlySlot")}</p>}
-            {!allowed.length && <p className={caption}>{t("inputNoModes")}</p>}
+            {!allowed.length && <p className={caption}>{unavailable ?? t("inputNoModes")}</p>}
             {baseline && (!supported.includes(baseline) || (readonly && baseline !== mode)) && <p className={caption}>{source} · {label(baseline)}</p>}
             {!!allowed.length && <Menu.RadioGroup value={allowed.includes(mode) ? mode : ""} onValueChange={onMode}>
               {item("read-only")}

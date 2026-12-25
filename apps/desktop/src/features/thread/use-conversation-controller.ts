@@ -100,7 +100,7 @@ export function useConversationController({ model, actions, stream }: {
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
   const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
-  const { slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active);
+  const { slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active, true);
   const slots = slotsRead.data ?? [];
   const slot = slots.find(option => option.id === binding?.worktreeId);
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode

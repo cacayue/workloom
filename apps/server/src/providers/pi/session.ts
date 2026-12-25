@@ -7,6 +7,7 @@ import { type Cause, Effect, Queue, Scope, Stream } from "effect";
 import { isRuntimeModeAbove, type RuntimeMode } from "@workloom/contracts";
 import type {
   ProviderOpenSessionInput,
+  ProviderReadThreadSnapshotInput,
   ProviderSessionEvent,
   ProviderSessionRuntime,
   ProviderThreadSnapshot,
@@ -87,6 +88,80 @@ async function prompt(input: ProviderTurnInput, rpc: Rpc) {
   return { message, images };
 }
 
+function readEntries(rpc: Rpc, thread: ProviderReadThreadSnapshotInput,
+  liveState: () => Pick<ProviderThreadSnapshot, "latestTurn" | "pendingRequests">) {
+  return task(async (): Promise<ProviderThreadSnapshot> => {
+    const data = await rpc.call("get_entries");
+    let ordinal = 0;
+    let index = 0;
+    const messages: ProviderThreadSnapshot["messages"][number][] = [];
+    const toolCalls: ProviderThreadSnapshot["toolCalls"][number][] = [];
+    for (const entry of list(data.entries)) {
+      if (entry.type !== "message") continue;
+      const item = record(entry.message);
+      const role = item.role;
+      if (role === "user") {
+        ordinal++;
+        index = 0;
+      }
+      const providerTurnId = thread.providerThreadId + ":" + ordinal;
+      if (role === "toolResult") {
+        toolCalls.push({
+          providerTurnId,
+          toolCallId: String(item.toolCallId),
+          name: String(item.toolName),
+          status: item.isError ? "failed" : "completed",
+        });
+      }
+      if (role !== "user" && role !== "assistant") continue;
+      const messageId =
+        providerTurnId + ":" + (role === "user" ? "user" : index++);
+      const text =
+        role === "user"
+          ? userText(textContent(item))
+          : textContent(item);
+      if (text)
+        messages.push({ messageId, providerTurnId, role, text });
+    }
+    return {
+      ...thread,
+      title: null,
+      capturedAt: new Date().toISOString(),
+      messages,
+      toolCalls,
+      ...liveState(),
+    };
+  });
+}
+
+function sessionFile(config: Launch, threadId: string, previous?: string) {
+  const dir = join(config.root, Buffer.from(threadId).toString("base64url"));
+  const [key, native] = previous?.split(":") ?? [crypto.randomUUID()];
+  if (!key || !/^[a-f0-9-]{36}$/u.test(key) || (previous !== undefined && !native)) {
+    throw failure("无效 Pi 会话标识");
+  }
+  return { dir, key, native, file: join(dir, key + ".jsonl") };
+}
+
+function restoredId(client: Connection, file: string, native: string | undefined) {
+  const id = client.state.sessionId;
+  if (typeof id !== "string" || client.state.sessionFile !== file || (native && id !== native)) {
+    throw failure("Pi 未恢复原生会话");
+  }
+  return id;
+}
+
+export function readLocalHistory(config: Launch, cwd: string) {
+  return (thread: ProviderReadThreadSnapshotInput) => Effect.scoped(Effect.gen(function* () {
+    const { file, native } = yield* task(async () => sessionFile(config, thread.threadId, thread.providerThreadId));
+    if (!native) return yield* Effect.fail(failure("无效 Pi 会话标识"));
+    yield* task(() => verify(file, native, cwd));
+    const client = yield* connect(config, cwd, "read-only", file);
+    yield* task(async () => restoredId(client, file, native));
+    return yield* readEntries(client, thread, () => ({ latestTurn: null, pendingRequests: [] }));
+  }));
+}
+
 export const executionModes: readonly RuntimeMode[] = ["read-only", "approval-required", "full-access"];
 
 export function openSession(config: Launch, input: ProviderOpenSessionInput) {
@@ -123,27 +198,14 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             return yield* Effect.fail(failure("Pi 会话不匹配"));
           return binding;
         }
-        const dir = join(
-          config.root,
-          Buffer.from(threadId).toString("base64url"),
-        );
-        const [key, native] = previous?.split(":") ?? [crypto.randomUUID()];
-        if (!key || !/^[a-f0-9-]{36}$/u.test(key) || (previous && !native))
-          return yield* Effect.fail(failure("无效 Pi 会话标识"));
-        const file = join(dir, key + ".jsonl");
+        const { dir, key, native, file } = yield* task(async () => sessionFile(config, threadId, previous));
         if (native) yield* task(() => verify(file, native, cwd));
         else yield* task(() => mkdir(dir, { recursive: true, mode: 0o700 }));
         identity = yield* Effect.promise(readIdentity);
         const client = yield* connect(config, cwd, runtimeMode, file, input.orchestrationMcp).pipe(
           Scope.provide(scope),
         );
-        const id = client.state.sessionId;
-        if (
-          typeof id !== "string" ||
-          client.state.sessionFile !== file ||
-          (native && id !== native)
-        )
-          return yield* Effect.fail(failure("Pi 未恢复原生会话"));
+        const id = yield* task(async () => restoredId(client, file, native));
         if (!historyOnly) yield* task(() => configureModel(client, selection));
         if (!client.isConnected()) return yield* Effect.fail(failure("Pi 已断开"));
         client.watchDisconnect(() => {
@@ -244,49 +306,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
       readThreadSnapshot: (thread) =>
         Effect.gen(function* () {
           yield* attach(thread.threadId, thread.providerThreadId, true);
-          return yield* task(async () => {
-            const data = await rpc.call("get_entries");
-            let ordinal = 0;
-            let index = 0;
-            const messages: ProviderThreadSnapshot["messages"][number][] = [];
-            const toolCalls: ProviderThreadSnapshot["toolCalls"][number][] = [];
-            for (const entry of list(data.entries)) {
-              if (entry.type !== "message") continue;
-              const item = record(entry.message);
-              const role = item.role;
-              if (role === "user") {
-                ordinal++;
-                index = 0;
-              }
-              const providerTurnId = binding + ":" + ordinal;
-              if (role === "toolResult") {
-                toolCalls.push({
-                  providerTurnId,
-                  toolCallId: String(item.toolCallId),
-                  name: String(item.toolName),
-                  status: item.isError ? "failed" : "completed",
-                });
-              }
-              if (role !== "user" && role !== "assistant") continue;
-              const messageId =
-                providerTurnId + ":" + (role === "user" ? "user" : index++);
-              const text =
-                role === "user"
-                  ? userText(textContent(item))
-                  : textContent(item);
-              if (text)
-                messages.push({ messageId, providerTurnId, role, text });
-            }
-            return {
-              ...thread,
-              title: null,
-              capturedAt: new Date().toISOString(),
-              latestTurn,
-              messages,
-              pendingRequests: [...(active?.pending.values() ?? [])],
-              toolCalls,
-            };
-          });
+          return yield* readEntries(rpc, thread, () => ({ latestTurn, pendingRequests: [...(active?.pending.values() ?? [])] }));
         }),
     };
     return runtime;

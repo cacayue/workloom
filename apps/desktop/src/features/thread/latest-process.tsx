@@ -4,7 +4,7 @@ import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import type { LivePlan, ThreadToolCall } from "@workloom/contracts";
-import { Children, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Children, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RevealFold } from "./assistant-turn-footer";
 import type { TaskRunStatus } from "./task-progress-card";
@@ -241,6 +241,10 @@ export function ProcessTrace({
     [entries],
   );
   const expandable = entries.length > 0 || Children.toArray(extraFooter).length > 0 || deferred;
+  const [hasOpened, setHasOpened] = useState(false);
+  // A kept-mounted Base UI panel measures its animation even when first
+  // rendered closed. Keep nested disclosure state only after the first reveal.
+  if (expandable && expanded && !hasOpened) setHasOpened(true);
   const isActive = (runStatus === "running" || runStatus === "finalizing") && !stopping && !offline;
   const showSweep = isActive && !approvalPending;
   const firstFailed = failedSteps[0];
@@ -342,7 +346,7 @@ export function ProcessTrace({
           </div>
         )}
 
-        {expandable && (
+        {expandable && (expanded || hasOpened) && (
           <CollapsiblePanel keepMounted>
             <div
               ref={listRef}

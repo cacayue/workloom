@@ -107,6 +107,7 @@ type ConversationProps = {
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
+  preview?: ThreadSnapshotWithHistory | undefined;
   isStopping: (run: Run) => boolean;
   pendingMessage: PendingMessage | undefined;
   error: unknown;
@@ -132,10 +133,24 @@ function deriveHistoricalAttemptStatus(attempt: Attempt | undefined): TaskRunSta
 }
 
 export function ServerConversation(props: ConversationProps) {
-  const { snapshot, pendingMessage, error } = props;
+  const { snapshot, preview, pendingMessage, error } = props;
   if (snapshot) return <ConversationStream {...props} snapshot={snapshot} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
+  if (preview && !error) return <ConversationPreview snapshot={preview} />;
   return !error && <ConversationLoading className="block my-auto text-center text-secondary" />;
+}
+
+function ConversationPreview({ snapshot }: { snapshot: ThreadSnapshotWithHistory }) {
+  const { t } = useTranslation("workbench");
+  const userInputs = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input]));
+  const run = snapshot.runs.findLast(run => userInputs.has(run.inputId));
+  const input = run && userInputs.get(run.inputId);
+  return <>
+    {run && input && <section data-run-id={run.id} data-history-preview="">
+      <PendingConversationMessage threadId={snapshot.thread.id} runId={run.id} text={input.prompt} attachments={input.attachments} />
+    </section>}
+    <output className="block my-auto text-center text-secondary">{t("historyBodyLoading")}</output>
+  </>;
 }
 
 function groupTurns(snapshot: ThreadSnapshotWithHistory) {

@@ -48,13 +48,19 @@ export function subscribeThreadTargets(listener: (id: string) => void) {
   });
 }
 
+const viewAccess = new WeakMap<object, number>();
+export function touchView(id: string) {
+  const entry = threadViews.getQueryCache().find({ queryKey: key(id), exact: true });
+  if (entry) viewAccess.set(entry, Date.now());
+}
 export function putView(view: View) {
   const id = view.snapshot.thread.id;
   threadViews.setQueryData(key(id), view);
+  touchView(id);
   const entries = threadViews.getQueryCache().getAll();
   if (entries.length > 12) {
     const oldest = entries.filter(q => !q.getObserversCount() && q.queryKey[1] !== id)
-      .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)[0];
+      .sort((a, b) => (viewAccess.get(a) ?? a.state.dataUpdatedAt) - (viewAccess.get(b) ?? b.state.dataUpdatedAt))[0];
     if (oldest) threadViews.removeQueries({ queryKey: oldest.queryKey, exact: true });
   }
 }

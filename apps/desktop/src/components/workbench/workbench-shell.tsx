@@ -6,12 +6,10 @@ import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
 import type { DesktopCommand } from "@/lib/desktop";
 import { RememberModel, ThreadSettings } from "@/features/thread/thread-settings";
-import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
 
-const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
 import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
@@ -19,7 +17,6 @@ import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
-import { UsageDialog } from "@/features/usage/usage-dialog";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
@@ -27,7 +24,7 @@ import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, general
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
-import { providerSignal } from "@/features/providers/provider-format";
+import { providerCheckPending, providerSignal } from "@/features/providers/provider-format";
 import { StatusDot } from "../ui/badge";
 import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
@@ -40,6 +37,10 @@ import type { SidebarUndo } from "./sidebar-undo-notice";
 import { ThreadSidebar } from "./thread-sidebar";
 import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
 import { WorkbenchTopBar } from "./workbench-top-bar";
+
+const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
+const WorkbenchSettings = lazy(() => import("./workbench-settings").then(module => ({ default: module.WorkbenchSettings })));
+const UsageDialog = lazy(() => import("@/features/usage/usage-dialog").then(module => ({ default: module.UsageDialog })));
 
 function useProviderSignal() {
   const { t } = useTranslation("workbench");
@@ -176,6 +177,7 @@ export function WorkbenchShell() {
   const latestTabs = useRef(tabs);
   useEffect(() => { latestTabs.current = tabs; }, [tabs]);
   const [usageOpen, setUsageOpen] = useState(false);
+  const settingsOpen = useUiStore(state => state.settingsOpen);
   const providerList = useQuery(providersQueryOptions());
   const [viewport] = useState(() => window.matchMedia("(width < 768px)"));
   const [overlayViewport] = useState(() => window.matchMedia("(width < 1024px)"));
@@ -358,11 +360,8 @@ export function WorkbenchShell() {
   useWorkbenchShortcuts({ openNew: openGeneral, toggleSidebar, toggleSurface, openThread: id => selectFromSidebar(`thread:${id}`) });
 
   useEffect(() => {
-    if (activeId !== null || index.loading || index.error) return;
-    const awaiting = new Set(Object.values(useDraftStore.getState().drafts).filter(draft => draft.pending).map(draft => draft.reservedThreadId));
-    const latest = index.rows.find(row => row.settledAt === null && !awaiting.has(row.id));
-    replaceTab(latest ? `thread:${latest.id}` : `draft:${openOrReuseDraft(generalBinding).id}`);
-  }, [activeId, index.error, index.loading, index.rows, replaceTab]);
+    if (activeId === null) replaceTab(`draft:${openOrReuseDraft(generalBinding).id}`);
+  }, [activeId, replaceTab]);
 
   function selectFromSidebar(id: WorkbenchTabId) {
     const target = parseTabId(id);
@@ -413,9 +412,7 @@ export function WorkbenchShell() {
       focusTarget.current?.focus();
       return;
     }
-    const latest = index.rows.find(row => row.settledAt === null);
-    if (latest) openTab(`thread:${latest.id}`);
-    else openGeneral();
+    openGeneral();
   }
 
   const { projectId } = binding;
@@ -466,23 +463,12 @@ export function WorkbenchShell() {
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main inert={surfaceModal} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
-            {tabs.activeId === null && (
-              <div className="grid h-full place-content-center justify-items-center gap-3 p-4">
-                {index.error ? (
-                  <>
-                    <Banner tone="amber" role="alert"><DiagnosticError error={index.error} action="threads" /></Banner>
-                    <Button variant="ink" onClick={openGeneral}>{t("newThread")}</Button>
-                  </>
-                ) : (
-                  <DelayedFeedback><output className="text-[13px] text-secondary">{t("entering")}</output></DelayedFeedback>
-                )}
-              </div>
-            )}
             {activeId && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
               model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting,
-                providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending,
+                providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending ||
+                  (!providerList.isError && !!providerList.data?.providers.some(providerCheckPending)),
                 ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
               actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
                 onRestore: async id => {
@@ -510,8 +496,10 @@ export function WorkbenchShell() {
           <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
-      {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
-      <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projectList={index.projectList} projectsWaiting={index.projectsWaiting} rows={index.rows} />} />
+      <Suspense fallback={null}>
+        {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
+        {settingsOpen && <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projectList={index.projectList} projectsWaiting={index.projectsWaiting} rows={index.rows} />} />}
+      </Suspense>
     </div>
   </MarkdownLinks.Provider>
   </ReviewOutlet.Provider>);

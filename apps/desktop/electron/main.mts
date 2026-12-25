@@ -56,6 +56,7 @@ function start() {
   let stopping = false;
   let released = false;
   let ready = false;
+  let connectedOnce = false;
   let monitor: AbortController | undefined;
   const state: WindowState = { maximized: window.isMaximized(), tray: false, running: "connecting", confirming: false };
   const menus = nativeMenus(window, icon, restore, requestQuit);
@@ -86,14 +87,12 @@ function start() {
     connected() {
       if (window.isDestroyed()) return;
       watch();
-      if (window.webContents.getURL()) window.reload();
-      else {
-        window.once("ready-to-show", restore);
-        void window.loadURL(origin + "/");
-      }
+      // A replacement Host needs a fresh renderer view; first connection preserves the local draft and focus.
+      if (connectedOnce && window.webContents.getURL()) window.reload();
+      connectedOnce = true;
     },
     disconnected() {
-      sync({ running: "offline" });
+      if (connectedOnce) sync({ running: "offline" });
     },
     missingGit() {
       void dialog.showMessageBox({
@@ -113,7 +112,9 @@ function start() {
       return response === 0;
     },
   });
-  serve(join(app.getAppPath(), "renderer"), host.current);
+  serve(join(app.getAppPath(), "renderer"), host.current, host.initial);
+  window.once("ready-to-show", restore);
+  void window.loadURL(origin + "/");
   function finish() {
     if (stopping) return;
     stopping = true;
