@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: open
+status: verifying
 ---
 
 # F2 · 本地阅读与历史迁移
@@ -19,9 +19,12 @@ status: open
 
 ## 执行步骤（Tasks）
 
-- [ ] 待 F1 通过后接入本地分页、授权迁移和删除。逐驱动验证读取零原生调用后退出旧入口，异常只撤本批，不恢复整库。
-- [ ] 自检后交独立验收，保留首败和复验记录。
+- [x] 接入本地分页、授权迁移、删除和批次回退。普通读取退出原生入口，逐项验证结果见下。
+- [x] 自检后交独立验收，保留首败和复验记录。
 
 ## 验收证据
 
-d5f8fd1f 初验分页返回 500，bf49da3d 修正计数序列化，三份固定样本恢复 200。独验 B 发现清理中断后 pending 附件和带来源的底稿部分行可读，见本机 conversation-records-1225/verify-b/remove1-data.json。修正后需独立复验。三份获准夹具定向回归 28 项通过，见 approved-regression-01.log；真实 6、1、2 轮历史性能与人工签字待验。
+d5f8fd1f 初验分页返回 500，bf49da3d 修正计数序列化，三份固定样本恢复 200。独验 B 发现清理中断后 pending 附件和带来源的底稿部分行可读，见本机 conversation-records-1225/verify-b/remove1-data.json。修正后需独立复验。三份获准夹具定向回归 28 项通过，见 approved-regression-01.log；获准复用 6、1、2 轮私有副本。人工签字待验。
+
+- e6f2d9c3、4aa0f7ca：补齐临时附件、底稿、父摘要、索引、变更和流的权限复核，回退保留既有时间线引用。verify-b3/originalCwd-migration.json 显示原目录消失后仍可按原绑定独立导入 18、4、6 条，第三条含中断，保留 partial_history；清理和恢复记录见 verify-b3/cleanup-data.json。
+- bf49da3d 真实样本缓存返回 90.2、53.9、83.6 ms 均超标。另复现离线成员读取和翻页停滞、切回第 6 轮位置丢失。99b8ac7d、499b25e2 修复本机查询网络模式、正文重复解析、布局同步读取和恢复顺序。开发自检见 perf-euql5y_jf/page02-positions.json，正式复验另列。
