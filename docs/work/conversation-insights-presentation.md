@@ -2,9 +2,10 @@
 milestone: M1.10
 feature: run-details
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/581
 ---
 
-# 修复对话洞察展示偏差 · 本地编号 2026122501
+# 修复对话洞察展示偏差
 
 沿用 [D1](run-details-tab.md) 与 [D-history-2](conversation-insights-d.md)，仅重构展示，不扩展采集。
 
@@ -12,6 +13,7 @@ status: verifying
 
 - [x] 通知不冒充提问，重复调用可逐条追溯，本轮结束与成员仍运行同时可见。
 - [x] 切换历史、重试与原成员任务后可返回原消息，审批只定位，文件差异独立。
+- [x] 排队、运行和等待审批时隐藏本轮摘要；已结束的上一轮仍可打开。
 - [ ] 安装版人工验收。
 
 ## 执行步骤（Tasks）
@@ -25,4 +27,4 @@ status: verifying
 
 隔离 Host 和受控 Provider 复现 H4 通知完成、T6 仍在执行。首验发现模型名缺失、成员标题退化为序号；修复后同实例读回模型、任务名和各自状态。复查草稿、审批定位、差异标签、同名成员、历史用量与重试原失败。证据：本机 ~/.local/share/agent/artifacts/Workloom/run-details/presentation-t3/answer.html 与 host/。
 
-pm:status 扫描另一工作树的同名草稿时拒绝 in_progress，待该树负责人处理。
+6b62305 增量独立验收：隔离 Host 同线程第二轮排队、运行、等待审批期间只保留首轮卡；从顶部洞察定位审批。成功、失败、取消后均能打开并返回原消息。首次失败夹具漏传 error，修正受控 Provider 输入后同候选通过。正式截图与状态在上述目录 host/6b62305/formal/。pnpm run check 六项通过，pnpm test 436 项通过。
