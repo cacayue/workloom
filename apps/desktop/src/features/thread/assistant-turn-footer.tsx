@@ -117,6 +117,7 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
 }) {
   const { t } = useTranslation("workbench");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!menuOpen) return;
@@ -126,20 +127,21 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
     document.addEventListener("scroll", closeOnScroll, true);
     return () => document.removeEventListener("scroll", closeOnScroll, true);
   }, [menuOpen]);
-  return (
-    <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <Popover.Trigger
-        ref={trigger}
-        render={
-          <Button size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
-            className={spacious ? "@max-[280px]/turn-footer:w-7" : undefined} aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
-        }
-      >
-        <Ellipsis className="size-3.5" aria-hidden="true" />
-      </Popover.Trigger>
+  const label = t("moreTurnActions");
+  const button = <Button size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
+    className={spacious ? "@max-[280px]/turn-footer:w-7" : undefined} aria-label={label} title={label}
+    ref={trigger} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => {
+      setMounted(true);
+      setMenuOpen(open => !open);
+    }}>
+    <Ellipsis className="size-3.5" aria-hidden="true" />
+  </Button>;
+  return <>
+    {button}
+    {mounted && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup className={popoverSurfaceClass(spacious ? "w-64 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs" : "w-52 p-1.5 text-xs")}>
+        <Popover.Positioner anchor={trigger} side="bottom" align="start" sideOffset={6} className="z-50">
+          <Popover.Popup finalFocus={trigger} className={popoverSurfaceClass(spacious ? "w-64 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs" : "w-52 p-1.5 text-xs")}>
             {header}
             {diffShortcut && <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => {
               setMenuOpen(false);
@@ -150,8 +152,8 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
-    </Popover.Root>
-  );
+    </Popover.Root>}
+  </>;
 }
 
 export function AssistantTurnFooter({

@@ -95,15 +95,14 @@ export function useThreadStream(id: string | undefined, active: boolean) {
   const [retrySession, setRetrySession] = useState(0);
   const [liveThread, setLiveThread] = useState<string>();
   const streamScope = active && id ? id : null;
-  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1 }));
+  const permitted = !!(opening?.id === id && opening?.authorized && opening.authorized === cachedView?.snapshot &&
+    !opening.controller.signal.aborted);
+  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1, permitted }));
   if (sessionState.scope !== streamScope) {
-    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
+    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1, permitted }));
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
-  const [authorized, setAuthorized] = useState<number>();
-  const permitted = opening?.id === id && opening?.authorized && opening.authorized === cachedView?.snapshot &&
-    !opening.controller.signal.aborted;
-  const view = active && (authorized === activeSession || permitted) ? cachedView : undefined;
+  const view = active && (sessionState.scope === streamScope ? sessionState.permitted : permitted) ? cachedView : undefined;
   const [board, setBoard] = useState<{ session: number; value: BoardView | "error" }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
@@ -142,7 +141,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     }
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
     function accept(snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
-      setAuthorized(activeSession);
+      setSessionState(prev => prev.session !== activeSession || prev.permitted ? prev : { ...prev, permitted: true });
       settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
     async function read() {
@@ -357,7 +356,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     });
     const stopDenied = onHistoryDenied((threadId, cause) => {
       if (threadId === id) {
-        setAuthorized(undefined);
+        setSessionState(prev => prev.session !== activeSession ? prev : { ...prev, permitted: false });
         setError({ cause });
       }
     });
