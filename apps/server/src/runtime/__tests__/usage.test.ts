@@ -57,13 +57,17 @@ it.live("refreshes one provider and counts only the latest usage in the run wind
     yield* Deferred.succeed(provider.gate, undefined);
     const ref = { ...turn, providerSessionId: "session", providerTurnId: "turn-" + turn.runId, at: new Date().toISOString() };
     for (const outputTokens of [1, 4]) yield* Queue.offer(provider.events, { ...ref, type: "turn.usage",
+      observation: { scope: "attempt", kind: "attempt_cumulative", source: "codex_token_usage",
+        eventId: "usage-" + outputTokens, actualModel: null,
+        counters: { input: 10, output: outputTokens, cached: 2, cacheWrite: null, reasoning: null, total: 10 + outputTokens } },
       usage: { status: "partial", inputTokens: 10, cachedReadTokens: 2, outputTokens, cacheIncludedInInput: true,
         costUsd: null, costSource: "unknown", updatedAt: ref.at } });
     yield* Queue.offer(provider.events, { ...ref, type: "turn.terminal", status: "completed" });
     while ((yield* Effect.promise(next)).type !== "live.terminal") { /* wait for commit */ }
     expect(yield* get("/api/usage")).toMatchObject({ totals: { attemptCount: 1, totalTokens: 14, costUsd: null },
       byRun: [{ threadId: "t", usage: { totalTokens: 14 } }],
-      byModel: [{ instanceId: "codex", driver: "codex", model: "test", usage: { attemptCount: 1, totalTokens: 14 } }],
+      attempts: [{ requestedModel: "test", actualModel: null }],
+      byModel: [{ instanceId: "codex", driver: "codex", model: "unknown", usage: { attemptCount: 1, totalTokens: 14 } }],
       byDay: [{ totals: { costUsd: null, totalTokens: 14 }, byProvider: [{ instanceId: "codex", usage: { totalTokens: 14 } }] }] });
     expect(yield* get("/api/usage?range=24h&instanceId=codex")).toMatchObject({ totals: { totalTokens: 14 } });
     expect(yield* get("/api/usage?range=all&instanceId=other")).toMatchObject({

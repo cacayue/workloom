@@ -18,9 +18,11 @@ status: open
 
 ## 执行步骤（Tasks）
 
-- [ ] 待 F1 通过后按 Attempt 解释原始观测、复核版本授权，不依赖 F2、洞察缓存或 Dream。
+- [x] 按 Attempt 解释原始观测、复核版本授权，不依赖 F2、洞察缓存或 Dream。
 - [ ] 自检后交独立验收，保留首败和复验记录。
 
 ## 验收证据
 
-c5886c89 已接入本地用量复算、费用分列与按版本授权追溯。开发自检见本机 conversation-records-1225/trace-dev-0e76d300.log、f3-combined-01.log。6 项检查通过、435 个测试通过；usage.test.ts 未声明原始累计口径且要求以请求模型填补实报未知，定向调整待授权。独立验收尚未完成。
+c5886c89 已接入本地用量复算、费用分列与按版本授权追溯。开发自检见本机 conversation-records-1225/trace-dev-0e76d300.log、f3-combined-01.log。6 项检查通过、435 个测试通过；usage.test.ts 初次失败，已获准声明累计口径并分列请求模型与实报未知。
+
+独验 C 首败：重试按 Attempt 错分 Run、父级不确定范围多计子用量、删除后仍能按 Run/Input 访问。原始记录见 verify-c/01-retry.json、04-uncertain-parent.json、12-child-run-after.json。d5f8fd1f、bf49da3d 已修查询与归属，执行明细同步从原始观测复算。待新候选独立复验。

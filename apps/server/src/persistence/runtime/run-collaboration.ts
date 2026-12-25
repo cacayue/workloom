@@ -1,5 +1,9 @@
 import { steerExecution } from "./steer-execution.ts";
-import { aggregateAttemptUsages, attemptUsageSchema, DELEGATION_RESULT_DISPOSITIONS } from "@workloom/contracts";
+import { drizzle } from "drizzle-orm/node-sqlite";
+import { eq } from "drizzle-orm";
+import { usageObservations } from "./schema.ts";
+import { calculateUsage } from "./usage-calculation.ts";
+import { DELEGATION_RESULT_DISPOSITIONS } from "@workloom/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 
 type Row = Record<string, SQLOutputValue>;
@@ -16,19 +20,21 @@ function elapsed(start: SQLOutputValue | undefined, end: SQLOutputValue | undefi
 function executionFacts(db: DatabaseSync, ids: Set<string>, gaps: Set<string>): Entry[] {
   const runs = db.prepare(`SELECT id,thread_id,status,started_at,finished_at FROM runs
     WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`).all(JSON.stringify([...ids]));
-  const attempts = db.prepare(`SELECT id,CASE WHEN json_valid(usage_json) THEN usage_json END sample
-    FROM attempts WHERE run_id=?`);
+  const local = drizzle({ client: db });
+  const attempts = db.prepare("SELECT id FROM attempts WHERE run_id=?");
   return runs.map(run => {
-    const samples = attempts.all(String(run.id)).map(({ id, sample }) => {
-      const usage = sample && attemptUsageSchema.safeParse(JSON.parse(String(sample)));
-      if (usage && !usage.success) gaps.add("unsupported_usage");
-      return { attemptId: String(id), usage: usage && usage.success ? usage.data : null };
+    const samples = attempts.all(String(run.id)).map(({ id }) => {
+      const facts = local.select().from(usageObservations).where(eq(usageObservations.attemptId, String(id)))
+        .orderBy(usageObservations.id).all();
+      return facts.length ? calculateUsage(facts) : null;
     });
-    const totals = aggregateAttemptUsages(samples);
-    const partial = totals.hasUnknownTokens || samples.some(s => s.usage?.status === "partial");
+    const known = samples.flatMap(sample => sample?.totalTokens ?? []);
+    const total = known.length ? known.reduce((sum, tokens) => sum + tokens) : null;
+    const partial = known.length < samples.length || samples.some(s => s?.usage.status === "partial");
+    if (samples.length && !known.length) gaps.add("unsupported_usage");
     return { key: "collaborationRun:" + run.id, fact: {
-      ...run, elapsed_ms: elapsed(run.started_at, run.finished_at), attempt_count: totals.attemptCount,
-      total_tokens: totals.totalTokens, usage_status: totals.totalTokens === null ? "unknown" : partial ? "partial" : "known",
+      ...run, elapsed_ms: elapsed(run.started_at, run.finished_at), attempt_count: samples.length,
+      total_tokens: total, usage_status: total === null ? "unknown" : partial ? "partial" : "known",
     } };
   });
 }
