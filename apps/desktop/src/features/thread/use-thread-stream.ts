@@ -4,7 +4,8 @@ import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
-import { threads } from "./api";
+import { HISTORY_PAGE, threads } from "./api";
+import { openThreadPage } from "@/api/orpc-client";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
@@ -19,7 +20,7 @@ export function beginThreadOpen(id: string | undefined) {
   opening = undefined;
   if (!id || getView(id)) return;
   const controller = new AbortController();
-  const result = threads.snapshot(id, controller.signal);
+  const result = openThreadPage(id, HISTORY_PAGE, controller.signal);
   opening = { id, controller, result };
   const unsubscribe = onViewCleared(id, () => controller.abort());
   const release = () => {
