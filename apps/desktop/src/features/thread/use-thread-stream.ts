@@ -18,9 +18,13 @@ let opening: { id: string; controller: AbortController; result: ReturnType<typeo
 export function beginThreadOpen(id: string | undefined) {
   opening?.controller.abort();
   opening = undefined;
-  if (!id || getView(id)) return;
+  if (!id) return;
+  const cached = getView(id);
+  if (cached?.seeded || cached?.settling) return;
   const controller = new AbortController();
-  const result = checkedHistory(id, controller.signal, openThreadPage(id, HISTORY_PAGE, controller.signal));
+  const result = checkedHistory(id, controller.signal, cached
+    ? Promise.resolve(cached.snapshot)
+    : openThreadPage(id, HISTORY_PAGE, controller.signal));
   opening = { id, controller, result };
   const unsubscribe = onViewCleared(id, () => controller.abort());
   const release = () => {
@@ -66,7 +70,7 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
 
 export function useThreadStream(id: string | undefined, active: boolean) {
   const client = useQueryClient();
-  const view = useThreadView(id);
+  const cachedView = useThreadView(id);
   const [retrySession, setRetrySession] = useState(0);
   const [liveThread, setLiveThread] = useState<string>();
   const streamScope = active && id ? id : null;
@@ -75,6 +79,8 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
+  const [authorized, setAuthorized] = useState<number>();
+  const view = active && authorized === activeSession ? cachedView : undefined;
   const [board, setBoard] = useState<{ session: number; value: BoardView | "error" }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
@@ -113,6 +119,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     }
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
     function accept(snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
+      setAuthorized(activeSession);
       settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
     async function read() {
@@ -289,7 +296,20 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(); };
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read();
-    else { touchView(id); accept(cached.snapshot); connect(); }
+    else {
+      const validated = initial?.result ?? checkedHistory(id, signal, Promise.resolve(cached.snapshot));
+      void validated.then(() => {
+        if (signal.aborted || session.generation) return;
+        touchView(id);
+        accept(cached.snapshot);
+        connect();
+      }, cause => {
+        if (signal.aborted || session.generation) return;
+        setError({ cause });
+        if (isThreadNotFound(cause) || isAccessDenied(cause)) clearView(id, client);
+        else retry(read);
+      });
+    }
     const close = () => {
       retryBoard.current = () => {};
       refreshRef.current = () => {};
@@ -309,7 +329,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       };
     });
     const stopDenied = onHistoryDenied((threadId, cause) => {
-      if (threadId === id) setError({ cause });
+      if (threadId === id) {
+        setAuthorized(undefined);
+        setError({ cause });
+      }
     });
     return () => { stopDenied(); unsubscribe(); close(); };
   }, [id, active, activeSession, client, retrySession]);

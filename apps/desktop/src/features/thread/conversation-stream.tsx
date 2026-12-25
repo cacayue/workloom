@@ -226,18 +226,6 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
 
 function QueueEnd() { return useContext(ReviewQueue); }
 
-// The browser can skip offscreen layout on return without dropping text or find targets.
-type RecordedRun = ThreadSnapshotWithHistory["runs"][number];
-const runHeights = new WeakMap<RecordedRun, number>();
-function observeRun(run: RecordedRun, node: HTMLElement | null) {
-  if (!node) return;
-  const observer = new ResizeObserver(([entry]) => {
-    if (entry && entry.contentRect.height > 0) runHeights.set(run, entry.contentRect.height);
-  });
-  observer.observe(node);
-  return () => observer.disconnect();
-}
-
 const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit }: {
   stop: (() => void) | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
@@ -248,7 +236,6 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   const { t, i18n } = useTranslation("workbench");
   const hasRunReview = onOpenReview !== undefined;
   const { run, threadId, offset, index, previousSelection, continuation, multiple, attemptGroup } = turn;
-  const measure = useMemo(() => (node: HTMLElement | null) => observeRun(run, node), [run]);
   const sourceRunId = continuation?.sourceRunId;
   const [expanded, setExpanded] = useState(false);
   const [focusStepRequest, setFocusStepRequest] = useState<FocusStepRequest | null>(null);
@@ -514,10 +501,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     userEchoes.splice(echo, 1);
     return false;
   });
-  const height = runHeights.get(run);
-  return <section ref={measure}
-    style={height && !hit && !current ? { contentVisibility: "auto", containIntrinsicHeight: `auto ${height}px` } : undefined}
-    data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
+  return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
     {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{created.toLocaleString(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>

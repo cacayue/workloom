@@ -155,7 +155,16 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
     connect();
+    const revoked = new Set<string>();
+    const restored = subscribeThreadTargets(id => {
+      if (!revoked.has(id) || getView(id)?.seeded) return;
+      revoked.delete(id);
+      clearTimeout(timer);
+      source?.close();
+      connect();
+    });
     const unsubscribe = onHistoryDenied(id => {
+      revoked.add(id);
       forget(id);
       setThreads(rows => rows?.filter(row => row.id !== id));
       // Drop buffered upserts from the former grant and get a fresh authorized index.
@@ -165,6 +174,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     });
     return () => {
       unsubscribe();
+      restored();
       const current = source;
       source = undefined;
       if (current) { current.onerror = null; current.close(); }
