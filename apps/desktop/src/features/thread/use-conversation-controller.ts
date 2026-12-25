@@ -526,7 +526,9 @@ export function useConversationController({ model, actions, stream }: {
     if (localDraft) editDraft(localDraft.id, { selection });
     else if (id) updateThreadInput(id, input => ({ ...editInput(input), selection }));
   }
-  const pendingMessage = draft.pendingMessage;
+  const { pendingMessage: draftPendingMessage } = draft;
+  const pendingMessage = useMemo(() => id && draftPendingMessage ? { ...draftPendingMessage, threadId: id } : undefined,
+    [id, draftPendingMessage]);
   const recordedFailure = localDraft ? localDraft.failure : visibleActionFailure(
     actionFailure?.target === currentTarget ? actionFailure?.failure : undefined, snapshot, staleEdit ? undefined : edit?.inputId,
   );
