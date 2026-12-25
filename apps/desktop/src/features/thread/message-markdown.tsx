@@ -126,14 +126,25 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
 }, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
-function MessageBody({ text: source, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
-  const { text, growing, added, lead, spread } = usePacedReply(source, !!streaming && !reveal && reply?.delivery !== "snapshot");
+function MessageBody(props: BodyProps) {
+  return props.streaming ? <StreamingBody {...props} /> : <RecordedBody {...props} />;
+}
+
+function RecordedBody({ text, threadId, files, reveal, reply, collapsed }: BodyProps) {
+  // Parse a confirmed document once. Only a growing reply needs incremental block boundaries.
+  const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
+  return <div ref={body} className="space-y-2">
+    <MessageMarkdown text={text} threadId={threadId} files={files} reveal={!!reveal} streaming={false} />
+  </div>;
+}
+
+function StreamingBody({ text: source, threadId, files, reveal, reply, collapsed }: BodyProps) {
+  const { text, growing, added, lead, spread } = usePacedReply(source, !reveal && reply?.delivery !== "snapshot");
   const [split] = useState(createMarkdownSplitter);
-  // User inputs arrive as complete documents, never as an appending Markdown tail.
-  const parts = useMemo(() => !streaming && !reply ? { blocks: [text] } : split(text), [split, text, streaming, reply]);
+  const parts = useMemo(() => split(text), [split, text]);
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
   return <div ref={body} data-stream-growth={growing ? "" : undefined} className="space-y-2">{parts.blocks.map((block, index) =>
-    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
+    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={index === parts.blocks.length - 1} />)}</div>;
 }
 
 function LongReply(props: BodyProps) {
