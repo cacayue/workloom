@@ -103,6 +103,14 @@
     },
     {
       "group": "agent-runtimes",
+      "name": "cyberslots",
+      "description": "集成本地编程 CLI、跨引擎子代理、多模型赛马与手机远控的桌面工作台",
+      "repo": "seeyaSisyphus/cyberslots",
+      "url": "https://github.com/seeyaSisyphus/cyberslots",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
       "name": "agentscope-java",
       "description": "AgentScope Java 的持久执行、工具回执与子任务恢复",
       "repo": "agentscope-ai/agentscope-java",

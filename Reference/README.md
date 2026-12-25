@@ -1,6 +1,6 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 119 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 120 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
 更新日期：2026-12-25。
 
@@ -8,7 +8,7 @@
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 25 | 编码 Agent 的宿主、客户端与桌面交互参考 |
+| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 26 | 编码 Agent 的宿主、客户端与桌面交互参考 |
 | 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 37 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 19 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
@@ -30,12 +30,13 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时、客户端与桌面应用（25）
+## Agent 运行时、客户端与桌面应用（26）
 
 包括编码 Agent 的宿主和客户端，也收录桌面应用的交互参考。
 
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
+| [cyberslots](agent-runtimes/cyberslots/) | 集成本地编程 CLI、跨引擎子代理、多模型赛马与手机远控的桌面工作台 | [seeyaSisyphus/cyberslots](https://github.com/seeyaSisyphus/cyberslots) | [参考说明](catalog/agent-runtimes/cyberslots/README.md) | [AGENTS.md](agent-runtimes/cyberslots/AGENTS.md) |
 | [agentscope-java](agent-runtimes/agentscope-java/) | AgentScope Java 的持久执行、工具回执与子任务恢复 | [agentscope-ai/agentscope-java](https://github.com/agentscope-ai/agentscope-java) | [参考说明](catalog/agent-runtimes/agentscope-java/README.md) | [AGENTS.md](agent-runtimes/agentscope-java/AGENTS.md) |
 | [caveman](agent-runtimes/caveman/) | 让编码 Agent 少说少读、节省 token 的提效工具 | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | [参考说明](catalog/agent-runtimes/caveman/README.md) | [AGENTS.md](agent-runtimes/caveman/AGENTS.md) |
 | [codeg](agent-runtimes/codeg/) | 多 Agent 编码工作台，在一个界面运行并协作多个 Agent | [spacering-net/codeg](https://github.com/spacering-net/codeg) | [参考说明](catalog/agent-runtimes/codeg/README.md) | [AGENTS.md](agent-runtimes/codeg/AGENTS.md) |
