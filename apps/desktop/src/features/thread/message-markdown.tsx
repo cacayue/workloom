@@ -194,7 +194,7 @@ export function renderMessage({ messageId, instance, role, text, attachments, st
   const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
   const props = { reveal, streaming, text, threadId, files, reply };
   const body = long ? footer ? <FoldedReply {...props} {...footer} /> : <LongReply {...props} /> : <MessageBody {...props} />;
-  if (role === "user") return <CollapsibleUserBubble reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
+  if (role === "user") return <CollapsibleUserBubble history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <div key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
     {body}

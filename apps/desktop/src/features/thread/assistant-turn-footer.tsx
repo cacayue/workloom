@@ -12,12 +12,14 @@ import { cn } from "@/lib/cn";
 
 const USER_COLLAPSE_THRESHOLD_PX = 216;
 
+const overflowingInputs = new WeakMap<object, Set<string>>();
+
 export function CollapsibleUserBubble({
-  children, attachments, reveal,
-}: { children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
+  children, attachments, reveal, history, messageId,
+}: { history?: object; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
   const contentRef = useRef<HTMLDivElement>(null);
-  const [overflowing, setOverflowing] = useState(false);
+  const [overflowing, setOverflowing] = useState(() => !!(history && messageId && overflowingInputs.get(history)?.has(messageId)));
   const [expanded, setExpanded] = useState(false);
 
   useLayoutEffect(() => {
@@ -26,11 +28,19 @@ export function CollapsibleUserBubble({
     // The inner flow-root is never clipped. Read its measured size instead of
     // forcing layout once per message while the transcript is mounting.
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setOverflowing(Math.round(entry.contentRect.height) > USER_COLLAPSE_THRESHOLD_PX);
+      if (!entry) return;
+      const tall = Math.round(entry.contentRect.height) > USER_COLLAPSE_THRESHOLD_PX;
+      if (history && messageId) {
+        const ids = overflowingInputs.get(history);
+        if (!tall) ids?.delete(messageId);
+        else if (ids) ids.add(messageId);
+        else overflowingInputs.set(history, new Set([messageId]));
+      }
+      setOverflowing(tall);
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [history, messageId]);
 
   const clipped = overflowing && !expanded && !reveal;
 

@@ -11,8 +11,8 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-export function SidebarThreadItem({ row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: {
-  row: SidebarThread; project: Project | undefined; projectLabel: string;
+export function SidebarThreadItem({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: {
+  position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction) => void;
   pending?: boolean; filtered?: boolean; quickActions?: boolean;
 }) {
@@ -26,7 +26,7 @@ export function SidebarThreadItem({ row, project, projectLabel, active, pinned, 
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
-      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" transition={MOTION_FAST} className="group relative">
+      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative">
       <button type="button" aria-current={active || undefined}
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
