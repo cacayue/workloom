@@ -46,6 +46,9 @@ export const threadSummarySchema = z.union([
 ]);
 
 const threadHistoryMessageSchema = z.object({
+  stage: z.enum(["plan", "process", "answer", "unknown"]).exactOptional(),
+  revision: z.int().positive().exactOptional(),
+  complete: z.boolean().exactOptional(),
   messageId: z.string(),
   attachments: z.array(attachmentRefSchema).exactOptional(),
   providerTurnId: z.string(),
@@ -315,6 +318,10 @@ export type ThreadHistoryReasoning = DeepReadonly<z.infer<typeof threadReasoning
 export type SessionNotice = DeepReadonly<z.infer<typeof sessionNoticeSchema>>;
 
 const threadHistoryValueSchema = z.object({
+  conflicts: z.array(z.object({
+    messageId: z.string(), attemptId: z.string(), nativeId: z.string(), source: z.string(),
+    reason: z.enum(["weak_identity", "version_mismatch"]),
+  })).exactOptional(),
   threadId: z.string(),
   providerThreadId: z.string(),
   capturedAt: timestamp,

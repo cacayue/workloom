@@ -168,6 +168,7 @@ export function begin(
         type: "message.updated",
         message: {
           messageId: ref.providerTurnId + ":" + index,
+          weakId: true, complete: false,
           providerTurnId: ref.providerTurnId,
           role: "assistant",
           text,
@@ -179,6 +180,7 @@ export function begin(
       u.sessionUpdate === "tool_call_update"
     ) {
       if (text) {
+        closeMessage("process");
         text = "";
         index++;
       }
@@ -206,31 +208,35 @@ export function begin(
       });
     }
   }
-  let total: PromptResponse["usage"];
-  function recordPrompt({ usage }: PromptResponse) {
-    if (ended || !usage) return;
-    if (!total) {
-      total = usage;
-      return;
-    }
-    const add = (a?: number | null, b?: number | null) =>
-      a == null && b == null ? null : (a ?? 0) + (b ?? 0);
-    total = {
-      totalTokens: total.totalTokens + usage.totalTokens,
-      inputTokens: total.inputTokens + usage.inputTokens,
-      outputTokens: total.outputTokens + usage.outputTokens,
-      cachedReadTokens: add(total.cachedReadTokens, usage.cachedReadTokens),
-      cachedWriteTokens: add(total.cachedWriteTokens, usage.cachedWriteTokens),
-      thoughtTokens: add(total.thoughtTokens, usage.thoughtTokens),
-    };
+  // One prompt RPC owns this turn. Its receipt can precede tool settlement by minutes.
+  function recordPrompt({ usage: total, error, stopReason }: PromptResponse) {
+    if (ended || !total) return;
+    const usage = projectUsage(total);
+    if (usage) publish({
+      ...envelope(), type: "turn.usage", usage,
+      observation: {
+        source: "acp_prompt", eventId: "prompt-total", kind: "attempt_total", scope: "attempt", actualModel: null,
+        counters: {
+          total: total.totalTokens, input: total.inputTokens, output: total.outputTokens,
+          cached: total.cachedReadTokens ?? null, cacheWrite: total.cachedWriteTokens ?? null,
+          reasoning: total.thoughtTokens ?? null,
+        },
+        reason: !error && stopReason === "end_turn" ? null : "incomplete",
+      },
+    });
+  }
+  function closeMessage(stage: "answer" | "process") {
+    publish({ ...envelope(), type: "message.updated", message: {
+      messageId: ref.providerTurnId + ":" + index, providerTurnId: ref.providerTurnId,
+      role: "assistant", text, weakId: true, complete: true, stage,
+    } });
   }
   function finish(result: ProviderTurnTerminalOutcome) {
     if (ended) return;
     ended = true;
     clearTimeout(deadline);
     drain();
-    const usage = projectUsage(total);
-    if (usage) publish({ ...envelope(), type: "turn.usage", observation: { kind: "attempt_total" }, usage });
+    if (text && result.status === "completed") closeMessage("answer");
     done(result);
     publish({ ...envelope(), type: "turn.terminal", ...result });
   }

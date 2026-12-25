@@ -179,7 +179,7 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
         }
         if (event.type === "live.snapshot" && event.snapshot === null) buffered = null;
         if (activeRunId && incomingRunId && activeRunId !== incomingRunId) return;
-        if (event.type === "sync.resync_required") { void read(); return; }
+        if (event.type === "sync.resync_required") { void read(true); return; }
         if (event.type === "sync.ready") {
           ready = true; setError(null);
           refreshBoard();

@@ -1,5 +1,4 @@
 import type {
-  AttemptUsage,
   PendingRequest,
   RuntimeRequest,
 } from "@workloom/contracts";
@@ -11,43 +10,16 @@ import type {
 } from "@workloom/provider-core";
 import type { makePiInsights } from "./insights.ts";
 import { failure, record, type Frame, type Rpc } from "./rpc.ts";
+import { responseUsage, sessionUsage } from "./usage-observation.ts";
 
 export function modelError(message: Frame) {
   const detail = String(message.errorMessage ?? "");
-  if (/429|quota|rate.limit/iu.test(detail)) return "Pi 模型额度不足或请求受限";
+  if (/429|quota|rate.limit|usage.limit/iu.test(detail)) return "Pi 模型额度不足或请求受限";
   if (/\b401\b|unauthorized|invalid.api.key|no api key/iu.test(detail))
     return "Pi 模型认证失败，请在 Pi 中运行 /login 后重试";
   if (/connection error|UND_ERR|ECONN|timeout/iu.test(detail))
     return "Pi 模型连接失败，请检查网络和供应商地址";
   return "Pi 模型请求失败，请检查所选供应商及模型";
-}
-
-function delta(before: Frame, after: Frame): AttemptUsage | undefined {
-  if (!before.sessionId || before.sessionId !== after.sessionId) return;
-  const a = record(before.tokens);
-  const b = record(after.tokens);
-  const diff = (key: string) => Number(b[key]) - Number(a[key]);
-  const inputTokens = diff("input") + diff("cacheWrite");
-  const cachedReadTokens = diff("cacheRead");
-  const outputTokens = diff("output");
-  const cost = Number(after.cost) - Number(before.cost);
-  if (
-    ![inputTokens, cachedReadTokens, outputTokens].every(
-      (n) => Number.isSafeInteger(n) && n >= 0,
-    ) ||
-    !(inputTokens + cachedReadTokens + outputTokens)
-  )
-    return;
-  return {
-    status: cost > 0 ? "known" : "partial",
-    inputTokens,
-    cachedReadTokens,
-    outputTokens,
-    cacheIncludedInInput: false,
-    costUsd: cost > 0 ? cost : null,
-    costSource: cost > 0 ? "reported" : "unknown",
-    updatedAt: new Date().toISOString(),
-  };
 }
 
 export function textContent(message: Frame) {
@@ -103,14 +75,14 @@ export function startEvents(
       requestEvent({ ...request, status: "expired" });
     pending.clear();
     const stats = await rpc.call("get_session_stats").catch(() => undefined);
-    let usage: AttemptUsage | undefined;
-    try { if (stats) usage = delta(baseline, stats); } catch { /* legacy stats are optional */ }
-    insights?.finish(ref, baseline, stats, result.status === "completed", initialCompaction !== insights.compactionKey);
+    const compacted = initialCompaction !== insights?.compactionKey;
+    const end = envelope();
+    insights?.finish(ref, baseline, stats, result.status === "completed", compacted);
     publish({
-      ...envelope(),
+      ...end,
       type: "turn.terminal",
       ...result,
-      ...(usage && { usage }),
+      ...sessionUsage(baseline, stats, result.status === "completed", compacted, end.at),
     });
     done(result);
   }
@@ -160,6 +132,9 @@ export function startEvents(
       if (text) {
         const update: ProviderSessionMessage = {
           messageId: ref.providerTurnId + ":" + index,
+          weakId: true,
+          complete: frame.type === "message_end" && message.stopReason !== "aborted" && message.stopReason !== "error",
+          stage: message.stopReason === "toolUse" ? "process" : message.stopReason === "stop" ? "answer" : "unknown",
           providerTurnId: ref.providerTurnId,
           role: "assistant",
           text,
@@ -167,6 +142,9 @@ export function startEvents(
         publish({ ...envelope(), type: "message.updated", message: update });
       }
       if (frame.type === "message_end") {
+        const sample = envelope();
+        const usage = responseUsage(message, index, sample.at);
+        if (usage) publish({ ...sample, type: "turn.usage", ...usage });
         index++;
         streamed = "";
         outcome =

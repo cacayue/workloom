@@ -2,6 +2,7 @@ import { runExecutionResultSchema, toExecutionMentionRef, type Attempt, type Exe
 import { and, desc, eq, getColumns, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { LedgerSourceKind, ThreadContinuityLedger, ThreadHistory, ThreadHistoryReadOptions } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
+import { createConversationStore } from "./conversation-store.ts";
 import { historyTasks } from "./history-tasks.ts";
 import { timelineProjection } from "./thread-events.ts";
 import { rowToAttempt } from "./attempt-row.ts";
@@ -178,11 +179,13 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
 }
 
 export function createThreadHistory(db: SqliteDb): ThreadHistory {
+  const { blocked } = createConversationStore(db);
   const ordinal = sql<number>`${inputs}.rowid`;
   const locate = (threadId: string, id: string, options?: ThreadHistoryReadOptions) => db.select({ ordinal, id: inputs.id, target: inputs.targetRunId })
     .from(inputs).where(and(eq(inputs.threadId, threadId), eq(inputs.id, id), inputReadFilter(options))).get();
   return {
     page: (threadId, limit, beforeInputId, options) => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new RangeError("Invalid history page size");
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const cursor = beforeInputId === undefined ? undefined : locate(threadId, beforeInputId, options);
@@ -197,6 +200,7 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       return { rounds, nextBeforeInputId: keys.length > limit ? ids.at(-1)! : null };
     }),
     expand: (threadId, inputId, options) => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       const input = locate(threadId, inputId, options);
       if (!input) return null;
       const root = input.target === null ? input : db.select({ id: runs.inputId }).from(runs)
@@ -211,6 +215,7 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       return { ...round, assistantMessageIds, cwd: cwd ?? undefined };
     }),
     authorizedInputIdsThrough: (threadId, options) => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const allAuthorized = db.select({ id: inputs.id }).from(inputs)
         .where(and(eq(inputs.threadId, threadId), inputReadFilter(options)))
@@ -230,6 +235,7 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       };
     }),
     continuityLedger: (threadId): ThreadContinuityLedger | null => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const rawInputs = db.select({ rowid: ordinal, row: getColumns(inputs) })
         .from(inputs)

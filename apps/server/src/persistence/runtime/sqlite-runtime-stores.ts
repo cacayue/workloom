@@ -1,3 +1,4 @@
+import { createHandoffStore } from "./handoff-store.ts";
 import { createConversationInsightsStore } from "./conversation-insights.ts";
 import { authorizeBoard } from "./board-access.ts";
 import { createBoardStore } from "./board-store.ts";
@@ -18,7 +19,7 @@ export const sqliteRuntimeStoresLayer = Layer.effect(RuntimeStores, Effect.gen(f
     Effect.sync(() => createConversationInsightsStore(db.$client)),
     store => Effect.sync(() => store.close()),
   );
-  return { insights, board: createBoardStore(db), delegations: createDelegationStore(db), presets: createExecutionPresetsStore(db), commands: createSendCommandStore(db), execution: createRuntimeExecutionStore(db),
+  return { insights, handoffs: createHandoffStore(db), board: createBoardStore(db), delegations: createDelegationStore(db), presets: createExecutionPresetsStore(db), commands: createSendCommandStore(db), execution: createRuntimeExecutionStore(db),
     authorizeAgent: caller => authorizeBoard(db, caller),
     threads: createThreadReadStore(db),
     workspace: createWorkspaceStore(db), cancellation: createCancellationStore(db) };

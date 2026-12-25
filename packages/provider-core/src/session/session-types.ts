@@ -92,6 +92,10 @@ export type ProviderSessionReasoning = ThreadHistoryReasoning;
 export type ProviderSessionNotice = SessionNotice;
 
 export interface ProviderSessionMessage {
+  readonly stage?: "plan" | "process" | "answer" | "unknown";
+  readonly complete?: boolean;
+  readonly revision?: number;
+  readonly weakId?: boolean;
   readonly messageId: string;
   readonly providerTurnId: ProviderTurnId;
   readonly role: "user" | "assistant";

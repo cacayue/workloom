@@ -14,6 +14,9 @@ const startedAt = z.iso.datetime({ offset: true });
 const ids = { threadId: z.string(), runId: z.string(), attemptId: z.string() };
 const pendingRequests = z.array(pendingRequestSchema);
 const threadLiveMessageSchema = z.object({
+  stage: z.enum(["plan", "process", "answer", "unknown"]).exactOptional(),
+  revision: z.int().positive().exactOptional(),
+  complete: z.boolean().exactOptional(),
   messageId: z.string(), providerTurnId: z.string(), role: z.literal("assistant"), text: z.string(),
 });
 const threadLiveSnapshotSchema = z.object({

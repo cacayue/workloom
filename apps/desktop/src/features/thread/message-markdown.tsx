@@ -165,7 +165,7 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter)
   </>;
 }
 
-export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
+export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text" | "stage" | "revision" | "complete"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
 export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
   const key = `${instance}:${messageId}`;

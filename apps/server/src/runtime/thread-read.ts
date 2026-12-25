@@ -1,3 +1,4 @@
+import { recordedHistory } from "./record-history.ts";
 import { withChildRequests } from "./child-decisions.ts";
 import type { ThreadHistoryEntry, ThreadId, ThreadProviderBinding, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
@@ -25,6 +26,7 @@ export function createThreadRead(
   return {
     list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, ...threadCounts(row.id) })),
     changes: store.changes,
+    blocked: (id: ThreadId) => store.records?.blocked(id) ?? false,
     async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal, window?: HistoryWindow): Promise<ThreadSnapshotWithHistory | null> {
       const snapshot = store.snapshot(threadId);
       if (!snapshot) return null;
@@ -56,6 +58,8 @@ export function createThreadRead(
       }
       const history = await Promise.all(historyBindings.map(async binding => {
         try {
+          const local = store.records && recordedHistory(store.records, snapshot, binding);
+          if (local) return local;
           const attempt = snapshot.attempts.findLast(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
           const matchedCwd = attempt && runById.get(attempt.runId)?.firstContext?.policy.cwd;
           const value = await readHistory(binding, threadId, signal, matchedCwd);

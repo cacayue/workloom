@@ -4,7 +4,8 @@ import type { ProviderSessionId } from "@workloom/contracts";
 import type { ProviderTurnRef } from "@workloom/provider-core";
 import * as Effect from "effect/Effect";
 import { type CodexServerNotification, isObject, isUnknownServerNotification } from "../protocol.ts";
-import { counters, type makeCodexInsights } from "./insights.ts";
+import type { makeCodexInsights } from "./insights.ts";
+import { makeCodexUsage } from "./usage-observation.ts";
 import type { RuntimeRequests } from "./runtime-requests.ts";
 import { nowIso, type SessionEvents } from "./session-events.ts";
 import { mapCodexTurnTerminalOutcome, mapItemToToolCall, mapTurnErrorToErrorInfo, reasoningText } from "./transcript.ts";
@@ -55,7 +56,9 @@ function publishItem(options: Options, ref: ProviderTurnRef, text: TurnText, eve
       const { itemId, delta } = event.params;
       const next = (text.messages.get(itemId) ?? "") + delta;
       text.messages.set(itemId, next);
-      return publish({ ...base, type: "message.updated", message: { messageId: itemId, providerTurnId: ref.providerTurnId, role: "assistant", text: next } });
+      return publish({ ...base, type: "message.updated", lifecycle: {
+        stage: event.method === "item/plan/delta" ? "plan" : "unknown", complete: false,
+      }, message: { messageId: itemId, providerTurnId: ref.providerTurnId, role: "assistant", text: next } });
     }
     default: return publishItemLifecycle(options, base, text, event.params.item, event.method === "item/started");
   }
@@ -82,7 +85,10 @@ function publishItemLifecycle(options: Options, base: ProviderTurnRef & { at: st
   }
   if (item.type === "agentMessage" || item.type === "plan") {
     text.messages.set(item.id, item.text);
-    return options.events.publish({ ...base, type: "message.updated", message: { messageId: item.id, providerTurnId, role: "assistant", text: item.text } });
+    return options.events.publish({ ...base, type: "message.updated", lifecycle: {
+      stage: item.type === "plan" ? "plan" : item.phase === "final_answer" ? "answer" : item.phase ? "process" : "unknown",
+      complete: !started,
+    }, message: { messageId: item.id, providerTurnId, role: "assistant", text: item.text } });
   }
   if (!started && item.type === "commandExecution" && item.status === "declined") {
     const reason = text.denials.get(item.id);
@@ -105,7 +111,7 @@ function turnTime(seconds: number | null | undefined) {
   return seconds == null ? null : new Date(seconds * 1000).toISOString();
 }
 
-function finishTurn(options: Options, texts: Map<string, TurnText>, event: Extract<Known, { method: "turn/completed" | "error" }>) {
+function finishTurn(options: Options, texts: Map<string, TurnText>, usage: ReturnType<typeof makeCodexUsage>, event: Extract<Known, { method: "turn/completed" | "error" }>) {
   const { threadId } = event.params;
   const terminal = event.method === "turn/completed" ? mapCodexTurnTerminalOutcome(event.params.turn)
     : event.params.willRetry ? null : { status: "failed" as const, error: mapTurnErrorToErrorInfo(event.params.error) };
@@ -115,6 +121,7 @@ function finishTurn(options: Options, texts: Map<string, TurnText>, event: Extra
     const ref = yield* options.turnRegistry.finish(threadId, turnId);
     if (!ref) return;
     texts.delete(JSON.stringify([ref.providerThreadId, ref.providerTurnId]));
+    usage.finish(ref);
     const at = nowIso();
     yield* options.insights?.finish(ref, terminal.status === "completed", at) ?? Effect.void;
     yield* options.events.publish({ ...ref, type: "turn.terminal", ...terminal, at, providerSessionId: options.providerSessionId,
@@ -150,6 +157,7 @@ function handleItem(options: Options, texts: Map<string, TurnText>, event: Known
 
 export function makeNotificationHandler(options: Options) {
   const texts = new Map<string, TurnText>();
+  const usage = makeCodexUsage();
   return (event: CodexServerNotification) => {
     if (isUnknownServerNotification(event)) {
       if (event.method === "turn/plan/updated" && isObject(event.params)) {
@@ -162,7 +170,23 @@ export function makeNotificationHandler(options: Options) {
             providerSessionId: options.providerSessionId, at: nowIso() });
         });
       }
-      if (event.method === "model/rerouted") options.insights?.setModel(null);
+      if (event.method === "model/rerouted") {
+        options.insights?.setModel(null);
+        if (!isObject(event.params)) return Effect.void;
+        const { threadId, turnId, toModel } = event.params;
+        if (typeof threadId !== "string" || typeof turnId !== "string" || typeof toModel !== "string" ||
+            !/^[A-Za-z0-9][A-Za-z0-9_./:+@-]{0,255}$/u.test(toModel)) return Effect.void;
+        return Effect.gen(function* () {
+          const ref = yield* options.turnRegistry.resolve(threadId, turnId);
+          if (!ref) return;
+          usage.reroute(ref, toModel);
+          const at = nowIso();
+          yield* options.events.publish({ ...ref, type: "turn.usage", providerSessionId: options.providerSessionId, at,
+            observation: { source: "codex_reroute", kind: "model", scope: "attempt", eventId: toModel, actualModel: toModel, counters: null },
+            usage: { status: "unknown", inputTokens: null, cachedReadTokens: null, outputTokens: null,
+              cacheIncludedInInput: "unknown", costUsd: null, costSource: "unknown", updatedAt: at } });
+        });
+      }
       if (event.method === "thread/compacted" && isObject(event.params) && typeof event.params.threadId === "string") {
         const providerThreadId = event.params.threadId;
         const turnId = typeof event.params.turnId === "string" ? event.params.turnId : undefined;
@@ -188,11 +212,10 @@ export function makeNotificationHandler(options: Options) {
           yield* options.insights?.tokens(event.params.threadId, event.params.turnId, !!ref, tokenUsage, at) ?? Effect.void;
           if (!ref) return;
           const { inputTokens, cachedInputTokens, outputTokens } = tokenUsage.last;
-          const total = counters(tokenUsage.total);
+          const observation = usage.observe(ref, tokenUsage);
+          if (!observation) return;
           yield* options.events.publish({ ...ref, type: "turn.usage", providerSessionId: options.providerSessionId, at,
-            ...(total && { observation: { kind: "thread_cumulative", total: total.totalTokens,
-              input: total.inputTokens, cached: total.cachedInputTokens,
-              output: total.outputTokens, reasoning: total.reasoningOutputTokens } }),
+            observation,
             usage: { inputTokens, cachedReadTokens: cachedInputTokens, outputTokens, cacheIncludedInInput: true,
               costUsd: null, costSource: "unknown", status: "partial", updatedAt: at } });
         });
@@ -203,7 +226,7 @@ export function makeNotificationHandler(options: Options) {
             at: nowIso(), startedAt: turnTime(event.params.turn.startedAt) });
         });
       case "turn/completed":
-      case "error": return finishTurn(options, texts, event);
+      case "error": return finishTurn(options, texts, usage, event);
       case "mcpServer/startupStatus/updated": return publishNotice(options, event.params);
       case "serverRequest/resolved": return options.runtimeRequests.resolveRemote(String(event.params.requestId));
       default: return handleItem(options, texts, event);

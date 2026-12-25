@@ -138,6 +138,7 @@ function makeDelegationProvider() {
       await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
         ...turn, type: "message.updated", providerTurnId: turnId,
         providerSessionId: sessionByThread.get(turn.threadId)!.id, at: new Date().toISOString(),
+        lifecycle: { complete: true, stage: "answer" },
         message: { messageId: "msg-" + turnId, providerTurnId: turnId, role: "assistant", text: reportText },
       }));
       reportsByThread.set(turn.threadId, [...(reportsByThread.get(turn.threadId) ?? []), { turnId, text: reportText }]);

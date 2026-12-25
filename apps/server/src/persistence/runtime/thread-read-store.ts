@@ -1,3 +1,4 @@
+import { createConversationStore } from "./conversation-store.ts";
 import { createThreadHistory } from "./thread-history.ts";
 import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
@@ -17,7 +18,7 @@ import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, mi
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { conversationDeletions, attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -143,7 +144,10 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 }
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
+  const records = createConversationStore(db);
+  const visible = sql`NOT EXISTS (SELECT 1 FROM ${conversationDeletions} WHERE ${conversationDeletions.threadId} = ${threads.id})`;
   return {
+    records,
     history: createThreadHistory(db),
     activeRun: threadId => withReadTx(db.$client, () =>
       db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
@@ -160,23 +164,25 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     // Assistant timeline entries contain IDs only; never open native sessions for a preview.
-    referencePreview: id => db.select({ text: sql<string>`substr(${threadInputs.prompt}, 1, 160)` })
+    referencePreview: id => records.blocked(id) ? null : db.select({ text: sql<string>`substr(${threadInputs.prompt}, 1, 160)` })
       .from(threadInputs).where(and(eq(threadInputs.threadId, id), eq(threadInputs.sourceKind, "user"),
         eq(threadInputs.status, "dispatched"), isNull(threadInputs.delegationId)))
       .orderBy(desc(sql`rowid`)).limit(1).get()?.text ?? null,
-    referenceSource: id => referenceSource(db, id),
-    hasReference: (...args) => hasReference(db, ...args),
+    referenceSource: id => records.blocked(id) ? null : referenceSource(db, id),
+    hasReference: (...args) => !records.blocked(args[2]) && hasReference(db, ...args),
     authorizedReferenceCutoff: (...args) => {
+      if (records.blocked(args[1])) return null;
       const cut = authorizedReferenceCutoff(db, ...args);
       if (!cut) return null;
       const event = db.select({ grantedAt: threadEvents.createdAt }).from(threadEvents)
         .where(eq(sql`${threadEvents}.rowid`, cut.maxEventRowId)).get();
       return event ? { maxEventRowId: cut.maxEventRowId, grantedAt: event.grantedAt } : null;
     },
-    threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
+    threadIds: () => db.select({ id: threads.id }).from(threads).where(visible).all().map(row => row.id),
     list: ({ settled, includeArchived, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
       const page = db.select().from(threads)
         .where(and(
+          visible,
           includeArchived ? undefined : isNull(threads.archivedAt),
           isNull(threads.parentThreadId),
           eq(threads.readOnly, false),
@@ -188,6 +194,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       return projectSummaries(db, page);
     }),
     snapshot: threadId => withReadTx(db.$client, () => {
+      if (records.blocked(threadId)) return null;
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
       const evidence = readAttempts(db, threadId);
@@ -260,6 +267,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       };
     }),
     changes: ({ threadId, afterSeq, limit }) => withReadTx(db.$client, () => {
+      if (records.blocked(threadId)) return { resyncRequired: true };
       const scope = eq(threadEvents.threadId, threadId);
       const { lo, hi } = db.select({ lo: min(threadEvents.seq), hi: max(threadEvents.seq) }).from(threadEvents).where(scope).get() ?? { lo: null, hi: null };
       if (hi === null) {
@@ -277,6 +285,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     usageSummary: ({ threadId, instanceId, range = "all", limit = 50 }) => withReadTx(db.$client, () => {
       const days = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
       const filter = and(
+        sql`NOT EXISTS (SELECT 1 FROM ${conversationDeletions} WHERE ${conversationDeletions.threadId} = ${runs.threadId})`,
         threadId ? eq(runs.threadId, threadId) : undefined,
         instanceId ? eq(sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`, instanceId) : undefined,
         range === "all" ? undefined : gte(runs.createdAt, new Date(Date.now() - days[range] * 86400000).toISOString()),

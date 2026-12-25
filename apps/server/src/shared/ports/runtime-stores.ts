@@ -1,16 +1,12 @@
+import type { HandoffStore } from "./handoff.ts";
+import type { ConversationStore } from "./conversation.ts";
 import type { ConversationInsightsStore } from "./conversation-insights.ts";
 import type { HistoryRound } from "@workloom/contracts";
 import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
-export interface UsageObservation {
-  readonly session: string;
-  readonly turn: string;
-  readonly at: string;
-  readonly kind: "thread_cumulative" | "attempt_total" | "terminal_delta" | "unknown";
-  readonly counters: { readonly total: number; readonly input: number; readonly cached: number; readonly output: number; readonly reasoning: number } | null;
-}
+import type { ProviderUsageObservation } from "@workloom/provider-core";
 
 import { Context } from "effect";
 import type {
@@ -105,6 +101,7 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
+  readonly records?: ConversationStore;
   readonly history: ThreadHistory;
   readonly referencePreview: (sourceId: string) => string | null;
   readonly referenceSource: (sourceId: string) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> & { projectName: string | null } | null;
@@ -159,7 +156,14 @@ export type ExecutionFact =
 
 import type { AttemptPlanSnapshot, LivePlan, RunTimelineEntry, RuntimeRequestDecisionRecord } from "@workloom/contracts";
 
+export interface UsageObservation extends ProviderUsageObservation {
+  readonly session: ProviderSessionId;
+  readonly turn: ProviderTurnId;
+  readonly at: IsoDateTime;
+}
+
 export interface RuntimeExecutionStore {
+  readonly records?: ConversationStore;
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   recordPlanSnapshot?: (input: {
     readonly threadId: ThreadId;
@@ -286,6 +290,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 }
 
 export interface RuntimeStores {
+  readonly handoffs: HandoffStore;
   authorizeAgent(caller: BoardCaller): {
     rootId: string; runId: string; attemptId: string; members: ReadonlySet<string>;
   };

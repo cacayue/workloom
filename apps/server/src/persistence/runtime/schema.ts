@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES, type FrozenDelegationAdoptionSnapshot } from "../../shared/ports/delegations.ts";
+import type { HandoffInput, HandoffReceipt, HandoffReference } from "../../shared/ports/handoff.ts";
 
 export const usageObservations = sqliteTable("usage_observations", {
   id: integer("id").primaryKey(),
@@ -15,10 +16,52 @@ export const usageObservations = sqliteTable("usage_observations", {
   session: text("session").notNull(),
   turn: text("turn").notNull(),
   at: text("at").notNull(),
-  kind: text("kind").notNull(),
+  kind: text("kind").$type<UsageObservation["kind"]>().notNull(),
+  // Pre-identity observations keep null provenance; a generated id cannot prove native delivery.
+  source: text("source").$type<UsageObservation["source"]>(),
+  eventId: text("event_id"),
+  scope: text("scope").$type<UsageObservation["scope"]>(),
+  actualModel: text("actual_model"),
+  reason: text("reason").$type<NonNullable<UsageObservation["reason"]>>(),
+  baseline: text("baseline", { mode: "json" }).$type<UsageObservation["counters"]>(),
+  last: text("last", { mode: "json" }).$type<UsageObservation["counters"]>(),
   counters: text("counters", { mode: "json" }).$type<UsageObservation["counters"]>(),
   usage: text("usage", { mode: "json" }).$type<AttemptUsage>().notNull(),
-}, t => [index("usage_by_attempt").on(t.attemptId, t.id)]);
+}, t => [
+  index("usage_by_attempt").on(t.attemptId, t.id),
+  uniqueIndex("usage_delivery").on(t.attemptId, t.session, t.source, t.eventId),
+]);
+
+export const conversationTools = sqliteTable("conversation_tools", {
+  attemptId: text("attempt_id").notNull().references((): AnySQLiteColumn => attempts.id, { onDelete: "cascade" }),
+  toolId: text("tool_id").notNull(),
+  turn: text("turn").notNull(),
+  name: text("name").notNull(),
+  status: text("status", { enum: ["running", "completed", "failed", "declined"] }).notNull(),
+}, t => [primaryKey({ columns: [t.attemptId, t.toolId] })]);
+
+export const conversationDeletions = sqliteTable("conversation_deletions", {
+  threadId: text("thread_id").primaryKey(),
+  state: text("state", { enum: ["cleaning", "deleted"] }).notNull(),
+  at: text("at").notNull(),
+});
+
+export const conversationMessages = sqliteTable("conversation_messages", {
+  orderSeq: integer("order_seq").primaryKey({ autoIncrement: true }),
+  id: text("id").notNull().unique(),
+  threadId: text("thread_id").notNull().references((): AnySQLiteColumn => threads.id, { onDelete: "cascade" }),
+  attemptId: text("attempt_id").notNull().references((): AnySQLiteColumn => attempts.id, { onDelete: "cascade" }),
+  turn: text("turn").notNull(),
+  nativeId: text("native_id").notNull(),
+  kind: text("kind", { enum: ["plan", "process", "answer", "unknown"] }).notNull(),
+  integrity: text("integrity", { enum: ["partial", "confirmed", "conflict"] }).notNull(),
+  source: text("source", { enum: ["live", "weak-live", "import", "weak-import"] }).notNull(),
+  version: integer("version").notNull(),
+  body: text("body").notNull(),
+  startedAt: text("started_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, t => [index("conversation_attempt").on(t.attemptId, t.startedAt, t.id),
+  index("conversation_thread").on(t.threadId, t.startedAt, t.id)]);
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),
@@ -379,3 +422,18 @@ export const conversationInsightGaps = sqliteTable("conversation_insight_gaps", 
   loss: integer("loss", { mode: "boolean" }).notNull().default(false),
   pruned: integer("pruned", { mode: "boolean" }).notNull().default(false),
 });
+
+export const conversationHandoffs = sqliteTable("conversation_handoffs", {
+  id: text("id").primaryKey().notNull(),
+  sourceAttemptId: text("source_attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
+  targetAttemptId: text("target_attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
+  mode: text("mode", { enum: ["summary", "delta"] }).notNull(),
+  at: text("at").notNull(),
+  result: text("result", { enum: ["sent", "failed", "unknown"] }).notNull(),
+  failureReason: text("failure_reason").$type<HandoffInput["failureReason"]>(),
+  sources: text("sources", { mode: "json" }).$type<readonly HandoffReference[]>().notNull(),
+  receipts: text("receipts", { mode: "json" }).$type<readonly HandoffReceipt[]>().notNull(),
+}, t => [
+  index("conversation_handoff_source").on(t.sourceAttemptId),
+  index("conversation_handoff_target").on(t.targetAttemptId, t.at, t.id),
+]);

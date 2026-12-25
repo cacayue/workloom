@@ -199,6 +199,11 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
     {notices.map(n => <Banner key={n.noticeId} tone={n.level === "warning" ? "amber" : n.level === "error" ? "danger" : "neutral"} role={n.level === "info" ? "note" : "alert"}>
       <strong data-i18n-preserve>{n.title}</strong><p data-i18n-preserve className="whitespace-pre-wrap break-words">{n.message}</p>
     </Banner>)}
+    {history?.map(entry => entry.status === "available" && entry.value.conflicts?.length ? (
+      <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
+        {t("recordConflict", { instance: entry.binding.instanceId, count: entry.value.conflicts.length })}
+      </Banner>
+    ) : null)}
     {history?.map(entry => entry.status === "unavailable" && (
       <Banner key={entry.binding.instanceId} tone="amber" role="alert">
         {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message })}
@@ -311,7 +316,8 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       row.node = <TaskRows {...delegation} tasks={group} />;
     }
   }
-  const answer = rows.findLast(row => row.message?.role === "assistant");
+  const answer = rows.findLast(({ message }) => message?.role === "assistant" &&
+    message.stage !== "plan" && message.stage !== "process" && message.complete !== false);
   const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
   const inspection = <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />;
@@ -473,7 +479,10 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         ? row === answer && finished ? { inlineFold: singleLine, actions: collapse => actionRow(message.text, collapse) } : {}
         : undefined,
     ) : row.node;
-    return [<Fragment key={row.key}><div data-find-item={row.id}>{node}</div>
+    return [<Fragment key={row.key}><div data-find-item={row.id}>
+      {message?.stage === "plan" && <span className="text-xs text-secondary">{t("recordPlan")}</span>}
+      {finished && message?.complete === false && <output>{t("recordPartial")}</output>}
+      {node}</div>
       {!hasRunReview && row === answer && message && actionRow(message.text)}
     </Fragment>];
   });

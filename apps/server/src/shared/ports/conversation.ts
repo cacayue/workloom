@@ -1,0 +1,25 @@
+import type { ThreadToolCall } from "@workloom/contracts";
+
+export interface MessageRecord {
+  id: string;
+  attemptId: string;
+  threadId: string;
+  turn: string;
+  nativeId: string;
+  kind: "plan" | "process" | "answer" | "unknown";
+  integrity: "partial" | "confirmed" | "conflict";
+  version: number;
+  body: string;
+  startedAt: string;
+  updatedAt: string;
+  source: "live" | "weak-live" | "import" | "weak-import";
+}
+
+export interface ConversationStore {
+  tool(threadId: string, attemptId: string, call: ThreadToolCall): void;
+  tools(threadId: string, attemptIds: readonly string[]): readonly ThreadToolCall[];
+  record(message: MessageRecord): "accepted" | "ignored" | "conflict" | "deleted";
+  read(threadId: string, attemptIds: readonly string[]): readonly MessageRecord[];
+  mark(threadId: string, state: "cleaning" | "deleted", at: string): void;
+  blocked(threadId: string): boolean;
+}

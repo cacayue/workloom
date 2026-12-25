@@ -913,7 +913,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
           && h.binding.providerThreadId === attempt.providerThreadId);
         if (history?.status !== "available") return;
-        return history.value.messages.findLast(m => m.role === "assistant" && m.providerTurnId === turnId)?.text;
+        return history.value.messages.findLast(m => m.role === "assistant" && m.providerTurnId === turnId &&
+          m.complete !== false && m.stage !== "plan" && m.stage !== "process")?.text;
       },
       async readTurnCheckpointSummary(row, cwd) {
         if (!row.boundRunId || !cwd) return null;

@@ -1,0 +1,78 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray } from "drizzle-orm";
+import type { ConversationStore, MessageRecord } from "../../shared/ports/conversation.ts";
+import { withWriteTx, type SqliteDb } from "../sqlite.ts";
+import { attempts, runs, conversationTools as tools, conversationMessages as messages, conversationDeletions as deletions } from "./schema.ts";
+import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+
+export function createConversationStore(db: SqliteDb): ConversationStore {
+  const blocked = (threadId: string) => !!db.select({ state: deletions.state }).from(deletions)
+    .where(eq(deletions.threadId, threadId)).get();
+  return {
+    blocked,
+    tool: (threadId, attemptId, call) => withWriteTx(db, tx => {
+      if (blocked(threadId)) return;
+      const owner = tx.select({ turnId: attempts.providerTurnId }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id))
+        .where(and(eq(attempts.id, attemptId), eq(runs.threadId, threadId))).get();
+      if (!owner || (owner.turnId && owner.turnId !== call.providerTurnId)) throw new Error("Tool owner mismatch");
+      const { toolCallId: toolId, providerTurnId: turn, status } = call;
+      const name = /^[A-Za-z0-9_.:-]{1,128}$/.test(call.name) ? call.name : call.actionKind ?? "other";
+      tx.insert(tools).values({ attemptId, toolId, turn, name, status }).onConflictDoUpdate({
+        target: [tools.attemptId, tools.toolId], set: { status }, where: eq(tools.status, "running"),
+      }).run();
+    }),
+    tools(threadId, attemptIds) {
+      if (!attemptIds.length || blocked(threadId)) return [];
+      return db.select({ toolCallId: tools.toolId, providerTurnId: tools.turn, name: tools.name, status: tools.status })
+        .from(tools).innerJoin(attempts, eq(tools.attemptId, attempts.id)).innerJoin(runs, eq(attempts.runId, runs.id))
+        .where(and(eq(runs.threadId, threadId), inArray(tools.attemptId, attemptIds))).all();
+    },
+    mark: (threadId, state, at) => withWriteTx(db, tx => {
+      tx.insert(deletions).values({ threadId, state, at }).onConflictDoUpdate({
+        target: deletions.threadId, set: { state, at }, where: eq(deletions.state, "cleaning"),
+      }).run();
+    }),
+    read(threadId, attemptIds) {
+      if (!attemptIds.length || blocked(threadId)) return [];
+      return db.select().from(messages).where(and(eq(messages.threadId, threadId),
+        inArray(messages.attemptId, attemptIds))).orderBy(messages.orderSeq).all();
+    },
+    record: input => withWriteTx(db, tx => {
+      const { id, threadId, attemptId, turn, nativeId, kind, integrity, version, body, source, startedAt, updatedAt } = input;
+      if (blocked(threadId)) return "deleted" as const;
+      const owner = tx.select({ runId: runs.id, turnId: attempts.providerTurnId }).from(attempts)
+        .innerJoin(runs, eq(attempts.runId, runs.id))
+        .where(and(eq(runs.threadId, threadId), eq(attempts.id, attemptId))).get();
+      if (!owner || (owner.turnId && owner.turnId !== turn)) throw new Error("Message owner mismatch");
+      if (!body || !Number.isSafeInteger(version) || version < 1) return "ignored" as const;
+      const old = tx.select().from(messages).where(eq(messages.id, id)).get();
+      const row: MessageRecord = { id, threadId, attemptId, turn, nativeId, kind, integrity, version, body, source, startedAt, updatedAt };
+      if (old) {
+        if (old.attemptId !== attemptId || old.turn !== turn || old.nativeId !== nativeId) throw new Error("Message identity mismatch");
+        const strongMatch = !old.source.startsWith("weak") && !source.startsWith("weak") &&
+          old.kind === kind && old.version === version;
+        if ((old.source === source || strongMatch) && old.body === body && old.integrity === integrity) return "ignored" as const;
+        if (old.integrity !== "partial" || source !== old.source) {
+          if (integrity !== "confirmed") return "ignored" as const;
+          const duplicate = tx.select({ id: messages.id }).from(messages).where(and(
+            eq(messages.attemptId, attemptId), eq(messages.nativeId, nativeId), eq(messages.source, source),
+            eq(messages.version, version), eq(messages.integrity, "conflict"), eq(messages.body, body),
+          )).get();
+          if (!duplicate) tx.insert(messages).values({ ...row, id: randomUUID(), integrity: "conflict" }).run();
+          return "conflict" as const;
+        }
+        if (version <= old.version) return "ignored" as const;
+        tx.update(messages).set({ body, version, integrity, updatedAt, kind }).where(eq(messages.id, id)).run();
+      } else tx.insert(messages).values(row).run();
+      if (integrity === "confirmed") {
+        const runId = owner.runId;
+        const items = timelineProjection(tx, threadId, runId)[runId];
+        const previous = items && [...items.values()].find(item => item.kind === "assistant_message" && item.refId === id);
+        appendThreadEvent(tx, threadId, { kind: "timelineItemRecorded", runId, item: {
+          kind: "assistant_message", refId: id, startedAt, finishedAt: updatedAt, seq: previous?.seq ?? (items?.size ?? 0) + 1,
+        } }, updatedAt);
+      }
+      return "accepted" as const;
+    }),
+  };
+}

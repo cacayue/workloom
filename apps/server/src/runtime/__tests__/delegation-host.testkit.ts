@@ -188,6 +188,12 @@ export function makeDelegationProvider(firstProbe?: Promise<void>, tools = true,
     const turnId = "turn-" + turn.runId;
     if (reportText !== undefined) {
       reportsByThread.set(turn.threadId, { turnId, text: reportText });
+      await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
+        ...turn, type: "message.updated", providerTurnId: turnId,
+        providerSessionId: sessionByThread.get(turn.threadId)!.id, at: new Date().toISOString(),
+        lifecycle: { complete: true, stage: "answer" },
+        message: { messageId: "report-" + turnId, providerTurnId: turnId, role: "assistant", text: reportText },
+      }));
     }
     await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
       ...turn,

@@ -49,6 +49,7 @@ function sliceMessagesToAuthorizedUsers<T extends { readonly role: string }>(
 export function createSegmentReader(history: ThreadHistory, threadRead: ReturnType<typeof createThreadRead>, load: LoadHistory) {
   return async (query: ThreadSegmentQuery, options?: SegmentReadOptions): Promise<ThreadSegment> => {
     const { threadId } = query;
+    if (threadRead.blocked(threadId)) throw new RuntimeError("Thread:NotFound");
     const historyOptions: ThreadHistoryReadOptions | undefined =
       options?.maxEventRowId !== undefined || options?.excludeDelegationResults
         ? {

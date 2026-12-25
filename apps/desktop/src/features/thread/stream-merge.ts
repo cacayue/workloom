@@ -108,7 +108,8 @@ export function mergeTurn(threadId: string, run: Run, history: {
     const index = messages.findIndex(m => m.instance === current.providerId && m.role === "assistant" && m.messageId === message.messageId);
     const item = { ...message, streaming: true, threadId, instance: current.providerId, delivery: messageDelivery(message) };
     if (index < 0) messages.push(item);
-    else if (active) messages[index] = item;
+    else if (active && messages[index]?.complete !== true &&
+      (messages[index]?.revision ?? 0) <= (message.revision ?? 0)) messages[index] = item;
   }
   const order = new Map<string, number>();
   for (const entry of [...(current?.timelineOrder ?? []), ...(timeline ?? [])])
