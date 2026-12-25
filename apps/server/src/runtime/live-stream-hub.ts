@@ -93,6 +93,11 @@ export class LiveStreamHub {
       this.updateRequests(ids, pendingRequests);
       return;
     }
+    if (event.type === "turn.plan") {
+      turn.snapshot = { ...turn.snapshot, plan: event.plan };
+      this.emit(threadId, { type: "live.snapshot", snapshot: turn.snapshot });
+      return;
+    }
     const queue = (key: string, emit: () => void) => {
       if (turn.queued.has(key)) return;
       const flush = () => { turn.queued.delete(key); emit(); };

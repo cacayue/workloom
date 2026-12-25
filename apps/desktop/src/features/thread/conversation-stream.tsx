@@ -1,5 +1,5 @@
 import { ReviewRun, ReviewQueue } from "@/lib/review-slots";
-import { LatestProcess } from "./latest-process";
+import { UserProgress, LiveTask } from "./latest-process";
 import { useDraftStore } from "./draft-store";
 import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { RunChangedFilesCard } from "./turn-changed-files-card";
 import { aggregateChanges } from "./aggregate-changes";
-import { AssistantTurnFooter, MessageActions, TurnProcessFold, RevealFold } from "./assistant-turn-footer";
+import { AssistantTurnFooter, MessageActions, RevealFold } from "./assistant-turn-footer";
 import type { AttachmentRef, ThreadInput } from "@workloom/contracts";
 import type { ModelSelection, Run, ServerProvider, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { FindHit } from "./thread-find";
@@ -95,6 +95,7 @@ function PendingConversationMessage({ runId, text, attachments = [], executionMe
 }
 
 type ConversationProps = {
+  stopRun?: { id: string; stop: () => void } | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
   onRetry?: ((input: RetryInput) => void) | undefined;
   providers: readonly ServerProvider[];
@@ -163,7 +164,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ stopRun, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t } = useTranslation("workbench");
   const { history, runs } = snapshot;
   const groups = useMemo(() => groupTurns(snapshot), [snapshot]);
@@ -185,7 +186,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>
       {m.role === "assistant" && <MessageActions markdown={m.text} />}
     </Fragment>)}
-    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn}
+    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn} stop={stopRun?.id === turn.run.id ? stopRun.stop : undefined}
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
@@ -197,7 +198,8 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
 
 function QueueEnd() { return useContext(ReviewQueue); }
 
-const ConversationTurn = memo(function ConversationTurn({ turn, current, stopping, providers, pendingMessage, onOpenDiff, onRetry, onFork, hit }: {
+const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, stopping, providers, pendingMessage, onOpenDiff, onRetry, onFork, hit }: {
+  stop: (() => void) | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
@@ -261,7 +263,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   const model = run.firstContext && (recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model);
   for (const message of messages.slice(split)) rows.push({
     id: message.role + "_message:" + message.messageId, message,
-    process: message.role === "assistant" && !/(?:^|\n)\s*(?:`{3,}|~{3,})(?:mermaid|html|htm)\b/i.test(message.text),
+    process: false,
     node: renderMessage(message, paths, multiple ? model : undefined, hit?.item === message.role + "_message:" + message.messageId,
       message.role === "assistant" ? { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" } : undefined),
   });
@@ -280,33 +282,23 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     }
   }
   const answer = rows.findLast(row => row.message?.role === "assistant");
-  const process = rows.filter(row => row !== answer && row.process && (!tasks.length || !row.message));
+  const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
   const inspection = <InspectionAction target={{ by: "run", id: run.id }} />;
+  const running = run.status === "running" && !stopping && current?.phase !== "waiting_request" && !current?.pendingRequests.length;
+  const match = process.find(step => step.id === hit?.item);
+  const calls = [...tools.values()];
+  const records = process.map(step => <div data-find-item={step.id} key={step.id}>{step.node}</div>);
   const content = rows.flatMap(row => {
-    if (row === process[0]) {
-      const children = <>
-      {details.isFetching && <output>{t("loading")}</output>}
-      {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
-      {process.map(step => <div data-find-item={step.id} key={step.id}>{step.node}</div>)}
-      </>;
-      if (tools.size) return [<LatestProcess key="process" calls={[...tools.values()]}
-        elapsed={run.status === "running" && current && !stopping && <WorkingTime start={run.startedAt ?? current.startedAt} />}
-        running={run.status === "running" && !stopping && !!current && !current.pendingRequests.length && current.phase !== "waiting_request"}
-        reveal={process.some(step => step.id === hit?.item)} onOpenChange={setExpanded}>{children}</LatestProcess>];
-      return [<TurnProcessFold key="process" running={!("finishedAt" in run)} count={process.length} duration={duration} onOpenChange={setExpanded} reveal={process.some(step => step.id === hit?.item)}>
-      {children}
-    </TurnProcessFold>];
-    }
-    if (process.includes(row)) return [];
+    if (row.process) return [];
     return [<Fragment key={row.id}><div data-find-item={row.id}>{row.node}</div>
-      {row === answer && row.message && <AssistantTurnFooter retryPending={retryPending} markdown={row.message.text} model={multiple ? undefined : model} duration={duration}
-        timestamp={new Date("finishedAt" in run ? run.finishedAt : run.createdAt).toLocaleString(i18n.language)}
+      {row === answer && row.message && "finishedAt" in run && <AssistantTurnFooter retryPending={retryPending} markdown={row.message.text} model={multiple ? undefined : model}
+        timestamp={new Date(run.finishedAt).toLocaleString(i18n.language)}
         branchCount={turn.branchCount}
-        onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
-        forkReason={"finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
-        details={<><RunDetails run={run} attempts={attemptGroup} />{inspection}</>}
-        onRetry={input && onRetry && "finishedAt" in run ? () => {
+        onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
+        forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
+        details={<>{records}<RunDetails run={run} attempts={attemptGroup} />{inspection}</>}
+        onRetry={input && onRetry ? () => {
           const retryMentions: ExecutionMentionMarkerEntry[] = [...(turn.executionMentions ?? [])];
           let legacyTargetAdded = false;
           if (turn.target) {
@@ -363,7 +355,15 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}
-    {!(tools.size && current && !stopping && run.status === "running") && (!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} detailsAction={!answer && inspection} />}
+    <UserProgress calls={calls} onToggle={setExpanded} reveal={!!match} deferred={!!turn.deferred && !details.data}
+        label={running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
+          : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
+          : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}>
+        {details.isFetching && <output>{t("loading")}</output>}
+        {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
+        {match && <div data-find-item={match.id}>{match.node}</div>}
+        {!answer && "finishedAt" in run && <><RunDetails run={run} attempts={attemptGroup} />{inspection}</>}
+      </UserProgress>
     {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
       events={rejected.map(record => ({ kind: "rejected", record }))} />}
     {content}
@@ -371,8 +371,10 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     {delegation && [...unmatched].filter(task => !delegation.decisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-    {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
+    {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
+    {running && <LiveTask calls={calls} plan={current?.plan} stop={stop} />}
+    {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
   </section>;
-}, (a, b) => a.current === b.current && a.stopping === b.stopping && a.providers === b.providers &&
+}, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.providers === b.providers &&
   a.pendingMessage === b.pendingMessage && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
   a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);

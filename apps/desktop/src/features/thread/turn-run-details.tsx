@@ -48,7 +48,7 @@ function resolveRunStartTime(run: Run, live: ThreadLiveSnapshot | null): string 
   return run.createdAt;
 }
 
-export const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
+export const WorkingTime = memo(function WorkingTime({ start, compact }: { start: string; compact?: boolean }) {
   const { t } = useTranslation("workbench");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -56,7 +56,7 @@ export const WorkingTime = memo(function WorkingTime({ start }: { start: string 
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
-  return <span className="whitespace-nowrap tabular-nums">{t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
+  return <span className="whitespace-nowrap tabular-nums">{compact ? formatDuration(seconds, t) : t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
 });
 
 export function RunDetails({ run, attempts }: { run: Run | MemberRunAttemptDetail; attempts: readonly DisplayAttempt[] }) {
@@ -93,7 +93,8 @@ export function RunDetails({ run, attempts }: { run: Run | MemberRunAttemptDetai
   </>;
 }
 
-export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction }: {
+export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction, labelOnly }: {
+  labelOnly?: boolean;
   detailsAction?: ReactNode;
   live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; hasAnswer: boolean;
 }) {
@@ -104,6 +105,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
     ? live.phase === "waiting_request" ? waitingLabelKey(live.pendingRequests) : phaseKeys[live.phase]
     : runLabelKeys[run.status];
   const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(phase);
+  if (labelOnly) return <>{label} {elapsed ?? (run.status === "running" && <WorkingTime compact start={resolveRunStartTime(run, live)} />)}</>;
   return (
     <Collapsible.Root>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary">

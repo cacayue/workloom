@@ -5,6 +5,7 @@ import { StreamReview, type Phase, type ReviewScope } from "./stream-review";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  livePlanSchema,
   threadsContract,
   type ThreadToolCall,
   runDiffSummarySchema,
@@ -226,18 +227,22 @@ function PreviousTurn() {
   );
 }
 function Demo({
+  concise = false,
   journal = false,
   delayed = false,
   initial = "运行中",
   opened = false,
   edge = false,
 }: {
+  concise?: boolean;
   journal?: boolean;
   delayed?: boolean;
   initial?: Phase;
   opened?: boolean;
   edge?: boolean;
 }) {
+  const [progress, progressTo] = useState(1);
+  const [loading, load] = useState(false);
   const [late, arrive] = useState(false);
   const [phase, set] = useState(initial);
   const [extra, extend] = useState(false);
@@ -319,6 +324,21 @@ function Demo({
   return (
     <div className="flex h-dvh flex-col-reverse">
       <StreamReview
+        concise={concise}
+        plan={livePlanSchema.parse(
+          !concise || loading || progress < 0
+            ? []
+            : [
+                {
+                  step: "核对计划文档",
+                  status: progress ? "completed" : "inProgress",
+                },
+                {
+                  step: "补齐索引和验收说明",
+                  status: progress ? "inProgress" : "pending",
+                },
+              ],
+        )}
         history={journal ? <PreviousTurn /> : undefined}
         approval={{
           ...approval,
@@ -359,10 +379,16 @@ function Demo({
               "</p>",
           },
         }))}
-        prompt={prompt}
-        first={first}
+        prompt={
+          concise
+            ? "核对本期计划，补齐文档索引和验收说明。请保留已有章节顺序，并检查每个入口是否指向对应的验收标准。"
+            : prompt
+        }
+        first={
+          concise ? "我会核对计划文档，把缺少的验收入口补到索引里。" : first
+        }
         last={last}
-        answered={answered || phase === "已完成"}
+        answered={(!concise && answered) || phase === "已完成"}
         elapsed={extra ? (phase === "已完成" ? "2:08" : "2:03") : "1:37"}
         phase={phase}
         open={opened}
@@ -370,15 +396,32 @@ function Demo({
         calls={
           snapshot(
             2,
-            steps.map((c, i) =>
-              phase === "运行中" && !answered && i === steps.length - 1
-                ? {
-                    ...c,
-                    status: "running",
-                    detail: delayed ? (c.detail ?? {}) : {},
-                  }
-                : c,
-            ),
+            concise
+              ? loading
+                ? []
+                : phase === "已完成"
+                  ? calls
+                  : [
+                      ...(progress !== 0 ? calls.slice(0, 3) : []),
+                      ...(phase === "运行中"
+                        ? [
+                            {
+                              ...calls[progress === 0 ? 0 : 7]!,
+                              status: "running" as const,
+                              detail: {},
+                            },
+                          ]
+                        : []),
+                    ]
+              : steps.map((c, i) =>
+                  phase === "运行中" && !answered && i === steps.length - 1
+                    ? {
+                        ...c,
+                        status: "running",
+                        detail: delayed ? (c.detail ?? {}) : {},
+                      }
+                    : c,
+                ),
           ).history?.flatMap((h) =>
             h.status === "available" ? h.value.toolCalls : [],
           ) ?? []
@@ -393,7 +436,10 @@ function Demo({
           aria-label="回放阶段"
           className="h-7 w-28 shrink-0 text-xs"
           value={phase}
-          onValueChange={set}
+          onValueChange={(value) => {
+            load(false);
+            set(value);
+          }}
           options={(
             [
               "连接中断",
@@ -407,7 +453,54 @@ function Demo({
             ] as const
           ).map((value) => ({ label: value, value }))}
         />
-        {delayed ? (
+        {concise ? (
+          <>
+            {[0, 1, -1].map((n) => (
+              <button
+                key={n}
+                onClick={() => {
+                  progressTo(n);
+                  load(false);
+                  set("运行中");
+                }}
+              >
+                {n < 0 ? "无计划" : n + "/2"}
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                load(false);
+                set("已完成");
+              }}
+            >
+              完成
+            </button>
+            <button
+              onClick={() => {
+                load(false);
+                set("执行失败");
+              }}
+            >
+              失败
+            </button>
+            <button
+              onClick={() => {
+                load(false);
+                set("等待审批");
+              }}
+            >
+              审批
+            </button>
+            <button
+              onClick={() => {
+                load(!loading);
+                set("运行中");
+              }}
+            >
+              {loading ? "收到进度" : "暂无进度"}
+            </button>
+          </>
+        ) : delayed ? (
           <button disabled={late} onClick={() => arrive(true)}>
             第 5 步失败回传
           </button>
@@ -463,3 +556,5 @@ export const Answer = {
     </main>
   ),
 };
+
+export const UserFirst = { render: () => <Demo concise /> };

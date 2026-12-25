@@ -44,7 +44,7 @@ export function ReviewTranscript({
     <>
       <article
         ref={article}
-        className="min-h-0 flex-1 overflow-auto"
+        className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable_both-edges]"
         onScroll={(e) => {
           const el = e.currentTarget;
           following.current =

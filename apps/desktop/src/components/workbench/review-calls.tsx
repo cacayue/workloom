@@ -20,7 +20,7 @@ function groupCalls(calls: readonly ThreadToolCall[]) {
 function CallRow({ call, step }: { call: ThreadToolCall; step: number }) {
   const detail = call.detail;
   return (
-    <details data-call={call.toolCallId}>
+    <details className="review-fold" data-call={call.toolCallId}>
       <summary className="cursor-pointer break-all rounded-sm px-2 py-0.5 hover:bg-subtle">
         第 {step} 步　{call.name}　{call.target}{" "}
         {call.status === "failed" && <span className="text-danger">失败</span>}
@@ -58,7 +58,7 @@ export function ReviewCalls({ calls }: { calls: readonly ThreadToolCall[] }) {
         if (first.status === "failed" || first.status === "declined")
           return rows;
         return (
-          <details key={key}>
+          <details className="review-fold" key={key}>
             <summary className="cursor-pointer rounded-sm px-2 py-0.5 hover:bg-subtle">
               <span className="inline-block w-20 tabular-nums">
                 {items.length === 1

@@ -134,12 +134,14 @@ const makeSessionRuntime = (options: {
     const baseInstructions = "Reference source files using paths relative to the current workspace or absolute paths inside it. Write previewable HTML and other artifacts inside that workspace. Do not use sandbox:/mnt/data/ links.";
     const instructions = options.openInput.orchestrationMcp?.staticInstructions;
     const developerInstructions = instructions ? baseInstructions + "\n\n" + instructions : baseInstructions;
+    const threadConfig = { "tools.update_plan.enabled": true };
     let activeSelection = options.openInput.selection;
     const ensureThread: ProviderSessionRuntime["ensureThread"] = (
       _input: ProviderEnsureThreadInput,
     ) =>
       options.client
         .request("thread/start", {
+          config: threadConfig,
           developerInstructions,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,
@@ -157,6 +159,7 @@ const makeSessionRuntime = (options: {
     ) =>
       options.client
         .request("thread/resume", {
+          config: threadConfig,
           developerInstructions,
           threadId: input.providerThreadId,
           cwd: options.openInput.policy.cwd,
@@ -260,6 +263,7 @@ const makeSessionRuntime = (options: {
       ensureThread,
       resumeThread,
       forkThread: ({ providerThreadId, keepThroughTurnId }) => options.client.request("thread/fork", {
+        config: threadConfig,
         threadId: providerThreadId, ...(keepThroughTurnId !== undefined && { lastTurnId: keepThroughTurnId }), cwd: options.openInput.policy.cwd,
         approvalsReviewer: options.policy.approvalsReviewer,
         approvalPolicy: options.policy.approvalPolicy, sandbox: options.policy.sandbox, model: activeSelection.model,
