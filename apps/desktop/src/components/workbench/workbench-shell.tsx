@@ -22,7 +22,7 @@ import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucid
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
 import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
-import { beginThreadOpen } from "@/features/thread/use-thread-stream";
+import { beginThreadOpen, useThreadAdmission } from "@/features/thread/use-thread-stream";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -186,7 +186,9 @@ export function WorkbenchShell() {
   const narrow = useBreakpoint(viewport);
   const overlayWidth = useBreakpoint(overlayViewport);
   const [desktopOpen, setDesktopOpen] = useState(!viewport.matches);
-  const activeParsed = activeId ? parseTabId(activeId) : null;
+  const selected = activeId ? parseTabId(activeId) : null;
+  const admission = useThreadAdmission(selected?.kind === "thread" ? selected.value : undefined);
+  const activeParsed = admission.ready ? selected : null;
   const activeThreadId = activeParsed?.kind === "thread" ? activeParsed.value : undefined;
   const activeBinding = activeThreadId ? index.byId.get(activeThreadId) : undefined;
   const binding = activeParsed?.kind === "draft"
@@ -263,6 +265,7 @@ export function WorkbenchShell() {
       }
       return;
     }
+    if (!admission.ready && !admission.error) return;
     drawerDestination.current = null;
     if (!closingDrawer.current) {
       if (destination !== tabs.historyIndex || surfaceModal) return;
@@ -284,7 +287,7 @@ export function WorkbenchShell() {
       return;
     }
     document.getElementById("thread-sidebar-toggle")?.focus();
-  }, [drawerOpen, surfaceModal, tabs.historyIndex, activeDraft]);
+  }, [drawerOpen, surfaceModal, tabs.historyIndex, activeDraft, admission]);
 
   const toggleSidebar = useCallback(() => {
     if (drawerOpen) return dismissDrawer();
@@ -483,7 +486,8 @@ export function WorkbenchShell() {
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
-            {activeId && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
+            {admission.error && <Banner role="alert" tone="amber"><DiagnosticError error={admission.error.cause} action="reconnect" /></Banner>}
+            {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
               model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting,

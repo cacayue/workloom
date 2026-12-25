@@ -21,6 +21,28 @@ type Opening = {
   authorized?: ThreadSnapshotWithHistory;
 };
 let opening: Opening | undefined;
+// Browser back/forward and direct links do not pass through the sidebar.
+export function useThreadAdmission(id: string | undefined) {
+  const initial = () => ({
+    id, ready: !id || !!getView(id)?.seeded ||
+      (opening?.id === id && !opening.controller.signal.aborted && !!opening.authorized),
+    error: null as { cause: unknown } | null,
+  });
+  const [state, setState] = useState(initial);
+  if (state.id !== id) setState(initial());
+  const pending = state.id === id && !state.ready && !state.error;
+  useEffect(() => {
+    if (!id || !pending) return;
+    const controller = new AbortController();
+    void checkedHistory(id, controller.signal, { throughSeq: getView(id)?.snapshot.throughSeq ?? 0 }).then(
+      () => { if (!controller.signal.aborted) setState({ id, ready: true, error: null }); },
+      cause => { if (!controller.signal.aborted) setState({ id, ready: false, error: { cause } }); },
+    );
+    return () => controller.abort();
+  }, [id, pending]);
+  return state;
+}
+
 export function beginThreadOpen(id: string | undefined, navigate: () => void) {
   opening?.controller.abort();
   opening = undefined;
