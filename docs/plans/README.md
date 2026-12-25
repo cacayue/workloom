@@ -3,6 +3,7 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [M1.11 · 桌面构建留存与委派工作树回收](2026-12-25-storage/PLAN.md) · [规划工作项](../work/m1.11-storage-plan.md)
 - [M1.10 · 对话流、右侧 Diff 与 120 Hz 呈现](2026-12-24-stream-diff/PLAN.md) · [文档工作项](../work/m1.10-stream-diff-plan.md)
 - [预设与 Crew · 对话填表设计](2026-12-24-configuration-assistant/PLAN.md) · [工作项](../work/configuration-assistant-design.md)
 - [验收能力复用与测试减半 V2（P0–P5）](2026-12-24-acceptance-reuse/PLAN.md) · [文档工作项](../work/m1.10-acceptance-reuse-plan.md)
