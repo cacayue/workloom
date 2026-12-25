@@ -1,3 +1,5 @@
+import type { InspectionSource } from "./run-evidence";
+import type { threads } from "./api";
 import type {
   DelegationMemberSummary,
   DelegationSummary,
@@ -47,4 +49,18 @@ export function memberReuseStatusMessage(
     default:
       return t("delegationObserve");
   }
+}
+
+export function matchOriginalMember(source: Extract<InspectionSource, { kind: "member" }>, { member, readable, runs }: Awaited<ReturnType<typeof threads.memberDetail>>) {
+  const task = member.tasks.find(item => item.delegationId === source.delegationId);
+  if (!readable || member.parentThreadId !== source.parentId || member.childThreadId !== source.id ||
+      !task || task.boundRunId !== source.runId || task.boundAttemptId !== source.attemptId) return null;
+  const settlement = runs.find(item => item.runId === source.runId);
+  if (source.runId && !settlement) return null;
+  if (task.executionRunId && (!source.attemptId || !task.followUpInputId || settlement?.inputId !== task.followUpInputId ||
+      !member.tasks.some(owner => owner.boundRunId === task.executionRunId && owner.boundAttemptId === source.attemptId &&
+        owner.delegationId !== task.delegationId && owner.resultReady))) return null;
+  const run = task.executionRunId ? runs.find(item => item.runId === task.executionRunId) : settlement;
+  if (source.attemptId && !run?.attempts.some(item => item.id === source.attemptId)) return null;
+  return { kind: "member" as const, id: member.childThreadId, name: task.title || task.role || task.handle, task, run };
 }

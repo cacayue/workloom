@@ -7,12 +7,11 @@ import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { readTurnProcess } from "./api";
-import { WorkingTime, RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
+import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
 import { RunReviewSummary } from "./run-review-tab";
 import { runReviewModel } from "./run-review-model";
 import { Button } from "@/components/ui/button";
 import { InspectionAction } from "./run-inspection";
-import { InspectionLocation } from "./live-run-inspection";
 import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DelegationContext } from "./delegation-context";
@@ -192,7 +191,6 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
       onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     <QueueEnd />
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
-    <InspectionLocation />
   </>;
 }
 
@@ -280,7 +278,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   const answer = rows.findLast(row => row.message?.role === "assistant");
   const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
-  const inspection = <InspectionAction target={{ by: "run", id: run.id }} />;
+  const inspection = <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />;
   const running = run.status === "running" && !stopping && current?.phase !== "waiting_request" && !current?.pendingRequests.length;
   const match = process.find(step => step.id === hit?.item);
   const calls = [...tools.values()];
@@ -312,7 +310,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         branchCount={turn.branchCount}
         onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
         forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
-        details={<>{records}{!onOpenReview && <><RunDetails run={run} attempts={attemptGroup} />{inspection}</>}</>}
+        details={records.length > 0 && records}
         onRetry={retry} />}
     </Fragment>];
   });
@@ -337,7 +335,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline pl-3 text-xs text-secondary">
-        <p>{t("restartSourceRun")} <code className="break-all">{sourceRunId}</code></p>
+        <InspectionAction target={{ by: "run", id: sourceRunId }} caption={t("restartSourceRun")} />
         {continuationPrompt && <p className="whitespace-pre-wrap break-words">{t("restartSystemPrompt")} <span data-i18n-preserve>{continuationPrompt}</span></p>}
       </CollapsiblePanel>
     </Collapsible.Root>}
@@ -359,7 +357,6 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         {details.isFetching && <output>{t("loading")}</output>}
         {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
-        {!answer && !onOpenReview && "finishedAt" in run && <><RunDetails run={run} attempts={attemptGroup} />{inspection}</>}
       </UserProgress>
     {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
       events={rejected.map(record => ({ kind: "rejected", record }))} />}
@@ -374,8 +371,8 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
     <div className="flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden">
       {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
-      {onOpenReview && <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, tools: tools.size }}
-        onOpen={() => onOpenReview(run.id)} />}
+      {onOpenReview ? <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, tools: tools.size }}
+        onOpen={() => onOpenReview(run.id)} /> : inspection}
     </div>
   </section>;
 }, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.providers === b.providers &&

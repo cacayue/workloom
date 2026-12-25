@@ -15,7 +15,7 @@ import { QueueTray } from "./queue-tray";
 import { LeaveRecovery } from "./recovery-exit";
 import { FrozenTarget } from "./project-input";
 import { InspectionAction } from "./run-inspection";
-import { InspectionLocation, LiveRunInspection } from "./live-run-inspection";
+import { LiveRunInspection } from "./live-run-inspection";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
 import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
@@ -117,20 +117,17 @@ export function Conversation(props: Parameters<typeof useConversationController>
         {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
       </details>
     </div>
-    {localDraft && <InspectionLocation />}
   </> : commandId && (failure?.kind === "sendRejected" || failure?.kind === "promoteRejected") ? <>
     <div className="flex flex-wrap items-center gap-x-3">
       <output className="text-amber">{tErr(failure.kind)}</output>
       <InspectionAction target={{ by: "command", id: commandId }} caption={t("inputCheck")} />
       <details><summary className="cursor-pointer">{t("inspectInspect")}</summary>{message}</details>
     </div>
-    {localDraft && <InspectionLocation />}
   </> : commandId ? <>
     <Banner tone="danger"><div className="flex items-center justify-between gap-2">
       <div className="min-w-0">{message || t("inspectReceipt")}</div>
       <InspectionAction target={{ by: "command", id: commandId }} />
     </div></Banner>
-    {localDraft && <InspectionLocation />}
   </> : message;
   const banners = (error || projectsFailed) ? (
     <>

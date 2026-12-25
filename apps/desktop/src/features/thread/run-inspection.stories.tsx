@@ -14,7 +14,7 @@ import { RunInspection } from "./run-inspection";
 import { inspectionFixture, previousContext, relatedRuns, type Scene } from "./run-inspection-fixtures";
 import { ContextHistory } from "./run-relationships";
 import { RuntimeRequestView } from "./runtime-request-card";
-import { RunDetails, RunRow } from "./turn-run-details";
+import { RunTechnicalDetails as RunDetails, RunRow } from "./turn-run-details";
 import type { Locate } from "./run-evidence";
 
 function Conversation({ scene = "done" }: { scene?: Scene }) {

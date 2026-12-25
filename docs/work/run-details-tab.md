@@ -12,7 +12,9 @@ ref: https://github.com/cacayue/workloom/issues/564
 - C1：线程顶部打开整段对话，运行卡定位本次运行。按轮查看用量和上下文事件，切回保留高亮并可返回原消息。
 - D1：整段先看最新占用和演进，本轮先看执行轨迹和上下文差量，按需展开用量，技术标识移入更多操作。
 ## 执行步骤（Tasks）
-- 仅制作同构 Story 和双主题宽窄屏评审，交用户签字；不接正式入口或 Host。
+- [x] 制作同构 Story，双主题、宽窄屏评审；D1 和 D-history-2 签字后接正式入口。
+- [x] 正式工作台统一运行详情入口和返回路径，本地实操并提交。
+- [ ] 合并后安装最新版本，交产品负责人实机签字。
 ## 验收证据
 A2 已退回：入口缺少信息卡，详情以文件差异为主，未能直接阅读 Trace。Story：design-only-runreviewtab--summary，点击摘要，切换文件差异，再返回原消息。组件与 Story 位于 apps/desktop/src/features/thread/run-review-tab{,.stories}.tsx。
 
@@ -30,3 +32,13 @@ C2 取代 C1，待签字。C1 第四轮只显示起止记录，计费用量无�
 D1 取代 C2，用户于 2026-12-25 确认此版 Story。design-only-runreviewtab--insights 展示最新一轮与选中轮次的区别，--fourth-run 首屏看 Trace，展开上下文变化、用量明细，更多按钮查看技术标识。容量与组成是独立示例，正式采集未接线。双主题 1440/400 宽 14 个场景 axe 自动检查及溢出检查无异常，逐轮返回、读取重试、技术详情 Esc 还焦和 ui:inspect 连续回放完成。tokens:check、check:fast、Storybook 构建通过，6007 占用，复用 6564 同包预览。
 
 [真实采集与接入计划](../plans/2026-12-25-conversation-insights/PLAN.md)单列后续开发。正式验收从普通对话卡进入本轮，再切整段、选历史轮并返回原消息；即使没有测量，也能看已有动作，不能把本轮用量当成当前占用。D1 签字不覆盖新增降级态或正式接线。
+
+### 正式工作台：统一右侧标签
+
+基线 `f2a86118`。独立复验反例 `e/rebase-performance/admission-yield-independent/timeline-dialog.png` 中，「更多运行操作 → 技术详情 → 执行时间轴」打开了额外弹层。现在时间轴、发送回执、恢复、队列和成员原记录都进入右侧「对话洞察」。线程顶部仍开整段趋势，消息卡仍开本轮轨迹。返回时间轴前的视图会还焦；文件差异继续从差异卡单独打开。
+
+正式桌面构建连接隔离 Host。用 E 的测点库副本核对 1440 × 900 和 400 × 900：时间轴读到派发至 Host 正文 2 ms，未测的首段可见保持未知；「上下文 → 查看前一轮」读回另一轮 4 ms。窄屏使用原检查器浮层，不出现额外运行详情弹层。D 的副本翻回 6 条历史样本，顶部仍是 3,304 / 272,000 Token，并还焦至「上下文记录」。
+
+用 A 的副本区分两条同名 Finch 原结果，核对成员历史、原触发按钮和切线程草稿；差异页读回 `-A-BASELINE` 和 `+A-APPROVED-564`。受控 Host 场景读回父线程 `command` / `input`、成员运行 / 失败 / 排队和当前待审批。原回执确认后清除恢复标记；尚无 Run 的输入仍显示排队。时间轴只读预览审批，办理仍从原请求入口。
+
+本机证据：`~/.local/share/agent/artifacts/Workloom/run-details/right-tab/`，含实操读回、截图和首次失败。验真路径沿用 [J-CONV-06](../../.agents/skills/verify/features/thread-workbench.md#对话与恢复)。首次验真发现队列回执返回的焦点异常和时间轴列宽溢出，修复后复查。E 的性能独立复验仍按[原门禁](conversation-insights-e.md)处理，不计入这次显示修复的通过项。

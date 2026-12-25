@@ -1,6 +1,5 @@
 import { RunReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
-import { DelegationContext } from "./delegation-context";
 import { ThreadRunReview } from "./thread-run-review";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { keepPreviousData, useQueryClient, useQuery } from "@tanstack/react-query";
@@ -25,7 +24,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const { t } = useTranslation("workbench");
   const view = useRef<HTMLDivElement>(null);
   const reviewOutlet = useContext(RunReviewOutlet);
-  const member = useContext(DelegationContext)?.originalMember;
+  const inspection = useRightPanelStore(state => state.inspection?.key === threadId ? state.inspection : null);
   const openReview = useCallback((runId: string) => {
     if (threadId) useRightPanelStore.getState().openRunReview(threadId, "run", runId);
   }, [threadId]);
@@ -184,16 +183,13 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
     observed.current = { threadId, lastFinished };
   }, [client, threadId, lastFinished]);
   return <>
-    {threadId && reviewOutlet?.dataset.reviewOwner === threadId && createPortal(
-      accessDenied ? <p className="p-4">{t("inspectUnavailable")}</p> :
-        <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
-          providers={props.providers} disconnected={!!props.error} onReturn={backToMessage} onRequest={backToRequest} member={member ? { open(source, origin) {
-            const run = view.current?.querySelector('[data-run-id="' + CSS.escape(origin.target.id) + '"]');
-            const button = run?.querySelector<HTMLButtonElement>("[data-review]");
-            if (!run) jump(origin.target.id);
-            member.open(source, button ? { ...origin, button } : origin);
-          } } : undefined} />,
-      reviewOutlet,
+    {(!inspection || inspection.returnToReview) && threadId && reviewOutlet?.node?.dataset.reviewOwner === threadId && createPortal(
+      <div hidden={!!inspection} className={inspection ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
+        {accessDenied ? <p className="p-4">{t("inspectUnavailable")}</p> :
+          <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
+            providers={props.providers} disconnected={!!props.error} onReturn={backToMessage} onRequest={backToRequest} />}
+      </div>,
+      reviewOutlet.node,
     )}
     {threadId && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
     <ProgressiveOutlineRail turns={turns} sideGutter={sideGutter} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
@@ -203,7 +199,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
-        <ServerConversation {...props} onOpenReview={reviewOutlet !== undefined && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
+        <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
           onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
         {offset !== undefined && <Button size="xs" disabled={page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>

@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { ReactNode, Ref } from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { CopyText } from "./code-block";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -214,6 +214,9 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
   const { dot, status, duration } = presentation(turn, t);
   const { page: evidence, status: readStatus, reload } = useRunReviewPage(target, read, turn.revision);
   const heading = useRef<HTMLHeadingElement>(null);
+  const moreActions = useRef<HTMLButtonElement>(null);
+  const openingInspection = useRef(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const readAgain = () => {
     heading.current?.focus({ preventScroll: true });
     reload();
@@ -232,19 +235,26 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
       <div className="flex items-center gap-2">
         {dot}<h3 ref={heading} tabIndex={-1} className="flex-1 text-page-title">{waiting ? t("reviewAwaitApproval") : status}</h3>
         <span className="text-page-title tabular-nums">{duration}</span>
-        <Popover.Root>
-          <Popover.Trigger render={<Button size="iconSm" aria-label={t("reviewMoreActions")} />}><Ellipsis /></Popover.Trigger>
+      <Popover.Root open={actionsOpen} onOpenChange={open => {
+        if (open) openingInspection.current = false;
+        setActionsOpen(open);
+      }}>
+        <Popover.Trigger ref={moreActions} render={<Button size="iconSm" aria-label={t("reviewMoreActions")} />}><Ellipsis /></Popover.Trigger>
           <Popover.Portal>
             <Popover.Positioner align="end" sideOffset={6} className="z-50">
-              <Popover.Popup className={popoverSurfaceClass("w-72 max-w-[90vw] space-y-1 p-2 text-body")}>
+            <Popover.Popup finalFocus={() => !openingInspection.current}
+              className={popoverSurfaceClass("w-72 max-w-[90vw] space-y-1 p-2 text-body")}>
                 <div><CopyText text={[question, status, duration, model].filter(Boolean).join(" · ")} label={t("reviewCopySummary")} showLabel /></div>
                 <div><CopyText text={diagnosticText} label={t("reviewCopyDiagnostics")} showLabel /></div>
                 <details className="max-h-64 overflow-auto border-t border-hairline p-2">
                   <summary className="cursor-pointer">{t("reviewDiagnostics")}</summary>
+                  {activity && <div className="mt-2"><InspectionAction target={target} returnToReview returnFocusRef={moreActions} onInspect={() => {
+                    openingInspection.current = true;
+                    setActionsOpen(false);
+                  }} /></div>}
                   {diagnostics.map(([label, value], i) => <p className="mt-2 break-all text-meta" key={i}>
                     <span className="block text-secondary">{label}</span><code>{value}</code></p>)}
                   {evidence?.gaps.includes("measurement_disabled") && <p>{t("reviewMeasurementOff")}</p>}
-                  {activity && evidence && <InspectionAction target={target} />}
                 </details>
               </Popover.Popup>
             </Popover.Positioner>

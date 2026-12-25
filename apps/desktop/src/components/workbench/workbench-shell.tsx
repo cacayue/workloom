@@ -186,6 +186,7 @@ export function WorkbenchShell() {
     ? drafts[activeParsed.value]?.binding ?? generalBinding : activeBinding ?? generalBinding;
   const threadKey = activeThreadId ?? "__draft__";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
+  const inspecting = useRightPanelStore(s => s.inspection?.key === threadKey);
   const memberOpen = memberThread === threadKey && !surfaceOpen;
   const surfaceModal = (surfaceOpen || memberOpen) && overlayWidth;
   const [compactQuery] = useState(() => window.matchMedia("(width < 1200px)"));
@@ -291,7 +292,7 @@ export function WorkbenchShell() {
     });
   }, []);
   function toggleSurface() {
-    if (document.getElementById("thread-inspector-panel")?.contains(document.activeElement)) {
+    if (!inspecting && document.getElementById("thread-inspector-panel")?.contains(document.activeElement)) {
       restoreSurfaceFocus();
     }
     togglePanel(threadKey);
@@ -314,7 +315,7 @@ export function WorkbenchShell() {
   }, [memberOpen, surfaceModal]);
   useOverlayFocus(surfaceModal ? "member-inspector" : drawerOpen ? "thread-sidebar" : null, () => {
     if (surfaceModal && memberOpen) closeMember();
-    else if (surfaceModal) { togglePanel(threadKey); restoreSurfaceFocus(); }
+    else if (surfaceModal) { togglePanel(threadKey); if (!inspecting) restoreSurfaceFocus(); }
     else dismissDrawer();
   }, surfaceModal && !memberOpen);
 
@@ -455,7 +456,7 @@ export function WorkbenchShell() {
                 )}
               </div>
             )}
-            {activeId && <RunReviewOutlet.Provider value={runReviewTarget}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
+            {activeId && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
               model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,

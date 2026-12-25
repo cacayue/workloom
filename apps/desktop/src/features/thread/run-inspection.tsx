@@ -1,6 +1,6 @@
 import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
 import { Activity, ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
-import { type Dispatch, type SetStateAction, createContext, useCallback, useContext, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useContext, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
@@ -10,9 +10,9 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { clock, facts, mergeInspectionPage, originalMessage, stageName, summary, type InspectionOrigin, type Locate } from "./run-evidence";
 import { ContextHistory, MemberHistory, type MemberReading } from "./run-relationships";
 import { RunTimeline } from "./run-timeline";
+import { OpenInspection } from "./run-inspection-context";
 
 type Trigger = { caption?: string; target: RunDetailsQuery; triggerRef?: Ref<HTMLButtonElement> };
-const OpenInspection = createContext<((origin: InspectionOrigin) => void) | null>(null);
 type Props = {
   presentation?: "fixed" | { outlet: HTMLDivElement | null; dismissRef: RefObject<(() => void) | null> };
   onReviewed?: ((target: RunDetailsQuery, page: RunDetailsPage) => void) | undefined;
@@ -36,9 +36,10 @@ const reasons = {
   input_anchor_incomplete: "inspectAnchor", attempt_anchor_incomplete: "inspectAnchor", handoff_incomplete: "inspectAnchor",
 } as const;
 
-function InspectionBody({ stable, page, target, locate, reading, setReading }: {
+export function InspectionBody({ stable, page, target, locate, reading, setReading, diagnostics }: {
   stable: boolean; page: RunDetailsPage; target: RunDetailsQuery; locate: Locate | undefined; reading: MemberReading;
   setReading: Dispatch<SetStateAction<MemberReading>>;
+  diagnostics?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const offsets = useRef<Partial<Record<View, number>>>({});
@@ -59,8 +60,8 @@ function InspectionBody({ stable, page, target, locate, reading, setReading }: {
         </p>}
       </div>
       {approval && locate && typeof runId === "string" &&
-        <Button variant="outline" onClick={() => locate({ kind: "approval", id: runId,
-          attemptId: typeof run?.wait_attempt_id === "string" ? run.wait_attempt_id : null })}>
+        <Button variant="outline" onClick={event => locate({ kind: "approval", id: runId,
+          attemptId: typeof run?.wait_attempt_id === "string" ? run.wait_attempt_id : null }, event.currentTarget)}>
           {t("inspectApproval")} <ArrowUpRight aria-hidden="true" />
         </Button>}
     </div>
@@ -77,20 +78,26 @@ function InspectionBody({ stable, page, target, locate, reading, setReading }: {
         const id = item.id;
         return typeof id === "string" && <div className="flex flex-wrap items-center justify-between gap-1" key={id}>
           <code className="break-all text-meta">{id}</code>
-          {locate && <Button size="xs" onClick={() => locate({ kind: "run", id })}>{t("runDetails")} <ArrowUpRight aria-hidden="true" /></Button>}
+          {locate && <Button size="xs" onClick={event => locate({ kind: "run", id }, event.currentTarget)}>{t("runDetails")} <ArrowUpRight aria-hidden="true" /></Button>}
         </div>;
       })}
       {showViews && (view === "timeline" ? <RunTimeline page={page} observations={observations} />
         : view === "context" ? <ContextHistory page={page} locate={locate} />
         : <MemberHistory page={page} locate={locate} reading={reading} setReading={setReading} />)}
-      {(run || !refusal) && <p className="break-all text-meta text-secondary">
+      {(run || !refusal) && <details className="text-meta text-secondary"><summary className="cursor-pointer">{t("reviewDiagnostics")}</summary>
+        <div className="mt-1 space-y-1 break-all">{diagnostics ?? <p>
         {run || target.by === "run" ? t("runIdLabel") : t(target.by === "input" ? "inspectInput" : target.by === "thread" ? "inspectThread" : "inspectCommand")} <code>{run?.id ?? target.id}</code>
-      </p>}
+        </p>}</div>
+      </details>}
     </div>
   </>;
 }
 
-export function InspectionAction({ target, triggerRef, caption }: Trigger) {
+export function InspectionAction({ target, triggerRef, caption, returnFocusRef, onInspect, returnToReview = false }: Trigger & {
+  returnToReview?: boolean;
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
+  onInspect?: () => void;
+}) {
   const open = useContext(OpenInspection);
   const { t } = useTranslation("workbench");
   const { by, id } = target;
@@ -107,7 +114,10 @@ export function InspectionAction({ target, triggerRef, caption }: Trigger) {
   const compact = !caption && target.by !== "run";
   const label = caption ?? t(compact ? "inspectInspect" : "inspectTimeline");
   return open && <Button ref={triggerRef ?? followDispatch} size={compact ? "iconSm" : "sm"} variant={compact ? "ghost" : "outline"}
-    className="font-sans" aria-label={label} title={label} onClick={event => open({ target, button: event.currentTarget })}>
+    className="font-sans" aria-label={label} title={label} onClick={event => {
+      onInspect?.();
+      open({ target, button: returnFocusRef?.current ?? event.currentTarget }, returnToReview);
+    }}>
     <Activity className="size-3.5" aria-hidden="true" />{!compact && label}
   </Button>;
 }
@@ -215,7 +225,7 @@ function InspectionEntry(props: Props) {
         </div>
       </header>
       {target && page && (page.entries.length > 0 || page.gaps.length > 0) ?
-        <InspectionBody stable={!!props.presentation} reading={reading} setReading={setReading} target={target} page={page} locate={props.onLocate && (source => { close(); props.onLocate?.(source); })} /> :
+        <InspectionBody stable={!!props.presentation} reading={reading} setReading={setReading} target={target} page={page} locate={props.onLocate && ((source, button) => { close(); props.onLocate?.(source, button); })} /> :
         <div className="flex flex-col items-center gap-4 px-4 py-12 text-body text-secondary">
           <output>{state === "loading" ? t("inspectReading") : state === "error" ? t("inspectError") :
             state === "unavailable" ? t("inspectUnavailable") : t("inspectEmpty")}</output>

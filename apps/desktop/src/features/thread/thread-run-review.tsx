@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConversationInsightsPage, PendingRequest, ServerProvider, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { HISTORY_PAGE, readTurnProcess, threads } from "./api";
 import { projectRunReview, runReviewModel, type ReviewExecution } from "./run-review-model";
 import { RunReviewDetail, RunReviewOverview, type ReviewTurn } from "./run-review-tab";
 import type { InspectionSource } from "./run-evidence";
-import type { OriginalMember } from "./original-member";
+import { LocateOriginal } from "./run-inspection-context";
 import { AttemptUsageReading, InsightReadStatus } from "./run-insight-readings";
 import { SessionInsightHistory } from "./session-insight-history";
 import { useAttemptInsights, useConversationInsights } from "./use-conversation-insights";
@@ -61,13 +61,13 @@ function LiveAttemptUsage({ owner, execution, head, disconnected, revoke }: {
   return <AttemptUsageReading attempts={attempts} usage={usage} pending={head.gaps.includes("recording_pending")} onOpen={() => setOpened(true)} />;
 }
 
-export function ThreadRunReview({ threadId, projectId, tail, snapshot, live, disconnected, providers, onReturn, onRequest, member }: {
+export function ThreadRunReview({ threadId, projectId, tail, snapshot, live, disconnected, providers, onReturn, onRequest }: {
   threadId: string; projectId: string | null | undefined; tail: ThreadSnapshotWithHistory | undefined; snapshot: ThreadSnapshotWithHistory | undefined;
   live: ThreadLiveSnapshot | null; disconnected: boolean; providers: readonly ServerProvider[];
   onReturn: (runId: string | undefined) => void; onRequest: (request: PendingRequest) => boolean;
-  member: Pick<OriginalMember, "open"> | undefined;
 }) {
   const { t } = useTranslation("workbench");
+  const locateOriginal = useContext(LocateOriginal);
   const tab = useRightPanelStore(state => state.byThreadId[threadId]?.tabs.find(item => item.kind === "run-review"));
   const [overviewOffset, setOverviewOffset] = useState<number>();
   const recent = tail?.runs.at(-1);
@@ -151,10 +151,8 @@ export function ThreadRunReview({ threadId, projectId, tail, snapshot, live, dis
               {insights.head && projectId !== undefined && <LiveAttemptUsage owner={{ threadId, projectId }} execution={execution}
                 head={insights.head} disconnected={disconnected} revoke={insights.revoke} />}
             </>}
-            onRequest={onRequest} onMember={member ? (source, button) => {
-              if (source.parentId !== threadId) return;
-              useRightPanelStore.getState().setPanelOpen(threadId, false);
-              member.open(source, { button, target: detail.target });
+            onRequest={onRequest} onMember={locateOriginal ? (source, button) => {
+              if (source.parentId === threadId) locateOriginal(source, { button, target: detail.target });
             } : undefined} />
         </> : history.isError ? <div className="space-y-2"><p role="alert">{t("inspectError")}</p>
           <Button variant="outline" onClick={() => void history.refetch()}>{t("inspectRetry")}</Button></div>

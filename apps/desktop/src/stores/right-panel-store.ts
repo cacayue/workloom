@@ -50,6 +50,9 @@ interface Panel { open: boolean; activeTabId: string | null; tabs: readonly Insp
 export const emptyPanel: Panel = { open: false, activeTabId: null, tabs: [] };
 interface Store {
   byThreadId: Record<string, Panel>;
+  inspection: { key: string; owner: string; returnToReview: boolean } | null;
+  openInspection(key: string, owner: string, returnToReview: boolean): void;
+  endInspection(key: string, owner: string): void;
   openRunReview(key: string, scope: InspectorRunReviewTab["scope"], runId?: string): void;
   openDiffTab(key: string, scope: DiffScope, runId?: string, path?: string): void;
   setDiffScope(key: string, id: string, scope: DiffScope): void;
@@ -76,15 +79,26 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
     const tabs = panel.tabs.filter(t => t.id !== from?.id || from.id === id);
     return { open: true, activeTabId: id, tabs: old ? tabs.map(t => t.id === id ? tab : t) : [...tabs, tab] };
   }
+  function showReview(panel: Panel, scope?: InspectorRunReviewTab["scope"], runId?: string): Panel {
+    const previous = panel.tabs.find(tab => tab.kind === "run-review");
+    const tab: InspectorRunReviewTab = { id: "run-review", kind: "run-review", title: "Insights",
+      scope: scope ?? previous?.scope ?? "thread", runId: runId ?? previous?.runId };
+    return { open: true, activeTabId: tab.id,
+      tabs: previous ? panel.tabs.map(item => item.id === tab.id ? tab : item) : [...panel.tabs, tab] };
+  }
   return {
     byThreadId: {},
-    openRunReview: (key, scope, runId) => update(key, panel => {
-      const previous = panel.tabs.find(tab => tab.kind === "run-review");
-      const tab: InspectorRunReviewTab = { id: "run-review", kind: "run-review", title: "Insights",
-        scope, runId: runId ?? previous?.runId };
-      return { open: true, activeTabId: tab.id,
-        tabs: previous ? panel.tabs.map(item => item.id === tab.id ? tab : item) : [...panel.tabs, tab] };
-    }),
+    inspection: null,
+    openInspection: (key, owner, returnToReview) => {
+      set({ inspection: { key, owner, returnToReview } });
+      update(key, panel => showReview(panel));
+    },
+    endInspection: (key, owner) => set(state =>
+      state.inspection?.key === key && state.inspection.owner === owner ? { inspection: null } : state),
+    openRunReview: (key, scope, runId) => {
+      set(state => state.inspection?.key === key ? { inspection: null } : state);
+      update(key, panel => showReview(panel, scope, runId));
+    },
     openDiffTab: (key, scope, runId, path) => update(key, p => openDiff(p, scope, runId, path)),
     setDiffScope: (key, id, scope) => update(key, p => {
       const from = p.tabs.find(t => t.id === id);

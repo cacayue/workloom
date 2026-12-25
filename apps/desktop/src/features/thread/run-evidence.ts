@@ -8,15 +8,16 @@ export type InspectionSource =
   | { kind: "member"; id: string; parentId: string; delegationId: string; runId: string | null; attemptId: string | null }
   | { kind: "approval"; id: string; attemptId: string | null }
   | { kind: "run"; id: string };
-export type Locate = (source: InspectionSource) => void;
+export type Locate = (source: InspectionSource, button: HTMLButtonElement) => void;
 export type InspectionOrigin = { target: RunDetailsQuery; button: HTMLButtonElement; offset?: number };
 
 export function originalMessage({ target, button }: InspectionOrigin) {
-  if (button.isConnected && target.by !== "input") return button;
+  if (button.checkVisibility() && target.by !== "input") return button;
   // A queued input can become a Run, or a running row can become an answer while the panel is open.
   const attr = target.by === "run" ? "data-run-id" : "data-input-id";
-  const turn = target.by !== "command" && document.querySelector<HTMLElement>(`[${attr}="${CSS.escape(target.id)}"]`);
-  return turn || (button.isConnected ? button : document.getElementById("message-input"));
+  const turn = target.by === "command" ? null : document.querySelector<HTMLElement>(`[${attr}="${CSS.escape(target.id)}"]`);
+  return turn?.querySelector<HTMLElement>("[data-review]") || turn ||
+    (button.checkVisibility() ? button : document.getElementById("message-input"));
 }
 
 export function mergeInspectionPage(previous: RunDetailsPage | undefined, next: RunDetailsPage) {

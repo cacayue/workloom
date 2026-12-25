@@ -5,12 +5,12 @@ import type {
 import { CircleStop, GitBranch, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
 import { ServerConversation } from "./conversation-stream";
-import { LiveRunInspection, InspectionLocation } from "./live-run-inspection";
+import { LiveRunInspection } from "./live-run-inspection";
+import { MemberDisposition } from "./member-disposition";
 import { InspectionAction } from "./run-inspection";
 import { api } from "@/api/orpc-client";
 import type { SendClick } from "@/api/send-measurement";
@@ -141,7 +141,7 @@ export function DelegationMember({ historical, task, member, view, result, onRes
   }
   const queue = snapshot.inputs?.filter(input => input.status === "queued" ||
     input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
-  return <LiveRunInspection requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}
+  return <LiveRunInspection key={snapshot.thread.id} requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}
     revision={JSON.stringify([snapshot.throughSeq, view.live?.phase, view.live?.pendingRequests.length])}>
     {held && <QueueTray items={[]} heldRun queueState="paused" queuePauseReason="user_stop" canSteer={false}
       busy={busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
@@ -202,11 +202,11 @@ export function DelegationMember({ historical, task, member, view, result, onRes
         )}
       </div>
     </details>}
-    {historical ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} /> : snapshot.runs.length ?
+    {historical ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
       <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
         isStopping={() => false} pendingMessage={undefined}
         onOpenDiff={(runId, path) => setDiff({ runId, path })} />
-    : <><p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p><InspectionLocation /></>}
+    : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
     {diff && <MemberDiff snapshot={snapshot} {...diff} onClose={() => setDiff(undefined)} />}
     {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
       <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
@@ -226,28 +226,4 @@ export function DelegationMember({ historical, task, member, view, result, onRes
       <InspectionAction target={{ by: "command", id: view.sendFailure.commandId }} />
     </div></Banner>}
   </LiveRunInspection>;
-}
-
-export function MemberDisposition({ disposition }: {
-  disposition: NonNullable<DelegationResultView["resultDisposition"]>;
-}) {
-  const { t } = useTranslation("workbench");
-  return <div className="flex flex-wrap items-center gap-1.5 text-xs text-secondary">
-    <span>{t("delegationDispositionHeading")}:</span>
-    <Badge tone={disposition.disposition === "adopted" ? "sage" : disposition.disposition === "rejected" ? "danger" : "amber"}>
-      {t(
-        disposition.disposition === "adopted"
-          ? "delegationDispositionAdopted"
-          : disposition.disposition === "rejected"
-            ? "delegationDispositionRejected"
-            : "delegationDispositionPending",
-      )}
-    </Badge>
-    {disposition.candidateRef && (
-      <span data-i18n-preserve className="font-mono-code text-primary">{disposition.candidateRef}</span>
-    )}
-    {disposition.note && (
-      <span data-i18n-preserve className="break-words">{disposition.note}</span>
-    )}
-  </div>;
 }

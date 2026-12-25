@@ -17,7 +17,7 @@ export function useOverlayFocus(id: string | null, dismiss: () => void, focusClo
       'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
     )).filter(el => el.tabIndex >= 0 && el.getClientRects().length && !el.closest("[inert]"));
     const initialTarget =
-      panel.querySelector<HTMLElement>("[data-overlay-initial-focus]")
+      Array.from(panel.querySelectorAll<HTMLElement>("[data-overlay-initial-focus]")).find(el => el.getClientRects().length)
       ?? (!focusClose && panel.tabIndex === -1 ? panel : null)
       ?? panel.querySelector<HTMLElement>("[data-overlay-close]")
       ?? controls()[0];

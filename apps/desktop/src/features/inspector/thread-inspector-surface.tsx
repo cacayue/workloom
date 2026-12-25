@@ -80,6 +80,7 @@ export function ThreadInspectorSurface({
   const byThreadId = useRightPanelStore(s => s.byThreadId);
   const panel = byThreadId[threadKey] ?? emptyPanel;
   const actions = useRightPanelStore.getState();
+  const inspecting = useRightPanelStore(s => s.inspection?.key === threadKey);
   const width = useUiStore(s => s.rightSurfaceWidth);
   const tab = panel.tabs.find(t => t.id === panel.activeTabId) ?? panel.tabs[0];
   const canRead = threadKey !== "__draft__" && (!threadsLoaded || !!resolveThread(threadKey));
@@ -302,7 +303,7 @@ export function ThreadInspectorSurface({
       {...panel}
       tabs={panel.tabs.map(item => item.kind === "run-review" ? { ...item, title: t("reviewTitle") } :
         item.kind === "diff" && item.scope === "turn" ? { ...item, title: t("diffTurn") } : item)}
-      runReviewContent={canRead && panel.open && tab?.kind === "run-review" &&
+      runReviewContent={(canRead || inspecting) && panel.open && tab?.kind === "run-review" &&
         <div key={threadKey} ref={runReviewTarget} data-review-owner={threadKey} className="flex min-h-0 flex-1 flex-col" />}
       modal={modal && !attach}
       width={width}
@@ -314,7 +315,10 @@ export function ThreadInspectorSurface({
       onReloadFile={handleReloadFile}
       onCopyPath={value => void navigator.clipboard.writeText(value)}
       onRevealFile={window.workloomDesktop && threadKey !== "__draft__" ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
-      onClosePanel={() => { actions.setPanelOpen(threadKey, false); restoreFocus(); }}
+      onClosePanel={() => {
+        actions.setPanelOpen(threadKey, false);
+        if (!inspecting) restoreFocus();
+      }}
       onCloseTab={id => actions.closeTab(threadKey, id)}
       onSelectTab={id => actions.selectTab(threadKey, id)}
       onChangeViewMode={(id, mode) => actions.setFileViewMode(threadKey, id, mode)}
