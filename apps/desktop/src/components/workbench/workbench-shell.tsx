@@ -22,6 +22,7 @@ import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucid
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
 import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
+import { beginThreadOpen } from "@/features/thread/use-thread-stream";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -370,6 +371,7 @@ export function WorkbenchShell() {
 
   function selectFromSidebar(id: WorkbenchTabId) {
     const target = parseTabId(id);
+    if (id !== activeId) beginThreadOpen(target.kind === "thread" ? target.value : undefined);
     const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
     if (at) useUiStore.getState().markThreadVisited(target.value, at);
     openTab(id);

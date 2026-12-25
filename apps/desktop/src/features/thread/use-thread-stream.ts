@@ -11,6 +11,24 @@ import { isThreadNotFound } from "./thread-failure";
 import { clearView, getView, onViewCleared, putView, touchView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
+// Only a committed navigation starts this read. The mounted stream takes ownership;
+// an unclaimed response is never published to the view cache.
+let opening: { id: string; controller: AbortController; result: ReturnType<typeof threads.snapshot> } | undefined;
+export function beginThreadOpen(id: string | undefined) {
+  opening?.controller.abort();
+  opening = undefined;
+  if (!id || getView(id)) return;
+  const controller = new AbortController();
+  const result = threads.snapshot(id, controller.signal);
+  opening = { id, controller, result };
+  const unsubscribe = onViewCleared(id, () => controller.abort());
+  const release = () => {
+    unsubscribe();
+    if (opening?.result === result) opening = undefined;
+  };
+  void result.then(release, release);
+}
+
 function isDelegationRelevantChange(
   previous: ThreadSnapshotWithHistory,
   next: ThreadSnapshotWithHistory,
@@ -68,7 +86,9 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const setError = (value: { cause: unknown } | null) => {
       setErrorState(value ? { scope: id, session: activeSession, cause: value.cause } : null);
     };
-    const controller = new AbortController();
+    const initial = opening?.id === id ? opening : undefined;
+    if (initial) opening = undefined;
+    const controller = initial?.controller ?? new AbortController();
     const signal = controller.signal;
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
@@ -102,7 +122,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
       try {
-        const value = await threads.snapshot(id!, signal);
+        const value = await (request === 1 && initial ? initial.result : threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
         if (value.thread.id !== id) throw new Error("Unexpected thread snapshot");
         snapshotReceived(value);
