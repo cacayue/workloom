@@ -4,7 +4,6 @@
 }
 .paper-scale #thread-sidebar [aria-current=true] {
   border-color: transparent;
-  box-shadow: inset 2px 0 var(--text-primary);
 }
 .paper-scale #thread-sidebar [aria-current=true] .truncate:first-child { font-weight: 600; }
 .paper-scale #thread-sidebar .truncate:first-child { font-size: 13px; line-height: 18px; }

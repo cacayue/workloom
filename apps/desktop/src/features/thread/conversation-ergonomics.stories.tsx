@@ -72,14 +72,14 @@ const BASE_TURNS: readonly PreviewTurn[] = [
     },
     processSteps: [
       { id: "p2-1", kind: "read", summary: "核对 T3 TimelineMinimap 与 Codeg useConversationOutline" },
-      { id: "p2-2", kind: "thinking", summary: "按左侧自然空位宽度做三档自适应（>=216px 博客目录，48-215px 横杠+悬停预览，<48px 隐藏）" },
+      { id: "p2-2", kind: "thinking", summary: "按左侧自然空位宽度做三档自适应（>=216px 博客目录，48-215px 横杠+悬停预览，<48px 紧凑横杠）" },
     ],
     assistantMarkdown: `利用居中 \`760px\` 正文列左侧的自然空位做三档自适应：
 
 - **宽屏（左侧空位 ≥ 216px）**：直接常驻显示博客式目录，零挤压正文。
 - **中屏（48–215px）**：显示 T3 风格极简横杠，悬停弹出「加粗提问标题 + 3 行回答摘要」预览卡。
-- **窄屏（< 48px）**：自动隐藏，同时活跃对话底栏移除冗余的项目/工作树/权限行，彻底消除遮挡。`,
-    answerSnippet: "利用居中 760px 正文列左侧的自然空位做三档自适应：宽屏显式博客目录，中屏横杠 + 悬停双层预览卡，窄屏自动隐藏。",
+- **窄屏（< 48px）**：显示紧贴左缘的紧凑横杠，仍可定位对话轮次。`,
+    answerSnippet: "利用居中 760px 正文列左侧的自然空位做三档自适应：宽屏显式博客目录，中屏横杠 + 悬停双层预览卡，窄屏显示紧凑横杠。",
     forkSupported: true,
   },
 ];
@@ -216,7 +216,7 @@ export const ForkedThreadBanner: Story = {
 export const NarrowViewport: Story = {
   args: {
     projectName: "MyAgent",
-    threadTitle: "窄屏自动隐藏目录与底栏零遮挡验证",
+    threadTitle: "窄屏紧凑目录与底栏零遮挡验证",
     turns: BASE_TURNS,
     outlineMode: "auto",
   },

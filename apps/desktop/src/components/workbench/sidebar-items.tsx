@@ -11,7 +11,7 @@ const rowActionStyle = "motion-crossfade absolute pointer-events-none group-hove
 
 export function SidebarTime({ value }: { value: string }) {
   const { t, i18n } = useTranslation("workbench");
-  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-[10.5px] text-muted group-hover:invisible group-focus-within:invisible">
+  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-[10.5px] text-muted group-hover:invisible group-has-[:focus-visible]:invisible">
     {formatTime(value, i18n.language, t("now"))}
   </time>;
 }
