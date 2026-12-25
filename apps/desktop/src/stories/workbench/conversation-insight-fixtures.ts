@@ -7,7 +7,8 @@ import { delegationScenario } from "./delegation-story-fixtures";
 import type { InsightsReader } from "@/features/thread/use-conversation-insights";
 import type { ReviewPageReader } from "@/features/thread/use-run-review-page";
 
-export type InsightScene = "overview" | "cancelled" | "missing" | "retry" | "approval" | "loading" | "empty" | "read-failed" | "revoked";
+export type InsightScene = "overview" | "cancelled" | "collaboration" | "missing" | "retry" | "approval" |
+  "loading" | "empty" | "read-failed" | "revoked" | "usage-loading" | "usage-read-failed";
 const startTime = Date.parse("2026-12-25T08:20:00Z");
 const at = (seconds: number) => new Date(startTime + seconds * 1000).toISOString();
 const error = { message: "导出日期的边界检查未通过。" };
@@ -51,24 +52,24 @@ export function insightFixtures(scene: InsightScene, threadId: string) {
   const alternate = threadId === "export-follow-up";
   const empty = scene === "empty" || alternate;
   const working = scene === "approval";
+  const delegation = scene === "collaboration" && !empty ? delegationScenario("default") : undefined;
   const first = run("date-review", threadId, 10, scene === "retry" ? "failed" : "succeeded");
   const second = run("filename-review", threadId, 87, working ? "running" : scene === "retry" ? "succeeded" : "cancelled");
   const notice = run("result-notice", threadId, 140, "succeeded");
   const queued = run("queued-input", threadId, 162, "queued");
-  const runs = empty ? [] : [first, second, ...(!working && scene !== "retry" ? [notice, queued] : [])];
+  const runs = empty ? [] : [first, second, ...(delegation ? [notice] : []), ...(!working && scene !== "retry" ? [queued] : [])];
   const pending = working && !empty && request ? [request] : [];
-  const delegation = delegationScenario("default");
-  const members = !empty && !working && scene !== "retry" ? delegation.tasks.slice(1).map((member, index) => ({
-    ...member, parentThreadId: threadId, parentRunId: notice.id,
+  const members = delegation?.tasks.slice(1).map((member, index) => ({
+    ...member, parentThreadId: threadId, parentRunId: first.id,
     taskSummary: index === 0 ? "核对跨日区间" : "核对超长店名",
-  })) : [];
+  })) ?? [];
   const records = runs.filter(item => item.status !== "queued").map((item, index) => {
     const turnId = "turn-" + (index + 1);
     const tools = item === notice ? [] : calls(item.status === "failed" || item.status === "cancelled", turnId);
     const reply = item === notice ? "收到跨日区间的核对结果，另一项仍在执行。" : item.status === "cancelled"
       ? "已保留停止前的调用和退出码。" : item.status === "failed" ? "" : "导出检查已记录。";
     const messages = reply ? [{ messageId: "reply-" + index, providerTurnId: turnId, role: "assistant", text: reply }] : [];
-    const startedAt = item.createdAt;
+    const startedAt = item === first ? at(17) : item.createdAt;
     return {
       tools, messages,
       attempt: { ...binding, id: "attempt-" + (index + 1), runId: item.id, dispatchedAt: startedAt,
@@ -77,18 +78,22 @@ export function insightFixtures(scene: InsightScene, threadId: string) {
         ...tools.map((tool, step) => ({ seq: index * 20 + step + 1, kind: "tool_call" as const, refId: tool.toolCallId,
           startedAt: at((Date.parse(startedAt) - startTime) / 1000 + step * 2 + 1) })),
         ...(item === second ? pending.map(item => ({ seq: 29, kind: "request" as const, refId: item.id, startedAt: at(100) })) : []),
-        ...messages.map(item => ({ seq: index * 20 + 11, kind: "assistant_message" as const, refId: item.messageId,
-          startedAt: at((Date.parse(startedAt) - startTime) / 1000 + 16) })),
+        ...messages.map(message => ({ seq: index * 20 + 11, kind: "assistant_message" as const, refId: message.messageId,
+          startedAt: at((Date.parse(startedAt) - startTime) / 1000 + (item === first ? 10 : 16)) })),
       ] satisfies RunTimelineEntry[],
     };
   });
   const firstMember = members[0];
   const resultLink = firstMember && { delegationId: firstMember.id, boundRunId: firstMember.boundRunId, boundAttemptId: firstMember.boundAttemptId };
-  const prompts = ["核对订单导出的日期边界。", scene === "retry" ? "重试：核对订单导出的日期边界。" : "检查超长店名会不会吞掉扩展名。", "", "最后检查导出列顺序。"];
+  const prompts = runs.map(item => item === first ? "核对订单导出的日期边界。" : item === second
+    ? scene === "retry" ? "重试：核对订单导出的日期边界。" : "检查超长店名会不会吞掉扩展名。"
+    : item === queued ? "最后检查导出列顺序。" : "");
+  const firstAttempt = { ...binding, id: "attempt-1-initial", runId: first.id, dispatchedAt: first.createdAt,
+    native: { kind: "unobserved" }, dispatch: { kind: "possiblyDelivered", loss: null } };
   const snapshot = threadsContract.snapshot["~orpc"].outputSchema!.parse({
     thread: { ...row, id: threadId, title: alternate ? "复核导出列顺序" : "核对订单导出" },
     throughSeq: 100, bindings: [binding], runs, pendingRequests: pending,
-    attempts: records.map(item => item.attempt), delegations: { items: members, notDispatched: [] },
+    attempts: empty ? [] : [firstAttempt, ...records.map(item => item.attempt)], delegations: { items: members, notDispatched: [] },
     timelineByRun: Object.fromEntries(records.map(item => [item.attempt.runId, item.timeline])),
     inputs: runs.map((item, index) => ({
       ...input(item, prompts[index]!),
@@ -124,15 +129,26 @@ export function insightFixtures(scene: InsightScene, threadId: string) {
     gaps: scene === "missing" && !empty ? ["collector_loss", "attempt_unobserved"] : [],
   });
   const earlier = conversationInsightsPageSchema.parse({
-    entries: [windowEntry(6, 25, 18000), windowEntry(5, 5, 15000)], nextBefore: null,
+    entries: [
+      { seq: 6, sample: { ...common(6, 27), kind: "usage", scope: "attempt", basis: "codex_total_delta", unit: "token",
+        precision: "reported", runId: first.id, attemptId: "attempt-1", coverage: "complete", reason: null,
+        counts: { input: 24130, output: 802, cacheRead: 18000, cacheWrite: null, cacheReadIncludedInInput: true } } },
+      { seq: 5, sample: { ...common(5, 16), kind: "usage", scope: "attempt", basis: "codex_total_delta", unit: "token",
+        precision: "reported", runId: first.id, attemptId: firstAttempt.id, coverage: "partial", reason: "incomplete",
+        counts: { input: 9200, output: 135, cacheRead: null, cacheWrite: null, cacheReadIncludedInInput: true } } },
+      windowEntry(4, 5, 15000),
+    ], nextBefore: null,
     latestWindow: windowEntry(15, 175, 59379, "export-b"), latestAttempt: head.latestAttempt, gaps: head.gaps,
   });
   let failed = false;
   const read: InsightsReader = async (query, signal) => {
     const { before } = conversationInsightsQuerySchema.parse(query);
-    if (scene === "loading" && !alternate) return new Promise((_, reject) =>
+    if (!alternate && (scene === "loading" || (scene === "usage-loading" && before !== undefined))) return new Promise((_, reject) =>
       signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
-    if (scene === "read-failed" && !failed && !alternate) { failed = true; throw new Error("Read failed"); }
+    if (!failed && !alternate && (scene === "read-failed" || (scene === "usage-read-failed" && before !== undefined))) {
+      failed = true;
+      throw new Error("Read failed");
+    }
     if (scene === "revoked" && before !== undefined) return "unavailable";
     return before === undefined ? head : earlier;
   };
@@ -152,5 +168,5 @@ export function insightFixtures(scene: InsightScene, threadId: string) {
   const patch = diffPatchResponseSchema.parse({
     path: filename, status: "modified", patch: "@@ -1 +1 @@\n- return base.slice(0, limit);\n+ return base.slice(0, limit - ext.length) + ext;",
   });
-  return { snapshot, read, readRun, diff, patch, providers: [provider], prompts, records, children: delegation.snapshots };
+  return { snapshot, read, readRun, diff, patch, providers: [provider], prompts, records, children: delegation?.snapshots ?? {} };
 }

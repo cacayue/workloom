@@ -50,23 +50,47 @@ function ToolRow({ entries, finished }: { entries: readonly ToolActivity[]; fini
       </li>)}
     </ol>,
   }}>
-    <div className="flex items-baseline gap-2">
+    <span className="flex items-baseline gap-2">
       <time dateTime={first.at} className="shrink-0 font-mono text-meta text-secondary">{clock(first.at).slice(0, 8)}</time>
-      <p className="min-w-0 break-words">{title}{entries.length > 1 && <span className="ml-1.5 text-meta text-secondary">×{entries.length}</span>}</p>
-    </div>
-    {tool && (tool.status !== "completed" || tool.target || tool.detail?.command) && <p className="truncate pl-17 text-meta text-secondary">
+      <span className="min-w-0 break-words">{title}{entries.length > 1 && <span className="ml-1.5 text-meta text-secondary">×{entries.length}</span>}</span>
+    </span>
+    {tool && (tool.status !== "completed" || tool.target || tool.detail?.command) && <span className="block truncate pl-17 text-meta text-secondary">
       {tool.status !== "completed" && <span className={tool.status === "failed" ? "text-danger" : undefined}>{status(tool)} · </span>}
       {tool.detail?.command ?? tool.target}
-    </p>}
+    </span>}
   </InsightDetailRow>;
 }
 
-function UsageValues({ head, owner, runId, attempts, read, revoke, disconnected }: {
+function RunUsage({ head, owner, runId, attempts, read, revoke, disconnected }: {
   head: ConversationInsightsPage; owner: Parameters<typeof useAttemptInsights>[0]; runId: string; attempts: readonly string[];
   read: InsightsReader; revoke: () => void; disconnected: boolean;
 }) {
+  const { t } = useTranslation("workbench");
+  const region = useRef<HTMLElement>(null);
   const usage = useAttemptInsights(owner, runId, attempts, head, read, true, disconnected, revoke);
-  return <AttemptUsageValues attempts={attempts} usage={usage} pending={head.gaps.includes("recording_pending")} />;
+  const pending = attempts.length > 0 && head.gaps.includes("recording_pending");
+  const reportable = [...usage.entries.values()].some(sample => sample.counts !== null);
+  const title = t("reviewRunUsage");
+  return <section ref={region} tabIndex={-1} aria-label={title}>
+    {reportable ? <InsightDetailRow id="usage" detail={{
+      title, content: <AttemptUsageValues attempts={attempts} usage={usage} pending={pending} />,
+    }}>
+      <span className="block text-section">{title}</span>
+      <span className="block text-meta text-secondary">{usage.failed ? t("reviewInsightsErrorKept")
+        : [t("reviewInput"), t("reviewCache"), t("reviewOutput")].join(" · ")}</span>
+    </InsightDetailRow> : <div className="space-y-1 px-2 py-1.5" data-run-usage-status="">
+      <h4 className="text-section">{title}</h4>
+      {usage.failed ? <div className="flex flex-wrap items-center gap-2 text-meta text-secondary">
+        <p role="alert">{t("reviewRunUsageReadFailed")}</p>
+        <Button size="xs" variant="outline" onClick={() => {
+          region.current?.focus({ preventScroll: true });
+          usage.retry();
+        }}>{t("reviewRetry")}</Button>
+      </div> : usage.loading || pending
+        ? <output className="block text-meta text-secondary">{t("reviewRunUsageLoading")}</output>
+        : <p className="text-meta text-secondary">{t("reviewUsageUnknown")}</p>}
+    </div>}
+  </section>;
 }
 
 export function ConversationInsightRun({ execution, title, model, reader, owner, disconnected, read, readRun,
@@ -144,18 +168,13 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
             title: name,
             content: <><p>{state.label}</p>{member.taskSummary && <p>{member.taskSummary}</p>}</>,
           }} action={member.childThreadId && <Button size="iconSm" aria-label={openLabel} onClick={event => onMember(member, event.currentTarget)}><ArrowUpRight aria-hidden="true" /></Button>}>
-            <p className="truncate">{name}</p>
-            <p className={"text-meta " + state.textClass}>{state.label}</p>
+            <span className="block truncate">{name}</span>
+            <span className={"block text-meta " + state.textClass}>{state.label}</span>
           </InsightDetailRow></li>;
         })}</ul>
       </section>}
-      {head && attempts.length > 0 ? <InsightDetailRow id="usage" detail={{
-        title: t("reviewCumulativeUsage"),
-        content: <UsageValues head={head} owner={owner} runId={run.id} attempts={attempts} read={read} revoke={reader.revoke} disconnected={disconnected} />,
-      }}>
-        <p className="text-section">{t("reviewCumulativeUsage")}</p>
-        <p className="text-meta text-secondary">{[t("reviewInput"), t("reviewCache"), t("reviewOutput")].join(" · ")}</p>
-      </InsightDetailRow> : reader.status === "ready" && <p className="text-meta text-secondary">{t("reviewUsageUnknown")}</p>}
+      {head && <RunUsage head={head} owner={owner} runId={run.id} attempts={attempts}
+        read={read} revoke={reader.revoke} disconnected={disconnected} />}
       <InsightReadStatus reader={reader} disconnected={disconnected} onRetry={() => heading.current?.focus({ preventScroll: true })} />
       {readStatus === "loading" && <output className="text-meta text-secondary">{t("reviewRead")}</output>}
       {readStatus === "error" && <div className="flex flex-wrap items-center gap-2"><p role="alert">{t("reviewReadErrorKept")}</p>

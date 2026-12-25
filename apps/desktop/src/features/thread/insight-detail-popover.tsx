@@ -4,6 +4,7 @@ import { createContext, useContext, useId, useLayoutEffect, useRef, useState, ty
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { cn } from "@/lib/cn";
 import { CopyText } from "./code-block";
 
 type Detail = { title: string; content: ReactNode; copy?: string };
@@ -46,7 +47,7 @@ export function InsightDetailScope({ children, visible = true, authorized = true
   </DetailHandle.Provider>;
 }
 
-// Make the entire row a context target, with a separate named keyboard/pointer trigger.
+// One native detail button; the optional navigation action is its sibling.
 export function InsightDetailRow({ detail, children, action, id: rowId }: {
   detail: Detail; children: ReactNode; action?: ReactNode; id?: string;
 }) {
@@ -54,17 +55,20 @@ export function InsightDetailRow({ detail, children, action, id: rowId }: {
   const id = useId();
   const anchor = useRef<HTMLDivElement>(null);
   const handle = useContext(DetailHandle)!;
-  return <div ref={anchor} data-insight-row={rowId ?? ""} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover has-[[aria-expanded=true]]:bg-active"
-    onContextMenu={event => { event.preventDefault(); handle.open(id); }}>
-    <div className="min-w-0 flex-1">{children}</div>
-    {action}
+  return <div ref={anchor} data-insight-row={rowId ?? ""} className="relative isolate min-w-0">
     <Popover.Trigger handle={handle} id={id} payload={{ ...detail, id, anchor }}
-      render={<Button size="iconSm" className="shrink-0 text-secondary" aria-label={t("reviewOpenDetail", { title: detail.title })} />}
+      render={<Button className="h-auto min-h-9 w-full justify-start gap-2 whitespace-normal px-2 py-1.5 text-left text-body font-normal text-primary aria-expanded:bg-active"
+        title={t("reviewOpenDetail", { title: detail.title })} />}
+      onContextMenu={event => { event.preventDefault(); handle.open(id); }}
       onKeyDown={event => {
         if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
           event.preventDefault();
           handle.open(id);
         }
-      }}><ListCollapse aria-hidden="true" /></Popover.Trigger>
+      }}>
+      <span className={cn("min-w-0 flex-1", action && "mr-6")}>{children}</span>
+      <ListCollapse aria-hidden="true" className="shrink-0 text-secondary" />
+    </Popover.Trigger>
+    {action && <span className="absolute right-8 top-1/2 z-10 flex -translate-y-1/2">{action}</span>}
   </div>;
 }

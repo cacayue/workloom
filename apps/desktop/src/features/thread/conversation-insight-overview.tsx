@@ -100,11 +100,6 @@ export function ConversationInsightOverview({ reader, projection, disconnected, 
   const pages = reader.head ? [reader.head, ...reader.older] : [];
   const { points, segments, gaps, lost } = sessionHistory(pages);
   const canPlot = points.some(({ sample }) => sample.kind === "compaction" || sample.used !== null);
-  const usage = pages.flatMap(page => page.entries.flatMap(({ sample }) => sample.kind === "usage" ? [sample] : []));
-  const tracked = projection.rounds.flatMap(round => round.executions.flatMap((item, index) =>
-    usage.some(sample => sample.runId === item.run.id && item.attempts.some(attempt => attempt.id === sample.attemptId))
-      ? [{ id: item.run.id, label: [reviewHeading(round, t), round.executions.length > 1 &&
-          t("reviewExecution", { order: index + 1 })].filter(Boolean).join(" · ") }] : []));
 
   useLayoutEffect(() => {
     if (reader.status === "unavailable" && paging.current) region.current?.focus({ preventScroll: true });
@@ -118,11 +113,11 @@ export function ConversationInsightOverview({ reader, projection, disconnected, 
         renderSelection={(_, label) => <InsightDetailRow id="observation" detail={{
           title: t("reviewSelectedObservation"), content: <><p>{label}</p><p className="text-meta text-secondary">{t("reviewSessionNoRun")}</p></>,
         }}>
-          <p className="text-meta text-secondary [overflow-wrap:anywhere]" data-session-selection="">{label}</p>
+          <span className="block text-meta text-secondary [overflow-wrap:anywhere]" data-session-selection="">{label}</span>
         </InsightDetailRow>} />}
       {points.length > 0 && <InsightDetailRow id="context" detail={{
         title: t("reviewSessionHistory"), content: <ContextPoints points={points} />,
-      }}><p className="text-section">{t("reviewSessionHistory")}</p></InsightDetailRow>}
+      }}><span className="block text-section">{t("reviewSessionHistory")}</span></InsightDetailRow>}
       <InsightReadStatus reader={reader} disconnected={disconnected} gaps={gaps.filter(gap => gap !== "collector_loss" || !canPlot)}
         onRetry={() => { paging.current = true; region.current?.focus({ preventScroll: true }); }} />
       {reader.nextBefore !== null && <Button size="xs" variant="outline" data-load-context="" disabled={reader.status !== "ready" || disconnected}
@@ -133,11 +128,6 @@ export function ConversationInsightOverview({ reader, projection, disconnected, 
       {projection.partial && <p className="text-meta text-secondary">{t("reviewPartialRounds")}</p>}
       {!projection.rounds.length && <p className="text-secondary">{t("reviewNoRuns")}</p>}
       <ol>{projection.rounds.slice().reverse().map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
-      {tracked.length > 0 && <div className="border-t border-hairline pt-3">
-        <h4 className="text-meta text-secondary">{t("reviewCumulativeUsage")}</h4>
-        {tracked.map(({ id, label }) => <Button key={id} size="sm" className="h-auto max-w-full whitespace-normal text-left"
-          onClick={event => choose(id, event.currentTarget)}><ArrowUpRight aria-hidden="true" />{label}</Button>)}
-      </div>}
     </section>
   </div>;
 }

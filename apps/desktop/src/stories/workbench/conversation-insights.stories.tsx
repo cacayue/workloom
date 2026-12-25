@@ -131,10 +131,13 @@ function story(scene: InsightScene, runId?: string): StoryObj<typeof Candidate> 
 export const Overview = story("overview");
 export const CompletedRun = story("overview", "date-review");
 export const CancelledRun = story("cancelled", "filename-review");
-export const MemberNotice = story("overview", "result-notice");
+export const Collaboration = { ...story("collaboration", "date-review"), name: "成员协作（有委派）" };
 export const Retry = story("retry", "filename-review");
 export const Approval = story("approval", "filename-review");
 export const MissingSamples = story("missing");
+export const UsageUnknown = story("missing", "filename-review");
+export const UsageLoading = story("usage-loading", "date-review");
+export const UsageReadFailed = story("usage-read-failed", "date-review");
 export const Loading = story("loading");
 export const Empty = story("empty");
 export const ReadFailed = story("read-failed");

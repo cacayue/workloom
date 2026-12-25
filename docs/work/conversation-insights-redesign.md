@@ -13,7 +13,7 @@ ref: https://github.com/cacayue/workloom/issues/591
 
 - [x] Story 整段以最新窗口为主；选历史点、补页和查看运行不改顶部。未知不报百分比，断点不插值。
 - [x] Story 本次常驻状态、时长、调用数和失败摘要；通知、重试、成员、审批与原消息各归其位，Diff 独立。
-- [x] Story 右键或键盘打开单个锚定详情；切行不推移，内滚可复制，Esc 还焦，外点关闭，换线程或撤权不残留。
+- [x] Story 同一行左键、右键或键盘打开单个锚定详情；切行不推移，内滚可复制，Esc 还焦，外点关闭，换线程或撤权不残留。
 - [ ] 产品负责人批准本次提交的 Story 设计；批准后才接正式路由和 Host。
 - [ ] 正式接入、合回里程碑后人工验收。
 
@@ -25,12 +25,22 @@ ref: https://github.com/cacayue/workloom/issues/591
 
 ## 本轮签字入口
 
-[整段对话](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--overview) · [取消运行与工具失败](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--cancelled-run)。
+[整段对话](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--overview) · [取消运行与工具失败](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--cancelled-run) · [成员协作（有委派）](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--collaboration)。
 离线包和评审页位于本机 `~/.local/share/agent/artifacts/MyAgent/insight-dsh-1225/story-review/`。预览服务停止后，按 [Storybook 离线预览说明](../../apps/desktop/.storybook/README.md) 启动归档的 `storybook/` 目录。
 
 [候选组件](../../apps/desktop/src/features/thread/conversation-insight-panel.tsx) · [Story 与入口](../../apps/desktop/src/stories/workbench/conversation-insights.stories.tsx)。评审请注明批准的提交，或指出要退回的操作与画面。
 
-## 开发自检
+## 验收证据
+
+### 人工反馈修订
+
+旧候选 `c3a6127f` 中，趋势下的日期行和上下文记录左击都没有打开浮层；普通预览含成员通知，整段有重复的累计用量链接，完成运行还会打开空用量。首次复现保留在评审目录的 `row-revision/first-feedback.json`。
+
+日期和 Token 摘要没有单独的点击逻辑。所有详情行使用同一个整行按钮，右键与键盘也打开同一浮层；原成员入口单独操作。普通预览不再注入成员和通知，协作 Story 只在拥有委派的运行展示成员。整段删去重复运行链接，本次运行用量按 Run 与 Attempt 查历史页；没有可报告数据时只显示状态，读取失败可重新读取。
+
+同候选在明暗主题及宽窄屏回放。日期正文、上下文标题、行内空白、图标、轨迹和用量均可打开；复制与原成员跳转各执行一次，Esc 回到触发行。用量验证了无数据、读取中、失败后重新读取和撤权；重试场景的两次历史尝试分别显示 9,200 与 24,130 输入 Token，不混入另一次运行的 64,823。开发取证见 `row-revision/final/`。
+
+### 初版开发自检（`c3a6127f`）
 
 - `pnpm tokens:check`、`pnpm run check:fast`、`pnpm storybook:build` 通过。Story 双主题以 1440×900 和 400×900 检查；浮层另查 320×640。正式路由和真实 Host 留到签字后验收。
 - 选历史点、补页、进入旧运行再返回，顶部一贯为 18.1%，选点、滚动位置及原运行行焦点保留。缺占用只显示 258,400 Token 容量，未定位丢样不连线。
