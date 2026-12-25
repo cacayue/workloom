@@ -115,6 +115,7 @@ function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onS
           <li key={node.id}>
             <button
               type="button"
+              data-file-link=""
               onClick={event => onSelectFile(node.file.path, event.currentTarget)}
               style={{ paddingLeft: paddingLeft + 18 }}
               className={cn(
@@ -137,6 +138,7 @@ function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onS
 }
 
 export interface TurnDiffTreeCardProps {
+  readonly heading?: React.ReactNode;
   readonly duration?: string | null | undefined;
   readonly summary: RunDiffSummary;
   readonly defaultOpen?: boolean | undefined;
@@ -147,6 +149,7 @@ export interface TurnDiffTreeCardProps {
 
 export function TurnDiffTreeCard({
   summary,
+  heading,
   duration,
   defaultOpen = true,
   activePath,
@@ -155,9 +158,11 @@ export function TurnDiffTreeCard({
 }: TurnDiffTreeCardProps) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(defaultOpen);
-  const [expandedDirs, setExpandedDirs] = useState<ReadonlySet<string>>(() => new Set());
-
   const tree = useMemo(() => buildTurnDiffTree(summary.files), [summary.files]);
+  const [expandedDirs, setExpandedDirs] = useState<ReadonlySet<string>>(() => new Set(
+    summary.files.length <= 5 ? tree.map(node => node.id) : [],
+  ));
+
 
   if (summary.total.fileCount === 0 && summary.files.length === 0) {
     return null;
@@ -176,11 +181,12 @@ export function TurnDiffTreeCard({
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <section
         aria-label={t("diffCard")}
-        className="material-specular w-fit max-w-full overflow-hidden rounded-lg border border-hairline bg-surface"
+        className={cn("material-specular max-w-full overflow-hidden border border-hairline bg-surface", heading ? "w-full rounded-xl shadow-sm" : "w-fit rounded-lg")}
       >
-        <header className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1">
+        <header className={cn("flex flex-wrap items-center justify-between gap-2", heading ? "bg-subtle px-3 py-2" : "px-2.5 py-1")}>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-primary">
+            {heading}
+            <span className={heading ? "text-xs text-secondary" : "text-xs font-medium text-primary"}>
               {t("diffCount", { count: summary.total.fileCount })}
             </span>
             {duration && <span className="text-meta text-muted tabular-nums">{duration}</span>}
@@ -208,7 +214,7 @@ export function TurnDiffTreeCard({
             >
               <ChevronsUpDown aria-hidden="true" className="size-3.5 text-secondary" />
             </Collapsible.Trigger>
-            <Button size="sm" onClick={event => onOpenDiff(event.currentTarget)}>
+            <Button data-file-link="" className={heading ? "border border-hairline bg-surface" : undefined} size="sm" onClick={event => onOpenDiff(event.currentTarget)}>
               <FileDiff aria-hidden="true" className="size-3.5 text-secondary" />
               <span>{t("diffOpen")}</span>
             </Button>

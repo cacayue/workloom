@@ -36,7 +36,8 @@ const components: Components = {
     return links.render(href ?? "", children, threadId || links.threadKey, basePath);
   },
   img: function Image({ src, alt }) {
-    return <SafeMarkdownImage threadId={useContext(BodyContext).threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
+    const { threadId } = useContext(BodyContext);
+    return <SafeMarkdownImage zoomable threadId={threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
   },
   pre: function Fence({ node, children }) {
     const { streaming, reveal } = useContext(BodyContext);

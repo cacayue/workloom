@@ -1,3 +1,6 @@
+import { QueueReview, ReviewComposer } from "./review-composer";
+import { ReviewText, ReviewTranscript } from "./review-transcript";
+import { SettingsSelect } from "@/components/ui/settings-control-rows";
 import { StreamReview, type Phase, type ReviewScope } from "./stream-review";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
@@ -8,6 +11,7 @@ import {
   diffPatchResponseSchema,
 } from "@workloom/contracts";
 import {
+  approval,
   at,
   row,
   binding,
@@ -188,34 +192,57 @@ function Original() {
   );
 }
 
-const working = runDiffSummarySchema.parse({
-  source: "git-working",
-  files: [
-    { path: "local.ts", status: "modified", additions: 1, deletions: 1 },
-    { path: "old.txt", status: "deleted", additions: 0, deletions: 1 },
-    {
-      path: "guide.md",
-      oldPath: "readme.md",
-      status: "renamed",
-      additions: 0,
-      deletions: 0,
-    },
-  ],
-  total: { fileCount: 3, truncated: false, additions: 1, deletions: 2 },
-});
+function PreviousTurn() {
+  return (
+    <section className="space-y-5 border-b border-hairline pb-6">
+      <div className="text-center text-xs text-secondary">
+        12 月 24 日 · 14:30
+      </div>
+      <details className="ml-auto max-w-full rounded-xl bg-subtle px-4 py-3 sm:max-w-[80%]">
+        <summary className="cursor-pointer">
+          检查计划文档，列出验收缺口。
+        </summary>
+        <p className="mt-2">
+          以 milestone/m1.10
+          为基线，只读检查索引、执行流、差异和验收文档。保留原有性能预算，列出需要人工确认的内容，不提交变更。
+        </p>
+      </details>
+      <ReviewText
+        text={[
+          "索引缺少**联合验收入口**。其余三份文档已有相互引用。",
+          "> 本轮仅检查文档，不修改工作区。",
+          "| 文件 | 结果 |\n| --- | --- |\n| `PLAN.md` | 缺少链接 |\n| `03-acceptance.md` | 可访问 |",
+          "建议在索引追加以下链接：",
+          "```md\n[联合验收](./03-acceptance.md)\n```",
+          "```mermaid\nflowchart LR\n A[计划索引] --> B[联合验收]\n```",
+          "![验收流程示意](/api/attachments/stack.png/content)",
+        ].join("\n\n")}
+      />
+
+      <p className="text-xs text-secondary">
+        Codex · GPT-6.3-Astra · 低　 36 秒
+      </p>
+    </section>
+  );
+}
 function Demo({
+  journal = false,
+  delayed = false,
   initial = "运行中",
   opened = false,
   edge = false,
 }: {
+  journal?: boolean;
+  delayed?: boolean;
   initial?: Phase;
   opened?: boolean;
   edge?: boolean;
 }) {
+  const [late, arrive] = useState(false);
   const [phase, set] = useState(initial);
   const [extra, extend] = useState(false);
   const [answered, answer] = useState(false);
-  const [scopes] = useState<ReviewScope[]>(() => {
+  const [turn] = useState<ReviewScope>(() => {
     const failures = new Set(["失败.md"]);
     const exceptions = [
       "失败.md",
@@ -233,73 +260,105 @@ function Demo({
       })),
       total: { fileCount: 239, truncated: true },
     });
-    return [
-      {
-        label: "本轮变更",
-        summary: edge ? limited : summary,
-        load: async (path) => {
-          if (edge) {
-            await new Promise((r) => setTimeout(r, 650));
-            if (failures.delete(path)) {
-              throw Error("读取失败");
-            }
-            const index = exceptions.indexOf(path);
-            return diffPatchResponseSchema.parse({
-              path,
-              ...(index >= 2 && index <= 4
-                ? {
-                    skipReason: ["binary", "too_large", "not_found"][index - 2],
-                  }
-                : { patch: index === 1 ? "" : patches[0]!.patch }),
-              truncated: index === 5,
-            });
+    return {
+      label: "本轮变更",
+      summary: edge ? limited : summary,
+      load: async (path) => {
+        if (edge) {
+          await new Promise((r) => setTimeout(r, 650));
+          if (failures.delete(path)) {
+            throw Error("读取失败");
           }
-          return patches.find((p) => p.path === path)!;
-        },
-      },
-      {
-        label: "上一轮",
-        summary: runDiffSummarySchema.parse({
-          ...summary,
-          runId: "run-1",
-          files: [{ ...files[0], additions: 1 }],
-          total: { fileCount: 1, additions: 1, deletions: 0, truncated: false },
-        }),
-        load: async (path) =>
-          diffPatchResponseSchema.parse({
+          const index = exceptions.indexOf(path);
+          return diffPatchResponseSchema.parse({
             path,
-            patch: "@@ -0,0 +1 @@\n+上一轮：草案",
-          }),
+            ...(index >= 2 && index <= 4
+              ? {
+                  skipReason: ["binary", "too_large", "not_found"][index - 2],
+                }
+              : { patch: index === 1 ? "" : patches[0]!.patch }),
+            truncated: index === 5,
+          });
+        }
+        return patches.find((p) => p.path === path)!;
       },
-      {
-        label: "工作区",
-        summary: working,
-        load: async (path) =>
-          diffPatchResponseSchema.parse({
-            path,
-            patch:
-              path === "old.txt"
-                ? "@@ -1 +0,0 @@\n-已停用的说明"
-                : path === "guide.md"
-                  ? ""
-                  : "@@ -9999,2 +99999,2 @@\n-const stage = 'draft';\n+const stage = 'review';\n " +
-                    "longIdentifier".repeat(20),
-          }),
-      },
-    ];
+    };
   });
-  const steps = extra
-    ? [
-        ...calls,
-        ...Array.from({ length: 20 }, (_, i) => ({
-          ...calls[i % 3]!,
-          toolCallId: String(12 + i),
-        })),
-      ]
-    : calls;
+  const steps = delayed
+    ? Array.from({ length: 21 }, (_, i): ThreadToolCall => {
+        const call = calls[i % calls.length]!;
+        if (i === 4)
+          return late
+            ? call
+            : {
+                ...call,
+                status: "running",
+                detail: { command: "rg 验收 docs/PLAN.md" },
+              };
+        return {
+          ...call,
+          toolCallId: String(i + 1),
+          status: "completed",
+          name: "bash",
+          target: "git status -sb",
+          detail: {
+            command:
+              "/bin/bash -lc 'export PATH=$HOME/bin:$PATH; git status -sb'",
+          },
+        };
+      })
+    : extra
+      ? [
+          ...calls,
+          ...Array.from({ length: 20 }, (_, i) => ({
+            ...calls[i % 3]!,
+            toolCallId: String(12 + i),
+          })),
+        ]
+      : calls;
   return (
     <div className="flex h-dvh flex-col-reverse">
       <StreamReview
+        history={journal ? <PreviousTurn /> : undefined}
+        approval={{
+          ...approval,
+          kind: "approval",
+          prompt: "允许更新 docs/PLAN.md 中的验收索引吗？",
+          allowedDecisions: ["accept", "decline"],
+        }}
+        members={(phase === "并行委派" || initial === "并行委派" || journal
+          ? ["文档审阅", "链接核对"]
+          : []
+        ).map((title, i) => ({
+          title,
+          childThreadId: "member-" + i,
+          agent: "Codex",
+          running: i === 1 && ["并行委派", "运行中"].includes(phase),
+          elapsed: i ? "01:01" : "00:36",
+          assignment: i
+            ? "核对四份文档中的相对链接，列出需要复验的目标。"
+            : "检查计划索引与四份文档的验收说明。",
+          activity: i
+            ? ["并行委派", "运行中"].includes(phase)
+              ? "正在检查相对链接"
+              : "已标出待复验链接"
+            : "已核对 4 份文档",
+          body:
+            "| 验收项 | 结果 |\n|---|---|\n| " +
+            title +
+            " | " +
+            (i ? "待复验" : "通过") +
+            " |\n\n[查看验真报告](report.html)\n\n![验收截图](/api/attachments/stack.png/content)",
+          report: {
+            path: "report.html",
+            source:
+              "<h2>" +
+              title +
+              "</h2><p>" +
+              (i ? "仍有链接待复验" : "四份文档均已核对") +
+              "</p>",
+          },
+        }))}
         prompt={prompt}
         first={first}
         last={last}
@@ -307,13 +366,17 @@ function Demo({
         elapsed={extra ? (phase === "已完成" ? "2:08" : "2:03") : "1:37"}
         phase={phase}
         open={opened}
-        scopes={scopes}
+        turn={turn}
         calls={
           snapshot(
             2,
             steps.map((c, i) =>
               phase === "运行中" && !answered && i === steps.length - 1
-                ? { ...c, status: "running", detail: {} }
+                ? {
+                    ...c,
+                    status: "running",
+                    detail: delayed ? (c.detail ?? {}) : {},
+                  }
                 : c,
             ),
           ).history?.flatMap((h) =>
@@ -324,48 +387,79 @@ function Demo({
           set(["停止", "拒绝"].includes(a) ? "已停止" : "运行中")
         }
       />
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-hairline bg-subtle px-4 text-xs text-secondary">
+      <div className="flex h-9 shrink-0 items-center gap-3 overflow-x-auto whitespace-nowrap border-b border-hairline bg-subtle px-4 text-xs text-secondary">
         <span className="max-sm:hidden">情景回放</span>
-        <select
+        <SettingsSelect<Phase>
           aria-label="回放阶段"
-          className="bg-subtle"
+          className="h-7 w-28 shrink-0 text-xs"
           value={phase}
-          onChange={(e) => set(e.target.value as Phase)}
-        >
-          {[
-            "运行中",
-            "等待审批",
-            "等待输入",
-            "并行委派",
-            "已停止",
-            "已完成",
-          ].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        {["追加 20 步", "追加正文", "结算"].map((label, i) => (
-          <button
-            key={label}
-            className="disabled:text-muted disabled:opacity-50"
-            disabled={
-              phase !== "运行中" || i !== (answered ? 2 : extra ? 1 : 0)
-            }
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              if (i === 0) extend(true);
-              else if (i === 1) answer(true);
-              else set("已完成");
-            }}
-          >
-            {label}
+          onValueChange={set}
+          options={(
+            [
+              "连接中断",
+              "执行失败",
+              "运行中",
+              "等待审批",
+              "等待输入",
+              "并行委派",
+              "已停止",
+              "已完成",
+            ] as const
+          ).map((value) => ({ label: value, value }))}
+        />
+        {delayed ? (
+          <button disabled={late} onClick={() => arrive(true)}>
+            第 5 步失败回传
           </button>
-        ))}
+        ) : (
+          ["追加 20 步", "追加正文", "结算"].map((label, i) => (
+            <button
+              key={label}
+              className="disabled:text-muted disabled:opacity-50"
+              disabled={
+                phase !== "运行中" || i !== (answered ? 2 : extra ? 1 : 0)
+              }
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (i === 0) extend(true);
+                else if (i === 1) answer(true);
+                else set("已完成");
+              }}
+            >
+              {label}
+            </button>
+          ))
+        )}
       </div>
     </div>
   );
 }
+export const Latest = { render: () => <Demo delayed /> };
+export const Members = { render: () => <Demo initial="并行委派" /> };
 export const Review = { render: () => <Demo /> };
 export const Inspector = { render: () => <Demo opened initial="已完成" /> };
 export const Exceptions = {
   render: () => <Demo opened edge initial="已完成" />,
+};
+
+export const Journey = { render: () => <Demo journal initial="已完成" /> };
+export const Approval = { render: () => <Demo initial="等待审批" /> };
+export const Question = { render: () => <Demo initial="等待输入" /> };
+export const Queued = { render: () => <QueueReview /> };
+export const Offline = { render: () => <Demo initial="连接中断" /> };
+export const Failed = { render: () => <Demo initial="执行失败" /> };
+export const Stopped = { render: () => <Demo initial="已停止" /> };
+
+export const Answer = {
+  render: () => (
+    <main className="flex h-dvh flex-col bg-surface text-sm text-primary">
+      <ReviewTranscript revision="answer">
+        <p className="ml-auto w-fit rounded-xl bg-subtle px-4 py-3">
+          怎么只看本轮修改？
+        </p>
+        <ReviewText text="点击回复下方的**本轮变更 → 打开差异**。右侧只显示这条回复对应的变更。要查看历史修改，请从对应消息进入。" />
+      </ReviewTranscript>
+      <ReviewComposer />
+    </main>
+  ),
 };

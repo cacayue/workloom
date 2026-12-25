@@ -1,3 +1,5 @@
+import { ReviewRun, ReviewQueue } from "@/lib/review-slots";
+import { LatestProcess } from "./latest-process";
 import { useDraftStore } from "./draft-store";
 import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
@@ -5,7 +7,7 @@ import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { threads } from "./api";
-import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
+import { WorkingTime, RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
 import { InspectionAction } from "./run-inspection";
 import { InspectionLocation } from "./live-run-inspection";
 import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
@@ -187,10 +189,13 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
+    <QueueEnd />
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
     <InspectionLocation />
   </>;
 }
+
+function QueueEnd() { return useContext(ReviewQueue); }
 
 const ConversationTurn = memo(function ConversationTurn({ turn, current, stopping, providers, pendingMessage, onOpenDiff, onRetry, onFork, hit }: {
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
@@ -279,11 +284,20 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   const duration = runElapsed(run, t);
   const inspection = <InspectionAction target={{ by: "run", id: run.id }} />;
   const content = rows.flatMap(row => {
-    if (row === process[0]) return [<TurnProcessFold key="process" running={!("finishedAt" in run)} count={process.length} duration={duration} onOpenChange={setExpanded} reveal={process.some(step => step.id === hit?.item)}>
+    if (row === process[0]) {
+      const children = <>
       {details.isFetching && <output>{t("loading")}</output>}
       {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
       {process.map(step => <div data-find-item={step.id} key={step.id}>{step.node}</div>)}
+      </>;
+      if (tools.size) return [<LatestProcess key="process" calls={[...tools.values()]}
+        elapsed={run.status === "running" && current && !stopping && <WorkingTime start={run.startedAt ?? current.startedAt} />}
+        running={run.status === "running" && !stopping && !!current && !current.pendingRequests.length && current.phase !== "waiting_request"}
+        reveal={process.some(step => step.id === hit?.item)} onOpenChange={setExpanded}>{children}</LatestProcess>];
+      return [<TurnProcessFold key="process" running={!("finishedAt" in run)} count={process.length} duration={duration} onOpenChange={setExpanded} reveal={process.some(step => step.id === hit?.item)}>
+      {children}
     </TurnProcessFold>];
+    }
     if (process.includes(row)) return [];
     return [<Fragment key={row.id}><div data-find-item={row.id}>{row.node}</div>
       {row === answer && row.message && <AssistantTurnFooter retryPending={retryPending} markdown={row.message.text} model={multiple ? undefined : model} duration={duration}
@@ -349,11 +363,12 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}
-    {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} detailsAction={!answer && inspection} />}
+    {!(tools.size && current && !stopping && run.status === "running") && (!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} detailsAction={!answer && inspection} />}
     {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
       events={rejected.map(record => ({ kind: "rejected", record }))} />}
     {content}
-    {delegation && [...unmatched].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    {tasks.length > 0 && <ReviewRun.Provider value={run.id}>{delegation?.decisions?.deliveries}</ReviewRun.Provider>}
+    {delegation && [...unmatched].filter(task => !delegation.decisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
     {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}

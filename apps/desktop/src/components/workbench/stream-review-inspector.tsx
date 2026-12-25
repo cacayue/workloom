@@ -1,3 +1,5 @@
+import { SettingsSelect } from "@/components/ui/settings-control-rows";
+import { ReviewFile } from "./review-file";
 import { useRef, useState, useLayoutEffect } from "react";
 import type { RunDiffSummary, DiffPatchResponse } from "@workloom/contracts";
 import { parseUnifiedDiff, toSplitDiffRows } from "@/lib/diff-tree";
@@ -28,7 +30,7 @@ function Lines({
   );
   const number = (n?: number) => (
     <td
-      className="select-none text-right text-muted tabular-nums"
+      className="select-none border-r border-hairline text-right text-muted tabular-nums"
       style={{ width: `calc(${digits}ch + 12px)`, whiteSpace: "nowrap" }}
     >
       {n}
@@ -56,7 +58,7 @@ function Lines({
     );
   }
   const header = (text?: string) => (
-    <td colSpan={split ? 4 : 3} className="bg-subtle text-muted">
+    <td colSpan={split ? 4 : 3} className="bg-subtle font-mono text-secondary">
       {text}
     </td>
   );
@@ -148,14 +150,6 @@ function Patch({
   const file = scope.summary.files.find((f) => f.path === path)!;
   return (
     <section>
-      <h3 className="sticky top-0 z-10 break-all border-b border-hairline bg-surface px-3 py-2 font-medium">
-        {file.oldPath && file.oldPath + " → "}
-        {path}{" "}
-        {file.additions !== undefined && (
-          <span className="text-sage">+{file.additions}</span>
-        )}{" "}
-        {file.deletions !== undefined && "−" + file.deletions}
-      </h3>
       {result && result !== "error" && result.patch ? (
         <>
           {result.truncated && <p>仅显示部分补丁</p>}
@@ -221,18 +215,22 @@ export function Inspector({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 p-2">
         {!wide ? (
-          <select
+          <SettingsSelect
             aria-label="文件"
-            className="min-w-0 flex-1 bg-surface"
+            className="h-11 min-w-0 flex-1 [&_span[data-i18n-preserve]]:w-full [&_span[data-i18n-preserve]>span]:w-full"
             value={path}
-            onChange={(e) => select(e.target.value)}
-          >
-            {files.map((f) => (
-              <option key={f.path}>{f.path}</option>
-            ))}
-          </select>
+            onValueChange={select}
+            options={files.map((file) => ({
+              value: file.path,
+              textValue: file.path,
+              preserveI18n: true,
+              label: <ReviewFile file={file} />,
+            }))}
+          />
         ) : (
-          <span className="mr-auto">本范围 · {files.length} 文件</span>
+          <span className="mr-auto text-secondary">
+            {files.length} 个变更文件
+          </span>
         )}
         <Button size="sm" variant="ghost" onClick={() => toggle(!wrapped)}>
           {wrapped ? "原行" : "换行"}
@@ -250,15 +248,18 @@ export function Inspector({
       )}
       <div className="flex min-h-0 flex-1">
         {wide && (
-          <nav className="w-36 shrink-0 overflow-auto border-r border-hairline">
+          <nav
+            aria-label="变更文件"
+            className="w-48 shrink-0 overflow-auto border-r border-hairline"
+          >
             {files.map((f) => (
               <button
                 key={f.path}
                 aria-pressed={path === f.path}
-                className="block w-full break-all p-2 text-left hover:bg-subtle aria-pressed:bg-subtle"
+                className="block w-full px-3 py-2 text-left hover:bg-hover aria-pressed:bg-active"
                 onClick={() => select(f.path)}
               >
-                {f.path}
+                <ReviewFile file={f} />
               </button>
             ))}
           </nav>

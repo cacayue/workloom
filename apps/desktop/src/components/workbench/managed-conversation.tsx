@@ -1,5 +1,3 @@
-import { TurnPatch } from "@/features/thread/turn-evidence";
-import { LiveTurnPatch } from "./turn-patch";
 import { describeSelectionOverride } from "./preset-selection";
 import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { MemberDecisions, type DecisionProps } from "./member-decisions";
@@ -610,7 +608,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       originalMember, items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
       members, results, requests: pending, cancellingIds: cancelling, onCancel: canManage ? cancel : undefined, onInspect,
     }}>
-      <TurnPatch.Provider value={LiveTurnPatch}><Conversation {...props} stream={stream} useExecution={useExecution} /></TurnPatch.Provider>
+      <Conversation {...props} stream={stream} useExecution={useExecution} />
     </DelegationContext.Provider>,
   };
   if (isChildThread || parent?.thread.archivedAt || props.model.initialThread?.archivedAt) return <MemberDecisions {...workbench} />;

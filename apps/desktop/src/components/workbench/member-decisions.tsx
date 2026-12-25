@@ -1,3 +1,6 @@
+import { useRightPanelStore } from "@/stores/right-panel-store";
+import { ReviewRun } from "@/lib/review-slots";
+import { useContext } from "react";
 import { requestDockHeight } from "@/features/thread/request-dock-height";
 import { isAccessDenied } from "@/features/thread/thread-failure";
 import { RUNTIME_ERROR_CODES, type ThreadSnapshotWithHistory, type DelegationSummary, type PendingRequest, type RespondRuntimeRequestBody } from "@workloom/contracts";
@@ -205,9 +208,9 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
           onRespond={body => submit(entry,body)} />}
       </DecisionRow>;
     }
-    return <section tabIndex={-1} aria-label={t("decisionInbox")} className={requestDockHeight + " mx-auto w-full max-w-[792px] overflow-y-auto border-t border-hairline px-2 text-sm"}>
+    return <section tabIndex={-1} aria-label={t("decisionInbox")} className={requestDockHeight +  " relative z-10 mb-2 rounded-xl border border-hairline bg-surface shadow-sm mx-auto w-full max-w-[792px] overflow-y-auto border-t border-hairline px-2 text-sm"}>
       {state === "error" && <div role="alert">{t("decisionOffline")} <Button onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>{t("decisionRetry")}</Button></div>}
-      {(count > 0 || parentCount > 0) && <div className="[@media(min-height:640px)]:sticky top-0 z-10 flex gap-3 bg-canvas px-2 py-1 font-medium">
+      {(count > 0 || parentCount > 0) && <div data-decision-header="" className="[@media(min-height:640px)]:sticky top-0 z-10 flex gap-3 bg-canvas px-2 py-1 font-medium">
         {count > 0 && <button className="hover:underline" onClick={event => jump(event.currentTarget,"member")}>{t("decisionMembers")} · {count}</button>}
         {parentCount > 0 && <button className="hover:underline" onClick={event => jump(event.currentTarget,"parent")}>{t("decisionParentPending")} · {parentCount}</button>}
       </div>}
@@ -239,6 +242,8 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
           {[...new Set(ordered.filter(other => other.childThreadId === task.childThreadId).map(other => other.boundRunId))]
             .map(run => run && <p key={run}>{run}</p>)}
         </details>
+        {shell.results?.[task.id]?.refs?.filter((path): path is string => typeof path === "string" && path.endsWith(".html")).map(path =>
+          <Button key={path} size="sm" onClick={() => useRightPanelStore.getState().openFileTab(parentId, path, undefined, task.childThreadId)}>{path}</Button>)}
         {task.resultReady && <><p data-i18n-preserve className="whitespace-pre-wrap break-words">{shell.results?.[task.id]?.body}</p>
           <p className="text-xs text-secondary">{task.readAt ? t("decisionRead") : t("decisionUnread")} · {task.consumedAt ? t("inspectConsumedShort") : t("decisionUnused")} · {t("decisionUnverified")}</p></>}
         {ordered.filter(other => other.childThreadId === task.childThreadId && other.id !== task.id).map(other =>
@@ -274,10 +279,12 @@ function DecisionRow({ approval, group, control, label, prompt, message, expande
       const card = event.currentTarget;
       const dock = card.closest("section");
       if (!dock) return;
-      const bounds = card.getBoundingClientRect();
-      const inset = parseFloat(getComputedStyle(card).scrollMarginTop);
-      // Reveal the owner before accepting a decision. Longer requests must remain scrollable.
-      if (bounds.height + inset <= dock.clientHeight && bounds.top < dock.getBoundingClientRect().top + inset) {
+      // Scroll margin is spacing, not an obstruction. Only intercept a hidden owner.
+      const header = dock.querySelector<HTMLElement>("[data-decision-header]");
+      const top = Math.max(dock.getBoundingClientRect().top, header?.getBoundingClientRect().bottom ?? 0);
+      const owner = card.querySelector("button[aria-expanded]");
+      if (owner && owner.getBoundingClientRect().top < top &&
+          card.offsetHeight <= dock.getBoundingClientRect().bottom - top) {
         event.preventDefault();
         event.stopPropagation();
         card.scrollIntoView({ block: "start", behavior: "instant" });
@@ -300,7 +307,8 @@ function DecisionRow({ approval, group, control, label, prompt, message, expande
 function Deliveries({ tasks, results, inspect }: { tasks: Task[]; results: DecisionProps["results"]; inspect: (id: string) => void }) {
   const { t } = useTranslation("workbench");
   const [comparison, setComparison] = useState<string>();
-  const delivered = tasks.filter(task => task.resultReady);
+  const run = useContext(ReviewRun);
+  const delivered = tasks.filter(task => task.resultReady && (!run || task.parentRunId === run));
   const comparable = delivered.length === 2 &&
     delivered.every(task => results?.[task.id]?.delegationId === task.id && results[task.id]?.body);
   const pair = JSON.stringify(delivered.map(task => [task.id, task.boundRunId, task.resultDisposition]));

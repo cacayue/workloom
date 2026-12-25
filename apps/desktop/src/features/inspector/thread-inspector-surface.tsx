@@ -1,3 +1,6 @@
+import { cn } from "@/lib/cn";
+import { ReviewOutlet } from "@/lib/review-slots";
+import { useCallback, useContext, useEffect } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { emptyPanel, useRightPanelStore } from "@/stores/right-panel-store";
@@ -55,6 +58,7 @@ export function ThreadInspectorSurface({
   resolveThread,
   threadsLoaded,
   modal,
+  memberModal,
   restoreFocus,
   Handle,
   renderMarkdown,
@@ -64,9 +68,10 @@ export function ThreadInspectorSurface({
   resolveThread: (id: string) => ThreadSummary | undefined;
   threadsLoaded: boolean;
   modal: boolean;
+  memberModal?: boolean;
   restoreFocus: () => void;
   Handle: ComponentType;
-  renderMarkdown: (content: string, path: string) => ReactNode;
+  renderMarkdown: (content: string, path: string, sourceThread: string) => ReactNode;
 }) {
   const byThreadId = useRightPanelStore(s => s.byThreadId);
   const panel = byThreadId[threadKey] ?? emptyPanel;
@@ -75,7 +80,8 @@ export function ThreadInspectorSurface({
   const tab = panel.tabs.find(t => t.id === panel.activeTabId) ?? panel.tabs[0];
   const canRead = threadKey !== "__draft__" && (!threadsLoaded || !!resolveThread(threadKey));
   const path = canRead && tab?.kind === "file" && panel.open ? tab.path : undefined;
-  const { content, retry } = useWorkspaceFile(threadKey, binding, path);
+  const sourceThread = tab?.kind === "file" ? tab.sourceThreadId ?? threadKey : threadKey;
+  const { content, retry } = useWorkspaceFile(sourceThread, binding, path);
 
   const isActiveHtmlPreview =
     panel.open &&
@@ -257,10 +263,42 @@ export function ThreadInspectorSurface({
     </>
   ) : null;
 
-  return (
+  const attach = useContext(ReviewOutlet)?.attach;
+  useEffect(() => {
+    if (!attach || modal || !panel.open || tab?.kind !== "diff" || tab.scope !== "turn") return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
+          document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return;
+      event.preventDefault();
+      actions.setPanelOpen(threadKey, false);
+      restoreFocus();
+    }
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [actions, attach, modal, panel.open, restoreFocus, tab, threadKey]);
+  const [navigation, setNavigation] = useState<HTMLDivElement | null>(null);
+  const mount = useCallback((node: HTMLDivElement | null) => {
+    attach?.(node && navigation ? { node, threadKey, navigation } : null);
+  }, [attach, threadKey, navigation]);
+  const overlay = attach && (memberModal || modal);
+  return (<div id="member-inspector" role={overlay ? "dialog" : undefined} aria-modal={overlay || undefined}
+    aria-label={overlay ? (memberModal ? "成员会话" : "检查器") : undefined}
+    style={overlay ? { width: memberModal ? 440 : width } : undefined}
+    className={cn(
+      overlay ? "absolute inset-y-0 right-0 z-10 flex max-w-full flex-col bg-surface [&>#thread-inspector-panel]:relative" :
+        attach && !modal ? "flex min-h-0 shrink-0 flex-col" : "contents",
+      attach && (panel.open ? "[&>#thread-inspector-panel]:flex-1" : "[&>#thread-inspector-panel]:hidden"),
+    )}>
+    {attach && <>
+      <div ref={setNavigation} className="flex w-0 min-w-full shrink-0 overflow-x-auto empty:hidden" />
+      <div ref={mount} className={panel.open ? "hidden" : "flex min-h-0 w-[440px] max-w-full flex-1 empty:hidden"} />
+    </>}
     <InspectorPanel
       {...panel}
-      modal={modal}
+      tabs={attach ? panel.tabs.map(item => item.kind === "diff" && item.scope === "turn"
+        ? { ...item, title: "Diff · " + item.runId } : item) : panel.tabs}
+      modal={modal && !attach}
       width={width}
       resizeHandle={panel.open && <Handle />}
       onQuickLaunch={action => { if (action === "diff") actions.openDiffTab(threadKey, "working"); }}
@@ -269,14 +307,14 @@ export function ThreadInspectorSurface({
       onRetryFile={() => void retry()}
       onReloadFile={handleReloadFile}
       onCopyPath={value => void navigator.clipboard.writeText(value)}
-      onRevealFile={window.workloomDesktop && threadKey !== "__draft__" ? value => void window.workloomDesktop?.revealFile(threadKey, value) : undefined}
+      onRevealFile={window.workloomDesktop && threadKey !== "__draft__" ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
       onClosePanel={() => { actions.setPanelOpen(threadKey, false); restoreFocus(); }}
       onCloseTab={id => actions.closeTab(threadKey, id)}
       onSelectTab={id => actions.selectTab(threadKey, id)}
       onChangeViewMode={(id, mode) => actions.setFileViewMode(threadKey, id, mode)}
-      renderMarkdown={renderMarkdown}
+      renderMarkdown={(text, file) => renderMarkdown(text, file, sourceThread)}
       livePreviews={livePreviews}
       activePreviewVisible={activePreviewVisible}
-    />
+    /></div>
   );
 }

@@ -1,18 +1,9 @@
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DiffFileBody } from "@/features/inspector/diff-file-body";
-import { useDiffPatches } from "@/features/inspector/diff-review";
 import type { PatchProps } from "@/features/thread/turn-evidence";
 import type { DiffPatchPayload } from "@/lib/diff-tree";
 
-export function LiveTurnPatch({ threadId, runId, files, all, open }: PatchProps) {
-  const { patches, request } = useDiffPatches(threadId, { scope: "turn", runId }, 0);
-  useEffect(() => {
-    for (const file of files) request(file.path);
-  }, [files, request]);
-  return <TurnPatches files={files} all={all} patches={patches} open={open} />;
-}
 
 export function TurnPatches({ files, all, patches, open }: Pick<PatchProps, "files" | "all"> & {
   patches: Readonly<Record<string, DiffPatchPayload>>;

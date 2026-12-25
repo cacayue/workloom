@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import { classifyLinkTarget, inferInspectorFileFormat, workspaceAssetUrl } from "@/lib/workspace-links";
 import { AttachmentPreview } from "./attachment-preview";
 
-export function SafeMarkdownImage({ src, alt, threadId }: { src: string; alt: string; threadId: string }) {
+import { ZoomableImage } from "./zoomable-image";
+
+export function SafeMarkdownImage({ src, alt, threadId, zoomable }: { zoomable?: boolean; src: string; alt: string; threadId: string }) {
   const { t } = useTranslation("workbench");
   const [allowed, allow] = useState<string>();
   const url = URL.parse(src, window.location.origin);
@@ -16,6 +18,7 @@ export function SafeMarkdownImage({ src, alt, threadId }: { src: string; alt: st
     if (allowed !== url.href) return <Button size="xs" onClick={() => allow(url.href)}>{t("loadExternalImage", { name: alt || url.hostname })}</Button>;
     local = url.href;
   }
+  if (local && zoomable) return <ZoomableImage key={local} src={local} name={alt || src} />;
   if (local) return <AttachmentPreview key={local} item={{ kind: "image", src: local, name: alt || src }} />;
   return <span>{t("attBroken")} · {alt}</span>;
 }

@@ -63,7 +63,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
   const live = offset === undefined ? props.live : null;
   const turns = useTurnSummaries(tail, props.live);
   const ready = !!tail && (offset === undefined || snapshot?.runsOffset === offset);
-  const { reading, record, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, props.pendingMessage?.runId, offset === undefined);
+  const { reading, record, recordFind, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, props.pendingMessage?.runId, offset === undefined);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const target = useRef<string | null>(null);
   const [initialRun] = useState(() => new URLSearchParams(window.location.search).get("runId"));
@@ -120,7 +120,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
       anchor.current = null; record();
     } else if (bottom.current) { bottom.current = false; toBottom(); }
   }, [snapshot, ready, select, record, toBottom]);
-  useFindHighlight(view, hit, snapshot);
+  useFindHighlight(view, hit, snapshot, recordFind);
   useEffect(() => {
     const selection = () => {
       const range = window.getSelection();
