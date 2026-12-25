@@ -176,17 +176,17 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                   else { for (const frame of frames) send(frame); send({ type: "sync.ready", throughSeq: highWater }); }
                 }
                 const off = host.subscribeLiveStream(id, send);
-                const onDeletion = host.subscribeDeletions(ids => {
+                const onInvalidation = host.subscribeReadInvalidations(ids => {
                   if (ids.includes(id)) res.end();
                 });
-                unsubscribe = () => { unbind(); off(); onDeletion(); };
+                unsubscribe = () => { unbind(); off(); onInvalidation(); };
               } else {
                 const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
                 const snapshot = () => send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
                 snapshot();
-                const onDeletion = host.subscribeDeletions(snapshot);
-                unsubscribe = () => { bus.index.delete(upsert); onDeletion(); };
+                const onInvalidation = host.subscribeReadInvalidations(snapshot);
+                unsubscribe = () => { bus.index.delete(upsert); onInvalidation(); };
               }
               if (res.destroyed) { unsubscribe(); return; }
               connected?.();

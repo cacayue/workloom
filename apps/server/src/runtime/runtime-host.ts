@@ -164,7 +164,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (entry !== undefined) normalizedBlockedWorkspaces.add(canonicalPathSync(entry));
     }
     const pendingListeners = new Set<(id: ThreadId) => void>();
-    const deletionListeners = new Set<(ids: readonly ThreadId[]) => void>();
+    const invalidationListeners = new Set<(ids: readonly ThreadId[]) => void>();
     const unconfirmedWriteCwds = new Map<string, Set<string>>();
     let executorRef: RunExecutorShape | undefined;
     let accepting = true;
@@ -329,7 +329,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     async function finishDeletion(threadId: ThreadId) {
       const ids = workspaceStore.prepareDelete(threadId, now());
       if (!ids.length) return;
-      for (const notify of deletionListeners) notify(ids);
+      for (const notify of invalidationListeners) notify(ids);
       await delegationKernel.cancelForThread(threadId, true);
       for (const id of ids) {
         if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
@@ -767,7 +767,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       Effect.logError("消费队列失败", cause).pipe(Effect.andThen(Effect.sleep("1 second")),
         Effect.andThen(Effect.sync(() => Queue.offerUnsafe(wake, undefined))))), Effect.forever, Effect.forkScoped);
     yield* Effect.addFinalizer(() => Effect.sync(() => { accepting = false; }));
-    async function authorizeLocalRead(...ids: ThreadId[]) {
+    async function checkLocalRead(...ids: ThreadId[]) {
       requireOpen();
       const subjects = new Set(ids);
       try {
@@ -782,10 +782,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       requireOpen();
     }
+    async function authorizeLocalRead(...ids: ThreadId[]) {
+      try { await checkLocalRead(...ids); }
+      catch (cause) {
+        // Invalidate active readers even when an earlier authorization is still in transit.
+        // Mixed index projections call checkLocalRead directly to avoid recursive refreshes.
+        if (ids.length === 1) for (const notify of invalidationListeners) notify(ids);
+        throw cause;
+      }
+    }
     async function readableIds(ids: readonly ThreadId[]) {
       const allowed = new Set<ThreadId>();
       for (const id of new Set(ids)) {
-        try { await authorizeLocalRead(id); allowed.add(id); }
+        try { await checkLocalRead(id); allowed.add(id); }
         catch { /* Omit inaccessible objects from mixed projections. */ }
       }
       return allowed;
@@ -1286,9 +1295,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       pendingRequestKinds(threadId: ThreadId) {
         return executor.listPendingRequests(threadId).map(({ attemptId, kind }) => ({ attemptId, kind }));
       },
-      subscribeDeletions(listener: (ids: readonly ThreadId[]) => void) {
-        deletionListeners.add(listener);
-        return () => { deletionListeners.delete(listener); };
+      subscribeReadInvalidations(listener: (ids: readonly ThreadId[]) => void) {
+        invalidationListeners.add(listener);
+        return () => { invalidationListeners.delete(listener); };
       },
       subscribePendingRequestChanges(listener: (id: ThreadId) => void) {
         pendingListeners.add(listener);
@@ -1315,7 +1324,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         },
         async snapshot(...args: Parameters<typeof threadRead.snapshot>) {
           const [id] = args;
-          try { await authorizeMutation(id); } catch { return null; }
+          try { await authorizeLocalRead(id); } catch { return null; }
           const result = await threadRead.snapshot(...args);
           const items = result?.delegations?.items ?? [];
           const allowed = await readableIds(items.map(item => item.childThreadId));

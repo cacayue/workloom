@@ -32,6 +32,12 @@ export function useThreadAdmission(id: string | undefined) {
   if (state.id !== id) setState(initial());
   const pending = state.id === id && !state.ready && !state.error;
   useEffect(() => {
+    if (!id) return;
+    return onViewCleared(id, () => {
+      setState({ id, ready: false, error: { cause: new Error("Thread:NotFound") } });
+    });
+  }, [id]);
+  useEffect(() => {
     if (!id || !pending) return;
     const controller = new AbortController();
     // A sidebar cold read already checks access after the full response arrives.
