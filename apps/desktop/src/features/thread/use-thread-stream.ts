@@ -43,7 +43,7 @@ export function useThreadAdmission(id: string | undefined) {
   return state;
 }
 
-export function beginThreadOpen(id: string | undefined, navigate: () => void) {
+export function beginThreadOpen(id: string | undefined, navigate: () => void, onRemoved: () => void) {
   opening?.controller.abort();
   opening = undefined;
   if (!id) return navigate();
@@ -72,7 +72,10 @@ export function beginThreadOpen(id: string | undefined, navigate: () => void) {
     requestAnimationFrame(release);
   }, () => {
     // A denied reader is removed by the index. Transport failures use the normal error UI.
-    if (opening === request && !controller.signal.aborted) navigate();
+    if (opening === request) {
+      if (controller.signal.aborted) onRemoved();
+      else navigate();
+    }
     release();
   });
 }

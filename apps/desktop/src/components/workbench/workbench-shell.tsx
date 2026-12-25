@@ -391,6 +391,13 @@ export function WorkbenchShell() {
       openTab(id);
       if (drawerOpen) setSidebarOpen(false);
       focusActiveComposer();
+    }, () => {
+      // Removing the denied sidebar row can leave keyboard input on the document.
+      requestAnimationFrame(() => {
+        if (latestTabs.current.activeId === activeId && document.activeElement === document.body) {
+          document.getElementById("message-input")?.focus();
+        }
+      });
     });
   }
 
