@@ -264,10 +264,10 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const projectLabel = (id: string | null | undefined) =>
     id ? projectsById.get(id)?.name ?? unknownProjectLabel : t("noProject");
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
-  const slotReads = useQueries({ queries: projectIds.map(id => ({ ...slotsQuery(id), notifyOnChangeProps: ["data"] as const })) });
+  const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
   const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
   const mainIds = [...new Set(rows.flatMap(row => row.projectId && !row.worktreeId ? [row.projectId] : []))];
-  const mainReads = useQueries({ queries: mainIds.map(projectId => ({ ...apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } }), notifyOnChangeProps: ["data"] as const })) });
+  const mainReads = useQueries({ queries: mainIds.map(projectId => apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } })) });
   const mainByProject = new Map(mainIds.map((id, i) => [id, mainReads[i]?.data]));
   const contexts = Object.fromEntries(rows.map(row => {
     const meta = row.sidebarMeta;
