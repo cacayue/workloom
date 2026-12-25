@@ -31,11 +31,13 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const inspection = useRightPanelStore(state => state.inspection?.key === threadId ? state.inspection : null);
   // Wait for an evicted thread's tail. Adjacent pages overlap by one Run, so rounding
   // the anchor's index to a page boundary can strand it at the end of a different page.
+  const [restoring, setRestoring] = useState(false);
   const [requested, setOffset] = useState<number | undefined | "restore">("restore");
   if (requested === "restore" && tail) {
     const saved = savedReading(threadId);
     const older = saved && !saved.pinnedToBottom && saved.pageOffset < (tail.runsOffset ?? 0)
       && !tail.runs.some(run => run.id === saved.anchorRunId);
+    setRestoring(!!older);
     setOffset(older ? saved.pageOffset : undefined);
   }
   const destination = requested === "restore" ? undefined : requested;
@@ -66,7 +68,9 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const nextPage = destination === undefined ? undefined : page.isSuccess && !page.isFetching ? page.data : displayed;
   if (nextPage !== displayed && (destination !== undefined || tail)) setDisplayed(nextPage);
   const denied = accessDenied || isAccessDenied(page.error) || isThreadNotFound(page.error);
-  const snapshot = denied || !tail ? undefined : displayed ?? tail;
+  // Do not let the tail's first ResizeObserver notification overwrite the saved older-page anchor.
+  if (restoring && (displayed || destination === undefined)) setRestoring(false);
+  const snapshot = denied || !tail || restoring ? undefined : displayed ?? tail;
   const offset = displayed ? displayed.runsOffset ?? 0 : undefined;
   const navigating = destination === undefined ? !!displayed : !displayed || displayed !== page.data;
   const live = !denied && offset === undefined ? props.live : null;

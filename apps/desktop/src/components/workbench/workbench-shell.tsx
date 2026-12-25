@@ -373,7 +373,8 @@ export function WorkbenchShell() {
     const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
     if (at) useUiStore.getState().markThreadVisited(target.value, at);
     openTab(id);
-    if (drawerOpen) { setSidebarOpen(false); focusActiveComposer(); }
+    if (drawerOpen) setSidebarOpen(false);
+    focusActiveComposer();
   }
 
   function openFromSidebar(withProject: boolean) {
