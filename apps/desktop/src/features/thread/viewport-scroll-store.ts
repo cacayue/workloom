@@ -126,12 +126,13 @@ export function useReadingViewport(
     }
     const saved = useReadings.getState().get(id) ?? initial;
     if (tail && saved.pinnedToBottom) {
-      // ResizeObserver follows actual growth. A live packet alone need not measure every Run.
-      if (previous.current?.id !== id || previous.current.revision.history !== history ||
-          previous.current.revision.runCount !== runCount || previous.current.revision.pending !== pending) {
+      // ResizeObserver anchors the initial layout before paint, after prompt sizes are known.
+      // Reading scrollHeight here as well forces a second full layout during the mount.
+      if (previous.current?.id !== id) needsInitialRecord.current = true;
+      else if (previous.current.revision.history !== history || previous.current.revision.runCount !== runCount ||
+          previous.current.revision.pending !== pending) {
         view.scrollTo(0, view.scrollHeight);
-        if (previous.current?.id !== id) needsInitialRecord.current = true;
-        else record();
+        record();
       }
     } else if (previous.current?.id !== id) {
       // Long prompts collapse after their first measurement. Scrolling now would queue a
