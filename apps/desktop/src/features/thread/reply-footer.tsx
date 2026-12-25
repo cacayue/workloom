@@ -50,7 +50,7 @@ export function ReplyCompletionLine({ bodyAction, actions, files, duration, comp
       <span aria-hidden className="min-w-0 flex-1" />
       {files?.toggle}
       {!diffInMenu && files?.viewDiff}
-      <Button data-review="" size="xs" aria-label={label} title={label} onClick={onOpen}
+      <Button native data-review="" size="xs" aria-label={label} title={label} onClick={onOpen}
         className="min-h-8 gap-1 whitespace-nowrap px-1.5 tabular-nums @max-[340px]/turn-footer:px-1">
         <Check aria-hidden className="size-3 shrink-0 text-sage" />
         {compactDuration ?? t("runDetails")}

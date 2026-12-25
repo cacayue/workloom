@@ -36,8 +36,9 @@ const styles = cva(
   },
 );
 
-export type ButtonProps = ComponentProps<"button"> & VariantProps<typeof styles>;
+export type ButtonProps = ComponentProps<"button"> & VariantProps<typeof styles> & { native?: boolean };
 
-export function Button({ variant, size, className, type = "button", ...props }: ButtonProps) {
-  return <BaseButton {...props} type={type} className={cn(styles({ variant, size }), className)} />;
+export function Button({ variant, size, className, type = "button", native, ...props }: ButtonProps) {
+  const Control = native ? "button" : BaseButton;
+  return <Control {...props} type={type} className={cn(styles({ variant, size }), className)} />;
 }

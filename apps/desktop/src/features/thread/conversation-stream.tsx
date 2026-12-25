@@ -234,6 +234,16 @@ type TurnProps = {
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 };
 
+let turnTime: Intl.DateTimeFormat | undefined;
+let turnLocale: string | undefined;
+function formatTurnTime(date: Date, locale: string) {
+  if (!turnTime || locale !== turnLocale) {
+    turnTime = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
+    turnLocale = locale;
+  }
+  return turnTime.format(date);
+}
+
 function FinishedTime({ at, locale }: { at: string; locale: string }) {
   return new Date(at).toLocaleString(locale);
 }
@@ -525,7 +535,7 @@ function TurnBody({ stop, turn, current, stopping, offline, providers, pendingMe
     return false;
   });
   return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
-    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{created.toLocaleString(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></div>}
+    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{formatTurnTime(created, i18n.language)}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
       <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">

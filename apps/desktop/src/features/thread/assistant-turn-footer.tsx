@@ -128,7 +128,7 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
     return () => document.removeEventListener("scroll", closeOnScroll, true);
   }, [menuOpen]);
   const label = t("moreTurnActions");
-  const button = <Button size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
+  const button = <Button native size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
     className={spacious ? "@max-[280px]/turn-footer:w-7" : undefined} aria-label={label} title={label}
     ref={trigger} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => {
       setMounted(true);
@@ -166,7 +166,7 @@ export function AssistantTurnFooter({
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const retryLabel = t(retryPending ? "checkRetryReceipt" : "retryTurn");
+  const retryLabel = () => t(retryPending ? "checkRetryReceipt" : "retryTurn");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const menu = (
     <MessageActions markdown={markdown} spacious={!!compact} diffShortcut={diffShortcut} header={<>
@@ -186,7 +186,7 @@ export function AssistantTurnFooter({
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
         >
           <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
-          <span>{retryLabel}</span>
+          <span>{retryLabel()}</span>
         </button>
         <button
           type="button"
@@ -232,8 +232,8 @@ export function AssistantTurnFooter({
           <Button
             size="iconSm"
             variant="ghost"
-            aria-label={retryLabel}
-            title={onRetry ? retryLabel : t("retryTurnUnavailable")}
+            aria-label={retryLabel()}
+            title={onRetry ? retryLabel() : t("retryTurnUnavailable")}
             disabled={!onRetry}
             onClick={onRetry}
           >
