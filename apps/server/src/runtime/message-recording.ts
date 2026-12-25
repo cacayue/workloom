@@ -9,7 +9,7 @@ export interface PendingMessage {
 }
 
 // Drivers publish cumulative visible text, never raw packets or reasoning.
-export function recordMessage(store: ConversationStore, active: ActiveAttempt, event: Update): Update | null {
+export function recordMessage(store: ConversationStore, active: Pick<ActiveAttempt, "threadId" | "attemptId" | "providerSessionId" | "messages">, event: Update, settled = false): Update | null {
   const m = { ...event.message, ...event.lifecycle };
   if (m.role !== "assistant" || m.providerTurnId !== event.providerTurnId || !m.text ||
       event.providerSessionId !== active.providerSessionId) return null;
@@ -17,7 +17,7 @@ export function recordMessage(store: ConversationStore, active: ActiveAttempt, e
   if (store.blocked(active.threadId)) return null;
   const pending = active.messages ??= new Map<string, PendingMessage>();
   const previous = pending.get(id);
-  const old = previous?.record;
+  const old = previous?.record ?? (settled ? store.read(active.threadId, [active.attemptId]).find(row => row.id === id) : undefined);
   const version = m.revision ?? (old?.version ?? 0) + 1;
   if (old && version <= old.version) return null;
   if (old && old.body === m.text && (old.integrity === "confirmed" || !m.complete)) {
@@ -32,7 +32,7 @@ export function recordMessage(store: ConversationStore, active: ActiveAttempt, e
   };
   const now = performance.now();
   const checkpoint = !previous || m.complete || now - previous.savedAt >= 500;
-  if (checkpoint && store.record(record) !== "accepted") return null;
+  if (checkpoint && store.record(record, settled ? event : undefined) !== "accepted") return null;
   if (old?.integrity === "confirmed") return null;
   pending.set(id, { record, savedAt: checkpoint ? now : previous.savedAt });
   const { type, threadId, runId, attemptId, providerTurnId, providerThreadId, providerSessionId, at } = event;

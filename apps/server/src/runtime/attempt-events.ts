@@ -263,7 +263,18 @@ export function handleSessionEvent(state: ExecutorState, input: EventInput): Eff
   }
   if (!isTurnScopedEvent(event)) return notifyStore(state, input);
   const turn = { runId: event.runId, attemptId: event.attemptId };
-  if (!active || !matchesTurn(active, event)) return notifyStore(state, input, turn);
+  if (!active || !matchesTurn(active, event)) {
+    // A final message can follow its terminal receipt on the same subscription.
+    // Never reopen execution or accept a detached generation.
+    const records = state.options.store.records;
+    if (!input.owner && records && event.type === "message.updated" && event.threadId === threadId &&
+        input.providerThreadId === event.providerThreadId && input.providerSessionId === event.providerSessionId &&
+        (event.lifecycle?.complete ?? event.message.complete)) {
+      return storeOperation(() => recordMessage(records, { threadId, attemptId: event.attemptId,
+        providerSessionId: input.providerSessionId }, event, true)).pipe(Effect.andThen(notifyStore(state, input, turn)));
+    }
+    return notifyStore(state, input, turn);
+  }
   return Effect.gen(function* () {
     yield* notifyStore(state, input, turn);
     yield* applyTurn(state, active, event);

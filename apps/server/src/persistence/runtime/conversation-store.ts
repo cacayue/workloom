@@ -37,12 +37,15 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
       return db.select().from(messages).where(and(eq(messages.threadId, threadId),
         inArray(messages.attemptId, attemptIds))).orderBy(messages.orderSeq).all();
     },
-    record: input => withWriteTx(db, tx => {
+    record: (input, settled) => withWriteTx(db, tx => {
       const { id, threadId, attemptId, turn, nativeId, kind, integrity, version, body, source, startedAt, updatedAt } = input;
       if (blocked(threadId)) return "deleted" as const;
-      const owner = tx.select({ runId: runs.id, turnId: attempts.providerTurnId }).from(attempts)
+      const owner = tx.select({ runId: runs.id, turnId: attempts.providerTurnId,
+        session: attempts.providerSessionId, nativeThread: attempts.providerThreadId, outcome: attempts.nativeOutcome }).from(attempts)
         .innerJoin(runs, eq(attempts.runId, runs.id))
         .where(and(eq(runs.threadId, threadId), eq(attempts.id, attemptId))).get();
+      if (settled && (!owner?.outcome || owner.runId !== settled.runId || owner.turnId !== turn ||
+          owner.session !== settled.providerSessionId || owner.nativeThread !== settled.providerThreadId)) return "ignored" as const;
       if (!owner || (owner.turnId && owner.turnId !== turn)) throw new Error("Message owner mismatch");
       if (!body || !Number.isSafeInteger(version) || version < 1) return "ignored" as const;
       const old = tx.select().from(messages).where(eq(messages.id, id)).get();

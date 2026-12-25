@@ -18,7 +18,9 @@ export interface MessageRecord {
 export interface ConversationStore {
   tool(threadId: string, attemptId: string, call: ThreadToolCall): void;
   tools(threadId: string, attemptIds: readonly string[]): readonly ThreadToolCall[];
-  record(message: MessageRecord): "accepted" | "ignored" | "conflict" | "deleted";
+  record(message: MessageRecord, settled?: {
+    runId: string; providerThreadId: string; providerSessionId: string;
+  }): "accepted" | "ignored" | "conflict" | "deleted";
   read(threadId: string, attemptIds: readonly string[]): readonly MessageRecord[];
   mark(threadId: string, state: "cleaning" | "deleted", at: string): void;
   blocked(threadId: string): boolean;

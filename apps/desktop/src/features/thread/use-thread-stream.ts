@@ -190,6 +190,11 @@ export function useThreadStream(id: string | undefined, active: boolean, provide
           if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
+          if (change.kind === "timelineItemRecorded" && change.item.kind === "assistant_message" &&
+              change.item.finishedAt && previous.snapshot.runs.some(run => run.id === change.runId && "finishedAt" in run)) {
+            void read(true);
+            return;
+          }
           if (ready && change.kind === "boardChanged") {
             refreshBoard();
           }
