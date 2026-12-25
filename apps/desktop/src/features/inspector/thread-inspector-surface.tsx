@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/cn";
-import { ReviewOutlet } from "@/lib/review-slots";
+import { closeVisibleRunReview, ReviewOutlet } from "@/lib/review-slots";
 import { useCallback, useContext, useEffect, useLayoutEffect } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { useId, useState, type ComponentType, type ReactNode } from "react";
@@ -343,7 +343,7 @@ export function ThreadInspectorSurface({
       event.preventDefault();
       if (tab?.kind === "file") {
         closeTabWithReturn(tab.id, true);
-      } else {
+      } else if (!closeVisibleRunReview(threadKey)) {
         actions.setPanelOpen(threadKey, false);
         restoreFocus();
       }
@@ -429,6 +429,7 @@ export function ThreadInspectorSurface({
       onCopyPath={value => void navigator.clipboard.writeText(value)}
       onRevealFile={window.workloomDesktop && threadKey !== "__draft__" && !originRunId ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
       onClosePanel={() => {
+        if (!inspecting && closeVisibleRunReview(threadKey)) return;
         actions.setPanelOpen(threadKey, false);
         if (!inspecting) restoreFocus();
       }}

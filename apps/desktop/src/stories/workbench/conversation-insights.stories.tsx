@@ -9,8 +9,26 @@ import { ConversationInsightPanel, type InsightView } from "@/features/thread/co
 import { RunReviewSummary } from "@/features/thread/run-review-tab";
 import { RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { TurnDiffTreeCard } from "@/features/thread/turn-diff-tree-card";
+import { projectRunReview } from "@/features/thread/run-review-model";
+import { useConversationInsights } from "@/features/thread/use-conversation-insights";
 
 type Surface = { kind: "insights"; view: InsightView } | { kind: "diff" } | null;
+
+function StoryInsightPanel({ data, initial, ...actions }: Pick<React.ComponentProps<typeof ConversationInsightPanel>,
+  "onReturn" | "onRequest" | "onMember" | "visible"> & { data: ReturnType<typeof insightFixtures>; initial: InsightView }) {
+  const [view, setView] = useState(initial);
+  const { snapshot, read, readRun, providers } = data;
+  const owner = { threadId: snapshot.thread.id, projectId: snapshot.thread.projectId };
+  const reader = useConversationInsights(owner, read, String(snapshot.throughSeq), false);
+  const projection = useMemo(() => projectRunReview(snapshot), [snapshot]);
+  const latest = snapshot.runs.findLast(run => run.status !== "queued");
+  const selected = view.scope === "run" ? view.runId : undefined;
+  const round = projection.rounds.find(item => item.executions.some(execution => execution.run.id === selected));
+  const execution = round?.executions.find(item => item.run.id === selected);
+  return <ConversationInsightPanel owner={owner} reader={reader} read={read} readRun={readRun} providers={providers}
+    view={view} onViewChange={setView} overview={projection} round={round} execution={execution}
+    latestRunId={latest?.id} latestStartedAt={latest?.startedAt} revision={snapshot.throughSeq} {...actions} />;
+}
 
 function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
   const { t } = useTranslation("workbench");
@@ -91,12 +109,14 @@ function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
           </section>}
         </div>
       </section>
-      {surface?.kind === "insights" && <div key={surface.view.scope === "run" ? surface.view.runId : "overview"}
-        hidden={!!member} className="h-full w-full min-w-0 lg:w-auto [&>aside]:h-full">
-        <ConversationInsightPanel snapshot={snapshot} providers={data.providers} read={data.read} readRun={data.readRun}
+      {surface?.kind === "insights" && <div key={JSON.stringify([threadId, surface.view])}
+        hidden={!!member} className="h-full w-full min-w-0 border-l border-hairline lg:w-[440px] [&>aside]:h-full">
+        <StoryInsightPanel data={data} visible={!member}
           initial={surface.view} onReturn={close} onRequest={() => {
+            if (!request.current) return false;
             origin.current = request.current;
             close();
+            return true;
           }} onMember={(item, source) => {
             memberOrigin.current = source;
             setMemberId(item.childThreadId);

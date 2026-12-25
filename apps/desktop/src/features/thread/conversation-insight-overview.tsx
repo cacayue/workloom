@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -90,21 +90,16 @@ function RunRow({ round, choose }: {
   </li>;
 }
 
-export function ConversationInsightOverview({ reader, projection, disconnected, choose, startedAt }: {
-  reader: Reader; projection: Projection; disconnected: boolean; choose: (id: string, source: HTMLButtonElement) => void;
+export function ConversationInsightOverview({ reader, projection, disconnected, choose, startedAt, recordsFallback, paging }: {
+  reader: Reader; projection: Projection | undefined; disconnected: boolean; choose: (id: string, source: HTMLButtonElement) => void;
   startedAt?: string | undefined;
+  recordsFallback?: ReactNode; paging?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const region = useRef<HTMLDivElement>(null);
-  const paging = useRef(false);
   const pages = reader.head ? [reader.head, ...reader.older] : [];
   const { points, segments, gaps, lost } = sessionHistory(pages);
   const canPlot = points.some(({ sample }) => sample.kind === "compaction" || sample.used !== null);
-
-  useLayoutEffect(() => {
-    if (reader.status === "unavailable" && paging.current) region.current?.focus({ preventScroll: true });
-    if (reader.status !== "loading") paging.current = false;
-  }, [reader.status]);
 
   return <div ref={region} tabIndex={-1} className="space-y-5">
     <div className="space-y-4 border-b border-hairline pb-3">
@@ -119,15 +114,18 @@ export function ConversationInsightOverview({ reader, projection, disconnected, 
         title: t("reviewSessionHistory"), content: <ContextPoints points={points} />,
       }}><span className="block text-section">{t("reviewSessionHistory")}</span></InsightDetailRow>}
       <InsightReadStatus reader={reader} disconnected={disconnected} gaps={gaps.filter(gap => gap !== "collector_loss" || !canPlot)}
-        onRetry={() => { paging.current = true; region.current?.focus({ preventScroll: true }); }} />
+        onRetry={() => region.current?.focus({ preventScroll: true })} />
       {reader.nextBefore !== null && <Button size="xs" variant="outline" data-load-context="" disabled={reader.status !== "ready" || disconnected}
-        onClick={() => { paging.current = true; region.current?.focus({ preventScroll: true }); reader.loadMore(); }}>{t("reviewSessionEarlier")}</Button>}
+        onClick={() => { region.current?.focus({ preventScroll: true }); reader.loadMore(); }}>{t("reviewSessionEarlier")}</Button>}
     </div>
     <section className="space-y-2">
       <h3 className="text-section">{t("reviewRecords")}</h3>
-      {projection.partial && <p className="text-meta text-secondary">{t("reviewPartialRounds")}</p>}
-      {!projection.rounds.length && <p className="text-secondary">{t("reviewNoRuns")}</p>}
-      <ol>{projection.rounds.slice().reverse().map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+      {projection ? <>
+        {projection.partial && <p className="text-meta text-secondary">{t("reviewPartialRounds")}</p>}
+        {!projection.rounds.length && <p className="text-secondary">{t("reviewNoRuns")}</p>}
+        <ol>{projection.rounds.slice().reverse().map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+      </> : recordsFallback}
+      {paging}
     </section>
   </div>;
 }

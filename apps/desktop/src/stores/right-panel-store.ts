@@ -92,9 +92,11 @@ interface Store {
   byThreadId: Record<string, Panel>;
   restrictedReads: Readonly<Partial<Record<string, RestrictedReads>>>;
   inspection: { key: string; owner: string; returnToReview: boolean } | null;
+  reviewEntry: { key: string; sequence: number; runId: string | undefined } | null;
   openInspection(key: string, owner: string, returnToReview: boolean): void;
   endInspection(key: string, owner: string): void;
   openRunReview(key: string, scope: InspectorRunReviewTab["scope"], runId?: string): void;
+  setRunReviewView(key: string, scope: InspectorRunReviewTab["scope"], runId?: string): void;
   openDiffTab(key: string, scope: DiffScope, runId?: string, path?: string, turnNumber?: number): void;
   setDiffScope(key: string, id: string, scope: DiffScope): void;
   setDiffViewMode(key: string, id: string, mode: DiffViewMode): void;
@@ -135,6 +137,7 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
     byThreadId: {},
     restrictedReads: {},
     inspection: null,
+    reviewEntry: null,
     openInspection: (key, owner, returnToReview) => {
       set({ inspection: { key, owner, returnToReview } });
       update(key, panel => showReview(panel));
@@ -142,9 +145,15 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
     endInspection: (key, owner) => set(state =>
       state.inspection?.key === key && state.inspection.owner === owner ? { inspection: null } : state),
     openRunReview: (key, scope, runId) => {
-      set(state => state.inspection?.key === key ? { inspection: null } : state);
+      set(state => ({
+        reviewEntry: { key, sequence: (state.reviewEntry?.sequence ?? 0) + 1, runId: scope === "run" ? runId : undefined },
+        ...(state.inspection?.key === key && { inspection: null }),
+      }));
       update(key, panel => showReview(panel, scope, runId));
     },
+    setRunReviewView: (key, scope, runId) => update(key, panel => ({
+      ...panel, tabs: panel.tabs.map(tab => tab.kind === "run-review" ? { ...tab, scope, runId } : tab),
+    })),
     openDiffTab: (key, scope, runId, path, turnNumber) => update(key, p => openDiff(p, scope, runId, path, undefined, turnNumber)),
     setDiffScope: (key, id, scope) => update(key, p => {
       const from = p.tabs.find(t => t.id === id);

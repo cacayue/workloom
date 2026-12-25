@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
-import { ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
+import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
 import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
@@ -308,6 +308,7 @@ export function WorkbenchShell() {
     });
   }, []);
   function toggleSurface() {
+    if (!inspecting && closeVisibleRunReview(threadKey)) return;
     if (!inspecting && document.getElementById("thread-inspector-panel")?.contains(document.activeElement)) {
       restoreSurfaceFocus();
     }
@@ -332,6 +333,7 @@ export function WorkbenchShell() {
         return;
       }
       if (memberOpen) closeMember();
+      else if (!inspecting && closeVisibleRunReview(threadKey)) return;
       else { togglePanel(threadKey); if (!inspecting) restoreSurfaceFocus(); }
     } else dismissDrawer();
   }, surfaceModal && !memberOpen);
@@ -462,7 +464,7 @@ export function WorkbenchShell() {
       <div inert={drawerOpen} className="isolate flex min-w-0 flex-1 flex-col">
         <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : activeBinding?.title ?? null}
-          sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} /></div>
+          sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main inert={surfaceModal} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">

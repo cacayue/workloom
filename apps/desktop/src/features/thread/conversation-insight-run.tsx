@@ -1,10 +1,11 @@
 import type { ConversationInsightsPage, PendingRequest, ThreadToolCall } from "@workloom/contracts";
 import { ArrowUpRight } from "lucide-react";
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/badge";
 import { resolveDelegationDisplayState } from "@/lib/delegation-format";
+import { RunReviewActions } from "./run-review-actions";
 import { InsightDetailRow, InsightDetailScope } from "./insight-detail-popover";
 import { activityGroups, actionLabel } from "./review-actions";
 import { AttemptUsageValues, InsightReadStatus } from "./run-insight-readings";
@@ -94,11 +95,13 @@ function RunUsage({ head, owner, runId, attempts, read, revoke, disconnected }: 
 }
 
 export function ConversationInsightRun({ execution, title, model, reader, owner, disconnected, read, readRun,
-  revision, onRequest, onMember }: {
+  revision, visible, toolRead, onRequest, onMember }: {
   execution: ReviewExecution; title: string; model?: string | undefined;
-  reader: ReturnType<typeof useConversationInsights>; owner: Parameters<typeof useAttemptInsights>[0]; disconnected: boolean;
-  read: InsightsReader; readRun: ReviewPageReader; revision: number;
-  onRequest: (request: PendingRequest) => void; onMember: (member: Member, source: HTMLButtonElement) => void;
+  reader: ReturnType<typeof useConversationInsights>; owner: Parameters<typeof useConversationInsights>[0]; disconnected: boolean;
+  read: InsightsReader; readRun: ReviewPageReader; revision?: string | number | undefined;
+  visible: boolean; toolRead?: { loading: boolean; failed: boolean; retry: () => void } | undefined;
+  onRequest: (request: PendingRequest) => boolean;
+  onMember?: ((member: Member, source: HTMLButtonElement, runId: string) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const { run, activity, pending } = execution;
@@ -106,6 +109,8 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
   const target = { by: "run" as const, id: run.id };
   const { page, status: readStatus, reload } = useRunReviewPage(target, readRun, revision);
   const heading = useRef<HTMLHeadingElement>(null);
+  const unavailable = useRef<HTMLOutputElement>(null);
+  const [requestGone, setRequestGone] = useState(false);
   const trace = useId();
   const tools = activity.filter((item): item is ToolActivity => item.kind === "tool");
   const failures = tools.filter(item => item.tool?.status === "failed");
@@ -114,7 +119,14 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
   const attempts = execution.attempts.filter(item => item.dispatch.kind === "possiblyDelivered").map(item => item.id);
   const { head } = reader;
   const handoff = page && facts(page, "continuity").find(item => item.run_id === run.id && item.marker_kind === "context_handoff");
+  const compacted = page && facts(page, "continuity").some(item =>
+    item.run_id === run.id && item.marker_kind === "context_compaction" && item.phase === "completed");
   const more = () => { heading.current?.focus({ preventScroll: true }); reload(); };
+  const locate = (request: PendingRequest) => setRequestGone(!onRequest(request));
+  useLayoutEffect(() => {
+    if (visible && readStatus === "unavailable") unavailable.current?.focus({ preventScroll: true });
+  }, [readStatus, visible]);
+  if (readStatus === "unavailable") return <output ref={unavailable} tabIndex={-1}>{t("inspectUnavailable")}</output>;
   return <div className="space-y-4">
     <section className="space-y-2 border-b border-hairline pb-4">
       <h3 ref={heading} tabIndex={-1} className="text-section [overflow-wrap:anywhere]">{title}</h3>
@@ -122,17 +134,18 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
         <StatusDot tone={run.status === "failed" ? "danger" : run.status === "succeeded" ? "sage" : pending.length ? "amber" : "muted"} />
         <p className="min-w-0 flex-1 text-heading">{status}</p>
         {duration && <span className="shrink-0 font-mono text-page-title">{duration}</span>}
+        <RunReviewActions run={run} title={title} status={status} duration={duration} model={model} page={page} visible={visible} />
       </div>
-      {(model || handoff) && <p className="break-words text-meta text-secondary">
-        {[model, handoff && t(handoff.session_reused === 1 ? "reviewContinuityReused" : "reviewContinuityUpdated")].filter(Boolean).join(" · ")}
+      {(model || handoff || compacted) && <p className="break-words text-meta text-secondary">
+        {[model, compacted && t("reviewContinuityCompacted"), handoff && t(handoff.session_reused === 1 ? "reviewContinuityReused" : "reviewContinuityUpdated")].filter(Boolean).join(" · ")}
       </p>}
       {run.status === "failed" && <p className="break-words text-danger">{run.error.message}</p>}
-      {readStatus !== "unavailable" && <p className="text-meta text-secondary">
+      <p className="text-meta text-secondary">
         {t("reviewRecordedTools", { count: tools.length })}
         {failures.length > 0 && <span className="text-danger"> · {t("reviewKnownFailures", { count: failures.length })}</span>}
-      </p>}
+      </p>
     </section>
-    {readStatus === "unavailable" ? <output>{t("inspectUnavailable")}</output> : <InsightDetailScope>
+    <InsightDetailScope visible={visible}>
       <section aria-labelledby={trace} className="space-y-1">
         <h3 id={trace} className="text-section">{t("reviewTrace")}</h3>
         <ol>
@@ -145,7 +158,7 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
                 <time dateTime={item.at} className="font-mono text-meta text-secondary">{clock(item.at).slice(0, 8)}</time>
                 <p className="text-amber">{t(item.kind === "approval" ? "phaseWaitingApproval" : "phaseWaitingAnswer")}</p>
               </div>
-              <Button size="xs" onClick={() => onRequest(item.request)}>{t("reviewLocateRequest")}</Button>
+              <Button size="xs" onClick={() => locate(item.request)}>{t("reviewLocateRequest")}</Button>
             </li>;
             return <li key={item.key} className="flex items-baseline gap-2 px-2 py-1.5 text-meta text-secondary">
               <time dateTime={item.at} className="font-mono">{clock(item.at).slice(0, 8)}</time>{t(item.kind === "request" ? "reviewRequest" : "reviewReply")}
@@ -153,10 +166,19 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
           })}
           {pending.filter(item => !recorded.has(item.id)).map(item => <li key={item.id} className="flex flex-wrap items-center gap-1 px-2 py-1.5">
             <p className="text-amber">{t(item.kind === "approval" ? "phaseWaitingApproval" : "phaseWaitingAnswer")}</p>
-            <Button size="xs" onClick={() => onRequest(item)}>{t("reviewLocateRequest")}</Button>
+            <Button size="xs" onClick={() => locate(item)}>{t("reviewLocateRequest")}</Button>
           </li>)}
           {"finishedAt" in run && <li className="flex items-baseline gap-2 px-2 py-1.5 text-meta text-secondary"><time className="font-mono" dateTime={run.finishedAt}>{clock(run.finishedAt).slice(0, 8)}</time>{t(run.status === "cancelled" ? "reviewStopped" : "reviewEnded")}</li>}
         </ol>
+        {requestGone && <output className="block text-meta text-secondary">{t("inspectRequestUnavailable")}</output>}
+        {toolRead?.loading && <output className="block text-meta text-secondary">{t("reviewRead")}</output>}
+        {toolRead?.failed && <div className="flex flex-wrap items-center gap-2 text-meta text-secondary">
+          <p role="alert">{t("reviewToolReadFailed")}</p>
+          <Button size="xs" variant="outline" onClick={() => {
+            heading.current?.focus({ preventScroll: true });
+            toolRead.retry();
+          }}>{t("inspectRetry")}</Button>
+        </div>}
       </section>
       {members.length > 0 && <section className="border-t border-hairline pt-3">
         <h3 className="text-section">{t("reviewMembers", { count: members.length })}</h3>
@@ -167,13 +189,15 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
           return <li key={member.id}><InsightDetailRow detail={{
             title: name,
             content: <><p>{state.label}</p>{member.taskSummary && <p>{member.taskSummary}</p>}</>,
-          }} action={member.childThreadId && <Button size="iconSm" aria-label={openLabel} onClick={event => onMember(member, event.currentTarget)}><ArrowUpRight aria-hidden="true" /></Button>}>
+          }} action={member.childThreadId && onMember && <Button size="iconSm" aria-label={openLabel}
+            onClick={event => onMember(member, event.currentTarget, run.id)}><ArrowUpRight aria-hidden="true" /></Button>}>
             <span className="block truncate">{name}</span>
             <span className={"block text-meta " + state.textClass}>{state.label}</span>
           </InsightDetailRow></li>;
         })}</ul>
       </section>}
-      {head && <RunUsage head={head} owner={owner} runId={run.id} attempts={attempts}
+      {head && owner.projectId !== undefined && <RunUsage head={head}
+        owner={{ threadId: owner.threadId, projectId: owner.projectId }} runId={run.id} attempts={attempts}
         read={read} revoke={reader.revoke} disconnected={disconnected} />}
       <InsightReadStatus reader={reader} disconnected={disconnected} onRetry={() => heading.current?.focus({ preventScroll: true })} />
       {readStatus === "loading" && <output className="text-meta text-secondary">{t("reviewRead")}</output>}
@@ -181,6 +205,6 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
         <Button size="xs" variant="outline" onClick={more}>{t("reviewRetry")}</Button></div>}
       {page?.gaps.some(gap => gap === "sync_gap" || gap === "cursor_reset") && <p className="text-meta text-secondary">{t("reviewGap")}</p>}
       {page?.hasMore && <Button size="xs" variant="outline" disabled={readStatus !== "ready"} onClick={more}>{t("reviewLoadMore")}</Button>}
-    </InsightDetailScope>}
+    </InsightDetailScope>
   </div>;
 }

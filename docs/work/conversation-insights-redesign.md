@@ -7,30 +7,41 @@ ref: https://github.com/cacayue/workloom/issues/591
 
 # 对话洞察重构：窗口和运行的同构 Story
 
-衔接 [#581 展示修复](conversation-insights-presentation.md)，不覆盖其安装版验收。基线 `73ccfff9`。本轮仅授权同构 Story、计划和开发自检；正式入口待本次人工签字。
+衔接 [#581 展示修复](conversation-insights-presentation.md)，不覆盖其安装版验收。基线 `73ccfff9`。
+
+产品负责人于 2026-12-25 批准设计候选 `0f7037c5`，授权接入正式路由和 Host。#591 合回 `milestone/m1.10` 时例外免独立 Agent 验真，保留全量工程门禁；合并后由人验收，工作项保持 `verifying`。该例外不适用于其他切片。
 
 ## 验收标准
 
 - [x] Story 整段以最新窗口为主；选历史点、补页和查看运行不改顶部。未知不报百分比，断点不插值。
 - [x] Story 本次常驻状态、时长、调用数和失败摘要；通知、重试、成员、审批与原消息各归其位，Diff 独立。
 - [x] Story 同一行左键、右键或键盘打开单个锚定详情；切行不推移，内滚可复制，Esc 还焦，外点关闭，换线程或撤权不残留。
-- [ ] 产品负责人批准本次提交的 Story 设计；批准后才接正式路由和 Host。
+- [x] 产品负责人批准 Story 设计 `0f7037c5`。
 - [ ] 正式接入、合回里程碑后人工验收。
 
 ## 执行步骤（Tasks）
 
 - [x] 按 [重构计划](../plans/2026-12-25-conversation-insights/redesign.md) 制作 Story 和评审入口。
 - [x] 完成候选开发自检；保留首次失败和同路径复验。
-- [ ] 人工签字后接线；合回里程碑前另核验收规则与本次“只人工验收”的口径。
+- [x] 接入正式双入口，沿真实 Host 路径做开发自检。
+- [ ] 合回 `milestone/m1.10` 后交人工实机验收。
 
-## 本轮签字入口
+## 已批准的设计
 
 [整段对话](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--overview) · [取消运行与工具失败](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--cancelled-run) · [成员协作（有委派）](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--collaboration)。
 离线包和评审页位于本机 `~/.local/share/agent/artifacts/MyAgent/insight-dsh-1225/story-review/`。预览服务停止后，按 [Storybook 离线预览说明](../../apps/desktop/.storybook/README.md) 启动归档的 `storybook/` 目录。
 
-[候选组件](../../apps/desktop/src/features/thread/conversation-insight-panel.tsx) · [Story 与入口](../../apps/desktop/src/stories/workbench/conversation-insights.stories.tsx)。评审请注明批准的提交，或指出要退回的操作与画面。
+[候选组件](../../apps/desktop/src/features/thread/conversation-insight-panel.tsx) · [Story 与入口](../../apps/desktop/src/stories/workbench/conversation-insights.stories.tsx)。
 
 ## 验收证据
+
+### 正式入口接线
+
+顶栏和消息结束卡复用批准的双视图。运行历史和较早观测分别分页；选旧运行不替换窗口首页。审批定位、成员原任务、队列和发送回执仍走原入口，文件差异保留独立标签。权限读回失败时撤下窗口、运行和详情数据。
+
+UI 偏离：真实检查器沿用可调整的宽度和标签栏；本次运行恢复现有「更多运行操作」按钮，保留复制摘要、复制诊断和执行时间轴。Story 渲染同一按钮；执行时间轴入口仅在有正式检查器上下文时可用。其余沿用 `0f7037c5` 的双视图布局和详情交互。
+
+开发自检记录在评审目录的 `integration/`：使用既有隔离库副本与实际 Host 检查顶栏、消息卡、趋势保留、成员原任务和独立 Diff。用隔离 Host 的受控 Provider 验证等待审批无结束卡、定位原审批并还焦，不提交选择。真实读口返回 404 时清除旧窗口和详情。首次编译问题与工具栏关闭焦点反例保留在该目录；它们不替代合并后的人工验收。
 
 ### 人工反馈修订
 

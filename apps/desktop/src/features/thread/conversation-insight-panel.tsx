@@ -1,45 +1,42 @@
-import type { PendingRequest, ServerProvider, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { PendingRequest, ServerProvider } from "@workloom/contracts";
 import { ArrowLeft, ChartNoAxesColumn, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConversationInsightOverview } from "./conversation-insight-overview";
 import { ConversationInsightRun } from "./conversation-insight-run";
 import { InsightDetailScope } from "./insight-detail-popover";
-import { projectRunReview, reviewHeading, runReviewModel, type ReviewExecution } from "./run-review-model";
-import { useConversationInsights, type InsightsReader } from "./use-conversation-insights";
+import { reviewHeading, runReviewModel, type projectRunReview, type ReviewExecution } from "./run-review-model";
+import type { useConversationInsights, InsightsReader } from "./use-conversation-insights";
 import type { ReviewPageReader } from "./use-run-review-page";
 
 export type InsightView = { scope: "thread" } | { scope: "run"; runId: string };
 
+type Projection = ReturnType<typeof projectRunReview>;
 type Props = {
-  snapshot: ThreadSnapshotWithHistory; providers: readonly ServerProvider[];
-  read: InsightsReader; readRun: ReviewPageReader; initial: InsightView;
-  onReturn: () => void; onRequest: (item: PendingRequest) => void;
-  onMember: (member: ReviewExecution["members"][number], source: HTMLButtonElement) => void;
+  owner: { threadId: string; projectId: string | null | undefined }; providers: readonly ServerProvider[];
+  reader: ReturnType<typeof useConversationInsights>; read: InsightsReader; readRun: ReviewPageReader;
+  view: InsightView; onViewChange: (view: InsightView) => void;
+  overview: Projection | undefined; round: Projection["rounds"][number] | undefined; execution: ReviewExecution | undefined;
+  latestRunId?: string | undefined; latestStartedAt?: string | undefined; revision?: string | number | undefined;
+  overviewFallback?: ReactNode; overviewPaging?: ReactNode; runFallback?: ReactNode;
+  toolRead?: { loading: boolean; failed: boolean; retry: () => void } | undefined;
+  disconnected?: boolean; visible?: boolean;
+  onReturn: () => void; onRequest: (item: PendingRequest) => boolean;
+  onMember?: ((member: ReviewExecution["members"][number], source: HTMLButtonElement, runId: string) => void) | undefined;
 };
 
-export function ConversationInsightPanel(props: Props) {
-  const { id, projectId } = props.snapshot.thread;
-  return <OwnedInsightPanel key={JSON.stringify([projectId, id])} {...props} />;
-}
-
-function OwnedInsightPanel({ snapshot, providers, read, readRun, initial, onReturn, onRequest, onMember }: Props) {
+export function ConversationInsightPanel({ owner, providers, reader, read, readRun, view, onViewChange, overview, round,
+  execution, latestRunId, latestStartedAt, revision, overviewFallback, overviewPaging, runFallback, toolRead,
+  disconnected = false, visible = true, onReturn, onRequest, onMember }: Props) {
   const { t } = useTranslation("workbench");
-  const projection = useMemo(() => projectRunReview(snapshot), [snapshot]);
-  const owner = { threadId: snapshot.thread.id, projectId: snapshot.thread.projectId };
-  const reader = useConversationInsights(owner, read, String(snapshot.throughSeq), false);
-  const [view, setView] = useState(initial);
   const [fromOverview, setFromOverview] = useState(false);
   const overviewReturn = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const scopeControl = useRef<HTMLDivElement>(null);
   const focusOnScopeChange = useRef(true);
-  const latest = snapshot.runs.findLast(run => run.status !== "queued");
-  const selected = view.scope === "run" ? view.runId : latest?.id;
-  const round = projection.rounds.find(item => item.executions.some(execution => execution.run.id === selected));
-  const execution = round?.executions.find(item => item.run.id === selected);
+  const authorized = reader.status !== "unavailable";
 
   useLayoutEffect(() => {
     if (!focusOnScopeChange.current) return;
@@ -49,10 +46,10 @@ function OwnedInsightPanel({ snapshot, providers, read, readRun, initial, onRetu
     focusOnScopeChange.current = false;
   }, [view.scope]);
   useLayoutEffect(() => {
-    if (view.scope === "run" && reader.status === "unavailable") back.current?.focus({ preventScroll: true });
-  }, [reader.status, view.scope]);
+    if (visible && !authorized) back.current?.focus({ preventScroll: true });
+  }, [authorized, visible]);
 
-  const select = (runId: string) => setView({ scope: "run", runId });
+  const select = (runId: string) => onViewChange({ scope: "run", runId });
   const openFromOverview = (runId: string, source: HTMLElement | null, moveFocus = true) => {
     overviewReturn.current = source;
     setFromOverview(true);
@@ -61,12 +58,13 @@ function OwnedInsightPanel({ snapshot, providers, read, readRun, initial, onRetu
   };
   const showOverview = (moveFocus: boolean) => {
     focusOnScopeChange.current = moveFocus;
-    setView({ scope: "thread" });
+    onViewChange({ scope: "thread" });
   };
-  return <aside aria-label={t("reviewTitle")} className="flex w-full min-w-0 flex-col border-l border-hairline bg-surface lg:w-[440px]">
+  return <aside aria-label={t("reviewTitle")} className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-surface">
     <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-4 py-2">
       <h2 className="flex flex-1 items-center gap-2 text-page-title"><ChartNoAxesColumn aria-hidden="true" className="size-4" />{t("reviewTitle")}</h2>
-      <Button ref={back} size="sm" data-insight-back="" onClick={view.scope === "run" && fromOverview ? () => showOverview(true) : onReturn}>
+      <Button ref={back} size="sm" data-insight-back="" data-overlay-initial-focus=""
+        onClick={view.scope === "run" && fromOverview ? () => showOverview(true) : onReturn}>
         <ArrowLeft aria-hidden="true" />{t(view.scope === "run" && fromOverview ? "reviewBackOverview"
           : view.scope === "run" ? "reviewBackMessage" : "reviewBackThread")}
       </Button>
@@ -74,29 +72,31 @@ function OwnedInsightPanel({ snapshot, providers, read, readRun, initial, onRetu
     </header>
     <div ref={scopeControl} className="shrink-0 px-4 py-3">
       <SegmentedControl fullWidth value={view.scope} aria-label={t("reviewScope")}
-        options={[{ value: "thread", label: t("reviewThread") }, { value: "run", label: t("reviewRun"), disabled: !execution }]}
+        options={[{ value: "thread", label: t("reviewThread") }, { value: "run", label: t("reviewRun"), disabled: !authorized || !latestRunId }]}
         onValueChange={scope => {
           if (scope === view.scope) return;
           if (scope === "thread") showOverview(false);
-          else if (execution) openFromOverview(execution.run.id, scopeControl.current?.querySelector('[role="radio"][aria-checked="true"]') ?? null, false);
+          else if (latestRunId) openFromOverview(latestRunId, scopeControl.current?.querySelector('[role="radio"][aria-checked="true"]') ?? null, false);
         }} />
     </div>
+    {disconnected && <output className="px-4 pb-2 text-meta text-secondary">{t("reviewDisconnected")}</output>}
     <div hidden={view.scope !== "thread"} className="min-h-0 flex-1 overflow-auto px-4 pb-4" data-overview-scroll="">
-      <InsightDetailScope visible={view.scope === "thread"} authorized={reader.status !== "unavailable"}>
-        <ConversationInsightOverview reader={reader} projection={projection} disconnected={false} choose={openFromOverview} startedAt={latest?.startedAt} />
-      </InsightDetailScope>
+      {authorized ? <InsightDetailScope visible={visible && view.scope === "thread"}>
+        <ConversationInsightOverview reader={reader} projection={overview} disconnected={disconnected} choose={openFromOverview}
+          startedAt={latestStartedAt} recordsFallback={overviewFallback} paging={overviewPaging} />
+      </InsightDetailScope> : <output className="text-secondary">{t("inspectUnavailable")}</output>}
     </div>
     {view.scope === "run" && <div className="min-h-0 flex-1 overflow-auto px-4 pb-4" data-run-scroll="">
-      {execution && round && reader.status !== "unavailable" ? <>
+      {execution && round && authorized ? <>
         {round.executions.length > 1 && <fieldset aria-label={t("reviewExecutions")} className="mb-3 flex flex-wrap gap-1.5">
           {round.executions.map((item, index) => <Button key={item.run.id} size="xs" variant="outline" aria-pressed={item === execution}
             className="aria-pressed:bg-active" onClick={() => select(item.run.id)}>{t("reviewExecution", { order: index + 1 })}</Button>)}
         </fieldset>}
         <ConversationInsightRun key={execution.run.id} execution={execution} title={reviewHeading(round, t)}
-          model={runReviewModel(execution.run, providers)} reader={reader} owner={owner} disconnected={false}
-          read={read} readRun={readRun} revision={snapshot.throughSeq} onRequest={onRequest} onMember={onMember} />
+          model={runReviewModel(execution.run, providers)} reader={reader} owner={owner} disconnected={disconnected}
+          read={read} readRun={readRun} revision={revision} visible={visible} toolRead={toolRead} onRequest={onRequest} onMember={onMember} />
       </>
-        : <output className="text-secondary">{t("inspectUnavailable")}</output>}
+        : (authorized && runFallback) || <output className="text-secondary">{t("inspectUnavailable")}</output>}
     </div>}
   </aside>;
 }

@@ -17,4 +17,13 @@ export const ReviewOutlet = createContext<{
 
 export const RunReviewOutlet = createContext<{ threadKey: string; node: HTMLDivElement | null } | null>(null);
 
+export function closeVisibleRunReview(threadKey: string): boolean {
+  const close = document.querySelector<HTMLButtonElement>(
+    `#thread-inspector-panel [data-review-owner="${CSS.escape(threadKey)}"] [data-insight-close]`,
+  );
+  if (!close?.checkVisibility()) return false;
+  close.click();
+  return true;
+}
+
 export const ReviewRun = createContext<string | null>(null);
