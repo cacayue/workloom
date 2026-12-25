@@ -92,8 +92,9 @@ export function TurnProcessFold({ running, count, duration, children, onOpenChan
   );
 }
 
-export function MessageActions({ markdown, header, children }: {
-  markdown: string; header?: ReactNode; children?: (close: () => void) => ReactNode;
+export function MessageActions({ markdown, header, children, spacious, diffShortcut }: {
+  markdown?: string | undefined; header?: ReactNode; children?: (close: () => void) => ReactNode; spacious?: boolean;
+  diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -111,16 +112,21 @@ export function MessageActions({ markdown, header, children }: {
       <Popover.Trigger
         ref={trigger}
         render={
-          <Button size="iconSm" variant="ghost" aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
+          <Button size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
+            className={spacious ? "@max-[280px]/turn-footer:w-7" : undefined} aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
         }
       >
         <Ellipsis className="size-3.5" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup className={popoverSurfaceClass("w-52 p-1.5 text-xs")}>
+          <Popover.Popup className={popoverSurfaceClass(spacious ? "w-64 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs" : "w-52 p-1.5 text-xs")}>
             {header}
-            <CopyText text={markdown} label={t("streamCopyMessage")} showLabel />
+            {diffShortcut && <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => {
+              setMenuOpen(false);
+              if (trigger.current) diffShortcut(trigger.current);
+            }}>{t("reviewGitDiff")}</Button>}
+            {markdown !== undefined && <CopyText text={markdown} label={t("streamCopyMessage")} showLabel />}
             {children?.(() => setMenuOpen(false))}
           </Popover.Popup>
         </Popover.Positioner>
@@ -130,16 +136,73 @@ export function MessageActions({ markdown, header, children }: {
 }
 
 export function AssistantTurnFooter({
-  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction,
+  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, checklist, diffShortcut,
 }: {
-  markdown: string; timestamp: string; model?: string | undefined; duration?: string | null;
+  markdown?: string | undefined; timestamp: string; model?: string | undefined; duration?: string | null;
   details: ReactNode; retryPending?: boolean; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
-  bodyAction?: ReactNode;
+  bodyAction?: ReactNode; compact?: boolean; checklist?: ReactNode;
+  diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const retryLabel = t(retryPending ? "checkRetryReceipt" : "retryTurn");
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const menu = (
+    <MessageActions markdown={markdown} spacious={!!compact} diffShortcut={diffShortcut} header={<>
+        <div className="px-2 py-1.5 font-mono-code text-[11px] text-muted tabular-nums">
+          {timestamp}
+        </div>
+        <div className="my-1 h-px bg-hairline" />
+      </>}>
+      {close => <>
+        <button
+          type="button"
+          disabled={!onRetry}
+          onClick={() => {
+            close();
+            onRetry?.();
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
+        >
+          <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
+          <span>{retryLabel}</span>
+        </button>
+        <button
+          type="button"
+          disabled={!onFork}
+          title={!onFork ? forkReason : undefined}
+          onClick={() => {
+            close();
+            onFork?.();
+          }}
+          className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span className="inline-flex items-center gap-2">
+            <GitBranch className="size-3.5 text-secondary" aria-hidden="true" />
+            <span>{t("forkTurn")}</span>
+          </span>
+          <ChevronRight className="size-3 text-muted" aria-hidden="true" />
+        </button>
+        {!onFork && (
+          <p className="px-2 pt-0.5 pb-1 text-[11px] text-muted">{forkReason ?? t("forkUnavailable")}</p>
+        )}
+        {details && <button
+          type="button"
+          onClick={() => {
+            close();
+            setDetailsOpen(prev => !prev);
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover"
+        >
+          <Info className="size-3.5 text-secondary" aria-hidden="true" />
+          <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
+        </button>}
+        {checklist}
+        {compact && branchCount > 0 && <p className="px-2 py-1.5 text-secondary">{t("branchCount", { count: branchCount })}</p>}
+      </>}
+    </MessageActions>
+  );
+  if (compact) return menu;
 
   return (
     <div className="space-y-2 pt-1">
@@ -155,57 +218,7 @@ export function AssistantTurnFooter({
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
           </Button>
-          <MessageActions markdown={markdown} header={<>
-              <div className="px-2 py-1.5 font-mono-code text-[11px] text-muted tabular-nums">
-                {timestamp}
-              </div>
-              <div className="my-1 h-px bg-hairline" />
-            </>}>
-            {close => <>
-              <button
-                type="button"
-                disabled={!onRetry}
-                onClick={() => {
-                  close();
-                  onRetry?.();
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
-              >
-                <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
-                <span>{retryLabel}</span>
-              </button>
-              <button
-                type="button"
-                disabled={!onFork}
-                title={!onFork ? forkReason : undefined}
-                onClick={() => {
-                  close();
-                  onFork?.();
-                }}
-                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <GitBranch className="size-3.5 text-secondary" aria-hidden="true" />
-                  <span>{t("forkTurn")}</span>
-                </span>
-                <ChevronRight className="size-3 text-muted" aria-hidden="true" />
-              </button>
-              {!onFork && (
-                <p className="px-2 pt-0.5 pb-1 text-[11px] text-muted">{forkReason ?? t("forkUnavailable")}</p>
-              )}
-              {details && <button
-                type="button"
-                onClick={() => {
-                  close();
-                  setDetailsOpen(prev => !prev);
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover"
-              >
-                <Info className="size-3.5 text-secondary" aria-hidden="true" />
-                <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
-              </button>}
-            </>}
-          </MessageActions>
+          {menu}
           {branchCount > 0 && (
             <span className="ml-1 inline-flex items-center gap-1 rounded-full border border-hairline bg-subtle px-2 py-0.5 text-[11px] text-secondary tabular-nums">
               <GitBranch className="size-3" aria-hidden="true" />

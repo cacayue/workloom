@@ -120,7 +120,9 @@ function LongReply(props: BodyProps) {
 
 type ReplyActions = (collapse?: ReactNode) => ReactNode;
 
-function FoldedReply({ actions, ...props }: BodyProps & { actions?: ReplyActions }) {
+type ReplyFooter = { actions?: ReplyActions; inlineFold?: boolean };
+
+function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter) {
   const collapse = useThreadSettings()?.workbench.collapseLongReplies;
   const [manual, setManual] = useState<boolean>();
   const open = props.reveal || (manual ?? !collapse);
@@ -143,8 +145,10 @@ function FoldedReply({ actions, ...props }: BodyProps & { actions?: ReplyActions
     transfer.current = true;
     setManual(!open);
   }
-  const less = open && !props.reveal && <Button size="xs" variant="ghost" className="ml-auto min-h-8 shrink-0" aria-expanded={true} aria-controls={id} onClick={toggle}>
-    {t("replyCollapseBody")}
+  const fold = !props.reveal && <Button ref={open ? undefined : expand} size="xs" variant="ghost"
+    className={open && !inlineFold ? "ml-auto min-h-8 shrink-0" : "min-h-8 shrink-0 px-1.5 @max-[280px]/turn-footer:px-1"}
+    aria-expanded={open} aria-controls={id} onClick={toggle}>
+    {t(open ? "replyCollapseBody" : "replyExpandBody")}
   </Button>;
   return <>
     <div className={open ? "" : "border-b border-hairline pb-1"}>
@@ -152,16 +156,14 @@ function FoldedReply({ actions, ...props }: BodyProps & { actions?: ReplyActions
         <MessageBody {...props} collapsed={!open} />
       </div>
     </div>
-    {!open && <Button ref={expand} size="xs" variant="ghost" className="min-h-8 text-secondary hover:text-primary" aria-expanded={false} aria-controls={id} onClick={toggle}>
-      {t("replyExpandBody")}
-    </Button>}
-    {actions ? actions(less) : less}
+    {!inlineFold && !open && fold}
+    {actions ? actions(inlineFold || open ? fold : null) : open && fold}
   </>;
 }
 
 export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: { actions?: ReplyActions }) {
+export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
   const key = `${instance}:${messageId}`;
   const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
   const props = { reveal, streaming, text, threadId, files, reply };
