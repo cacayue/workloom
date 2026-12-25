@@ -15,6 +15,7 @@ const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-previ
 import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
+import { useApprovalClearance } from "./use-approval-clearance";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -192,6 +193,8 @@ export function WorkbenchShell() {
   const inspecting = useRightPanelStore(s => s.inspection?.key === threadKey);
   const memberOpen = memberThread === threadKey && !surfaceOpen;
   const surfaceModal = (surfaceOpen || memberOpen) && overlayWidth;
+  const mainRef = useRef<HTMLElement>(null);
+  const { height: inspectorHeight, dock: approvalDock } = useApprovalClearance(mainRef, surfaceOpen && overlayWidth);
   const [compactQuery] = useState(() => window.matchMedia("(width < 1200px)"));
   const compactWidth = useBreakpoint(compactQuery);
   const compact = compactWidth && !overlayWidth && (surfaceOpen || memberOpen);
@@ -336,7 +339,7 @@ export function WorkbenchShell() {
       else if (!inspecting && closeVisibleRunReview(threadKey)) return;
       else { togglePanel(threadKey); if (!inspecting) restoreSurfaceFocus(); }
     } else dismissDrawer();
-  }, surfaceModal && !memberOpen);
+  }, surfaceModal && !memberOpen, inspectorHeight !== undefined ? approvalDock : undefined);
 
   const focusActiveComposer = useCallback(() => {
     requestAnimationFrame(() => document.getElementById('message-input')?.focus());
@@ -467,7 +470,7 @@ export function WorkbenchShell() {
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
-          <main inert={surfaceModal} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
+          <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
             {tabs.activeId === null && (
               <div className="grid h-full place-content-center justify-items-center gap-3 p-4">
                 {index.error ? (
@@ -509,7 +512,7 @@ export function WorkbenchShell() {
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
           </main>
-          <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+          <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} overlayHeight={inspectorHeight} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}

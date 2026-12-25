@@ -265,7 +265,7 @@ export function useReadingViewport(
     record();
   }, [scroll, record]);
 
-  const recordFind = useCallback(() => {
+  const holdReadingPosition = useCallback(() => {
     cancelReturn();
     foldRef.current.anchor = null;
     selectedRef.current = null;
@@ -273,7 +273,7 @@ export function useReadingViewport(
     record();
   }, [record, cancelReturn]);
 
-  return { reading, record, recordFind, select, toBottom };
+  return { reading, record, holdReadingPosition, select, toBottom };
 }
 
 export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined, live: ThreadLiveSnapshot | null) {

@@ -279,6 +279,7 @@ function Workspace({
       <section
         tabIndex={-1}
         aria-label={t("decisionInbox")}
+        data-pending-approval-dock={sortedActive.some(([key, entry]) => versions.has(key) && entry.request.kind === "approval") ? "" : undefined}
         className={requestDockHeight + " relative z-10 mx-auto mb-2 w-full max-w-[792px] space-y-2 overflow-y-auto border-t border-hairline bg-surface px-2 pt-2 text-sm"}
       >
         {isOffline && (

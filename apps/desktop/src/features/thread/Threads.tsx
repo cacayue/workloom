@@ -206,7 +206,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           <>
             {delegation?.dock}
             {!delegation?.decisions && (requests.length > 0 || (snapshot?.requestDecisions?.length ?? 0) > 0) && (
-              <RuntimeRequestDock>
+              <RuntimeRequestDock pendingApproval={requests.some(request => request.kind === "approval")}>
                 {requests.length > 1 && (
                   <p className="px-1 text-xs font-medium text-secondary">
                     {t("decisionPendingTotal", { count: requests.length })}

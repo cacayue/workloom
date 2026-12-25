@@ -13,6 +13,17 @@ export type ReviewActivity =
 
 type ReviewTool = Pick<AttributedToolCall, "attemptId" | "call">;
 
+// Timeline references use the raw provider ID; history has already been keyed by attempt.
+// A repeated raw ID must not resolve to an arbitrary attempt.
+export function reviewToolsByRef(entries: Iterable<ReviewTool>) {
+  const tools = new Map<string, ReviewTool | null>();
+  for (const entry of entries) {
+    const id = entry.call.toolCallId;
+    tools.set(id, tools.has(id) ? null : entry);
+  }
+  return tools;
+}
+
 function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<string, ReviewTool | null>,
   requests: ReadonlyMap<string, PendingRequest>): ReviewActivity[] {
   const events = new Map<string, RunTimelineEntry>();
@@ -63,13 +74,7 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     ownerByRun.set(run.id, owner);
 
     const active = current?.runId === run.id ? current : null;
-    // Timeline references use the provider tool ID. History keys also carry the attempt.
-    // If two attempts reuse an ID, the timeline alone cannot identify the right payload.
-    const tools = new Map<string, ReviewTool | null>();
-    for (const entry of toolEntriesByRun.get(run.id)?.values() ?? []) {
-      const id = entry.call.toolCallId;
-      tools.set(id, tools.has(id) ? null : entry);
-    }
+    const tools = reviewToolsByRef(toolEntriesByRun.get(run.id)?.values() ?? []);
     if (active) {
       for (const call of active.toolCalls ?? []) {
         const id = call.toolCallId;

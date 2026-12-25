@@ -11,7 +11,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { readTurnProcess } from "./api";
 import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
-import { RunReviewSummary } from "./run-review-tab";
+import { ReplyCompletionLine, ReplyRunSummary } from "./reply-footer";
 import { runReviewModel } from "./run-review-model";
 import { Button } from "@/components/ui/button";
 import { InspectionAction } from "./run-inspection";
@@ -24,6 +24,7 @@ import { useContext, Fragment, memo, type ReactNode, useMemo, useState } from "r
 import { useTranslation } from "react-i18next";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { RunChangedFilesCard } from "./turn-changed-files-card";
+import type { TurnDiffTreeCardProps } from "./turn-diff-tree-card";
 import { aggregateChanges } from "./aggregate-changes";
 import { AssistantTurnFooter, MessageActions, RevealFold } from "./assistant-turn-footer";
 import type { AttachmentRef, ThreadInput, ThreadToolCall } from "@workloom/contracts";
@@ -225,6 +226,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 }) {
   const { t, i18n } = useTranslation("workbench");
+  const hasRunReview = onOpenReview !== undefined;
   const { run, threadId, offset, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
   const [expanded, setExpanded] = useState(false);
@@ -293,8 +295,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   for (const message of messages.slice(split)) rows.push({
     id: message.role + "_message:" + message.messageId, key: message.role + "_message:" + message.messageId, message,
     process: false,
-    node: renderMessage(message, paths, multiple ? model : undefined, hit?.item === message.role + "_message:" + message.messageId,
-      message.role === "assistant" ? { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" } : undefined),
+    node: null,
   });
   rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const unmatched = new Set(tasks);
@@ -405,16 +406,75 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     attemptGroup.length > 1 || historicalPlans.length + (activeAttemptId ? 1 : 0) > 1;
   const activeFailedEntry = firstFailedForAttempt(activeAttemptId);
   const records = process.map(step => <div data-find-item={step.id} key={step.key}>{step.node}</div>);
+  const finished = "finishedAt" in run;
+  const singleLine = hasRunReview && run.status === "succeeded";
+  const historicalTasks = historicalPlans.map((savedPlan) => {
+    const attempt = attemptById.get(savedPlan.attemptId);
+    const attemptIndex = attemptOrdinal.get(savedPlan.attemptId);
+    const attemptFailedEntry = firstFailedForAttempt(savedPlan.attemptId);
+    return (
+      <TaskProgressCard
+        key={savedPlan.attemptId}
+        attemptId={savedPlan.attemptId}
+        plan={savedPlan.plan}
+        planRevision={savedPlan.revision}
+        runStatus={deriveHistoricalAttemptStatus(attempt)}
+        approvalPending={false}
+        latestActivity=""
+        failedStepNumber={attemptFailedEntry?.stepNumber}
+        onLocateFailure={
+          attemptFailedEntry
+            ? () =>
+                locateStep(attemptFailedEntry.stepNumber, {
+                  toolCallId: attemptFailedEntry.call.toolCallId,
+                  attemptId: attemptFailedEntry.attemptId,
+                })
+            : undefined
+        }
+        historicalLabel={
+          showMultiAttemptLabel && attemptIndex !== undefined
+            ? t("taskProgressAttemptLabel", { index: attemptIndex })
+            : undefined
+        }
+      />
+    );
+  });
+  const fileCard = (frame?: TurnDiffTreeCardProps["frame"]) => finished && <RunChangedFilesCard
+    tools={calls} threadId={threadId} runId={run.id} duration={hasRunReview ? null : duration}
+    compact={hasRunReview} frame={frame} {...aggregateChanges(run.id, entries)}
+    onOpenDiff={path => onOpenDiff?.(run.id, path)} />;
+  const actionRow = (text?: string, collapse?: ReactNode) => {
+    if (!finished) return null;
+    const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
+      retryPending={retryPending} markdown={text} model={hasRunReview || multiple ? undefined : model}
+      timestamp={new Date(run.finishedAt).toLocaleString(i18n.language)}
+      branchCount={turn.branchCount}
+      onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
+      forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
+      details={!hasRunReview && records.length > 0 && records}
+      bodyAction={singleLine ? undefined : collapse}
+      compact={singleLine}
+      diffShortcut={diffShortcut}
+      checklist={singleLine && historicalTasks.length > 0 && <div className="mt-1 space-y-1 border-t border-hairline pt-1">{historicalTasks}</div>}
+      onRetry={retry} />;
+    if (!singleLine || !onOpenReview) return actions();
+    return fileCard(files => <ReplyCompletionLine
+      bodyAction={collapse} actions={actions} files={files} duration={duration} compactDuration={runElapsed(run, t, true)}
+      onOpen={() => onOpenReview(run.id)} />);
+  };
   const content = rows.flatMap(row => {
     if (row.process) return [];
-    return [<Fragment key={row.key}><div data-find-item={row.id}>{row.node}</div>
-      {row === answer && row.message && "finishedAt" in run && <AssistantTurnFooter retryPending={retryPending} markdown={row.message.text} model={multiple ? undefined : model}
-        timestamp={new Date(run.finishedAt).toLocaleString(i18n.language)}
-        branchCount={turn.branchCount}
-        onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
-        forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
-        details={records.length > 0 && records}
-        onRetry={retry} />}
+    const message = row.message;
+    const assistant = message?.role === "assistant";
+    const node = message ? renderMessage(
+      message, paths, multiple && !hasRunReview ? model : undefined, hit?.item === row.id,
+      assistant ? { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" } : undefined,
+      hasRunReview && assistant
+        ? row === answer && finished ? { inlineFold: singleLine, actions: collapse => actionRow(message.text, collapse) } : {}
+        : undefined,
+    ) : row.node;
+    return [<Fragment key={row.key}><div data-find-item={row.id}>{node}</div>
+      {!hasRunReview && row === answer && message && actionRow(message.text)}
     </Fragment>];
   });
   const created = new Date(run.createdAt);
@@ -453,13 +513,13 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}
-    <ProcessTrace
+    {(!hasRunReview || !finished || processEntries.length > 0 || turn.deferred) && <ProcessTrace
       entries={processEntries}
       runStatus={taskRunStatus}
       approvalPending={approvalPending}
       stopping={stopping}
       offline={offline}
-      latestActionText={latestActionText}
+      latestActionText={hasRunReview && finished ? "" : latestActionText}
       expanded={expanded || !!match}
       onExpandedChange={open => {
         setExpanded(open);
@@ -468,17 +528,17 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       focusStepRequest={focusStepRequest}
       onFocusStep={locateStep}
       deferred={!!turn.deferred && !details.data}
-      durationLabel={offline && (running || run.status === "running")
+      durationLabel={hasRunReview && finished ? t("processTraceLabel") : offline && (running || run.status === "running")
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
         : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
         : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
-      extraFooter={<>
+      extraFooter={(!hasRunReview || details.isFetching || details.isError || match) && <>
         {details.isFetching && <ConversationLoading />}
         {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
       </>}
-    />
+    />}
     {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
       events={rejected.map(record => ({ kind: "rejected", record }))} />}
     {content}
@@ -499,37 +559,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
     {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
-    {historicalPlans.map((savedPlan) => {
-      const attempt = attemptById.get(savedPlan.attemptId);
-      const attemptIndex = attemptOrdinal.get(savedPlan.attemptId);
-      const attemptFailedEntry = firstFailedForAttempt(savedPlan.attemptId);
-      return (
-        <TaskProgressCard
-          key={savedPlan.attemptId}
-          attemptId={savedPlan.attemptId}
-          plan={savedPlan.plan}
-          planRevision={savedPlan.revision}
-          runStatus={deriveHistoricalAttemptStatus(attempt)}
-          approvalPending={false}
-          latestActivity=""
-          failedStepNumber={attemptFailedEntry?.stepNumber}
-          onLocateFailure={
-            attemptFailedEntry
-              ? () =>
-                  locateStep(attemptFailedEntry.stepNumber, {
-                    toolCallId: attemptFailedEntry.call.toolCallId,
-                    attemptId: attemptFailedEntry.attemptId,
-                  })
-              : undefined
-          }
-          historicalLabel={
-            showMultiAttemptLabel && attemptIndex !== undefined
-              ? t("taskProgressAttemptLabel", { index: attemptIndex })
-              : undefined
-          }
-        />
-      );
-    })}
+    {!singleLine && historicalTasks}
     {activeAttemptId && (
       <TaskProgressCard
         key={activeAttemptId}
@@ -556,11 +586,10 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     )}
     {onOpenReview && !answer && run.status === "failed" && retry &&
       <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
-    <div className="flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden">
-      {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
-      {onOpenReview ? <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, calls, tools: tools.size }}
-        onOpen={() => onOpenReview(run.id)} /> : inspection}
-    </div>
+    {singleLine ? !answer && actionRow() : <div className={hasRunReview ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>
+      {fileCard()}
+      {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> : inspection}
+    </div>}
   </section>;
 }, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
   a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&

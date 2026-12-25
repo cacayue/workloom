@@ -8,7 +8,7 @@ import { useRightPanelStore } from "@/stores/right-panel-store";
 import { HISTORY_PAGE, readTurnProcess, threads } from "./api";
 import { ConversationInsightPanel, type InsightView } from "./conversation-insight-panel";
 import { LocateOriginal } from "./run-inspection-context";
-import { projectRunReview, type ReviewExecution } from "./run-review-model";
+import { projectRunReview, reviewToolsByRef, type ReviewExecution } from "./run-review-model";
 import { useConversationInsights } from "./use-conversation-insights";
 
 type Props = {
@@ -51,15 +51,12 @@ function HistoryFeedback({ read, onLatest }: { read: ReturnType<typeof useReview
 }
 
 function fillDeferredTools(execution: ReviewExecution, data: Awaited<ReturnType<typeof readTurnProcess>>): ReviewExecution {
-  const tools = new Map<string, (typeof data.tools)[number] | null>();
-  for (const { call } of data.toolEntries) {
-    const id = call.toolCallId;
-    tools.set(id, tools.has(id) ? null : call);
-  }
+  const tools = reviewToolsByRef(data.toolEntries);
   return { ...execution, activity: execution.activity.map(item => {
-    if (item.kind !== "tool" || item.tool) return item;
+    if (item.kind !== "tool") return item;
     const tool = tools.get(item.key.slice("tool_call:".length));
-    return tool ? { ...item, tool } : item;
+    // The transcript can contain a tool stub without its result or command.
+    return tool === undefined ? item : { ...item, tool: tool?.call };
   }) };
 }
 

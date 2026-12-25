@@ -11,10 +11,12 @@ const turns: Record<string, DiffFileStat[]> = {
   ],
 };
 
-export function reviewDiff(search: string, patch: boolean) {
+export function reviewDiff(search: string, patch: boolean, run2?: "empty" | "partial") {
   const query = new URLSearchParams(search);
   const runId = query.get("runId") ?? "";
-  const files = turns[runId];
+  const files = runId === "run-2" && run2
+    ? run2 === "empty" ? [] : turns["run-2"]?.filter(file => file.path === "src/balance.ts")
+    : turns[runId];
   if (!files || query.get("scope") !== "turn") return patch ? { path: query.get("path"), skipReason: "not_found" } : { kind: "unavailable" };
   if (!patch) return { kind: "ready", summary: { source: "checkpoint", runId, files,
     total: { fileCount: files.length, truncated: false,

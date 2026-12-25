@@ -137,7 +137,16 @@ function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onS
   );
 }
 
+export type TurnFooterFiles = {
+  toggle: React.ReactNode;
+  viewDiff: React.ReactNode;
+  panel: React.ReactNode;
+  onOpenDiff: (button: HTMLButtonElement) => void;
+};
+
 export interface TurnDiffTreeCardProps {
+  readonly compact?: boolean | undefined;
+  readonly frame?: ((files?: TurnFooterFiles) => React.ReactNode) | undefined;
   readonly heading?: React.ReactNode;
   readonly duration?: string | null | undefined;
   readonly summary: RunDiffSummary;
@@ -148,6 +157,8 @@ export interface TurnDiffTreeCardProps {
 }
 
 export function TurnDiffTreeCard({
+  compact,
+  frame,
   summary,
   heading,
   duration,
@@ -159,24 +170,77 @@ export function TurnDiffTreeCard({
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(defaultOpen);
   const tree = useMemo(() => buildTurnDiffTree(summary.files), [summary.files]);
-  const [expandedDirs, setExpandedDirs] = useState<ReadonlySet<string>>(() => new Set(
+  const defaults = useMemo(() => new Set(
     summary.files.length <= 5 ? tree.map(node => node.id) : [],
-  ));
+  ), [tree, summary.files.length]);
+  const [dirExpansion, setExpandedDirs] = useState<ReadonlySet<string> | null>(() => frame ? null : defaults);
+  const expandedDirs = dirExpansion ?? defaults;
 
-
-  if (summary.total.fileCount === 0 && summary.files.length === 0) {
+  const hasFiles = summary.total.fileCount > 0 || summary.files.length > 0;
+  if (!hasFiles && !frame) {
     return null;
   }
 
   const toggleDir = (dirId: string) => {
     setExpandedDirs(prev => {
-      const next = new Set(prev);
+      const next = new Set(prev ?? defaults);
       if (next.has(dirId)) next.delete(dirId);
       else next.add(dirId);
       return next;
     });
   };
 
+  const counts = <>
+    <span>{t("diffCount", { count: summary.total.fileCount })}</span>
+    <DiffCounts additions={summary.total.additions} deletions={summary.total.deletions} compact />
+    {summary.source === "tool-report" && <Badge tone="amber">{t("diffFallback")}</Badge>}
+    {summary.total.truncated && <Badge tone="neutral">{t("diffPartial")}</Badge>}
+  </>;
+  const openDiff = <Button data-file-link="" className={compact ? "min-h-8 self-start" : heading ? "border border-hairline bg-surface" : undefined} size="sm" onClick={event => onOpenDiff(event.currentTarget)}>
+    <FileDiff aria-hidden="true" className="size-3.5 text-secondary" />
+    <span>{t(compact ? "reviewGitDiff" : "diffOpen")}</span>
+  </Button>;
+  const rows = <DiffTreeRows nodes={tree} depth={0} expandedDirs={expandedDirs}
+    activePath={activePath} onToggleDir={toggleDir} onSelectFile={onSelectFile} />;
+  if (frame) return <Collapsible.Root open={hasFiles && open} onOpenChange={setOpen}>
+    {frame(hasFiles ? {
+      toggle: <Collapsible.Trigger render={<Button size="xs" className="min-h-8 whitespace-nowrap px-1.5 @max-[340px]/turn-footer:px-1" />}
+        aria-label={t(open ? "diffCollapse" : "diffExpand") + " · " + t("replyFiles", { count: summary.total.fileCount })}>
+        <span className="@max-[340px]/turn-footer:hidden">{t("replyFiles", { count: summary.total.fileCount })}</span>
+        <span className="hidden tabular-nums @max-[340px]/turn-footer:inline">{summary.total.fileCount}</span>
+        <ChevronRight aria-hidden="true" className={cn("size-3 shrink-0 motion-chevron", open && "rotate-90")} />
+      </Collapsible.Trigger>,
+      viewDiff: <Button data-file-link="" size="xs" className="min-h-8 whitespace-nowrap px-1.5"
+        aria-label={t("reviewGitDiff")} title={t("reviewGitDiff")} onClick={event => onOpenDiff(event.currentTarget)}>
+        <FileDiff aria-hidden="true" className="hidden size-3.5 @max-[340px]/turn-footer:block" />
+        <span className="@max-[340px]/turn-footer:hidden">{t("reviewGitDiff")}</span>
+      </Button>,
+      panel: <CollapsiblePanel>
+        <div className="mt-1 space-y-1 border-l border-hairline pl-2">
+          <div className="flex flex-wrap items-center gap-2 px-2 text-xs text-secondary">{counts}</div>
+          {rows}
+        </div>
+      </CollapsiblePanel>,
+      onOpenDiff,
+    } : undefined)}
+  </Collapsible.Root>;
+  if (compact) return <Collapsible.Root open={open} onOpenChange={setOpen}>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2">
+      <Collapsible.Trigger render={<Button size="sm" variant="ghost" className="h-auto min-h-8 min-w-0 flex-wrap justify-start justify-self-start gap-y-0 py-1 text-left" />}>
+        <span className="inline-flex items-center gap-1.5">
+          <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 text-secondary motion-chevron", open && "rotate-90")} />
+          {t("diffTurn")}
+        </span>
+        {counts}
+      </Collapsible.Trigger>
+      {openDiff}
+    </div>
+    <CollapsiblePanel>
+      <div className="mt-1 space-y-1 border-l border-hairline pl-2">
+        {rows}
+      </div>
+    </CollapsiblePanel>
+  </Collapsible.Root>;
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <section
@@ -214,23 +278,13 @@ export function TurnDiffTreeCard({
             >
               <ChevronsUpDown aria-hidden="true" className="size-3.5 text-secondary" />
             </Collapsible.Trigger>
-            <Button data-file-link="" className={heading ? "border border-hairline bg-surface" : undefined} size="sm" onClick={event => onOpenDiff(event.currentTarget)}>
-              <FileDiff aria-hidden="true" className="size-3.5 text-secondary" />
-              <span>{t("diffOpen")}</span>
-            </Button>
+            {openDiff}
           </div>
         </header>
 
         <CollapsiblePanel>
           <div className="border-t border-hairline/70 px-1.5 py-2">
-            <DiffTreeRows
-              nodes={tree}
-              depth={0}
-              expandedDirs={expandedDirs}
-              activePath={activePath}
-              onToggleDir={toggleDir}
-              onSelectFile={onSelectFile}
-            />
+            {rows}
           </div>
         </CollapsiblePanel>
       </section>
