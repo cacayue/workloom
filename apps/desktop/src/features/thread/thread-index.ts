@@ -50,9 +50,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const [error, setError] = useState<Error | null>(null);
   const client = useQueryClient();
   const listed = useRef(new Set<string>());
-  const revoked = useRef(new Set<string>());
   const forget = useCallback((id: string) => {
-    revoked.current.add(id);
     clearView(id, client);
     clearReading(id);
     listed.current.delete(id);
@@ -89,12 +87,15 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       return next === row ? rows : rows.map(item => item.id === id ? next : item);
     });
   }), []);
-  const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent) => {
+  const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent, revoked: Set<string>) => {
     if (event.type === "threads.snapshot") {
       setThreads(mergeThreads(event.threads.map(resolveTarget)));
       setError(null);
       const byId = new Map(event.threads.map(row => [row.id, row]));
-      for (const id of listed.current) if (!byId.has(id)) forget(id);
+      for (const id of listed.current) if (!byId.has(id)) {
+        revoked.add(id);
+        forget(id);
+      }
       listed.current = new Set(byId.keys());
       setLifecycleErrors(prev => {
         let changed = false;
@@ -134,6 +135,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
 
   useEffect(() => {
+    const denied = new Set<string>();
     let source: EventSource | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function connect() {
@@ -151,20 +153,21 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         if (stream !== source) return;
         try {
           const event = decodeSseFrame(threadIndexStreamEventSchema, frame.data);
-          applyIndexEvent(event);
+          applyIndexEvent(event, denied);
         } catch (cause) { reconnect(cause instanceof Error ? cause : new Error(String(cause))); }
       };
       for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
     connect();
     const restored = subscribeThreadTargets(id => {
-      if (!revoked.current.has(id) || getView(id)?.seeded) return;
-      revoked.current.delete(id);
+      if (!denied.has(id) || getView(id)?.seeded) return;
+      denied.delete(id);
       clearTimeout(timer);
       source?.close();
       connect();
     });
     const unsubscribe = onHistoryDenied(id => {
+      denied.add(id);
       forget(id);
       setThreads(rows => rows?.filter(row => row.id !== id));
       // Drop buffered upserts from the former grant and get a fresh authorized index.
