@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 import { Children, createContext, memo, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttachmentRef, ThreadHistoryMessage } from "@workloom/contracts";
-import Markdown, { type Components, type ExtraProps } from "react-markdown";
+import { getView } from "./thread-store";
+import compileMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CollapsibleUserBubble } from "./assistant-turn-footer";
 import { previewAttachment } from "./attachment-client";
@@ -90,12 +91,30 @@ const components: Components = {
   },
   h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6",
 };
+// The synchronous react-markdown renderer produces a tree of context consumers, not resolved links.
+// Keep it only for the lifetime of this exact history page and URL policy.
+const compiled = new WeakMap<object, { transform: (url: string) => string; blocks: Map<string, ReactNode> }>();
+function renderBlock(props: BodyProps, transform: (url: string) => string) {
+  const history = !props.streaming && getView(props.threadId)?.snapshot.history;
+  let page = history ? compiled.get(history) : undefined;
+  if (history && page?.transform !== transform) {
+    page = { transform, blocks: new Map() };
+    compiled.set(history, page);
+  }
+  const cached = page?.blocks.get(props.text);
+  if (cached) return cached;
+  const tree = compileMarkdown({ children: props.text, components, skipHtml: true, remarkPlugins: [remarkGfm],
+    urlTransform: (url, key) => key === "href" && decodeThreadLink(url) ? url : transform(url) });
+  if (page && page.blocks.size < 512) page.blocks.set(props.text, tree);
+  return tree;
+}
+
 export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
   const links = useContext(MarkdownLinks);
   return <BodyContext.Provider value={props}><div data-i18n-preserve className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
     [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
     [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
-    <Markdown urlTransform={(url, key) => key === "href" && decodeThreadLink(url) ? url : links.transform(url)} components={components} skipHtml remarkPlugins={[remarkGfm]}>{props.text}</Markdown>
+    {renderBlock(props, links.transform)}
   </div></BodyContext.Provider>;
 }, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));

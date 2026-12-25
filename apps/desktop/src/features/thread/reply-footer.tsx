@@ -35,12 +35,13 @@ export function ReplyCompletionLine({ bodyAction, actions, files, duration, comp
   const [diffInMenu, setDiffInMenu] = useState(false);
   useLayoutEffect(() => {
     const node = row.current!;
-    const measure = () => setDiffInMenu(node.clientWidth < 260);
-    measure();
-    const observer = new ResizeObserver(measure);
+    if (!files?.onOpenDiff && !files?.viewDiff) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setDiffInMenu(entry.contentRect.width < 260);
+    });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [files?.onOpenDiff, files?.viewDiff]);
   const label = [t("runDetails"), t("reviewRunDone"), duration].filter(Boolean).join(" · ");
   return <div className="@container/turn-footer">
     <div ref={row} data-reply-completion="" className="flex min-w-0 items-center gap-0.5 text-xs text-secondary">
