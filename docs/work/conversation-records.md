@@ -29,3 +29,7 @@ status: verifying
 候选 1.10.0-dev.1333.g0e76d300，Host ca32b10f-603c-4074-b72b-d22d901c51d0。464 帧从单条残片切到单条终版，501 次变更后重新订阅收到下一条。真实 Codex 审批拒绝一次、原生历史请求为零。工程检查 6 项及 436 个测试通过。报告和首败：本机 conversation-records-1225/verify-a、verify-a2、verify-a3、verify-a4 各目录的 report.md。
 
 Pi 原账号额度、Antigravity 原登录阻塞真实驱动补验。人工验证待签字。
+
+A5 在 d4b084b7 复现：切离期间终版已提交，切回后从游标 11 收到两次确认 12，页面与库中各一份。0d78932a 将打开时的授权结果限定在首次读取使用。A6 在新包复验同次切回仅一次确认，随后从 12 继续。见 verify-a5、verify-a6 的 report.md。
+
+统一包 dcb7cdc2（1.10.0-dev.1379.gdcb7cdc2，Host 3c765de1-67eb-4a6b-9073-70c8d6f0e76f）由 D4 从新建任务开始，完成真实 Codex 13 步联验。3,636 帧前台记录见 verify-d4/frames-summary.json。离线重启、成员成果、拒批、来源版本、删除中断与两次重导见 verify-d4/report.md。工程检查 6 项与 43 文件 436 项测试通过。各单保留 verifying 待人工签字。
