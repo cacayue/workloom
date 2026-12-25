@@ -59,7 +59,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
     properties: { requestKey: { type: "string" } }, required: [],
   });
   expect(mount.staticInstructions).not.toContain("transferTargets");
-  expect(mount.instructionFingerprint).toBe("45fdc27f6f10f341d9ecc4d5f78cdfc8376af4001b5a904d3a463b433a0fef36");
+  expect(mount.instructionFingerprint).toBe("1f08416d7d7a223d78a06a46d560cf478d95885c63a5bcb9fe9ebd40e3714b71");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
   expect(rootMount.tools).toEqual(expectedMcpTools.root);
