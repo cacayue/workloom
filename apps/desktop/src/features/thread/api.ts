@@ -1,3 +1,5 @@
+import { isAccessDenied } from "@/api/member-access";
+import { isThreadNotFound } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy,
@@ -26,6 +28,28 @@ export interface FollowUpCommand {
 }
 
 export const HISTORY_PAGE = 24;
+const deniedReaders = new Set<(threadId: string, error: unknown) => void>();
+export function onHistoryDenied(listener: (threadId: string, error: unknown) => void) {
+  deniedReaders.add(listener);
+  return () => { deniedReaders.delete(listener); };
+}
+
+// The body can outlive its grant in transit. Check the same local cursor before publishing it.
+export async function checkedHistory<T extends { throughSeq: number }>(threadId: string, signal: AbortSignal, result: Promise<T>) {
+  try {
+    const page = await result;
+    signal.throwIfAborted();
+    await api.threads.changes({ params: { threadId }, query: { afterSeq: String(page.throughSeq), limit: "1" } }, { signal });
+    signal.throwIfAborted();
+    return page;
+  } catch (error) {
+    if (!signal.aborted && (isThreadNotFound(error) || isAccessDenied(error))) {
+      for (const listener of deniedReaders) listener(threadId, error);
+    }
+    throw error;
+  }
+}
+
 export const threads = {
   async insights(body: ConversationInsightsQuery, signal: AbortSignal) {
     try {
@@ -76,9 +100,11 @@ export const threads = {
     measureSend(body.threadId, body.commandId, click, options => api.threads.launch({
       body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
     }, options)),
-  snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) =>
-    api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
-      ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
+  snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) => {
+    const result = api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
+      ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal });
+    return includeHistory ? checkedHistory(id, signal, result) : result;
+  },
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
   send: (threadId: string, { selection, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry", click?: SendClick) =>
     measureSend(threadId, body.commandId, click, options => api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {

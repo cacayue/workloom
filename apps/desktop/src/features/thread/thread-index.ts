@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { discardThreadInput, reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
 import { apiQuery } from "@/api/orpc-client";
-import { projectsQuery, slotsQuery, threads } from "./api";
+import { onHistoryDenied, projectsQuery, slotsQuery, threads } from "./api";
 
 type Lifecycle = "settle" | "unsettle" | "archive" | "restore" | "delete";
 export interface ThreadLifecycleError {
@@ -155,13 +155,22 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
     connect();
+    const unsubscribe = onHistoryDenied(id => {
+      forget(id);
+      setThreads(rows => rows?.filter(row => row.id !== id));
+      // Drop buffered upserts from the former grant and get a fresh authorized index.
+      clearTimeout(timer);
+      source?.close();
+      connect();
+    });
     return () => {
+      unsubscribe();
       const current = source;
       source = undefined;
       if (current) { current.onerror = null; current.close(); }
       clearTimeout(timer);
     };
-  }, [applyIndexEvent]);
+  }, [applyIndexEvent, forget]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
     seedThreadView(thread);

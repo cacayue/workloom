@@ -4,7 +4,7 @@ import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
-import { HISTORY_PAGE, threads } from "./api";
+import { checkedHistory, HISTORY_PAGE, onHistoryDenied, threads } from "./api";
 import { openThreadPage } from "@/api/orpc-client";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
@@ -20,7 +20,7 @@ export function beginThreadOpen(id: string | undefined) {
   opening = undefined;
   if (!id || getView(id)) return;
   const controller = new AbortController();
-  const result = openThreadPage(id, HISTORY_PAGE, controller.signal);
+  const result = checkedHistory(id, controller.signal, openThreadPage(id, HISTORY_PAGE, controller.signal));
   opening = { id, controller, result };
   const unsubscribe = onViewCleared(id, () => controller.abort());
   const release = () => {
@@ -308,7 +308,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (force && threadId === id) setRetrySession(value => value + 1);
       };
     });
-    return () => { unsubscribe(); close(); };
+    const stopDenied = onHistoryDenied((threadId, cause) => {
+      if (threadId === id) setError({ cause });
+    });
+    return () => { stopDenied(); unsubscribe(); close(); };
   }, [id, active, activeSession, client, retrySession]);
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
