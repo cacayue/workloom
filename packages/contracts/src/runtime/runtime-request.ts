@@ -43,3 +43,23 @@ export type RespondRuntimeRequestBody = DeepReadonly<z.infer<typeof respondRunti
 export type ProviderApprovalDecision = Extract<RespondRuntimeRequestBody, { kind: "approval" }>["decision"];
 export type ProviderUserInputAnswers = Extract<RespondRuntimeRequestBody, { kind: "user_input" }>["answers"];
 export type ProviderUserInputQuestion = Extract<PendingRequest, { kind: "user_input" }>["questions"][number];
+
+export const RUNTIME_REQUEST_DECISION_OUTCOMES = ["allowed", "declined", "cancelled", "answered"] as const;
+export type RuntimeRequestDecisionOutcome = (typeof RUNTIME_REQUEST_DECISION_OUTCOMES)[number];
+
+/**
+ * Minimal durable decision receipt persisted in `thread_events` only after the Provider accepts a response.
+ * Never stores `user_input` answers or secret prompts.
+ */
+export const runtimeRequestDecisionRecordSchema = z.object({
+  requestId: z.string().min(1),
+  runId: z.string().min(1),
+  attemptId: z.string().min(1),
+  kind: z.enum(["approval", "user_input"]),
+  outcome: z.enum(RUNTIME_REQUEST_DECISION_OUTCOMES),
+  approvalDecision: approvalDecision.exactOptional(),
+  promptSummary: z.string().max(240).exactOptional(),
+  decidedBy: z.enum(["user", "agent"]),
+  decidedAt: z.iso.datetime({ offset: true }),
+});
+export type RuntimeRequestDecisionRecord = DeepReadonly<z.infer<typeof runtimeRequestDecisionRecordSchema>>;

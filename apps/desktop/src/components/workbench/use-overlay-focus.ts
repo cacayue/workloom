@@ -22,9 +22,14 @@ export function useOverlayFocus(id: string | null, dismiss: () => void, focusClo
       ?? panel.querySelector<HTMLElement>("[data-overlay-close]")
       ?? controls()[0];
     initialTarget?.focus({ preventScroll: true });
-    const handles = (event: KeyboardEvent) => !event.defaultPrevented
-      && panel.contains(event.target as Node)
-      && !document.querySelector('[role="menu"], [role="listbox"]');
+    const handles = (event: KeyboardEvent) => {
+      const target = event.target as Node | null;
+      const inPanel = target ? Boolean(panel?.contains(target)) : false;
+      const droppedToBody = target === document.body || target === document.documentElement;
+      return !event.defaultPrevented
+        && (inPanel || (event.key === "Escape" && droppedToBody))
+        && !document.querySelector('[role="menu"], [role="listbox"], [aria-expanded="true"][role="combobox"]');
+    };
     function onEscape(event: KeyboardEvent) {
       if (event.key !== "Escape" || !handles(event)) return;
       event.preventDefault();

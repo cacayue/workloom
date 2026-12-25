@@ -83,8 +83,8 @@ export class LiveStreamHub {
     this.emit(input.threadId, { type: "live.snapshot", snapshot });
   }
 
-  onSessionEvent({ threadId, runId, attemptId, event, pendingRequests }: Owner & {
-    event: ProviderSessionEvent; pendingRequests: ThreadLiveSnapshot["pendingRequests"];
+  onSessionEvent({ threadId, runId, attemptId, event, pendingRequests, planRevision }: Owner & {
+    event: ProviderSessionEvent; pendingRequests: ThreadLiveSnapshot["pendingRequests"]; planRevision?: number;
   }) {
     const turn = this.turns.get(threadId);
     if (!turn || turn.snapshot.attemptId !== attemptId || turn.snapshot.runId !== runId) return;
@@ -94,7 +94,7 @@ export class LiveStreamHub {
       return;
     }
     if (event.type === "turn.plan") {
-      turn.snapshot = { ...turn.snapshot, plan: event.plan };
+      turn.snapshot = { ...turn.snapshot, plan: event.plan, ...(planRevision !== undefined && { planRevision }) };
       this.emit(threadId, { type: "live.snapshot", snapshot: turn.snapshot });
       return;
     }

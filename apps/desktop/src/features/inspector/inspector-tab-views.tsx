@@ -6,9 +6,9 @@ import {
   FolderTree,
   GitCompareArrows,
   Globe,
+  Terminal,
   RefreshCw,
   ShieldAlert,
-  Terminal,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -237,12 +237,14 @@ export function FileTabBody({
   onRetry,
   onCopy,
   renderMarkdown,
+  renderStaticHtml,
 }: {
   readonly tab: InspectorFileTab;
   readonly payload: InspectorFileContent | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onCopy?: (() => void) | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
+  readonly renderStaticHtml?: ((source: string) => ReactNode) | undefined;
 }) {
   if (!payload || payload.status === "loading") {
     return <FileLoadingSkeleton />;
@@ -263,6 +265,19 @@ export function FileTabBody({
   const content = payload.content ?? "";
 
   if (tab.format === "html" && tab.viewMode === "preview") {
+    const forceStatic = Boolean(tab.staticPreview || tab.originRunId || tab.sourceThreadId || payload.snapshotRunId);
+    if (forceStatic) {
+      if (renderStaticHtml) return <>{renderStaticHtml(content)}</>;
+      return (
+        <iframe
+          title={tab.title}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;"><pre>${content.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</pre>`}
+          className="block h-full w-full border-0 bg-white"
+        />
+      );
+    }
     if (payload.previewUrl) {
       return (
         <iframe

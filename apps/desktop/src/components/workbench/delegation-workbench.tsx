@@ -6,10 +6,10 @@ import { useContext } from "react";
 import { delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
-import { StatusDot } from "@/components/ui/badge";
+import { Badge, StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
@@ -17,6 +17,7 @@ import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/fea
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
 import {
+  computeMemberIdentityMeta,
   memberReuseStatusMessage,
   representativeTaskForMember,
   resolveSelectedMember,
@@ -51,6 +52,7 @@ export interface DelegationWorkbenchProps {
   requests?: DelegationRequests;
   initialTask?: string | undefined;
   actionError?: React.ReactNode;
+  memberSelectionUnresolved?: boolean;
   decisionSurface?: {
     dock: (task?: DelegationSummary) => React.ReactNode;
     state: (task: DelegationSummary) => string | undefined;
@@ -99,12 +101,17 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     conversations = EMPTY_CONVERSATIONS,
     cancellingIds = EMPTY_CANCELLING,
   } = props;
-  const selectedMember = resolveSelectedMember(list, selectedId);
-  const selected = selectedMember ? (props.decisionSurface && tasks.find(task => task.id === selectedId &&
-    task.childThreadId === selectedMember.childThreadId)) || representativeTaskForMember(selectedMember, tasks) : undefined;
-  if (props.decisionSurface && selectedId && !selected) setSelectedId(undefined);
-  const showingMember = !!selected;
   const target = review?.target;
+  const panel = useRightPanelStore(state => target && state.byThreadId[target.threadKey]);
+  const activeTab = panel?.tabs.find(item => item.id === panel.activeTabId) ?? panel?.tabs[0];
+  const activeMemberTab = panel?.open && activeTab?.kind === "member" ? activeTab : undefined;
+  const identityByChild = useMemo(() => computeMemberIdentityMeta(list, tasks), [list, tasks]);
+  const effectiveSelectedId = target ? (activeMemberTab?.delegationId ?? activeMemberTab?.childThreadId) : selectedId;
+  const selectedMember = resolveSelectedMember(list, effectiveSelectedId);
+  const selected = selectedMember ? (props.decisionSurface && tasks.find(task => task.id === effectiveSelectedId &&
+    task.childThreadId === selectedMember.childThreadId)) || representativeTaskForMember(selectedMember, tasks) : undefined;
+  if (props.decisionSurface && !target && selectedId && !selected && !props.memberSelectionUnresolved) setSelectedId(undefined);
+  const showingMember = !!selected;
   const outlet = target && selected && target.threadKey === selected.parentThreadId ? target.node : null;
   const [overlayQuery] = useState(() => window.matchMedia("(width < 1024px)"));
   const overlay = useBreakpoint(overlayQuery);
@@ -135,18 +142,55 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const hasConfirmedCrew = Boolean(props.selectedCrew && props.selectedCrew.value.selectedPresetIds.length > 0);
   const board = !showingMember && props.board;
   const reading = board && board.panel;
-  const panel = useRightPanelStore(state => target && state.byThreadId[target.threadKey]);
   const floating = !target && !rosterHidden && !narrow && !showingMember && !reading && (list.length > 0 || hasConfirmedCrew || !!board);
 
+  // Sync active right-panel member tab selection back to container so streams/details load lazily.
+  const onMemberChangeRef = useRef(props.onMemberChange);
+  useLayoutEffect(() => {
+    onMemberChangeRef.current = props.onMemberChange;
+  }, [props.onMemberChange]);
+  const lastNotifiedMemberRef = useRef<string | undefined>(selectedId);
+  useLayoutEffect(() => {
+    if (!target) {
+      lastNotifiedMemberRef.current = selectedId;
+      return;
+    }
+    if (effectiveSelectedId !== lastNotifiedMemberRef.current) {
+      lastNotifiedMemberRef.current = effectiveSelectedId;
+      onMemberChangeRef.current?.(effectiveSelectedId);
+    }
+  }, [target, effectiveSelectedId, selectedId]);
+
   function switchTo(id?: string) {
-    if (id && target) useRightPanelStore.getState().setPanelOpen(target.threadKey, false);
     props.board?.close();
     setExpanded(false);
+    if (target) {
+      if (!id) {
+        useRightPanelStore.getState().setPanelOpen(target.threadKey, false);
+        setSelectedId(undefined);
+        props.onMemberChange?.(undefined);
+        return;
+      }
+      const member = resolveSelectedMember(list, id);
+      if (member) {
+        const meta = identityByChild.get(member.childThreadId);
+        const explicitTask = tasks.find(task => task.id === id && task.childThreadId === member.childThreadId);
+        const isHistorical = Boolean(explicitTask && explicitTask.id !== member.latestDelegationId);
+        const title = meta?.tabTitle ?? member.displayName;
+        useRightPanelStore.getState().openMemberTab(target.threadKey, member.childThreadId, title, {
+          subtitle: meta?.disambiguator ?? member.latestHandle,
+          ...(isHistorical && explicitTask ? { delegationId: explicitTask.id, historical: true } : {}),
+        });
+        setSelectedId(isHistorical && explicitTask ? explicitTask.id : member.childThreadId);
+        props.onMemberChange?.(isHistorical && explicitTask ? explicitTask.id : member.childThreadId);
+        return;
+      }
+    }
     setSelectedId(id);
     props.onMemberChange?.(id);
   }
   useLayoutEffect(() => {
-    if (selectedId) heading.current?.focus({ preventScroll: true });
+    if (effectiveSelectedId) heading.current?.focus({ preventScroll: true });
     else if (previousId.current) {
       const source = decisionOrigin.current;
       const trigger = source?.isConnected && parent.current?.contains(source) && source.checkVisibility() ? source :
@@ -157,20 +201,25 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       });
       decisionOrigin.current = null;
     }
-    previousId.current = selectedId;
-  }, [selectedId]);
+    previousId.current = effectiveSelectedId;
+  }, [effectiveSelectedId]);
 
   function memberRow(member: DelegationMemberSummary) {
     const task = representativeTaskForMember(member, tasks);
     if (!task) return null;
     const state = resolveDelegationDisplayState(task, t, "member", requests, cancellingIds.has(task.id), member.reuse.canFollowUp);
-    const name = member.displayName;
+    const meta = identityByChild.get(member.childThreadId);
+    const name = meta?.displayName ?? member.displayName;
     const decision = props.decisionSurface?.state(task);
-    return <button key={member.childThreadId} type="button" aria-current={selectedMember?.childThreadId === member.childThreadId}
-      className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover aria-current:bg-active"
+    return <button key={member.childThreadId} type="button" data-member-row={member.childThreadId}
+      aria-current={selectedMember?.childThreadId === member.childThreadId}
+      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover aria-current:bg-active"
       onClick={() => switchTo(member.childThreadId)}>
       <StatusDot tone={decision ? "muted" : state.dotTone} pulse={!decision && state.pulse} />
-      <span data-i18n-preserve className="min-w-0 flex-1 truncate" title={name}>{name}</span>
+      <span data-i18n-preserve className="min-w-0 flex-1 truncate" title={meta?.tabTitle ?? name}>{name}</span>
+      {meta?.duplicated && meta.disambiguator && (
+        <Badge tone="neutral"><span data-i18n-preserve>{meta.disambiguator}</span></Badge>
+      )}
       <span className={`shrink-0 text-xs ${decision ? "max-w-[48%] text-secondary" : state.textClass}`}>{decision ?? state.label}</span>
     </button>;
   }
@@ -202,27 +251,41 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   </Popover.Root>;
 
   const setMemberThread = review?.setMemberThread;
-  const memberThread = outlet ? target?.threadKey : undefined;
+  const memberThread = outlet && !activeMemberTab ? target?.threadKey : undefined;
   useLayoutEffect(() => {
     if (!memberThread || !setMemberThread) return;
     setMemberThread(memberThread);
     return () => setMemberThread(null);
   }, [memberThread, setMemberThread]);
   useLayoutEffect(() => {
-    if (outlet && !panel?.open) heading.current?.focus({ preventScroll: true });
-  }, [outlet, panel?.open]);
+    if (outlet && activeMemberTab) heading.current?.focus({ preventScroll: true });
+  }, [outlet, activeMemberTab?.id]);
+  const selectedMeta = selectedMember ? identityByChild.get(selectedMember.childThreadId) : undefined;
   const memberPane = (
-    <section hidden={!showingMember} data-member-conversation="" aria-label={selectedMember?.displayName ?? t("delegationListHeading")}
-      className={outlet ? "flex min-w-0 flex-1 flex-col border-l border-hairline" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
-      {showingMember && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
+    <section hidden={!showingMember} data-member-conversation="" aria-label={(selectedMeta?.tabTitle ?? selectedMember?.displayName) ?? t("delegationListHeading")}
+      className={outlet ? "flex min-h-0 min-w-0 flex-1 flex-col" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
+      {showingMember && !outlet && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>}
         <h2 data-member-return="" data-overlay-initial-focus={panel?.open ? undefined : ""} ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
-          {(props.decisionSurface && selected?.title) ?? selectedMember?.displayName ?? selected?.title ?? selected?.role ?? selected?.handle}
+          {selectedMeta?.tabTitle ?? (props.decisionSurface && selected?.title) ?? selectedMember?.displayName ?? selected?.title ?? selected?.role ?? selected?.handle}
         </h2>
         {narrow && pendingButton}
         {picker}
         {!narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
+      {showingMember && outlet && selected && (
+        <header className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-subtle/60 px-3 py-1 text-[11px] text-secondary">
+          <h2 data-member-return="" ref={heading} tabIndex={-1} data-i18n-preserve className="truncate font-medium text-primary outline-none">
+            {selectedMeta?.displayName ?? selectedMember?.displayName ?? selected.title ?? selected.role ?? selected.handle}
+          </h2>
+          {selectedMeta?.disambiguator && (
+            <Badge tone="neutral"><span data-i18n-preserve>{selectedMeta.disambiguator}</span></Badge>
+          )}
+          {selected.handle !== selectedMeta?.disambiguator && (
+            <span className="ml-auto truncate font-mono text-muted">{selected.handle}</span>
+          )}
+        </header>
+      )}
       {selected && props.actionError}
       {selected && (
         <MemberFollowUpPane
@@ -248,10 +311,10 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     <section ref={parent} onClickCapture={props.decisionSurface ? event => {
       if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
     } : undefined} tabIndex={-1} aria-label={title} className={((showingMember && !outlet) || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(props.showHeader || (board && narrow) || list.length > 0 && (narrow || reading || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
         {(!showingMember || !narrow) && pendingButton}
-        {narrow && board && board.entry(true)}
+        {(narrow || !floating) && board && board.entry(true)}
         {props.decisionSurface && !narrow && !showingMember && !!list.length && !board && !hasConfirmedCrew ?
           <Button size="sm" data-member-picker="" aria-expanded={!rosterHidden} onClick={() => hideRoster(!rosterHidden)}>
             <Users aria-hidden />{t("delegationListHeading")} · {list.length}
@@ -271,15 +334,6 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       </div>
     </section>
     {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
-    {outlet && target && createPortal(<nav aria-label="成员会话" className="flex w-full gap-1 border-b border-hairline p-1">
-      {list.map(item => <button key={item.childThreadId}
-        aria-current={!panel?.open && item.childThreadId === selectedMember?.childThreadId}
-        className="min-w-0 flex-1 truncate rounded-md p-2 text-xs hover:bg-hover aria-current:bg-active"
-        title={item.displayName + " · " + item.latestHandle}
-        onClick={() => switchTo(item.childThreadId)}>{item.latestHandle}</button>)}
-      {!!panel?.tabs.length && <button className="rounded-md p-2 text-xs hover:bg-hover aria-current:bg-active" aria-current={panel.open}
-        onClick={() => useRightPanelStore.getState().setPanelOpen(target.threadKey, true)}>检查器</button>}
-    </nav>, target.navigation)}
     {outlet ? createPortal(memberPane, outlet) : memberPane}
   </div>;
 }
@@ -372,11 +426,12 @@ function MemberFollowUpPane({
   if (search && search.scope !== fileScope) setSearch(null);
   const queryFiles = useCallback((query: string) => {
     if (fileScope) setSearch({ scope: fileScope, query });
-  }, [fileScope]);
+  }, [fileScope, setSearch]);
   const query = search && search.scope === fileScope ? search.query : null;
   const files = useQuery({
     ...filesQuery(child?.projectId ?? "", child?.worktreeId ?? null, query ?? ""),
     enabled: query !== null,
+    retry: false,
   });
   const draft = useDraftStore(state => draftKey ? state.memberDrafts[draftKey] : undefined);
   const draftText = draft?.prompt ?? "";
@@ -510,7 +565,7 @@ function MemberFollowUpPane({
               : (needsTargetReselection || invalidSwitchedSelection) && unavailableReason
                 ? { blockedReason: unavailableReason }
                 : {}),
-            canSteer: !!steerRunId && !references.length, onAction: submit }}
+            canSteer: !!steerRunId && !references.length }}
           context={{
             project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,

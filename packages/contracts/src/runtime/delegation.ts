@@ -1,5 +1,5 @@
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
-import { pendingRequestSchema } from "./runtime-request.ts";
+import { pendingRequestSchema, runtimeRequestDecisionRecordSchema } from "./runtime-request.ts";
 import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
@@ -96,6 +96,7 @@ export const delegationSummarySchema = z.object({
   adoption: executionAdoptionRecordSchema.exactOptional(),
   status: delegationStatusSchema,
   pendingRequests: z.array(pendingRequestSchema).exactOptional(),
+  requestDecisions: z.array(runtimeRequestDecisionRecordSchema).exactOptional(),
   blockedReason: z.string().nullable(),
   resultReady: z.boolean(),
   consumptionState: delegationConsumptionStateSchema.nullable(),
@@ -128,6 +129,40 @@ export const delegationListResponseSchema = z.object({
 });
 export type DelegationListResponse = DeepReadonly<z.infer<typeof delegationListResponseSchema>>;
 
+export const DELEGATION_DELIVERABLE_SOURCES = ["checkpoint", "registered"] as const;
+export type DelegationDeliverableSource = (typeof DELEGATION_DELIVERABLE_SOURCES)[number];
+
+export const delegationDeliverableSchema = z.object({
+  kind: z.enum(["file", "pr_link"]),
+  ref: z.string().min(1),
+  source: z.enum(DELEGATION_DELIVERABLE_SOURCES),
+  delegationId: z.string().min(1),
+  childThreadId: z.string().min(1),
+  boundRunId: z.string().min(1),
+  boundAttemptId: z.string().min(1).nullable().exactOptional(),
+  turnId: z.string().min(1).exactOptional(),
+  status: z.enum(["added", "modified", "renamed", "untracked"]).exactOptional(),
+  registeredAt: timestamp.exactOptional(),
+});
+export type DelegationDeliverable = DeepReadonly<z.infer<typeof delegationDeliverableSchema>>;
+
+export const registerDelegationDeliverablesBodySchema = z.strictObject({
+  requestKey: z.string().min(1).max(256).regex(/\S/),
+  boundRunId: z.string().min(1).max(256).regex(/\S/),
+  items: z.array(z.strictObject({
+    kind: z.enum(["file", "pr_link"]),
+    ref: z.string().min(1).max(2048).regex(/\S/),
+  })).min(1).max(64),
+});
+export type RegisterDelegationDeliverablesBody = DeepReadonly<z.infer<typeof registerDelegationDeliverablesBodySchema>>;
+
+export const registerDelegationDeliverablesResultSchema = z.object({
+  delegationId: z.string().min(1),
+  boundRunId: z.string().min(1),
+  deliverables: z.array(delegationDeliverableSchema),
+});
+export type RegisterDelegationDeliverablesResult = DeepReadonly<z.infer<typeof registerDelegationDeliverablesResultSchema>>;
+
 export const delegationResultViewSchema = z.object({
   delegationId: z.string().min(1),
   handle: z.string().min(1),
@@ -136,6 +171,7 @@ export const delegationResultViewSchema = z.object({
   resultReady: z.boolean(),
   body: z.string().exactOptional(),
   refs: z.array(z.unknown()),
+  deliverables: z.array(delegationDeliverableSchema).exactOptional(),
   presetSource: presetSourceVersionSchema.exactOptional(),
   adoption: executionAdoptionRecordSchema.exactOptional(),
   resultDisposition: delegationResultDispositionRecordSchema.exactOptional(),

@@ -30,6 +30,53 @@ export function representativeTaskForMember(
   );
 }
 
+export interface MemberIdentityMeta {
+  readonly childThreadId: string;
+  readonly displayName: string;
+  readonly disambiguator: string | undefined;
+  readonly duplicated: boolean;
+  readonly tabTitle: string;
+}
+
+/**
+ * Compute stable display identities for sibling members so same-name members
+ * remain visibly distinct in rows, deliveries, and right-panel tabs.
+ * Shared seam reusable by Batch 4 artifact and proposal surfaces.
+ */
+export function computeMemberIdentityMeta(
+  members: readonly DelegationMemberSummary[],
+  tasks: readonly DelegationSummary[],
+): ReadonlyMap<string, MemberIdentityMeta> {
+  const byName = new Map<string, DelegationMemberSummary[]>();
+  for (const member of members) {
+    const key = member.displayName.trim();
+    const group = byName.get(key);
+    if (group) group.push(member);
+    else byName.set(key, [member]);
+  }
+  const result = new Map<string, MemberIdentityMeta>();
+  for (const member of members) {
+    const displayName = member.displayName.trim() || member.latestHandle || member.childThreadId.slice(0, 8);
+    const group = byName.get(member.displayName.trim()) ?? [member];
+    const duplicated = group.length > 1;
+    const latestTask = representativeTaskForMember(member, tasks);
+    const role = latestTask?.role?.trim();
+    const roleUnique = Boolean(
+      role && group.every(other => other.childThreadId === member.childThreadId || representativeTaskForMember(other, tasks)?.role?.trim() !== role),
+    );
+    const handle = member.latestHandle.trim();
+    const handleUnique = Boolean(
+      handle && handle !== displayName && group.every(other => other.childThreadId === member.childThreadId || other.latestHandle.trim() !== handle),
+    );
+    const disambiguator = duplicated
+      ? (roleUnique ? role : handleUnique ? handle : member.childThreadId.slice(0, 8))
+      : (role && role !== displayName ? role : undefined);
+    const tabTitle = duplicated && disambiguator ? `${displayName} · ${disambiguator}` : displayName;
+    result.set(member.childThreadId, { childThreadId: member.childThreadId, displayName, disambiguator, duplicated, tabTitle });
+  }
+  return result;
+}
+
 export function memberReuseStatusMessage(
   reuse: MemberReuseEligibility,
   t: TFunction<"workbench">,

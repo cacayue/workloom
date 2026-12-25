@@ -149,10 +149,21 @@ export type ExecutionFact =
   | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
   | (Exclude<AttemptNative, { kind: "unobserved" }> & { readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage });
 
-import type { RunTimelineEntry } from "@workloom/contracts";
+import type { AttemptPlanSnapshot, LivePlan, RunTimelineEntry, RuntimeRequestDecisionRecord } from "@workloom/contracts";
 
 export interface RuntimeExecutionStore {
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
+  recordPlanSnapshot?: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly attemptId: AttemptId;
+    readonly plan: LivePlan;
+    readonly at: IsoDateTime;
+  }) => AttemptPlanSnapshot | null;
+  recordRequestDecision?: (input: {
+    readonly threadId: ThreadId;
+    readonly decision: RuntimeRequestDecisionRecord;
+  }) => RuntimeRequestDecisionRecord | null;
   recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
   recordCompaction?: (input: {
     readonly threadId: ThreadId;

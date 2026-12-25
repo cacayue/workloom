@@ -6,6 +6,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { ProposalCard, type RespondProposalFn } from "@/features/thread/proposal-card";
 import { type BoardReading, sourceKey, useBoardReading } from "./use-board-reading";
 import { DelegationWorkbench } from "./delegation-workbench";
 
@@ -17,6 +18,9 @@ type BoardProps = SourceProps & {
   parentThreadId: string;
   view: BoardView | "loading" | "error";
   retry: () => void;
+  offline?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  onRespondProposal?: RespondProposalFn | undefined;
 };
 
 export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> & {
@@ -92,8 +96,13 @@ const arrow = cn(
   "group-focus-visible/disclosure:outline-2 group-focus-visible/disclosure:outline-offset-2 group-focus-visible/disclosure:outline-sage",
 );
 
-function BoardDocument({ view, readSource, reading, ...directory }: Directory & SourceProps & {
-  view: BoardView; reading: BoardReading;
+function BoardDocument({ view, readSource, reading, offline, readOnly, onRespondProposal, retry, ...directory }: Directory & SourceProps & {
+  view: BoardView;
+  reading: BoardReading;
+  offline?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  onRespondProposal?: RespondProposalFn | undefined;
+  retry?: (() => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const names = useBoardNames(directory);
@@ -105,6 +114,21 @@ function BoardDocument({ view, readSource, reading, ...directory }: Directory & 
 
   return <article className="space-y-5 [overflow-wrap:anywhere]">
     {blocks.map(block => {
+      if (block.kind === "proposal") {
+        return (
+          <ProposalCard
+            key={block.blockId}
+            block={block}
+            history={view.proposalHistory?.[block.blockId]}
+            responses={view.proposalResponses}
+            offline={offline}
+            readOnly={readOnly}
+            onRespond={onRespondProposal}
+            onConflictRefresh={retry}
+            footer={<References reading={reading} block={block} names={names} readSource={readSource} />}
+          />
+        );
+      }
       const content = <>
         <div data-i18n-preserve className={cn("space-y-2 text-[15px] leading-7 [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3",
           "[&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_pre]:whitespace-pre-wrap",
@@ -270,7 +294,7 @@ function Original({ source, blockId, readSource, onRetry }: OriginalProps) {
   </blockquote>;
 }
 
-function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
+function BoardReader({ view, retry, readSource, offline, readOnly, onRespondProposal, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
   const { t } = useTranslation("workbench");
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -297,7 +321,7 @@ function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardPr
         : view === "error" ? <div className="space-y-3 text-sm">
           <p role="alert">{t("boardFailed")}</p>
           <Button id="board-retry" variant="secondary" onClick={() => { close.current?.focus(); retry(); }}>{t("delegationResultRetry")}</Button>
-        </div> : <BoardDocument {...directory} reading={reading} view={view} readSource={readSource} />}
+        </div> : <BoardDocument {...directory} reading={reading} view={view} readSource={readSource} offline={offline} readOnly={readOnly} onRespondProposal={onRespondProposal} retry={retry} />}
     </section>
   </aside>;
 }

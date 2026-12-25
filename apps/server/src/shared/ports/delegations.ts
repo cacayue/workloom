@@ -1,6 +1,7 @@
 import {
   DELEGATION_ACTIVE_STATUSES,
   DELEGATION_STATUSES,
+  type DelegationDeliverable,
   type DelegationResultDispositionRecord,
   type DelegationResultMeta,
   type DelegationStatus,
@@ -142,4 +143,14 @@ export interface DelegationStore {
   findInterruptReceipt?(delegationId: string, requestKey: string): InterruptDelegationResult | null;
   recordInterruptReceipt?(result: InterruptDelegationResult, at: string, reason?: string): void;
   recordResultDisposition?(delegationId: string, input: RecordDelegationDispositionBody, at: string, recordedByRunId?: string): DelegationResultDispositionRecord | null;
+  listRegisteredDeliverables?(delegationId: string, boundRunId: string): DelegationDeliverable[];
+  registerDeliverables?(
+    delegationId: string,
+    input: {
+      readonly requestKey: string;
+      readonly boundRunId: string;
+      readonly items: readonly { readonly kind: "file" | "pr_link"; readonly ref: string }[];
+    },
+    at: string,
+  ): DelegationDeliverable[] | null;
 }

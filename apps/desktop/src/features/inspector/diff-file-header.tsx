@@ -35,11 +35,14 @@ export function DiffFileHeader({
         />
         <Badge tone={statusMeta.tone}>{statusMeta.letter}</Badge>
         <span
-          title={file.path}
+          title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
           className="truncate font-mono text-xs font-medium text-primary"
         >
-          {file.path}
+          {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
         </span>
+        {file.status === "renamed" && (
+          <Badge tone="amber">{t("diffRenamedBadge")}</Badge>
+        )}
       </button>
 
       <div className="flex shrink-0 items-center gap-1.5">

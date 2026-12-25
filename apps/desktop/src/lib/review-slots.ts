@@ -11,6 +11,8 @@ export const ReviewOutlet = createContext<{
   setMemberThread: (id: string | null) => void;
   target: MemberOutlet | null;
   attach: (target: MemberOutlet | null) => void;
+  rememberReportTrigger?: (sourceThreadId: string, element: HTMLElement | null) => void;
+  focusReportTrigger?: (sourceThreadId: string) => boolean;
 } | null>(null);
 
 export const RunReviewOutlet = createContext<{ threadKey: string; node: HTMLDivElement | null } | null>(null);

@@ -1,7 +1,8 @@
 import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
-import { streamChangeEntrySchema, threadSummarySchema, runTimelineEntrySchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
+import { livePlanSchema, type LivePlan, streamChangeEntrySchema, threadSummarySchema, runTimelineEntrySchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
+export { livePlanSchema, type LivePlan };
 
 export const THREAD_INDEX_STREAM_PATH = "/api/threads/stream";
 export const THREAD_STREAM_PATH = "/api/threads/:threadId/stream";
@@ -15,13 +16,10 @@ const pendingRequests = z.array(pendingRequestSchema);
 const threadLiveMessageSchema = z.object({
   messageId: z.string(), providerTurnId: z.string(), role: z.literal("assistant"), text: z.string(),
 });
-export const livePlanSchema = z.array(z.object({
-  step: z.string(), status: z.enum(["pending", "inProgress", "completed"]),
-}));
-export type LivePlan = DeepReadonly<z.infer<typeof livePlanSchema>>;
 const threadLiveSnapshotSchema = z.object({
   ...ids, providerId: z.string(), startedAt, phase,
   plan: livePlanSchema.exactOptional(),
+  planRevision: z.int().positive().exactOptional(),
   timelineOrder: z.array(runTimelineEntrySchema).exactOptional(),
   reasonings: z.array(threadReasoningSchema).exactOptional(),
   notices: z.array(sessionNoticeSchema).exactOptional(),

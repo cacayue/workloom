@@ -1,8 +1,9 @@
+import { proposalResponseRecordSchema } from "./working-board.ts";
 import { delegationListResponseSchema, delegationSummarySchema } from "./delegation.ts";
 import { threadReferencesSchema } from "./thread-reference.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import { attachmentRefSchema, continuationMetaSchema, delegationResultMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
-import { pendingRequestSchema } from "./runtime-request.ts";
+import { pendingRequestSchema, runtimeRequestDecisionRecordSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -253,6 +254,20 @@ const marker = z.discriminatedUnion("markerKind", [
     adoption: executionAdoptionRecordSchema,
   }),
 ]);
+export const livePlanSchema = z.array(z.object({
+  step: z.string(), status: z.enum(["pending", "inProgress", "completed"]),
+}));
+export type LivePlan = DeepReadonly<z.infer<typeof livePlanSchema>>;
+
+export const attemptPlanSnapshotSchema = z.object({
+  runId: z.string(),
+  attemptId: z.string(),
+  revision: z.int().positive(),
+  plan: livePlanSchema,
+  updatedAt: timestamp,
+});
+export type AttemptPlanSnapshot = DeepReadonly<z.infer<typeof attemptPlanSnapshotSchema>>;
+
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),
   thread: threadSummarySchema,
@@ -263,6 +278,8 @@ const threadSnapshotSchema = z.object({
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),
   timelineByRun: z.record(z.string(), z.array(runTimelineEntrySchema)).exactOptional(),
+  plansByAttempt: z.record(z.string(), attemptPlanSnapshotSchema).exactOptional(),
+  requestDecisions: z.array(runtimeRequestDecisionRecordSchema).exactOptional(),
   attempts: z.array(attemptSchema),
   delegations: delegationListResponseSchema.exactOptional(),
 });
@@ -330,8 +347,11 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
 
 const sharedChanges = [
   z.object({ kind: z.literal("boardChanged") }),
+  z.object({ kind: z.literal("proposalResponded"), response: proposalResponseRecordSchema }),
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),
   z.object({ kind: z.literal("timelineItemRecorded"), runId: z.string(), item: runTimelineEntrySchema }),
+  z.object({ kind: z.literal("planUpdated"), runId: z.string(), attemptId: z.string(), revision: z.int().positive(), plan: livePlanSchema }),
+  z.object({ kind: z.literal("requestDecided"), decision: runtimeRequestDecisionRecordSchema }),
   z.object({ kind: z.literal("systemMarkerRecorded"), marker }),
   z.object({ kind: z.literal("bindingUpdated"), binding: threadProviderBindingSchema }),
   z.object({ kind: z.literal("runUpdated"), run: runSchema }),

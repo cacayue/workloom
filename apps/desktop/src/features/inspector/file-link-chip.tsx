@@ -15,11 +15,12 @@ export interface FileLinkChipProps {
   readonly path: string;
   readonly line?: number;
   readonly active?: boolean;
+  readonly memberSourceThreadId?: string | undefined;
   readonly onOpen: (path: string, line?: number) => void;
   readonly className?: string;
 }
 
-export function FileLinkChip({ label, path, line, active, onOpen, className }: FileLinkChipProps) {
+export function FileLinkChip({ label, path, line, active, memberSourceThreadId, onOpen, className }: FileLinkChipProps) {
   const format = inferInspectorFileFormat(path);
   const Icon = FORMAT_ICON[format] ?? Code2;
   const fullLocation = line ? `${path}:${line}` : path;
@@ -28,6 +29,7 @@ export function FileLinkChip({ label, path, line, active, onOpen, className }: F
     <button
       type="button"
       data-file-link={format === "download" ? undefined : ""}
+      data-member-report-link={format === "download" ? undefined : memberSourceThreadId}
       title={fullLocation}
       aria-pressed={active || undefined}
       onClick={() => onOpen(path, line)}

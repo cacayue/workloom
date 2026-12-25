@@ -1,7 +1,7 @@
 import { createThreadHistory } from "./thread-history.ts";
 import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
-import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
@@ -192,6 +192,8 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (!row) return null;
       const evidence = readAttempts(db, threadId);
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
+      const plansByAttempt = planProjection(db, threadId);
+      const requestDecisions = requestDecisionProjection(db, threadId);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all()
         .map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }))
@@ -208,7 +210,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
       const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
-      const delegationSummary = !row.readOnly && row.parentThreadId === null
+      const rawDelegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(
           enrichDelegationRecords(
             db,
@@ -221,10 +223,34 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           true,
         )
         : undefined;
+      const childDecisionsByThread = new Map<string, ReturnType<typeof requestDecisionProjection>>();
+      if (rawDelegationSummary) {
+        for (const childId of new Set(rawDelegationSummary.items.map(item => item.childThreadId))) {
+          const list = requestDecisionProjection(db, childId);
+          if (list.length) childDecisionsByThread.set(childId, list);
+        }
+      }
+      const delegationSummary = rawDelegationSummary
+        ? {
+          ...rawDelegationSummary,
+          items: rawDelegationSummary.items.map(item => {
+            const list = childDecisionsByThread.get(item.childThreadId);
+            if (!list?.length) return item;
+            const matched = list.filter(decision =>
+              item.boundAttemptId
+                ? decision.attemptId === item.boundAttemptId
+                : item.boundRunId !== null && decision.runId === item.boundRunId,
+            );
+            return matched.length ? { ...item, requestDecisions: matched } : item;
+          }),
+        }
+        : undefined;
       return {
         inputs,
         systemMarkers,
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
+        ...(Object.keys(plansByAttempt).length && { plansByAttempt }),
+        ...(requestDecisions.length && { requestDecisions }),
         thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),

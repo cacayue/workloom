@@ -14,6 +14,7 @@ import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { booleanQuery, integerQuery } from "./query.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
+import { BoardError } from "../../shared/ports/working-board.ts";
 import { runtimeResponse } from "./error-mapper.ts";
 
 function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
@@ -244,6 +245,20 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
       boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),
       board: threads.board.handler(({ input: { params } }) => runtimeResponse(() => host.readBoard(params.threadId))),
+      respondProposal: threads.respondProposal.handler(({ input: { params, body } }) => runtimeResponse(async () => {
+        try {
+          return await host.respondProposal(params.threadId, params.blockId, body);
+        } catch (error) {
+          if (error instanceof BoardError) {
+            const status = error.code === "caller_not_authorized" ? "FORBIDDEN"
+              : error.code === "not_found" ? "NOT_FOUND"
+              : error.code === "invalid_arguments" ? "BAD_REQUEST"
+              : "CONFLICT";
+            throw new ORPCError(status, { data: { error: { code: `Board:${error.code}`, message: error.code } } });
+          }
+          throw error;
+        }
+      })),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
         runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
@@ -285,6 +300,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.interrupt(params.threadId, { delegationId: params.delegationId }, body))),
       recordDelegationDisposition: threads.recordDelegationDisposition.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.recordDisposition(params.threadId, { delegationId: params.delegationId }, body))),
+      registerDelegationDeliverables: threads.registerDelegationDeliverables.handler(({ input: { params, body } }) =>
+        facadeResponse(() => host.orchestration.facade.registerDeliverables(params.threadId, { delegationId: params.delegationId }, body))),
       resolveTarget: threads.resolveTarget.handler(({ input: { body } }) =>
         runtimeResponse(() => host.resolvePresetTarget(body))),
     },
