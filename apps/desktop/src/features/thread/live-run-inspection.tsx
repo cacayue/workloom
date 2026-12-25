@@ -1,132 +1,236 @@
 import type { PendingRequest, RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useRef, useState, type ReactNode, type Ref } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
-import { DelegationContext } from "./delegation-context";
-import { OriginalRun, readOriginalMember } from "./original-member";
+import { RunReviewOutlet } from "@/lib/review-slots";
+import { useRightPanelStore } from "@/stores/right-panel-store";
 import { threads } from "./api";
-import { mergeInspectionPage, originalMessage, type InspectionOrigin, type InspectionSource } from "./run-evidence";
-import { RunInspection } from "./run-inspection";
-import { ContextHistory } from "./run-relationships";
+import { DelegationContext } from "./delegation-context";
+import { OriginalRun } from "./original-member";
+import { originalMessage, type InspectionOrigin, type InspectionSource, type Locate } from "./run-evidence";
+import { InspectionBody } from "./run-inspection";
+import { LocateOriginal, OpenInspection } from "./run-inspection-context";
+import type { MemberReading } from "./run-relationships";
 import { ApprovalPreview } from "./runtime-request-card";
-import { RunDetails } from "./turn-run-details";
+import { RunTechnicalDetails } from "./turn-run-details";
+import { useRunReviewPage } from "./use-run-review-page";
 
-async function readSource(threadId: string, source: InspectionSource, signal: AbortSignal) {
+type Located = { source: InspectionSource; button: HTMLButtonElement };
+type Session = { id: number; origin: InspectionOrigin; returnToReview: boolean; memberPane: HTMLElement | null; originals: readonly PendingRequest[] } &
+  ({ kind: "reading" } | { kind: "original"; source: InspectionSource });
+
+function focusOrigin({ origin, memberPane }: Session, inReview: boolean) {
+  requestAnimationFrame(() => {
+    const row = originalMessage(origin);
+    const element = inReview && origin.button.checkVisibility() ? origin.button
+      : memberPane && !memberPane.contains(row) ? memberPane.querySelector<HTMLElement>("[data-member-return]") : row;
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  });
+}
+
+function InspectionReading({ target, revision, locate, reviewed, diagnostics }: {
+  target: RunDetailsQuery; revision: string; locate?: Locate | undefined;
+  reviewed?: ((page: RunDetailsPage | undefined) => void) | undefined;
+  diagnostics?: ReactNode;
+}) {
+  const { t } = useTranslation("workbench");
+  const { page, status, reload } = useRunReviewPage(target, threads.runDetails, revision);
+  const [reading, setReading] = useState<MemberReading>({ expanded: new Set() });
+  useLayoutEffect(() => {
+    reviewed?.(status === "ready" && !page?.hasMore ? page : undefined);
+  }, [status, page, reviewed]);
+  const sync = useEffectEvent(() => {
+    if (!document.hidden && status !== "loading" && status !== "unavailable") reload();
+  });
+  useEffect(() => {
+    const timer = window.setInterval(sync, 3000);
+    window.addEventListener("online", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+  return <>
+    {page && (page.entries.length > 0 || page.gaps.length > 0)
+      ? <InspectionBody stable page={page} target={target} locate={locate} reading={reading} setReading={setReading} diagnostics={diagnostics} />
+      : <output className="block px-4 py-4 sm:px-6">{t(status === "loading" ? "inspectReading" :
+        status === "unavailable" ? "inspectUnavailable" : status === "error" ? "inspectError" :
+        target.by === "command" || target.by === "input" ? "inspectNoRun" : "inspectEmpty")}</output>}
+    {status === "error" || page?.hasMore || status === "ready" ? (
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline px-4 py-2 sm:px-6">
+        {status === "error" && page && <output className="mr-auto text-secondary">{t("inspectError")}</output>}
+        {page?.hasMore && <output className="mr-auto text-secondary">{t(status === "loading" ? "inspectReading" : "inspectPartial")}</output>}
+        <Button size="sm" variant="outline" disabled={status === "loading"} onClick={reload}>
+          {t(page?.hasMore && status !== "error" ? "inspectNext" : "inspectRetry")}
+        </Button>
+      </footer>
+    ) : null}
+  </>;
+}
+
+async function readLocatedRun(threadId: string, source: Exclude<InspectionSource, { kind: "member" }>, signal: AbortSignal) {
   try {
-    if (source.kind === "member") return await readOriginalMember(source, signal);
-    const target = { by: "run" as const, id: source.id, limit: 500 };
-    const first = await threads.runDetails(target, signal);
-    if (first === "unavailable") return null;
-    // Read the existing Run and pending approvals only; never open a native history session.
+    if (source.kind === "approval" && await threads.runDetails({ by: "run", id: source.id, limit: 1 }, signal) === "unavailable") return null;
+    // Verify that the referenced Run and attempt still belong to the open conversation.
     const snapshot = await threads.snapshot(threadId, signal, false);
-    const run = snapshot.runs.find(run => run.id === source.id);
-    if (snapshot.thread.id !== threadId || !run || run.threadId !== threadId) return null;
-    const attempts = snapshot.attempts.filter(attempt => attempt.runId === run.id);
-    if (source.kind === "approval") {
-      if (!source.attemptId || !attempts.some(attempt => attempt.id === source.attemptId)) return null;
-      const requests = snapshot.pendingRequests.filter(request =>
-        request.kind === "approval" && request.attemptId === source.attemptId);
-      return { kind: "approval" as const, requests };
-    }
-    let page = first;
-    while (page.hasMore) {
-      const next = await threads.runDetails({ ...target, cursor: page.cursor }, signal);
-      if (next === "unavailable") return null;
-      page = mergeInspectionPage(page, next);
-      if (next.mode === "replace") break;
-    }
-    return { kind: "run" as const, run, attempts, page };
+    const run = snapshot.runs.find(item => item.id === source.id && item.threadId === threadId);
+    if (snapshot.thread.id !== threadId || !run) return null;
+    const attempts = snapshot.attempts.filter(item => item.runId === run.id);
+    if (source.kind === "run") return { run, attempts, requests: [] };
+    if (!source.attemptId || !attempts.some(item => item.id === source.attemptId)) return null;
+    return { run, attempts, requests: snapshot.pendingRequests.filter(request =>
+      request.kind === "approval" && request.attemptId === source.attemptId) };
   } catch (error) {
     if (error instanceof ApiClientError && (error.status === 401 || error.status === 403 || error.status === 404)) return null;
     throw error;
   }
 }
 
-function LocatedRecord({ threadId, source, back, button, originals }: {
-  originals: readonly PendingRequest[];
-  threadId: string; source: InspectionSource; back: () => void; button: Ref<HTMLButtonElement>;
+function LocatedRun({ threadId, source, originals }: {
+  threadId: string; source: Exclude<InspectionSource, { kind: "member" }>; originals: readonly PendingRequest[];
 }) {
   const { t } = useTranslation("workbench");
-  const [session] = useState(() => crypto.randomUUID());
   const { data, isError, isPending, refetch } = useQuery({
-    queryKey: ["inspection-source", session], queryFn: ({ signal }) => readSource(threadId, source, signal),
+    queryKey: ["inspection-source", threadId, source], queryFn: ({ signal }) => readLocatedRun(threadId, source, signal),
     gcTime: 0, retry: false, refetchOnWindowFocus: true,
-    enabled: query => query.state.data !== null,
-    refetchInterval: 3000,
+    enabled: query => query.state.data !== null, refetchInterval: 3000,
   });
-  return <section className="space-y-2 border-t border-hairline pt-4">
+  if (!isError && data && source.kind === "run") {
+    return <InspectionReading target={{ by: "run", id: data.run.id }} revision={data.run.status}
+      diagnostics={<RunTechnicalDetails run={data.run} attempts={data.attempts} />} />;
+  }
+  const requests = source.kind === "approval" && originals.filter(request =>
+    request.kind === "approval" && !!source.attemptId && request.attemptId === source.attemptId);
+  return <div className="space-y-2 overflow-y-auto p-4">
     {isPending ? <output>{t("inspectReading")}</output> : isError ? <>
       <output>{t("inspectError")}</output>
       <Button variant="outline" onClick={() => void refetch()}>{t("inspectRetry")}</Button>
-    </> : !data ? <output>{t("inspectUnavailable")}</output> :
-      data.kind === "approval" ? originals.length ? originals.map(request =>
-        <ApprovalPreview key={request.id} pending={data.requests} request={request} />)
-        : <output>{t("inspectRequestUnavailable")}</output> :
-      data.kind === "member" ? <>
-        <h2 className="break-all text-section">{data.id}</h2>
-        {data.run ? <RunDetails run={data.run} attempts={data.run.attempts} /> : <output>{t("inspectNoRun")}</output>}
-      </> : <>
-        <h2 className="text-section">{t("inspectPrevious")}</h2>
-        <RunDetails run={data.run} attempts={data.attempts} />
-        <ContextHistory page={data.page} locate={undefined} />
-      </>}
-    <Button ref={button} variant="outline" onClick={back}>{t("inspectBack")}</Button>
+    </> : !data ? <output>{t("inspectUnavailable")}</output> : requests && requests.length ? requests.map(request =>
+      <ApprovalPreview key={request.id} pending={data.requests} request={request} />)
+      : <output>{t("inspectRequestUnavailable")}</output>}
+  </div>;
+}
+
+function InspectionVisit({ threadId, revision, session, onBack, reviewed }: {
+  threadId: string | undefined; revision: string; session: Session; onBack: () => void;
+  reviewed: (page: RunDetailsPage | undefined) => void;
+}) {
+  const { t } = useTranslation("workbench");
+  const access = useContext(DelegationContext)?.originalMemberAccess;
+  const [located, setLocated] = useState<Located>();
+  const view = useRef<HTMLElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const source = session.kind === "original" ? session.source : located?.source;
+  const returnHere = !!located || session.returnToReview;
+  useLayoutEffect(() => {
+    backButton.current?.focus({ preventScroll: true });
+  }, [source]);
+  function back() {
+    if (!located) return onBack();
+    setLocated(undefined);
+    requestAnimationFrame(() => located.button.focus({ preventScroll: true }));
+  }
+  const title = source?.kind === "member" ? "inspectMember" : source?.kind === "approval" ? "inspectApproval" :
+    source?.kind === "run" ? "inspectPrevious" : session.origin.target.by === "command" ? "inputCheck" :
+    session.origin.target.by === "input" ? "inspectDelivery" : "inspectTimeline";
+  const escape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    event.preventDefault();
+    back();
+  });
+  useEffect(() => {
+    const outlet = view.current?.parentElement;
+    if (!outlet) return;
+    outlet.addEventListener("keydown", escape);
+    return () => outlet.removeEventListener("keydown", escape);
+  }, []);
+  return <section ref={view} data-inspection-view="" aria-label={t(title)} className="flex min-h-0 flex-1 flex-col">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3 sm:px-6">
+      <h2 className="font-medium">{t(title)}</h2>
+      <Button ref={backButton} size="sm" variant="ghost" data-overlay-initial-focus onClick={back}>
+        <ArrowLeft aria-hidden="true" />{t(returnHere ? "inspectBackToView" : "inspectBack")}
+      </Button>
+    </header>
+    {session.kind === "reading" && <div hidden={!!source} className={source ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
+      <InspectionReading target={session.origin.target} revision={revision} reviewed={reviewed}
+        locate={(source, button) => setLocated({ source, button })} />
+    </div>}
+    {source && (source.kind === "member" ? threadId === source.parentId && !access?.restricted.has(source.id)
+      ? <OriginalRun source={source} onDenied={access?.revoke}>
+        {run => <InspectionReading key={run.runId} target={{ by: "run", id: run.runId }} revision={run.status}
+          diagnostics={<RunTechnicalDetails run={run} attempts={run.attempts} />} />}
+      </OriginalRun> : <output className="p-4">{t("inspectUnavailable")}</output>
+      : threadId && <LocatedRun threadId={threadId} source={source} originals={session.originals} />)}
   </section>;
 }
 
-const Location = createContext<ReactNode>(null);
-export function InspectionLocation() {
-  return useContext(Location);
-}
-
-// Keep the session above the queue and message rows: neither trigger is stable across dispatch.
+// Each conversation owns its read session, even when its triggers are in the member pane
+// and the details are mounted beside the parent transcript.
 export function LiveRunInspection({ threadId, revision, children, requests, onReviewed }: {
   onReviewed?: ((target: RunDetailsQuery, page: RunDetailsPage) => void) | undefined;
   requests: readonly PendingRequest[];
   threadId: string | undefined; revision: string; children: ReactNode;
 }) {
-  const client = useQueryClient();
-  const { t } = useTranslation("workbench");
-  const member = useContext(DelegationContext)?.originalMember;
-  const pin = member?.pin;
-  const origin = useRef<InspectionOrigin | null>(null);
-  const locationRef = useRef<HTMLButtonElement>(null);
-  // Pin before the async details read: a replacement may arrive even before Locate.
-  const opened = useRef<{ threadId: string | undefined; requests: readonly PendingRequest[] }>(undefined);
-  const [visit, setVisit] = useState<{ source: InspectionSource; threadId: string; originals: readonly PendingRequest[] }>();
-  const location = pin ? <section className="space-y-2 border-t border-hairline pt-4">
-    <OriginalRun pin={pin} />
-    <Button ref={locationRef} variant="outline" onClick={pin.back}>{t("inspectBack")}</Button>
-  </section> : visit && visit.threadId === threadId && <LocatedRecord key={JSON.stringify([threadId, visit.source])}
-    threadId={visit.threadId} source={visit.source} originals={visit.originals} button={locationRef} back={() => {
-    setVisit(undefined);
-    if (origin.current) originalMessage(origin.current)?.focus();
-  }} />;
-  return <RunInspection presentation="fixed" revision={revision} onReviewed={(target, page) => {
-      if (threadId && opened.current?.threadId === threadId) onReviewed?.(target, page);
-    }} locationRef={pin?.button ?? locationRef} onBegin={from => {
-      opened.current = { threadId, requests };
-      const viewport = from.button.closest<HTMLElement>("[data-reading-viewport]");
-      origin.current = viewport
-        ? { ...from, offset: from.button.getBoundingClientRect().top - viewport.getBoundingClientRect().top }
-        : from;
-      setVisit(undefined);
-      member?.clear();
-    }}
-    onLocate={next => {
-      if (next.kind === "member" && member && next.parentId === threadId && origin.current) {
-        member.open(next, origin.current);
-      } else if (threadId && opened.current?.threadId === threadId) {
-        const originals = next.kind === "approval" ? opened.current.requests.filter(request =>
-          request.kind === "approval" && !!next.attemptId && request.attemptId === next.attemptId) : [];
-        setVisit({ source: next, threadId, originals });
-      }
-    }} read={(query, signal) => client.fetchQuery({
-      queryKey: ["inspection-page", query], gcTime: 0, retry: false, networkMode: "always",
-      queryFn: () => threads.runDetails(query, signal),
-    })}>
-    <Location.Provider value={location}>{children}</Location.Provider>
-  </RunInspection>;
+  const outlet = useContext(RunReviewOutlet);
+  const key = outlet?.threadKey;
+  const owner = useId();
+  const active = useRightPanelStore(state => state.inspection?.key === key && state.inspection?.owner === owner);
+  const open = useRightPanelStore(state => key === undefined || (state.byThreadId[key]?.open &&
+    state.byThreadId[key]?.tabs.some(tab => tab.kind === "run-review")));
+  const [session, setSession] = useState<Session>();
+  const sequence = useRef(0);
+  const last = useRef<RunDetailsPage | undefined>(undefined);
+  const begin = (origin: InspectionOrigin, returnToReview: boolean, source?: InspectionSource) => {
+    if (key === undefined) return;
+    last.current = undefined;
+    const shared = { id: ++sequence.current, origin, returnToReview, originals: requests,
+      memberPane: origin.button.closest<HTMLElement>("[data-member-conversation]") };
+    setSession(source ? { ...shared, kind: "original", source } : { ...shared, kind: "reading" });
+    useRightPanelStore.getState().openInspection(key, owner, returnToReview);
+  };
+  function report() {
+    if (session && last.current) onReviewed?.(session.origin.target, last.current);
+    last.current = undefined;
+  }
+  function finish() {
+    if (!session || key === undefined) return;
+    report();
+    setSession(undefined);
+    const panel = useRightPanelStore.getState();
+    panel.endInspection(key, owner);
+    if (!session.returnToReview) panel.setPanelOpen(key, false);
+    focusOrigin(session, session.returnToReview);
+  }
+  const finishClosed = useEffectEvent(() => {
+    if (!session || key === undefined) return;
+    report();
+    useRightPanelStore.getState().endInspection(key, owner);
+    focusOrigin(session, false);
+  });
+  useEffect(() => useRightPanelStore.subscribe((state, before) => {
+    if (key === undefined || before.inspection?.owner !== owner || state.inspection?.owner !== owner) return;
+    const panel = state.byThreadId[key];
+    if (!panel?.open || !panel.tabs.some(tab => tab.kind === "run-review")) finishClosed();
+  }), [key, owner]);
+  useLayoutEffect(() => () => {
+    if (key !== undefined) useRightPanelStore.getState().endInspection(key, owner);
+  }, [key, owner, threadId]);
+  const node = outlet?.node;
+  return <OpenInspection.Provider value={outlet ? begin : null}>
+    <LocateOriginal.Provider value={outlet ? (source, origin) => begin(origin, true, source) : null}>
+      {children}
+      {active && open && session && node && node.dataset.reviewOwner === key && createPortal(
+        <InspectionVisit key={session.id} threadId={threadId} session={session} revision={revision} onBack={finish}
+          reviewed={page => { last.current = page; }} />,
+        node,
+      )}
+    </LocateOriginal.Provider>
+  </OpenInspection.Provider>;
 }

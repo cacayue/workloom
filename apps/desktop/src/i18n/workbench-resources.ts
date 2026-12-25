@@ -1,3 +1,4 @@
+import { runReviewResources } from "./run-review-resources.ts";
 import { boardResources } from "./board-resources.ts";
 import { delegationResources } from "./delegation-resources.ts";
 import { executionPresetResources } from "./execution-preset-resources.ts";
@@ -13,6 +14,7 @@ export const workbenchResources = {
     ...executionPresetResources["zh-Hans"],
     ...threadControls["zh-Hans"],
     ...inspectionResources["zh-Hans"],
+    ...runReviewResources["zh-Hans"],
     fastMode: "快速模式",
     runningThreads_other: "{{count}} 个线程运行中",
     ...projectResources["zh-Hans"],
@@ -217,6 +219,7 @@ export const workbenchResources = {
     ...executionPresetResources.en,
     ...threadControls["en"],
     ...inspectionResources.en,
+    ...runReviewResources.en,
     fastMode: "Fast mode",
     runningThreads_other: "{{count}} running threads",
     runningThreads_one: "{{count}} running thread",

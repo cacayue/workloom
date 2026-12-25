@@ -172,3 +172,4 @@ export {
   type MemberDetailResponse,
 } from "./member-projection.ts";
 export * from "./run-details.ts";
+export * from "./conversation-insights.ts";

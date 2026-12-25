@@ -10,7 +10,7 @@ import type * as Cause from "effect/Cause";
 type TurnScopedSessionEvent = ProviderSessionEvent & ProviderTurnRef;
 
 function isTurnScopedEvent(event: ProviderSessionEvent): event is TurnScopedSessionEvent {
-  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated" || event.type === "compaction.updated") {
+  if (event.type === "insight.observed" || event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated" || event.type === "compaction.updated") {
     return false;
   }
   if (event.type === "runtime_request.updated") {
@@ -128,6 +128,15 @@ function handleRequest(state: ExecutorState, input: EventInput, active: ActiveAt
 export function handleSessionEvent(state: ExecutorState, input: EventInput): Effect.Effect<void> {
   const { threadId, event } = input;
   const active = ownedAttempt(state, input);
+  if (event.type === "insight.observed") {
+    const { sample } = event;
+    if (input.instanceId && input.providerThreadId === event.providerThreadId &&
+        sample.generation === input.providerSessionId && (sample.scope === "session" ||
+          (active && sample.runId === active.runId && sample.attemptId === active.attemptId))) {
+      state.options.observeInsight?.({ threadId, instanceId: input.instanceId, providerThreadId: event.providerThreadId, sample });
+    }
+    return Effect.void;
+  }
   if (event.type === "runtime_request.updated") {
     return handleRequest(state, input, active, event);
   }

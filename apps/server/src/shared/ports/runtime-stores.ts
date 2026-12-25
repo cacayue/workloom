@@ -1,3 +1,4 @@
+import type { ConversationInsightsStore } from "./conversation-insights.ts";
 import type { HistoryRound } from "@workloom/contracts";
 import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
@@ -269,6 +270,7 @@ export interface RuntimeStores {
     rootId: string; runId: string; attemptId: string; members: ReadonlySet<string>;
   };
   board: WorkingBoardStore;
+  insights: ConversationInsightsStore;
   delegations: DelegationStore;
   presets: ExecutionPresetsStore;
   commands: SendCommandStore;

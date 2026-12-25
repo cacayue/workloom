@@ -1,8 +1,9 @@
+import { groupRuns } from "./stream-merge";
 import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
-  InterruptDelegationBody, RunDetailsQuery,
+  InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
 import { measureSend, type SendClick } from "@/api/send-measurement";
@@ -26,6 +27,14 @@ export interface FollowUpCommand {
 
 export const HISTORY_PAGE = 24;
 export const threads = {
+  async insights(body: ConversationInsightsQuery, signal: AbortSignal) {
+    try {
+      return await api.runDetails.insights({ body }, { signal });
+    } catch (error) {
+      if (error instanceof ApiClientError && (error.status === 401 || error.status === 403 || error.status === 404)) return "unavailable" as const;
+      throw error;
+    }
+  },
   async runDetails(body: RunDetailsQuery, signal: AbortSignal) {
     try {
       return await api.runDetails.query({ body }, { signal });
@@ -91,6 +100,15 @@ export const threads = {
   resolveTarget: (body: ResolveTargetBody, signal?: AbortSignal) =>
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),
 };
+
+export async function readTurnProcess(threadId: string, runId: string, offset: number, signal: AbortSignal) {
+  const result = await threads.snapshot(threadId, signal, true, { offset, limit: 1, details: true });
+  if (result.runs[0]?.id !== runId || result.history?.some(entry => entry.status === "unavailable")) {
+    throw new Error("Turn history unavailable");
+  }
+  const group = groupRuns(result);
+  return { tools: [...group.toolsByRun.get(runId)?.values() ?? []], reasons: [...group.reasoningsByRun.get(runId)?.values() ?? []] };
+}
 
 export const presetsApi = {
   configure: api.presets.configure,

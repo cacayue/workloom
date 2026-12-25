@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { Conversation, type ConversationExecutionContext } from "@/features/thread/Threads";
-import { useOriginalMember } from "@/features/thread/original-member";
 import { presetsApi, threads } from "@/features/thread/api";
 import {
   appendExecutionMentionChips,
@@ -49,7 +48,6 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       { threadId, restricted: new Set(previous.restricted).add(id) });
   }
   const parentDenied = !!threadId && (restricted.has(threadId) || isAccessDenied(stream.error?.cause));
-  const originalMember = useOriginalMember(threadId, active && !parentDenied, restricted, revoke);
   useEffect(() => {
     for (const id of restricted) if (id !== threadId) clearView(id);
   }, [restricted, threadId]);
@@ -110,7 +108,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   if (taskId && !initialSelected && (restricted.size > 0 || memberDirectory.isSuccess || isAccessDenied(memberDirectory.error))) {
     setTaskId(undefined);
   }
-  const member = !originalMember.pin && initialSelected && representativeTaskForMember(initialSelected, rows)
+  const member = initialSelected && representativeTaskForMember(initialSelected, rows)
     ? initialSelected.childThreadId
     : undefined;
   const selectionScope = active && threadId && member ? `${threadId}\0${member}` : null;
@@ -537,7 +535,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       }
       return snapshot;
     },
-    titleInBar: props.model.titleInBar, originalMember, title: parent?.thread.title ?? "", providers,
+    titleInBar: props.model.titleInBar, title: parent?.thread.title ?? "", providers,
     project: activeProject, tasks, members, results: { ...comparisonResults, ...results },
     conversations: member ? { [member]: view } : {}, cancellingIds: cancelling,
     selectedCrew: selectedCrewProps,
@@ -605,7 +603,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     } : undefined,
     renderParent: (dock, onInspect, deliveries, pending) => <DelegationContext.Provider value={{
       decisions: { deliveries },
-      originalMember, items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
+      originalMemberAccess: { restricted, revoke }, items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
       members, results, requests: pending, cancellingIds: cancelling, onCancel: canManage ? cancel : undefined, onInspect,
     }}>
       <Conversation {...props} stream={stream} useExecution={useExecution} />

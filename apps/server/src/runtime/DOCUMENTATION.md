@@ -56,6 +56,12 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 向 [Host](../host-program.ts) 注入可在查询期间变化的对象权限时，须给授权函数提供同步的 `isCurrent(scope, threadId)`。最后一次异步检查完成后，查询在同一轮同步代码中复核权限并构建快照。目标或调用者失权时拒绝查询；只有关联成员失权时，去掉该成员并重置旧游标。仅有异步回调的旧入口会再核权一次，但不能保证多个独立变化的权限在同一时刻都有效。
 
+## 读取线程的上下文窗口与用量
+
+本地客户端通过 [POST /api/run-details/insights](../../../../packages/contracts/src/runtime/conversation-insights.ts) 传入 `threadId` 和当前 `projectId`（通用线程为 `null`）。先取最新页，翻页时把 `nextBefore` 传为 `before`；最新窗口独立于历史页。线程、项目或读取权限变化时清空上一视图；重连重新读取，不能用旧分页值跳过核权。该入口不在 MCP 工具中，原运行详情与 Attempt 用量契约保持原口径。
+
+[采集仓储](../persistence/runtime/conversation-insights.ts)按已验证的 Provider/版本收数值和来源标记。用量以 Attempt 为单位，窗口和压缩以原生会话为单位；父线程不合并子线程样本。缺基线、中断、淘汰和写入丢样都有标记，未知不算零。当前不能读取分类请求快照或压缩节省量。字段口径见 [C 工作项](../../../../docs/work/conversation-insights-c.md#d-如何取数)。
+
 ## MCP 目标发现与结果读取
 
 `agent_targets({})` 先看实例摘要，按 `instanceId` 分页查模型，再用 `{instanceId, model}` 查看具体选项。模型清单的分页只适用于 MCP，桌面仍使用完整目标列表。派发时把实例、模型和选项放进 `target`，不要把它们平铺到顶层。

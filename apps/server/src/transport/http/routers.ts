@@ -60,6 +60,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   const runDetails = implement(runDetailsContract).$context<RequestContext>();
   return {
     runDetails: {
+      insights: runDetails.insights.handler(({ input: { body } }) =>
+        runtimeResponse(() => host.readConversationInsights(body))),
       query: runDetails.query.handler(({ input: { body } }) =>
         runtimeResponse(() => queryRunDetails(body, body.cursor, body.limit))),
     },

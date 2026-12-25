@@ -17,6 +17,8 @@ import {
 import { checkBinding } from "./paths.ts";
 import { nativeRoot, authenticated, type Launch } from "./profile.ts";
 import { failure } from "../acp/session.ts";
+import { makeAcpInsights } from "../acp/insights.ts";
+import type { SessionUpdate } from "../acp/protocol/compat.ts";
 import { begin } from "../acp/turn.ts";
 import { isCompatibleSessionMode, configure } from "./models.ts";
 import { observe } from "./outcome.ts";
@@ -74,6 +76,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
       Queue.offerUnsafe(events, event);
       if (event.type === "turn.terminal") Queue.endUnsafe(events);
     };
+    const insights = makeAcpInsights(hello, providerSessionId, publish);
+    let initialWindow: { sessionId: string; update: Extract<SessionUpdate, { sessionUpdate: "usage_update" }>; at: string } | undefined;
     let binding: string | undefined,
       owner: string | undefined,
       active: ReturnType<typeof begin> | undefined;
@@ -81,6 +85,10 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     if (client)
       yield* client.handleSessionUpdate(({ sessionId, update }) =>
         Effect.sync(() => {
+          if (insights && update.sessionUpdate === "usage_update") {
+            if (latestTurn && sessionId === binding) insights.window(sessionId, selection.model, update);
+            else if (!binding || sessionId === binding) initialWindow = { sessionId, update, at: new Date().toISOString() };
+          }
           if (sessionId === binding) active?.update(update);
         }),
       );
@@ -143,6 +151,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
               checkBinding(config.root, session.sessionId, threadId, cwd, true),
             catch: () => failure("无法保存原生绑定，未发送"),
           });
+        if (previous) initialWindow = undefined;
         binding = session.sessionId;
         owner = threadId;
         publish({
@@ -220,6 +229,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             runId: turn.runId,
             providerTurnId,
           };
+          if (initialWindow?.sessionId === sessionId) insights?.window(sessionId, null, initialWindow.update, initialWindow.at);
+          initialWindow = undefined;
           latestTurn = { providerTurnId, status: "running" };
           const current = begin(
             providerSessionId,
@@ -241,7 +252,10 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             .prompt({ sessionId, prompt: [{ type: "text", text: orchestrationPrompt(text, input.orchestrationMcp) }] })
             .pipe(
               Effect.tap((result) =>
-                Effect.sync(() => current.recordPrompt(result)),
+                Effect.sync(() => {
+                  insights?.prompt(ref, selection.model, result);
+                  current.recordPrompt(result);
+                }),
               ),
               Effect.flatMap((result) => current.settle(result, read)),
               Effect.raceFirst(

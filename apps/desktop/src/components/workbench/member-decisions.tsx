@@ -197,6 +197,7 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
       const message = outcome && !(review && gone) ? t(outcomeKey[outcome]) : gone ? t(replacement ? "decisionReplaced" : "decisionGone") :
         !writable(entry) ? t("decisionReadOnly") : undefined;
       return <DecisionRow key={key} approval={request.kind === "approval"} group={pending.includes(entry) ? task ? "member" : "parent" : undefined}
+        requestAnchor={!task && !gone ? JSON.stringify([request.attemptId, request.id]) : undefined}
         control={review && !gone && <Button size="sm" disabled={!writable(entry) || state !== "ready" || outcome === "checking"}
           onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}>
           {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
@@ -255,10 +256,10 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
   return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;
 }
 
-function DecisionRow({ approval, group, control, label, prompt, message, expanded, locked, toggle, children }: {
+function DecisionRow({ approval, group, control, label, prompt, message, expanded, locked, toggle, children, requestAnchor }: {
   approval: boolean; group: string | undefined; control: ReactNode;
   label: string; prompt: string | undefined; message: string | undefined; expanded: boolean; locked: boolean;
-  toggle: () => void; children: ReactNode;
+  toggle: () => void; children: ReactNode; requestAnchor?: string | undefined;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
@@ -292,7 +293,7 @@ function DecisionRow({ approval, group, control, label, prompt, message, expande
     }}
     onBlurCapture={event => { if (event.relatedTarget && !row.current?.contains(event.relatedTarget)) focused.current = false; }}
     className="[@media(min-height:640px)]:scroll-mt-9 break-words rounded-md border-b border-hairline px-2 py-1.5">
-    <button type="button" className="flex w-full items-start gap-2 text-left hover:bg-hover" aria-expanded={expanded} onClick={toggle}>
+    <button type="button" data-runtime-request={requestAnchor} className="flex w-full items-start gap-2 text-left hover:bg-hover" aria-expanded={expanded} onClick={toggle}>
       <ChevronRight aria-hidden className={expanded ? "mt-0.5 size-4 shrink-0 rotate-90" : "mt-0.5 size-4 shrink-0"} />
       <span className="min-w-0 flex-1"><strong className={locked ? "font-medium" : "font-medium text-amber"}>{label}</strong>
         {!expanded && !message && <span className="block whitespace-pre-wrap">{prompt}</span>}</span>

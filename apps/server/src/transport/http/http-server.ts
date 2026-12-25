@@ -105,7 +105,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             }
             if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
-            const runDetails = req.url?.split("?")[0] === "/api/run-details/query";
+            const runDetails = ["/api/run-details/query", "/api/run-details/insights"].includes(req.url?.split("?")[0] ?? "");
             // An MCP credential never authenticates a local-user request.
             if (runDetails && session === undefined && req.headers.authorization !== undefined)
               throw new ORPCError("UNAUTHORIZED");

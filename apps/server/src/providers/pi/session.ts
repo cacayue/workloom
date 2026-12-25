@@ -22,6 +22,7 @@ import {
   type Connection,
   type Rpc,
 } from "./rpc.ts";
+import { makePiInsights } from "./insights.ts";
 import { startEvents, textContent } from "./turn.ts";
 
 async function verify(file: string, id: string, cwd: string) {
@@ -112,6 +113,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const unchanged = async () => identity !== undefined && identity === await readIdentity();
     let rpc: Connection;
     let binding: string;
+    let insights: ReturnType<typeof makePiInsights>;
     let active: ReturnType<typeof startEvents> | undefined;
     let latestTurn: ProviderThreadSnapshot["latestTurn"] = null;
     function attach(threadId: string, previous?: string, historyOnly = false) {
@@ -156,6 +158,10 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         });
         rpc = client;
         binding = key + ":" + id;
+        if (!historyOnly) {
+          insights = makePiInsights(client.version, providerSessionId, binding, selection.model, publish);
+          client.watchCompaction(key => insights?.compact(key));
+        }
         publish({
           type: "session.updated",
           providerSessionId,
@@ -204,6 +210,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
               active = undefined;
               if (!rpc.isConnected()) Queue.endUnsafe(events);
             },
+            insights,
           );
           active = current;
           try {

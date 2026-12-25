@@ -1,4 +1,4 @@
-import { ReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
+import { ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
 import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
@@ -154,6 +154,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
 }
 
 export function WorkbenchShell() {
+  const [runReviewTarget, setRunReviewTarget] = useState<HTMLDivElement | null>(null);
   const [memberThread, setMemberThread] = useState<string | null>(null);
   const [memberOutlet, attach] = useState<MemberOutlet | null>(null);
   const draftLabel = useDraftLabel();
@@ -185,6 +186,7 @@ export function WorkbenchShell() {
     ? drafts[activeParsed.value]?.binding ?? generalBinding : activeBinding ?? generalBinding;
   const threadKey = activeThreadId ?? "__draft__";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
+  const inspecting = useRightPanelStore(s => s.inspection?.key === threadKey);
   const memberOpen = memberThread === threadKey && !surfaceOpen;
   const surfaceModal = (surfaceOpen || memberOpen) && overlayWidth;
   const [compactQuery] = useState(() => window.matchMedia("(width < 1200px)"));
@@ -290,7 +292,7 @@ export function WorkbenchShell() {
     });
   }, []);
   function toggleSurface() {
-    if (document.getElementById("thread-inspector-panel")?.contains(document.activeElement)) {
+    if (!inspecting && document.getElementById("thread-inspector-panel")?.contains(document.activeElement)) {
       restoreSurfaceFocus();
     }
     togglePanel(threadKey);
@@ -313,7 +315,7 @@ export function WorkbenchShell() {
   }, [memberOpen, surfaceModal]);
   useOverlayFocus(surfaceModal ? "member-inspector" : drawerOpen ? "thread-sidebar" : null, () => {
     if (surfaceModal && memberOpen) closeMember();
-    else if (surfaceModal) { togglePanel(threadKey); restoreSurfaceFocus(); }
+    else if (surfaceModal) { togglePanel(threadKey); if (!inspecting) restoreSurfaceFocus(); }
     else dismissDrawer();
   }, surfaceModal && !memberOpen);
 
@@ -405,7 +407,7 @@ export function WorkbenchShell() {
   return (<ReviewOutlet.Provider value={{ target: memberOutlet, attach, setMemberThread }}>
   <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div onClickCapture={event => {
-      const link = event.target instanceof Element && event.target.closest<HTMLElement>("article [data-file-link]");
+      const link = event.target instanceof Element && event.target.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights]");
       if (link) source.current = link;
     }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
@@ -454,7 +456,7 @@ export function WorkbenchShell() {
                 )}
               </div>
             )}
-            {activeId && <ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
+            {activeId && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
               model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
@@ -481,9 +483,9 @@ export function WorkbenchShell() {
                   return deleted;
                 },
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
-                renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider>}
+                renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
           </main>
-          <ThreadInspectorSurface binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} modal={surfaceModal && !memberOpen} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+          <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} modal={surfaceModal && !memberOpen} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}

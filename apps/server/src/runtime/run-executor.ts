@@ -1,3 +1,4 @@
+import type { InsightObservation } from "../shared/ports/conversation-insights.ts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { MeasurementRecorder } from "../shared/measurement-context.ts";
 import type { SelectMount } from "../shared/ports/session-mount.ts";
@@ -50,6 +51,7 @@ export interface RunExecutorOptions {
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter, RunExecutorError>;
   readonly store: RuntimeExecutionStore;
+  readonly observeInsight?: (observation: InsightObservation) => void;
   readonly onSessionEvent?: (input: {
     readonly threadId: ThreadId;
     readonly runId?: RunId;

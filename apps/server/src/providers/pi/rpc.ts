@@ -1,3 +1,4 @@
+import insightsExtension from "./insights-extension.ts";
 import { mountExtension } from "./orchestration-extension.ts";
 import policy from "./policy.ts";
 import { Effect, Queue, Stream } from "effect";
@@ -47,6 +48,7 @@ export function connect(
       "--no-extensions",
       "-e",
       policy.path,
+      ...(file ? ["-e", insightsExtension.path] : []),
       ...(extension ? ["-e", extension] : []),
       ...(mount?.staticInstructions ? ["--append-system-prompt", mount.staticInstructions] : []),
       ...(file ? ["--session", file] : ["--no-session"]),
@@ -78,6 +80,8 @@ export function connect(
     let onDisconnect: (() => void) | undefined;
     let ready = false;
     let mounted = !extension;
+    let version: string | undefined;
+    let onCompaction: ((key: string) => void) | undefined;
     const rpc = {
       event: (_frame: Frame) => {},
       send(frame: Frame) {
@@ -130,6 +134,11 @@ export function connect(
           ready = true;
         } else if (frame.method === "notify" && frame.message === "workloom:mcp:v1") {
           mounted = true;
+        } else if (frame.method === "notify" && typeof frame.message === "string" && frame.message.startsWith("workloom:insight:")) {
+          const detected = /^workloom:insight:version:(\d+\.\d+\.\d+)$/u.exec(frame.message);
+          if (detected && version === undefined) version = detected[1];
+          const compaction = /^workloom:insight:compact:([A-Za-z0-9_-]{1,128})$/u.exec(frame.message);
+          if (compaction?.[1]) onCompaction?.(compaction[1]);
         } else rpc.event(frame);
       } catch {
         disconnect();
@@ -161,6 +170,8 @@ export function connect(
     return {
       ...rpc,
       state,
+      version,
+      watchCompaction(handler: (key: string) => void) { onCompaction = handler; },
       isConnected: () => !closed,
       watchDisconnect(handler: () => void) {
         onDisconnect = handler;
@@ -172,4 +183,4 @@ export function connect(
   });
 }
 export type Connection = Effect.Success<ReturnType<typeof connect>>;
-export type Rpc = Omit<Connection, "isConnected" | "watchDisconnect">;
+export type Rpc = Omit<Connection, "isConnected" | "watchDisconnect" | "watchCompaction" | "version">;

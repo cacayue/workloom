@@ -15,11 +15,12 @@ import { QueueTray } from "./queue-tray";
 import { LeaveRecovery } from "./recovery-exit";
 import { FrozenTarget } from "./project-input";
 import { InspectionAction } from "./run-inspection";
-import { InspectionLocation, LiveRunInspection } from "./live-run-inspection";
+import { LiveRunInspection } from "./live-run-inspection";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
 import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
 import { toQueueTrayItems } from "./composer-options";
+import { isAccessDenied } from "./thread-failure";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
@@ -116,20 +117,17 @@ export function Conversation(props: Parameters<typeof useConversationController>
         {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
       </details>
     </div>
-    {localDraft && <InspectionLocation />}
   </> : commandId && (failure?.kind === "sendRejected" || failure?.kind === "promoteRejected") ? <>
     <div className="flex flex-wrap items-center gap-x-3">
       <output className="text-amber">{tErr(failure.kind)}</output>
       <InspectionAction target={{ by: "command", id: commandId }} caption={t("inputCheck")} />
       <details><summary className="cursor-pointer">{t("inspectInspect")}</summary>{message}</details>
     </div>
-    {localDraft && <InspectionLocation />}
   </> : commandId ? <>
     <Banner tone="danger"><div className="flex items-center justify-between gap-2">
       <div className="min-w-0">{message || t("inspectReceipt")}</div>
       <InspectionAction target={{ by: "command", id: commandId }} />
     </div></Banner>
-    {localDraft && <InspectionLocation />}
   </> : message;
   const banners = (error || projectsFailed) ? (
     <>
@@ -193,7 +191,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
-          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} sideGutter={sideGutter} banners={<>{banners}{!queueInTranscript && delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
+          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} sideGutter={sideGutter} banners={<>{banners}{!queueInTranscript && delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
             onQuote={text => {
               const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
               const doc = composer.chipDoc;
@@ -202,7 +200,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} /></ReviewQueue.Provider>
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} accessDenied={isAccessDenied(error?.cause)} /></ReviewQueue.Provider>
         }
         composerLead={
           <>

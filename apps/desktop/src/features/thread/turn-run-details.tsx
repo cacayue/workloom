@@ -59,7 +59,7 @@ export const WorkingTime = memo(function WorkingTime({ start, compact }: { start
   return <span className="whitespace-nowrap tabular-nums">{compact ? formatDuration(seconds, t) : t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
 });
 
-export function RunDetails({ run, attempts }: { run: Run | MemberRunAttemptDetail; attempts: readonly DisplayAttempt[] }) {
+export function RunTechnicalDetails({ run, attempts }: { run: Run | MemberRunAttemptDetail; attempts: readonly DisplayAttempt[] }) {
   const { t, i18n } = useTranslation("workbench");
   const context = "firstContext" in run ? run.firstContext : undefined;
   const formattedCreatedAt = new Date(run.createdAt).toLocaleString(i18n.language);
@@ -123,7 +123,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
       </div>
       {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
-        <RunDetails run={run} attempts={attempts} />
+        <RunTechnicalDetails run={run} attempts={attempts} />
         {detailsAction}
       </CollapsiblePanel>
     </Collapsible.Root>

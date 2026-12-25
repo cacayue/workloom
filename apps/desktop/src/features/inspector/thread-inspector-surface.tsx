@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { useCallback, useContext, useEffect } from "react";
@@ -60,6 +61,7 @@ export function ThreadInspectorSurface({
   modal,
   memberModal,
   restoreFocus,
+  runReviewTarget,
   Handle,
   renderMarkdown,
 }: {
@@ -70,12 +72,15 @@ export function ThreadInspectorSurface({
   modal: boolean;
   memberModal?: boolean;
   restoreFocus: () => void;
+  runReviewTarget?: ((node: HTMLDivElement | null) => void) | undefined;
   Handle: ComponentType;
   renderMarkdown: (content: string, path: string, sourceThread: string) => ReactNode;
 }) {
+  const { t } = useTranslation("workbench");
   const byThreadId = useRightPanelStore(s => s.byThreadId);
   const panel = byThreadId[threadKey] ?? emptyPanel;
   const actions = useRightPanelStore.getState();
+  const inspecting = useRightPanelStore(s => s.inspection?.key === threadKey);
   const width = useUiStore(s => s.rightSurfaceWidth);
   const tab = panel.tabs.find(t => t.id === panel.activeTabId) ?? panel.tabs[0];
   const canRead = threadKey !== "__draft__" && (!threadsLoaded || !!resolveThread(threadKey));
@@ -296,8 +301,10 @@ export function ThreadInspectorSurface({
     </>}
     <InspectorPanel
       {...panel}
-      tabs={attach ? panel.tabs.map(item => item.kind === "diff" && item.scope === "turn"
-        ? { ...item, title: "Diff · " + item.runId } : item) : panel.tabs}
+      tabs={panel.tabs.map(item => item.kind === "run-review" ? { ...item, title: t("reviewTitle") } :
+        item.kind === "diff" && item.scope === "turn" ? { ...item, title: t("diffTurn") } : item)}
+      runReviewContent={(canRead || inspecting) && panel.open && tab?.kind === "run-review" &&
+        <div key={threadKey} ref={runReviewTarget} data-review-owner={threadKey} className="flex min-h-0 flex-1 flex-col" />}
       modal={modal && !attach}
       width={width}
       resizeHandle={panel.open && <Handle />}
@@ -308,7 +315,10 @@ export function ThreadInspectorSurface({
       onReloadFile={handleReloadFile}
       onCopyPath={value => void navigator.clipboard.writeText(value)}
       onRevealFile={window.workloomDesktop && threadKey !== "__draft__" ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
-      onClosePanel={() => { actions.setPanelOpen(threadKey, false); restoreFocus(); }}
+      onClosePanel={() => {
+        actions.setPanelOpen(threadKey, false);
+        if (!inspecting) restoreFocus();
+      }}
       onCloseTab={id => actions.closeTab(threadKey, id)}
       onSelectTab={id => actions.selectTab(threadKey, id)}
       onChangeViewMode={(id, mode) => actions.setFileViewMode(threadKey, id, mode)}

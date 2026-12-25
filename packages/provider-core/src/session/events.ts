@@ -1,4 +1,4 @@
-import type { LivePlan, AttemptUsage, CompactionEventPhase, ProviderThreadId, IsoDateTime, ProviderSessionId, RuntimeRequest, RunId, AttemptId, ProviderTurnId } from "@workloom/contracts";
+import type { LivePlan, ConversationInsightSample, AttemptUsage, CompactionEventPhase, ProviderThreadId, IsoDateTime, ProviderSessionId, RuntimeRequest, RunId, AttemptId, ProviderTurnId } from "@workloom/contracts";
 import type {
   ProviderSessionNotice, ProviderSessionReasoning, ProviderResumeThreadInput, ProviderSessionMessage, ProviderSessionToolCall,
   ProviderTurnRef, ProviderTurnTerminalOutcome,
@@ -10,6 +10,7 @@ type EventEnvelope = {
 };
 
 export type ProviderSessionEvent = EventEnvelope & (
+  | { readonly type: "insight.observed"; readonly providerThreadId: ProviderThreadId; readonly sample: ConversationInsightSample }
   | { readonly type: "session.updated"; readonly status: "ready" | "closing" }
   | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
   | ({ readonly type: "turn.started"; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)

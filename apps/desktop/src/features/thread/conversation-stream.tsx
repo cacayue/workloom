@@ -6,10 +6,12 @@ import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerE
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
-import { threads } from "./api";
-import { WorkingTime, RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
+import { readTurnProcess } from "./api";
+import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
+import { RunReviewSummary } from "./run-review-tab";
+import { runReviewModel } from "./run-review-model";
+import { Button } from "@/components/ui/button";
 import { InspectionAction } from "./run-inspection";
-import { InspectionLocation } from "./live-run-inspection";
 import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DelegationContext } from "./delegation-context";
@@ -27,10 +29,6 @@ import type { FindHit } from "./thread-find";
 import { Banner } from "@/components/ui/banner";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { SelectionDivider } from "./selection-divider";
-
-function recordedModel(providers: readonly ServerProvider[], selection: ModelSelection) {
-  return providers.find(p => p.instanceId === selection.instanceId)?.models.find(m => m.slug === selection.model);
-}
 
 function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
   mainPresetName?: string | undefined;
@@ -96,6 +94,7 @@ function PendingConversationMessage({ runId, text, attachments = [], executionMe
 
 type ConversationProps = {
   stopRun?: { id: string; stop: () => void } | undefined;
+  onOpenReview?: ((runId: string) => void) | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
   onRetry?: ((input: RetryInput) => void) | undefined;
   providers: readonly ServerProvider[];
@@ -164,7 +163,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ stopRun, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ stopRun, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t } = useTranslation("workbench");
   const { history, runs } = snapshot;
   const groups = useMemo(() => groupTurns(snapshot), [snapshot]);
@@ -189,19 +188,19 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
     {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn} stop={stopRun?.id === turn.run.id ? stopRun.stop : undefined}
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
-      onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
+      onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     <QueueEnd />
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
-    <InspectionLocation />
   </>;
 }
 
 function QueueEnd() { return useContext(ReviewQueue); }
 
-const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, stopping, providers, pendingMessage, onOpenDiff, onRetry, onFork, hit }: {
+const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, stopping, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit }: {
   stop: (() => void) | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
+  onOpenReview: ConversationProps["onOpenReview"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 }) {
   const { t, i18n } = useTranslation("workbench");
@@ -210,12 +209,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   const [expanded, setExpanded] = useState(false);
   const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
     enabled: !!turn.deferred && (expanded || !!hit),
-    queryFn: async ({ signal }) => {
-      const result = await threads.snapshot(threadId, signal, true, { offset, limit: 1, details: true });
-      if (result.runs[0]?.id !== run.id || result.history?.some(entry => entry.status === "unavailable")) throw new Error("Turn history unavailable");
-      const group = groupRuns(result);
-      return { tools: [...group.toolsByRun.get(run.id)?.values() ?? []], reasons: [...group.reasoningsByRun.get(run.id)?.values() ?? []] };
-    },
+    queryFn: ({ signal }) => readTurnProcess(threadId, run.id, offset, signal),
     staleTime: Infinity, retry: false });
   const { tools, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details.data }, turn.timeline, current);
   const delegation = useContext(DelegationContext);
@@ -260,7 +254,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     rows.push(task ? { id, process: false, spawn: { task, turnId: call.providerTurnId }, node: null }
       : { id, process: true, node: <ToolTimeline reveal={hit?.item === id} calls={[call]} /> });
   }
-  const model = run.firstContext && (recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model);
+  const model = runReviewModel(run, providers);
   for (const message of messages.slice(split)) rows.push({
     id: message.role + "_message:" + message.messageId, message,
     process: false,
@@ -284,11 +278,30 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   const answer = rows.findLast(row => row.message?.role === "assistant");
   const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
-  const inspection = <InspectionAction target={{ by: "run", id: run.id }} />;
+  const inspection = <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />;
   const running = run.status === "running" && !stopping && current?.phase !== "waiting_request" && !current?.pendingRequests.length;
   const match = process.find(step => step.id === hit?.item);
   const calls = [...tools.values()];
   const records = process.map(step => <div data-find-item={step.id} key={step.id}>{step.node}</div>);
+  const retry = input && onRetry && "finishedAt" in run ? () => {
+    const retryMentions: ExecutionMentionMarkerEntry[] = [...(turn.executionMentions ?? [])];
+    let legacyTargetAdded = false;
+    if (turn.target) {
+      const targetKey = executionTargetKey(turn.target);
+      if (!retryMentions.some(entry => entry.kind === "target" && executionTargetKey(entry.target) === targetKey)) {
+        retryMentions.push({ kind: "target", target: turn.target });
+        legacyTargetAdded = true;
+      }
+    }
+    const keepFragments = !legacyTargetAdded && Boolean(turn.fragments?.length);
+    const { promptFragments: _droppedFragments, ...retryBase } = input;
+    onRetry({
+      ...retryBase,
+      prompt: visiblePrompt(input.prompt),
+      ...(retryMentions.length > 0 && { executionMentions: retryMentions }),
+      ...(keepFragments && turn.fragments && { promptFragments: turn.fragments }),
+    });
+  } : undefined;
   const content = rows.flatMap(row => {
     if (row.process) return [];
     return [<Fragment key={row.id}><div data-find-item={row.id}>{row.node}</div>
@@ -297,26 +310,8 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         branchCount={turn.branchCount}
         onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
         forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
-        details={<>{records}<RunDetails run={run} attempts={attemptGroup} />{inspection}</>}
-        onRetry={input && onRetry ? () => {
-          const retryMentions: ExecutionMentionMarkerEntry[] = [...(turn.executionMentions ?? [])];
-          let legacyTargetAdded = false;
-          if (turn.target) {
-            const targetKey = executionTargetKey(turn.target);
-            if (!retryMentions.some(entry => entry.kind === "target" && executionTargetKey(entry.target) === targetKey)) {
-              retryMentions.push({ kind: "target", target: turn.target });
-              legacyTargetAdded = true;
-            }
-          }
-          const keepFragments = !legacyTargetAdded && Boolean(turn.fragments?.length);
-          const { promptFragments: _droppedFragments, ...retryBase } = input;
-          onRetry({
-            ...retryBase,
-            prompt: visiblePrompt(input.prompt),
-            ...(retryMentions.length > 0 && { executionMentions: retryMentions }),
-            ...(keepFragments && turn.fragments && { promptFragments: turn.fragments }),
-          });
-        } : undefined} />}
+        details={records.length > 0 && records}
+        onRetry={retry} />}
     </Fragment>];
   });
   const created = new Date(run.createdAt);
@@ -340,7 +335,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline pl-3 text-xs text-secondary">
-        <p>{t("restartSourceRun")} <code className="break-all">{sourceRunId}</code></p>
+        <InspectionAction target={{ by: "run", id: sourceRunId }} caption={t("restartSourceRun")} />
         {continuationPrompt && <p className="whitespace-pre-wrap break-words">{t("restartSystemPrompt")} <span data-i18n-preserve>{continuationPrompt}</span></p>}
       </CollapsiblePanel>
     </Collapsible.Root>}
@@ -362,7 +357,6 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
         {details.isFetching && <output>{t("loading")}</output>}
         {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
-        {!answer && "finishedAt" in run && <><RunDetails run={run} attempts={attemptGroup} />{inspection}</>}
       </UserProgress>
     {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
       events={rejected.map(record => ({ kind: "rejected", record }))} />}
@@ -373,8 +367,14 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
     {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
     {running && <LiveTask calls={calls} plan={current?.plan} stop={stop} />}
-    {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
+    {onOpenReview && !answer && run.status === "failed" && retry &&
+      <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
+    <div className="flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden">
+      {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
+      {onOpenReview ? <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, tools: tools.size }}
+        onOpen={() => onOpenReview(run.id)} /> : inspection}
+    </div>
   </section>;
 }, (a, b) => a.current === b.current && a.stop === b.stop && a.stopping === b.stopping && a.providers === b.providers &&
-  a.pendingMessage === b.pendingMessage && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
+  a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
   a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);

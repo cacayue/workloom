@@ -9,14 +9,13 @@ import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
-import { Activity, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { OriginalRun, type OriginalMember } from "@/features/thread/original-member";
-import { DelegationMember, MemberDisposition, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
+import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
 import {
   memberReuseStatusMessage,
   representativeTaskForMember,
@@ -50,7 +49,6 @@ export interface DelegationWorkbenchProps {
   conversations?: Readonly<Record<string, MemberView>>;
   cancellingIds?: ReadonlySet<string>;
   requests?: DelegationRequests;
-  originalMember?: OriginalMember;
   initialTask?: string | undefined;
   actionError?: React.ReactNode;
   decisionSurface?: {
@@ -105,8 +103,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const selected = selectedMember ? (props.decisionSurface && tasks.find(task => task.id === selectedId &&
     task.childThreadId === selectedMember.childThreadId)) || representativeTaskForMember(selectedMember, tasks) : undefined;
   if (props.decisionSurface && selectedId && !selected) setSelectedId(undefined);
-  const pin = props.originalMember?.pin;
-  const showingMember = !!pin || !!selected;
+  const showingMember = !!selected;
   const target = review?.target;
   const outlet = target && selected && target.threadKey === selected.parentThreadId ? target.node : null;
   const [overlayQuery] = useState(() => window.matchMedia("(width < 1024px)"));
@@ -143,7 +140,6 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
 
   function switchTo(id?: string) {
     if (id && target) useRightPanelStore.getState().setPanelOpen(target.threadKey, false);
-    props.originalMember?.clear();
     props.board?.close();
     setExpanded(false);
     setSelectedId(id);
@@ -216,24 +212,19 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     if (outlet && !panel?.open) heading.current?.focus({ preventScroll: true });
   }, [outlet, panel?.open]);
   const memberPane = (
-    <section hidden={!showingMember} aria-label={(pin ? pin.data?.name : selectedMember?.displayName) ?? t("delegationListHeading")}
+    <section hidden={!showingMember} data-member-conversation="" aria-label={selectedMember?.displayName ?? t("delegationListHeading")}
       className={outlet ? "flex min-w-0 flex-1 flex-col border-l border-hairline" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
       {showingMember && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
-        {narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><ArrowLeft /></Button>}
-        <h2 data-overlay-initial-focus={panel?.open ? undefined : ""} ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
-          {pin ? (pin.data?.name ?? t("inspectMember")) : ((props.decisionSurface && selected?.title) ?? selectedMember?.displayName ?? selected?.title ?? selected?.role ?? selected?.handle)}
+        {narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>}
+        <h2 data-member-return="" data-overlay-initial-focus={panel?.open ? undefined : ""} ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
+          {(props.decisionSurface && selected?.title) ?? selectedMember?.displayName ?? selected?.title ?? selected?.role ?? selected?.handle}
         </h2>
-        {!pin && narrow && pendingButton}
-        {!pin && picker}
-        {!narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><X /></Button>}
+        {narrow && pendingButton}
+        {picker}
+        {!narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
-      {pin && <div key={pin.key} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 text-sm leading-relaxed">
-        <OriginalRun pin={pin} />
-        {pin.data?.result?.resultDisposition && <MemberDisposition disposition={pin.data.result.resultDisposition} />}
-        {pin.data?.result?.body && <p data-i18n-preserve className="whitespace-pre-wrap break-words">{pin.data.result.body}</p>}
-      </div>}
-      {!pin && selected && props.actionError}
-      {selected && <Activity mode={pin ? "hidden" : "visible"}>
+      {selected && props.actionError}
+      {selected && (
         <MemberFollowUpPane
           evidence={props.decisionSurface?.detail(selected, switchTo)}
           project={props.project}
@@ -249,7 +240,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           onInterrupt={props.onInterrupt}
           onRetry={props.onRetry}
         />
-      </Activity>}
+      )}
     </section>
   );
   return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
