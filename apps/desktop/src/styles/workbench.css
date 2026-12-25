@@ -364,3 +364,25 @@ details[open] > .settings-fold::after {
     }
   }
 }
+
+@keyframes review-sweep {
+  to {
+    background-position: 0 0;
+  }
+}
+@supports (background-clip: text) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .review-action {
+      background: linear-gradient(
+          105deg,
+          var(--color-secondary) 38%,
+          var(--color-primary) 50%,
+          var(--color-secondary) 62%
+        )
+        100% 0 / 300% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: review-sweep 1.8s linear infinite;
+    }
+  }
+}

@@ -11,7 +11,18 @@ export async function gitDiffPatch(root: string | undefined, query: DiffQuery, t
     const newPaths = query.scope === "working"
       ? (await git(root, ["ls-files", "--others", "--exclude-standard", "-z", ...specs])).split("\0").filter(Boolean) : [];
     if (path && newPaths.includes(path)) return newFilePatch(root, path);
-    let patch = await git(root, ["diff", "--no-ext-diff", "--no-textconv", ...refs, ...specs], 5 * MiB);
+    const readPatch = () => git(root, ["diff", "--no-ext-diff", "--no-textconv", ...refs, ...specs], 5 * MiB);
+    let patch = await readPatch();
+    // A destination-only pathspec hides the source from Git's rename detection.
+    if (path && /^new file mode /m.test(patch)) {
+      const renames = (await git(root, ["diff", "--name-status", "--diff-filter=R", "-z", ...refs, "--", "."])).split("\0");
+      for (let i = 0; i + 2 < renames.length; i += 3) {
+        if (renames[i + 2] !== path) continue;
+        specs.push(...paths(renames[i + 1]).slice(1));
+        patch = await readPatch();
+        break;
+      }
+    }
     if (patch.includes("\0") || /^Binary files /m.test(patch)) return { path, skipReason: "binary" };
     if (!path) {
       if (newPaths.length > 1000) return { path, skipReason: "too_large" };

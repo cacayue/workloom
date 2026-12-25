@@ -127,7 +127,7 @@ export function InspectorPanel({
     >
       <div
         className="relative flex min-h-0 flex-1 flex-col border-l border-hairline bg-surface"
-        style={{ width, maxWidth: "100dvw" }}
+        style={{ width, maxWidth: "100%" }}
       >
         {resizeHandle}
         <header className="flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">

@@ -185,7 +185,7 @@ export const DiffFileBody = memo(function DiffFileBody({
                       row.left?.kind === "del" && "bg-danger-soft/60",
                     )}
                   >
-                    {row.left?.text ?? ""}
+                    {row.left && (row.left.text || <br />)}
                   </td>
                   <td
                     className={cn(
@@ -201,7 +201,7 @@ export const DiffFileBody = memo(function DiffFileBody({
                       row.right?.kind === "add" && "bg-sage-soft/60",
                     )}
                   >
-                    {row.right?.text ?? ""}
+                    {row.right && (row.right.text || <br />)}
                   </td>
                 </tr>
               );

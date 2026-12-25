@@ -1,3 +1,8 @@
+import { useBreakpoint } from "./use-overlay-focus";
+import { useRightPanelStore } from "@/stores/right-panel-store";
+import { ReviewOutlet } from "@/lib/review-slots";
+import { createPortal } from "react-dom";
+import { useContext } from "react";
 import { delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
@@ -67,8 +72,9 @@ export interface DelegationWorkbenchProps {
 
 export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const { t } = useTranslation("workbench");
+  const review = useContext(ReviewOutlet);
   const container = useRef<HTMLDivElement>(null);
-  const [narrow, setNarrow] = useState(() => window.innerWidth < 1024);
+  const [compact, setNarrow] = useState(() => window.innerWidth < 1024);
   useLayoutEffect(() => {
     const node = container.current;
     if (!node) return;
@@ -99,6 +105,11 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   if (props.decisionSurface && selectedId && !selected) setSelectedId(undefined);
   const pin = props.originalMember?.pin;
   const showingMember = !!pin || !!selected;
+  const target = review?.target;
+  const outlet = target && selected && target.threadKey === selected.parentThreadId ? target.node : null;
+  const [overlayQuery] = useState(() => window.matchMedia("(width < 1024px)"));
+  const overlay = useBreakpoint(overlayQuery);
+  const narrow = outlet ? overlay : compact;
   const active = list.filter(member => isDelegationActive(member.latestStatus));
   const history = list.filter(member => !isDelegationActive(member.latestStatus));
   const pending = selected && narrow ? requests.filter(item => item.task.childThreadId === selected.childThreadId) : requests;
@@ -125,9 +136,11 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const hasConfirmedCrew = Boolean(props.selectedCrew && props.selectedCrew.value.selectedPresetIds.length > 0);
   const board = !showingMember && props.board;
   const reading = board && board.panel;
-  const floating = !rosterHidden && !narrow && !showingMember && !reading && (list.length > 0 || hasConfirmedCrew || !!board);
+  const panel = useRightPanelStore(state => target && state.byThreadId[target.threadKey]);
+  const floating = !target && !rosterHidden && !narrow && !showingMember && !reading && (list.length > 0 || hasConfirmedCrew || !!board);
 
   function switchTo(id?: string) {
+    if (id && target) useRightPanelStore.getState().setPanelOpen(target.threadKey, false);
     props.originalMember?.clear();
     props.board?.close();
     setExpanded(false);
@@ -140,7 +153,10 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       const source = decisionOrigin.current;
       const trigger = source?.isConnected && parent.current?.contains(source) && source.checkVisibility() ? source :
         parent.current?.querySelector<HTMLButtonElement>("[data-member-picker]") ?? heading.current ?? parent.current;
-      trigger?.focus({ preventScroll: true });
+      // The shell removes inert when the member outlet detaches.
+      requestAnimationFrame(() => {
+        if (!previousId.current && trigger?.isConnected) trigger.focus({ preventScroll: true });
+      });
       decisionOrigin.current = null;
     }
     previousId.current = selectedId;
@@ -187,44 +203,27 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     </Popover.Portal>
   </Popover.Root>;
 
-  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
-    {props.showHeader && !props.titleInBar && narrow && (showingMember || reading) && <h1 className="sr-only">{title}</h1>}
-    <section ref={parent} onClickCapture={props.decisionSurface ? event => {
-      if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
-    } : undefined} tabIndex={-1} aria-label={title} className={(showingMember || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(props.showHeader || (board && narrow) || list.length > 0 && (narrow || reading || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
-        {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
-        {(!showingMember || !narrow) && pendingButton}
-        {narrow && board && board.entry(true)}
-        {props.decisionSurface && !narrow && !showingMember && !!list.length && !board && !hasConfirmedCrew ?
-          <Button size="sm" data-member-picker="" aria-expanded={!rosterHidden} onClick={() => hideRoster(!rosterHidden)}>
-            <Users aria-hidden />{t("delegationListHeading")} · {list.length}
-          </Button> : !showingMember && !floating && picker}
-      </header>}
-      <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
-        {!showingMember && props.actionError}
-        {narrow && !showingMember && hasConfirmedCrew && props.selectedCrew && (
-          <SelectedCrewCard compact {...props.selectedCrew} />
-        )}
-        {props.renderParent((!showingMember || !narrow) && dock, switchTo)}
-        {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
-          {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
-          {board && board.entry(false)}
-          {list.length > 0 && membersCard}
-        </aside>}
-      </div>
-    </section>
-    {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
+  const setMemberThread = review?.setMemberThread;
+  const memberThread = outlet ? target?.threadKey : undefined;
+  useLayoutEffect(() => {
+    if (!memberThread || !setMemberThread) return;
+    setMemberThread(memberThread);
+    return () => setMemberThread(null);
+  }, [memberThread, setMemberThread]);
+  useLayoutEffect(() => {
+    if (outlet && !panel?.open) heading.current?.focus({ preventScroll: true });
+  }, [outlet, panel?.open]);
+  const memberPane = (
     <section hidden={!showingMember} aria-label={(pin ? pin.data?.name : selectedMember?.displayName) ?? t("delegationListHeading")}
-      className={!showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
+      className={outlet ? "flex min-w-0 flex-1 flex-col border-l border-hairline" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
       {showingMember && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
-        {narrow && <Button size="icon" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><ArrowLeft /></Button>}
-        <h2 ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
+        {narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><ArrowLeft /></Button>}
+        <h2 data-overlay-initial-focus={panel?.open ? undefined : ""} ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
           {pin ? (pin.data?.name ?? t("inspectMember")) : ((props.decisionSurface && selected?.title) ?? selectedMember?.displayName ?? selected?.title ?? selected?.role ?? selected?.handle)}
         </h2>
         {!pin && narrow && pendingButton}
         {!pin && picker}
-        {!narrow && <Button size="icon" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><X /></Button>}
+        {!narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} ref={pin?.button} onClick={pin?.back ?? (() => switchTo())}><X /></Button>}
       </header>}
       {pin && <div key={pin.key} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 text-sm leading-relaxed">
         <OriginalRun pin={pin} />
@@ -250,6 +249,45 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
         />
       </Activity>}
     </section>
+  );
+  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
+    {props.showHeader && !props.titleInBar && narrow && (showingMember || reading) && <h1 className="sr-only">{title}</h1>}
+    <section ref={parent} onClickCapture={props.decisionSurface ? event => {
+      if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
+    } : undefined} tabIndex={-1} aria-label={title} className={((showingMember && !outlet) || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+      {(props.showHeader || (board && narrow) || list.length > 0 && (narrow || reading || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
+        {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
+        {(!showingMember || !narrow) && pendingButton}
+        {narrow && board && board.entry(true)}
+        {props.decisionSurface && !narrow && !showingMember && !!list.length && !board && !hasConfirmedCrew ?
+          <Button size="sm" data-member-picker="" aria-expanded={!rosterHidden} onClick={() => hideRoster(!rosterHidden)}>
+            <Users aria-hidden />{t("delegationListHeading")} · {list.length}
+          </Button> : !showingMember && !floating && picker}
+      </header>}
+      <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
+        {!showingMember && props.actionError}
+        {narrow && !showingMember && hasConfirmedCrew && props.selectedCrew && (
+          <SelectedCrewCard compact {...props.selectedCrew} />
+        )}
+        {props.renderParent((!showingMember || !narrow) && dock, switchTo)}
+        {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
+          {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
+          {board && board.entry(false)}
+          {list.length > 0 && membersCard}
+        </aside>}
+      </div>
+    </section>
+    {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
+    {outlet && target && createPortal(<nav aria-label="成员会话" className="flex w-full gap-1 border-b border-hairline p-1">
+      {list.map(item => <button key={item.childThreadId}
+        aria-current={!panel?.open && item.childThreadId === selectedMember?.childThreadId}
+        className="min-w-0 flex-1 truncate rounded-md p-2 text-xs hover:bg-hover aria-current:bg-active"
+        title={item.displayName + " · " + item.latestHandle}
+        onClick={() => switchTo(item.childThreadId)}>{item.latestHandle}</button>)}
+      {!!panel?.tabs.length && <button className="rounded-md p-2 text-xs hover:bg-hover aria-current:bg-active" aria-current={panel.open}
+        onClick={() => useRightPanelStore.getState().setPanelOpen(target.threadKey, true)}>检查器</button>}
+    </nav>, target.navigation)}
+    {outlet ? createPortal(memberPane, outlet) : memberPane}
   </div>;
 }
 

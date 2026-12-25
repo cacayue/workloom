@@ -13,6 +13,7 @@ export interface InspectorFileTab {
   readonly title: string;
   readonly format: InspectorFileFormat;
   readonly viewMode: InspectorFileViewMode;
+  readonly sourceThreadId?: string | undefined;
   readonly revealLine?: number | undefined;
 }
 
@@ -44,7 +45,7 @@ interface Store {
   openDiffTab(key: string, scope: DiffScope, runId?: string, path?: string): void;
   setDiffScope(key: string, id: string, scope: DiffScope): void;
   setDiffViewMode(key: string, id: string, mode: DiffViewMode): void;
-  openFileTab(key: string, path: string, line?: number): void;
+  openFileTab(key: string, path: string, line?: number, sourceThreadId?: string): void;
   selectTab(key: string, id: string): void;
   closeTab(key: string, id: string): void;
   setPanelOpen(key: string, open: boolean): void;
@@ -74,12 +75,12 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
       return from?.kind === "diff" && (scope !== "turn" || from.runId) ? openDiff(p, scope, from.runId, undefined, from) : p;
     }),
     setDiffViewMode: (key, id, viewMode) => update(key, p => ({ ...p, tabs: p.tabs.map(t => t.id === id && t.kind === "diff" ? { ...t, viewMode } : t) })),
-    openFileTab: (key, path, line) => update(key, panel => {
-      const id = `file:${path}` as const;
+    openFileTab: (key, path, line, sourceThreadId) => update(key, panel => {
+      const id: InspectorFileTab["id"] = sourceThreadId ? `file:member:${JSON.stringify([sourceThreadId, path])}` : `file:${path}`;
       const format = inferInspectorFileFormat(path);
       const tabs: readonly InspectorTab[] = panel.tabs.some(t => t.id === id)
         ? panel.tabs.map(t => t.id === id ? { ...t, revealLine: line } : t)
-        : [...panel.tabs, { kind: "file", id, path, title: path.split(/[\\/]/).pop() || path, format,
+        : [...panel.tabs, { kind: "file", id, path, sourceThreadId, title: path.split(/[\\/]/).pop() || path, format,
           viewMode: format === "code" ? "source" : "preview", revealLine: line }];
       return { open: true, activeTabId: id, tabs };
     }),

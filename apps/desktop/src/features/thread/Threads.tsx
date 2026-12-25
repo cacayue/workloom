@@ -1,3 +1,4 @@
+import { ReviewQueue } from "@/lib/review-slots";
 import { useContext } from "react";
 import type { JSONContent } from "@tiptap/core";
 import type { ModelSelection, Project, RuntimeMode, ServerProvider } from "@workloom/contracts";
@@ -137,6 +138,17 @@ export function Conversation(props: Parameters<typeof useConversationController>
   ) : null;
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
+  const queueInTranscript = !!snapshot?.runs.length;
+  const tray = thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+              renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
+              busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
+              heldRun={activeRun?.status === "queued"}
+              onResumeQueue={(!activeRun || (activeRun.status === "queued" && thread.queuePauseReason === "user_stop")) && !isSettled ? () => void mutate() : undefined}
+              onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
+              onEdit={editQueued}
+              onCancelEdit={cancelEdit}
+              onReorder={(key, position) => void mutate(key, { kind: "reorder", position })}
+              onCancel={key => void mutate(key, { kind: "cancel" })} />;
   return (
     <LiveRunInspection onReviewed={(target, page) => {
       if (!id || error || snapshot?.thread.id !== id || target.by !== "command" ||
@@ -177,7 +189,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
-          <TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={<>{banners}{delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
+          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={<>{banners}{!queueInTranscript && delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
             onQuote={text => {
               const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
               const doc = composer.chipDoc;
@@ -186,7 +198,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} /></ReviewQueue.Provider>
         }
         composerLead={
           <>
@@ -227,16 +239,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
-            action={action} motionSuppressed={motionSuppressed} tray={thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
-              renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
-              busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
-              heldRun={activeRun?.status === "queued"}
-              onResumeQueue={(!activeRun || (activeRun.status === "queued" && thread.queuePauseReason === "user_stop")) && !isSettled ? () => void mutate() : undefined}
-              onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
-              onEdit={editQueued}
-              onCancelEdit={cancelEdit}
-              onReorder={(key, position) => void mutate(key, { kind: "reorder", position })}
-              onCancel={key => void mutate(key, { kind: "cancel" })} />} contextDisabled={contextDisabled}
+            action={action} motionSuppressed={motionSuppressed} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={(invert, text) => void send(invert, text)}
             message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
             mode={mode} supported={supported} allowed={allowed} onMode={setMode} />

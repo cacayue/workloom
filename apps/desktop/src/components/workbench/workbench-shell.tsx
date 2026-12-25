@@ -1,3 +1,4 @@
+import { ReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
 import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
@@ -7,7 +8,7 @@ import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
-import { inspectorLinks } from "./inspector-links";
+import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { DiagnosticError } from "./diagnostic-error";
@@ -153,6 +154,8 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
 }
 
 export function WorkbenchShell() {
+  const [memberThread, setMemberThread] = useState<string | null>(null);
+  const [memberOutlet, attach] = useState<MemberOutlet | null>(null);
   const draftLabel = useDraftLabel();
   const { snapshot, change } = useSettings();
   const settings = snapshot.data?.settings;
@@ -182,10 +185,11 @@ export function WorkbenchShell() {
     ? drafts[activeParsed.value]?.binding ?? generalBinding : activeBinding ?? generalBinding;
   const threadKey = activeThreadId ?? "__draft__";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
-  const surfaceModal = surfaceOpen && overlayWidth;
+  const memberOpen = memberThread === threadKey && !surfaceOpen;
+  const surfaceModal = (surfaceOpen || memberOpen) && overlayWidth;
   const [compactQuery] = useState(() => window.matchMedia("(width < 1200px)"));
   const compactWidth = useBreakpoint(compactQuery);
-  const compact = compactWidth && !overlayWidth && surfaceOpen;
+  const compact = compactWidth && !overlayWidth && (surfaceOpen || memberOpen);
   const mode = narrow ? (surfaceModal ? "inspector" : "drawer") : compact ? "compact" : "desktop";
   const [previousMode, setPreviousMode] = useState(mode);
   const [temporaryOpen, setTemporaryOpen] = useState(false);
@@ -292,10 +296,26 @@ export function WorkbenchShell() {
     togglePanel(threadKey);
   }
 
-  useOverlayFocus(surfaceModal ? "thread-inspector-panel" : drawerOpen ? "thread-sidebar" : null, () => {
-    if (surfaceModal) { togglePanel(threadKey); restoreSurfaceFocus(); }
+  function closeMember() {
+    document.querySelector<HTMLButtonElement>("#member-inspector [data-member-back]")?.click();
+  }
+  useEffect(() => {
+    if (!memberOpen || surfaceModal) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
+          !(event.target instanceof Element && event.target.closest("#member-inspector")) ||
+          document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
+      event.preventDefault();
+      closeMember();
+    }
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [memberOpen, surfaceModal]);
+  useOverlayFocus(surfaceModal ? "member-inspector" : drawerOpen ? "thread-sidebar" : null, () => {
+    if (surfaceModal && memberOpen) closeMember();
+    else if (surfaceModal) { togglePanel(threadKey); restoreSurfaceFocus(); }
     else dismissDrawer();
-  }, surfaceModal);
+  }, surfaceModal && !memberOpen);
 
   const focusActiveComposer = useCallback(() => {
     requestAnimationFrame(() => document.getElementById('message-input')?.focus());
@@ -382,7 +402,8 @@ export function WorkbenchShell() {
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
-  return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
+  return (<ReviewOutlet.Provider value={{ target: memberOutlet, attach, setMemberThread }}>
+  <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div onClickCapture={event => {
       const link = event.target instanceof Element && event.target.closest<HTMLElement>("article [data-file-link]");
       if (link) source.current = link;
@@ -420,7 +441,7 @@ export function WorkbenchShell() {
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} /></div>
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
-          <main inert={surfaceModal} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas">
+          <main inert={surfaceModal} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
             {tabs.activeId === null && (
               <div className="grid h-full place-content-center justify-items-center gap-3 p-4">
                 {index.error ? (
@@ -462,11 +483,12 @@ export function WorkbenchShell() {
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider>}
           </main>
-          <ThreadInspectorSurface binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+          <ThreadInspectorSurface binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} modal={surfaceModal && !memberOpen} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
       <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projects={index.projectList.data ?? []} rows={index.rows} />} />
     </div>
-  </MarkdownLinks.Provider>);
+  </MarkdownLinks.Provider>
+  </ReviewOutlet.Provider>);
 }

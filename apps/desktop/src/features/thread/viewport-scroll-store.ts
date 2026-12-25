@@ -58,7 +58,15 @@ export function useReadingViewport(
   const previous = useRef<{ id: string; revision: typeof revision } | null>(null);
   const selectedRef = useRef<{ threadId: string; runId: string; scrollTop: number; scrolling: boolean } | null>(null);
 
+  const foldRef = useRef<{ anchor: HTMLElement | null; top: number }>({ anchor: null, top: 0 });
   const released = useRef(false);
+  // Smooth scrolling reports intermediate positions before reaching its target.
+  const returning = useRef(false);
+  const cancelReturn = useCallback(() => {
+    const view = scroll.current;
+    if (returning.current && view) view.scrollTo({ top: view.scrollTop, behavior: "instant" });
+    returning.current = false;
+  }, [scroll]);
   const recordedTop = useRef(0);
   const touchY = useRef(0);
   const record = useCallback(() => {
@@ -70,7 +78,10 @@ export function useReadingViewport(
     const anchor = allRuns.find(run => run.getBoundingClientRect().bottom > top + 1);
     const gap = view.scrollHeight - view.clientHeight - view.scrollTop;
     const pinnedToBottom = tail && (released.current ? gap <= 1 : gap < 50);
-    if (pinnedToBottom) released.current = false;
+    if (pinnedToBottom) {
+      released.current = false;
+      returning.current = false;
+    }
 
     let activeRunId = anchor?.dataset.runId ?? null;
     const picked = selectedRef.current;
@@ -120,7 +131,8 @@ export function useReadingViewport(
   useLayoutEffect(() => {
     const view = scroll.current;
     if (!id || !ready || !view?.firstElementChild) return;
-    const fold: { anchor: HTMLElement | null; top: number } = { anchor: null, top: 0 };
+    const fold = foldRef.current;
+    fold.anchor = null;
     const unlock = () => { fold.anchor = null; };
     const keepTrigger = (event: MouseEvent) => {
       const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>("button[aria-expanded]") : null;
@@ -139,6 +151,10 @@ export function useReadingViewport(
       if (fold.anchor?.isConnected) {
         const delta = fold.anchor.getBoundingClientRect().top - fold.top;
         if (Math.abs(delta) > 0.5) view.scrollBy(0, delta);
+        return;
+      }
+      if (returning.current) {
+        view.scrollTo({ top: view.scrollHeight, behavior: "smooth" });
         return;
       }
       const saved = savedReading(id);
@@ -165,10 +181,16 @@ export function useReadingViewport(
       }
     };
     function release() {
+      cancelReturn();
       released.current = true;
       const saved = useReadings.getState().get(id!);
       if (saved?.pinnedToBottom) useReadings.setState(states => new Map(states).set(id!, { ...saved, pinnedToBottom: false }), true);
     }
+    const selection = () => {
+      const range = window.getSelection();
+      if (range && !range.isCollapsed && view.contains(range.anchorNode)) release();
+    };
+    document.addEventListener("selectionchange", selection);
     const wheel = (event: WheelEvent) => { unlock(); if (event.deltaY < 0) release(); };
     const start = (event: TouchEvent) => { unlock(); touchY.current = event.touches[0]?.clientY ?? 0; };
     const move = (event: TouchEvent) => { if ((event.touches[0]?.clientY ?? 0) > touchY.current) release(); start(event); };
@@ -182,17 +204,21 @@ export function useReadingViewport(
     view.addEventListener("scrollend", finishScroll);
     observer.observe(view);
     observer.observe(view.firstElementChild);
-    return () => { observer.disconnect(); view.removeEventListener("scrollend", finishScroll);
+    return () => {
+      document.removeEventListener("selectionchange", selection);
+      returning.current = false;
+      observer.disconnect(); view.removeEventListener("scrollend", finishScroll);
       view.removeEventListener("click", keepTrigger, true); view.removeEventListener("pointerdown", unlock, true);
       view.removeEventListener("wheel", wheel); view.removeEventListener("touchstart", start);
       view.removeEventListener("touchmove", move); view.removeEventListener("keydown", key); };
-  }, [id, ready, scroll, record, tail]);
+  }, [id, ready, scroll, record, tail, cancelReturn]);
 
   const select = useCallback((runId: string) => {
     const view = scroll.current;
     if (!view || !id) return;
     const anchor = runs(view).find(run => run.dataset.runId === runId);
     if (!anchor) return;
+    cancelReturn();
     const anchorTop = view.scrollTop + anchor.getBoundingClientRect().top - view.getBoundingClientRect().top;
     const maxScroll = Math.max(0, view.scrollHeight - view.clientHeight);
     const targetTop = Math.min(maxScroll, Math.max(0, anchorTop));
@@ -212,15 +238,28 @@ export function useReadingViewport(
       }),
       true,
     );
-  }, [id, pageOffset, scroll, tail]);
+  }, [id, pageOffset, scroll, tail, cancelReturn]);
 
   const toBottom = useCallback(() => {
     const view = scroll.current;
     selectedRef.current = null;
-    view?.scrollTo({ top: view.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }, [scroll]);
+    if (!view) return;
+    foldRef.current.anchor = null;
+    released.current = true;
+    returning.current = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    view.scrollTo({ top: view.scrollHeight, behavior: returning.current ? "smooth" : "instant" });
+    record();
+  }, [scroll, record]);
 
-  return { reading, record, select, toBottom };
+  const recordFind = useCallback(() => {
+    cancelReturn();
+    foldRef.current.anchor = null;
+    selectedRef.current = null;
+    released.current = true;
+    record();
+  }, [record, cancelReturn]);
+
+  return { reading, record, recordFind, select, toBottom };
 }
 
 export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined, live: ThreadLiveSnapshot | null) {

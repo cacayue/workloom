@@ -8,7 +8,7 @@ import type { DiffPatchPayload } from "@/lib/diff-tree";
 import type { InspectorDiffTab } from "./types";
 import { DiffTabView } from "./diff-tab-view";
 
-export function useDiffPatches(threadId: string, tab: Pick<InspectorDiffTab, "scope" | "runId">, seq: number) {
+function useDiffPatches(threadId: string, tab: Pick<InspectorDiffTab, "scope" | "runId">, seq: number) {
   const [record, setRecord] = useState<{ seq: number; patches: Record<string, DiffPatchPayload> }>({ seq, patches: {} });
   const request = useRef<(path: string, retry?: boolean) => void>(() => {});
   const generation = useRef(0);

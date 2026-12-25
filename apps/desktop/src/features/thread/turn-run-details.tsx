@@ -48,7 +48,7 @@ function resolveRunStartTime(run: Run, live: ThreadLiveSnapshot | null): string 
   return run.createdAt;
 }
 
-const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
+export const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
   const { t } = useTranslation("workbench");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

@@ -1,17 +1,14 @@
 import type { RunDiffSummary, ThreadToolCall } from "@workloom/contracts";
-import { createContext, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { TurnDiffTreeCard } from "./turn-diff-tree-card";
 
 export interface PatchProps {
-  threadId: string;
-  runId: string;
   files: RunDiffSummary["files"];
   all: boolean;
   open: (path: string) => void;
 }
-export const TurnPatch = createContext<ComponentType<PatchProps> | null>(null);
 
 export function CheckpointFiles({ summary, renderFiles, duration, open }: {
   summary: RunDiffSummary;
