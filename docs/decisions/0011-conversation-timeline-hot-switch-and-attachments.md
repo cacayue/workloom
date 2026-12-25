@@ -1,5 +1,7 @@
 # ADR 0011：时间线轻量元数据投影、Turn 级配置热切与附件两阶段上传通道
 
+> 会话正文归属以 [ADR 0036](0036-conversation-records.md) 为准。以下保留历史决定。
+
 日期：2026-11-29。所属任务：[Issue #92](https://github.com/cacayue/workloom/issues/92)。
 状态：已接受的目标架构（P0 切片已随 `#93`–`#95` 合入 `milestone/m1.3` 并验收归档，M1.4 支柱在 `M1.3` 收口后按独立里程碑拆票实施，见[实施计划](../plans/archive/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md)）。
 

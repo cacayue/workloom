@@ -1,5 +1,7 @@
 # ADR 0033：项目共享经验，Dream 以最佳实践的后续复用为终点
 
+> 会话正文归属以 [ADR 0036](0036-conversation-records.md) 为准。以下保留历史决定。
+
 2026-12-19 · **已接受的目标架构，未实施。** [本地规划工作项](../work/project-memory-design.md)记录用户确认范围：接受本机项目经验与 Git 正文分开；Dream 放入首版，形成最佳实践闭环。本次仅更新文档。[架构](../architecture/07-knowledge-memory.md) · [开发与验收](../plans/2026-12-19-project-memory/PLAN.md)
 
 > 后续修订：[ADR 0034](0034-memory-scope-and-dream-recovery.md) 明确写入权限、历史取证、预算与按来源恢复。以下保留原决定。
