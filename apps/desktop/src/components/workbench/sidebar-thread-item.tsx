@@ -1,3 +1,5 @@
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { shallow } from "zustand/shallow";
 import { m } from "motion/react";
 import { Check, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -11,11 +13,24 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-export function SidebarThreadItem({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: {
+type ItemProps = {
   position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction) => void;
   pending?: boolean; filtered?: boolean; quickActions?: boolean;
-}) {
+};
+
+// The sidebar owns the callbacks, but selection changes need only repaint the affected rows.
+export function SidebarThreadItem({ onOpen, onAction, ...props }: ItemProps) {
+  const current = useRef({ onOpen, onAction });
+  useLayoutEffect(() => { current.current = { onOpen, onAction }; }, [onOpen, onAction]);
+  const actions = useMemo(() => ({
+    onOpen: (id: string) => current.current.onOpen(id),
+    onAction: (action: ThreadAction) => current.current.onAction(action),
+  }), []);
+  return <ThreadRow {...props} {...actions} />;
+}
+
+const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: ItemProps) {
   const { t } = useTranslation("workbench");
   const { thread, state } = row;
   const running = thread.activeDelegationCount ?? 0;
@@ -55,4 +70,4 @@ export function SidebarThreadItem({ position, row, project, projectLabel, active
       </div>}
     </m.div>}
   </ThreadContextMenu>;
-}
+}, ({ row: a, ...left }, { row: b, ...right }) => shallow(a, b) && shallow(left, right));

@@ -16,8 +16,10 @@ export function SidebarTime({ value }: { value: string }) {
   </time>;
 }
 
+let formatter: { locale: string; relative: Intl.RelativeTimeFormat } | undefined;
 function formatTime(value: string, locale: string, now: string) {
-  const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" });
+  if (formatter?.locale !== locale) formatter = { locale, relative: new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" }) };
+  const relativeTime = formatter.relative;
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
   if (minutes < 1) return now;
   if (minutes < 60) return relativeTime.format(-minutes, "minute");

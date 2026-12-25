@@ -8,13 +8,13 @@ import { ProjectBadge } from "./project-badge";
 
 export function InspectThread(props: ThreadFactsProps) {
   const { t } = useTranslation(["workbench", "settings"]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<boolean>();
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
     <Button ref={trigger} size="iconSm" aria-label={t("namedAction", { action: t("threadDetails"), title: props.row.thread.title })} onClick={() => setOpen(true)}><Info /></Button>
-    <Dialog open={open} title={t("threadDetails")} onOpenChange={setOpen} closeLabel={t("settings:close")} finalFocus={() => trigger.current}>
+    {open !== undefined && <Dialog open={open} title={t("threadDetails")} onOpenChange={setOpen} closeLabel={t("settings:close")} finalFocus={() => trigger.current}>
       <div className="space-y-3 text-sm"><ThreadFacts {...props} /></div>
-    </Dialog>
+    </Dialog>}
   </>;
 }
 
