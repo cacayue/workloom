@@ -16,7 +16,7 @@ import { referenceBlocks, authorizeReferences, createReferenceReader } from "./t
 import { constants, realpathSync } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { ConversationInsightsQuery, BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -127,7 +127,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder, mountSelector?: Effect.Effect<SelectMount>) {
   return Effect.gen(function* () {
-    const { board, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { board, insights, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -284,7 +284,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const idle = yield* Queue.unbounded<ThreadId>();
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({
-        store, ...(mountSelector && { mountSelector }), delegations, now, resolveAdapter, resolveModel, liveHub,
+        store, observeInsight: insights.observe, ...(mountSelector && { mountSelector }), delegations, now, resolveAdapter, resolveModel, liveHub,
         ...(measurement && { measurement }),
         onPendingRequestsChanged: id => {
           const parent = delegations.managedChild(id)?.parentThreadId;
@@ -925,6 +925,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     return {
       delegationKernel,
       presets,
+      async readConversationInsights(query: ConversationInsightsQuery) {
+        try {
+          await authorizeMutation(query.threadId);
+          if (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, query.threadId))
+            throw new RuntimeError("Thread:NotFound");
+        } catch {
+          throw new RuntimeError("Thread:NotFound");
+        }
+        return insights.read(query);
+      },
       readBoardSource(threadId: string, query: BoardSourceQuery) {
         requireOpen();
         return readBoardSource(board, readStore.history, threadId, query);

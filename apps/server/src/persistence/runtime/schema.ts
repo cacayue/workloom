@@ -343,3 +343,27 @@ export const boardAccessCursors = sqliteTable("board_access_cursors", {
   rootId: text("root_id").notNull().primaryKey().references(() => threads.id, { onDelete: "cascade" }),
   cursor: integer("cursor").notNull(),
 }, () => [check("board_access_cursor_positive", sql`cursor > 0`)]);
+
+export const conversationInsightSamples = sqliteTable("conversation_insight_samples", {
+  seq: integer("seq").primaryKey({ autoIncrement: true }),
+  threadId: text("thread_id").notNull().references(() => threads.id, { onDelete: "cascade" }),
+  instanceId: text("instance_id").notNull(),
+  sourceKey: text("source_key").notNull(),
+  generation: text("generation").notNull(),
+  sourceSeq: integer("source_seq").notNull(),
+  kind: text("kind", { enum: ["usage", "window", "compaction"] }).notNull(),
+  receivedAt: integer("received_at").notNull(),
+  payload: text("payload").notNull(),
+}, t => [
+  uniqueIndex("conversation_insight_source").on(t.threadId, t.instanceId, t.sourceKey),
+  index("conversation_insight_thread_seq").on(t.threadId, t.seq),
+  index("conversation_insight_window").on(t.threadId, t.kind, t.seq),
+  index("conversation_insight_generation").on(t.threadId, t.generation, t.kind, t.sourceSeq),
+  index("conversation_insight_retention").on(t.receivedAt),
+]);
+
+export const conversationInsightGaps = sqliteTable("conversation_insight_gaps", {
+  threadId: text("thread_id").primaryKey().references(() => threads.id, { onDelete: "cascade" }),
+  loss: integer("loss", { mode: "boolean" }).notNull().default(false),
+  pruned: integer("pruned", { mode: "boolean" }).notNull().default(false),
+});

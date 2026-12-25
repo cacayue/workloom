@@ -4,6 +4,7 @@ import type { ProviderSessionId } from "@workloom/contracts";
 import type { ProviderTurnRef } from "@workloom/provider-core";
 import * as Effect from "effect/Effect";
 import { type CodexServerNotification, isObject, isUnknownServerNotification } from "../protocol.ts";
+import type { makeCodexInsights } from "./insights.ts";
 import type { RuntimeRequests } from "./runtime-requests.ts";
 import { nowIso, type SessionEvents } from "./session-events.ts";
 import { mapCodexTurnTerminalOutcome, mapItemToToolCall, mapTurnErrorToErrorInfo, reasoningText } from "./transcript.ts";
@@ -20,6 +21,7 @@ interface Options {
   readonly turnRegistry: TurnRegistry;
   readonly runtimeRequests: RuntimeRequests;
   readonly events: SessionEvents;
+  readonly insights: ReturnType<typeof makeCodexInsights>;
 }
 
 function applyReasoningDelta(text: TurnText, p: Params<"item/reasoning/summaryPartAdded" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta">) {
@@ -113,7 +115,9 @@ function finishTurn(options: Options, texts: Map<string, TurnText>, event: Extra
     const ref = yield* options.turnRegistry.finish(threadId, turnId);
     if (!ref) return;
     texts.delete(JSON.stringify([ref.providerThreadId, ref.providerTurnId]));
-    yield* options.events.publish({ ...ref, type: "turn.terminal", ...terminal, at: nowIso(), providerSessionId: options.providerSessionId,
+    const at = nowIso();
+    yield* options.insights?.finish(ref, terminal.status === "completed", at) ?? Effect.void;
+    yield* options.events.publish({ ...ref, type: "turn.terminal", ...terminal, at, providerSessionId: options.providerSessionId,
       ...(event.method === "turn/completed" && { startedAt: turnTime(event.params.turn.startedAt), endedAt: turnTime(event.params.turn.completedAt) }) });
   });
 }
@@ -130,7 +134,10 @@ function handleItem(options: Options, texts: Map<string, TurnText>, event: Known
     case "item/reasoning/summaryTextDelta":
     case "item/reasoning/textDelta":
       return Effect.gen(function* () {
-        const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turnId);
+        const { threadId, turnId } = event.params;
+        if ((event.method === "item/started" || event.method === "item/completed") && event.params.item.type === "contextCompaction")
+          yield* options.insights?.compact(threadId, turnId, event.params.item.id, event.method === "item/started", nowIso()) ?? Effect.void;
+        const ref = yield* options.turnRegistry.resolve(threadId, turnId);
         if (!ref) return;
         const key = JSON.stringify([ref.providerThreadId, ref.providerTurnId]);
         const text = texts.get(key) ?? { denials: new Map(), messages: new Map(), reasoning: new Map() };
@@ -155,6 +162,7 @@ export function makeNotificationHandler(options: Options) {
             providerSessionId: options.providerSessionId, at: nowIso() });
         });
       }
+      if (event.method === "model/rerouted") options.insights?.setModel(null);
       if (event.method === "thread/compacted" && isObject(event.params) && typeof event.params.threadId === "string") {
         const providerThreadId = event.params.threadId;
         const turnId = typeof event.params.turnId === "string" ? event.params.turnId : undefined;
@@ -175,9 +183,11 @@ export function makeNotificationHandler(options: Options) {
       case "thread/tokenUsage/updated":
         return Effect.gen(function* () {
           const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turnId);
-          if (!ref) return;
-          const { inputTokens, cachedInputTokens, outputTokens } = event.params.tokenUsage.last;
+          const { tokenUsage } = event.params;
           const at = nowIso();
+          yield* options.insights?.tokens(event.params.threadId, event.params.turnId, !!ref, tokenUsage, at) ?? Effect.void;
+          if (!ref) return;
+          const { inputTokens, cachedInputTokens, outputTokens } = tokenUsage.last;
           yield* options.events.publish({ ...ref, type: "turn.usage", providerSessionId: options.providerSessionId, at,
             usage: { inputTokens, cachedReadTokens: cachedInputTokens, outputTokens, cacheIncludedInInput: true,
               costUsd: null, costSource: "unknown", status: "partial", updatedAt: at } });

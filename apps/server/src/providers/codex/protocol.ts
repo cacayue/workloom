@@ -55,6 +55,9 @@ const CLIENT_REQUEST_RESPONSES = {
   }),
 };
 const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const tokenCounters = {
+  inputTokens: tokens, cachedInputTokens: tokens, outputTokens: tokens,
+};
 const SERVER_NOTIFICATION_PARAMS = {
   ...notifications,
   // Experimental plan deltas use the same thread/turn/item envelope and text delta.
@@ -62,9 +65,11 @@ const SERVER_NOTIFICATION_PARAMS = {
   "account/rateLimits/updated": Schema.Struct({ rateLimits: limits }),
   "thread/tokenUsage/updated": Schema.Struct({
     threadId: Schema.String, turnId: Schema.String,
-    tokenUsage: Schema.Struct({ last: Schema.Struct({
-      inputTokens: tokens, cachedInputTokens: tokens, outputTokens: tokens,
-    }) }),
+    tokenUsage: Schema.Struct({
+      last: Schema.Struct({ ...tokenCounters, totalTokens: Schema.optional(Schema.Unknown), reasoningOutputTokens: Schema.optional(Schema.Unknown) }),
+      total: Schema.optional(Schema.Unknown),
+      modelContextWindow: Schema.optional(Schema.Unknown),
+    }),
   }),
 };
 type ClientRequestMethod = keyof typeof CLIENT_REQUEST_RESPONSES;

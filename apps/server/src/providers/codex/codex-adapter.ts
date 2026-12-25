@@ -29,6 +29,7 @@ import type * as Scope from "effect/Scope";
 import { makeSessionEvents, nowIso } from "./_internal/session-events.ts";
 import { canonicalizeSelectionOptions, makeDriverTurnRegistry } from "@workloom/provider-core";
 import { makeRuntimeRequests } from "./_internal/runtime-requests.ts";
+import { makeCodexInsights } from "./_internal/insights.ts";
 import { makeNotificationHandler } from "./_internal/notifications.ts";
 import * as Stream from "effect/Stream";
 import { codexSessionError, toProviderSessionError } from "./_internal/session-error.ts";
@@ -91,6 +92,7 @@ const makeSessionRuntime = (options: {
   readonly policy: CodexExecutionPolicy;
   readonly client: CodexAppServerClient;
   readonly canDispatch: Effect.Effect<boolean>;
+  readonly version: string | null;
 }): Effect.Effect<ProviderSessionRuntime, never, Scope.Scope> =>
   Effect.gen(function* () {
     const sessionEvents = yield* makeSessionEvents(options.providerSessionId);
@@ -101,8 +103,10 @@ const makeSessionRuntime = (options: {
       turnRegistry,
       events: sessionEvents,
     });
+    const insights = makeCodexInsights(options.version, options.providerSessionId, sessionEvents.publish);
     const handleNotification = makeNotificationHandler({
-        applyUsageLimits: options.applyUsageLimits,
+      insights,
+      applyUsageLimits: options.applyUsageLimits,
       providerSessionId: options.providerSessionId,
       turnRegistry,
       runtimeRequests,
@@ -150,7 +154,10 @@ const makeSessionRuntime = (options: {
           sandbox: options.policy.sandbox,
         })
         .pipe(
-          Effect.map((res): ProviderThreadId => res.thread.id),
+          Effect.map((res): ProviderThreadId => {
+            insights?.bind(res.thread.id, res.model, true);
+            return res.thread.id;
+          }),
           Effect.mapError((error) => toProviderSessionError(error)),
         );
 
@@ -169,6 +176,7 @@ const makeSessionRuntime = (options: {
           sandbox: options.policy.sandbox,
         })
         .pipe(
+          Effect.tap(res => Effect.sync(() => insights?.bind(res.thread.id, res.model, false))),
           Effect.asVoid,
           Effect.mapError((error) => toProviderSessionError(error)),
         );
@@ -271,7 +279,10 @@ const makeSessionRuntime = (options: {
         thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
           ? Effect.succeed(thread.id)
           : Effect.fail(codexSessionError("codex.fork_boundary", { message: "Fork did not confirm the requested last turn" })))),
-      applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
+      applyModelSelection: ({ selection }) => Effect.sync(() => {
+        if (activeSelection.model !== selection.model) insights?.setModel(selection.model);
+        activeSelection = selection;
+      }),
       startTurn,
       steerTurn: (input) => turnItems(input).pipe(Effect.tap(() => checkProcess), Effect.flatMap(items => options.client.request("turn/steer", {
         threadId: input.providerThreadId,
@@ -314,7 +325,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
       const connection = !mount && options.acquireClient
         ? options.acquireClient(openInput.policy.cwd)
         : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
-      const { client, alive, canDispatch, canReuse } = yield* connection.pipe(
+      const { client, initialize, alive, canDispatch, canReuse } = yield* connection.pipe(
           Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
       const runtime = yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,
@@ -324,6 +335,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
         openInput,
         policy,
         canDispatch: canDispatch ?? Effect.sync(alive),
+        version: initialize.userAgent.match(/\b\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?\b/u)?.[0] ?? null,
         client,
       });
       return canReuse ? { ...runtime, canReuse } : runtime;

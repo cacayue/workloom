@@ -9,6 +9,7 @@ import type {
   ProviderTurnRef,
   ProviderTurnTerminalOutcome,
 } from "@workloom/provider-core";
+import type { makePiInsights } from "./insights.ts";
 import { failure, record, type Frame, type Rpc } from "./rpc.ts";
 
 export function modelError(message: Frame) {
@@ -66,12 +67,14 @@ export function startEvents(
   baseline: Frame,
   publish: (event: ProviderSessionEvent) => void,
   done: (outcome: ProviderTurnTerminalOutcome) => void,
+  insights?: ReturnType<typeof makePiInsights>,
 ) {
   const pending = new Map<string, PendingRequest>();
   let cancelling = false;
   let settled = false;
   let index = 0;
   let streamed = "";
+  const initialCompaction = insights?.compactionKey;
   let outcome: ProviderTurnTerminalOutcome = { status: "completed" };
   const envelope = () => ({
     ...ref,
@@ -99,10 +102,10 @@ export function startEvents(
     for (const request of pending.values())
       requestEvent({ ...request, status: "expired" });
     pending.clear();
-    const usage = await rpc
-      .call("get_session_stats")
-      .then((stats) => delta(baseline, stats))
-      .catch(() => undefined);
+    const stats = await rpc.call("get_session_stats").catch(() => undefined);
+    let usage: AttemptUsage | undefined;
+    try { if (stats) usage = delta(baseline, stats); } catch { /* legacy stats are optional */ }
+    insights?.finish(ref, baseline, stats, result.status === "completed", initialCompaction !== insights.compactionKey);
     publish({
       ...envelope(),
       type: "turn.terminal",
