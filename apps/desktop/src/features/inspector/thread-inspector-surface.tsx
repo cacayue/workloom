@@ -401,7 +401,7 @@ export function ThreadInspectorSurface({
       modal={modal && !attach}
       width={width}
       resizeHandle={panel.open && <Handle />}
-      onQuickLaunch={canRead ? action => { if (action === "diff") actions.openDiffTab(threadKey, "working"); } : undefined}
+      onQuickLaunch={canRead ? () => actions.openDiffTab(threadKey, "working") : undefined}
       diffContent={canRead && panel.open && tab?.kind === "diff" && (
         <DiffReview
           key={JSON.stringify([threadKey, binding.projectId, binding.worktreeId, tab.id])}
