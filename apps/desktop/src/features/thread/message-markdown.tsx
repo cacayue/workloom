@@ -99,9 +99,10 @@ const settledComponents: Components = {
 // Keep it only for the lifetime of this exact history page and URL policy.
 const compiled = new WeakMap<object, { transform: (url: string) => string; blocks: Map<string, ReactNode> }>();
 function renderBlock(props: BodyProps, transform: (url: string) => string) {
-  // A single literal line cannot contain a Markdown construct or an automatic link.
-  if (!props.streaming && props.text && props.text === props.text.trim() &&
-      !/[^a-zA-Z0-9 \u0080-\uFFFF]/.test(props.text)) return <p>{props.text}</p>;
+  // A hash or hyphen inside a word is literal. Leave headings, lists, links,
+  // line breaks and all other Markdown syntax to the full parser.
+  if (!props.streaming && /^[a-zA-Z0-9\u0080-\uFFFF][a-zA-Z0-9 #\u0080-\uFFFF-]*$/.test(props.text) &&
+      props.text === props.text.trim()) return <p>{props.text}</p>;
   const history = !props.streaming && getView(props.threadId)?.snapshot.history;
   let page = history ? compiled.get(history) : undefined;
   if (history && page?.transform !== transform) {
