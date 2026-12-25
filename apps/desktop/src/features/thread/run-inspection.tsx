@@ -45,7 +45,12 @@ export function InspectionBody({ stable, page, target, locate, reading, setReadi
   const offsets = useRef<Partial<Record<View, number>>>({});
   const [view, setView] = useState<View>("timeline");
   const { status, tone, run, approval, last, observations, refusal } = summary(page, target, t);
-  const gaps = new Set(page.gaps.map(gap => Object.hasOwn(reasons, gap) ? t(reasons[gap as keyof typeof reasons]) : t("inspectGap")));
+  const measurementOff = page.gaps.includes("measurement_disabled") && !observations.length
+    && !page.timings.length && !page.clickToVisible.length;
+  const reportedGaps = measurementOff
+    ? page.gaps.filter(gap => gap !== "measurement_disabled" && gap !== "expired_or_missing")
+    : page.gaps;
+  const gaps = new Set(reportedGaps.map(gap => Object.hasOwn(reasons, gap) ? t(reasons[gap as keyof typeof reasons]) : t("inspectGap")));
   const runId = run?.id;
   const showViews = target.by !== "thread" && (!!run || observations.length > 0);
   return <>
@@ -81,7 +86,9 @@ export function InspectionBody({ stable, page, target, locate, reading, setReadi
           {locate && <Button size="xs" onClick={event => locate({ kind: "run", id }, event.currentTarget)}>{t("runDetails")} <ArrowUpRight aria-hidden="true" /></Button>}
         </div>;
       })}
-      {showViews && (view === "timeline" ? <RunTimeline page={page} observations={observations} />
+      {showViews && (view === "timeline" ? (measurementOff
+        ? <p className="text-body text-secondary">{t("reviewMeasurementOff")}</p>
+        : <RunTimeline page={page} observations={observations} />)
         : view === "context" ? <ContextHistory page={page} locate={locate} />
         : <MemberHistory page={page} locate={locate} reading={reading} setReading={setReading} />)}
       {(run || !refusal) && <details className="text-meta text-secondary"><summary className="cursor-pointer">{t("reviewDiagnostics")}</summary>

@@ -37,8 +37,10 @@ D1 取代 C2，用户于 2026-12-25 确认此版 Story。design-only-runreviewta
 
 基线 `f2a86118`。独立复验反例 `e/rebase-performance/admission-yield-independent/timeline-dialog.png` 中，「更多运行操作 → 技术详情 → 执行时间轴」打开了额外弹层。现在时间轴、发送回执、恢复、队列和成员原记录都进入右侧「对话洞察」。线程顶部仍开整段趋势，消息卡仍开本轮轨迹。返回时间轴前的视图会还焦；文件差异继续从差异卡单独打开。
 
-正式桌面构建连接隔离 Host。用 E 的测点库副本核对 1440 × 900 和 400 × 900：时间轴读到派发至 Host 正文 2 ms，未测的首段可见保持未知；「上下文 → 查看前一轮」读回另一轮 4 ms。窄屏使用原检查器浮层，不出现额外运行详情弹层。D 的副本翻回 6 条历史样本，顶部仍是 3,304 / 272,000 Token，并还焦至「上下文记录」。
+正式桌面构建连接隔离 Host。拆分前用隔离库核对 1440 × 900 和 400 × 900 的时间轴和「上下文 → 查看前一轮」。窄屏使用原检查器浮层，不出现额外运行详情弹层。D 的副本翻回 6 条历史样本，顶部仍是 3,304 / 272,000 Token，并还焦至「上下文记录」。
 
 用 A 的副本区分两条同名 Finch 原结果，核对成员历史、原触发按钮和切线程草稿；差异页读回 `-A-BASELINE` 和 `+A-APPROVED-564`。受控 Host 场景读回父线程 `command` / `input`、成员运行 / 失败 / 排队和当前待审批。原回执确认后清除恢复标记；尚无 Run 的输入仍显示排队。时间轴只读预览审批，办理仍从原请求入口。
 
-本机证据：`~/.local/share/agent/artifacts/Workloom/run-details/right-tab/`，含实操读回、截图和首次失败。验真路径沿用 [J-CONV-06](../../.agents/skills/verify/features/thread-workbench.md#对话与恢复)。首次验真发现队列回执返回的焦点异常和时间轴列宽溢出，修复后复查。E 的性能独立复验仍按[原门禁](conversation-insights-e.md)处理，不计入这次显示修复的通过项。
+本机证据：`~/.local/share/agent/artifacts/Workloom/run-details/right-tab/`，含实操读回、截图和首次失败。验真路径沿用 [J-CONV-06](../../.agents/skills/verify/features/thread-workbench.md#对话与恢复)。首次验真发现队列回执返回的焦点异常和时间轴列宽溢出，修复后复查。E 精细耗时诊断已拆分，保留原预算另行验收。
+
+拆出 E 后，关闭阶段测量，用隔离 Host 在 1440 和 400 宽从消息卡进入本轮轨迹，再从技术详情打开时间轴。未测时只显示一条说明，返回原轨迹和消息卡均还焦。读回归档：本机 `~/.local/share/agent/artifacts/Workloom/run-details/ad-split-564/`。
