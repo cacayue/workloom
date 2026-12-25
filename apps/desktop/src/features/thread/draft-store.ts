@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
+import { extractExecutionMentionRefs } from "./composer-ergonomics";
+import type { ComposerSubmission } from "./tiptap-composer";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, executionTargetKey, extractExecutionRefsFromFragments, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
@@ -355,24 +356,24 @@ export function bindUnboundDraft(draftId: string | undefined, projectId: string)
   return true;
 }
 
-function beginPromotion(id: string, commandId: string, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode) {
+function beginPromotion(id: string, commandId: string, submission: ComposerSubmission | undefined, selection: ModelSelection | undefined, runtimeMode: RuntimeMode) {
   const { drafts } = getState();
   const draft = drafts[id];
-  if (!draft || draft.phase !== "editing" || !draftHasUserContent(draft)) return;
-  const promptFragments = draft.chipDoc ? extractPromptFragments(draft.chipDoc) : undefined;
-  const pending = draft.pending ?? {
+  if (!draft || draft.phase !== "editing") return;
+  const pending = draft.pending ?? (submission && {
     commandId,
     threadId: draft.reservedThreadId,
     binding: draft.isolateInWorktree && draft.binding.projectId && draft.isolateBaseBranch
       ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
-    prompt: draft.prompt,
+    prompt: submission.prompt,
     ...(draft.mainPresetId && { mainPresetId: draft.mainPresetId }),
-    ...(promptFragments?.length && { promptFragments }),
+    ...(submission.promptFragments && { promptFragments: submission.promptFragments }),
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },
     ...(selection && { selection }),
-  };
-  const nextDraft: DraftSession = { ...draft, pending, phase: "promoting" };
+  });
+  if (!pending) return;
+  const nextDraft: DraftSession = { ...draft, ...(!draft.pending && submission && { chipDoc: submission.chipDoc }), pending, phase: "promoting" };
   delete nextDraft.error;
   delete nextDraft.failure;
   setState({ drafts: { ...drafts, [id]: nextDraft } });
@@ -468,12 +469,12 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
   onPromoted(id, thread);
 }
 
-export async function promoteDraft(id: string, onPromoted: OnPromoted, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot, source: "user" | "reconcile" = "user") {
+export async function promoteDraft(id: string, onPromoted: OnPromoted, submission: ComposerSubmission | undefined, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot, source: "user" | "reconcile" = "user") {
   const draft = getState().drafts[id];
   if (!draft) return;
   const commandId = draft.pending?.commandId ?? crypto.randomUUID();
   async function launch(click?: SendClick) {
-    const payload = beginPromotion(id, commandId, selection, runtimeMode);
+    const payload = beginPromotion(id, commandId, submission, selection, runtimeMode);
     if (!payload) return;
     let result: LaunchThreadResult;
     try {
@@ -498,7 +499,7 @@ export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromot
   for (const draft of Object.values(getState().drafts)) {
     const pending = draft.pending;
     if (!pending || draft.phase !== "editing" || !ids.has(draft.reservedThreadId)) continue;
-    void promoteDraft(draft.id, onPromoted, undefined, undefined, readSnapshot, "reconcile");
+    void promoteDraft(draft.id, onPromoted, undefined, undefined, undefined, readSnapshot, "reconcile");
   }
 }
 

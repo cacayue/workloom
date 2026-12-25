@@ -1,6 +1,6 @@
 import type { DraftSession, ThreadInput } from "./draft-store";
 import type { Editor, JSONContent } from "@tiptap/core";
-import { executionTargetKey } from "@workloom/contracts";
+import { executionTargetKey, serializePromptFragments, type PromptFragment } from "@workloom/contracts";
 import { composerChips } from "./composer-target-validation";
 import { pastedContent } from "./reference-clipboard";
 import { useTranslation } from "react-i18next";
@@ -45,6 +45,12 @@ export interface ComposerFocusHandle {
   readonly focus: () => boolean;
 }
 
+export interface ComposerSubmission {
+  readonly prompt: string;
+  readonly chipDoc?: JSONContent | undefined;
+  readonly promptFragments?: readonly PromptFragment[];
+}
+
 export interface TiptapComposerProps {
   inputId?: string;
   referenceOnly?: boolean;
@@ -52,7 +58,7 @@ export interface TiptapComposerProps {
   value?: string;
   chipDoc?: JSONContent | undefined;
   rejectedId?: string | undefined;
-  primaryAction?: ReactNode;
+  primaryAction?: ReactNode | ((submit: (invert?: boolean) => void) => ReactNode);
   onEscape?: () => void;
   initialText?: string;
   placeholder?: string;
@@ -75,7 +81,7 @@ export interface TiptapComposerProps {
   onChange?: (serializedText: string, chipDoc?: JSONContent) => void;
   onQueryFiles?: (query: string) => void;
   onRetryFiles?: (() => void) | undefined;
-  onSubmit?: (serializedText: string, invert?: boolean) => void;
+  onSubmit?: (submission: ComposerSubmission, invert: boolean) => void;
   onSlashCommand?: (command: ComposerSlashCommand) => void;
   onSelectSkill?: (skill: ComposerSkillCandidate) => void;
   onPasteFiles?: (files: readonly File[]) => void;
@@ -454,10 +460,15 @@ export function TiptapComposer({
 
   const handleSubmit = useCallback((invert = false) => {
     if (!editor || disabled) return;
-    const text = editor.getText({ blockSeparator: "\n" }).trim();
-    if (!text && !primaryAction) return;
+    const doc = editor.getJSON();
+    const chipDoc = composerChips(doc).length ? doc : undefined;
+    const fragments = extractPromptFragments(chipDoc);
+    const submission: ComposerSubmission = fragments.some(fragment => fragment.kind !== "text")
+      ? { prompt: serializePromptFragments(fragments), chipDoc, promptFragments: fragments }
+      : { prompt: editor.getText({ blockSeparator: "\n" }).trim(), chipDoc };
+    if (!submission.prompt && !primaryAction) return;
     resetHistoryCursor();
-    onSubmit?.(text, invert);
+    onSubmit?.(submission, invert);
   }, [disabled, editor, onSubmit, primaryAction, resetHistoryCursor]);
 
   const shellRef = useRef<HTMLDivElement>(null);
@@ -540,7 +551,7 @@ export function TiptapComposer({
 
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {footerRight}
-            {primaryAction ?? (
+            {(typeof primaryAction === "function" ? primaryAction(handleSubmit) : primaryAction) ?? (
               <Button
                 type="button"
                 variant="ink"

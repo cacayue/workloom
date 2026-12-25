@@ -19,7 +19,6 @@ interface Target {
   checkout: readonly unknown[];
   isolated: boolean;
   threadId: string | undefined;
-  prompt: string;
   doc: JSONContent | undefined;
 }
 
@@ -36,7 +35,7 @@ export function useWorkspaceTarget(
     staleTime: 0, retry: false,
   });
   // Keep the validated snapshot for the current key during background refetches (e.g. window focus) so sending never flickers.
-  const snapshot = query.isError || cwd === undefined ? undefined : query.data;
+  const snapshot = query.isError || !selection || cwd === undefined ? undefined : query.data;
   const skills: ComposerSkillCandidate[] = (snapshot?.skills ?? [])
     .filter(skill => skill.enabled && skill.userInvocable !== false)
     .map(skill => ({ name: skill.name, path: skill.path, description: skill.description ?? "",
@@ -44,7 +43,7 @@ export function useWorkspaceTarget(
   return { target, key, query, snapshot, skills };
 }
 
-export function useComposerTarget({ selection, cwd, checkout, isolated, threadId, prompt, doc }: Target) {
+export function useComposerTarget({ selection, cwd, checkout, isolated, threadId, doc }: Target) {
   const { t } = useTranslation("workbench");
   const { t: errors } = useTranslation("errors");
   const chips = composerChips(doc);
@@ -58,27 +57,27 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
       id: command.name, name: command.name, description: command.description ?? "", routing: "provider",
     });
   }
-  // Only a complete command uses the command API. Prefixes and arguments are message text.
-  const text = prompt.trim();
-  const command = commands.find(item => item.name === text);
   const reasons: string[] = [];
-  const needsCheck = files.length || references.length || selected.length;
+  const needsCheck = files.length > 0 || references.length > 0 || selected.length > 0;
+  const checking = needsCheck && !snapshot && (query.isFetching || query.fetchStatus === "paused");
+  const failed = query.isError && !checking;
   const code = query.error instanceof ApiClientError ? query.error.errorInfo.code : undefined;
-  if (query.isError && (code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath)) {
+  if (failed && (code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath)) {
     reasons.push(formatApiFailure(query.error, errors));
-  } else if (needsCheck && !snapshot) {
-    reasons.push(query.isFetching ? t("checkingInputs") : t("targetUnavailable"));
+  } else if (needsCheck && !snapshot && !checking) {
+    reasons.push(t("targetUnavailable"));
   } else if (snapshot) {
     for (const file of isolated ? files : snapshot.invalidFiles) reasons.push(t("invalidFile", { file }));
     for (const chip of selected) {
       if (!skills.some(skill => skill.name === chip.value && (!chip.skillPath || skill.path === chip.skillPath)))
         reasons.push(t("invalidSkill", { name: chip.value }));
     }
-    for (const chip of chips.filter(item => item.kind === "thread")) {
-      if (chip.value === threadId || snapshot.invalidReferences.includes(chip.value))
-        reasons.push(t("invalidReference", { name: chip.label }));
-    }
   }
-  return { commands, skills, command, reasons, target, key: JSON.stringify(key),
-    unavailable: code === RUNTIME_ERROR_CODES.WorktreeUnavailable, failed: query.isError, retry: query.refetch };
+  for (const chip of chips.filter(item => item.kind === "thread")) {
+    if (chip.value === threadId || snapshot?.invalidReferences.includes(chip.value))
+      reasons.push(t("invalidReference", { name: chip.label }));
+  }
+  return { commands, skills, reasons, target, key: JSON.stringify(key),
+    checking, validationKey: JSON.stringify([key, files, references]),
+    unavailable: code === RUNTIME_ERROR_CODES.WorktreeUnavailable, failed, retry: query.refetch };
 }

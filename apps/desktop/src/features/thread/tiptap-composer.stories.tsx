@@ -155,8 +155,8 @@ function ComposerHarness({
         onRetryFiles={retryRecovers ? handleRetry : undefined}
         onSlashCommand={handleCommand}
         onSelectSkill={skill => setLastEvent(`已插入 Skill 胶囊：/${skill.name}（${skill.scope === "project" ? "项目" : "全局"}）`)}
-        onSubmit={submitted => {
-          setLastEvent(`已提交序列化纯文本：${submitted}`);
+        onSubmit={({ prompt }) => {
+          setLastEvent(`已提交序列化纯文本：${prompt}`);
           setText("");
         }}
         queueTray={

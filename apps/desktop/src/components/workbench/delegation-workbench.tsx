@@ -29,7 +29,7 @@ import { UnifiedComposer } from "@/features/thread/composer";
 import { readyModels, resolveOptions, unsupportedOptions } from "@/features/thread/composer-options";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import { updateMemberDraft, useDraftStore } from "@/features/thread/draft-store";
-import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
+import type { ComposerSubmission, TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { SelectedCrewCard, type SelectedCrewCardProps } from "./selected-crew-card";
 
@@ -472,9 +472,10 @@ function MemberFollowUpPane({
     if (draftKey) updateMemberDraft(draftKey, text, doc);
   }
 
-  async function submit(invert: boolean, prompt = draftText) {
+  async function submit({ prompt, chipDoc }: ComposerSubmission, invert: boolean) {
     if (!draftKey || !prompt.trim() || locked || needsTargetReselection || invalidSwitchedSelection || !onFollowUp) return;
     if (stale || (invert && !steerRunId)) return;
+    const references = chipReferences(chipDoc);
     if (references.length && (invert || pinned)) return;
     const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
     const selectionKey = JSON.stringify([switchedSelection && executionTargetKey(switchedSelection), references]);
@@ -534,7 +535,7 @@ function MemberFollowUpPane({
           editor={{
             inputId: "member-message-input",
             value: draftText, initialText: draftText, chipDoc: draft?.chipDoc, projectName: project?.name,
-            disabled: locked, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
+            disabled: locked, onChange: updateDraft, onSubmit: submit,
             ...(fileScope && {
               onQueryFiles: queryFiles,
               onRetryFiles: () => void files.refetch(),

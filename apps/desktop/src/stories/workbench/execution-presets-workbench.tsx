@@ -35,12 +35,12 @@ import { UnifiedComposer } from "@/features/thread/composer";
 import {
   appendExecutionMentionChips,
   extractExecutionMentionRefs,
-  extractPromptFragments,
   findBrokenExecutionChips,
   removeExecutionMentionChip,
   serializeComposerDocText,
   type BrokenExecutionChipInfo,
 } from "@/features/thread/composer-ergonomics";
+import type { ComposerSubmission } from "@/features/thread/tiptap-composer";
 import type {
   ComposerAgentCandidate,
   ComposerCrewMentionCandidate,
@@ -322,18 +322,17 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     }
   }
 
-  function handleSubmit(invert: boolean, promptText = draft.text) {
-    if (!promptText.trim()) return;
+  function handleSubmit({ prompt, chipDoc, promptFragments }: ComposerSubmission, invert: boolean) {
+    if (!prompt.trim()) return;
     if (selectedTask) {
-      void props.onFollowUp({ commandId: crypto.randomUUID(), childThreadId: selectedTask.childThreadId, prompt: promptText, deliveryMode: invert ? "steer" : mode });
+      void props.onFollowUp({ commandId: crypto.randomUUID(), childThreadId: selectedTask.childThreadId, prompt, deliveryMode: invert ? "steer" : mode });
       setDrafts(prev => ({ ...prev, [threadKey]: { text: "" } }));
       return;
     }
     if (!canSendMain) return;
-    const mentions = extractExecutionMentionRefs(draft.doc);
-    const promptFragments = draft.doc ? extractPromptFragments(draft.doc) : undefined;
+    const mentions = extractExecutionMentionRefs(chipDoc);
     props.onSendMessage({
-      prompt: promptText,
+      prompt,
       selection,
       runtimeMode,
       ...(mainPresetId && { mainPresetId }),
@@ -522,14 +521,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                       </div>
                     ) : undefined,
                     onChange: (text, doc) => setDrafts(prev => ({ ...prev, root: { text, doc } })),
-                    onSubmit: (_, invert) => handleSubmit(!!invert),
+                    onSubmit: handleSubmit,
                   }}
                   picker={{
                     providers: props.providers, selection, open: modelOpen, setOpen: setModelOpen,
                     onChange: setSelection, disabled: false, loading: false,
                     capabilities: { preference: mode, changePreference: setMode, restore: v => v },
                   }}
-                  primary={{ mode: canSendMain ? "send" : "blocked", canSteer: false, onAction: handleSubmit }}
+                  primary={{ mode: canSendMain ? "send" : "blocked", canSteer: false }}
                   context={{
                     project: props.project, projects: props.projects, projectsRead: true,
                     selectedProjectId: props.project?.id ?? null, slots: [], slotsLoading: false,
@@ -574,7 +573,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                 inputId: "member-message-input", value: draft.text, initialText: draft.text,
                 disabled: memberLocked, fileState: props.fileState,
                 onChange: text => setDrafts(prev => ({ ...prev, [threadKey]: { text } })),
-                onSubmit: (text, invert) => handleSubmit(!!invert, text),
+                onSubmit: handleSubmit,
               }}
               picker={{
                 providers: props.providers, selection: selectedTask.actualTarget ?? undefined,
@@ -583,7 +582,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
               }}
               delivery={<SegmentedControl aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
                 options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", label: t("delegationSteer") }]} />}
-              primary={{ mode: memberLocked || !draft.text.trim() ? "blocked" : mode, canSteer: true, onAction: handleSubmit }}
+              primary={{ mode: memberLocked || !draft.text.trim() ? "blocked" : mode, canSteer: true }}
               context={{
                 project: props.project, projects: props.projects, projectsRead: true,
                 selectedProjectId: props.project?.id ?? null, slots: [], slotsLoading: false,

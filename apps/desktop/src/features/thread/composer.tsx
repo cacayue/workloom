@@ -19,6 +19,7 @@ import {
   type WorktreeSlotView,
 } from "@workloom/contracts";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import { Check, ChevronDown, Users } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
@@ -28,7 +29,7 @@ import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { useComposerCommands } from "./composer-command-dispatch";
-import { useComposerTarget } from "./composer-target-validation";
+import { composerChips, useComposerTarget } from "./composer-target-validation";
 import type {
   ComposerAgentCandidate,
   ComposerCrewMentionCandidate,
@@ -43,7 +44,7 @@ import { ComposerControl } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
-import { TiptapComposer, type ComposerFocusHandle, type TiptapComposerProps } from "./tiptap-composer";
+import { TiptapComposer, type ComposerFocusHandle, type ComposerSubmission, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
@@ -335,7 +336,7 @@ export interface ConnectedComposerExecution {
 }
 
 export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
-  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   draftSession?: TiptapComposerProps["draftSession"];
   previousMode?: RuntimeMode | undefined;
   frozenAttachments?: readonly AttachmentRef[] | undefined;
@@ -364,14 +365,15 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   onPrompt: NonNullable<TiptapComposerProps["onChange"]>;
   chipDoc?: TiptapComposerProps["chipDoc"];
   rejectedId?: string | undefined;
-  action: (invert: boolean) => ComposerPrimaryActionProps;
+  action: (invert: boolean, submission?: Pick<ComposerSubmission, "prompt" | "chipDoc">, inputBlocked?: boolean) => ComposerPrimaryActionProps;
   motionSuppressed: boolean;
   tray: ReactNode;
   contextDisabled: boolean;
   sending: boolean;
   inputLocked: boolean;
   onEscape: () => void;
-  onSubmit: (invert: boolean, text?: string) => void;
+  onSubmit: (invert: boolean, submission?: ComposerSubmission) => void;
+  onStop: () => void;
   message: ReactNode;
   worktreeIssue: string;
   mode: RuntimeMode;
@@ -420,7 +422,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const provider = providers.find(item => item.instanceId === selection?.instanceId);
   const git = chosen?.git ?? branchControl?.projectGit;
   const target = useComposerTarget({
-    selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, prompt, doc: chipDoc,
+    selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, doc: chipDoc,
     cwd: thread?.worktreeId ? chosen?.checkoutPath : thread?.projectId ? project?.workspaceRoot : "",
     checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
@@ -449,15 +451,37 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     upload.clear();
   }, () => setup ? configure() : setModelOpen(true));
   const uncertain = !!unconfirmed;
-  const blocked = uncertain || upload.busy || commands.pending || target.reasons.length > 0 || !!execution?.blocked;
-  function submit(inverted: boolean, text?: string) {
-    if (action(inverted).mode === "stop") return onSubmit(inverted);
+  const checkingReason = target.checking ? t("checkingInputs") : undefined;
+  const blockedReason = target.reasons[0] ?? checkingReason;
+  const blocked = uncertain || upload.busy || commands.pending || !!blockedReason || !!execution?.blocked;
+  const [blockedAttempt, setBlockedAttempt] = useState<string>();
+  if (blockedAttempt !== undefined && (!target.checking || blockedAttempt !== target.validationKey)) {
+    setBlockedAttempt(undefined);
+  }
+  function submit(inverted: boolean, submission?: ComposerSubmission) {
+    if (submission && target.checking) {
+      setBlockedAttempt(target.validationKey);
+      return;
+    }
+    if (action(inverted, submission, !!blockedReason).mode === "stop") {
+      if (!submission) onStop();
+      return;
+    }
     if (blocked || sending) return;
-    // A pending launch locks edits. The explicit send button replays its frozen request.
-    if (inputLocked) return onSubmit(inverted);
-    if (!target.command) return onSubmit(inverted, text);
+    // A submission may arrive before render-time validation has seen its chips.
+    const checkedChips = composerChips(chipDoc);
+    if (composerChips(submission?.chipDoc).some(chip => !checkedChips.some(checked =>
+      chip.kind === checked.kind && chip.value === checked.value &&
+      (chip.kind !== "skill" || (chip.skillPath ?? "") === (checked.skillPath ?? "")) &&
+      (chip.kind !== "target" || chip.target === checked.target),
+    ))) return;
+    // Only a complete plain-text command uses the command API.
+    const command = submission && !submission.promptFragments
+      ? target.commands.find(item => item.name === submission.prompt.trim())
+      : undefined;
+    if (!command) return onSubmit(inverted, submission);
     onPrompt("");
-    commands.dispatch(target.command);
+    commands.dispatch(command);
   }
 
   useEffect(() => {
@@ -473,7 +497,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     };
   }, []);
 
-  const primary = action(invert);
+  const primary = action(invert, undefined, !!blockedReason);
+  const keepPrimary = primary.mode === "stop" || (!!blockedReason &&
+    (primary.mode === "stop_cooldown" || primary.mode === "queued"));
   return (
     <div ref={composerAnchor} {...upload.drag} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
@@ -496,6 +522,10 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       <UnifiedComposer
         configure={configure}
         team={execution?.team}
+        inputFeedback={<output className="text-xs text-secondary empty:sr-only">
+          {target.checking && (blockedAttempt === target.validationKey ? t("checkingInputsNotSent") :
+            <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>)}
+        </output>}
         editor={{
           ...(agents && { agents }),
           ...(execution?.presetMentions && { presetMentions: execution.presetMentions }),
@@ -505,7 +535,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt, onNativeEdit,
           placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
           queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
-          onSubmit: (text, inverted) => { if (action(!!inverted).mode !== "stop") submit(!!inverted, text); },
+          onSubmit: (submission, inverted) => submit(inverted, submission),
           onQueryFiles: setQuery, onRetryFiles: () => void files.refetch(),
           fileState: !project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
             files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
@@ -516,7 +546,8 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           capabilities, anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
           onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
         }}
-        primary={{ motionSuppressed, ...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary), onAction: submit }}
+        primary={{ motionSuppressed, ...(blocked && !keepPrimary ? { mode: "blocked" as const, blockedReason } : primary),
+          ...((inputLocked || primary.mode === "stop" || primary.mode === "resume") && { onAction: submit }) }}
         context={{
           project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
           slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
@@ -542,7 +573,7 @@ export interface UnifiedComposerTeamTrigger {
   readonly buttonId?: string | undefined;
 }
 
-export function UnifiedComposer({ editor, picker, primary, context, delivery, team, configure }: {
+export function UnifiedComposer({ editor, picker, primary, context, delivery, team, configure, inputFeedback }: {
   configure?: () => void;
   editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft">;
   picker: ComponentProps<typeof ModelPicker>;
@@ -550,6 +581,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   context: ComposerContextStripProps;
   delivery?: ReactNode;
   team?: UnifiedComposerTeamTrigger | undefined;
+  inputFeedback?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
@@ -591,12 +623,12 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   return <>
     <TiptapComposer {...editor}
       editorRef={resolvedEditorRef}
-      footerLeft={teamButton}
+      footerLeft={<>{teamButton}{inputFeedback}</>}
       footerRight={<>{delivery}{setup ? <ProviderSetup
         instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
         onConfigure={configure} /> :
         <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
-      primaryAction={<ComposerPrimaryAction {...primary} type="button" />}
+      primaryAction={submit => <ComposerPrimaryAction {...primary} type="button" onAction={primary.onAction ?? submit} />}
     />
     <ComposerContextStrip {...context} />
   </>;
