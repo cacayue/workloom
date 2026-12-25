@@ -5,7 +5,7 @@ import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/
 import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { checkedHistory, HISTORY_PAGE, onHistoryDenied, threads } from "./api";
-import { openThreadPage } from "@/api/orpc-client";
+import { ApiClientError, openThreadPage } from "@/api/orpc-client";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
@@ -34,12 +34,13 @@ export function useThreadAdmission(id: string | undefined) {
   useEffect(() => {
     if (!id) return;
     return onViewCleared(id, () => {
-      setState({ id, ready: false, error: { cause: new Error("Thread:NotFound") } });
+      setState({ id, ready: false, error: { cause: new ApiClientError({ code: "Thread:NotFound", message: "Thread unavailable" }, 404) } });
     });
   }, [id]);
   useEffect(() => {
     if (!id || !pending) return;
     const controller = new AbortController();
+    const stop = onViewCleared(id, () => controller.abort());
     // A sidebar cold read already checks access after the full response arrives.
     // Admit its snapshot and editor together instead of laying out an empty thread first.
     const initial = opening?.id === id ? opening : undefined;
@@ -59,7 +60,7 @@ export function useThreadAdmission(id: string | undefined) {
     },
       cause => { if (!controller.signal.aborted) setState({ id, ready: false, error: { cause } }); },
     );
-    return () => controller.abort();
+    return () => { stop(); controller.abort(); };
   }, [id, pending]);
   return state;
 }
