@@ -26,7 +26,7 @@ function ToolRow({ entries, finished }: { entries: readonly ToolActivity[]; fini
   function fields(call: ThreadToolCall) {
     return [
       [t("reviewToolSource"), call.name], [t("reviewToolTarget"), call.target],
-      [t("reviewToolCommand"), call.detail?.command ?? (call.actionKind === "command" ? call.title : undefined)],
+      [t("reviewToolCommand"), call.detail?.command ?? (call.actionKind === "command" || call.name === "commandExecution" ? call.title : undefined)],
       [t("reviewToolArguments"), call.detail?.inputSummary], [t("reviewToolResult"), call.detail?.output],
     ].filter((entry): entry is [string, string] => !!entry[1]);
   }
@@ -55,9 +55,8 @@ function ToolRow({ entries, finished }: { entries: readonly ToolActivity[]; fini
       <time dateTime={first.at} className="shrink-0 font-mono text-meta text-secondary">{clock(first.at).slice(0, 8)}</time>
       <span className="min-w-0 break-words">{title}{entries.length > 1 && <span className="ml-1.5 text-meta text-secondary">×{entries.length}</span>}</span>
     </span>
-    {tool && (tool.status !== "completed" || tool.target || tool.detail?.command) && <span className="block truncate pl-17 text-meta text-secondary">
-      {tool.status !== "completed" && <span className={tool.status === "failed" ? "text-danger" : undefined}>{status(tool)} · </span>}
-      {tool.detail?.command ?? tool.target}
+    {tool && tool.status !== "completed" && <span className="block truncate pl-17 text-meta text-secondary">
+      <span className={tool.status === "failed" ? "text-danger" : undefined}>{status(tool)}</span>
     </span>}
   </InsightDetailRow>;
 }
@@ -136,6 +135,9 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
         {duration && <span className="shrink-0 font-mono text-page-title">{duration}</span>}
         <RunReviewActions run={run} title={title} status={status} duration={duration} model={model} page={page} visible={visible} />
       </div>
+      {execution.reply && <p className="line-clamp-3 [overflow-wrap:anywhere]">
+        <span className="text-meta text-secondary">{t("reviewExcerptLabel")} · </span>{execution.reply}
+      </p>}
       {(model || handoff || compacted) && <p className="break-words text-meta text-secondary">
         {[model, compacted && t("reviewContinuityCompacted"), handoff && t(handoff.session_reused === 1 ? "reviewContinuityReused" : "reviewContinuityUpdated")].filter(Boolean).join(" · ")}
       </p>}
@@ -152,6 +154,7 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
           {start && <li className="flex items-baseline gap-2 px-2 py-1.5 text-meta text-secondary"><time className="font-mono" dateTime={start}>{clock(start).slice(0, 8)}</time>{t("reviewStarted")}</li>}
           {activityGroups(activity).map(group => {
             const item = group[0]!;
+            if (item.kind === "reply" && execution.reply) return null;
             if (item.kind === "tool") return <li key={item.key}><ToolRow entries={group.filter((entry): entry is ToolActivity => entry.kind === "tool")} finished={"finishedAt" in run} /></li>;
             if ("request" in item) return <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5">
               <div className="flex items-baseline gap-2">

@@ -18,6 +18,7 @@ type Props = {
   owner: { threadId: string; projectId: string | null | undefined }; providers: readonly ServerProvider[];
   reader: ReturnType<typeof useConversationInsights>; read: InsightsReader; readRun: ReviewPageReader;
   view: InsightView; onViewChange: (view: InsightView) => void;
+  progress: Projection | undefined;
   overview: Projection | undefined; round: Projection["rounds"][number] | undefined; execution: ReviewExecution | undefined;
   latestRunId?: string | undefined; latestStartedAt?: string | undefined; revision?: string | number | undefined;
   overviewFallback?: ReactNode; overviewPaging?: ReactNode; runFallback?: ReactNode;
@@ -27,7 +28,7 @@ type Props = {
   onMember?: ((member: ReviewExecution["members"][number], source: HTMLButtonElement, runId: string) => void) | undefined;
 };
 
-export function ConversationInsightPanel({ owner, providers, reader, read, readRun, view, onViewChange, overview, round,
+export function ConversationInsightPanel({ owner, providers, reader, read, readRun, view, onViewChange, progress, overview, round,
   execution, latestRunId, latestStartedAt, revision, overviewFallback, overviewPaging, runFallback, toolRead,
   disconnected = false, visible = true, onReturn, onRequest, onMember }: Props) {
   const { t } = useTranslation("workbench");
@@ -82,7 +83,7 @@ export function ConversationInsightPanel({ owner, providers, reader, read, readR
     {disconnected && <output className="px-4 pb-2 text-meta text-secondary">{t("reviewDisconnected")}</output>}
     <div hidden={view.scope !== "thread"} className="min-h-0 flex-1 overflow-auto px-4 pb-4" data-overview-scroll="">
       {authorized ? <InsightDetailScope visible={visible && view.scope === "thread"}>
-        <ConversationInsightOverview reader={reader} projection={overview} disconnected={disconnected} choose={openFromOverview}
+        <ConversationInsightOverview reader={reader} projection={overview} progress={progress} disconnected={disconnected} choose={openFromOverview}
           startedAt={latestStartedAt} recordsFallback={overviewFallback} paging={overviewPaging} />
       </InsightDetailScope> : <output className="text-secondary">{t("inspectUnavailable")}</output>}
     </div>

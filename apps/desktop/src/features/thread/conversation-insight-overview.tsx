@@ -90,8 +90,8 @@ function RunRow({ round, choose }: {
   </li>;
 }
 
-export function ConversationInsightOverview({ reader, projection, disconnected, choose, startedAt, recordsFallback, paging }: {
-  reader: Reader; projection: Projection | undefined; disconnected: boolean; choose: (id: string, source: HTMLButtonElement) => void;
+export function ConversationInsightOverview({ reader, projection, progress, disconnected, choose, startedAt, recordsFallback, paging }: {
+  reader: Reader; progress: Projection | undefined; projection: Projection | undefined; disconnected: boolean; choose: (id: string, source: HTMLButtonElement) => void;
   startedAt?: string | undefined;
   recordsFallback?: ReactNode; paging?: ReactNode;
 }) {
@@ -101,7 +101,28 @@ export function ConversationInsightOverview({ reader, projection, disconnected, 
   const { points, segments, gaps, lost } = sessionHistory(pages);
   const canPlot = points.some(({ sample }) => sample.kind === "compaction" || sample.used !== null);
 
+  const newestFirst = (page: Projection | undefined) =>
+    page?.rounds.slice().sort((a, b) => b.executions.at(-1)!.offset - a.executions.at(-1)!.offset) ?? [];
+  const rounds = newestFirst(progress);
+  const latest = rounds.find(round => round.executions.at(-1)?.run.status !== "queued");
+  const current = latest?.executions.at(-1);
+  const attention = new Set(rounds.filter(round => {
+    const item = round.executions.at(-1)!;
+    return round !== latest && (item.busy.length || item.pending.length || item.run.status === "running" || item.run.status === "failed");
+  }));
+  const featured = new Set([latest, ...attention].map(round => round?.executions.at(-1)?.run.id));
+  const history = (projection === progress ? rounds : newestFirst(projection))
+    .filter(round => !featured.has(round.executions.at(-1)!.run.id));
+
   return <div ref={region} tabIndex={-1} className="space-y-5">
+    {latest && current && <section className="space-y-2 border-b border-hairline pb-3">
+      <h3 className="text-section">{t("reviewProgress")}</h3>
+      <ol><RunRow round={latest} choose={choose} /></ol>
+      {current.reply && <p className="line-clamp-3 [overflow-wrap:anywhere]">
+        <span className="text-meta text-secondary">{t("reviewExcerptLabel")} · </span>{current.reply}
+      </p>}
+      <ol>{[...attention].map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+    </section>}
     <div className="space-y-4 border-b border-hairline pb-3">
       {(reader.head || reader.status === "ready") && <LatestWindow reader={reader} disconnected={disconnected} startedAt={startedAt} />}
       {canPlot && <SessionInsightTrend points={points} segments={segments} lost={lost}
@@ -118,14 +139,14 @@ export function ConversationInsightOverview({ reader, projection, disconnected, 
       {reader.nextBefore !== null && <Button size="xs" variant="outline" data-load-context="" disabled={reader.status !== "ready" || disconnected}
         onClick={() => { region.current?.focus({ preventScroll: true }); reader.loadMore(); }}>{t("reviewSessionEarlier")}</Button>}
     </div>
-    <section className="space-y-2">
+    {(history.length > 0 || !projection?.rounds.length || paging || projection?.partial) && <section className="space-y-2">
       <h3 className="text-section">{t("reviewRecords")}</h3>
       {projection ? <>
         {projection.partial && <p className="text-meta text-secondary">{t("reviewPartialRounds")}</p>}
         {!projection.rounds.length && <p className="text-secondary">{t("reviewNoRuns")}</p>}
-        <ol>{projection.rounds.slice().reverse().map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+        <ol>{history.map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
       </> : recordsFallback}
       {paging}
-    </section>
+    </section>}
   </div>;
 }
