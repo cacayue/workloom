@@ -91,6 +91,10 @@ const components: Components = {
   },
   h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6",
 };
+// Settled prose needs native elements only; interactive links and code still resolve in context.
+const settledComponents: Components = {
+  ...components, td: "td", th: "th", p: "p", li: "li", strong: "strong", em: "em",
+};
 // The synchronous react-markdown renderer produces a tree of context consumers, not resolved links.
 // Keep it only for the lifetime of this exact history page and URL policy.
 const compiled = new WeakMap<object, { transform: (url: string) => string; blocks: Map<string, ReactNode> }>();
@@ -106,7 +110,7 @@ function renderBlock(props: BodyProps, transform: (url: string) => string) {
   }
   const cached = page?.blocks.get(props.text);
   if (cached) return cached;
-  const tree = compileMarkdown({ children: props.text, components, skipHtml: true, remarkPlugins: [remarkGfm],
+  const tree = compileMarkdown({ children: props.text, components: props.streaming ? components : settledComponents, skipHtml: true, remarkPlugins: [remarkGfm],
     urlTransform: (url, key) => key === "href" && decodeThreadLink(url) ? url : transform(url) });
   if (page && page.blocks.size < 512) page.blocks.set(props.text, tree);
   return tree;
@@ -125,7 +129,8 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
 function MessageBody({ text: source, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
   const { text, growing, added, lead, spread } = usePacedReply(source, !!streaming && !reveal && reply?.delivery !== "snapshot");
   const [split] = useState(createMarkdownSplitter);
-  const parts = useMemo(() => split(text), [split, text]);
+  // User inputs arrive as complete documents, never as an appending Markdown tail.
+  const parts = useMemo(() => !streaming && !reply ? { blocks: [text] } : split(text), [split, text, streaming, reply]);
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
   return <div ref={body} data-stream-growth={growing ? "" : undefined} className="space-y-2">{parts.blocks.map((block, index) =>
     <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
