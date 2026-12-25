@@ -165,6 +165,17 @@ const renameInput = z.object({ params, body: z.object({
   }),
 }) });
 // oRPC's detailed decoder represents an absent HTTP body as undefined.
+const importInput = z.object({ params, body: z.strictObject({
+  action: z.enum(["start", "external", "pause", "resume", "rollback", "status"]),
+  instanceId: z.string().min(1), providerThreadId: z.string().min(1),
+  batchId: z.string().min(1).exactOptional(),
+}) });
+export type HistoryImportCommand = z.infer<typeof importInput>["body"];
+const importStatus = z.object({
+  id: z.string(), state: z.enum(["pending", "reading", "paused", "completed", "failed", "rolled_back"]),
+  issue: z.string().nullable(), imported: z.number().int(), conflicts: z.number().int(), external: z.boolean(),
+});
+export type HistoryImportStatus = z.infer<typeof importStatus>;
 const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() });
 export const queueActionSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -256,6 +267,7 @@ export const threadsContract: {
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
   readonly forkFromRun: ThreadProcedure<z.infer<typeof forkInput>, DeepReadonly<z.infer<typeof forkResult>>, ConflictErrors>;
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
+  readonly historyImport: ThreadProcedure<z.infer<typeof importInput>, HistoryImportStatus, ConflictErrors>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
   readonly reference: ThreadProcedure<z.infer<typeof referenceInput>, z.infer<typeof threadReferenceResultSchema>>;
@@ -291,6 +303,7 @@ export const threadsContract: {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
   forkFromRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/fork" }).input(forkInput).output(forkResult),
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
+  historyImport: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/history-import" }).input(importInput).output(importStatus),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),
   reference: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/reference" }).input(referenceInput).output(threadReferenceResultSchema),

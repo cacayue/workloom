@@ -350,6 +350,7 @@ export function readLocalHistory(
             providerTurnId + ":" + (role === "user" ? "user" : index++),
           role,
           text: role === "user" ? userPrompt(step.content) : step.content,
+          ...(thread.purpose === "import" && { weakId: true, stage: "unknown" as const }),
         });
       }
       const live = current?.();

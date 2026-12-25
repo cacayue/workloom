@@ -19,6 +19,8 @@ export function createThreadEventSource(db: SqliteDb): ThreadEventSource {
           if (!blocked(row.threadId)) entries.push({ threadId: row.threadId, seq: row.seq, at: row.at, change: JSON.parse(row.payload) as ThreadChange });
           last = row.id;
         }
+        // Removing the newest thread can lower SQLite's reusable rowid high-water mark.
+        if (!entries.length) last = db.select({ id: sql<number>`coalesce(max(rowid),0)` }).from(threadEvents).get()!.id;
         listener(entries);
       });
     },

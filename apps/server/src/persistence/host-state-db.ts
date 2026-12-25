@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Context, Effect, Layer } from "effect";
 import { openSqliteDatabaseScoped, type SqliteDb } from "./sqlite.ts";
+import { openDeletionEvidence } from "./runtime/deletion-evidence.ts";
 import { hostResources } from "../shared/runtime-paths.ts";
 
 export class HostStateDb extends Context.Service<HostStateDb, SqliteDb>()("HostStateDb") {}
@@ -52,10 +53,11 @@ function archiveLegacyDatabase(path: string) {
   }
 }
 
-export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder, measurement?: HostMeasurement) {
+export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder, measurement?: HostMeasurement, baseDir?: string) {
   return Layer.effect(HostStateDb, Effect.gen(function* () {
     archiveLegacyDatabase(dbPath);
     const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+    if (baseDir && dbPath !== ":memory:") openDeletionEvidence(db, baseDir);
     if (measurement) databaseMeasurements.set(db.$client, measurement);
     return db;
   }));

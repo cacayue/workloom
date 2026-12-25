@@ -195,6 +195,18 @@ export function discardDraft(id: string) {
   return true;
 }
 
+export function discardThreadInput(id: string) {
+  setState(state => {
+    const { [id]: _input, ...threadInputs } = state.threadInputs;
+    const { [id]: _edit, ...edits } = state.edits;
+    const memberDrafts = Object.fromEntries(Object.entries(state.memberDrafts).filter(([key]) => {
+      const [, , parent, child] = JSON.parse(key);
+      return parent !== id && child !== id;
+    }));
+    return { threadInputs, edits, memberDrafts };
+  });
+}
+
 export function updateThreadInput(id: string, update: (input: ThreadInput) => ThreadInput) {
   setState(state => ({ threadInputs: { ...state.threadInputs, [id]: update(state.threadInputs[id] ?? emptyThreadInput) } }));
 }

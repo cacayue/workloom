@@ -91,7 +91,7 @@ export const createHostProgram = (
         cwd: providerHost.paths.cwd,
         defaultModelSelection: settings.defaultModelSelection,
       });
-      const stateDbLayer = makeHostStateDbLayer(paths.dbPath, undefined, measurement);
+      const stateDbLayer = makeHostStateDbLayer(paths.dbPath, undefined, measurement, paths.baseDir);
       const authorize = (scope: string, threadId: ThreadId) => {
         if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
         return authorizeObject?.(scope, threadId);

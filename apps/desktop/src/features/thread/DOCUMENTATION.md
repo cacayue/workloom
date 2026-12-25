@@ -6,7 +6,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 职责与非职责
 
-线程页面显示草稿、已受理消息、原生历史与实时事件。它不裁决执行权限，也不决定 Run 的最终状态。
+线程页面显示草稿、已受理消息、本地历史与实时事件。它不裁决执行权限，也不决定 Run 的最终状态。
 
 ## 拥有的状态与唯一写入入口
 
@@ -20,11 +20,11 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 依赖方向与外部契约
 
-[threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后交接原生历史。工作台在上层组合页面。
+[threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后按 Host 消息 ID 从本地快照接续正文。普通启动直接进入草稿；显式打开会话才读取最近 24 轮，不做悬停预取。离开会话后按最近访问顺序保留最多 12 份快照，正文按 UTF-16 估算不超过 8 MiB；超大在读页完整展示，最后一个订阅者离开后驱逐。
 
 ## 归档后如何找回原线程
 
-[线程索引](thread-index.ts)保留 Host 索引流中的归档摘要，供顶栏按 ID 显示项目和标题。默认选中、常规列表和分支查询只使用非归档项。[侧栏](../../components/workbench/thread-sidebar.tsx)在搜索或「已归档对话」筛选下单列匹配结果，打开不修改归档状态。归档前预取的快照与归档索引同时间戳时按只读显示。
+[线程索引](thread-index.ts)保留 Host 索引流中的归档摘要，供顶栏按 ID 显示项目和标题。常规列表和分支查询只使用非归档项。[侧栏](../../components/workbench/thread-sidebar.tsx)在搜索或「已归档对话」筛选下单列匹配结果，打开不修改归档状态。归档前缓存的快照与归档索引同时间戳时按只读显示。
 
 [只读栏](Threads.tsx)只为索引中的归档主线程提供恢复操作。项目已归档时先提示恢复项目。恢复按线程 ID 防重，原线程流或命令回执确认后才能续发；失败可在原处重试。立即撤回仍走同一恢复命令。
 

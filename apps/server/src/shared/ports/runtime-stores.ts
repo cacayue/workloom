@@ -1,3 +1,4 @@
+import type { HistoryImports } from "./history-import.ts";
 import type { HandoffStore } from "./handoff.ts";
 import type { ConversationStore } from "./conversation.ts";
 import type { ConversationInsightsStore } from "./conversation-insights.ts";
@@ -47,7 +48,7 @@ import type {
   SendCommandInput,
   ThreadChangesPage,
   ThreadId,
-  ThreadSnapshot,
+  ThreadSnapshotWithHistory,
   ThreadSummary,
 } from "@workloom/contracts";
 
@@ -102,6 +103,7 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
+  readonly imports?: HistoryImports;
   readonly trace: (query: TraceQuery) => AttemptTrace;
   readonly records?: ConversationStore;
   readonly history: ThreadHistory;
@@ -125,7 +127,7 @@ export interface ThreadReadStore {
     readonly limit: number;
     readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
   }) => readonly ThreadSummary[];
-  readonly snapshot: (threadId: ThreadId) => Omit<ThreadSnapshot, "pendingRequests"> | null;
+  readonly snapshot: (threadId: ThreadId, window?: { limit: number; offset?: number }) => Omit<ThreadSnapshotWithHistory, "pendingRequests" | "history"> | null;
   /** Read after the cursor, or require resync outside [first retained seq - 1, last seq]. */
   readonly changes: (input: {
     readonly threadId: ThreadId;
@@ -133,6 +135,7 @@ export interface ThreadReadStore {
     readonly limit: number;
   }) => ThreadChangesPage;
   readonly usageSummary: (input: {
+    readonly allowedThreads?: readonly string[];
     readonly projectId?: string;
     readonly model?: string;
     readonly instanceId?: string;
@@ -338,6 +341,7 @@ export interface WorkspaceStore {
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
   readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly pendingDeletions: () => readonly string[];
   readonly prepareDelete: (threadId: ThreadId, at: IsoDateTime) => string[];
   readonly deleteThread: (threadId: ThreadId) => void;
   readonly archive: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;

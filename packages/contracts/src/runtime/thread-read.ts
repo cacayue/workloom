@@ -355,6 +355,7 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
 });
 
 const sharedChanges = [
+  z.object({ kind: z.literal("historyChanged") }),
   z.object({ kind: z.literal("boardChanged") }),
   z.object({ kind: z.literal("proposalResponded"), response: proposalResponseRecordSchema }),
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),

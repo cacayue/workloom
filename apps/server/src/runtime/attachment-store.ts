@@ -33,7 +33,9 @@ export class AttachmentStore {
   private lastSweep = 0;
   private readonly dir: string;
   private readonly threadIds: () => readonly string[];
-  constructor(dir: string, threadIds: () => readonly string[]) {
+  private readonly authorize: ((threadId: string) => Promise<void>) | undefined;
+  constructor(dir: string, threadIds: () => readonly string[], authorize?: (threadId: string) => Promise<void>) {
+    this.authorize = authorize;
     this.dir = dir;
     this.threadIds = threadIds;
   }
@@ -87,6 +89,18 @@ export class AttachmentStore {
     } finally { await rm(temp, { force: true }); }
   }
 
+  // Uploads remain readable before claim. A claimed file requires a still-readable owner, not just its filename.
+  async readContent(id: string) {
+    const { owner } = parseId(id);
+    if (owner !== "pending") {
+      const threadId = this.threadIds().find(thread => segment(thread) === owner);
+      if (!threadId) throw new ORPCError("NOT_FOUND");
+      try { await this.authorize?.(threadId); }
+      catch { throw new ORPCError("NOT_FOUND"); }
+      if (!this.threadIds().includes(threadId)) throw new ORPCError("NOT_FOUND");
+    }
+    return this.content(id);
+  }
   content(id: string) {
     const { ext } = parseId(id);
     return { absPath: join(this.dir, id), mimeType: contentTypes.get(ext) ?? "application/octet-stream" };
@@ -122,6 +136,15 @@ export class AttachmentStore {
   }
   async removeThread(threadId: string) {
     const prefix = segment(threadId) + "-";
-    for (const name of await readdir(this.dir)) if (name.startsWith(prefix)) await rm(join(this.dir, name), { force: true });
+    const files = await readdir(this.dir).catch(error => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    for (const name of files) {
+      if (!name.startsWith(prefix) || !fileId.test(name)) continue;
+      // The pending upload and its claimed copy share the upload UUID. Never follow paths supplied by a message.
+      await rm(join(this.dir, "pending-" + name.slice(prefix.length)), { force: true });
+      await rm(join(this.dir, name), { force: true });
+    }
   }
 }

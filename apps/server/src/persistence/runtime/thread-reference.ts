@@ -2,7 +2,7 @@ import { eq, and, inArray, sql } from "drizzle-orm";
 import type { SendCommandInput } from "@workloom/contracts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import type { SqliteDb } from "../sqlite.ts";
-import { projects, threads, threadEvents, threadInputs } from "./schema.ts";
+import { conversationDeletions, projects, threads, threadEvents, threadInputs } from "./schema.ts";
 
 export interface AuthorizedReferenceCutoff {
   readonly maxEventRowId: number;
@@ -17,6 +17,7 @@ export interface AuthorizedReferenceCutoff {
 
 // A grant connects two thread IDs. Checkout bindings govern execution, not history.
 export function referenceSource(db: SqliteDb, sourceId: string) {
+  if (db.select().from(conversationDeletions).where(eq(conversationDeletions.threadId, sourceId)).get()) return null;
   return db.select({ projectName: projects.name, title: threads.title, archivedAt: threads.archivedAt, settledAt: threads.settledAt,
     projectId: threads.projectId, worktreeId: threads.worktreeId })
     .from(threads).leftJoin(projects, eq(threads.projectId, projects.id)).where(eq(threads.id, sourceId)).get() ?? null;

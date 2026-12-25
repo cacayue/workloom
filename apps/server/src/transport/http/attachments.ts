@@ -62,7 +62,7 @@ export async function serveAttachment(req: IncomingMessage, res: ServerResponse,
         const ext = extname(opened.path).slice(1).toLowerCase();
         mime = ext === "svg" ? "image/svg+xml" : "image/" + (ext === "jpg" ? "jpeg" : ext);
       } else if (content) {
-        const found = store.content(decoded(content[1]!));
+        const found = await store.readContent(decoded(content[1]!));
         handle = await openReadOnly(found.absPath); mime = found.mimeType;
       } else return false;
       try {
@@ -75,7 +75,7 @@ export async function serveAttachment(req: IncomingMessage, res: ServerResponse,
         }
         res.writeHead(200, { "Content-Type": mime, "Content-Length": info.size, "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
-          "Cache-Control": image ? "private, no-cache" : "private, max-age=31536000, immutable" });
+          "Cache-Control": "private, no-store" });
         await pipeline(handle.createReadStream({ start: 0 }), res);
       } finally { await handle.close(); }
     }

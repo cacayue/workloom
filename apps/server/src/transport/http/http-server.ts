@@ -108,7 +108,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             }
             if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
-            const privateReads = ["/api/run-details/query", "/api/run-details/insights", "/api/usage", "/api/usage/trace"].includes(req.url?.split("?")[0] ?? "");
+            const privateReads = /^\/api\/threads\/[^/]+\/history-import(?:\?|$)/.test(req.url ?? "") || ["/api/run-details/query", "/api/run-details/insights", "/api/usage", "/api/usage/trace"].includes(req.url?.split("?")[0] ?? "");
             // An MCP credential never authenticates a local-user request.
             if (privateReads && session === undefined && req.headers.authorization !== undefined)
               throw new ORPCError("UNAUTHORIZED");
@@ -127,7 +127,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
               const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
-                if (res.destroyed) return;
+                if (res.destroyed || res.writableEnded) return;
                 if (res.writableLength > SSE_MAX_BUFFERED_BYTES) { res.destroy(); return; }
                 try { res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); }
                 catch { res.destroy(); }
@@ -149,12 +149,17 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                   else { for (const frame of frames) send(frame); send({ type: "sync.ready", throughSeq: highWater }); }
                 }
                 const off = host.subscribeLiveStream(id, send);
-                unsubscribe = () => { unbind(); off(); };
+                const onDeletion = host.subscribeDeletions(ids => {
+                  if (ids.includes(id)) res.end();
+                });
+                unsubscribe = () => { unbind(); off(); onDeletion(); };
               } else {
                 const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
-                unsubscribe = () => bus.index.delete(upsert);
+                const snapshot = () => send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
+                snapshot();
+                const onDeletion = host.subscribeDeletions(snapshot);
+                unsubscribe = () => { bus.index.delete(upsert); onDeletion(); };
               }
               if (res.destroyed) { unsubscribe(); return; }
               connected?.();

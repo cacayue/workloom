@@ -29,7 +29,7 @@ export function ThreadRunReview(props: Props) {
 
 function useReviewHistory(threadId: string, offset: number | undefined) {
   return useQuery({
-    queryKey: ["transcript-page", threadId, offset],
+    queryKey: ["transcript-page", threadId, offset], gcTime: 0,
     queryFn: offset !== undefined ? ({ signal }) => threads.snapshot(threadId, signal, true, { offset, limit: HISTORY_PAGE }) : skipToken,
     retry: false,
   });

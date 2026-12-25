@@ -76,18 +76,17 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   );
 }
 
-export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle, intentProps }: {
+export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle }: {
   thread: ThreadSummary;
   project: string | undefined;
   active: boolean;
   settling?: boolean;
   onOpen: () => void;
   onUnsettle?: () => void;
-  intentProps?: React.HTMLAttributes<HTMLButtonElement>;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const title = thread.title;
-  const button = <button {...intentProps}
+  const button = <button
     type="button"
     aria-current={active ? "true" : undefined}
     title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}

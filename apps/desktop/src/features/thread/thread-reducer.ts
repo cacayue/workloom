@@ -9,6 +9,7 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, se
   if (snapshot.thread.id !== threadId || seq <= snapshot.throughSeq) return snapshot;
   const next = { ...snapshot, throughSeq: seq };
   switch (change.kind) {
+    case "historyChanged":
     case "boardChanged": return next;
     case "proposalResponded": return next;
     case "threadUpdated": return { ...next, thread: change.thread };

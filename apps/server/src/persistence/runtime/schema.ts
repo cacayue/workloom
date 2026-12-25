@@ -32,7 +32,42 @@ export const usageObservations = sqliteTable("usage_observations", {
   uniqueIndex("usage_delivery").on(t.attemptId, t.session, t.source, t.eventId),
 ]);
 
+export const conversationArchiveIdentity = sqliteTable("conversation_archive_identity", {
+  id: integer("id").primaryKey(),
+  storeId: text("store_id").notNull(),
+}, t => [check("single_archive", sql`${t.id} = 1`)]);
+
+export const conversationImportBlocks = sqliteTable("conversation_import_blocks", {
+  key: text("key").primaryKey(),
+});
+
+export const conversationImports = sqliteTable("conversation_imports", {
+  id: text("id").primaryKey(),
+  threadId: text("thread_id").notNull().references((): AnySQLiteColumn => threads.id, { onDelete: "cascade" }),
+  instanceId: text("instance_id").notNull(),
+  providerThreadId: text("provider_thread_id").notNull(),
+  projectId: text("project_id"),
+  external: integer("external", { mode: "boolean" }).notNull(),
+  state: text("state", { enum: ["pending", "reading", "paused", "failed", "completed", "rolled_back"] }).notNull(),
+  issue: text("issue"),
+  imported: integer("imported").notNull().default(0),
+  conflicts: integer("conflicts").notNull().default(0),
+}, t => [index("conversation_import_thread").on(t.threadId, t.instanceId, t.providerThreadId)]);
+
+// Explicitly selected external history has no local Attempt. It must never create execution or billing facts.
+export const externalMessages = sqliteTable("external_messages", {
+  batch: text("batch").notNull().references(() => conversationImports.id, { onDelete: "cascade" }),
+  id: text("id").notNull(),
+  turn: text("turn").notNull(),
+  role: text("role", { enum: ["user", "assistant"] }).notNull(),
+  stage: text("stage", { enum: ["plan", "process", "answer", "unknown"] }).notNull(),
+  complete: integer("complete", { mode: "boolean" }).notNull(),
+  body: text("body").notNull(),
+  capturedAt: text("captured_at").notNull(),
+}, t => [primaryKey({ columns: [t.batch, t.id] })]);
+
 export const conversationTools = sqliteTable("conversation_tools", {
+  importBatch: text("import_batch"),
   attemptId: text("attempt_id").notNull().references((): AnySQLiteColumn => attempts.id, { onDelete: "cascade" }),
   toolId: text("tool_id").notNull(),
   turn: text("turn").notNull(),
@@ -47,6 +82,8 @@ export const conversationDeletions = sqliteTable("conversation_deletions", {
 });
 
 export const conversationMessages = sqliteTable("conversation_messages", {
+  importBatch: text("import_batch"),
+  importedVersion: integer("imported_version"),
   orderSeq: integer("order_seq").primaryKey({ autoIncrement: true }),
   id: text("id").notNull().unique(),
   threadId: text("thread_id").notNull().references((): AnySQLiteColumn => threads.id, { onDelete: "cascade" }),

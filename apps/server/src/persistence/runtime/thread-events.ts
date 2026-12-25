@@ -1,7 +1,7 @@
 import type { HistoryRound } from "@workloom/contracts";
 import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type AttemptPlanSnapshot, type ProposalResponseRecord, type RunTimelineEntry, type RuntimeRequestDecisionRecord, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
-import { and, desc, ne, eq, sql } from "drizzle-orm";
+import { and, desc, ne, eq, inArray, sql } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
 import { boardCursor } from "./board-cursor.ts";
 import { boardAccessCursors, delegations, runs, threadClocks, threadEvents, continuityFacts } from "./schema.ts";
@@ -53,11 +53,16 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
   }).run();
 }
 
+function runFilter(id?: string | string[]) {
+  if (id === undefined) return;
+  return typeof id === "string" ? eq(threadEvents.runId, id) : inArray(threadEvents.runId, id);
+}
+
 /** Project timeline item anchors for snapshot/dedup read views only; never use thread_events as a state-machine guard. */
-export function timelineProjection(db: SqliteDb, threadId: string, runId?: string) {
+export function timelineProjection(db: SqliteDb, threadId: string, runId?: string | string[]) {
   const byRun: Record<string, Map<string, RunTimelineEntry>> = Object.create(null);
   for (const row of db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId),
-    eq(threadEvents.eventType, "timelineItemRecorded"), runId === undefined ? undefined : eq(threadEvents.runId, runId))).orderBy(threadEvents.seq).all()) {
+    eq(threadEvents.eventType, "timelineItemRecorded"), runFilter(runId))).orderBy(threadEvents.seq).all()) {
     const { item } = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "timelineItemRecorded" }>;
     (byRun[row.runId!] ??= new Map()).set(timelineItemKey(item), item);
   }
@@ -65,10 +70,10 @@ export function timelineProjection(db: SqliteDb, threadId: string, runId?: strin
 }
 
 /** Project the latest monotonic plan snapshot per attempt from durable thread_events. */
-export function planProjection(db: SqliteDb, threadId: string, runId?: string): Record<string, AttemptPlanSnapshot> {
+export function planProjection(db: SqliteDb, threadId: string, runId?: string | string[]): Record<string, AttemptPlanSnapshot> {
   const byAttempt: Record<string, AttemptPlanSnapshot> = Object.create(null);
   for (const row of db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId),
-    eq(threadEvents.eventType, "planUpdated"), runId === undefined ? undefined : eq(threadEvents.runId, runId))).orderBy(threadEvents.seq).all()) {
+    eq(threadEvents.eventType, "planUpdated"), runFilter(runId))).orderBy(threadEvents.seq).all()) {
     const change = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "planUpdated" }>;
     const existing = byAttempt[change.attemptId];
     if (existing && change.revision <= existing.revision) continue;
@@ -84,12 +89,12 @@ export function planProjection(db: SqliteDb, threadId: string, runId?: string): 
 }
 
 /** Project immutable write-once request decision receipts per (attemptId, requestId) from durable thread_events. */
-export function requestDecisionProjection(db: SqliteDb, threadId: string, runId?: string): RuntimeRequestDecisionRecord[] {
+export function requestDecisionProjection(db: SqliteDb, threadId: string, runId?: string | string[]): RuntimeRequestDecisionRecord[] {
   const seen = new Map<string, RuntimeRequestDecisionRecord>();
   for (const row of db.select().from(threadEvents).where(and(
     eq(threadEvents.threadId, threadId),
     eq(threadEvents.eventType, "requestDecided"),
-    runId === undefined ? undefined : eq(threadEvents.runId, runId),
+    runFilter(runId),
   )).orderBy(threadEvents.seq).all()) {
     const change = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "requestDecided" }>;
     const key = `${change.decision.attemptId}\0${change.decision.requestId}`;

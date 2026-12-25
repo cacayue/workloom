@@ -1,12 +1,13 @@
-import { currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
+import { clearReading } from "./viewport-scroll-store";
+import { clearView, currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { useUnknownProjectLabel } from "./project-read-label";
 import { FEEDBACK_DELAY_MS } from "@/components/ui/use-delayed-feedback";
 import { useTranslation } from "react-i18next";
-import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
+import { discardThreadInput, reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
 import { apiQuery } from "@/api/orpc-client";
 import { projectsQuery, slotsQuery, threads } from "./api";
@@ -47,6 +48,14 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const { t } = useTranslation("workbench");
   const [listedThreads, setThreads] = useState<readonly ThreadSummary[]>();
   const [error, setError] = useState<Error | null>(null);
+  const client = useQueryClient();
+  const listed = useRef(new Set<string>());
+  const forget = useCallback((id: string) => {
+    clearView(id, client);
+    clearReading(id);
+    listed.current.delete(id);
+    void client.invalidateQueries({ queryKey: apiQuery.usage.summary.key() });
+  }, [client]);
   const pendingLifecycle = useRef(new Set<string>());
   const lifecycleSeq = useRef(new Map<string, number>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -83,6 +92,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       setThreads(mergeThreads(event.threads.map(resolveTarget)));
       setError(null);
       const byId = new Map(event.threads.map(row => [row.id, row]));
+      for (const id of listed.current) if (!byId.has(id)) forget(id);
+      listed.current = new Set(byId.keys());
       setLifecycleErrors(prev => {
         let changed = false;
         const next: Record<string, ThreadLifecycleError> = {};
@@ -97,6 +108,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         return changed ? next : prev;
       });
     } else if (event.type === "thread.upserted") {
+      listed.current.add(event.thread.id);
       setThreads(rows => mergeThreads([resolveTarget(event.thread), ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
       if (!event.thread.archivedAt) {
         setLifecycleErrors(prev => {
@@ -106,7 +118,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         });
       }
     }
-  }, []);
+  }, [forget]);
   const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
     setThreads(rows => rows && mergeThreads(rows.map(row => {
       if (row.id !== thread.id) return row;
@@ -209,6 +221,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     clearLifecycleError(id);
     try {
       await threads.deleteThread(id);
+      forget(id);
+      discardThreadInput(id);
       setThreads(rows => rows?.filter(row => row.id !== id));
       lifecycleSeq.current.delete(id);
       clearLifecycleError(id);

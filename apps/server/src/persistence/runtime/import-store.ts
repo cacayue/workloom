@@ -1,0 +1,189 @@
+import { createHash, randomUUID } from "node:crypto";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import type { ThreadHistoryEntry, ThreadProviderBinding } from "@workloom/contracts";
+import type { ProviderThreadSnapshot } from "@workloom/provider-core";
+import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
+import type { HistoryImports, ImportJob } from "../../shared/ports/history-import.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
+import { attempts, conversationDeletions, conversationImportBlocks as blocks, conversationImports as jobs,
+  conversationMessages as messages, conversationTools as tools, externalMessages, runs, threads, threadProviderBindings as bindings } from "./schema.ts";
+import { writeMessage, writeTool } from "./conversation-store.ts";
+import { appendThreadEvent } from "./thread-events.ts";
+
+function key({ instanceId, providerThreadId }: ThreadProviderBinding) {
+  return createHash("sha256").update(JSON.stringify([instanceId, providerThreadId])).digest("hex");
+}
+
+// Keep only the minimum permanent refusal keys after the source bindings themselves are erased.
+export function blockDeletedImports(tx: WriteTxDb, threadId: string): string[] {
+  const ids = new Set([
+    ...tx.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
+      .from(bindings).where(eq(bindings.threadId, threadId)).all(),
+    ...tx.select({ instanceId: attempts.instanceId, providerThreadId: attempts.providerThreadId })
+      .from(attempts).innerJoin(runs, eq(runs.id, attempts.runId)).where(eq(runs.threadId, threadId)).all(),
+    ...tx.select().from(jobs).where(eq(jobs.threadId, threadId)).all(),
+  ].map(key));
+  for (const id of ids) tx.insert(blocks).values({ key: id }).onConflictDoNothing().run();
+  return [...ids];
+}
+
+function requireThread(db: SqliteDb, threadId: string, binding: ThreadProviderBinding) {
+  const thread = db.select({ projectId: threads.projectId }).from(threads).where(eq(threads.id, threadId)).get();
+  if (!thread || db.select().from(conversationDeletions).where(eq(conversationDeletions.threadId, threadId)).get() ||
+      db.select().from(blocks).where(eq(blocks.key, key(binding))).get()) throw new RuntimeError("Thread:NotFound");
+  return thread;
+}
+
+function owners(db: SqliteDb, job: ImportJob) {
+  const { instanceId, providerThreadId, threadId, projectId } = job;
+  const binding = db.select().from(bindings).where(and(eq(bindings.instanceId, instanceId),
+    eq(bindings.providerThreadId, providerThreadId))).all();
+  const rows = db.select({ attemptId: attempts.id, threadId: runs.threadId, turn: attempts.providerTurnId,
+    context: runs.firstContextJson, startedAt: attempts.dispatchedAt, finishedAt: attempts.nativeTerminalObservedAt,
+    outcome: attempts.nativeOutcome }).from(attempts).innerJoin(runs, eq(runs.id, attempts.runId))
+    .where(and(eq(attempts.instanceId, instanceId), eq(attempts.providerThreadId, providerThreadId)))
+    .orderBy(attempts.dispatchedAt, attempts.id).all();
+  if (job.external) {
+    if (rows.length || binding.length || db.select().from(jobs).where(and(eq(jobs.instanceId, instanceId),
+      eq(jobs.providerThreadId, providerThreadId), ne(jobs.threadId, threadId), ne(jobs.state, "rolled_back"))).get())
+      throw new RuntimeError("Thread:NotFound");
+    return [];
+  }
+  if (!binding.length || binding.some(b => b.threadId !== threadId) || !rows.length ||
+      rows.some(r => r.threadId !== threadId || r.context.projectId !== projectId || !r.outcome || !r.turn) ||
+      new Set(rows.map(r => r.context.policy.cwd)).size !== 1 || new Set(rows.map(r => r.turn)).size !== rows.length)
+    throw new RuntimeError("Thread:NotFound");
+  return rows;
+}
+
+function importManaged(tx: WriteTxDb, job: ImportJob, snapshot: ProviderThreadSnapshot) {
+  const attempts = owners(tx, job);
+  let imported = 0, conflicts = 0;
+  let issue: string | null = null;
+  for (const row of attempts) {
+    const { turn, attemptId, startedAt } = row;
+    if (!turn) continue;
+    const items = snapshot.messages.filter(m => m.providerTurnId === turn && m.role === "assistant" && m.text);
+    if (!items.length) issue = "missing_turn";
+    const prior = tx.select().from(messages).where(eq(messages.attemptId, attemptId)).all();
+    for (const item of items) {
+      const id = JSON.stringify([attemptId, turn, item.messageId]);
+      const old = prior.find(m => m.id === id);
+      const weak = item.weakId === true;
+      const complete = item.complete === true;
+      if (!complete) issue = "partial_history";
+      // Positional IDs are not stable across an interleaved tool, edit or supplement.
+      const ambiguous = weak && !old && prior.some(m => m.integrity !== "conflict");
+      const result = writeMessage(tx, {
+        id, threadId: job.threadId, attemptId, turn, nativeId: item.messageId,
+        integrity: ambiguous ? "conflict" : complete ? "confirmed" : "partial",
+        version: item.revision ?? old?.version ?? 1, kind: item.stage ?? "unknown",
+        source: weak ? "weak-import" : "import", body: item.text,
+        startedAt, updatedAt: row.finishedAt ?? snapshot.capturedAt,
+      }, undefined, job.id);
+      if (result === "conflict" || ambiguous) conflicts++;
+      else if (result === "accepted") imported++;
+    }
+    for (const call of snapshot.toolCalls) {
+      if (call.providerTurnId === turn) writeTool(tx, job.threadId, attemptId, call, job.id);
+    }
+  }
+  return { imported, conflicts, issue: conflicts ? "identity_conflict" : issue };
+}
+
+function importExternal(tx: WriteTxDb, job: ImportJob, snapshot: ProviderThreadSnapshot) {
+  owners(tx, job);
+  let imported = 0, conflicts = 0, partial = false;
+  for (const item of snapshot.messages) {
+    const body = item.role === "user" ? stripHostContextBlocks(item.text) : item.text;
+    if (!body) continue;
+    if (item.role === "assistant" && !item.complete) partial = true;
+    const id = JSON.stringify([job.instanceId, job.providerThreadId, item.providerTurnId, item.messageId]);
+    const old = tx.select({ body: externalMessages.body }).from(externalMessages)
+      .innerJoin(jobs, eq(jobs.id, externalMessages.batch)).where(and(eq(jobs.threadId, job.threadId), eq(externalMessages.id, id))).get();
+    if (old) {
+      if (old.body !== body) conflicts++;
+      continue;
+    }
+    tx.insert(externalMessages).values({ id, batch: job.id, turn: item.providerTurnId, body, role: item.role,
+      stage: item.stage ?? "unknown", complete: item.role === "user" || item.complete === true, capturedAt: snapshot.capturedAt }).run();
+    imported++;
+  }
+  return { imported, conflicts, issue: conflicts ? "identity_conflict" : !snapshot.messages.length ? "missing_turn" : partial ? "partial_history" : null };
+}
+
+function readExternal(db: SqliteDb, threadId: string): ThreadHistoryEntry[] {
+  const result: ThreadHistoryEntry[] = [];
+  const rows = db.select().from(jobs).where(and(eq(jobs.threadId, threadId),
+    eq(jobs.external, true), eq(jobs.state, "completed"))).orderBy(sql`rowid`).all();
+  for (const job of rows) {
+    if (requireThread(db, threadId, job).projectId !== job.projectId) continue;
+    const values = db.select().from(externalMessages).where(eq(externalMessages.batch, job.id)).orderBy(sql`rowid`).all();
+    if (!values.length) continue;
+    const { instanceId, providerThreadId } = job;
+    result.push({ binding: { instanceId, providerThreadId }, status: "available", value: {
+      threadId, providerThreadId, capturedAt: values[0]!.capturedAt, title: null, latestTurn: null, toolCalls: [], pendingRequests: [],
+      messages: values.map(({ turn, id, role, stage, complete, body }) => ({
+        providerTurnId: turn, messageId: id, role, stage, complete, text: body, revision: 1,
+      })),
+    } });
+  }
+  return result;
+}
+
+function rollback(tx: WriteTxDb, job: ImportJob) {
+  tx.delete(messages).where(and(eq(messages.importBatch, job.id), eq(messages.version, messages.importedVersion),
+    inArray(messages.source, ["import", "weak-import"]))).run();
+  tx.delete(tools).where(eq(tools.importBatch, job.id)).run();
+  tx.delete(externalMessages).where(eq(externalMessages.batch, job.id)).run();
+  appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, new Date().toISOString());
+}
+
+export function createHistoryImports(db: SqliteDb): HistoryImports {
+  return {
+    external: threadId => readExternal(db, threadId),
+    pending: () => db.select().from(jobs).where(inArray(jobs.state, ["pending", "reading"])).orderBy(sql`rowid`).all(),
+    command: (threadId, command) => withWriteTx(db, tx => {
+      const { action, instanceId, providerThreadId, batchId } = command;
+      const { projectId } = requireThread(tx, threadId, command);
+      const current = tx.select().from(jobs).where(and(eq(jobs.threadId, threadId), eq(jobs.instanceId, instanceId),
+        eq(jobs.providerThreadId, providerThreadId), batchId ? eq(jobs.id, batchId) : undefined)).orderBy(desc(sql`rowid`)).get();
+      if (batchId && !current || current && current.projectId !== projectId) throw new RuntimeError("Thread:NotFound");
+      if (action === "start" || action === "external") {
+        if (current && (batchId || ["reading", "pending", "paused"].includes(current.state))) return current;
+        const job = tx.insert(jobs).values({ id: randomUUID(), threadId, instanceId, providerThreadId, projectId,
+          external: action === "external", state: "pending" }).returning().get();
+        owners(tx, job);
+        return job;
+      }
+      if (!current) throw new RuntimeError("Thread:NotFound");
+      if (action === "status" || current.state === "rolled_back") return current;
+      if (action === "rollback") rollback(tx, current);
+      if (action === "pause" && !["pending", "reading"].includes(current.state)) return current;
+      if (action === "resume" && !["failed", "paused"].includes(current.state)) return current;
+      return tx.update(jobs).set({ state: action === "rollback" ? "rolled_back" : action === "pause" ? "paused" : "pending",
+        issue: null }).where(eq(jobs.id, current.id)).returning().get()!;
+    }),
+    claim: job => withWriteTx(db, tx => {
+      if (requireThread(tx, job.threadId, job).projectId !== job.projectId) throw new RuntimeError("Thread:NotFound");
+      const entry = tx.update(jobs).set({ state: "reading" }).where(and(eq(jobs.id, job.id),
+        inArray(jobs.state, ["pending", "reading"]))).returning().get();
+      if (!entry) return null;
+      const cwd = owners(tx, entry)[0]?.context.policy.cwd;
+      return cwd ? { cwd } : {};
+    }),
+    fail: (job, issue) => withWriteTx(db, tx => {
+      tx.update(jobs).set({ state: "failed", issue }).where(and(eq(jobs.id, job.id), inArray(jobs.state, ["pending", "reading"]))).run();
+    }),
+    commit: (job, snapshot) => withWriteTx(db, tx => {
+      if (requireThread(tx, job.threadId, job).projectId !== job.projectId ||
+          snapshot.threadId !== job.threadId || snapshot.providerThreadId !== job.providerThreadId)
+        throw new RuntimeError("Thread:NotFound");
+      if (!tx.select().from(jobs).where(and(eq(jobs.id, job.id), eq(jobs.state, "reading"))).get()) return;
+      const counts = job.external ? importExternal(tx, job, snapshot) : importManaged(tx, job, snapshot);
+      tx.update(jobs).set({ state: "completed", ...counts }).where(eq(jobs.id, job.id)).run();
+      appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, snapshot.capturedAt);
+    }),
+  };
+}

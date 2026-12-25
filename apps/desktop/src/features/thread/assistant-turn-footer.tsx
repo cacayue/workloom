@@ -23,9 +23,11 @@ export function CollapsibleUserBubble({
   useLayoutEffect(() => {
     const el = contentRef.current;
     if (!el) return;
-    const measure = () => setOverflowing(el.scrollHeight > USER_COLLAPSE_THRESHOLD_PX);
-    measure();
-    const observer = new ResizeObserver(measure);
+    // The inner flow-root is never clipped. Read its measured size instead of
+    // forcing layout once per message while the transcript is mounting.
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setOverflowing(Math.round(entry.contentRect.height) > USER_COLLAPSE_THRESHOLD_PX);
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);

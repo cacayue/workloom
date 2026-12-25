@@ -11,10 +11,11 @@ function sum(values: readonly (number | null)[]) {
 }
 
 export function usageReport(db: SqliteDb, {
-  threadId, projectId, instanceId, model, range = "all", limit = 50,
+  allowedThreads, threadId, projectId, instanceId, model, range = "all", limit = 50,
 }: Parameters<ThreadReadStore["usageSummary"]>[0]) {
   const days = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
   const filter = and(isNull(conversationDeletions.threadId),
+    allowedThreads && sql`${runs.threadId} in (select value from json_each(${JSON.stringify(allowedThreads)}))`,
     sql`json_extract(${runs.firstContextJson}, '$.projectId') IS ${threads.projectId}`,
     threadId ? eq(runs.threadId, threadId) : undefined,
     projectId ? eq(threads.projectId, projectId) : undefined,

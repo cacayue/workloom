@@ -7,7 +7,7 @@ import { createExecutionPresetsService, ExecutionPresetError } from "./execution
 import { readBoardSource } from "./board-source.ts";
 import { BoardError } from "../shared/ports/working-board.ts";
 import { gitDiffSummary } from "./git-diff-summary.ts";
-import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
+import { createSegmentReader } from "./thread-segment.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import type { SelectMount } from "../shared/ports/session-mount.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
@@ -16,15 +16,14 @@ import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { createHash } from "node:crypto";
-import { constants, realpathSync } from "node:fs";
-import { access, stat } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import type { HostInstructionBlock } from "@workloom/provider-core";
 import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
 import {
-  type TraceQuery,
+  type TraceQuery, type HistoryImportCommand,
   DELEGATION_ACTIVE_STATUSES,
   LOCAL_COMMAND_SCOPE,
   THREAD_RUNTIME_MODE,
@@ -42,6 +41,7 @@ import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-st
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { relative, resolve } from "node:path";
 import { isInsideRoot, verifyDriverSkills } from "./workspace-skills-refs.ts";
+import { createHistoryImporter } from "./history-import.ts";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { ProviderProcessMonitor } from "../process/provider-process-registry.ts";
 import { makeRunExecutor, type RunExecutorShape } from "./run-executor.ts";
@@ -120,20 +120,11 @@ type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["aut
 
 type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise<string>;
 
-async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal) {
-  if (!dir || signal?.aborted) return undefined;
-  try {
-    if (!(await stat(dir)).isDirectory() || signal?.aborted) return undefined;
-    await access(dir, constants.R_OK | constants.X_OK);
-    return signal?.aborted ? undefined : dir;
-  } catch { return undefined; }
-}
-
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder, mountSelector?: Effect.Effect<SelectMount>) {
   return Effect.gen(function* () {
     const { board, insights, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
-    const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
-    const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
+    const { resolveAdapter, resolveModel, listSnapshots, composer, readHistory: readImportHistory } = yield* ProviderRegistry;
+    const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds, id => authorizeLocalRead(id));
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
     // Git mutations exclude run admission through the DB commit; unrelated admissions can overlap.
@@ -173,6 +164,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (entry !== undefined) normalizedBlockedWorkspaces.add(canonicalPathSync(entry));
     }
     const pendingListeners = new Set<(id: ThreadId) => void>();
+    const deletionListeners = new Set<(ids: readonly ThreadId[]) => void>();
     const unconfirmedWriteCwds = new Map<string, Set<string>>();
     let executorRef: RunExecutorShape | undefined;
     let accepting = true;
@@ -334,6 +326,28 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
     }, () => Queue.offerUnsafe(wake, undefined), { targetResolution: targetResolutionDeps });
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
+    async function finishDeletion(threadId: ThreadId) {
+      const ids = workspaceStore.prepareDelete(threadId, now());
+      if (!ids.length) return;
+      for (const notify of deletionListeners) notify(ids);
+      await delegationKernel.cancelForThread(threadId, true);
+      for (const id of ids) {
+        if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
+      }
+      await Effect.runPromise(executor.reclaimThread(threadId));
+      for (const id of ids) {
+        tryRecoverUnconfirmedWriters(id);
+        if (executor.hasOpenSession(id) || [...unconfirmedWriteCwds.values()].some(owners => owners.has(id)))
+          throw new RuntimeError("Workspace:Busy");
+      }
+      for (const id of ids) await attachments.removeThread(id);
+      workspaceStore.deleteThread(threadId);
+      Queue.offerUnsafe(wake, undefined);
+    }
+    for (const id of workspaceStore.pendingDeletions()) {
+      yield* Effect.tryPromise(() => finishDeletion(id)).pipe(
+        Effect.catch(() => Effect.logError("会话清理未完成，已隔离，重启或再次删除时重试", { threadId: id })));
+    }
     const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
     const threadCounts = (id: ThreadId) => {
       let pendingRequestCount = executor.listPendingRequests(id).length;
@@ -346,17 +360,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       return { pendingRequestCount, activeDelegationCount: active.size };
     };
-    const loadHistory: LoadHistory = async (binding, threadId, signal, matchedCwd) => {
-      const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
-      if (live != null || signal?.aborted) return live;
-      let cwd = await accessibleDirectory(matchedCwd, signal);
-      if (!cwd && !signal?.aborted) {
-        const { project, slot } = workspaceStore.readBinding(threadId);
-        cwd = await accessibleDirectory(slot?.checkoutPath ?? project?.workspaceRoot, signal);
-      }
-      return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
-    };
-    const threadRead = createThreadRead(readStore, loadHistory, executor.listPendingRequests, threadCounts);
+    const threadRead = createThreadRead(readStore, executor.listPendingRequests, threadCounts);
     const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -763,10 +767,39 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       Effect.logError("消费队列失败", cause).pipe(Effect.andThen(Effect.sleep("1 second")),
         Effect.andThen(Effect.sync(() => Queue.offerUnsafe(wake, undefined))))), Effect.forever, Effect.forkScoped);
     yield* Effect.addFinalizer(() => Effect.sync(() => { accepting = false; }));
+    async function authorizeLocalRead(...ids: ThreadId[]) {
+      requireOpen();
+      const subjects = new Set(ids);
+      try {
+        for (const id of subjects) await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, id);
+        for (const id of subjects) {
+          if (readStore.records?.blocked(id) ||
+              (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id)))
+            throw new RuntimeError("Thread:NotFound");
+        }
+      } catch {
+        throw new RuntimeError("Thread:NotFound");
+      }
+      requireOpen();
+    }
     async function authorizeMutation(threadId: ThreadId) {
       requireOpen();
       await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, threadId);
       requireOpen();
+    }
+    const importer = readStore.imports && createHistoryImporter(readStore.imports, readImportHistory, id => {
+      const instances = settings?.().providerInstances;
+      return !instances || !Object.keys(instances).length || instances[id]?.enabled === true;
+    }, async id => {
+      try {
+        await authorizeMutation(id);
+        if (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id))
+          throw new RuntimeError("Thread:NotFound");
+      } catch { throw new RuntimeError("Thread:NotFound"); }
+    });
+    if (importer) {
+      yield* Effect.addFinalizer(() => Effect.sync(importer.close));
+      yield* Effect.promise(importer.resume).pipe(Effect.forkScoped);
     }
     async function closeIdleSession(threadId: ThreadId) {
       await Effect.runPromise(executor.closeIdleSession(threadId)).catch(error =>
@@ -893,13 +926,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission),
       interruptRun: cancelRunInternal,
       isWriterBlockedForCwd,
-      segment: createSegmentReader(readStore.history, threadRead, loadHistory),
+      segment: createSegmentReader(readStore.history, threadRead, readStore.records!),
       readStore,
       resolvePreset: targetResolutionDeps.resolvePreset,
       providers: { resolveModel, resolveAdapter, listSnapshots },
       now,
       async readBody(row) {
-        const snapshot = await threadRead.snapshot(row.childThreadId, true);
+        await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, row.childThreadId);
+        if (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, row.childThreadId)) return;
+        const snapshot = readStore.snapshot(row.childThreadId);
         const run = snapshot?.runs.find(r => r.id === row.boundRunId);
         const input = snapshot?.inputs?.find(i => i.id === run?.inputId);
         if (!run || !input || (row.followUpInputId && input.id !== row.followUpInputId)) return;
@@ -911,11 +946,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const ref = row.resultRefJson && JSON.parse(row.resultRefJson);
         if (!ref || ref.delegationId !== row.id || ref.boundRunId !== run.id ||
             ref.boundAttemptId !== attempt.id || ref.turnId !== turnId) return;
-        const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
-          && h.binding.providerThreadId === attempt.providerThreadId);
-        if (history?.status !== "available") return;
-        return history.value.messages.findLast(m => m.role === "assistant" && (m.attemptId ? m.attemptId === attempt.id : m.providerTurnId === turnId) &&
-          m.complete !== false && m.stage !== "plan" && m.stage !== "process")?.text;
+        return readStore.records?.read(row.childThreadId, [attempt.id]).findLast(message =>
+          message.turn === turnId && message.integrity === "confirmed" && message.kind === "answer")?.body;
       },
       async readTurnCheckpointSummary(row, cwd) {
         if (!row.boundRunId || !cwd) return null;
@@ -935,37 +967,25 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     return {
       delegationKernel,
       presets,
+      async historyImport(threadId: string, command: HistoryImportCommand) {
+        if (!importer) throw new RuntimeError("Thread:NotFound");
+        const { id, state, issue, imported, conflicts, external } = await importer.command(threadId, command);
+        return { id, state, issue, imported, conflicts, external };
+      },
       async trace(query: TraceQuery) {
-        requireOpen();
-        const ids = new Set([query.readerThreadId, query.threadId]);
-        try {
-          for (const id of ids) await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, id);
-          for (const id of ids) {
-            if (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id))
-              throw new RuntimeError("Thread:NotFound");
-          }
-        } catch {
-          throw new RuntimeError("Thread:NotFound");
-        }
-        requireOpen();
+        await authorizeLocalRead(query.readerThreadId, query.threadId);
         return readStore.trace(query);
       },
       async readConversationInsights(query: ConversationInsightsQuery) {
-        try {
-          await authorizeMutation(query.threadId);
-          if (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, query.threadId))
-            throw new RuntimeError("Thread:NotFound");
-        } catch {
-          throw new RuntimeError("Thread:NotFound");
-        }
+        await authorizeLocalRead(query.threadId);
         return insights.read(query);
       },
-      readBoardSource(threadId: string, query: BoardSourceQuery) {
-        requireOpen();
+      async readBoardSource(threadId: string, query: BoardSourceQuery) {
+        await authorizeLocalRead(threadId, query.threadId);
         return readBoardSource(board, readStore.history, threadId, query);
       },
-      readBoard(threadId: string) {
-        requireOpen();
+      async readBoard(threadId: string) {
+        await authorizeLocalRead(threadId);
         const result = board.view(threadId);
         if (!result) throw new RuntimeError("Thread:NotFound");
         return result;
@@ -1136,19 +1156,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async deleteThread(threadId: ThreadId) {
         await authorizeMutation(threadId);
         return guarded(exclusive, async () => {
-          const ids = workspaceStore.prepareDelete(threadId, now());
-          await delegationKernel.cancelForThread(threadId, true);
-          for (const id of ids) {
-            if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
-          }
-          await Effect.runPromise(executor.reclaimThread(threadId));
-          for (const id of ids) {
-            tryRecoverUnconfirmedWriters(id);
-            if (executor.hasOpenSession(id) || [...unconfirmedWriteCwds.values()].some(owners => owners.has(id)))
-              throw new RuntimeError("Workspace:Busy");
-          }
-          workspaceStore.deleteThread(threadId);
-          Queue.offerUnsafe(wake, undefined);
+          await finishDeletion(threadId);
           return { threadId };
         });
       },
@@ -1260,12 +1268,40 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       pendingRequestKinds(threadId: ThreadId) {
         return executor.listPendingRequests(threadId).map(({ attemptId, kind }) => ({ attemptId, kind }));
       },
+      subscribeDeletions(listener: (ids: readonly ThreadId[]) => void) {
+        deletionListeners.add(listener);
+        return () => { deletionListeners.delete(listener); };
+      },
       subscribePendingRequestChanges(listener: (id: ThreadId) => void) {
         pendingListeners.add(listener);
         return () => { pendingListeners.delete(listener); };
       },
-      threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
-      usageSummary: readStore.usageSummary,
+      threadRead: {
+        ...threadRead,
+        async snapshot(...args: Parameters<typeof threadRead.snapshot>) {
+          const [id] = args;
+          try { await authorizeMutation(id); } catch { return null; }
+          const result = await threadRead.snapshot(...args);
+          if (threadRead.blocked(id) || (authorizeThreadAccess.isCurrent &&
+              !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id))) return null;
+          return result;
+        },
+      },
+      subscribeLiveStream: liveHub.subscribe.bind(liveHub),
+      async usageSummary(query: Parameters<typeof readStore.usageSummary>[0]) {
+        requireOpen();
+        const candidates = query.threadId ? [query.threadId] : readStore.threadIds();
+        const allowed: string[] = [];
+        for (const id of candidates) {
+          try { await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, id); }
+          catch { continue; }
+          allowed.push(id);
+        }
+        requireOpen();
+        const allowedThreads = allowed.filter(id => !authorizeThreadAccess.isCurrent ||
+          authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id));
+        return readStore.usageSummary({ ...query, allowedThreads });
+      },
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
         command = normalizeCommandFragments(command, "launch");

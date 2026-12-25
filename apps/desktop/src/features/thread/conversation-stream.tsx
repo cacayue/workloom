@@ -1,3 +1,4 @@
+import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
 import { ReviewRun, ReviewQueue } from "@/lib/review-slots";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
@@ -204,9 +205,11 @@ function ConversationStream({ stopRun, providers, notices, live, snapshot, isSto
         {t("recordConflict", { instance: entry.binding.instanceId, count: entry.value.conflicts.length })}
       </Banner>
     ) : null)}
+    {history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
+      threadId={snapshot.thread.id} history={history} providers={providers} />}
     {history?.map(entry => entry.status === "unavailable" && (
-      <Banner key={entry.binding.instanceId} tone="amber" role="alert">
-        {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message })}
+      <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
+        {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message === "Local history unavailable" ? t("archiveGap") : entry.message })}
       </Banner>
     ))}
     {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>

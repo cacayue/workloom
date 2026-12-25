@@ -552,6 +552,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           project, projects, projectsRead, projectsFailed, projectsWaiting, selectedProjectId: thread?.projectId, slots, branchControl,
           slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
           describedBy: worktreeIssue ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
+          providerState: providersLoading ? "pending" : retryProviders ? "failed" : undefined,
         }}
       />
       {execution?.renderPortal?.({

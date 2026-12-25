@@ -1,20 +1,23 @@
 import { RunReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
-import { ThreadRunReview } from "./thread-run-review";
+import { ConversationLoading } from "./conversation-loading";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
+import { isAccessDenied } from "@/api/member-access";
+import { isThreadNotFound } from "./thread-failure";
 import { HISTORY_PAGE, threads } from "./api";
-import { recoverableHistoryKey } from "./thread-store";
 import { ServerConversation } from "./conversation-stream";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
 import { ProgressiveOutlineRail } from "./progressive-outline-rail";
 import { ReturnToBottom } from "./draft-hero-layout";
 import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
+
+const ThreadRunReview = lazy(() => import("./thread-run-review").then(module => ({ default: module.ThreadRunReview })));
 
 export function TranscriptReader({ threadId, projectId, sideGutter, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
   accessDenied?: boolean | undefined;
@@ -57,22 +60,18 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
     } catch { setForkError(t("forkFailed")); }
     finally { setForking(false); }
   }, [threadId, t]);
-  const page = useQuery({ queryKey: ["transcript-page", threadId, destination], enabled: !!threadId && destination !== undefined,
+  const page = useQuery({ queryKey: ["transcript-page", threadId, destination], gcTime: 0, enabled: !!threadId && !!tail && !accessDenied && destination !== undefined,
     queryFn: ({ signal }) => threads.snapshot(threadId!, signal, true, { offset: destination!, limit: HISTORY_PAGE }), retry: false });
   // Keep the displayed page and its live state together until the destination succeeds.
   const nextPage = destination === undefined ? undefined : page.isSuccess && !page.isFetching ? page.data : displayed;
   if (nextPage !== displayed && (destination !== undefined || tail)) setDisplayed(nextPage);
-  const snapshot = displayed ?? tail;
+  const denied = accessDenied || isAccessDenied(page.error) || isThreadNotFound(page.error);
+  const snapshot = denied || !tail ? undefined : displayed ?? tail;
   const offset = displayed ? displayed.runsOffset ?? 0 : undefined;
   const navigating = destination === undefined ? !!displayed : !displayed || displayed !== page.data;
-  const recovery = destination !== undefined ? recoverableHistoryKey(page.data, props.providers) : undefined;
-  const refetchPage = page.refetch;
-  useEffect(() => {
-    if (recovery) void refetchPage({ cancelRefetch: false });
-  }, [destination, recovery, refetchPage]);
-  const live = offset === undefined ? props.live : null;
-  const pendingMessage = offset === undefined ? props.pendingMessage : undefined;
-  const turns = useTurnSummaries(tail, props.live);
+  const live = !denied && offset === undefined ? props.live : null;
+  const pendingMessage = !denied && offset === undefined ? props.pendingMessage : undefined;
+  const turns = useTurnSummaries(denied ? undefined : tail, denied ? null : props.live);
   const ready = !!snapshot;
   const { reading, record, holdReadingPosition, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, pendingMessage?.runId, offset === undefined);
   const anchor = useRef<{ id: string; top: number } | null>(null);
@@ -228,13 +227,15 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   return <>
     {(!inspection || inspection.returnToReview) && threadId && reviewOutlet?.node?.dataset.reviewOwner === threadId && createPortal(
       <div hidden={!!inspection} className={inspection ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-        {accessDenied ? <p className="p-4">{t("inspectUnavailable")}</p> :
-          <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
-            providers={props.providers} disconnected={!!props.error} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} />}
+        {denied ? <p className="p-4">{t("inspectUnavailable")}</p> :
+          <Suspense fallback={<ConversationLoading className="block p-4 text-xs text-secondary" />}>
+            <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
+              providers={props.providers} disconnected={!!props.error} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} />
+          </Suspense>}
       </div>,
       reviewOutlet.node,
     )}
-    {threadId && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
+    {threadId && tail && !denied && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
     <ProgressiveOutlineRail turns={turns} sideGutter={sideGutter} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
     <div ref={view} data-reading-viewport onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
       <div className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
@@ -253,7 +254,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
         className="pointer-events-auto self-center rounded-full bg-surface/85 shadow-popover backdrop-blur-xl group-has-[button[data-action-mode=stop]:enabled]/conversation:hidden">
         {t("progressStop")}
       </Button>}
-      {quote && !snapshot?.thread.archivedAt && <Button className="pointer-events-auto" size="xs" onMouseDown={e => e.preventDefault()} onClick={() => {
+      {quote && snapshot && !snapshot.thread.archivedAt && <Button className="pointer-events-auto" size="xs" onMouseDown={e => e.preventDefault()} onClick={() => {
         onQuote(quote); window.getSelection()?.removeAllRanges(); document.getElementById("message-input")?.focus();
       }}>{t("quoteSelection")}</Button>}
       {threadId && (!reading.pinnedToBottom || offset !== undefined) && <div className="pointer-events-auto"><ReturnToBottom unread={reading.hasUnreadBelow} onReturn={() => {

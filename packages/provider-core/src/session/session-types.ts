@@ -50,7 +50,9 @@ export interface ProviderResumeThreadInput extends ProviderEnsureThreadInput {
   readonly providerThreadId: ProviderThreadId;
 }
 
-export type ProviderReadThreadSnapshotInput = ProviderResumeThreadInput;
+export interface ProviderReadThreadSnapshotInput extends ProviderResumeThreadInput {
+  readonly purpose?: "import";
+}
 
 export interface ProviderTurnRef extends ProviderResumeThreadInput {
   readonly runId: RunId;

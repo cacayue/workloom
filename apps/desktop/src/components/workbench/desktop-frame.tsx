@@ -76,7 +76,7 @@ export function DesktopFrame({ state, act, children }: {
       <Button size="icon" className="w-10 rounded-none hover:bg-danger-soft hover:text-danger focus-visible:-outline-offset-2"
         aria-label={close} title={close} onClick={() => act(windowActions.close)}><X aria-hidden="true" /></Button>
     </div>
-    <div className="min-h-0 flex-1 [&>div]:h-full" inert={typeof running !== "number"}>{children}</div>
+    <div className="min-h-0 flex-1 [&>div]:h-full" inert={running === "offline"}>{children}</div>
     <Dialog open={confirming} title={t("quitTitle")} closeLabel={t("settings:close")}
       description={typeof running === "number" ? t("quitWarning", { count: running }) : t("quitUnknown")}
       initialFocus={cancel} onOpenChange={open => { if (!open) act(windowActions.cancel); }}>

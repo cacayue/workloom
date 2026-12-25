@@ -114,7 +114,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       summary: usage.summary.handler(({ input: { query }, context }) => runtimeResponse(async () => {
         const snapshots = registry.cachedSnapshots ? await Effect.runPromise(registry.cachedSnapshots, { signal: context.signal }) : [];
         const snapById = new Map(snapshots.map(item => [item.instanceId, item]));
-        const summary = host.usageSummary({
+        const summary = await host.usageSummary({
           ...query,
           limit: integerQuery(query.limit, 50),
         });
@@ -199,6 +199,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         context.validated?.();
         return runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }));
       }),
+      historyImport: threads.historyImport.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.historyImport(params.threadId, body))),
       reference: threads.reference.handler(({ input: { params, query }, context }) =>
         runtimeResponse(() => host.readReference(params.threadId, query.sourceId, query.inputId, context.signal, query.preview === "true"))),
       snapshot: threads.snapshot.handler(({ input: { params, query }, context }) => runtimeResponse(async () => {

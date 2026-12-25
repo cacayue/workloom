@@ -11,7 +11,6 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
-import { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
 import { RenameThreadDialog } from "./rename-thread-dialog";
 import type { SidebarThread } from "./paper-scale";
 import { SidebarUndoNotice, type SidebarUndo } from "./sidebar-undo-notice";
@@ -69,7 +68,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
 
-  const intent = useThreadIntentPrefetch();
   const [filter, setFilter] = useState<string | null>();
   const [rename, setRename] = useState<ThreadSummary | null>(null);
   const { t: errors } = useTranslation("errors");
@@ -137,7 +135,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       }
     }
     return <SidebarThreadItem key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
-      intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
+      active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
       pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} onOpen={id => open(`thread:${id}`)} onAction={perform} />;
   }
 

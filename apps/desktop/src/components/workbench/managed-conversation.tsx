@@ -3,7 +3,7 @@ import { describeSelectionOverride } from "./preset-selection";
 import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { MemberDecisions, type DecisionProps } from "./member-decisions";
 import { currentRequests } from "@/features/thread/use-conversation-controller";
-import { useQuery, useQueries } from "@tanstack/react-query";
+import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -43,15 +43,16 @@ import {
 
 export function ManagedConversation(props: Omit<ComponentProps<typeof Conversation>, "stream">) {
   const { threadId, draftId, active, providers, projectList } = props.model;
-  const stream = useThreadStream(threadId, active, providers);
+  const client = useQueryClient();
+  const stream = useThreadStream(threadId, active);
   const restricted = useRightPanelStore(state => (threadId && state.restrictedReads[threadId]) || noRestrictedReads);
   const revoke = useCallback((id: string) => {
     if (threadId) useRightPanelStore.getState().revokeThreadRead(threadId, id);
   }, [threadId]);
   const parentDenied = !!threadId && (restricted.has(threadId) || isAccessDenied(stream.error?.cause));
   useEffect(() => {
-    for (const id of restricted.keys()) if (id !== threadId) clearView(id);
-  }, [restricted, threadId]);
+    for (const id of restricted.keys()) clearView(id, client);
+  }, [restricted, client]);
   const parent = stream.snapshot;
   const current = currentThread(parent, props.model.initialThread);
   const canManage = active && !parentDenied && !!parent && !!current && !current.readOnly && !current.parentThreadId && !current.archivedAt &&
@@ -235,9 +236,9 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     ?? representativeTaskForMember(selectedMember, tasks) : undefined;
   const canStreamChild = authorizedChild && !!selected && selected.childThreadId === member;
   useEffect(() => {
-    if (memberDetail.isError && member) clearView(member);
-  }, [memberDetail.isError, member]);
-  const child = useThreadStream(canStreamChild ? member : undefined, canStreamChild, providers);
+    if (isMemberReadRejected(memberDetail.error) && member) clearView(member, client);
+  }, [memberDetail.error, member, client]);
+  const child = useThreadStream(canStreamChild ? member : undefined, canStreamChild);
   const result = useQuery({
     queryKey: ["delegation-result", threadId, selected?.id, selected?.boundRunId, selected?.updatedAt],
     enabled: !!(canStreamChild && selected?.resultReady && selected.boundRunId), gcTime: 0, retry: false,
@@ -622,7 +623,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       : (taskId && !initialSelected && directoryPending && <DelayedFeedback><output>{tWorkbench("delegationDirectoryLoading")}</output></DelayedFeedback>),
     onMemberChange: id => { setFailure(""); setTaskId(id); },
     onRetry: () => {
-      if (member) clearView(member);
+      if (member) clearView(member, client);
       setAuthSession(prev => ({ scope: selectionScope, nonce: prev.nonce + 1 }));
       void memberDirectory.refetch();
     },

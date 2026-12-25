@@ -196,7 +196,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (signal?.aborted) return null;
         const instance = findEnabled(binding.instanceId);
         if (!instance) return null;
-        const thread = { threadId, providerThreadId: binding.providerThreadId };
+        const thread = { threadId, providerThreadId: binding.providerThreadId, purpose: "import" as const };
         if (instance.adapter.readLocalHistory) {
           const read = instance.adapter.readLocalHistory(cwd ?? defaultCwd);
           return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });

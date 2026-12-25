@@ -21,7 +21,7 @@ export interface ConversationStore {
   record(message: MessageRecord, settled?: {
     runId: string; providerThreadId: string; providerSessionId: string;
   }): "accepted" | "ignored" | "conflict" | "deleted";
-  read(threadId: string, attemptIds: readonly string[]): readonly MessageRecord[];
+  read(threadId: string, attemptIds: readonly string[], maxEventRowId?: number): readonly MessageRecord[];
   mark(threadId: string, state: "cleaning" | "deleted", at: string): void;
   blocked(threadId: string): boolean;
 }

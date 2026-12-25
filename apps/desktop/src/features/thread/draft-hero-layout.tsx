@@ -39,8 +39,14 @@ export function DraftHeroLayout({
   useLayoutEffect(() => {
     const el = anchorRef.current;
     if (!el) return;
-    const nextTop = el.getBoundingClientRect().top;
     const prev = prevRef.current;
+    // A normal conversation remount has no draft taking off. Its editor
+    // geometry is irrelevant to the promotion animation.
+    if (!active && (!prev?.active || !continuityId || prev.continuityId !== continuityId)) {
+      prevRef.current = null;
+      return;
+    }
+    const nextTop = el.getBoundingClientRect().top;
     prevRef.current = { active, continuityId, top: nextTop };
     if (active && el.parentElement) {
       const viewport = el.parentElement.parentElement!;
