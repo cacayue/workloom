@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { TranscriptReader } from "./transcript-reader";
 import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
-import { RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
+import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
 import { LeaveRecovery } from "./recovery-exit";
 import { FrozenTarget } from "./project-input";
@@ -163,7 +163,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       if (queued || delivered) settleReviewedCommand(id, target.id);
     }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
-    <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
+    <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="group/conversation flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && (!isRootThread || thread.archivedAt) && (
         <CopyThreadReference thread={thread} projectName={project?.name} />
@@ -205,9 +205,41 @@ export function Conversation(props: Parameters<typeof useConversationController>
         composerLead={
           <>
             {delegation?.dock}
-            {!delegation?.decisions && requests.length > 0 && <RuntimeRequestDock>
-              {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.attemptId, request.id])} threadId={id} request={request} disabled={!requestsReady} refresh={refresh} />)}
-            </RuntimeRequestDock>}
+            {!delegation?.decisions && (requests.length > 0 || (snapshot?.requestDecisions?.length ?? 0) > 0) && (
+              <RuntimeRequestDock>
+                {requests.length > 1 && (
+                  <p className="px-1 text-xs font-medium text-secondary">
+                    {t("decisionPendingTotal", { count: requests.length })}
+                  </p>
+                )}
+                {id && requests.map(request => (
+                  <RuntimeRequestCard
+                    key={JSON.stringify([id, request.attemptId, request.id])}
+                    threadId={id}
+                    request={request}
+                    sourceLabel={t("decisionSourceMain")}
+                    sourceKind="main"
+                    offline={!!error}
+                    disabled={!requestsReady}
+                    refresh={refresh}
+                  />
+                ))}
+                {(snapshot?.requestDecisions?.length ?? 0) > 0 && (
+                  <div aria-label={t("decisionReceiptsLabel")} className="space-y-1">
+                    {snapshot?.requestDecisions?.map(decision => (
+                      <DecisionReceiptRow
+                        key={JSON.stringify([decision.attemptId, decision.requestId])}
+                        requestId={decision.requestId}
+                        sourceLabel={t("decisionSourceMain")}
+                        sourceKind="main"
+                        outcome={decision.outcome}
+                        promptSummary={decision.promptSummary}
+                      />
+                    ))}
+                  </div>
+                )}
+              </RuntimeRequestDock>
+            )}
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
         }

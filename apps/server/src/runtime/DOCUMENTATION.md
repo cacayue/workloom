@@ -46,7 +46,10 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 - **R4 映射**：按原 rootId、blockId、revision、cursor 和作者保留历史，先按完整替代链标记被替代块，再按读者权限投影，不能把隐藏的替代者解释为恢复旧决定。旧处置的三个引用只随原委派审计记录保留，不生成新绑定。v17 将非空核对记录按原作者、根线程、块和修订保存到只读历史 retired_receipts，删除 checked_through 列。新写入不再填占位值，原请求仍用于幂等比较。
 - **事务**：[SQLite 仓储](../persistence/runtime/board-store.ts)在同一写事务内核验活跃 Run、Attempt 和直接绑定，按主线程、作者线程、请求键去重。同键同参返回原回执，异参拒绝。版本冲突返回 `{status:"conflict",current}`，重读合并后换键提交。迁移 v13 新增 `board_revisions`。v14 用 `board_access_cursors` 每板只记最近一次权限变化的游标，升级时对非空旧板从末次写入再推进一步。空板不写行，删除主线程时两表随其清除。
 - **协作切换**：已有成员和底稿时，关闭、恢复协作（含编辑排队输入添加成员）与失效通知在同一事务推进 [Board 游标](../persistence/runtime/board-cursor.ts)，不改块修订。父级跨过权限变化时，所有含成员署名、指定成员或成员来源的块按当前权限重发，即使离线期间还写过其他块。撤权时清除受限来源和成员，隐藏署名；恢复后仍按当前关系授权。
-- **用户只读**：`GET /api/threads/:threadId/board` 仅取当前授权投影。成员不再可读时移除其来源并用 `authorHidden` 阻止旧目录还原署名。展开时 `POST /api/threads/:threadId/board/source` 以当前读者投影复核 `blockId`、`threadId`、`inputId`、`acceptedSeq`，从 [F1 本地输入](board-source.ts) 只返回匹配的一条原文、类型、是否补充及创建时间。定位不符或撤权返回 404；两条路由均不缓存。提交后线程 SSE 只发送无正文的 `boardChanged`；撤权时旧读者收到失效通知，后续私有更新不向其分发。重连重新取授权视图，不写输入队列或唤醒模型。
+- **用户只读**：`GET /api/threads/:threadId/board` 仅取当前授权投影（含面向用户的可选 `proposalHistory` 升序修订链与根用户专属 `proposalResponses` 响应记录；MCP `board_read` 不返回这两个字段）。展开时 `POST /api/threads/:threadId/board/source` 以当前读者投影复核 `blockId`、`threadId`、`inputId`、`acceptedSeq`，从 [F1 本地输入](board-source.ts) 只返回匹配的一条原文、类型、是否补充及创建时间。定位不符或撤权返回 404；两条路由均不缓存。根用户对当前非替代 `proposal` 块可调用 `POST /api/threads/:threadId/board/proposals/:blockId/respond`：
+  - `confirmed`：仅在 `thread_events` 记录确认回执（零 DDL 迁移，随 `deleteThread` 清理），**不写入输入队列、不创建 Run、不唤醒模型**；一经确认，同版拒绝一切新的 `confirmed` 或 `revision_requested`（返回 `409 Board:already_confirmed`）。
+  - `revision_requested`：经根线程既有 `createSendMessageUseCase` / `commands.accept` 队列机制（`deliveryMode: "queue"`、`policy: { runtimeMode: "read-only", interactionMode: "default" }`、确定性 `commandId` 哈希）向主 Agent 发送限定为"仅调用 `board_read`/`board_write` 修订该块与版本、不得执行方案或改动文件、不得派发或转交子线程、不得代为确认"的显式请求；失败（如待审批阻塞、模型不支持只读）不写入虚假记录，受理后才将含 `delivery`（`status: "queued"`、`commandId`、`inputId`、`runId`、`queuedAt`）的 `proposalResponded` 写入 `thread_events` 并唤醒调度。按 `(blockId, requestKey)` 幂等重放、异参拒绝 `request_key_conflict`、旧版拒绝 `revision_conflict`、子线程拒绝 `caller_not_authorized`。
+  提交后线程 SSE 只发送无正文的 `boardChanged`；撤权时旧读者收到失效通知，后续私有更新不向其分发。重连重新取授权视图，不写输入队列或唤醒模型。
 
 ## 从一次发送查运行详情
 

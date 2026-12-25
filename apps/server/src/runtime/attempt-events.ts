@@ -106,7 +106,33 @@ function applyTurn(state: ExecutorState, active: ActiveAttempt, event: TurnScope
       active.observation?.activity(event.at);
     }
     projectTurnItem(state, active, event);
-    state.options.liveHub?.onSessionEvent({ threadId: active.threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
+    let planRevision: number | undefined;
+    if (event.type === "turn.plan") {
+      try {
+        planRevision = state.options.store.recordPlanSnapshot?.({
+          threadId: active.threadId,
+          runId: active.runId,
+          attemptId: active.attemptId,
+          plan: event.plan,
+          at: event.at,
+        })?.revision;
+      } catch (error) {
+        yield* Effect.logWarning("记录任务计划快照失败", {
+          threadId: active.threadId,
+          runId: active.runId,
+          attemptId: active.attemptId,
+          error,
+        });
+      }
+    }
+    state.options.liveHub?.onSessionEvent({
+      threadId: active.threadId,
+      runId: active.runId,
+      attemptId: active.attemptId,
+      event,
+      pendingRequests: [],
+      ...(planRevision !== undefined && { planRevision }),
+    });
     if (event.type === "turn.terminal") return yield* finishTurn(state, active, event);
     if (event.type === "turn.started" || active.status === "dispatching") {
       yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.type === "turn.started" ? event.startedAt : null);

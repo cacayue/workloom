@@ -5,11 +5,12 @@ function upsert<T>(rows: readonly T[], value: T, key: (item: T) => string) {
   const index = rows.findIndex(item => key(item) === key(value));
   return index < 0 ? [...rows, value] : rows.with(index, value);
 }
-export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, seq, change }: Entry): ThreadSnapshotWithHistory {
+export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, seq, at, change }: Entry): ThreadSnapshotWithHistory {
   if (snapshot.thread.id !== threadId || seq <= snapshot.throughSeq) return snapshot;
   const next = { ...snapshot, throughSeq: seq };
   switch (change.kind) {
     case "boardChanged": return next;
+    case "proposalResponded": return next;
     case "threadUpdated": return { ...next, thread: change.thread };
     case "inputUpdated":
       return { ...next, inputs: upsert(next.inputs ?? [], change.input, i => i.id).sort((a,b) => a.position-b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) };
@@ -19,6 +20,24 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, se
     case "bindingUpdated": return { ...next, bindings: upsert(next.bindings, change.binding, b => b.instanceId) };
     case "systemMarkerRecorded": return { ...next, systemMarkers: [...next.systemMarkers ?? [], { seq, marker: change.marker }] };
     case "timelineItemRecorded": return { ...next, timelineByRun: { ...next.timelineByRun, [change.runId]: upsert(next.timelineByRun?.[change.runId] ?? [], change.item, timelineItemKey) } };
+    case "planUpdated": {
+      const existing = next.plansByAttempt?.[change.attemptId];
+      if (existing && change.revision <= existing.revision) return snapshot;
+      return {
+        ...next,
+        plansByAttempt: {
+          ...next.plansByAttempt,
+          [change.attemptId]: { runId: change.runId, attemptId: change.attemptId, revision: change.revision, plan: change.plan, updatedAt: at },
+        },
+      };
+    }
+    case "requestDecided": {
+      const existing = next.requestDecisions ?? [];
+      if (existing.some(item => item.attemptId === change.decision.attemptId && item.requestId === change.decision.requestId)) {
+        return next;
+      }
+      return { ...next, requestDecisions: [...existing, change.decision] };
+    }
     case "delegationUpdated": return { ...next, delegations: { items: upsert(next.delegations?.items ?? [], change.delegation, d => d.id), notDispatched: next.delegations?.notDispatched.filter(item => item.parentRunId !== change.delegation.parentRunId) ?? [] } };
   }
 }

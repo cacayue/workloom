@@ -1,3 +1,4 @@
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
 import "./paper-scale.css";
@@ -8,13 +9,14 @@ import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
+
+const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
 import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { UsageDialog } from "@/features/usage/usage-dialog";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
@@ -281,6 +283,19 @@ export function WorkbenchShell() {
     useUiStore.getState().openSettings({ section: "system" });
   }
   const source = useRef<HTMLElement | null>(null);
+  const reportTriggers = useRef(new Map<string, HTMLElement>());
+  const rememberReportTrigger = useCallback((sourceThreadId: string, element: HTMLElement | null) => {
+    if (element) reportTriggers.current.set(sourceThreadId, element);
+    else reportTriggers.current.delete(sourceThreadId);
+  }, []);
+  const focusReportTrigger = useCallback((sourceThreadId: string) => {
+    const element = reportTriggers.current.get(sourceThreadId);
+    if (element?.isConnected && !element.closest("[hidden], [inert]")) {
+      element.focus({ preventScroll: true });
+      return document.activeElement === element;
+    }
+    return false;
+  }, []);
   const restoreSurfaceFocus = useCallback(() => {
     const link = source.current;
     source.current = null;
@@ -301,22 +316,23 @@ export function WorkbenchShell() {
   function closeMember() {
     document.querySelector<HTMLButtonElement>("#member-inspector [data-member-back]")?.click();
   }
-  useEffect(() => {
-    if (!memberOpen || surfaceModal) return;
-    function dismiss(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
-          !(event.target instanceof Element && event.target.closest("#member-inspector")) ||
-          document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
-      event.preventDefault();
-      closeMember();
-    }
-    window.addEventListener("keydown", dismiss);
-    return () => window.removeEventListener("keydown", dismiss);
-  }, [memberOpen, surfaceModal]);
   useOverlayFocus(surfaceModal ? "member-inspector" : drawerOpen ? "thread-sidebar" : null, () => {
-    if (surfaceModal && memberOpen) closeMember();
-    else if (surfaceModal) { togglePanel(threadKey); if (!inspecting) restoreSurfaceFocus(); }
-    else dismissDrawer();
+    if (surfaceModal) {
+      const panel = useRightPanelStore.getState().byThreadId[threadKey];
+      const active = panel?.tabs.find(item => item.id === panel.activeTabId) ?? panel?.tabs[0];
+      if (panel?.open && active?.kind === "file") {
+        useRightPanelStore.getState().closeTab(threadKey, active.id);
+        if (panel.tabs.length <= 1) {
+          useRightPanelStore.getState().setPanelOpen(threadKey, false);
+          if (!inspecting) restoreSurfaceFocus();
+        } else if (active.sourceThreadId) {
+          requestAnimationFrame(() => focusReportTrigger(active.sourceThreadId!));
+        }
+        return;
+      }
+      if (memberOpen) closeMember();
+      else { togglePanel(threadKey); if (!inspecting) restoreSurfaceFocus(); }
+    } else dismissDrawer();
   }, surfaceModal && !memberOpen);
 
   const focusActiveComposer = useCallback(() => {
@@ -404,10 +420,15 @@ export function WorkbenchShell() {
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
-  return (<ReviewOutlet.Provider value={{ target: memberOutlet, attach, setMemberThread }}>
+  return (<ReviewOutlet.Provider value={{ target: memberOutlet, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
   <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div onClickCapture={event => {
-      const link = event.target instanceof Element && event.target.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights]");
+      const targetEl = event.target instanceof Element ? event.target : null;
+      const reportLink = targetEl?.closest<HTMLElement>("[data-member-report-link]");
+      if (reportLink?.dataset.memberReportLink) {
+        reportTriggers.current.set(reportLink.dataset.memberReportLink, reportLink);
+      }
+      const link = targetEl?.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights], article [data-member-row], [data-reading-viewport] [data-file-link], [data-reading-viewport] [data-member-row]");
       if (link) source.current = link;
     }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
@@ -485,7 +506,7 @@ export function WorkbenchShell() {
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
           </main>
-          <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} modal={surfaceModal && !memberOpen} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+          <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<output className="block p-4 text-xs text-secondary">{t("loading")}</output>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}

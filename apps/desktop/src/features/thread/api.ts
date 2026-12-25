@@ -1,6 +1,6 @@
 import { groupRuns } from "./stream-merge";
 import type {
-  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
+  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
   InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
@@ -52,6 +52,8 @@ export const threads = {
     }
   },
   board: (threadId: string, signal: AbortSignal) => api.threads.board({ params: { threadId } }, { signal }),
+  respondProposal: (threadId: string, blockId: string, body: ProposalResponseBody) =>
+    api.threads.respondProposal({ params: { threadId, blockId }, body }),
   delegations: (threadId: string, signal: AbortSignal) =>
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
   members: (threadId: string, signal: AbortSignal) =>
@@ -107,7 +109,11 @@ export async function readTurnProcess(threadId: string, runId: string, offset: n
     throw new Error("Turn history unavailable");
   }
   const group = groupRuns(result);
-  return { tools: [...group.toolsByRun.get(runId)?.values() ?? []], reasons: [...group.reasoningsByRun.get(runId)?.values() ?? []] };
+  return {
+    tools: [...group.toolsByRun.get(runId)?.values() ?? []],
+    toolEntries: [...group.toolEntriesByRun.get(runId)?.values() ?? []],
+    reasons: [...group.reasoningsByRun.get(runId)?.values() ?? []],
+  };
 }
 
 export const presetsApi = {

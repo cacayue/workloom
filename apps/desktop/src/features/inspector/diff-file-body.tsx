@@ -11,10 +11,15 @@ import {
   type DiffViewMode,
 } from "@/lib/diff-tree";
 
+import { inferInspectorFileFormat } from "@/lib/workspace-links";
+import { HistoricalImageDiff } from "./diff-image-body";
+
 export interface DiffFileBodyProps {
   readonly file: DiffFileStat;
   readonly payload?: DiffPatchPayload | undefined;
   readonly viewMode: DiffViewMode;
+  readonly threadId?: string | undefined;
+  readonly runId?: string | undefined;
   readonly onOpenSourceFile?: ((path: string) => void) | undefined;
   readonly onRetryPatch?: ((path: string, retry?: boolean) => void) | undefined;
 }
@@ -23,11 +28,20 @@ export const DiffFileBody = memo(function DiffFileBody({
   file,
   payload,
   viewMode,
+  threadId,
+  runId,
   onOpenSourceFile,
   onRetryPatch,
 }: DiffFileBodyProps) {
   const { t } = useTranslation("workbench");
   const lines = useMemo(() => parseUnifiedDiff(payload?.patch ?? ""), [payload?.patch]);
+  const metadataLines = useMemo(
+    () =>
+      (payload?.patch ?? "")
+        .split("\n")
+        .filter(line => line.startsWith("rename ") || line.startsWith("similarity ")),
+    [payload?.patch],
+  );
   const scrollRef = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
     const measure = () => el.toggleAttribute("data-more-right", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
@@ -70,6 +84,9 @@ export const DiffFileBody = memo(function DiffFileBody({
   }
 
   if (payload.skipReason === "binary" || file.isBinary) {
+    if (threadId && runId && inferInspectorFileFormat(file.path) === "image") {
+      return <HistoricalImageDiff threadId={threadId} runId={runId} file={file} />;
+    }
     return (
       <div className="flex items-center justify-between gap-3 bg-subtle/50 px-3 py-3 text-xs text-secondary">
         <span>{t("diffBinaryHint")}</span>
@@ -110,6 +127,13 @@ export const DiffFileBody = memo(function DiffFileBody({
         </div>
       )}
 
+      {metadataLines.length > 0 && (
+        <div className="border-b border-hairline bg-subtle/70 px-3 py-1 font-mono text-[11px] text-secondary">
+          {metadataLines.map(line => (
+            <div key={line}>{line}</div>
+          ))}
+        </div>
+      )}
       <div ref={scrollRef} className="diff-code-scroll max-w-full overflow-x-auto motion-safe:scroll-smooth">
       {viewMode === "unified" ? (
         <table className="w-full border-collapse">

@@ -13,11 +13,12 @@ import {
   Globe,
   Image as ImageIcon,
   RefreshCw,
+  ShieldCheck,
+  Users,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { BrowserTabBody, EmptyLauncher, FileTabBody } from "./inspector-tab-views";
@@ -41,6 +42,8 @@ const FILE_FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
 export interface InspectorPanelProps {
   readonly diffContent?: ReactNode;
   readonly runReviewContent?: ReactNode;
+  readonly memberContent?: ReactNode;
+  readonly activeMemberVisible?: boolean | undefined;
   readonly resizeHandle?: ReactNode;
   readonly open: boolean;
   readonly width?: number | undefined;
@@ -52,18 +55,21 @@ export interface InspectorPanelProps {
   readonly onCloseTab: (tabId: string) => void;
   readonly onClosePanel: () => void;
   readonly onChangeViewMode: (tabId: string, mode: InspectorFileViewMode) => void;
+  readonly onBackToSource?: (() => void) | undefined;
   readonly onRetryFile?: ((path: string) => void) | undefined;
   readonly onReloadFile?: ((path: string) => void) | undefined;
   readonly onCopyPath?: ((path: string) => void) | undefined;
   readonly onRevealFile?: ((path: string) => void) | undefined;
   readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
+  readonly renderStaticHtml?: ((source: string) => ReactNode) | undefined;
   readonly livePreviews?: ReactNode;
   readonly activePreviewVisible?: boolean | undefined;
 }
 
 function TabIcon({ tab }: { readonly tab: InspectorTab }) {
   if (tab.kind === "run-review") return <Activity aria-hidden="true" className="size-3.5 shrink-0" />;
+  if (tab.kind === "member") return <Users aria-hidden="true" className="size-3.5 shrink-0 text-sage" />;
   if (tab.kind === "diff") return <FileCode2 aria-hidden="true" className="size-3.5 shrink-0" />;
   if (tab.kind === "browser") {
     return <Globe aria-hidden="true" className="size-3.5 shrink-0 text-blue" />;
@@ -74,7 +80,7 @@ function TabIcon({ tab }: { readonly tab: InspectorTab }) {
 
 export function InspectorPanel({
   open,
-  resizeHandle, diffContent, runReviewContent,
+  resizeHandle, diffContent, runReviewContent, memberContent, activeMemberVisible = false,
   width = 480,
   modal,
   tabs,
@@ -84,12 +90,14 @@ export function InspectorPanel({
   onCloseTab,
   onClosePanel,
   onChangeViewMode,
+  onBackToSource,
   onRetryFile,
   onReloadFile,
   onCopyPath,
   onRevealFile,
   onQuickLaunch,
   renderMarkdown,
+  renderStaticHtml,
   livePreviews,
   activePreviewVisible = false,
 }: InspectorPanelProps) {
@@ -97,14 +105,14 @@ export function InspectorPanel({
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const activeTabRef = useRef<HTMLDivElement | null>(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
-  const focusAfterClose = useRef(false);
+  const focusAfterTabChange = useRef(false);
   const activeTab = tabs.find(t => t.id === activeTabId) ?? tabs[0] ?? null;
   const activeFile = activeTab?.kind === "file" ? activeTab : null;
   const activeFilePayload = activeFile ? fileContents[activeFile.path] : undefined;
 
   useLayoutEffect(() => {
-    if (focusAfterClose.current) {
-      focusAfterClose.current = false;
+    if (focusAfterTabChange.current) {
+      focusAfterTabChange.current = false;
       if (open) (activeTabRef.current?.querySelector("button") ?? collapseRef.current)?.focus();
     }
     if (!open) return;
@@ -157,7 +165,8 @@ export function InspectorPanel({
                     <button
                       type="button"
                       aria-pressed={selected}
-                      title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.title}
+                      data-inspector-tab={tab.id}
+                      title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.kind === "member" && tab.subtitle ? `${tab.title} · ${tab.subtitle}` : tab.title}
                       onClick={() => onSelectTab(tab.id)}
                       className="flex h-6 min-w-6 flex-1 cursor-pointer items-center gap-1.5 text-left"
                     >
@@ -169,7 +178,7 @@ export function InspectorPanel({
                       aria-label={t("inspectorCloseTab", { title: tab.title })}
                       onClick={e => {
                         e.stopPropagation();
-                        focusAfterClose.current = e.currentTarget === document.activeElement;
+                        focusAfterTabChange.current = e.currentTarget === document.activeElement;
                         onCloseTab(tab.id);
                       }}
                       className={cn(
@@ -185,8 +194,7 @@ export function InspectorPanel({
             )}
           </fieldset>
 
-          <div className="flex shrink-0 items-center gap-1 border-l border-hairline px-2">
-            <Kbd>⌘\</Kbd>
+          <div className="flex shrink-0 items-center border-l border-hairline px-2">
             <Tooltip content={t("inspectorCollapse")} side="bottom">
               <Button ref={collapseRef} data-overlay-close size="iconSm" aria-label={t("inspectorCollapse")} onClick={onClosePanel}>
                 <X aria-hidden="true" className="size-3.5" />
@@ -196,11 +204,11 @@ export function InspectorPanel({
         </header>
 
         {activeFile && (
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-surface px-3 py-1">
+            <div className="flex min-h-5 min-w-0 flex-[1_1_18rem] flex-wrap items-center gap-x-2 gap-y-1">
               <span
                 title={activeFile.path}
-                className="truncate font-mono text-[11px] text-secondary"
+                className="min-w-0 flex-[1_1_5rem] truncate font-mono text-[11px] text-secondary"
               >
                 {activeFile.path}
                 {activeFile.revealLine !== undefined && `:${activeFile.revealLine}`}
@@ -210,12 +218,27 @@ export function InspectorPanel({
                   {formatByteSize(activeFilePayload.sizeBytes)}
                 </span>
               )}
+              {activeFile.originRunId && (
+                <Badge tone="amber">{t("inspectorSnapshotBadge")}</Badge>
+              )}
               {activeFile.format === "html" && activeFile.viewMode === "preview" && (
-                <Badge tone="sage">{t("inspectorSandboxBadge")}</Badge>
+                <Badge tone="sage">
+                  {(activeFile.staticPreview || activeFile.originRunId || activeFile.sourceThreadId || activeFilePayload?.snapshotRunId) && (
+                    <ShieldCheck aria-hidden="true" className="mr-1 size-3 shrink-0" />
+                  )}
+                  {t((activeFile.staticPreview || activeFile.originRunId || activeFile.sourceThreadId || activeFilePayload?.snapshotRunId)
+                    ? "inspectorStaticSandboxBadge"
+                    : "inspectorSandboxBadge")}
+                </Badge>
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+              {onBackToSource && (
+                <Button type="button" size="xs" variant="ghost" onClick={onBackToSource}>
+                  {t("inspectorBackToSource")}
+                </Button>
+              )}
               {supportsPreviewToggle(activeFile.format) && (
                 <fieldset
                   aria-label={t("inspectorToggleViewGroup")}
@@ -252,7 +275,7 @@ export function InspectorPanel({
                 </fieldset>
               )}
 
-              {onReloadFile && activeFile.format === "html" && activeFile.viewMode === "preview" && (
+              {onReloadFile && activeFile.format === "html" && activeFile.viewMode === "preview" && !activeFile.staticPreview && !activeFile.originRunId && !activeFile.sourceThreadId && !activeFilePayload?.snapshotRunId && (
                 <Tooltip content={t("inspectorRefreshPage")} side="bottom">
                   <Button
                     size="iconSm"
@@ -264,7 +287,7 @@ export function InspectorPanel({
                 </Tooltip>
               )}
 
-              {onRevealFile && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
+              {onRevealFile && !activeFile.originRunId && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
                 <Button size="iconSm" aria-label={t("inspectorReveal")} onClick={() => onRevealFile(activeFile.path)}>
                   <FolderSearch aria-hidden="true" className="size-3.5" />
                 </Button>
@@ -287,19 +310,34 @@ export function InspectorPanel({
         )}
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {activeFile && activeFilePayload?.refreshFailed && (
+            <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3 py-1 text-xs text-danger">
+              {t("inspectorFileRefreshFailed")}
+              <Button size="sm" variant="outline" onClick={() => {
+                if (activePreviewVisible && onReloadFile) onReloadFile(activeFile.path);
+                else onRetryFile?.(activeFile.path);
+              }}>{t("inspectorRetry")}</Button>
+            </div>
+          )}
           {livePreviews}
-          {!activePreviewVisible && (
+          {memberContent}
+          {!activePreviewVisible && !activeMemberVisible && (
             !activeTab ? (
-              <EmptyLauncher onQuickLaunch={onQuickLaunch} />
-            ) : activeTab.kind === "run-review" ? runReviewContent : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
+              <EmptyLauncher onQuickLaunch={onQuickLaunch && (action => {
+                if (action === "diff") focusAfterTabChange.current = true;
+                onQuickLaunch(action);
+              })} />
+            ) : activeTab.kind === "run-review" ? runReviewContent : activeTab.kind === "member" ? null : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
               <BrowserTabBody tab={activeTab} />
             ) : (
               <FileTabBody
+                key={activeTab.id}
                 tab={activeTab}
                 payload={activeFilePayload}
                 onRetry={() => onRetryFile?.(activeTab.path)}
                 onCopy={() => handleCopy(activeTab.path)}
                 renderMarkdown={renderMarkdown}
+                renderStaticHtml={renderStaticHtml}
               />
             )
           )}

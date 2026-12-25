@@ -5,6 +5,8 @@ import { formatHostContextBlock } from "../shared/host-context-blocks.ts";
 import { buildContinuityPlan } from "./context-continuity.ts";
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
+import { BoardError } from "../shared/ports/working-board.ts";
+import { gitDiffSummary } from "./git-diff-summary.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import type { SelectMount } from "../shared/ports/session-mount.ts";
@@ -13,10 +15,11 @@ import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
+import { createHash } from "node:crypto";
 import { constants, realpathSync } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { ConversationInsightsQuery, BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -912,6 +915,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (history?.status !== "available") return;
         return history.value.messages.findLast(m => m.role === "assistant" && m.providerTurnId === turnId)?.text;
       },
+      async readTurnCheckpointSummary(row, cwd) {
+        if (!row.boundRunId || !cwd) return null;
+        const result = await gitDiffSummary(cwd, { scope: "turn", runId: row.boundRunId }, row.childThreadId);
+        return result.kind === "ready" ? result.summary : null;
+      },
     });
     const resolveCheckoutPath = (threadId: string) => {
       try {
@@ -944,6 +952,110 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const result = board.view(threadId);
         if (!result) throw new RuntimeError("Thread:NotFound");
         return result;
+      },
+      async respondProposal(threadId: ThreadId, blockId: string, input: ProposalResponseBody) {
+        await authorizeMutation(threadId);
+        if (!board.respondProposal) throw new BoardError("not_found");
+        if (input.action === "confirmed") {
+          // Confirming only records agreement; never queues an input, starts a Run, or wakes the scheduler.
+          return board.respondProposal(threadId, blockId, input, now());
+        }
+        if (!board.proposalTarget) throw new BoardError("not_found");
+        if (delegations.managedChild(threadId)) throw new BoardError("caller_not_authorized");
+        const snap = readStore.snapshot(threadId);
+        if (!snap || snap.thread.parentThreadId !== null || snap.thread.readOnly || snap.thread.archivedAt) {
+          throw new BoardError("caller_not_authorized");
+        }
+        const initial = board.proposalTarget(threadId, blockId, input);
+        if (initial.kind === "replay") return initial.record;
+        const block: BoardBlock = initial.block;
+        const selection =
+          snap.runs.find(run => run.id === block.authorRunId)?.firstContext?.selection ??
+          snap.runs.findLast(run => run.firstContext !== undefined)?.firstContext?.selection;
+        const commandId = `proposal-revision:${createHash("sha256").update(JSON.stringify([threadId, blockId, input.requestKey])).digest("hex")}`;
+        const prompt = [
+          "请仅修订以下方案，不得执行方案、不得修改工作区文件、不得派发或转交子线程、不得代为确认。",
+          "",
+          `- 方案块 ID：${block.blockId}`,
+          `- 目标版本：v${input.revision}`,
+          `- 方案标题：${block.title}`,
+          "- 用户修改意见：",
+          input.note ?? "",
+          "",
+          "执行要求：",
+          `1. 先调用 board_read({ blockId: ${JSON.stringify(block.blockId)} }) 读取当前版本，确认 revision 仍为 ${input.revision}。若版本已变更，请先核对最新版本并在回复中说明，不要覆盖新版。`,
+          `2. 仅调用 board_write 更新该块：blockId=${JSON.stringify(block.blockId)}，baseRevision=${input.revision}，kind="proposal"，使用新的 requestKey；省略 visibility、memberThreadIds 与 sources 以保留原有可见范围与来源。`,
+          "3. 除调用 board_read / board_write 外不得执行任何方案步骤或改动代码。若当前会话无法调用 board_write，请直接说明原因，不要声称已生成新版。",
+        ].join("\n");
+        const replaySignal = Symbol("proposal-replay");
+        let recorded: ProposalResponseRecord | undefined;
+        let newlyAccepted = false;
+        const recheckTarget = () => {
+          const current = board.proposalTarget!(threadId, blockId, input);
+          if (current.kind === "replay") {
+            recorded = current.record;
+            throw replaySignal;
+          }
+        };
+        const submitRevision = createSendMessageUseCase({
+          hasPendingRequests: id => executor.listPendingRequests(id).length > 0,
+          now,
+          authorizeThreadAccess,
+          prepare: async command => {
+            recheckTarget();
+            const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "send" });
+            try { return await prepare(command, workspaceStore.readBinding(command.threadId, "send")); }
+            finally { end(); }
+          },
+          store: {
+            lookup: key => { requireOpen(); return commands.lookup(key); },
+            accept: acceptInput => {
+              requireOpen();
+              recheckTarget();
+              const accepted = commands.accept(acceptInput);
+              if (accepted.kind === "accepted") {
+                newlyAccepted = true;
+                recorded = board.respondProposal!(threadId, blockId, input, now(), {
+                  status: "queued",
+                  commandId: accepted.receipt.commandId,
+                  inputId: accepted.receipt.inputId,
+                  runId: accepted.receipt.runId,
+                  queuedAt: accepted.receipt.acceptedAt,
+                });
+              }
+              return accepted;
+            },
+          },
+        });
+        const command: SendCommandInput = {
+          scope: LOCAL_COMMAND_SCOPE,
+          commandId,
+          threadId,
+          prompt,
+          deliveryMode: "queue",
+          policy: { runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" },
+          ...(selection && { selection }),
+        };
+        let result;
+        try {
+          result = await guarded(1, () => submitRevision(command));
+        } catch (error) {
+          if (error === replaySignal && recorded) return recorded;
+          throw error;
+        }
+        if (recorded) {
+          if (newlyAccepted && accepting) Queue.offerUnsafe(wake, undefined);
+          return recorded;
+        }
+        if (result.kind !== "accepted") throw new BoardError("request_key_conflict");
+        if (accepting) Queue.offerUnsafe(wake, undefined);
+        return board.respondProposal(threadId, blockId, input, now(), {
+          status: "queued",
+          commandId: result.receipt.commandId,
+          inputId: result.receipt.inputId,
+          runId: result.receipt.runId,
+          queuedAt: result.receipt.acceptedAt,
+        });
       },
       orchestration: { facade: orchestrationFacade },
       attachments,
@@ -1042,8 +1154,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async respondRequest(threadId: ThreadId, requestId: string, input: RespondRuntimeRequestBody, signal?: AbortSignal) {
         await authorizeMutation(threadId);
-        await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
-        return { status: "resolved" as const };
+        const decision = await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
+        return { status: "resolved" as const, ...(decision && { decision }) };
       },
       async resumeThread(threadId: string, commandId: string) {
         await authorizeMutation(threadId);

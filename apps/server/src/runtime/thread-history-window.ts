@@ -64,5 +64,11 @@ export function windowTranscript(snapshot: ThreadSnapshotWithHistory, window: Hi
     ...(snapshot.inputs && { inputs: snapshot.inputs.filter(i => i.status === "queued" || visibleInputs.has(i.id) || (i.targetRunId !== null && visible.has(i.targetRunId))) }),
     attempts: snapshot.attempts.filter(a => visible.has(a.runId)), history,
     timelineByRun: Object.fromEntries(Object.entries(snapshot.timelineByRun ?? {}).filter(([id]) => visible.has(id))),
+    ...(snapshot.plansByAttempt && {
+      plansByAttempt: Object.fromEntries(Object.entries(snapshot.plansByAttempt).filter(([, item]) => visible.has(item.runId))),
+    }),
+    ...(snapshot.requestDecisions && {
+      requestDecisions: snapshot.requestDecisions.filter(item => visible.has(item.runId)),
+    }),
     outline: [...summaries.values()], totalRuns, runsOffset, deferredProcess: [...deferred] };
 }

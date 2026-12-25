@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/cn";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { useCallback, useContext, useEffect } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
-import { useState, type ComponentType, type ReactNode } from "react";
-import { emptyPanel, useRightPanelStore } from "@/stores/right-panel-store";
+import { useId, useState, type ComponentType, type ReactNode } from "react";
+import { emptyPanel, resolveFileOriginTabId, useRightPanelStore } from "@/stores/right-panel-store";
 import { useUiStore } from "@/stores/ui-store";
-import { useWorkspaceFile } from "./api/use-workspace-file";
+import { readMemberBinding, useWorkspaceFile } from "./api/use-workspace-file";
 import { DiffReview } from "./diff-review";
 import { InspectorPanel } from "./inspector-panel";
 import type { InspectorFileContent } from "./types";
@@ -18,6 +19,9 @@ interface LiveHtmlPreviewSession {
   readonly threadKey: string;
   readonly projectId: string | null;
   readonly worktreeId: string | null;
+  readonly sourceThread: string;
+  readonly sourceProjectId: string | null;
+  readonly sourceWorktreeId: string | null;
   readonly tabId: string;
   readonly path: string;
   readonly title: string;
@@ -36,8 +40,9 @@ interface LivePreviewState {
 
 const INITIAL_LIVE_STATE: LivePreviewState = { sessions: [], activeKey: null, seq: 0 };
 
-function previewSessionKey(threadKey: string, binding: ThreadBinding, tabId: string): string {
-  return JSON.stringify([threadKey, binding.projectId ?? null, binding.worktreeId ?? null, tabId]);
+function previewSessionKey(threadKey: string, binding: ThreadBinding, tabId: string, sourceThread: string, sourceBinding: ThreadBinding): string {
+  return JSON.stringify([threadKey, binding.projectId, binding.worktreeId, tabId,
+    sourceThread, sourceBinding.projectId, sourceBinding.worktreeId]);
 }
 
 function extractPreviewVersion(payload: InspectorFileContent): string | null {
@@ -64,6 +69,7 @@ export function ThreadInspectorSurface({
   runReviewTarget,
   Handle,
   renderMarkdown,
+  renderStaticHtml,
 }: {
   binding: ThreadBinding;
   threadKey: string;
@@ -75,6 +81,7 @@ export function ThreadInspectorSurface({
   runReviewTarget?: ((node: HTMLDivElement | null) => void) | undefined;
   Handle: ComponentType;
   renderMarkdown: (content: string, path: string, sourceThread: string) => ReactNode;
+  renderStaticHtml?: (source: string) => ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const byThreadId = useRightPanelStore(s => s.byThreadId);
@@ -83,18 +90,49 @@ export function ThreadInspectorSurface({
   const inspecting = useRightPanelStore(s => s.inspection?.key === threadKey);
   const width = useUiStore(s => s.rightSurfaceWidth);
   const tab = panel.tabs.find(t => t.id === panel.activeTabId) ?? panel.tabs[0];
-  const canRead = threadKey !== "__draft__" && (!threadsLoaded || !!resolveThread(threadKey));
-  const path = canRead && tab?.kind === "file" && panel.open ? tab.path : undefined;
+  const owningThread = resolveThread(threadKey);
+  const canRead = threadKey !== "__draft__" && (!threadsLoaded || !!owningThread);
+  const path = tab?.kind === "file" && panel.open ? tab.path : undefined;
+  const originRunId = tab?.kind === "file" && panel.open ? tab.originRunId : undefined;
   const sourceThread = tab?.kind === "file" ? tab.sourceThreadId ?? threadKey : threadKey;
-  const { content, retry } = useWorkspaceFile(sourceThread, binding, path);
+  const fromMember = sourceThread !== threadKey;
+  const memberTarget = canRead && owningThread && path && fromMember ? JSON.stringify([threadKey, tab?.id]) : null;
+  const surfaceId = useId();
+  const [memberVisit, setMemberVisit] = useState({ target: memberTarget, revision: 0 });
+  if (memberVisit.target !== memberTarget) {
+    setMemberVisit({ target: memberTarget, revision: memberVisit.revision + 1 });
+  }
+  // Re-entering a tab requires fresh authorization and a fresh file read.
+  const memberVisitKey = memberTarget === null ? undefined
+    : `${surfaceId}:${memberTarget}:${memberVisit.revision}`;
+  const memberAccess = useQuery({
+    queryKey: ["inspector-member-binding", threadKey, sourceThread, memberVisitKey],
+    enabled: memberVisitKey !== undefined,
+    refetchInterval: 3000,
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => readMemberBinding(threadKey, sourceThread, signal),
+  });
+  const memberBinding = memberVisitKey && memberAccess.isSuccess ? memberAccess.data ?? undefined : undefined;
+  const sourceBinding = fromMember ? memberBinding : canRead ? owningThread : undefined;
+  const file = useWorkspaceFile(sourceThread, sourceBinding, sourceBinding ? path : undefined, originRunId, memberVisitKey);
+  const content: InspectorFileContent = sourceBinding ? file.content
+    : memberVisitKey ? memberAccess.isPending ? { status: "loading" }
+      : { status: "error", errorCode: memberAccess.isError ? "LOAD_FAILED" : "OUT_OF_SCOPE" }
+    : threadsLoaded || threadKey === "__draft__" ? { status: "error", errorCode: "OUT_OF_SCOPE" } : { status: "loading" };
+  const { retry } = file;
 
+  const isStaticHtmlTab = Boolean(
+    tab?.kind === "file" && (tab.staticPreview || tab.originRunId || tab.sourceThreadId || content.snapshotRunId),
+  );
   const isActiveHtmlPreview =
     panel.open &&
-    canRead &&
     tab?.kind === "file" &&
     tab.format === "html" &&
-    tab.viewMode === "preview";
-  const activeSessionKey = isActiveHtmlPreview ? previewSessionKey(threadKey, binding, tab.id) : null;
+    tab.viewMode === "preview" &&
+    !isStaticHtmlTab;
+  const activeSessionKey = isActiveHtmlPreview && sourceBinding
+    ? previewSessionKey(threadKey, binding, tab.id, sourceThread, sourceBinding) : null;
   const activeFileVersion = isActiveHtmlPreview ? extractPreviewVersion(content) : null;
 
   const [liveState, setLiveState] = useState<LivePreviewState>(INITIAL_LIVE_STATE);
@@ -102,21 +140,16 @@ export function ThreadInspectorSurface({
   const activeProjectId = binding.projectId ?? null;
   const activeWorktreeId = binding.worktreeId ?? null;
   const isSessionValid = (session: LiveHtmlPreviewSession) => {
-    if (session.threadKey === "__draft__") return false;
-    const threadPanel = byThreadId[session.threadKey];
-    const openTab = threadPanel?.tabs.find(item => item.kind === "file" && item.id === session.tabId && item.format === "html");
-    if (!openTab) return false;
-    if (session.threadKey === threadKey) {
-      if (session.projectId !== activeProjectId || session.worktreeId !== activeWorktreeId) return false;
-      if (session.key === activeSessionKey && content.status === "error") return false;
-    }
-    if (threadsLoaded) {
-      if (session.threadKey === threadKey) return canRead;
-      const thread = resolveThread(session.threadKey);
-      if (!thread) return false;
-      if ((thread.projectId ?? null) !== session.projectId || (thread.worktreeId ?? null) !== session.worktreeId) return false;
-    }
-    return true;
+    if (!canRead || !owningThread || session.threadKey !== threadKey ||
+        session.projectId !== activeProjectId || session.worktreeId !== activeWorktreeId) return false;
+    if (tab?.kind === "file" && session.sourceThread !== sourceThread) return false;
+    const openTab = panel.tabs.find(item => item.id === session.tabId);
+    if (openTab?.kind !== "file" || openTab.format !== "html" || openTab.path !== session.path ||
+        openTab.staticPreview || openTab.originRunId ||
+        (openTab.sourceThreadId ?? session.threadKey) !== session.sourceThread) return false;
+    const source = resolveThread(session.sourceThread);
+    if (!source || source.projectId !== session.sourceProjectId || source.worktreeId !== session.sourceWorktreeId) return false;
+    return !(path && session.tabId === tab?.id && content.status === "error");
   };
 
   let nextSessions = liveState.sessions.filter(isSessionValid);
@@ -137,7 +170,7 @@ export function ThreadInspectorSurface({
     }
   }
 
-  if (isActiveHtmlPreview && activeSessionKey && tab?.kind === "file" && content.status === "ready" && activeFileVersion !== null) {
+  if (isActiveHtmlPreview && activeSessionKey && sourceBinding && content.status === "ready" && activeFileVersion !== null) {
     const existingIndex = nextSessions.findIndex(session => session.key === activeSessionKey);
     if (existingIndex === -1) {
       nextSeq += 1;
@@ -146,6 +179,9 @@ export function ThreadInspectorSurface({
         threadKey,
         projectId: activeProjectId,
         worktreeId: activeWorktreeId,
+        sourceThread,
+        sourceProjectId: sourceBinding.projectId,
+        sourceWorktreeId: sourceBinding.worktreeId,
         tabId: tab.id,
         path: tab.path,
         title: tab.title,
@@ -172,7 +208,7 @@ export function ThreadInspectorSurface({
       changed = true;
     } else {
       const existing = nextSessions[existingIndex]!;
-      const versionChanged = existing.fileVersion !== activeFileVersion;
+      const versionChanged = existing.fileVersion !== activeFileVersion || existing.previewUrl !== content.previewUrl;
       const titleChanged = existing.title !== tab.title;
       if (versionChanged || titleChanged) {
         // Keep existing array slot so sibling iframe DOM nodes never move or reload.
@@ -195,7 +231,7 @@ export function ThreadInspectorSurface({
   }
 
   const activeLiveSession = activeSessionKey ? nextSessions.find(session => session.key === activeSessionKey) : undefined;
-  const activePreviewVisible = Boolean(activeLiveSession);
+  const activePreviewVisible = !!activeLiveSession && content.status === "ready";
 
   const handleReloadFile = () => {
     if (!activeSessionKey) {
@@ -204,27 +240,20 @@ export function ThreadInspectorSurface({
     }
     const targetKey = activeSessionKey;
     void retry().then(result => {
-      const fresh = result?.data;
+      if (!result?.isSuccess || result.data.status !== "ready") return;
       setLiveState(prev => {
-        if (!prev.sessions.some(session => session.key === targetKey)) return prev;
+        if (prev.activeKey !== targetKey || !prev.sessions.some(session => session.key === targetKey)) return prev;
         const seq = prev.seq + 1;
         return {
           ...prev,
           seq,
           sessions: prev.sessions.map(session => {
             if (session.key !== targetKey) return session;
-            if (fresh?.status === "ready") {
-              const nextVersion = extractPreviewVersion(fresh);
-              return {
-                ...session,
-                previewUrl: fresh.previewUrl,
-                srcDoc: fresh.previewUrl ? undefined : (fresh.content ?? ""),
-                fileVersion: nextVersion ?? session.fileVersion,
-                reloadNonce: session.reloadNonce + 1,
-                lastUsedSeq: seq,
-              };
-            }
-            return { ...session, reloadNonce: session.reloadNonce + 1, lastUsedSeq: seq };
+            return {
+              ...session,
+              reloadNonce: session.reloadNonce + 1,
+              lastUsedSeq: seq,
+            };
           }),
         };
       });
@@ -234,7 +263,7 @@ export function ThreadInspectorSurface({
   const livePreviews = nextSessions.length > 0 ? (
     <>
       {nextSessions.map(session => {
-        const isActive = session.key === activeSessionKey;
+        const isActive = activePreviewVisible && session.key === activeSessionKey;
         const frameKey = `${session.key}:${session.fileVersion}:${session.reloadNonce}`;
         return (
           <div
@@ -268,25 +297,92 @@ export function ThreadInspectorSurface({
     </>
   ) : null;
 
-  const attach = useContext(ReviewOutlet)?.attach;
-  useEffect(() => {
-    if (!attach || modal || !panel.open || tab?.kind !== "diff" || tab.scope !== "turn") return;
-    function dismiss(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
-          document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
-      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return;
-      event.preventDefault();
+  const reviewOutlet = useContext(ReviewOutlet);
+  const attach = reviewOutlet?.attach;
+  const focusReportTrigger = reviewOutlet?.focusReportTrigger;
+  const activeMemberVisible = Boolean(panel.open && tab?.kind === "member");
+  const hasMemberTab = panel.tabs.some(item => item.kind === "member");
+  const closeTabWithReturn = useCallback((id: string, closePanelIfEmpty = false) => {
+    const current = useRightPanelStore.getState().byThreadId[threadKey] ?? emptyPanel;
+    const closing = current.tabs.find(item => item.id === id);
+    const originId = closing?.kind === "file" ? resolveFileOriginTabId(threadKey, closing) : null;
+    const originTab = originId ? current.tabs.find(item => item.id === originId) : undefined;
+    actions.closeTab(threadKey, id);
+    if (closePanelIfEmpty && current.tabs.length <= 1) {
       actions.setPanelOpen(threadKey, false);
       restoreFocus();
+      return;
+    }
+    if (closing?.kind === "file" && originTab?.kind === "member") {
+      requestAnimationFrame(() => {
+        if (!focusReportTrigger?.(originTab.childThreadId)) {
+          document.querySelector<HTMLElement>(`#thread-inspector-panel [data-inspector-tab="${CSS.escape(originTab.id)}"]`)?.focus({ preventScroll: true });
+        }
+      });
+    }
+  }, [actions, focusReportTrigger, restoreFocus, threadKey]);
+
+  const backFromFileTab = tab?.kind === "file" && (() => {
+    const originId = resolveFileOriginTabId(threadKey, tab);
+    const hasOrigin = originId ? panel.tabs.some(item => item.id === originId) : false;
+    if (!hasOrigin && !tab.sourceThreadId && !tab.originRunId) return undefined;
+    return () => closeTabWithReturn(tab.id, panel.tabs.length <= 1);
+  })();
+
+  useEffect(() => {
+    if (!attach || modal || !panel.open) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
+          document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"], [aria-expanded="true"][role="combobox"]')) return;
+      if (tab?.kind === "diff" && event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return;
+      event.preventDefault();
+      if (tab?.kind === "file") {
+        closeTabWithReturn(tab.id, true);
+      } else {
+        actions.setPanelOpen(threadKey, false);
+        restoreFocus();
+      }
     }
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
-  }, [actions, attach, modal, panel.open, restoreFocus, tab, threadKey]);
+  }, [actions, attach, closeTabWithReturn, modal, panel.open, restoreFocus, tab, threadKey]);
+
+  useEffect(() => {
+    if (!panel.open || tab?.kind !== "file") return;
+    const activeEl = document.activeElement;
+    if (!activeEl || activeEl === document.body || activeEl.closest("[hidden], [inert]")) {
+      document.querySelector<HTMLElement>(`#thread-inspector-panel [data-inspector-tab="${CSS.escape(tab.id)}"]`)?.focus({ preventScroll: true });
+    }
+  }, [panel.open, tab?.id, tab?.kind]);
+
+  const labeledTabs = panel.tabs.map(item =>
+    item.kind === "run-review"
+      ? { ...item, title: t("reviewTitle") }
+      : item.kind === "diff" && item.scope === "turn"
+        ? { ...item, title: item.turnNumber ? t("diffTurnNumber", { number: item.turnNumber }) : t("diffTurn") }
+        : item,
+  );
+  const otherTurnDiff = tab?.kind === "diff" && tab.scope === "turn"
+    ? labeledTabs.find(item => item.kind === "diff" && item.scope === "turn" && item.id !== tab.id && item.runId)
+    : undefined;
+  const switchTurn = otherTurnDiff && otherTurnDiff.kind === "diff" && otherTurnDiff.runId
+    ? { label: otherTurnDiff.title, onSwitch: () => actions.selectTab(threadKey, otherTurnDiff.id) }
+    : undefined;
+
   const [navigation, setNavigation] = useState<HTMLDivElement | null>(null);
   const mount = useCallback((node: HTMLDivElement | null) => {
     attach?.(node && navigation ? { node, threadKey, navigation } : null);
   }, [attach, threadKey, navigation]);
   const overlay = attach && (memberModal || modal);
+  const memberMount = attach ? (
+    <div
+      ref={mount}
+      hidden={panel.open && !activeMemberVisible}
+      className={panel.open
+        ? (activeMemberVisible ? "flex min-h-0 min-w-0 flex-1 flex-col empty:hidden" : "hidden")
+        : "flex min-h-0 w-[440px] max-w-full flex-1 empty:hidden"}
+    />
+  ) : null;
   return (<div id="member-inspector" role={overlay ? "dialog" : undefined} aria-modal={overlay || undefined}
     aria-label={overlay ? (memberModal ? "成员会话" : "检查器") : undefined}
     style={overlay ? { width: memberModal ? 440 : width } : undefined}
@@ -295,34 +391,47 @@ export function ThreadInspectorSurface({
         attach && !modal ? "flex min-h-0 shrink-0 flex-col" : "contents",
       attach && (panel.open ? "[&>#thread-inspector-panel]:flex-1" : "[&>#thread-inspector-panel]:hidden"),
     )}>
-    {attach && <>
-      <div ref={setNavigation} className="flex w-0 min-w-full shrink-0 overflow-x-auto empty:hidden" />
-      <div ref={mount} className={panel.open ? "hidden" : "flex min-h-0 w-[440px] max-w-full flex-1 empty:hidden"} />
-    </>}
+    {attach && <div ref={setNavigation} className="hidden" />}
+    {attach && !panel.open && !hasMemberTab && memberMount}
     <InspectorPanel
       {...panel}
-      tabs={panel.tabs.map(item => item.kind === "run-review" ? { ...item, title: t("reviewTitle") } :
-        item.kind === "diff" && item.scope === "turn" ? { ...item, title: t("diffTurn") } : item)}
+      tabs={labeledTabs}
       runReviewContent={(canRead || inspecting) && panel.open && tab?.kind === "run-review" &&
         <div key={threadKey} ref={runReviewTarget} data-review-owner={threadKey} className="flex min-h-0 flex-1 flex-col" />}
       modal={modal && !attach}
       width={width}
       resizeHandle={panel.open && <Handle />}
-      onQuickLaunch={action => { if (action === "diff") actions.openDiffTab(threadKey, "working"); }}
-      diffContent={canRead && panel.open && tab?.kind === "diff" && <DiffReview key={JSON.stringify([threadKey, binding.projectId, binding.worktreeId, tab.id])} binding={binding} threadId={threadKey} tab={tab} narrow={width < 560} />}
+      onQuickLaunch={canRead ? action => { if (action === "diff") actions.openDiffTab(threadKey, "working"); } : undefined}
+      diffContent={canRead && panel.open && tab?.kind === "diff" && (
+        <DiffReview
+          key={JSON.stringify([threadKey, binding.projectId, binding.worktreeId, tab.id])}
+          binding={binding}
+          threadId={threadKey}
+          tab={tab}
+          narrow={width < 560}
+          switchTurn={switchTurn}
+        />
+      )}
+      memberContent={attach && (panel.open || hasMemberTab) ? memberMount : undefined}
+      activeMemberVisible={activeMemberVisible}
       fileContents={path ? { [path]: content } : {}}
-      onRetryFile={() => void retry()}
-      onReloadFile={handleReloadFile}
+      onBackToSource={backFromFileTab || undefined}
+      onRetryFile={() => {
+        if (memberVisitKey && !sourceBinding) void memberAccess.refetch();
+        else void retry();
+      }}
+      onReloadFile={sourceBinding && !isStaticHtmlTab ? handleReloadFile : undefined}
       onCopyPath={value => void navigator.clipboard.writeText(value)}
-      onRevealFile={window.workloomDesktop && threadKey !== "__draft__" ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
+      onRevealFile={window.workloomDesktop && threadKey !== "__draft__" && !originRunId ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
       onClosePanel={() => {
         actions.setPanelOpen(threadKey, false);
         if (!inspecting) restoreFocus();
       }}
-      onCloseTab={id => actions.closeTab(threadKey, id)}
+      onCloseTab={id => closeTabWithReturn(id)}
       onSelectTab={id => actions.selectTab(threadKey, id)}
       onChangeViewMode={(id, mode) => actions.setFileViewMode(threadKey, id, mode)}
       renderMarkdown={(text, file) => renderMarkdown(text, file, sourceThread)}
+      renderStaticHtml={renderStaticHtml}
       livePreviews={livePreviews}
       activePreviewVisible={activePreviewVisible}
     /></div>

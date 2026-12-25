@@ -3,10 +3,10 @@ import { endNotification, enqueueNotification, recordResultAction, readDelegatio
 import { DELEGATION_ACTIVE_STATUSES, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
 import { matchesDelegation, toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type RequestedPolicy, type Run, type RuntimeMode } from "@workloom/contracts";
+import { isRuntimeModeAbove, deriveThreadTitle, type DelegationDeliverable, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type RequestedPolicy, type Run, type RuntimeMode } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
   buildRunAdoptionAndReceipt,
@@ -94,6 +94,51 @@ function toDelegationRecord(row: typeof delegations.$inferSelect): DelegationRec
 type Row = typeof delegations.$inferSelect;
 function toRecord(row: typeof delegations.$inferSelect): DelegationRecord {
   return toDelegationRecord(row);
+}
+
+function buildRegisteredDeliverables(
+  row: Row,
+  events: readonly { readonly payloadJson: string; readonly attemptId: string | null; readonly createdAt: string }[],
+  boundRunId: string,
+): DelegationDeliverable[] {
+  let turnId: string | undefined;
+  if (row.resultRefJson) {
+    try {
+      const ref = JSON.parse(row.resultRefJson) as Partial<DelegationResultMeta> & { turnId?: unknown };
+      if (ref.delegationId === row.id && ref.boundRunId === boundRunId && ref.boundAttemptId === row.boundAttemptId && typeof ref.turnId === "string" && ref.turnId) {
+        turnId = ref.turnId;
+      }
+    } catch {
+      // Ignore malformed legacy ref payloads.
+    }
+  }
+  const items: DelegationDeliverable[] = [];
+  for (const event of events) {
+    try {
+      const parsed = JSON.parse(event.payloadJson) as {
+        items?: readonly { kind?: unknown; ref?: unknown }[];
+        registeredAt?: unknown;
+      };
+      const registeredAt = typeof parsed.registeredAt === "string" ? parsed.registeredAt : event.createdAt;
+      for (const entry of parsed.items ?? []) {
+        if ((entry.kind !== "file" && entry.kind !== "pr_link") || typeof entry.ref !== "string" || !entry.ref) continue;
+        items.push({
+          kind: entry.kind,
+          ref: entry.ref,
+          source: "registered",
+          delegationId: row.id,
+          childThreadId: row.childThreadId,
+          boundRunId,
+          boundAttemptId: event.attemptId ?? row.boundAttemptId,
+          ...(turnId ? { turnId } : {}),
+          registeredAt,
+        });
+      }
+    } catch {
+      // Ignore malformed audit entries.
+    }
+  }
+  return items;
 }
 
 function readLatestDispositions(db: SqliteDb, delegationIds: readonly string[]): Map<string, DelegationResultDispositionRecord> {
@@ -1074,6 +1119,101 @@ export function createDelegationStore(db: SqliteDb) {
         }).run();
         publishDelegationEvent(tx, row, at);
         return record;
+      });
+    },
+
+    listRegisteredDeliverables(delegationId: string, boundRunId: string): DelegationDeliverable[] {
+      return withReadTx(db.$client, () => {
+        const row = db.select().from(delegations).where(eq(delegations.id, delegationId)).get();
+        if (!row) return [];
+        const events = db.select({
+          payloadJson: delegationAuditEvents.payloadJson,
+          attemptId: delegationAuditEvents.attemptId,
+          createdAt: delegationAuditEvents.createdAt,
+        }).from(delegationAuditEvents)
+          .where(and(
+            eq(delegationAuditEvents.delegationId, delegationId),
+            eq(delegationAuditEvents.eventKind, "deliverable_registered"),
+            eq(delegationAuditEvents.runId, boundRunId),
+          ))
+          .orderBy(asc(delegationAuditEvents.createdAt), sql`${delegationAuditEvents}.rowid`)
+          .all();
+        return buildRegisteredDeliverables(row, events, boundRunId);
+      });
+    },
+
+    registerDeliverables(
+      delegationId: string,
+      input: {
+        readonly requestKey: string;
+        readonly boundRunId: string;
+        readonly items: readonly { readonly kind: "file" | "pr_link"; readonly ref: string }[];
+      },
+      at: string,
+    ): DelegationDeliverable[] | null {
+      return withWriteTx(db, tx => {
+        const row = tx.select().from(delegations).where(eq(delegations.id, delegationId)).get();
+        if (!row) return null;
+        if (row.boundRunId !== input.boundRunId) {
+          throw new RuntimeError("Runtime:QueueConflict", "boundRunId 与当前委派运行不匹配");
+        }
+        if (row.status === "cancelled") {
+          throw new RuntimeError("Runtime:PolicyNotAllowed", "已取消的委派不可登记产出");
+        }
+        const payloadHash = createHash("sha256")
+          .update(JSON.stringify({ boundRunId: input.boundRunId, items: input.items }))
+          .digest("hex");
+        const existingEvents = tx.select({
+          payloadJson: delegationAuditEvents.payloadJson,
+          attemptId: delegationAuditEvents.attemptId,
+          createdAt: delegationAuditEvents.createdAt,
+        }).from(delegationAuditEvents)
+          .where(and(
+            eq(delegationAuditEvents.delegationId, row.id),
+            eq(delegationAuditEvents.eventKind, "deliverable_registered"),
+            eq(delegationAuditEvents.runId, input.boundRunId),
+          ))
+          .orderBy(asc(delegationAuditEvents.createdAt), sql`${delegationAuditEvents}.rowid`)
+          .all();
+        for (const event of existingEvents) {
+          try {
+            const parsed = JSON.parse(event.payloadJson) as {
+              requestKey?: unknown;
+              payloadHash?: unknown;
+            };
+            if (parsed.requestKey === input.requestKey) {
+              if (parsed.payloadHash !== payloadHash) {
+                throw new DelegationAdmissionError("request_key_conflict", "Request key reused with different deliverables payload");
+              }
+              return buildRegisteredDeliverables(row, existingEvents, input.boundRunId);
+            }
+          } catch (error) {
+            if (error instanceof DelegationAdmissionError) throw error;
+          }
+        }
+        const newEvent = {
+          payloadJson: JSON.stringify({
+            requestKey: input.requestKey,
+            boundRunId: input.boundRunId,
+            payloadHash,
+            items: input.items,
+            registeredAt: at,
+          }),
+          attemptId: row.boundAttemptId,
+          createdAt: at,
+        };
+        tx.insert(delegationAuditEvents).values({
+          id: randomUUID(),
+          delegationId: row.id,
+          eventKind: "deliverable_registered",
+          runId: input.boundRunId,
+          attemptId: row.boundAttemptId,
+          payloadJson: newEvent.payloadJson,
+          createdAt: at,
+        }).run();
+        const updated = tx.update(delegations).set({ updatedAt: at }).where(eq(delegations.id, row.id)).returning().get() ?? row;
+        publishDelegationEvent(tx, updated, at);
+        return buildRegisteredDeliverables(updated, [...existingEvents, newEvent], input.boundRunId);
       });
     },
   };

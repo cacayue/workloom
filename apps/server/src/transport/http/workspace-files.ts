@@ -4,6 +4,7 @@ import { pipeline } from "node:stream/promises";
 import { basename, extname } from "node:path";
 import { WORKSPACE_FILE_MAX_BYTES, type WorkspaceFileErrorResponse, type WorkspaceFileReadResponse } from "@workloom/contracts";
 import { openWorkspaceFile } from "../../runtime/workspace-file-guard.ts";
+import { readCheckpointFile } from "../../runtime/git-diff-summary.ts";
 import { isLoopbackOrigin } from "./write-guard.ts";
 
 const types: Record<string, string> = { ".html": "text/html", ".htm": "text/html", ".md": "text/markdown", ".markdown": "text/markdown", ".json": "application/json" };
@@ -252,7 +253,30 @@ export async function serveWorkspaceFile(
     const threadId = decodeURIComponent(match[1]!);
     const root = await workspaceRoot(threadId);
     if (!root) return missing();
-    const path = new URL(req.url!, "http://localhost").searchParams.get("path") ?? "";
+    const parsedUrl = new URL(req.url!, "http://localhost");
+    const path = parsedUrl.searchParams.get("path") ?? "";
+    const runId = parsedUrl.searchParams.get("runId") ?? undefined;
+    if (runId !== undefined) {
+      if (reveal) return send(403, { code: "OUT_OF_SCOPE", message: "历史快照不支持在本地目录定位" });
+      const download = Boolean(match[2]);
+      const limit = download ? 50 * 1024 * 1024 : WORKSPACE_FILE_MAX_BYTES;
+      const snapshot = await readCheckpointFile(root, threadId, runId, path, limit, "after");
+      if (snapshot.kind === "forbidden") return send(403, { code: "OUT_OF_SCOPE", message: "路径超出工作区范围" });
+      if (snapshot.kind === "too_large") return send(413, { code: "TOO_LARGE", message: download ? "文件超过 50 MiB" : "文件超过 2 MiB" });
+      if (snapshot.kind !== "ready") return missing();
+      if (download) {
+        const name = basename(snapshot.path);
+        const encoded = encodeURIComponent(name).replace(/['()*]/g, char => "%" + char.charCodeAt(0).toString(16));
+        res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": snapshot.sizeBytes,
+          "Content-Disposition": `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, "_")}"; filename*=UTF-8''${encoded}`,
+          "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" }).end(snapshot.data);
+        return true;
+      }
+      if (snapshot.data.subarray(0, 8192).includes(0)) return send(415, { code: "BINARY", message: "文件包含二进制内容" });
+      const mimeType = types[extname(snapshot.path).toLowerCase()] ?? "text/plain";
+      // Never issue an interactive previewUrl for historical snapshots so HTML reports remain strictly static.
+      return send(200, { path: snapshot.path, content: snapshot.data.toString("utf8"), sizeBytes: snapshot.sizeBytes, mimeType, snapshotRunId: runId });
+    }
     const file = await openWorkspaceFile(root, path);
     try {
       if (reveal) {

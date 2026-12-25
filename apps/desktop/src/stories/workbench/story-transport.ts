@@ -410,8 +410,26 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       if (path.endsWith("/delegations")) return json(threadsContract.listDelegations["~orpc"].outputSchema, delegations);
       if (path.endsWith("/result")) {
         const result = team.results[path.split("/").at(-2)!];
+        const task = delegations?.items.find(item => item.id === result?.delegationId);
         return json(threadsContract.readDelegationResult["~orpc"].outputSchema,
-          options.jointReview && result?.handle === "export-suffix" ? { ...result, refs: [...result.refs, "report.html"] } : result);
+          options.jointReview && result?.handle === "export-suffix" && task?.boundRunId
+            ? {
+                ...result,
+                deliverables: [
+                  ...(result.deliverables ?? []),
+                  {
+                    kind: "file" as const,
+                    ref: "report.html",
+                    source: "checkpoint" as const,
+                    delegationId: task.id,
+                    childThreadId: task.childThreadId,
+                    boundRunId: task.boundRunId,
+                    boundAttemptId: task.boundAttemptId,
+                    status: "added" as const,
+                  },
+                ],
+              }
+            : result);
       }
       if (path.includes("/members/")) return json(threadsContract.readMemberDetail["~orpc"].outputSchema, {
         member: members.find(item => item.childThreadId === path.split("/").at(-1)), runs: [], readable: true,

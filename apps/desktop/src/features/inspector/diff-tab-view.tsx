@@ -30,11 +30,15 @@ import {
 import { DiffFileHeader } from "./diff-file-header";
 import { MiniTree } from "./diff-mini-tree";
 import { DiffFileBody } from "./diff-file-body";
+import { DiffStatusBars } from "./diff-status-bars";
 
 const EMPTY_FILES: readonly DiffFileStat[] = [];
 
 export interface DiffTabViewProps {
   readonly allowTurn?: boolean;
+  readonly threadId?: string | undefined;
+  readonly runId?: string | undefined;
+  readonly switchTurn?: { readonly label: string; readonly onSwitch: () => void } | undefined;
   readonly scope: DiffScope;
   readonly viewMode: DiffViewMode;
   readonly summaryStatus: "loading" | "ready" | "error" | "not_git";
@@ -54,6 +58,9 @@ export interface DiffTabViewProps {
 
 export function DiffTabView({
   scope, allowTurn = true,
+  threadId,
+  runId,
+  switchTurn,
   viewMode,
   summaryStatus,
   summary,
@@ -171,10 +178,10 @@ export function DiffTabView({
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-2.5">
         <div className="flex min-w-0 items-center gap-2">
           {turnScope ? <>
-            <Button size="sm" aria-pressed={single} onClick={() => setSingle(!single)}>{single ? "全部" : "单文件"}</Button>
-            <Button size="sm" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>换行</Button>
-            <Button size="sm" aria-pressed={numbers} onClick={() => setNumbers(!numbers)}>行号</Button>
-            <Button size="sm" onClick={() => document.fullscreenElement ? void document.exitFullscreen() : void panelRef.current?.requestFullscreen()}>专注</Button>
+            <Button size="sm" aria-pressed={single} onClick={() => setSingle(!single)}>{single ? t("diffAllFiles") : t("diffSingleFile")}</Button>
+            <Button size="sm" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>{t("diffWrap")}</Button>
+            <Button size="sm" aria-pressed={numbers} onClick={() => setNumbers(!numbers)}>{t("diffNumbers")}</Button>
+            <Button size="sm" onClick={() => document.fullscreenElement ? void document.exitFullscreen() : void panelRef.current?.requestFullscreen()}>{t("diffFocus")}</Button>
           </> : <fieldset
             aria-label={t("diffScope")}
             className="inline-flex items-center rounded-sm border border-hairline bg-canvas p-0.5"
@@ -276,6 +283,7 @@ export function DiffTabView({
         </div>
       </div>
 
+      <DiffStatusBars turnScope={turnScope} summaryStatus={summaryStatus} summary={summary} switchTurn={switchTurn} />
       {narrow && summaryStatus === "ready" && files.length > 0 && (
         <div className="shrink-0 border-b border-hairline px-2.5 py-1">
           <Picker size="sm" aria-label={t("diffTree")} placeholder={t("diffTree")}
@@ -374,6 +382,8 @@ export function DiffTabView({
                         file={file}
                         payload={patches[file.path]}
                         viewMode={effectiveViewMode}
+                        threadId={threadId}
+                        runId={turnScope ? runId : undefined}
                         onOpenSourceFile={onOpenSourceFile}
                         onRetryPatch={onRequestPatch}
                       />

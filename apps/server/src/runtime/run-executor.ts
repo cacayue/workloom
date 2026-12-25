@@ -15,6 +15,7 @@ import type {
   IsoDateTime,
   PendingRequest,
   RuntimeRequestAnswer,
+  RuntimeRequestDecisionRecord,
   ProviderThreadId,
   CancelRunResult,
 } from "@workloom/contracts";
@@ -67,7 +68,7 @@ export interface RunExecutorShape {
   readonly steerTarget: (threadId: string, target?: ModelSelection | string, expectedRunId?: RunId) => string | undefined;
   readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[], skills?: ProviderTurnInput["skills"]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
-  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<void>;
+  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<RuntimeRequestDecisionRecord | undefined>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & Pick<ProviderTurnInput, "skills"> & { blocks: Effect.Effect<readonly HostInstructionBlock[]>; continuity?: ContinuityIntentMeta }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;

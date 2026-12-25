@@ -1,10 +1,432 @@
 import { Collapsible } from "@base-ui/react/collapsible";
-import { Check, ChevronDown, LoaderCircle } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, LoaderCircle, ShieldCheck, Users } from "lucide-react";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
+import { StatusDot } from "@/components/ui/badge";
+import { cn } from "@/lib/cn";
 import type { LivePlan, ThreadToolCall } from "@workloom/contracts";
-import { Children, type ReactNode } from "react";
+import { Children, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RevealFold } from "./assistant-turn-footer";
+import type { TaskRunStatus } from "./task-progress-card";
+
+export interface FocusStepTarget {
+  readonly toolCallId?: string | undefined;
+  readonly attemptId?: string | undefined;
+}
+
+export interface FocusStepRequest extends FocusStepTarget {
+  readonly stepNumber: number;
+  readonly seq: number;
+}
+
+export type ProcessTraceEntry =
+  | {
+      readonly id: string;
+      readonly kind: "call";
+      readonly stepNumber: number;
+      readonly call: ThreadToolCall;
+      readonly attemptId?: string | undefined;
+    }
+  | {
+      readonly id: string;
+      readonly kind: "reasoning";
+      readonly node: ReactNode;
+    }
+  | {
+      readonly id: string;
+      readonly kind: "boundary";
+      readonly boundaryKind: "approval" | "member";
+      readonly label: string;
+    };
+
+type GroupedItem =
+  | { kind: "boundary"; entry: Extract<ProcessTraceEntry, { kind: "boundary" }> }
+  | { kind: "reasoning"; entry: Extract<ProcessTraceEntry, { kind: "reasoning" }> }
+  | {
+      kind: "group";
+      key: string;
+      name: string;
+      actionKind: ThreadToolCall["actionKind"];
+      items: { stepNumber: number; call: ThreadToolCall; attemptId?: string | undefined }[];
+    };
+
+function actionGroupLabel(
+  name: string,
+  actionKind: ThreadToolCall["actionKind"],
+  t: ReturnType<typeof useTranslation<"workbench">>["t"],
+): string {
+  const kind = actionKind ?? name;
+  if (kind === "read") return t("processActionRead");
+  if (kind === "command" || kind === "bash") return t("processActionBash");
+  if (kind === "edit") return t("processActionEdit");
+  if (kind === "write") return t("processActionWrite");
+  if (kind === "search") return t("processActionSearch");
+  if (kind === "web") return t("processActionWeb");
+  if (kind === "mcp") return t("processActionMcp");
+  return name;
+}
+
+function groupTraceEntries(entries: readonly ProcessTraceEntry[]): GroupedItem[] {
+  const result: GroupedItem[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "boundary") {
+      result.push({ kind: "boundary", entry });
+      continue;
+    }
+    if (entry.kind === "reasoning") {
+      result.push({ kind: "reasoning", entry });
+      continue;
+    }
+    const { call, stepNumber, attemptId } = entry;
+    const last = result.at(-1);
+    const prevEntry = last?.kind === "group" ? last.items.at(-1) : undefined;
+    const prev = prevEntry?.call;
+    // Never merge across attempts, failure/declined, reasoning, approval, or member boundaries.
+    const canMerge =
+      last?.kind === "group" &&
+      prev &&
+      prevEntry.attemptId === attemptId &&
+      prev.name === call.name &&
+      prev.providerTurnId === call.providerTurnId &&
+      prev.status === "completed" &&
+      (call.status === "completed" || call.status === "running");
+    if (canMerge) {
+      last.items.push({ stepNumber, call, attemptId });
+    } else {
+      result.push({
+        kind: "group",
+        key: entry.id,
+        name: call.name,
+        actionKind: call.actionKind,
+        items: [{ stepNumber, call, attemptId }],
+      });
+    }
+  }
+  return result;
+}
+
+function CallDetailsRow({
+  stepNumber,
+  call,
+  attemptId,
+}: {
+  stepNumber: number;
+  call: ThreadToolCall;
+  attemptId?: string | undefined;
+}) {
+  const { t } = useTranslation("workbench");
+  const detail = call.detail;
+  const isFailure = call.status === "failed" || call.status === "declined";
+  const label = call.target ?? call.title ?? call.name;
+  return (
+    <details
+      className="review-fold"
+      data-call={call.toolCallId}
+      data-attempt-id={attemptId}
+      data-step-number={stepNumber}
+      data-find-item={`tool_call:${call.toolCallId}`}
+    >
+      <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-xs hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
+        <span className="shrink-0 tabular-nums text-muted">
+          {t("processStepNumber", { step: stepNumber })}
+        </span>
+        <span className="shrink-0 font-mono-code text-[11px] text-secondary">{call.name}</span>
+        <span data-i18n-preserve className="min-w-0 truncate text-primary" title={label}>
+          {label}
+        </span>
+        {call.status === "failed" && (
+          <span className="ml-auto shrink-0 text-danger">{t("processStatusFailed")}</span>
+        )}
+        {call.status === "declined" && (
+          <span className="ml-auto shrink-0 text-muted">{t("processStatusStopped")}</span>
+        )}
+        {call.status === "running" && (
+          <span className="ml-auto shrink-0 text-sage">{t("processStatusRunning")}</span>
+        )}
+      </summary>
+      <div
+        className={cn(
+          "mt-1 space-y-1.5 rounded-md border px-3 py-2 text-xs",
+          isFailure ? "border-danger/30 bg-danger-soft/40" : "border-hairline bg-subtle",
+        )}
+      >
+        {detail?.inputSummary && (
+          <p data-i18n-preserve className="text-secondary">
+            <span className="text-muted">{t("processInputLabel")}</span>
+            {detail.inputSummary}
+          </p>
+        )}
+        {detail?.command && (
+          <code data-i18n-preserve className="block break-all font-mono-code text-[11px] text-primary">
+            $ {detail.command}
+          </code>
+        )}
+        {detail?.output && (
+          <pre
+            data-i18n-preserve
+            className={cn(
+              "max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono-code text-[11px]",
+              isFailure ? "text-danger" : "text-primary",
+            )}
+          >
+            {detail.output}
+          </pre>
+        )}
+        {detail?.diff && (
+          <pre
+            data-i18n-preserve
+            className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono-code text-[11px] text-secondary"
+          >
+            {detail.diff}
+          </pre>
+        )}
+        {detail?.exitCode !== undefined && (
+          <p className={cn("tabular-nums", detail.exitCode !== 0 ? "text-danger" : "text-muted")}>
+            {t("exitCode", { code: detail.exitCode })}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+export function ProcessTrace({
+  entries,
+  durationLabel,
+  runStatus,
+  approvalPending,
+  stopping = false,
+  offline = false,
+  latestActionText,
+  expanded,
+  onExpandedChange,
+  focusStepRequest,
+  onFocusStep,
+  deferred = false,
+  extraFooter,
+}: {
+  entries: readonly ProcessTraceEntry[];
+  durationLabel: ReactNode;
+  runStatus: TaskRunStatus;
+  approvalPending: boolean;
+  stopping?: boolean | undefined;
+  offline?: boolean | undefined;
+  latestActionText: string;
+  expanded: boolean;
+  onExpandedChange: (open: boolean) => void;
+  focusStepRequest: FocusStepRequest | null;
+  onFocusStep: (stepNumber: number, target?: FocusStepTarget) => void;
+  deferred?: boolean | undefined;
+  extraFooter?: ReactNode;
+}) {
+  const { t } = useTranslation("workbench");
+  const listRef = useRef<HTMLDivElement>(null);
+  const grouped = useMemo(() => groupTraceEntries(entries), [entries]);
+  const failedSteps = useMemo(
+    () =>
+      entries
+        .filter(
+          (entry): entry is Extract<ProcessTraceEntry, { kind: "call" }> =>
+            entry.kind === "call" && entry.call.status === "failed",
+        )
+        .map((entry) => ({
+          stepNumber: entry.stepNumber,
+          toolCallId: entry.call.toolCallId,
+          attemptId: entry.attemptId,
+        })),
+    [entries],
+  );
+  const callCount = useMemo(
+    () => entries.filter((entry) => entry.kind === "call").length,
+    [entries],
+  );
+  const expandable = entries.length > 0 || Children.toArray(extraFooter).length > 0 || deferred;
+  const isActive = (runStatus === "running" || runStatus === "finalizing") && !stopping && !offline;
+  const showSweep = isActive && !approvalPending;
+  const firstFailed = failedSteps[0];
+
+  useEffect(() => {
+    if (!focusStepRequest || !expanded || deferred) return;
+    const id = requestAnimationFrame(() => {
+      const container = listRef.current;
+      if (!container) return;
+      // A delayed history page can change step numbers. Never substitute another attempt's call.
+      const details = Array.from(container.querySelectorAll<HTMLDetailsElement>("details[data-call]")).find(el =>
+        el.dataset.attemptId === focusStepRequest.attemptId &&
+        (focusStepRequest.toolCallId !== undefined
+          ? el.dataset.call === focusStepRequest.toolCallId
+          : el.dataset.stepNumber === String(focusStepRequest.stepNumber)),
+      );
+      if (!details) return;
+      details.open = true;
+      const parentGroup = details.parentElement?.closest("details");
+      if (parentGroup) parentGroup.open = true;
+      details.scrollIntoView({ block: "nearest" });
+      details.querySelector("summary")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [focusStepRequest, expanded, deferred]);
+
+  const headerContent = (
+    <>
+      <StatusDot
+        tone={
+          runStatus === "failed"
+            ? "danger"
+            : offline || (approvalPending && runStatus === "running")
+              ? "amber"
+              : isActive
+                ? "sage"
+                : "muted"
+        }
+        pulse={showSweep}
+      />
+      <span className="tabular-nums">{durationLabel}</span>
+      {callCount > 0 && (
+        <span className="text-xs text-muted tabular-nums">
+          · {t("processStepsCount", { count: callCount })}
+        </span>
+      )}
+    </>
+  );
+
+  return (
+    <div className="border-b border-hairline pb-2 text-sm text-secondary">
+      <Collapsible.Root open={expandable && expanded} onOpenChange={onExpandedChange}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {expandable ? (
+            <Collapsible.Trigger className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
+              {headerContent}
+              <ChevronDown
+                aria-hidden
+                className="size-3.5 shrink-0 text-muted transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+              />
+            </Collapsible.Trigger>
+          ) : (
+            <span className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm">
+              {headerContent}
+            </span>
+          )}
+
+          {firstFailed && (
+            <button
+              type="button"
+              onClick={() =>
+                onFocusStep(firstFailed.stepNumber, {
+                  toolCallId: firstFailed.toolCallId,
+                  attemptId: firstFailed.attemptId,
+                })
+              }
+              className="inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-danger hover:bg-danger-soft/60 focus-visible:outline-1 focus-visible:outline-offset-1"
+            >
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+              <span className="tabular-nums">
+                {t("processFailuresLocate", {
+                  count: failedSteps.length,
+                  step: firstFailed.stepNumber,
+                })}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {!approvalPending && latestActionText && (
+          <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-secondary">
+            <span
+              data-i18n-preserve
+              title={latestActionText}
+              className={cn("min-w-0 truncate", showSweep && "review-action")}
+            >
+              {latestActionText}
+            </span>
+          </div>
+        )}
+
+        {expandable && (
+          <CollapsiblePanel keepMounted>
+            <div
+              ref={listRef}
+              className="mt-2 space-y-1 border-l border-tree-guide pl-2.5 text-xs text-secondary"
+              aria-label={t("processTraceLabel")}
+            >
+              {grouped.map((item) => {
+                if (item.kind === "boundary") {
+                  const isApproval = item.entry.boundaryKind === "approval";
+                  const Icon = isApproval ? ShieldCheck : Users;
+                  return (
+                    <div
+                      key={item.entry.id}
+                      role="note"
+                      className={cn(
+                        "my-1.5 flex items-center gap-1.5 rounded-sm px-2 py-1 text-[11px]",
+                        isApproval ? "bg-amber-soft/50 text-amber" : "bg-subtle text-secondary",
+                      )}
+                    >
+                      <Icon className="size-3.5 shrink-0" aria-hidden />
+                      <span data-i18n-preserve>{item.entry.label}</span>
+                    </div>
+                  );
+                }
+                if (item.kind === "reasoning") {
+                  return (
+                    <div data-find-item={item.entry.id} key={item.entry.id}>
+                      {item.entry.node}
+                    </div>
+                  );
+                }
+                const first = item.items[0]!;
+                const last = item.items.at(-1)!;
+                if (
+                  first.call.status === "failed" ||
+                  first.call.status === "declined" ||
+                  item.items.length === 1
+                ) {
+                  return (
+                    <CallDetailsRow
+                      key={item.key}
+                      stepNumber={first.stepNumber}
+                      call={first.call}
+                      attemptId={first.attemptId}
+                    />
+                  );
+                }
+                return (
+                  <details className="review-fold" key={item.key}>
+                    <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
+                      <span className="w-16 shrink-0 tabular-nums text-muted">
+                        {t("processStepRange", {
+                          from: first.stepNumber,
+                          to: last.stepNumber,
+                        })}
+                      </span>
+                      <span className="text-primary">
+                        {actionGroupLabel(item.name, item.actionKind, t)}
+                      </span>
+                      <span className="tabular-nums text-muted">
+                        · {t("processRepeatCount", { count: item.items.length })}
+                      </span>
+                    </summary>
+                    <div className="mt-1 space-y-1 border-l border-hairline pl-3">
+                      {item.items.map((sub) => (
+                        <CallDetailsRow
+                          key={`${sub.attemptId ?? ""}:${sub.call.toolCallId}`}
+                          stepNumber={sub.stepNumber}
+                          call={sub.call}
+                          attemptId={sub.attemptId}
+                        />
+                      ))}
+                    </div>
+                  </details>
+                );
+              })}
+              {extraFooter}
+            </div>
+          </CollapsiblePanel>
+        )}
+      </Collapsible.Root>
+    </div>
+  );
+}
 
 export function UserProgress({
   calls,

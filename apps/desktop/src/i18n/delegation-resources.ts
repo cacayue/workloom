@@ -49,6 +49,7 @@ export const delegationResources = {
     delegationPresetLabel: "执行预设",
     delegationModeLabel: "运行权限",
     delegationSkillsHeading: "Skill 回执",
+    delegationUnreadCount_other: "新消息 {{count}}",
   },
   en: {
     delegationResultRetry: "Retry",
@@ -103,5 +104,7 @@ export const delegationResources = {
     delegationPresetLabel: "Preset",
     delegationModeLabel: "Runtime mode",
     delegationSkillsHeading: "Skill receipts",
+    delegationUnreadCount_one: "{{count}} new",
+    delegationUnreadCount_other: "{{count}} new",
   },
 } as const;

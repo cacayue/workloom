@@ -5,7 +5,7 @@ import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
 import { canClaimCheckout, createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
-import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, runtimeRequestDecisionRecordSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isMaintenanceCommand } from "@workloom/contracts";
@@ -14,7 +14,7 @@ import type { HostExecutionStore, RestartCandidate } from "../../shared/ports/ru
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
-import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
 import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
@@ -354,6 +354,38 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         startedAt: old?.startedAt ?? entry.startedAt, ...(entry.finishedAt && { finishedAt: entry.finishedAt }) };
       appendThreadEvent(db, threadId, { kind: "timelineItemRecorded", runId, item }, item.finishedAt ?? item.startedAt);
       return item;
+    }),
+    recordPlanSnapshot: ({ threadId, runId, attemptId, plan, at }) => withWriteTx(db, db => {
+      const parsed = livePlanSchema.safeParse(plan);
+      if (!parsed.success) return null;
+      const owned = db.select({ id: attempts.id }).from(attempts)
+        .innerJoin(runs, eq(attempts.runId, runs.id))
+        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId), eq(runs.threadId, threadId)))
+        .get();
+      if (!owned) return null;
+      const existing = planProjection(db, threadId, runId)[attemptId];
+      if (existing && JSON.stringify(existing.plan) === JSON.stringify(parsed.data)) return existing;
+      const revision = (existing?.revision ?? 0) + 1;
+      appendThreadEvent(db, threadId, { kind: "planUpdated", runId, attemptId, revision, plan: parsed.data }, at);
+      return { runId, attemptId, revision, plan: parsed.data, updatedAt: at };
+    }),
+    recordRequestDecision: ({ threadId, decision }) => withWriteTx(db, db => {
+      const parsed = runtimeRequestDecisionRecordSchema.safeParse(decision);
+      if (!parsed.success) return null;
+      const owned = db.select({ id: attempts.id }).from(attempts)
+        .innerJoin(runs, eq(attempts.runId, runs.id))
+        .where(and(
+          eq(attempts.id, parsed.data.attemptId),
+          eq(attempts.runId, parsed.data.runId),
+          eq(runs.threadId, threadId),
+        ))
+        .get();
+      if (!owned) return null;
+      const existing = requestDecisionProjection(db, threadId, parsed.data.runId)
+        .find(item => item.attemptId === parsed.data.attemptId && item.requestId === parsed.data.requestId);
+      if (existing) return existing;
+      appendThreadEvent(db, threadId, { kind: "requestDecided", decision: parsed.data }, parsed.data.decidedAt);
+      return parsed.data;
     }),
     claimNext: (at, options) => withWriteTx(db, db => {
       const candidates = db.select({
