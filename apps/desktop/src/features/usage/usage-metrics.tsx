@@ -136,8 +136,16 @@ export function UsageMetrics({ data, metric }: Props) {
     provider: data.byProvider.find(p => p.instanceId === m.instanceId)?.displayName,
   })) : data.byDay.map(day => ({ key: day.date, label: day.date, driver: undefined, provider: undefined, usage: day.totals })))
     .sort((a, b) => (b.usage[metric] ?? -1) - (a.usage[metric] ?? -1));
+  const sessionCosts = metric === "costUsd" && data.attempts?.flatMap(row =>
+    row.sessionCosts?.map(cost => ({ ...cost, attemptId: row.attemptId, instanceId: row.instanceId })) ?? []);
   const separate = data.attempts?.filter(row => row.issues.includes("parent_scope_unknown"));
   return <div className="space-y-5 tabular-nums">
+    {sessionCosts && sessionCosts.length > 0 && <details>
+      <summary className="cursor-pointer">{t("usageSessionCosts")}</summary>
+      {sessionCosts.map(row => <p key={JSON.stringify([row.attemptId, row.at, row.currency, row.amount])}>
+        {row.instanceId} · {row.attemptId} · {row.at} · {row.currency} {row.amount}
+      </p>)}
+    </details>}
     {!!separate?.length && <ul className="space-y-1 text-secondary">
       {separate.map(row => <li key={row.attemptId} className="flex justify-between gap-3">
         <span>{row.instanceId} · {row.actualModel ?? t("usageUnknown")} · {row.attemptId}</span>

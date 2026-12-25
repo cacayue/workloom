@@ -133,6 +133,7 @@ export const usageSummaryResponseSchema = z.object({
     attemptId: z.string(), runId: z.string(), threadId: z.string(), inputId: z.string(),
     projectId: z.string().nullable(), instanceId: z.string(), requestedModel: z.string(),
     actualModel: z.string().nullable(), outcome: z.string(), dispatchedAt: timestamp,
+    sessionCosts: z.array(z.object({ amount: z.number(), currency: z.string().regex(/^[A-Z]{3}$/), at: timestamp })).exactOptional(),
     issues: z.array(z.string()), usage: usageAggregateSchema,
   })).exactOptional(),
   byProject: z.array(z.object({ projectId: z.string().nullable(), usage: usageAggregateSchema })).exactOptional(),

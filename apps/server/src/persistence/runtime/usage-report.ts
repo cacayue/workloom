@@ -46,7 +46,8 @@ export function usageReport(db: SqliteDb, {
     const result = facts.length ? calculateUsage(facts) : null;
     const issues = result?.issues ?? [row.legacy ? "legacy_summary_only" : "no_observations"];
     const actualModel = result?.actualModel ?? null;
-    return { ...row, actualModel, model: actualModel ?? (issues.includes("mixed_models") ? "mixed" : "unknown"),
+    const sessionCosts = facts.flatMap(f => f.usage.sessionCost ? [{ ...f.usage.sessionCost, at: f.at }] : []);
+    return { ...row, ...(sessionCosts.length && { sessionCosts }), actualModel, model: actualModel ?? (issues.includes("mixed_models") ? "mixed" : "unknown"),
       issues, usage: result?.usage, costs: result?.costs, total: result?.totalTokens ?? null };
   }).filter(row => !model || row.model === model);
   type Rows = typeof entries;
@@ -63,8 +64,9 @@ export function usageReport(db: SqliteDb, {
     const base = aggregateAttemptUsages(counted);
     const reportedUsd = sum(counted.map(row => row.costs?.reportedUsd ?? null));
     const estimatedUsd = sum(counted.map(row => row.costs?.estimatedUsd ?? null));
-    const unknownCostCount = group.filter(row => excluded(row) || (row.costs?.hasUnknown ?? true)).length;
-    const knownTokensCount = counted.filter(row => row.total !== null).length;
+    // Separate billing evidence is still known, even when it cannot be added to the parent.
+    const unknownCostCount = group.filter(row => row.costs?.hasUnknown ?? true).length;
+    const knownTokensCount = group.filter(row => row.total !== null).length;
     return { ...base, runCount: runIds.size, attemptCount: group.length,
       failedAttemptCount: group.filter(row => ["failed", "rejected", "notSent"].includes(row.outcome)).length,
       totalTokens: sum(counted.map(row => row.total)), knownTokensCount, unknownTokensCount: group.length - knownTokensCount,

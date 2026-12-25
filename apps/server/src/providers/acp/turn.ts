@@ -146,7 +146,18 @@ export function begin(
       publish({ ...envelope(), type: "turn.plan", plan: Array.from(plans.values()).flat() });
       return;
     }
-    if (u.sessionUpdate === "usage_update")
+    if (u.sessionUpdate === "usage_update") {
+      // ACP reports a session total, not an incremental price for this prompt.
+      if (u.cost) {
+        const { amount, currency } = u.cost;
+        const stamp = envelope();
+        publish({ ...stamp, type: "turn.usage",
+          usage: { status: "unknown", inputTokens: null, outputTokens: null, cachedReadTokens: null,
+            cacheIncludedInInput: "unknown", costUsd: null, costSource: "unknown", updatedAt: stamp.at },
+          observation: { kind: "session_cost", source: "acp_session", scope: "session",
+            eventId: JSON.stringify([currency, amount]), sessionCost: { amount, currency }, counters: null, actualModel: null },
+        });
+      }
       publish({
         ...envelope(),
         type: "session.notice",
@@ -158,6 +169,7 @@ export function begin(
           message: u.used + " / " + u.size,
         },
       });
+    }
     if (
       u.sessionUpdate === "agent_message_chunk" &&
       u.content.type === "text"

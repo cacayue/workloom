@@ -22,10 +22,11 @@ export interface UsageCounters {
 
 /** A source event is scoped to one Attempt and providerSessionId (the execution generation). */
 export interface ProviderUsageObservation {
-  readonly source: "codex_token_usage" | "codex_reroute" | "pi_session_stats" | "pi_response" | "acp_prompt" | "unknown";
+  readonly source: "codex_token_usage" | "codex_reroute" | "pi_session_stats" | "pi_response" | "acp_prompt" | "acp_session" | "unknown";
   readonly eventId: string;
-  readonly scope: "thread" | "attempt" | "response" | "unknown";
-  readonly kind: "thread_cumulative" | "attempt_cumulative" | "attempt_total" | "terminal_delta" | "increment" | "last" | "model" | "unknown";
+  readonly scope: "thread" | "attempt" | "response" | "session" | "unknown";
+  readonly kind: "thread_cumulative" | "attempt_cumulative" | "attempt_total" | "terminal_delta" | "increment" | "last" | "model" | "session_cost" | "unknown";
+  readonly sessionCost?: { readonly amount: number; readonly currency: string };
   readonly actualModel: string | null;
   readonly counters: UsageCounters | null;
   readonly baseline?: UsageCounters | null;

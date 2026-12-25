@@ -25,8 +25,13 @@ export function recordAttemptUsage(tx: WriteTxDb, input: Input) {
   if (observation) {
     const { session, turn, at, kind, scope, source, eventId, actualModel, reason } = observation;
     if (owner.session !== session || (owner.turn !== null && owner.turn !== turn)) return;
+    const cost = observation.sessionCost;
+    const sessionCost = kind === "session_cost" && source === "acp_session" && scope === "session" &&
+      cost && /^[A-Z]{3}$/.test(cost.currency) && Number.isFinite(cost.amount)
+      ? { amount: cost.amount, currency: cost.currency } : undefined;
     const inserted = tx.insert(usageObservations).values({
-      attemptId, session, turn, at, kind, scope, source, eventId, actualModel, reason: reason ?? null, usage,
+      attemptId, session, turn, at, kind, scope, source, eventId, actualModel, reason: reason ?? null,
+      usage: sessionCost ? { ...usage, sessionCost } : usage,
       counters: visibleCounts(observation.counters), baseline: visibleCounts(observation.baseline), last: visibleCounts(observation.last),
     }).onConflictDoNothing().returning({ id: usageObservations.id }).get();
     // Replaying an older observation must not roll back the latest compatibility summary.

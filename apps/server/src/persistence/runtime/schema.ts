@@ -26,7 +26,7 @@ export const usageObservations = sqliteTable("usage_observations", {
   baseline: text("baseline", { mode: "json" }).$type<UsageObservation["counters"]>(),
   last: text("last", { mode: "json" }).$type<UsageObservation["counters"]>(),
   counters: text("counters", { mode: "json" }).$type<UsageObservation["counters"]>(),
-  usage: text("usage", { mode: "json" }).$type<AttemptUsage>().notNull(),
+  usage: text("usage", { mode: "json" }).$type<AttemptUsage & Pick<UsageObservation, "sessionCost">>().notNull(),
 }, t => [
   index("usage_by_attempt").on(t.attemptId, t.id),
   uniqueIndex("usage_delivery").on(t.attemptId, t.session, t.source, t.eventId),

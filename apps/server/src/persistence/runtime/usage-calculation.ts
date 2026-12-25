@@ -113,7 +113,7 @@ export function calculateUsage(rows: readonly Observation[]) {
   if (!models.size) issues.add("model_unknown");
   if (models.size > 1) issues.add("mixed_models");
   const actualModel = models.size === 1 ? [...models][0]! : null;
-  const counters = rows.filter(row => row.kind !== "last" && row.kind !== "model");
+  const counters = rows.filter(row => row.kind !== "last" && row.kind !== "model" && row.kind !== "session_cost");
   const samples = readings(counters, issues);
   const totalTokens = sum(samples.map(s => s.total));
   if (totalTokens === null) issues.add("tokens_unknown");
