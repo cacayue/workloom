@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/596
 ---
 
 # F1 · 统一会话记录与实时流

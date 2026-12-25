@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/597
 ---
 
 # F2 · 本地阅读与历史迁移

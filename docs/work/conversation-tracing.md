@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/598
 ---
 
 # F3 · 统一统计与来源追溯
