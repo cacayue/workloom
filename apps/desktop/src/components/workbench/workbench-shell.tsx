@@ -382,15 +382,38 @@ export function WorkbenchShell() {
     if (activeId === null) replaceTab(`draft:${openOrReuseDraft(generalBinding).id}`);
   }, [activeId, replaceTab]);
 
+  const sidebarFocus = useRef<{ id: WorkbenchTabId; source: Element | null } | null>(null);
+  useLayoutEffect(() => {
+    const pending = sidebarFocus.current;
+    if (!pending) return;
+    if (pending.id !== activeId || admission.error) {
+      sidebarFocus.current = null;
+      return;
+    }
+    if (!admission.ready || drawerOpen) return;
+    const frame = requestAnimationFrame(() => {
+      if (sidebarFocus.current !== pending) return;
+      sidebarFocus.current = null;
+      const active = document.activeElement;
+      if (active !== document.body && active !== pending.source) return;
+      const editor = document.getElementById("message-input");
+      if (editor?.isContentEditable && !editor.closest("[inert]") && !document.querySelector('[aria-modal="true"]'))
+        editor.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeId, admission, drawerOpen]);
+
   function selectFromSidebar(id: WorkbenchTabId) {
+    const source = document.activeElement;
     const target = parseTabId(id);
     beginThreadOpen(id !== activeId && target.kind === "thread" ? target.value : undefined, () => {
       if (latestTabs.current.activeId !== activeId) return;
       const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
       if (at) useUiStore.getState().markThreadVisited(target.value, at);
+      if (id !== activeId) sidebarFocus.current = { id, source };
+      else focusActiveComposer();
       openTab(id);
       if (drawerOpen) setSidebarOpen(false);
-      focusActiveComposer();
     }, () => {
       // Removing the denied sidebar row can leave keyboard input on the document.
       requestAnimationFrame(() => {
