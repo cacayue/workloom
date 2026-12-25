@@ -401,3 +401,16 @@ details[open] > .settings-fold::after {
     }
   }
 }
+
+/* The browser interpolates opacity between packets without another Markdown render. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-stream-growth] [data-stream-glyph],
+  [data-stream-growth] :is(h2, h3, h4, h5, h6) {
+    transition-property: opacity;
+    transition-duration: 300ms;
+    transition-timing-function: ease-out;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}

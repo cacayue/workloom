@@ -1,9 +1,11 @@
+import { CanvasProse } from "./canvas-prose";
+import { usePacedReply } from "./use-paced-reply";
 import { useThreadSettings } from "./thread-settings";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
-import { createContext, memo, useContext, useMemo, useState } from "react";
+import { Children, createContext, memo, useContext, useMemo, useState } from "react";
 import type { AttachmentRef, ThreadHistoryMessage } from "@workloom/contracts";
-import Markdown, { type Components } from "react-markdown";
+import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CollapsibleUserBubble } from "./assistant-turn-footer";
 import { previewAttachment } from "./attachment-client";
@@ -24,10 +26,36 @@ import { MarkdownLinks } from "./markdown-links";
 import { useReplyMeasurement, type ReplyIdentity } from "./use-reply-measurement";
 
 const noFiles: readonly string[] = [];
-type BodyProps = { basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
+type BodyProps = { added?: number; lead?: number; spread?: number; basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
   reply?: ReplyIdentity | undefined; collapsed?: boolean };
 const BodyContext = createContext<BodyProps>({ text: "", threadId: "", files: [] });
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+// Keep stable keys as the tail moves. Earlier text stays selectable without a span per glyph.
+function prose(tag: "p" | "li" | "strong" | "em" | "td" | "th") {
+  const Tag = tag;
+  return function StreamingProse({ node, children, ...props }: React.HTMLAttributes<HTMLElement> & ExtraProps) {
+    const { streaming, text, added = 0, lead = 0, spread = 0 } = useContext(BodyContext);
+    if (tag === "p" && typeof children === "string" && text.trim() === children) {
+      return <CanvasProse text={children} added={streaming ? added : 0} />;
+    }
+    if (!streaming || (node?.position?.end.offset ?? 0) < text.length - 64)
+      return <Tag {...props}>{children}</Tag>;
+    return <Tag {...props}>{Children.map(children, child => {
+      if (typeof child !== "string") return child;
+      const segments = graphemes.segment(child);
+      const start = segments.containing(Math.max(0, child.length - 48))?.index ?? 0;
+      const tail = Array.from(graphemes.segment(child.slice(start)));
+      const count = Math.min(added, tail.length);
+      const step = count > 1 ? spread / (count - 1) : 0;
+      return [child.slice(0, start), ...tail.map(({ segment, index }, i) =>
+        <span key={start + index} data-stream-glyph="" style={{ transitionDelay: lead + Math.max(0, i - tail.length + count) * step + "ms" }}>{segment}</span>)];
+    })}</Tag>;
+  };
+}
+
 const components: Components = {
+  td: prose("td"), th: prose("th"), p: prose("p"), li: prose("li"), strong: prose("strong"), em: prose("em"),
   a: function Link({ href, children }) {
     const { threadId, basePath } = useContext(BodyContext);
     const links = useContext(MarkdownLinks);
@@ -72,12 +100,13 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
 }, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
-function MessageBody({ text, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
+function MessageBody({ text: source, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
+  const { text, growing, added, lead, spread } = usePacedReply(source, !!streaming && !reveal && reply?.delivery !== "snapshot");
   const [split] = useState(createMarkdownSplitter);
   const parts = useMemo(() => split(text), [split, text]);
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
-  return <div ref={body} className="space-y-2">{parts.blocks.map((block, index) =>
-    <MessageMarkdown key={index} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
+  return <div ref={body} data-stream-growth={growing ? "" : undefined} className="space-y-2">{parts.blocks.map((block, index) =>
+    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
 }
 
 function LongReply(props: BodyProps) {

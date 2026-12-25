@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
@@ -54,7 +55,11 @@ export function useReadingViewport(
   const pageOffset = snapshot?.runsOffset ?? 0;
   const lastStatus = snapshot?.runs.at(-1)?.status;
   const revision = useMemo(() => ({ history, runCount, lastStatus, live, pending }), [history, runCount, lastStatus, live, pending]);
-  const reading = useReadings(states => (id ? states.get(id) ?? initial : initial));
+  // Persist exact offsets for restoration without repainting the transcript on every pixel.
+  const reading = useReadings(useShallow(states => {
+    const { activeRunId, pinnedToBottom, hasUnreadBelow } = (id && states.get(id)) || initial;
+    return { activeRunId, pinnedToBottom, hasUnreadBelow };
+  }));
   const previous = useRef<{ id: string; revision: typeof revision } | null>(null);
   const selectedRef = useRef<{ threadId: string; runId: string; scrollTop: number; scrolling: boolean } | null>(null);
 
@@ -114,8 +119,12 @@ export function useReadingViewport(
     }
     const saved = useReadings.getState().get(id) ?? initial;
     if (tail && saved.pinnedToBottom) {
-      view.scrollTo(0, view.scrollHeight);
-      record();
+      // ResizeObserver follows actual growth. A live packet alone need not measure every Run.
+      if (previous.current?.id !== id || previous.current.revision.history !== history ||
+          previous.current.revision.runCount !== runCount || previous.current.revision.pending !== pending) {
+        view.scrollTo(0, view.scrollHeight);
+        record();
+      }
     } else if (previous.current?.id !== id) {
       // Long prompts collapse after their first measurement. Scrolling now would queue a
       // scroll event that records the wrong Run before ResizeObserver sees the final layout.
@@ -126,7 +135,7 @@ export function useReadingViewport(
       useReadings.setState(states => new Map(states).set(id, { ...saved, hasUnreadBelow: true }), true);
     }
     previous.current = { id, revision };
-  }, [id, ready, revision, record, scroll, tail]);
+  }, [id, ready, revision, record, scroll, tail, history, runCount, pending]);
 
   useLayoutEffect(() => {
     const view = scroll.current;
