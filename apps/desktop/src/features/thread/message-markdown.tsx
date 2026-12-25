@@ -3,7 +3,7 @@ import { usePacedReply } from "./use-paced-reply";
 import { useThreadSettings } from "./thread-settings";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
-import { Children, createContext, memo, useContext, useMemo, useState } from "react";
+import { Children, createContext, memo, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttachmentRef, ThreadHistoryMessage } from "@workloom/contracts";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -118,15 +118,57 @@ function LongReply(props: BodyProps) {
     <Button size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button></>;
 }
 
+type ReplyActions = (collapse?: ReactNode) => ReactNode;
+
+function FoldedReply({ actions, ...props }: BodyProps & { actions?: ReplyActions }) {
+  const collapse = useThreadSettings()?.workbench.collapseLongReplies;
+  const [manual, setManual] = useState<boolean>();
+  const open = props.reveal || (manual ?? !collapse);
+  const { t } = useTranslation("workbench");
+  const id = useId();
+  const body = useRef<HTMLDivElement>(null);
+  const expand = useRef<HTMLButtonElement>(null);
+  const transfer = useRef(false);
+  useLayoutEffect(() => {
+    if (!transfer.current) return;
+    transfer.current = false;
+    if (open) body.current?.focus({ preventScroll: true });
+    else {
+      expand.current?.focus({ preventScroll: true });
+      expand.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [open]);
+  function toggle() {
+    transfer.current = true;
+    setManual(!open);
+  }
+  const less = open && !props.reveal && <Button size="xs" variant="ghost" className="ml-auto min-h-8 shrink-0" aria-expanded={true} aria-controls={id} onClick={toggle}>
+    {t("replyCollapseBody")}
+  </Button>;
+  return <>
+    <div className={open ? "" : "border-b border-hairline pb-1"}>
+      <div id={id} ref={body} tabIndex={-1} inert={!open} className={open ? "" : "max-h-64 overflow-hidden"}>
+        <MessageBody {...props} collapsed={!open} />
+      </div>
+    </div>
+    {!open && <Button ref={expand} size="xs" variant="ghost" className="min-h-8 text-secondary hover:text-primary" aria-expanded={false} aria-controls={id} onClick={toggle}>
+      {t("replyExpandBody")}
+    </Button>}
+    {actions ? actions(less) : less}
+  </>;
+}
+
 export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity) {
+export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: { actions?: ReplyActions }) {
   const key = `${instance}:${messageId}`;
-  const Body = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25) ? LongReply : MessageBody;
-  const body = <Body reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} reply={reply} />;
+  const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
+  const props = { reveal, streaming, text, threadId, files, reply };
+  const body = long ? footer ? <FoldedReply {...props} {...footer} /> : <LongReply {...props} /> : <MessageBody {...props} />;
   if (role === "user") return <CollapsibleUserBubble reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <div key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
     {body}
+    {!long && footer?.actions?.()}
   </div>;
 }

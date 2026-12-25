@@ -12,6 +12,7 @@ import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { readTurnProcess } from "./api";
 import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
 import { RunReviewSummary } from "./run-review-tab";
+import { ReplyFooterCandidate, ReplyRunSummary } from "./reply-footer";
 import { runReviewModel } from "./run-review-model";
 import { Button } from "@/components/ui/button";
 import { InspectionAction } from "./run-inspection";
@@ -225,6 +226,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 }) {
   const { t, i18n } = useTranslation("workbench");
+  const compactFooter = useContext(ReplyFooterCandidate) && !!onOpenReview;
   const { run, threadId, offset, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
   const [expanded, setExpanded] = useState(false);
@@ -293,7 +295,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
   for (const message of messages.slice(split)) rows.push({
     id: message.role + "_message:" + message.messageId, key: message.role + "_message:" + message.messageId, message,
     process: false,
-    node: renderMessage(message, paths, multiple ? model : undefined, hit?.item === message.role + "_message:" + message.messageId,
+    node: renderMessage(message, paths, multiple && !compactFooter ? model : undefined, hit?.item === message.role + "_message:" + message.messageId,
       message.role === "assistant" ? { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" } : undefined),
   });
   rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
@@ -405,16 +407,26 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     attemptGroup.length > 1 || historicalPlans.length + (activeAttemptId ? 1 : 0) > 1;
   const activeFailedEntry = firstFailedForAttempt(activeAttemptId);
   const records = process.map(step => <div data-find-item={step.id} key={step.key}>{step.node}</div>);
+  const finished = "finishedAt" in run;
+  const actionRow = (text: string, collapse?: ReactNode) => finished && <AssistantTurnFooter
+    retryPending={retryPending} markdown={text} model={compactFooter || multiple ? undefined : model}
+    timestamp={new Date(run.finishedAt).toLocaleString(i18n.language)}
+    branchCount={turn.branchCount}
+    onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
+    forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
+    details={!compactFooter && records.length > 0 && records}
+    bodyAction={collapse}
+    onRetry={retry} />;
   const content = rows.flatMap(row => {
     if (row.process) return [];
-    return [<Fragment key={row.key}><div data-find-item={row.id}>{row.node}</div>
-      {row === answer && row.message && "finishedAt" in run && <AssistantTurnFooter retryPending={retryPending} markdown={row.message.text} model={multiple ? undefined : model}
-        timestamp={new Date(run.finishedAt).toLocaleString(i18n.language)}
-        branchCount={turn.branchCount}
-        onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
-        forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
-        details={records.length > 0 && records}
-        onRetry={retry} />}
+    const message = row.message;
+    const node = compactFooter && message?.role === "assistant" ? renderMessage(
+      message, paths, undefined, hit?.item === row.id,
+      { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" },
+      row === answer && finished ? { actions: collapse => actionRow(message.text, collapse) } : {},
+    ) : row.node;
+    return [<Fragment key={row.key}><div data-find-item={row.id}>{node}</div>
+      {!compactFooter && row === answer && message && actionRow(message.text)}
     </Fragment>];
   });
   const created = new Date(run.createdAt);
@@ -453,13 +465,13 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}
-    <ProcessTrace
+    {(!compactFooter || !finished || processEntries.length > 0 || turn.deferred) && <ProcessTrace
       entries={processEntries}
       runStatus={taskRunStatus}
       approvalPending={approvalPending}
       stopping={stopping}
       offline={offline}
-      latestActionText={latestActionText}
+      latestActionText={compactFooter && finished ? "" : latestActionText}
       expanded={expanded || !!match}
       onExpandedChange={open => {
         setExpanded(open);
@@ -468,17 +480,17 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       focusStepRequest={focusStepRequest}
       onFocusStep={locateStep}
       deferred={!!turn.deferred && !details.data}
-      durationLabel={offline && (running || run.status === "running")
+      durationLabel={compactFooter && finished ? t("processTraceLabel") : offline && (running || run.status === "running")
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
         : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
         : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
-      extraFooter={<>
+      extraFooter={(!compactFooter || details.isFetching || details.isError || match) && <>
         {details.isFetching && <ConversationLoading />}
         {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
       </>}
-    />
+    />}
     {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
       events={rejected.map(record => ({ kind: "rejected", record }))} />}
     {content}
@@ -556,9 +568,9 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     )}
     {onOpenReview && !answer && run.status === "failed" && retry &&
       <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
-    <div className="flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden">
-      {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
-      {onOpenReview ? <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, calls, tools: tools.size }}
+    <div className={compactFooter ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>
+      {finished && <RunChangedFilesCard tools={calls} threadId={threadId} runId={run.id} duration={compactFooter ? null : duration} compact={compactFooter} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
+      {onOpenReview ? compactFooter ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> : <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, calls, tools: tools.size }}
         onOpen={() => onOpenReview(run.id)} /> : inspection}
     </div>
   </section>;

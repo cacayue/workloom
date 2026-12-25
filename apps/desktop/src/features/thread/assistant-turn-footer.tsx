@@ -130,11 +130,12 @@ export function MessageActions({ markdown, header, children }: {
 }
 
 export function AssistantTurnFooter({
-  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0,
+  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction,
 }: {
   markdown: string; timestamp: string; model?: string | undefined; duration?: string | null;
   details: ReactNode; retryPending?: boolean; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
+  bodyAction?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const retryLabel = t(retryPending ? "checkRetryReceipt" : "retryTurn");
@@ -212,11 +213,12 @@ export function AssistantTurnFooter({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2 font-mono-code text-[11px] text-muted tabular-nums">
+        {(model || duration) && <div className="flex items-center gap-2 font-mono-code text-[11px] text-muted tabular-nums">
           <span>{model}</span>
           {model && duration && <span aria-hidden="true">·</span>}
           <span>{duration}</span>
-        </div>
+        </div>}
+        {bodyAction}
       </div>
 
       {detailsOpen && (

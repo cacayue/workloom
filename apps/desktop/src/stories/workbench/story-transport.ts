@@ -1,5 +1,6 @@
 import type { delegationScenario } from "./delegation-story-fixtures";
 import { reviewDiff } from "./review-diffs";
+import { footerDetails, footerHistory, footerInputs, type FooterScene } from "./reply-footer-fixtures";
 import { STORY_PROVIDERS, INITIAL_PRESETS, INITIAL_CREWS, validateCatalogSnapshot, validateSavePreset, validateSaveCrew } from "@/components/workbench/execution-presets-fixtures";
 import { attachmentRefSchema, presetsContract, runDetailsContract } from "@workloom/contracts";
 import { projectResponses, type WorkspaceFixture } from "./story-projects";
@@ -22,6 +23,7 @@ interface Options {
   pagedReview?: boolean;
   jointReview?: boolean;
   settledReview?: boolean;
+  replyFooter?: FooterScene;
   rejectPromotion?: boolean;
   plan?: ThreadLiveSnapshot["plan"];
   calls?: ThreadLiveSnapshot["toolCalls"];
@@ -114,7 +116,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   let activeId: string | undefined = ["conversation", "approval", "question"].includes(scene) ? row.id : undefined;
   const sendOutcomes = [...options.sendOutcomes ?? []];
   let queuedRun = !!options.queuedRun;
-  let cancelled = false;
+  let cancelled = options.replyFooter === "cancelled";
+  let footerReadFailed = false;
   let failed = scene === "failure";
   let healthChecks = 0;
   let attemptStep = 0;
@@ -154,6 +157,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
 
   type Mutable<T> = { -readonly [K in keyof T]: T[K] };
   const inputs: Mutable<ThreadInput>[] = [];
+  if (options.replyFooter) inputs.push(...footerInputs(row.id).filter(input => input.id === "input-1" || !queuedRun));
   if (options.preflight || options.rejectPromotion || options.jointReview) {
     const current = rows.find(item => item.id === row.id);
     if (current && options.preflight) rows[rows.indexOf(current)] = { ...current, queueState: "paused", queuePauseReason: "preflight_failed" };
@@ -318,16 +322,26 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         entry.status = 204;
         return new Response(null, { status: 204 });
       }
-      if ((options.jointReview || options.settledReview) && path.startsWith("/api/threads/refund/diff/")) {
+      if ((options.jointReview || options.settledReview || options.replyFooter) && path.startsWith("/api/threads/refund/diff/")) {
         const patch = path.endsWith("/patch");
+        const query = new URLSearchParams(search);
+        if (options.replyFooter === "read-error" && !patch && query.get("runId") === "run-1" && !footerReadFailed) {
+          footerReadFailed = true;
+          await new Promise(resolve => setTimeout(resolve, 650));
+          return json(errorEnvelopeSchema, { error: { code: "Server:InternalError", message: "暂时无法读取本轮变更。" } }, 500);
+        }
         if (patch && options.settledReview && new URLSearchParams(search).get("path") === "src/balance.ts") {
           await new Promise(resolve => setTimeout(resolve, 900));
         }
-        return json(threadsContract[patch ? "gitDiffPatch" : "gitDiffSummary"]["~orpc"].outputSchema, reviewDiff(search, patch));
+        return json(threadsContract[patch ? "gitDiffPatch" : "gitDiffSummary"]["~orpc"].outputSchema,
+          reviewDiff(search, patch, options.replyFooter === "complete" ? "empty" : options.replyFooter ? "partial" : undefined));
       }
       if (path.endsWith("/diff/summary")) return json(threadsContract.gitDiffSummary["~orpc"].outputSchema, { kind: "unavailable" });
       if (path.endsWith("/board")) return json(threadsContract.board["~orpc"].outputSchema,
         { cursor: 0, blocks: [], removedBlockIds: [] });
+      if (options.replyFooter && path === "/api/run-details/insights") return json(runDetailsContract.insights["~orpc"].outputSchema,
+        { entries: [], nextBefore: null, latestWindow: null, latestAttempt: null, gaps: [] });
+      if (options.replyFooter && path === "/api/run-details/query") return json(runDetailsContract.query["~orpc"].outputSchema, footerDetails(body, options.replyFooter));
       if (path === "/api/run-details/query") return json(runDetailsContract.query["~orpc"].outputSchema,
         { mode: "replace", throughSeq: 0, cursor: "empty", hasMore: false, gaps: [], entries: lost && body.by === "command" && body.id === lost.commandId ? [
           { key: "command:" + lost.commandId, fact: { command_id: lost.commandId, input_id: lost.inputId, run_id: null, created_at: lost.acceptedAt } },
@@ -390,7 +404,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     }
     const threadId = decodeURIComponent(path.split("/")[3] ?? "");
     if (method === "POST" && path === `/api/threads/${activeId}/runs/${busy.runId}/cancel`) {
-      if (options.jointReview) {
+      if (options.jointReview || options.replyFooter) {
         cancelled = true;
         activeId = undefined;
         pending = [];
@@ -511,7 +525,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       return json(threadsContract.resumeThread["~orpc"].outputSchema, head ? { kind: "resumed_queue", inputId: head.id }
         : { kind: "manual_resume", inputId: "input-2" });
     }
-    if (method === "POST" && path.endsWith("/send") && ((options.pagedReview && body.retryOfInputId) || (body.deliveryMode && body.deliveryMode !== "auto"))) {
+    if (method === "POST" && path.endsWith("/send") && (((options.pagedReview || options.replyFooter) && body.retryOfInputId) || (body.deliveryMode && body.deliveryMode !== "auto"))) {
       if (lost && lost.commandId === body.commandId && lost.threadId === threadId) {
         return json(threadsContract.send["~orpc"].outputSchema, { kind: "accepted", receipt: { ...lost, scope: "local", runId: null } });
       }
@@ -520,7 +534,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       inputs.push({ id, threadId, prompt: body.prompt, deliveryMode: body.deliveryMode ?? "queue", createdAt: at, updatedAt: at,
         targetRunId: steer ? busy.runId : null, position: queue.length, sourceKind: "user", continuation: null,
         policy: body.policy ?? null, selection: body.selection ?? null, attachments: body.attachments ?? [], lastPreflightError: null,
-        status: steer ? "dispatched" : "queued" });
+        status: steer ? "dispatched" : "queued",
+        ...(options.replyFooter && body.retryOfInputId && { retryOfInputId: body.retryOfInputId }) });
       publishInput(inputs.at(-1)!);
       if (options.loseQueueReceipt && !lost && !steer) {
         lost = { commandId: body.commandId, inputId: id, threadId, acceptedAt: liveStartedAt };
@@ -602,7 +617,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
           history: [{ status: "available", binding, value: { threadId: thread.id, providerThreadId: binding.providerThreadId,
             capturedAt: at, title: thread.title, latestTurn: null, pendingRequests: [], toolCalls: [], messages } }] });
       }
-      return json(threadsContract.snapshot["~orpc"].outputSchema, { ...snapshot, ...workspace?.snapshots?.[thread.id] });
+      const footer = options.replyFooter && thread.id === row.id ? footerHistory(snapshot, options.replyFooter) : snapshot;
+      return json(threadsContract.snapshot["~orpc"].outputSchema, { ...footer, ...workspace?.snapshots?.[thread.id] });
     }
     if (method === "GET" && /^\/api\/threads\/[^/]+$/.test(path)) return json(errorEnvelopeSchema, { error: { code: "Thread:NotFound", message: "Conversation not found" } }, 404);
     return json(errorEnvelopeSchema, { error: { code: "Story:Unsupported", message: where } }, 409);
