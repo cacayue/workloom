@@ -22,7 +22,7 @@ export function usageReport(db: SqliteDb, {
     instanceId ? eq(attempts.instanceId, instanceId) : undefined,
     range === "all" ? undefined : gte(runs.createdAt, new Date(Date.now() - days[range] * 86400000).toISOString()));
   const scope = db.select({
-    attemptId: attempts.id, runId: runs.id, threadId: runs.threadId, inputId: runs.inputId,
+    attemptId: attempts.id, runId: attempts.runId, threadId: runs.threadId, inputId: runs.inputId,
     projectId: threads.projectId, instanceId: attempts.instanceId, dispatchedAt: attempts.dispatchedAt,
     requestedModel: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.model')`.as("requested"),
     outcome: sql<string>`coalesce(${attempts.nativeOutcome}, ${attempts.lossReason}, ${attempts.dispatchKind})`.as("outcome"),

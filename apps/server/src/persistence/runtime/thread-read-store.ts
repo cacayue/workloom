@@ -208,7 +208,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           join ${attempts} a on a.id = m.attempt_id where a.run_id = ${runs.id} and m.kind = 'answer'
           and m.integrity = 'confirmed' order by m.order_seq desc limit 1), '')`,
         steps: sql<number>`(select count(*) from ${conversationTools} t join ${attempts} a on a.id = t.attempt_id
-          where a.run_id = ${runs.id})`,
+          where a.run_id = ${runs.id})`.mapWith(Number),
       }).from(runs).leftJoin(threadInputs, eq(threadInputs.id, runs.inputId))
         .where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, sql`${runs}.rowid`).all();
       const limit = Math.min(window?.limit ?? 100, 100);
