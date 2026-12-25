@@ -136,7 +136,14 @@ export function UsageMetrics({ data, metric }: Props) {
     provider: data.byProvider.find(p => p.instanceId === m.instanceId)?.displayName,
   })) : data.byDay.map(day => ({ key: day.date, label: day.date, driver: undefined, provider: undefined, usage: day.totals })))
     .sort((a, b) => (b.usage[metric] ?? -1) - (a.usage[metric] ?? -1));
+  const separate = data.attempts?.filter(row => row.issues.includes("parent_scope_unknown"));
   return <div className="space-y-5 tabular-nums">
+    {!!separate?.length && <ul className="space-y-1 text-secondary">
+      {separate.map(row => <li key={row.attemptId} className="flex justify-between gap-3">
+        <span>{row.instanceId} · {row.actualModel ?? t("usageUnknown")} · {row.attemptId}</span>
+        {display(row.usage, metric)}
+      </li>)}
+    </ul>}
     <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="space-y-3">
         <div className="text-3xl font-semibold tracking-tight">{display(data.totals, metric)}</div>

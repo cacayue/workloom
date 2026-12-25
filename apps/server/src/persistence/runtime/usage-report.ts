@@ -50,12 +50,15 @@ export function usageReport(db: SqliteDb, {
       issues, usage: result?.usage, costs: result?.costs, total: result?.totalTokens ?? null };
   }).filter(row => !model || row.model === model);
   type Rows = typeof entries;
-  function aggregate(group: Rows): UsageAggregate {
+  // Decide overlap once for the entire filtered query, before splitting by model, day or Provider.
+  const selectedRuns = new Set(entries.map(row => row.runId));
+  const isolated = new Set(entries.filter(row => {
+    const parent = separate.get(row.threadId);
+    return parent !== undefined && selectedRuns.has(parent);
+  }).map(row => row.attemptId));
+  function aggregate(group: Rows, detail = false): UsageAggregate {
     const runIds = new Set(group.map(row => row.runId));
-    const excluded = (row: Rows[number]) => {
-      const parent = separate.get(row.threadId);
-      return parent !== undefined && runIds.has(parent);
-    };
+    const excluded = (row: Rows[number]) => !detail && isolated.has(row.attemptId);
     const counted = group.filter(row => !excluded(row));
     const base = aggregateAttemptUsages(counted);
     const reportedUsd = sum(counted.map(row => row.costs?.reportedUsd ?? null));
@@ -84,9 +87,9 @@ export function usageReport(db: SqliteDb, {
       instanceId: group.every(row => row.instanceId === instanceId) ? instanceId : "mixed", usage: aggregate(group) };
   });
   const details = entries.map(row => {
-    const issues = separate.has(row.threadId) ? [...row.issues, "parent_scope_unknown"] : row.issues;
+    const issues = isolated.has(row.attemptId) ? [...row.issues, "parent_scope_unknown"] : row.issues;
     for (const issue of issues) coverage.add(issue);
-    return { ...row, issues, usage: aggregate([row]) };
+    return { ...row, issues, usage: aggregate([row], true) };
   });
   return { totals: aggregate(entries), byInstance: byInstance(entries), byRun, byModel,
     attempts: details, coverage: [...coverage],
