@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
@@ -58,10 +58,9 @@ function useProviderSignal() {
   return { tone: "muted", label: t("providerLoading") } as const;
 }
 
-function IconRail({ openUsage, running, openDiagnostics, returnToConversation }: {
+const IconRail = memo(function IconRail({ openUsage, running, returnToConversation }: {
   openUsage: () => void;
   running: boolean;
-  openDiagnostics: () => void;
   returnToConversation: () => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -96,7 +95,7 @@ function IconRail({ openUsage, running, openDiagnostics, returnToConversation }:
       </Tooltip>
       <div className="mt-auto flex flex-col gap-1">
         <Tooltip content={t("diagnosticStatus", { status: diagnostics.label })}>
-          <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={openDiagnostics}>
+          <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={() => useUiStore.getState().openSettings({ section: "system" })}>
             <Activity aria-hidden="true" />
             <span className="absolute top-1 right-1 flex"><StatusDot tone={diagnostics.tone} /></span>
           </Button>
@@ -120,7 +119,7 @@ function IconRail({ openUsage, running, openDiagnostics, returnToConversation }:
       </div>
     </nav>
   );
-}
+});
 
 function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThread }: {
   openNew: () => void;
@@ -299,9 +298,7 @@ export function WorkbenchShell() {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
   }, [dismissDrawer, drawerOpen, narrow, sidebarOpen, setSidebarOpen]);
-  function openDiagnostics() {
-    useUiStore.getState().openSettings({ section: "system" });
-  }
+  const openUsage = useCallback(() => setUsageOpen(true), []);
   const source = useRef<HTMLElement | null>(null);
   const reportTriggers = useRef(new Map<string, HTMLElement>());
   const rememberReportTrigger = useCallback((sourceThreadId: string, element: HTMLElement | null) => {
@@ -462,13 +459,10 @@ export function WorkbenchShell() {
     return updated;
   }
 
-  function returnToConversation() {
-    if (tabs.activeId !== null) {
-      focusTarget.current?.focus();
-      return;
-    }
-    openGeneral();
-  }
+  const returnToConversation = useCallback(() => {
+    if (latestTabs.current.activeId !== null) focusTarget.current?.focus();
+    else openGeneral();
+  }, [openGeneral]);
 
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
@@ -485,7 +479,7 @@ export function WorkbenchShell() {
       if (link) source.current = link;
     }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
-      <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={() => setUsageOpen(true)} openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
+      <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div
           aria-hidden="true"
