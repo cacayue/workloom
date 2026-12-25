@@ -6,7 +6,7 @@ import { ArtifactCardGrid, PlainPrLink } from "@/features/thread/artifact-card";
 import { buildDeliverableArtifacts, type DeliverableArtifactItem } from "@/features/thread/artifact-projection";
 import { computeMemberIdentityMeta } from "@/features/thread/member-projection";
 import { requestDockHeight } from "@/features/thread/request-dock-height";
-import { isAccessDenied } from "@/features/thread/thread-failure";
+import { isAccessDenied } from "@/api/member-access";
 import {
   RUNTIME_ERROR_CODES,
   type DelegationSummary,
@@ -456,6 +456,7 @@ function Deliveries({ parentId, tasks, members, results, inspect }: {
   const comparable = delivered.length === 2 &&
     delivered.every(task => results?.[task.id]?.delegationId === task.id && results[task.id]?.body);
   const pair = JSON.stringify(delivered.map(task => [task.id, task.boundRunId, task.resultDisposition]));
+  if (comparison && comparison !== pair) setComparison(undefined);
   const compare = comparable && comparison === pair;
   if (!delivered.length) return null;
   const artifactMap = new Map<string, DeliverableArtifactItem>();

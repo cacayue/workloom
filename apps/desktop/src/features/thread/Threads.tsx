@@ -20,7 +20,7 @@ import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
 import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
 import { toQueueTrayItems } from "./composer-options";
-import { isAccessDenied } from "./thread-failure";
+import { isAccessDenied } from "@/api/member-access";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
@@ -113,7 +113,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           : t("inputMissingBinding")}</p>}
         {composer.bindingBlocked || composer.unverified === recoveryId
           ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
-        {original && <Button size="sm" disabled={composer.bindingBlocked || composer.sendBlocked || !!edit || stopping} onClick={() => void send(false, original.prompt)}>{t("inputReplay")}</Button>}
+        {original && <Button size="sm" disabled={composer.bindingBlocked || composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
         {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
       </details>
     </div>
@@ -274,7 +274,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} motionSuppressed={motionSuppressed} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
-            sending={sending} onEscape={cancelEdit} onSubmit={(invert, text) => void send(invert, text)}
+            sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
             message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
             mode={mode} supported={supported} allowed={allowed} onMode={setMode} />
         }

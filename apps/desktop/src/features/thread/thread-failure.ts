@@ -2,10 +2,6 @@ import { RUNTIME_ERROR_CODES, type ErrorInfo, type RuntimeErrorCode } from "@wor
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
 
-export function isAccessDenied(error: unknown) {
-  return error instanceof ApiClientError && (error.status === 401 || error.status === 403);
-}
-
 export type ThreadFailureKind =
   | "queueActionFailed"
   | "resumeUnconfirmed"

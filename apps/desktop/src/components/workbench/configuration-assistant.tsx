@@ -5,7 +5,7 @@ import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { JSONContent } from "@tiptap/core";
 import { TiptapComposer, type ComposerFocusHandle } from "@/features/thread/tiptap-composer";
-import { composerChips } from "@/features/thread/composer-target-validation";
+import { composerChips } from "@/features/thread/composer-ergonomics";
 import { renderMessage } from "@/features/thread/message-markdown";
 import type { ComposerCrewMentionCandidate, ComposerPresetMentionCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 
@@ -85,7 +85,7 @@ export function ConfigurationAssistant({ requestScope, session, children, embedd
     show(false);
     button.current?.focus();
   }
-  async function send(message: string) {
+  async function send(message: string, messageDoc?: JSONContent) {
     if (!message.trim() || active.current) return;
     const controller = new AbortController();
     active.current = controller;
@@ -95,7 +95,7 @@ export function ConfigurationAssistant({ requestScope, session, children, embedd
     confirmRemoval(undefined);
     try {
       const references: Reference[] = [];
-      for (const chip of composerChips(doc)) {
+      for (const chip of composerChips(messageDoc)) {
         const { kind, value, label } = chip;
         if ((kind !== "preset" && kind !== "crew" && kind !== "skill") ||
             typeof value !== "string" || typeof label !== "string") throw new Error(t("assistStale"));
@@ -197,14 +197,14 @@ export function ConfigurationAssistant({ requestScope, session, children, embedd
               fileState={{ status: "ready", items: [] }} commands={[]} skills={skills}
               presetMentions={presets} crewMentions={crews}
               onChange={(text, chips) => { edit(text); setDoc(chips); }}
-              onSubmit={text => void send(text)}
+              onSubmit={({ prompt, chipDoc }) => void send(prompt, chipDoc)}
               footerLeft={<>
                 <Button disabled={!!pending} size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("@")}>{t("assistReference")}</Button>
                 <Button disabled={!!pending} size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("$")}>$ Skill</Button>
               </>}
-              primaryAction={<Button variant="primary" size={failure ? "sm" : "iconSm"}
+              primaryAction={submit => <Button variant="primary" size={failure ? "sm" : "iconSm"}
                 aria-label={failure ? t("assistRetry") : t("assistSend")} disabled={!!pending || !input.trim()}
-                onClick={() => void send(input)}>{failure ? t("assistRetry") : <ArrowUp className="size-4"/>}</Button>}
+                onClick={() => submit()}>{failure ? t("assistRetry") : <ArrowUp className="size-4"/>}</Button>}
             />
           </div>
         </aside>}

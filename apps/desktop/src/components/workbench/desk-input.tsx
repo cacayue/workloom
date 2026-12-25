@@ -183,10 +183,8 @@ export function DeskInput({
         : running || waiting || paused
           ? "queue"
           : "send";
-  function send(invert: boolean, text = draft.text) {
-    if (mode === "blocked") return;
-    if (mode === "stop") return stop();
-    if (mode === "resume") return resume();
+  function send(invert: boolean, text: string) {
+    if (mode === "blocked" || (!text.trim() && !attachments.length)) return;
     submit(
       [
         text.trim(),
@@ -243,9 +241,7 @@ export function DeskInput({
           projectName: project?.name,
           placeholder: t(project ? "projectPrompt" : "generalPrompt"),
           onChange: (text, doc) => setDraft({ text, doc }),
-          onSubmit: (text, invert) => {
-            if (hasText) send(!!invert, text);
-          },
+          onSubmit: ({ prompt }, invert) => send(invert, prompt),
           onEscape: () => {
             if (editingQueue) cancel();
           },
@@ -326,7 +322,7 @@ export function DeskInput({
             restore: (v) => v,
           },
         }}
-        primary={{ mode, canSteer, onAction: send }}
+        primary={{ mode, canSteer, onAction: mode === "stop" ? stop : mode === "resume" ? resume : undefined }}
         context={{
           projects,
           project,

@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FileCode2, GitCompareArrows, PanelRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import type {
@@ -122,7 +121,7 @@ const SAMPLE_PATCHES: Record<string, DiffPatchPayload> = {
     patch: `@@ -48,6 +48,7 @@ export interface InspectorPanelProps {
    readonly onRetryFile?: ((path: string) => void) | undefined;
    readonly onCopyPath?: ((path: string) => void) | undefined;
-   readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
+   readonly onQuickLaunch?: (() => void) | undefined;
 +  readonly onOpenDiffTab?: (() => void) | undefined;
  }`,
   },
@@ -358,8 +357,7 @@ function ThreadDiffReviewWorkbench({
                   })}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1 border-l border-hairline px-2">
-                  <Kbd>⌘\</Kbd>
+                <div className="flex shrink-0 items-center border-l border-hairline px-2">
                   <Tooltip content="收起面板" side="bottom">
                     <Button size="iconSm" aria-label="收起面板" onClick={() => setOpen(false)}>
                       <X aria-hidden="true" className="size-3.5" />

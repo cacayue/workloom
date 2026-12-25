@@ -1,10 +1,10 @@
-import { RUNTIME_ERROR_CODES, type MemberRunAttemptDetail } from "@workloom/contracts";
+import type { MemberRunAttemptDetail } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
-import { isAccessDenied } from "./thread-failure";
+import { isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { threads } from "./api";
 import type { InspectionSource } from "./run-evidence";
 import { MemberDisposition } from "./member-disposition";
@@ -14,11 +14,10 @@ type Source = Extract<InspectionSource, { kind: "member" }>;
 async function readMember(source: Source, signal: AbortSignal) {
   try {
     const response = await threads.memberDetail(source.parentId, source.id, signal);
-    if (!response.readable || response.member.reuse.reasonCode === "caller_not_authorized") return "denied" as const;
+    if (isMemberDetailDenied(response)) return "denied" as const;
     return matchOriginalMember(source, response);
   } catch (error) {
-    if (isAccessDenied(error) || (error instanceof ApiClientError && error.status === 409 &&
-        error.errorInfo.code === RUNTIME_ERROR_CODES.ThreadReadOnly)) return "denied" as const;
+    if (isMemberReadRejected(error)) return "denied" as const;
     throw error;
   }
 }
@@ -33,7 +32,7 @@ async function readVisit(source: Source, signal: AbortSignal) {
       : undefined;
     return { ...detail, result };
   } catch (error) {
-    if (isAccessDenied(error)) return "denied" as const;
+    if (isMemberReadRejected(error)) return "denied" as const;
     if (error instanceof ApiClientError && error.status === 404) return null;
     throw error;
   }

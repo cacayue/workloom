@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/cn";
 import { ReviewOutlet } from "@/lib/review-slots";
-import { useCallback, useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { useId, useState, type ComponentType, type ReactNode } from "react";
 import { emptyPanel, resolveFileOriginTabId, useRightPanelStore } from "@/stores/right-panel-store";
@@ -107,17 +107,22 @@ export function ThreadInspectorSurface({
     : `${surfaceId}:${memberTarget}:${memberVisit.revision}`;
   const memberAccess = useQuery({
     queryKey: ["inspector-member-binding", threadKey, sourceThread, memberVisitKey],
-    enabled: memberVisitKey !== undefined,
+    queryFn: ({ signal }) => readMemberBinding(threadKey, sourceThread, signal),
+    enabled: query => memberVisitKey !== undefined && query.state.data !== "denied",
     refetchInterval: 3000,
     gcTime: 0,
     retry: false,
-    queryFn: ({ signal }) => readMemberBinding(threadKey, sourceThread, signal),
   });
-  const memberBinding = memberVisitKey && memberAccess.isSuccess ? memberAccess.data ?? undefined : undefined;
+  const memberDenied = memberVisitKey !== undefined && memberAccess.data === "denied";
+  useLayoutEffect(() => {
+    if (memberDenied) actions.revokeThreadRead(threadKey, sourceThread);
+  }, [actions, memberDenied, sourceThread, threadKey]);
+  const memberBinding = memberVisitKey && memberAccess.isSuccess && memberAccess.data !== "denied"
+    ? memberAccess.data ?? undefined : undefined;
   const sourceBinding = fromMember ? memberBinding : canRead ? owningThread : undefined;
   const file = useWorkspaceFile(sourceThread, sourceBinding, sourceBinding ? path : undefined, originRunId, memberVisitKey);
   const content: InspectorFileContent = sourceBinding ? file.content
-    : memberVisitKey ? memberAccess.isPending ? { status: "loading" }
+    : memberVisitKey ? memberAccess.isPending || memberDenied ? { status: "loading" }
       : { status: "error", errorCode: memberAccess.isError ? "LOAD_FAILED" : "OUT_OF_SCOPE" }
     : threadsLoaded || threadKey === "__draft__" ? { status: "error", errorCode: "OUT_OF_SCOPE" } : { status: "loading" };
   const { retry } = file;
@@ -401,7 +406,7 @@ export function ThreadInspectorSurface({
       modal={modal && !attach}
       width={width}
       resizeHandle={panel.open && <Handle />}
-      onQuickLaunch={canRead ? action => { if (action === "diff") actions.openDiffTab(threadKey, "working"); } : undefined}
+      onQuickLaunch={canRead ? () => actions.openDiffTab(threadKey, "working") : undefined}
       diffContent={canRead && panel.open && tab?.kind === "diff" && (
         <DiffReview
           key={JSON.stringify([threadKey, binding.projectId, binding.worktreeId, tab.id])}

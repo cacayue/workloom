@@ -16,10 +16,10 @@ import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
 import { queuedDocument } from "./reference-clipboard";
-import { extractExecutionMentionRefs, extractPromptFragments, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
+import { composerChips, extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
+import type { ComposerSubmission } from "./tiptap-composer";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
-import { composerChips } from "./composer-target-validation";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
@@ -229,18 +229,18 @@ export function useConversationController({ model, actions, stream }: {
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const sendBlocked = !!(awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
       (!localDraft?.pending && !draft.pendingCommand && (slotInvalid || slotUnknown || !modeAllowed || !currentModel || staleOptions)));
-  const hasSteerBlockingChip = composerChips(chipDoc).some(
-    chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
-  );
-  const action = (invert: boolean, text = prompt): ComposerPrimaryActionProps => {
-    if (draft.pendingCommand && !edit && !sendBlocked && !stopping) {
+  const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
+    if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
       return { mode: delivery === "steer" || delivery === "queue" ? delivery : "send" };
     }
     if (queuedRunInput && !stopping && !cooldown) return { mode: "stop" };
+    const hasSteerBlockingChip = composerChips(content.chipDoc).some(
+      chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
+    );
     return composerAction({
-      runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
-      blocked: sendBlocked,
+      runState, stopping, cooldown, prompt: content.prompt, hasAttachments: !!attachments.length, preference, editing: !!edit,
+      blocked: sendBlocked || inputBlocked,
       steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
@@ -328,25 +328,24 @@ export function useConversationController({ model, actions, stream }: {
     await bind({ projectId, worktreeId });
   }
 
-  async function send(invert: boolean, text = prompt) {
-    const operation = action(invert, text).mode;
-    if (operation === "stop") return stop();
+  async function send(invert: boolean, submission?: ComposerSubmission) {
+    const frozen = edit ? undefined : localDraft?.pending ?? draft.pendingCommand;
+    const operation = action(invert, frozen ? { prompt: frozen.prompt, chipDoc } : submission).mode;
     if (operation === "resume") return mutate();
-    if (operation === "edit_save" && edit) {
+    if (operation === "edit_save" && edit && submission) {
       const original = queued.find(item => item.id === edit.inputId);
-      const editFragments = chipDoc ? extractPromptFragments(chipDoc) : [];
       return mutate(edit.inputId, {
         kind: "edit",
         ...(original?.sourceKind === "user" && !original.selection && selection && { selection }),
-        prompt: text,
-        promptFragments: editFragments,
+        prompt: submission.prompt,
+        promptFragments: submission.promptFragments ?? [],
         attachments,
       });
     }
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
-      await promoteDraft(localDraft.id, onPromoted, selection, mode, threadId => getView(threadId)?.snapshot);
+      await promoteDraft(localDraft.id, onPromoted, submission, selection, mode, threadId => getView(threadId)?.snapshot);
       return;
     }
     if (!thread || !id || bindingBlocked) return;
@@ -374,14 +373,11 @@ export function useConversationController({ model, actions, stream }: {
     const existingId = draft.pendingCommand?.commandId;
     const commandId = existingId ?? crypto.randomUUID();
     return withSendClick(id, commandId, !!existingId, async click => {
-      const executionMentions = draft.editedSinceSend ? [] : extractExecutionMentionRefs(chipDoc);
-      const promptFragments = chipDoc ? extractPromptFragments(chipDoc) : undefined;
-      const chipLabels = new Map(
-        (chipDoc?.content ?? [])
-          .flatMap(b => b.content ?? [])
-          .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
-          .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
-      );
+      const mentionDoc = draft.pendingCommand ? (draft.editedSinceSend ? undefined : chipDoc) : submission?.chipDoc;
+      const executionMentions = extractExecutionMentionRefs(mentionDoc);
+      const chipLabels = new Map(composerChips(mentionDoc)
+        .filter(chip => chip.kind && chip.value)
+        .map(chip => [`${chip.kind}:${chip.value}`, String(chip.label ?? "")]));
       const optimisticMentions = executionMentions.map(ref => {
         if (ref.kind === "preset") return { kind: "preset" as const, presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
         if (ref.kind === "crew") return { kind: "crew" as const, crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
@@ -391,10 +387,10 @@ export function useConversationController({ model, actions, stream }: {
         }
         return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
       });
-      const command = draft.pendingCommand ?? (selection && {
-        commandId, prompt: text, selection, policy: { runtimeMode: mode },
+      const command = draft.pendingCommand ?? (selection && submission && {
+        commandId, prompt: submission.prompt, selection, policy: { runtimeMode: mode },
         ...(deliveryMode && { deliveryMode }), attachments,
-        ...(promptFragments?.length && { promptFragments }),
+        ...(submission.promptFragments && { promptFragments: submission.promptFragments }),
       });
       if (!command) return;
       setPending("send");
@@ -526,7 +522,9 @@ export function useConversationController({ model, actions, stream }: {
     if (localDraft) editDraft(localDraft.id, { selection });
     else if (id) updateThreadInput(id, input => ({ ...editInput(input), selection }));
   }
-  const pendingMessage = draft.pendingMessage;
+  const { pendingMessage: draftPendingMessage } = draft;
+  const pendingMessage = useMemo(() => id && draftPendingMessage ? { ...draftPendingMessage, threadId: id } : undefined,
+    [id, draftPendingMessage]);
   const recordedFailure = localDraft ? localDraft.failure : visibleActionFailure(
     actionFailure?.target === currentTarget ? actionFailure?.failure : undefined, snapshot, staleEdit ? undefined : edit?.inputId,
   );

@@ -60,7 +60,7 @@ export interface InspectorPanelProps {
   readonly onReloadFile?: ((path: string) => void) | undefined;
   readonly onCopyPath?: ((path: string) => void) | undefined;
   readonly onRevealFile?: ((path: string) => void) | undefined;
-  readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
+  readonly onQuickLaunch?: (() => void) | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
   readonly renderStaticHtml?: ((source: string) => ReactNode) | undefined;
   readonly livePreviews?: ReactNode;
@@ -323,9 +323,9 @@ export function InspectorPanel({
           {memberContent}
           {!activePreviewVisible && !activeMemberVisible && (
             !activeTab ? (
-              <EmptyLauncher onQuickLaunch={onQuickLaunch && (action => {
-                if (action === "diff") focusAfterTabChange.current = true;
-                onQuickLaunch(action);
+              <EmptyLauncher onQuickLaunch={onQuickLaunch && (() => {
+                focusAfterTabChange.current = true;
+                onQuickLaunch();
               })} />
             ) : activeTab.kind === "run-review" ? runReviewContent : activeTab.kind === "member" ? null : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
               <BrowserTabBody tab={activeTab} />

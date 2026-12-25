@@ -79,16 +79,19 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
   );
 }
 
-function PendingConversationMessage({ runId, text, attachments = [], executionMentions, mainPresetName }: {
+type PendingMessage = {
+  threadId: string;
   runId: string;
   text: string;
   attachments?: readonly AttachmentRef[] | undefined;
   executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
   mainPresetName?: string | undefined;
-}) {
+};
+
+function PendingConversationMessage({ threadId, runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
   return (
     <div className="space-y-1.5">
-      {renderMessage({ instance: "", messageId: runId, role: "user", text, attachments })}
+      {renderMessage({ instance: "", messageId: runId, role: "user", text, attachments, threadId })}
       <ExecutionTurnBadges mainPresetName={mainPresetName} executionMentions={executionMentions} />
     </div>
   );
@@ -104,13 +107,7 @@ type ConversationProps = {
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
   isStopping: (run: Run) => boolean;
-  pendingMessage: {
-    runId: string;
-    text: string;
-    attachments?: readonly AttachmentRef[];
-    executionMentions?: readonly ExecutionMentionMarkerEntry[];
-    mainPresetName?: string | undefined;
-  } | undefined;
+  pendingMessage: PendingMessage | undefined;
   error: unknown;
   offline?: boolean | undefined;
   onFork?: ((run: Run) => void) | undefined;
@@ -446,7 +443,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       </CollapsiblePanel>
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
-    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage runId={run.id} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
@@ -500,7 +497,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
     {tasks.length > 0 && <ReviewRun.Provider value={run.id}>{delegation?.decisions?.deliveries}</ReviewRun.Provider>}
     {delegation && [...unmatched].filter(task => !delegation.decisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
-    {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
+    {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
     {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
     {historicalPlans.map((savedPlan) => {
       const attempt = attemptById.get(savedPlan.attemptId);
