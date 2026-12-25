@@ -1,0 +1,131 @@
+import { useRef, type ReactNode } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { InsightDetailRow } from "./insight-detail-popover";
+import { observedWindow, sampleTime } from "./run-insight-model";
+import { InsightReadStatus } from "./run-insight-readings";
+import { clock } from "./run-evidence";
+import { reviewHeading, runCaption } from "./run-review-model";
+import { sessionHistory, type HistoryPoint } from "./session-insight-series";
+import { SessionInsightTrend } from "./session-insight-trend";
+import type { useConversationInsights } from "./use-conversation-insights";
+import type { projectRunReview } from "./run-review-model";
+
+type Reader = ReturnType<typeof useConversationInsights>;
+type Projection = ReturnType<typeof projectRunReview>;
+
+function LatestWindow({ reader, disconnected, startedAt }: {
+  reader: Reader; disconnected: boolean; startedAt?: string | undefined;
+}) {
+  const { t, i18n } = useTranslation("workbench");
+  const latest = observedWindow(reader.head, startedAt, disconnected || reader.headFailed);
+  const observation = latest && "observation" in latest ? latest.observation : null;
+  const used = observation?.used ?? null;
+  const capacity = observation?.capacity ?? null;
+  const locale = i18n.resolvedLanguage;
+  const known = used !== null && capacity !== null;
+  return <section aria-label={t("reviewContextWindow")} className="space-y-2">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h3 className="text-section">{t("reviewContextWindow")}</h3>
+      {observation && <time dateTime={observation.at} className="text-meta text-secondary">
+        {t(latest?.stale ? "reviewObservationPrior" : "reviewObservationLatest")} · {sampleTime(observation.at, locale)}
+      </time>}
+    </div>
+    {known ? <>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <strong data-window-percent="" className="font-mono text-display">
+          {new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(used / capacity)}
+        </strong>
+        <span className="font-mono text-meta text-secondary">{used.toLocaleString(locale)} / {capacity.toLocaleString(locale)} Token</span>
+      </div>
+      <progress aria-label={t("reviewContextOccupancy")} value={Math.min(used, capacity)} max={capacity}
+        className="block h-1.5 w-full appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-subtle [&::-webkit-progress-value]:bg-sage" />
+      <p className="text-meta text-secondary">
+        {t("reviewWindowRemaining", { remaining: Math.max(0, capacity - used).toLocaleString(locale) })}
+        {observation?.precision === "estimated" && " · " + t("reviewWindowEstimate")}
+      </p>
+    </> : <p className="text-secondary">{used !== null ? used.toLocaleString(locale) + " Token" :
+      capacity !== null ? t("reviewWindowCapacityOnly", { capacity: capacity.toLocaleString(locale) }) :
+        t(observation ? "reviewWindowUnknown" : "reviewNoWindow")}</p>}
+  </section>;
+}
+
+function ContextPoints({ points }: { points: readonly HistoryPoint[] }) {
+  const { t, i18n } = useTranslation("workbench");
+  const locale = i18n.resolvedLanguage;
+  return <ol className="divide-y divide-hairline">
+    {points.slice().reverse().map(({ seq, sample, boundary }) => <li key={seq} className="space-y-1 py-2">
+      <time dateTime={sample.at} className="text-meta text-secondary">{sampleTime(sample.at, locale)}</time>
+      {sample.kind === "compaction" ? <p>{t(sample.phase === "completed" ? "reviewSessionCompacted" : "reviewSessionCompactionStarted")}</p>
+        : <p>{sample.used === null ? t("reviewWindowUnknown") : sample.used.toLocaleString(locale) +
+          (sample.capacity === null ? "" : " / " + sample.capacity.toLocaleString(locale)) + " Token"}
+          {sample.precision === "estimated" && " · " + t("reviewWindowEstimate")}</p>}
+      {boundary && <p className="text-meta text-secondary">{t(boundary)}</p>}
+    </li>)}
+  </ol>;
+}
+
+function RunRow({ round, choose }: {
+  round: Projection["rounds"][number]; choose: (id: string, source: HTMLButtonElement) => void;
+}) {
+  const { t } = useTranslation("workbench");
+  const execution = round.executions.at(-1)!;
+  const { run, busy } = execution;
+  const { start, duration, status } = runCaption(execution, t);
+  const title = reviewHeading(round, t);
+  return <li>
+    <Button variant="ghost" className="h-auto w-full items-start justify-start gap-3 whitespace-normal px-2 py-2 text-left"
+      data-open-run={run.id} onClick={event => choose(run.id, event.currentTarget)}>
+      <span className="min-w-0 flex-1">
+        <span className="block [overflow-wrap:anywhere]">{title}</span>
+        <span className="mt-1 block text-meta text-secondary">
+          {[clock(start ?? run.createdAt).slice(0, 8), status, duration, round.executions.length > 1 &&
+            t("reviewRunRetryCount", { count: round.executions.length })].filter(Boolean).join(" · ")}
+        </span>
+        {!!busy.length && <span className="mt-1 block text-meta text-sage">{t("reviewMemberBusy")} · {busy.join("、")}</span>}
+      </span>
+      <ArrowUpRight aria-hidden="true" className="mt-0.5 text-secondary" />
+    </Button>
+  </li>;
+}
+
+export function ConversationInsightOverview({ reader, projection, disconnected, choose, startedAt, recordsFallback, paging }: {
+  reader: Reader; projection: Projection | undefined; disconnected: boolean; choose: (id: string, source: HTMLButtonElement) => void;
+  startedAt?: string | undefined;
+  recordsFallback?: ReactNode; paging?: ReactNode;
+}) {
+  const { t } = useTranslation("workbench");
+  const region = useRef<HTMLDivElement>(null);
+  const pages = reader.head ? [reader.head, ...reader.older] : [];
+  const { points, segments, gaps, lost } = sessionHistory(pages);
+  const canPlot = points.some(({ sample }) => sample.kind === "compaction" || sample.used !== null);
+
+  return <div ref={region} tabIndex={-1} className="space-y-5">
+    <div className="space-y-4 border-b border-hairline pb-3">
+      {(reader.head || reader.status === "ready") && <LatestWindow reader={reader} disconnected={disconnected} startedAt={startedAt} />}
+      {canPlot && <SessionInsightTrend points={points} segments={segments} lost={lost}
+        renderSelection={(_, label) => <InsightDetailRow id="observation" detail={{
+          title: t("reviewSelectedObservation"), content: <><p>{label}</p><p className="text-meta text-secondary">{t("reviewSessionNoRun")}</p></>,
+        }}>
+          <span className="block text-meta text-secondary [overflow-wrap:anywhere]" data-session-selection="">{label}</span>
+        </InsightDetailRow>} />}
+      {points.length > 0 && <InsightDetailRow id="context" detail={{
+        title: t("reviewSessionHistory"), content: <ContextPoints points={points} />,
+      }}><span className="block text-section">{t("reviewSessionHistory")}</span></InsightDetailRow>}
+      <InsightReadStatus reader={reader} disconnected={disconnected} gaps={gaps.filter(gap => gap !== "collector_loss" || !canPlot)}
+        onRetry={() => region.current?.focus({ preventScroll: true })} />
+      {reader.nextBefore !== null && <Button size="xs" variant="outline" data-load-context="" disabled={reader.status !== "ready" || disconnected}
+        onClick={() => { region.current?.focus({ preventScroll: true }); reader.loadMore(); }}>{t("reviewSessionEarlier")}</Button>}
+    </div>
+    <section className="space-y-2">
+      <h3 className="text-section">{t("reviewRecords")}</h3>
+      {projection ? <>
+        {projection.partial && <p className="text-meta text-secondary">{t("reviewPartialRounds")}</p>}
+        {!projection.rounds.length && <p className="text-secondary">{t("reviewNoRuns")}</p>}
+        <ol>{projection.rounds.slice().reverse().map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+      </> : recordsFallback}
+      {paging}
+    </section>
+  </div>;
+}

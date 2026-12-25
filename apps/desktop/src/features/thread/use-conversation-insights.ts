@@ -24,7 +24,7 @@ export function useConversationInsights({ threadId, projectId }: { threadId: str
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
-    setStatus("loading");
+    setStatus(previous => previous === "unavailable" ? previous : "loading");
     try {
       const page = await read({ threadId, projectId, ...(before !== undefined && { before }) }, controller.signal);
       if (controller.signal.aborted) return;
@@ -42,7 +42,7 @@ export function useConversationInsights({ threadId, projectId }: { threadId: str
     } catch {
       if (!controller.signal.aborted) {
         setFailedBefore(before);
-        setStatus("error");
+        setStatus(previous => previous === "unavailable" ? previous : "error");
       }
     }
   }, [disconnected, projectId, read, revoke, threadId]);
