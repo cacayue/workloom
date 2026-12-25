@@ -1,3 +1,4 @@
+import type { UsageObservation } from "../../shared/ports/runtime-stores.ts";
 import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
@@ -7,6 +8,17 @@ import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES, type FrozenDelegationAdoptionSnapshot } from "../../shared/ports/delegations.ts";
+
+export const usageObservations = sqliteTable("usage_observations", {
+  id: integer("id").primaryKey(),
+  attemptId: text("attempt_id").notNull().references((): AnySQLiteColumn => attempts.id, { onDelete: "cascade" }),
+  session: text("session").notNull(),
+  turn: text("turn").notNull(),
+  at: text("at").notNull(),
+  kind: text("kind").notNull(),
+  counters: text("counters", { mode: "json" }).$type<UsageObservation["counters"]>(),
+  usage: text("usage", { mode: "json" }).$type<AttemptUsage>().notNull(),
+}, t => [index("usage_by_attempt").on(t.attemptId, t.id)]);
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),

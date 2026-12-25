@@ -96,10 +96,21 @@ function finishTurn(state: ExecutorState, active: ActiveAttempt, event: Extract<
 function applyTurn(state: ExecutorState, active: ActiveAttempt, event: TurnScopedSessionEvent) {
   return Semaphore.withPermit(active.lock, Effect.gen(function* () {
     if (active.status === "terminal" || (active.providerTurnId !== undefined && active.providerTurnId !== event.providerTurnId)) return;
-    if (event.type === "turn.usage") {
-      try { state.options.store.recordAttemptUsage?.({ runId: active.runId, attemptId: active.attemptId, usage: event.usage }); }
-      catch { /* non-fatal: usage telemetry must not interrupt turn execution */ }
-      return;
+    if ((event.type === "turn.usage" || event.type === "turn.terminal") && event.usage) {
+      const source = event.type === "turn.usage" ? event.observation : undefined;
+      try {
+        state.options.store.recordAttemptUsage?.({
+          runId: active.runId, attemptId: active.attemptId, usage: event.usage,
+          observation: {
+            session: event.providerSessionId, turn: event.providerTurnId, at: event.at,
+            kind: event.type === "turn.terminal" ? "terminal_delta" : source?.kind ?? "unknown",
+            counters: source?.kind === "thread_cumulative" ? source : null,
+          },
+        });
+      } catch {
+        yield* Effect.logError("计量观测写入失败", { attemptId: active.attemptId });
+      }
+      if (event.type === "turn.usage") return;
     }
     if (event.type !== "turn.terminal" && (event.type !== "message.updated" ||
         (event.message.role === "assistant" && event.message.providerTurnId === event.providerTurnId))) {

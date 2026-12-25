@@ -230,7 +230,7 @@ export function begin(
     clearTimeout(deadline);
     drain();
     const usage = projectUsage(total);
-    if (usage) publish({ ...envelope(), type: "turn.usage", usage });
+    if (usage) publish({ ...envelope(), type: "turn.usage", observation: { kind: "attempt_total" }, usage });
     done(result);
     publish({ ...envelope(), type: "turn.terminal", ...result });
   }

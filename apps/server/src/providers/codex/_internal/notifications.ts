@@ -4,7 +4,7 @@ import type { ProviderSessionId } from "@workloom/contracts";
 import type { ProviderTurnRef } from "@workloom/provider-core";
 import * as Effect from "effect/Effect";
 import { type CodexServerNotification, isObject, isUnknownServerNotification } from "../protocol.ts";
-import type { makeCodexInsights } from "./insights.ts";
+import { counters, type makeCodexInsights } from "./insights.ts";
 import type { RuntimeRequests } from "./runtime-requests.ts";
 import { nowIso, type SessionEvents } from "./session-events.ts";
 import { mapCodexTurnTerminalOutcome, mapItemToToolCall, mapTurnErrorToErrorInfo, reasoningText } from "./transcript.ts";
@@ -188,7 +188,11 @@ export function makeNotificationHandler(options: Options) {
           yield* options.insights?.tokens(event.params.threadId, event.params.turnId, !!ref, tokenUsage, at) ?? Effect.void;
           if (!ref) return;
           const { inputTokens, cachedInputTokens, outputTokens } = tokenUsage.last;
+          const total = counters(tokenUsage.total);
           yield* options.events.publish({ ...ref, type: "turn.usage", providerSessionId: options.providerSessionId, at,
+            ...(total && { observation: { kind: "thread_cumulative", total: total.totalTokens,
+              input: total.inputTokens, cached: total.cachedInputTokens,
+              output: total.outputTokens, reasoning: total.reasoningOutputTokens } }),
             usage: { inputTokens, cachedReadTokens: cachedInputTokens, outputTokens, cacheIncludedInInput: true,
               costUsd: null, costSource: "unknown", status: "partial", updatedAt: at } });
         });

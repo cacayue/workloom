@@ -4,6 +4,14 @@ import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
+export interface UsageObservation {
+  readonly session: string;
+  readonly turn: string;
+  readonly at: string;
+  readonly kind: "thread_cumulative" | "attempt_total" | "terminal_delta" | "unknown";
+  readonly counters: { readonly total: number; readonly input: number; readonly cached: number; readonly output: number; readonly reasoning: number } | null;
+}
+
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
@@ -164,7 +172,8 @@ export interface RuntimeExecutionStore {
     readonly threadId: ThreadId;
     readonly decision: RuntimeRequestDecisionRecord;
   }) => RuntimeRequestDecisionRecord | null;
-  recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
+  recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage;
+    readonly observation?: UsageObservation }) => void;
   recordCompaction?: (input: {
     readonly threadId: ThreadId;
     readonly instanceId: string;

@@ -16,7 +16,7 @@ import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
-import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { usageObservations, delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -214,9 +214,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(runs).set({ awaitingRequest: awaiting })
         .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
-    recordAttemptUsage: ({ runId, attemptId, usage }) => withWriteTx(db, db => {
-      db.update(attempts).set({ usageJson: usage })
-        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
+    recordAttemptUsage: ({ runId, attemptId, usage, observation }) => withWriteTx(db, db => {
+      const updated = db.update(attempts).set({ usageJson: usage })
+        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).returning({ id: attempts.id }).get();
+      if (updated && observation) db.insert(usageObservations).values({ attemptId, usage, ...observation }).run();
     }),
     recordCompaction: ({ threadId, instanceId, providerThreadId, runId, attemptId, providerTurnId, compactionId, phase, capability, summary, errorMessage, at }) => observedWrite(db, (db, decided) => {
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return false;

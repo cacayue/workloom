@@ -15,7 +15,10 @@ export type ProviderSessionEvent = EventEnvelope & (
   | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
   | ({ readonly type: "turn.started"; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)
   | ({ readonly type: "turn.plan"; readonly plan: LivePlan } & ProviderTurnRef)
-  | ({ readonly type: "turn.usage"; readonly usage: AttemptUsage } & ProviderTurnRef)
+  | ({ readonly type: "turn.usage";
+      readonly observation?: { readonly kind: "thread_cumulative"; readonly total: number; readonly input: number; readonly cached: number; readonly output: number; readonly reasoning: number }
+        | { readonly kind: "attempt_total" };
+      readonly usage: AttemptUsage } & ProviderTurnRef)
   | ({ readonly type: "turn.terminal"; readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage; readonly startedAt?: IsoDateTime | null; readonly endedAt?: IsoDateTime | null } & ProviderTurnRef & ProviderTurnTerminalOutcome)
   | { readonly type: "session.notice"; readonly notice: ProviderSessionNotice; readonly providerThreadId?: ProviderThreadId }
   | {

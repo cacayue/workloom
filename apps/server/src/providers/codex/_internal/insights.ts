@@ -4,7 +4,7 @@ import type { SessionEvents } from "./session-events.ts";
 
 type Counters = { inputTokens: number; outputTokens: number; cachedInputTokens: number; totalTokens: number; reasoningOutputTokens: number };
 type Snapshot = { total?: unknown; last: { totalTokens?: unknown; reasoningOutputTokens?: unknown; inputTokens: number; outputTokens: number; cachedInputTokens: number }; modelContextWindow?: unknown };
-function counters(value: unknown): Counters | undefined {
+export function counters(value: unknown): Counters | undefined {
   if (!value || typeof value !== "object") return;
   const raw = value as Record<string, unknown>;
   const { inputTokens, outputTokens, cachedInputTokens, totalTokens, reasoningOutputTokens } = raw;
