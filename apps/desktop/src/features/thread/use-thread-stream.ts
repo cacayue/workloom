@@ -34,8 +34,23 @@ export function useThreadAdmission(id: string | undefined) {
   useEffect(() => {
     if (!id || !pending) return;
     const controller = new AbortController();
-    void checkedHistory(id, controller.signal, { throughSeq: getView(id)?.snapshot.throughSeq ?? 0 }).then(
-      () => { if (!controller.signal.aborted) setState({ id, ready: true, error: null }); },
+    // A sidebar cold read already checks access after the full response arrives.
+    // Admit its snapshot and editor together instead of laying out an empty thread first.
+    const initial = opening?.id === id ? opening : undefined;
+    const admission = initial?.result ?? checkedHistory(id, controller.signal, { throughSeq: getView(id)?.snapshot.throughSeq ?? 0 });
+    void admission.then(value => {
+      if (controller.signal.aborted) return;
+      if (initial && "thread" in value) {
+        if (initial.controller.signal.aborted || opening !== initial || value.thread.id !== id) {
+          setState({ id, ready: false, error: { cause: new Error("Thread read superseded") } });
+          return;
+        }
+        initial.authorized = value;
+        snapshotReceived(value);
+        putView({ snapshot: value, delegationSeq: 1 });
+      }
+      setState({ id, ready: true, error: null });
+    },
       cause => { if (!controller.signal.aborted) setState({ id, ready: false, error: { cause } }); },
     );
     return () => controller.abort();
@@ -61,7 +76,7 @@ export function beginThreadOpen(id: string | undefined, navigate: () => void, on
     if (opening === request) opening = undefined;
   };
   if (!cached) {
-    void result.then(release, release);
+    void result.then(() => requestAnimationFrame(release), release);
     return navigate();
   }
   // Do not mount a cached destination (including its title) under a former grant.
