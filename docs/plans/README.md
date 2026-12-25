@@ -4,6 +4,7 @@
 
 ## 当前计划
 - [M1.10 · 中间栏与消息尾部](2026-12-24-stream-diff/06-footer.md) · [工作项](../work/reply-footer.md)
+- [M1.10 · 对话洞察重构：窗口和运行](2026-12-25-conversation-insights/redesign.md) · [Story 工作项](../work/conversation-insights-redesign.md)
 - [对话洞察 · 真实采集与接入](2026-12-25-conversation-insights/PLAN.md) · [A 正式入口](../work/conversation-insights-a.md) · [B 数据能力](../work/conversation-insights-b.md) · [D1 设计工作项](../work/run-details-tab.md)
 - [M1.11 · 定时任务、事件监控与询问用户](2026-12-25-schedule-watch/PLAN.md) · [规划工作项](../work/m1.11-schedule-watch-plan.md)
 - [M1.11 · 桌面构建留存与委派工作树回收](2026-12-25-storage/PLAN.md) · [规划工作项](../work/m1.11-storage-plan.md)

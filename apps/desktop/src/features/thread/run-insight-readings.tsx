@@ -1,5 +1,4 @@
 import type { ConversationInsightsPage } from "@workloom/contracts";
-import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { sampleTime, type ReviewWindow } from "./run-insight-model";
@@ -63,15 +62,12 @@ const usageReason = {
   compaction_in_interval: "reviewUsageCompaction",
 } as const;
 
-export function AttemptUsageReading({ attempts, usage, pending, onOpen }: {
-  attempts: readonly string[]; usage: ReturnType<typeof useAttemptInsights>; pending: boolean; onOpen: () => void;
+export function AttemptUsageValues({ attempts, usage, pending }: {
+  attempts: readonly string[]; usage: ReturnType<typeof useAttemptInsights>; pending: boolean;
 }) {
   const { t, i18n } = useTranslation("workbench");
-  const summary = useRef<HTMLElement>(null);
-  if (!attempts.length) return null;
   const format = (value: number) => value.toLocaleString(i18n.resolvedLanguage);
-  return <details className="border-t border-hairline py-3" onToggle={event => { if (event.currentTarget.open) onOpen(); }}>
-    <summary ref={summary} className="cursor-pointer font-medium marker:text-secondary">{t("reviewUsage")}</summary>
+  return <>
     {attempts.map((id, index) => {
       const sample = usage.entries.get(id);
       const counts = sample?.counts;
@@ -92,7 +88,7 @@ export function AttemptUsageReading({ attempts, usage, pending, onOpen }: {
     })}
     {usage.failed && <div className="mt-2 flex flex-wrap items-center gap-2">
       <p role="alert" className="text-secondary">{t("reviewInsightsErrorKept")}</p>
-      <Button size="xs" variant="outline" onClick={() => { summary.current?.focus({ preventScroll: true }); usage.retry(); }}>{t("reviewRetry")}</Button>
+      <Button size="xs" variant="outline" onClick={usage.retry}>{t("reviewRetry")}</Button>
     </div>}
-  </details>;
+  </>;
 }

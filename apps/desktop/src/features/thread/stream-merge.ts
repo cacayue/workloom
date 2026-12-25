@@ -8,7 +8,7 @@ export interface AttributedToolCall {
   readonly attemptId: string | undefined;
 }
 
-export function toolCallKey(attemptId: string | undefined, toolCallId: string): string {
+function toolCallKey(attemptId: string | undefined, toolCallId: string): string {
   return attemptId ? `${attemptId}\0${toolCallId}` : toolCallId;
 }
 

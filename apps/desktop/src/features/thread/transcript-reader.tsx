@@ -230,7 +230,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
       <div hidden={!!inspection} className={inspection ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         {accessDenied ? <p className="p-4">{t("inspectUnavailable")}</p> :
           <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
-            providers={props.providers} disconnected={!!props.error} onReturn={backToMessage} onRequest={backToRequest} />}
+            providers={props.providers} disconnected={!!props.error} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} />}
       </div>,
       reviewOutlet.node,
     )}

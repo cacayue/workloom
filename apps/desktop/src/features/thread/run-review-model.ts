@@ -3,14 +3,28 @@ import {
   timelineItemKey, type Attempt, type PendingRequest, type Run, type RunTimelineEntry, type ServerProvider,
   type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadToolCall,
 } from "@workloom/contracts";
-import { groupRuns, toolCallKey } from "./stream-merge";
+import { groupRuns, type AttributedToolCall } from "./stream-merge";
+import { elapsed } from "./run-evidence";
 
 export type ReviewActivity =
   | { kind: "tool"; key: string; at: string; tool?: ThreadToolCall | undefined }
   | { kind: "approval" | "question"; key: string; at: string; request: PendingRequest; pending: true }
   | { kind: "request" | "reply"; key: string; at: string };
 
-function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<string, ThreadToolCall>,
+type ReviewTool = Pick<AttributedToolCall, "attemptId" | "call">;
+
+// Timeline references use the raw provider ID; history has already been keyed by attempt.
+// A repeated raw ID must not resolve to an arbitrary attempt.
+export function reviewToolsByRef(entries: Iterable<ReviewTool>) {
+  const tools = new Map<string, ReviewTool | null>();
+  for (const entry of entries) {
+    const id = entry.call.toolCallId;
+    tools.set(id, tools.has(id) ? null : entry);
+  }
+  return tools;
+}
+
+function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<string, ReviewTool | null>,
   requests: ReadonlyMap<string, PendingRequest>): ReviewActivity[] {
   const events = new Map<string, RunTimelineEntry>();
   for (const entry of timeline) {
@@ -22,7 +36,7 @@ function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<st
   return [...events.values()].sort((a, b) => a.seq - b.seq).map(entry => {
     const common = { key: timelineItemKey(entry), at: entry.startedAt };
     switch (entry.kind) {
-      case "tool_call": return { ...common, kind: "tool", tool: tools.get(entry.refId) };
+      case "tool_call": return { ...common, kind: "tool", tool: tools.get(entry.refId)?.call };
       case "request": {
         const request = requests.get(entry.refId);
         return request
@@ -40,7 +54,7 @@ type ReviewRound = { question: string; source: "reviewNotice" | "reviewResume" |
 
 // Use only the authorized thread view. Missing earlier inputs are not reconstructed.
 export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot | null = null) {
-  const { attemptsByRun, toolsByRun, messagesByRun } = groupRuns(snapshot);
+  const { attemptsByRun, toolEntriesByRun, messagesByRun } = groupRuns(snapshot);
   const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
   const byRun = new Map(snapshot.runs.map(run => [run.id, run]));
   const byInput = new Map(snapshot.runs.map(run => [run.inputId, run]));
@@ -60,13 +74,16 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     ownerByRun.set(run.id, owner);
 
     const active = current?.runId === run.id ? current : null;
-    const tools = new Map(toolsByRun.get(run.id));
-    for (const tool of active?.toolCalls ?? []) {
-      const key = toolCallKey(active?.attemptId, tool.toolCallId);
-      if (run.status === "running" || !tools.has(key)) tools.set(key, tool);
+    const tools = reviewToolsByRef(toolEntriesByRun.get(run.id)?.values() ?? []);
+    if (active) {
+      for (const call of active.toolCalls ?? []) {
+        const id = call.toolCallId;
+        const previous = tools.get(id);
+        if (previous === null || (previous && previous.attemptId !== active.attemptId)) tools.set(id, null);
+        else if (!previous || run.status === "running") tools.set(id, { call, attemptId: active.attemptId });
+      }
     }
-    const byRef = uniqueToolRefs(tools.values());
-    const activity = activities([...(active?.timelineOrder ?? []), ...(snapshot.timelineByRun?.[run.id] ?? [])], byRef, pending);
+    const activity = activities([...(active?.timelineOrder ?? []), ...(snapshot.timelineByRun?.[run.id] ?? [])], tools, pending);
     const attempts = attemptsByRun.get(run.id) ?? [];
     const activeRequests = [...pending.values()].filter(request => attempts.some(attempt => attempt.id === request.attemptId));
     const messages = messagesByRun.get(run.id) ?? [];
@@ -88,26 +105,21 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     partial: offset > 0 || offset + snapshot.runs.length < (snapshot.totalRuns ?? snapshot.runs.length) };
 }
 
-// Timeline refs are raw provider IDs, while calls in history are keyed by attempt.
-// Do not pick an arbitrary result if two attempts share a raw ID.
-export function uniqueToolRefs(tools: Iterable<ThreadToolCall>) {
-  const byRef = new Map<string, ThreadToolCall>();
-  const ambiguous = new Set<string>();
-  for (const tool of tools) {
-    const ref = tool.toolCallId;
-    if (ambiguous.has(ref)) continue;
-    if (byRef.has(ref)) {
-      byRef.delete(ref);
-      ambiguous.add(ref);
-    } else byRef.set(ref, tool);
-  }
-  return byRef;
-}
-
 export function runReviewModel(run: ReviewExecution["run"], providers: readonly ServerProvider[]) {
   const selection = run.firstContext?.selection;
   return selection && (providers.find(item => item.instanceId === selection.instanceId)
     ?.models.find(model => model.slug === selection.model)?.name ?? selection.model);
+}
+
+export function runCaption({ run, pending }: ReviewExecution, t: TFunction<"workbench">) {
+  const start = "startedAt" in run ? run.startedAt : undefined;
+  return {
+    start,
+    duration: "finishedAt" in run && start ? elapsed(Date.parse(run.finishedAt) - Date.parse(start)) : undefined,
+    status: t(run.status === "failed" ? "runFailed" : run.status === "succeeded" ? "completed"
+      : run.status === "cancelled" ? "cancelled" : pending.some(item => item.kind === "approval") ? "phaseWaitingApproval"
+        : pending.length ? "phaseWaitingAnswer" : run.status === "queued" ? "queued" : "running"),
+  };
 }
 
 export function reviewExcerpt(text: string) {

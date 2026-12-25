@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { sampleTime } from "./run-insight-model";
 import type { HistoryPoint } from "./session-insight-series";
@@ -17,8 +17,9 @@ function axisCeiling(value: number) {
   return ([1, 2, 5, 10].find(step => step * magnitude >= value) ?? 10) * magnitude;
 }
 
-export function SessionInsightTrend({ points, segments, lost }: {
+export function SessionInsightTrend({ points, segments, lost, renderSelection }: {
   points: readonly HistoryPoint[]; segments: readonly HistoryPoint[][]; lost: boolean;
+  renderSelection?: (point: HistoryPoint, label: string) => ReactNode;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const title = useId();
@@ -147,7 +148,7 @@ export function SessionInsightTrend({ points, segments, lost }: {
       </div>
     </div>
     {lost && <p className="text-meta text-secondary">{t("reviewSessionUnlocatedLoss")}</p>}
-    {selected && <div data-session-selection="" className="space-y-1 rounded-md bg-subtle px-3 py-2 [overflow-wrap:anywhere]">
+    {renderSelection ? renderSelection(current, pointLabel(current)) : selected && <div data-session-selection="" className="space-y-1 rounded-md bg-subtle px-3 py-2 [overflow-wrap:anywhere]">
       <time dateTime={selected.sample.at} className="block text-meta tabular-nums text-secondary">{sampleTime(selected.sample.at, locale)}</time>
       {readingText(selected) && <p className="font-medium tabular-nums">{readingText(selected)}</p>}
       {eventText(selected) && <p className={selected.sample.kind === "compaction" ? "font-medium" : "text-meta text-secondary"}>{eventText(selected)}</p>}
