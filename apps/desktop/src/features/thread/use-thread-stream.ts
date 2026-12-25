@@ -191,7 +191,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       setSessionState(prev => prev.session !== activeSession || prev.permitted ? prev : { ...prev, permitted: true });
       settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
-    async function read() {
+    async function read(admission?: Opening["result"]) {
       clearTimeout(session.timer);
       // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
       if (!current()?.settling) clearBoard();
@@ -199,7 +199,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
       try {
-        const value = await (request === 1 && initial ? initial.result : threads.snapshot(id!, signal));
+        const value = await (admission ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
         if (value.thread.id !== id) throw new Error("Unexpected thread snapshot");
         snapshotReceived(value);
@@ -364,7 +364,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     }
     refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(); };
     const cached = current();
-    if (!cached || cached.seeded || cached.settling) void read();
+    if (!cached || cached.seeded || cached.settling) void read(initial?.result);
     else if (initial?.authorized === cached.snapshot) {
       touchView(id);
       accept(cached.snapshot);
