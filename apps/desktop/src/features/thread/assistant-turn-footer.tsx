@@ -97,9 +97,19 @@ export function MessageActions({ markdown, header, children }: {
 }) {
   const { t } = useTranslation("workbench");
   const [menuOpen, setMenuOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const closeOnScroll = (event: Event) => {
+      if (event.target instanceof Node && event.target.contains(trigger.current)) setMenuOpen(false);
+    };
+    document.addEventListener("scroll", closeOnScroll, true);
+    return () => document.removeEventListener("scroll", closeOnScroll, true);
+  }, [menuOpen]);
   return (
     <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
       <Popover.Trigger
+        ref={trigger}
         render={
           <Button size="iconSm" variant="ghost" aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
         }
