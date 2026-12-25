@@ -1,0 +1,38 @@
+---
+milestone: M1.10
+feature: run-details
+status: verifying
+ref: https://github.com/cacayue/workloom/issues/591
+---
+
+# 对话洞察重构：窗口和运行的同构 Story
+
+衔接 [#581 展示修复](conversation-insights-presentation.md)，不覆盖其安装版验收。基线 `73ccfff9`。本轮仅授权同构 Story、计划和开发自检；正式入口待本次人工签字。
+
+## 验收标准
+
+- [x] Story 整段以最新窗口为主；选历史点、补页和查看运行不改顶部。未知不报百分比，断点不插值。
+- [x] Story 本次常驻状态、时长、调用数和失败摘要；通知、重试、成员、审批与原消息各归其位，Diff 独立。
+- [x] Story 右键或键盘打开单个锚定详情；切行不推移，内滚可复制，Esc 还焦，外点关闭，换线程或撤权不残留。
+- [ ] 产品负责人批准本次提交的 Story 设计；批准后才接正式路由和 Host。
+- [ ] 正式接入、合回里程碑后人工验收。
+
+## 执行步骤（Tasks）
+
+- [x] 按 [重构计划](../plans/2026-12-25-conversation-insights/redesign.md) 制作 Story 和评审入口。
+- [x] 完成候选开发自检；保留首次失败和同路径复验。
+- [ ] 人工签字后接线；合回里程碑前另核验收规则与本次“只人工验收”的口径。
+
+## 本轮签字入口
+
+[整段对话](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--overview) · [取消运行与工具失败](http://127.0.0.1:6017/?path=/story/design-only-conversationinsights--cancelled-run)。
+离线包和评审页位于本机 `~/.local/share/agent/artifacts/MyAgent/insight-dsh-1225/story-review/`。预览服务停止后，按 [Storybook 离线预览说明](../../apps/desktop/.storybook/README.md) 启动归档的 `storybook/` 目录。
+
+[候选组件](../../apps/desktop/src/features/thread/conversation-insight-panel.tsx) · [Story 与入口](../../apps/desktop/src/stories/workbench/conversation-insights.stories.tsx)。评审请注明批准的提交，或指出要退回的操作与画面。
+
+## 开发自检
+
+- `pnpm tokens:check`、`pnpm run check:fast`、`pnpm storybook:build` 通过。Story 双主题以 1440×900 和 400×900 检查；浮层另查 320×640。正式路由和真实 Host 留到签字后验收。
+- 选历史点、补页、进入旧运行再返回，顶部一贯为 18.1%，选点、滚动位置及原运行行焦点保留。缺占用只显示 258,400 Token 容量，未定位丢样不连线。
+- 右键「运行测试」看到退出码 1，换到「执行命令」看到退出码 127。桌面向左展开，窄屏翻到上下；侧栏滚动高度不变。浮层可用 PageDown 与滚轮读日志，复制包含第 40 条。验证了 Esc/Shift+F10、外点、切线程、撤权、重新读取、尝试切换、审批定位、成员返回和独立 Diff。
+- 首次失败在 `check-fast-first.log`：Story 跨域引用 Diff，被 C11 拦下；组合移到工作台 Story 层。首次浏览器反例在 `gesture-first/`：时间线的裸工具 ID 未匹配已按尝试归属的历史记录。修正共享投影后，4 条调用显示为 3 行（合并两次读文件），两个失败的证据可分别读取。窄屏键盘滚动反例在 `gesture-projection/`；滚动移到含固定操作栏的浮层本体后，`gesture-final/` 的浮层 axe 检查无违规。
