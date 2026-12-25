@@ -20,6 +20,7 @@ import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
 import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
 import { toQueueTrayItems } from "./composer-options";
+import { isAccessDenied } from "./thread-failure";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
@@ -202,7 +203,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} /></ReviewQueue.Provider>
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} accessDenied={isAccessDenied(error?.cause)} /></ReviewQueue.Provider>
         }
         composerLead={
           <>

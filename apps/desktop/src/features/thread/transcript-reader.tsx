@@ -1,8 +1,12 @@
+import { RunReviewOutlet } from "@/lib/review-slots";
+import { createPortal } from "react-dom";
+import { DelegationContext } from "./delegation-context";
+import { ThreadRunReview } from "./thread-run-review";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { keepPreviousData, useQueryClient, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
+import type { PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { HISTORY_PAGE, threads } from "./api";
@@ -13,12 +17,18 @@ import { ProgressiveOutlineRail } from "./progressive-outline-rail";
 import { ReturnToBottom } from "./draft-hero-layout";
 import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
 
-export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail, onForked, onQuote, ...props }: ComponentProps<typeof ServerConversation> & {
+export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail, onForked, onQuote, accessDenied, ...props }: ComponentProps<typeof ServerConversation> & {
+  accessDenied?: boolean | undefined;
   threadId: string | undefined; sideGutter: number; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
   onQuote: (text: string) => void;
 }) {
   const { t } = useTranslation("workbench");
   const view = useRef<HTMLDivElement>(null);
+  const reviewOutlet = useContext(RunReviewOutlet);
+  const member = useContext(DelegationContext)?.originalMember;
+  const openReview = useCallback((runId: string) => {
+    if (threadId) useRightPanelStore.getState().openRunReview(threadId, "run", runId);
+  }, [threadId]);
   // Wait for an evicted thread's tail. Adjacent pages overlap by one Run, so rounding
   // the anchor's index to a page boundary can strand it at the end of a different page.
   const [requested, setOffset] = useState<number | undefined | "restore">("restore");
@@ -66,6 +76,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
   const { reading, record, recordFind, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, props.pendingMessage?.runId, offset === undefined);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const target = useRef<string | null>(null);
+  const returnFocus = useRef<string | null>(null);
   const [initialRun] = useState(() => new URLSearchParams(window.location.search).get("runId"));
   const followedLink = useRef(false);
   const bottom = useRef(false);
@@ -102,6 +113,36 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
     const start = Math.max(0, currentOffset + direction * (HISTORY_PAGE - 1));
     setOffset(start >= latestOffset ? undefined : start);
   }
+  const focusTurn = useCallback((runId: string) => {
+    const row = view.current?.querySelector<HTMLElement>('[data-run-id="' + CSS.escape(runId) + '"]');
+    const button = row?.querySelector<HTMLElement>("[data-review]") ?? row;
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    return !!button;
+  }, []);
+  function closeReview() {
+    if (threadId) useRightPanelStore.getState().setPanelOpen(threadId, false);
+  }
+  function backToMessage(runId: string | undefined) {
+    closeReview();
+    if (runId && !snapshot?.runs.some(run => run.id === runId)) {
+      returnFocus.current = runId;
+      jump(runId);
+    } else requestAnimationFrame(() => {
+      if (!runId || !focusTurn(runId)) document.querySelector<HTMLElement>("[data-insights]")?.focus();
+    });
+  }
+  function backToRequest(request: PendingRequest) {
+    const key = CSS.escape(JSON.stringify([request.attemptId, request.id]));
+    const card = view.current?.closest("article")?.querySelector<HTMLElement>('[data-runtime-request="' + key + '"]');
+    if (!card) return false;
+    closeReview();
+    requestAnimationFrame(() => {
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+    return true;
+  }
   useLayoutEffect(() => {
     if (!view.current || !ready || !snapshot) return;
     const runId = target.current;
@@ -112,6 +153,10 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
         if (target.current !== runId) return;
         target.current = null;
         select(runId);
+        if (returnFocus.current === runId) {
+          returnFocus.current = null;
+          focusTurn(runId);
+        }
       });
       return () => cancelAnimationFrame(frame);
     } else if (anchor.current) {
@@ -119,7 +164,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
       if (el) view.current.scrollBy(0, el.getBoundingClientRect().top - anchor.current.top);
       anchor.current = null; record();
     } else if (bottom.current) { bottom.current = false; toBottom(); }
-  }, [snapshot, ready, select, record, toBottom]);
+  }, [snapshot, ready, select, record, toBottom, focusTurn]);
   useFindHighlight(view, hit, snapshot, recordFind);
   useEffect(() => {
     const selection = () => {
@@ -139,6 +184,17 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
     observed.current = { threadId, lastFinished };
   }, [client, threadId, lastFinished]);
   return <>
+    {threadId && reviewOutlet?.dataset.reviewOwner === threadId && createPortal(
+      accessDenied ? <p className="p-4">{t("inspectUnavailable")}</p> :
+        <ThreadRunReview key={threadId} threadId={threadId} tail={tail} snapshot={snapshot} live={props.live}
+          providers={props.providers} disconnected={!!props.error} onReturn={backToMessage} onRequest={backToRequest} member={member ? { open(source, origin) {
+            const run = view.current?.querySelector('[data-run-id="' + CSS.escape(origin.target.id) + '"]');
+            const button = run?.querySelector<HTMLButtonElement>("[data-review]");
+            if (!run) jump(origin.target.id);
+            member.open(source, button ? { ...origin, button } : origin);
+          } } : undefined} />,
+      reviewOutlet,
+    )}
     {threadId && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
     <ProgressiveOutlineRail turns={turns} sideGutter={sideGutter} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
     <div ref={view} data-reading-viewport onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
@@ -147,7 +203,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
-        <ServerConversation {...props} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
+        <ServerConversation {...props} onOpenReview={reviewOutlet !== undefined && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
           onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
         {offset !== undefined && <Button size="xs" disabled={page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>

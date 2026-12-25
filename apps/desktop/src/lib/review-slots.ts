@@ -13,4 +13,6 @@ export const ReviewOutlet = createContext<{
   attach: (target: MemberOutlet | null) => void;
 } | null>(null);
 
+export const RunReviewOutlet = createContext<HTMLDivElement | null | undefined>(undefined);
+
 export const ReviewRun = createContext<string | null>(null);

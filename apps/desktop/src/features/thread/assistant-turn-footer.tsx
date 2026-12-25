@@ -192,7 +192,7 @@ export function AssistantTurnFooter({
               {!onFork && (
                 <p className="px-2 pt-0.5 pb-1 text-[11px] text-muted">{forkReason ?? t("forkUnavailable")}</p>
               )}
-              <button
+              {details && <button
                 type="button"
                 onClick={() => {
                   close();
@@ -202,7 +202,7 @@ export function AssistantTurnFooter({
               >
                 <Info className="size-3.5 text-secondary" aria-hidden="true" />
                 <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
-              </button>
+              </button>}
             </>}
           </MessageActions>
           {branchCount > 0 && (

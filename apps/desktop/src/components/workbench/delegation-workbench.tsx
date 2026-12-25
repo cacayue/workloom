@@ -106,6 +106,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     task.childThreadId === selectedMember.childThreadId)) || representativeTaskForMember(selectedMember, tasks) : undefined;
   if (props.decisionSurface && selectedId && !selected) setSelectedId(undefined);
   const pin = props.originalMember?.pin;
+  const pinnedVisit = pin?.key;
   const showingMember = !!pin || !!selected;
   const target = review?.target;
   const outlet = target && selected && target.threadKey === selected.parentThreadId ? target.node : null;
@@ -213,8 +214,8 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     return () => setMemberThread(null);
   }, [memberThread, setMemberThread]);
   useLayoutEffect(() => {
-    if (outlet && !panel?.open) heading.current?.focus({ preventScroll: true });
-  }, [outlet, panel?.open]);
+    if (pinnedVisit || (outlet && !panel?.open)) heading.current?.focus({ preventScroll: true });
+  }, [outlet, panel?.open, pinnedVisit]);
   const memberPane = (
     <section hidden={!showingMember} aria-label={(pin ? pin.data?.name : selectedMember?.displayName) ?? t("delegationListHeading")}
       className={outlet ? "flex min-w-0 flex-1 flex-col border-l border-hairline" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>

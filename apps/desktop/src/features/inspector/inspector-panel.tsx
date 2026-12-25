@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Activity,
   Check,
   Code2,
   Copy,
@@ -39,6 +40,7 @@ const FILE_FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
 
 export interface InspectorPanelProps {
   readonly diffContent?: ReactNode;
+  readonly runReviewContent?: ReactNode;
   readonly resizeHandle?: ReactNode;
   readonly open: boolean;
   readonly width?: number | undefined;
@@ -61,6 +63,7 @@ export interface InspectorPanelProps {
 }
 
 function TabIcon({ tab }: { readonly tab: InspectorTab }) {
+  if (tab.kind === "run-review") return <Activity aria-hidden="true" className="size-3.5 shrink-0" />;
   if (tab.kind === "diff") return <FileCode2 aria-hidden="true" className="size-3.5 shrink-0" />;
   if (tab.kind === "browser") {
     return <Globe aria-hidden="true" className="size-3.5 shrink-0 text-blue" />;
@@ -71,7 +74,7 @@ function TabIcon({ tab }: { readonly tab: InspectorTab }) {
 
 export function InspectorPanel({
   open,
-  resizeHandle, diffContent,
+  resizeHandle, diffContent, runReviewContent,
   width = 480,
   modal,
   tabs,
@@ -288,7 +291,7 @@ export function InspectorPanel({
           {!activePreviewVisible && (
             !activeTab ? (
               <EmptyLauncher onQuickLaunch={onQuickLaunch} />
-            ) : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
+            ) : activeTab.kind === "run-review" ? runReviewContent : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
               <BrowserTabBody tab={activeTab} />
             ) : (
               <FileTabBody

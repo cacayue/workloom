@@ -36,12 +36,21 @@ export interface InspectorDiffTab {
   readonly viewMode: DiffViewMode;
 }
 
-export type InspectorTab = InspectorFileTab | InspectorBrowserTab | InspectorDiffTab;
+interface InspectorRunReviewTab {
+  readonly id: "run-review";
+  readonly kind: "run-review";
+  readonly title: string;
+  readonly scope: "thread" | "run";
+  readonly runId?: string | undefined;
+}
+
+export type InspectorTab = InspectorFileTab | InspectorBrowserTab | InspectorDiffTab | InspectorRunReviewTab;
 
 interface Panel { open: boolean; activeTabId: string | null; tabs: readonly InspectorTab[] }
 export const emptyPanel: Panel = { open: false, activeTabId: null, tabs: [] };
 interface Store {
   byThreadId: Record<string, Panel>;
+  openRunReview(key: string, scope: InspectorRunReviewTab["scope"], runId?: string): void;
   openDiffTab(key: string, scope: DiffScope, runId?: string, path?: string): void;
   setDiffScope(key: string, id: string, scope: DiffScope): void;
   setDiffViewMode(key: string, id: string, mode: DiffViewMode): void;
@@ -69,6 +78,13 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
   }
   return {
     byThreadId: {},
+    openRunReview: (key, scope, runId) => update(key, panel => {
+      const previous = panel.tabs.find(tab => tab.kind === "run-review");
+      const tab: InspectorRunReviewTab = { id: "run-review", kind: "run-review", title: "Insights",
+        scope, runId: runId ?? previous?.runId };
+      return { open: true, activeTabId: tab.id,
+        tabs: previous ? panel.tabs.map(item => item.id === tab.id ? tab : item) : [...panel.tabs, tab] };
+    }),
     openDiffTab: (key, scope, runId, path) => update(key, p => openDiff(p, scope, runId, path)),
     setDiffScope: (key, id, scope) => update(key, p => {
       const from = p.tabs.find(t => t.id === id);

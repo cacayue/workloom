@@ -100,7 +100,8 @@ export function RuntimeRequestView({ request, disabled, onRespond, source, saved
       if (decision) { event.preventDefault(); void submit({ kind: "approval", decision }); }
     }
   if (rejected && request.kind === "approval") return <ApprovalPreview request={request} pending={[]} />;
-  return <Card surface={request.kind === "approval" ? "instrument" : "workplane"} className={source ? "px-3 py-2 text-sm" : "p-3 text-sm"}>
+  return <Card data-runtime-request={onRespond ? JSON.stringify([request.attemptId, request.id]) : undefined}
+    tabIndex={onRespond ? -1 : undefined} surface={request.kind === "approval" ? "instrument" : "workplane"} className={source ? "px-3 py-2 text-sm" : "p-3 text-sm"}>
     <fieldset disabled={blocked} className={source ? "min-w-0 space-y-1.5" : "min-w-0 space-y-2"}>
       <legend className={labelled ? "sr-only" : "font-medium"}>{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}{source && <span data-i18n-preserve className="ml-2 text-xs font-normal text-secondary">{source}</span>}</legend>
       {!source && <p>{t("pendingRequestHint")}</p>}

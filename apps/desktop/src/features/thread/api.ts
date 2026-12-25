@@ -1,3 +1,4 @@
+import { groupRuns } from "./stream-merge";
 import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
@@ -91,6 +92,15 @@ export const threads = {
   resolveTarget: (body: ResolveTargetBody, signal?: AbortSignal) =>
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),
 };
+
+export async function readTurnProcess(threadId: string, runId: string, offset: number, signal: AbortSignal) {
+  const result = await threads.snapshot(threadId, signal, true, { offset, limit: 1, details: true });
+  if (result.runs[0]?.id !== runId || result.history?.some(entry => entry.status === "unavailable")) {
+    throw new Error("Turn history unavailable");
+  }
+  const group = groupRuns(result);
+  return { tools: [...group.toolsByRun.get(runId)?.values() ?? []], reasons: [...group.reasoningsByRun.get(runId)?.values() ?? []] };
+}
 
 export const presetsApi = {
   configure: api.presets.configure,
