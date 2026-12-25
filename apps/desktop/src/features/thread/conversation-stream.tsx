@@ -371,7 +371,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
     <div className="flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden">
       {"finishedAt" in run && <RunChangedFilesCard tools={[...tools.values()]} threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
-      {onOpenReview ? <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, tools: tools.size }}
+      {onOpenReview ? <RunReviewSummary turn={{ run, model: model ?? "", pending: current?.pendingRequests, calls, tools: tools.size }}
         onOpen={() => onOpenReview(run.id)} /> : inspection}
     </div>
   </section>;
