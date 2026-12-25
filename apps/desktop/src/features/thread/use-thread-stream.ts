@@ -14,24 +14,45 @@ import { reduceChange, reduceLive } from "./thread-reducer";
 
 // Only a committed navigation starts this read. The mounted stream takes ownership;
 // an unclaimed response is never published to the view cache.
-let opening: { id: string; controller: AbortController; result: ReturnType<typeof threads.snapshot> } | undefined;
-export function beginThreadOpen(id: string | undefined) {
+type Opening = {
+  id: string;
+  controller: AbortController;
+  result: ReturnType<typeof threads.snapshot>;
+  authorized?: ThreadSnapshotWithHistory;
+};
+let opening: Opening | undefined;
+export function beginThreadOpen(id: string | undefined, navigate: () => void) {
   opening?.controller.abort();
   opening = undefined;
-  if (!id) return;
+  if (!id) return navigate();
   const cached = getView(id);
-  if (cached?.seeded || cached?.settling) return;
+  if (cached?.seeded || cached?.settling) return navigate();
   const controller = new AbortController();
   const result = checkedHistory(id, controller.signal, cached
     ? cached.snapshot
     : openThreadPage(id, HISTORY_PAGE, controller.signal));
-  opening = { id, controller, result };
+  const request: Opening = { id, controller, result };
+  opening = request;
   const unsubscribe = onViewCleared(id, () => controller.abort());
   const release = () => {
     unsubscribe();
-    if (opening?.result === result) opening = undefined;
+    if (opening === request) opening = undefined;
   };
-  void result.then(release, release);
+  if (!cached) {
+    void result.then(release, release);
+    return navigate();
+  }
+  // Do not mount a cached destination (including its title) under a former grant.
+  void result.then(snapshot => {
+    if (opening !== request || controller.signal.aborted) return release();
+    request.authorized = snapshot;
+    navigate();
+    queueMicrotask(release);
+  }, () => {
+    // A denied reader is removed by the index. Transport failures use the normal error UI.
+    if (opening === request && !controller.signal.aborted) navigate();
+    release();
+  });
 }
 
 function isDelegationRelevantChange(
@@ -80,7 +101,9 @@ export function useThreadStream(id: string | undefined, active: boolean) {
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
   const [authorized, setAuthorized] = useState<number>();
-  const view = active && authorized === activeSession ? cachedView : undefined;
+  const permitted = opening?.id === id && opening?.authorized && opening.authorized === cachedView?.snapshot &&
+    !opening.controller.signal.aborted;
+  const view = active && (authorized === activeSession || permitted) ? cachedView : undefined;
   const [board, setBoard] = useState<{ session: number; value: BoardView | "error" }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
