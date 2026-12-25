@@ -81,11 +81,30 @@ interface DraftState {
 export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
+// A ThreadSummary is structurally assignable to ThreadBinding, but it also carries
+// the previous conversation's title, identity and execution state.
+function draftBinding(source: ThreadBinding): ThreadBinding {
+  return source.projectId === null ? generalBinding : { projectId: source.projectId, worktreeId: source.worktreeId };
+}
+
 export const useDraftStore = create<DraftState>()(persist(
   (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, memberDrafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
+    version: 1,
+    migrate(stored, version) {
+      if (version !== 0) throw new Error("Unsupported draft storage version");
+      const state = stored as DraftState;
+      for (const draft of Object.values(state.drafts ?? {})) {
+        draft.binding = draftBinding(draft.binding);
+        const pending = draft.pending;
+        if (pending && !pending.binding.isolateWorktree) {
+          draft.pending = { ...pending, binding: draftBinding(pending.binding) };
+        }
+      }
+      return state;
+    },
     onRehydrateStorage: () => state => {
       if (state) state.optionsByModel ??= {};
       if (state && !state.lastRuntimeMode) state.lastRuntimeMode = DEFAULT_DRAFT_RUNTIME_MODE;
@@ -147,7 +166,8 @@ function removeDraft(drafts: DraftState["drafts"], id: string) {
   return next;
 }
 
-export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
+export function openOrReuseDraft(source: ThreadBinding, replacing?: string) {
+  const binding = draftBinding(source);
   const { drafts } = getState();
   const replaced = replacing === undefined ? undefined : drafts[replacing];
   const reusable = (replaced && reusableDraft(replaced) && replaced.binding.projectId === binding.projectId ? replaced : undefined)
@@ -169,6 +189,7 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "mainPre
   const current = drafts[id];
   if (!current || !editable(current)) return;
   const draft = { ...current, ...patch };
+  if (patch.binding) draft.binding = draftBinding(patch.binding);
   if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
     draft.environmentInitialized = patch.binding.worktreeId !== null;
     draft.isolateInWorktree = false;
