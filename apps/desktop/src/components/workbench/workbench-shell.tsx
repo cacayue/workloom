@@ -404,6 +404,8 @@ export function WorkbenchShell() {
   }, [activeId, admission, drawerOpen]);
 
   function selectFromSidebar(id: WorkbenchTabId) {
+    // Re-selecting the pending destination must not abort its only snapshot.
+    if (id === activeId && !admission.ready && !admission.error) return;
     const source = document.activeElement;
     const target = parseTabId(id);
     beginThreadOpen(id !== activeId && target.kind === "thread" ? target.value : undefined, () => {
