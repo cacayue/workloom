@@ -8,7 +8,7 @@ export const DelegationContext = createContext<(TaskControls &
   NonNullable<ThreadSnapshotWithHistory["delegations"]> & {
     dock: ReactNode;
     decisions?: { deliveries: ReactNode };
-    originalMemberAccess?: { restricted: ReadonlySet<string>; revoke: (id: string) => void };
+    originalMemberAccess?: { restricted: Pick<ReadonlySet<string>, "has">; revoke: (id: string) => void };
     members?: readonly DelegationMemberSummary[] | undefined;
     identityByChild?: ReadonlyMap<string, MemberIdentityMeta> | undefined;
     unreadByChild?: Readonly<Record<string, number>> | undefined;

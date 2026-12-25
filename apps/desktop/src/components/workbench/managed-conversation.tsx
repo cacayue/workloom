@@ -48,7 +48,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   }, [threadId]);
   const parentDenied = !!threadId && (restricted.has(threadId) || isAccessDenied(stream.error?.cause));
   useEffect(() => {
-    for (const id of restricted) if (id !== threadId) clearView(id);
+    for (const id of restricted.keys()) if (id !== threadId) clearView(id);
   }, [restricted, threadId]);
   const parent = stream.snapshot;
   const current = currentThread(parent, props.model.initialThread);
@@ -549,7 +549,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       const snapshot = await threads.snapshot(parentId, signal, false);
       if (snapshot.thread.id !== parentId) return;
       const restored = new Set([parentId]);
-      for (const id of restricted) {
+      for (const id of restricted.keys()) {
         if (id === parentId) continue;
         const detail = await threads.memberDetail(parentId, id, signal).catch(() => null);
         if (!detail) continue;

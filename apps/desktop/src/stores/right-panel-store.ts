@@ -85,10 +85,12 @@ export function resolveFileOriginTabId(key: string, tab: InspectorFileTab): stri
 
 interface Panel { open: boolean; activeTabId: string | null; tabs: readonly InspectorTab[] }
 export const emptyPanel: Panel = { open: false, activeTabId: null, tabs: [] };
-export const noRestrictedReads: ReadonlySet<string> = new Set();
+// A fresh token distinguishes a later denial of the same source from the one being rechecked.
+type RestrictedReads = ReadonlyMap<string, symbol>;
+export const noRestrictedReads: RestrictedReads = new Map();
 interface Store {
   byThreadId: Record<string, Panel>;
-  restrictedReads: Readonly<Partial<Record<string, ReadonlySet<string>>>>;
+  restrictedReads: Readonly<Partial<Record<string, RestrictedReads>>>;
   inspection: { key: string; owner: string; returnToReview: boolean } | null;
   openInspection(key: string, owner: string, returnToReview: boolean): void;
   endInspection(key: string, owner: string): void;
@@ -101,7 +103,7 @@ interface Store {
   selectTab(key: string, id: string): void;
   closeTab(key: string, id: string): void;
   revokeThreadRead(key: string, sourceId: string): void;
-  restoreThreadReads(key: string, checked: ReadonlySet<string>, restored: ReadonlySet<string>): void;
+  restoreThreadReads(key: string, checked: RestrictedReads, restored: ReadonlySet<string>): void;
   setPanelOpen(key: string, open: boolean): void;
   togglePanel(key: string): void;
   setFileViewMode(key: string, id: string, mode: InspectorFileViewMode): void;
@@ -222,7 +224,7 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
         !(tab.kind === "file" && tab.sourceThreadId === sourceId));
       const removedTabs = panel && tabs && tabs.length < panel.tabs.length;
       if (!removedTabs && restricted.has(sourceId)) return state;
-      const restrictedReads = { ...state.restrictedReads, [key]: new Set(restricted).add(sourceId) };
+      const restrictedReads = { ...state.restrictedReads, [key]: new Map(restricted).set(sourceId, Symbol()) };
       if (!removedTabs) return { restrictedReads };
       const activeTab = tabs.find(tab => tab.id === panel.activeTabId) ?? tabs[0];
       return { restrictedReads, byThreadId: { ...state.byThreadId, [key]: {
@@ -230,9 +232,13 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
       } } };
     }),
     restoreThreadReads: (key, checked, restored) => set(state => {
-      if (state.restrictedReads[key] !== checked) return state;
-      const remaining = new Set([...checked].filter(id => !restored.has(id)));
-      if (remaining.size === checked.size) return state;
+      const current = state.restrictedReads[key];
+      if (!current) return state;
+      const remaining = new Map(current);
+      for (const id of restored) {
+        if (current.get(id) === checked.get(id)) remaining.delete(id);
+      }
+      if (remaining.size === current.size) return state;
       const { [key]: _, ...rest } = state.restrictedReads;
       return { restrictedReads: remaining.size ? { ...rest, [key]: remaining } : rest };
     }),

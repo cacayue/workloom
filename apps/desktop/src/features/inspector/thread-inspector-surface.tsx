@@ -123,7 +123,7 @@ export function ThreadInspectorSurface({
   const file = useWorkspaceFile(sourceThread, sourceBinding, sourceBinding ? path : undefined, originRunId, memberVisitKey);
   const content: InspectorFileContent = sourceBinding ? file.content
     : memberVisitKey ? memberAccess.isPending || memberDenied ? { status: "loading" }
-      : { status: "error", errorCode: "LOAD_FAILED" }
+      : { status: "error", errorCode: memberAccess.isError ? "LOAD_FAILED" : "OUT_OF_SCOPE" }
     : threadsLoaded || threadKey === "__draft__" ? { status: "error", errorCode: "OUT_OF_SCOPE" } : { status: "loading" };
   const { retry } = file;
 
