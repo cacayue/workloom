@@ -162,7 +162,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
 export function WorkbenchShell() {
   const [runReviewTarget, setRunReviewTarget] = useState<HTMLDivElement | null>(null);
   const [memberThread, setMemberThread] = useState<string | null>(null);
-  const [memberOutlet, attach] = useState<MemberOutlet | null>(null);
+  const [memberOutlet, attach] = useState<Omit<MemberOutlet, "threadKey"> | null>(null);
   const draftLabel = useDraftLabel();
   const { snapshot, change } = useSettings();
   const settings = snapshot.data?.settings;
@@ -244,7 +244,7 @@ export function WorkbenchShell() {
   const drawerDestination = useRef<number | null>(null);
   const closingDrawer = useRef(false);
   function travel(offset: -1 | 1) {
-    if (drawerOpen) drawerDestination.current = tabs.historyIndex + offset;
+    drawerDestination.current = tabs.historyIndex + offset;
     tabs.travel(offset);
   }
 
@@ -264,7 +264,17 @@ export function WorkbenchShell() {
       return;
     }
     drawerDestination.current = null;
-    if (!closingDrawer.current) return;
+    if (!closingDrawer.current) {
+      if (destination !== tabs.historyIndex || surfaceModal) return;
+      const frame = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active !== document.body && !active?.matches('[data-draft-return="history"]')) return;
+        const input = document.getElementById("message-input");
+        if (input?.isContentEditable && !input.closest("[inert]") && !document.querySelector('[aria-modal="true"]'))
+          input.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     closingDrawer.current = false;
     if (surfaceModal || document.querySelector('[aria-modal="true"]')) return;
     const editor = document.getElementById("message-input");
@@ -428,7 +438,7 @@ export function WorkbenchShell() {
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
-  return (<ReviewOutlet.Provider value={{ target: memberOutlet, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
+  return (<ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
   <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
