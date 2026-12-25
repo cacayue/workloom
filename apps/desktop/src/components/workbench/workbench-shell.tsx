@@ -1,4 +1,3 @@
-import { flushSync } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
@@ -375,11 +374,9 @@ export function WorkbenchShell() {
     beginThreadOpen(id !== activeId && target.kind === "thread" ? target.value : undefined, () => {
       if (latestTabs.current.activeId !== activeId) return;
       const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
-      flushSync(() => {
-        if (at) useUiStore.getState().markThreadVisited(target.value, at);
-        openTab(id);
-        if (drawerOpen) setSidebarOpen(false);
-      });
+      if (at) useUiStore.getState().markThreadVisited(target.value, at);
+      openTab(id);
+      if (drawerOpen) setSidebarOpen(false);
       focusActiveComposer();
     });
   }

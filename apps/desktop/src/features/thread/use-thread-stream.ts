@@ -47,7 +47,7 @@ export function beginThreadOpen(id: string | undefined, navigate: () => void) {
     if (opening !== request || controller.signal.aborted) return release();
     request.authorized = snapshot;
     navigate();
-    queueMicrotask(release);
+    requestAnimationFrame(release);
   }, () => {
     // A denied reader is removed by the index. Transport failures use the normal error UI.
     if (opening === request && !controller.signal.aborted) navigate();
@@ -319,7 +319,11 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(); };
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read();
-    else {
+    else if (initial?.authorized === cached.snapshot) {
+      touchView(id);
+      accept(cached.snapshot);
+      connect();
+    } else {
       const validated = initial?.result ?? checkedHistory(id, signal, cached.snapshot);
       void validated.then(() => {
         if (signal.aborted || session.generation) return;
