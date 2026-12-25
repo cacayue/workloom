@@ -334,7 +334,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
           await new Promise(resolve => setTimeout(resolve, 900));
         }
         return json(threadsContract[patch ? "gitDiffPatch" : "gitDiffSummary"]["~orpc"].outputSchema,
-          reviewDiff(search, patch, options.replyFooter === "complete" ? "empty" : options.replyFooter ? "partial" : undefined));
+          reviewDiff(search, patch, options.replyFooter === "failed" || options.replyFooter === "cancelled" ? "partial" : options.replyFooter ? "empty" : undefined));
       }
       if (path.endsWith("/diff/summary")) return json(threadsContract.gitDiffSummary["~orpc"].outputSchema, { kind: "unavailable" });
       if (path.endsWith("/board")) return json(threadsContract.board["~orpc"].outputSchema,

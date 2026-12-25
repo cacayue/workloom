@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ReplyFooterCandidate } from "@/features/thread/reply-footer";
+import { ReplyFooterCandidate } from "@/features/thread/reply-footer-context";
 import { historyAttempts } from "@/stories/workbench/story-data";
 import { storyTransport } from "@/stories/workbench/story-transport";
 import { StoryWorkspace } from "@/stories/workbench/story-workspace";

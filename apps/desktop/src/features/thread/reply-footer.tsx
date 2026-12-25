@@ -1,12 +1,8 @@
-import { createContext } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { Run } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-
-// Only the review Story opts in until a specific candidate is approved.
-export const ReplyFooterCandidate = createContext(false);
 
 export function ReplyRunSummary({ run, duration, onOpen }: {
   run: Run; duration: string | null; onOpen: () => void;

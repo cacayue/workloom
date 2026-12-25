@@ -11,6 +11,7 @@ import { Banner } from "@/components/ui/banner";
 import { HISTORY_PAGE, threads } from "./api";
 import { recoverableHistoryKey } from "./thread-store";
 import { ServerConversation } from "./conversation-stream";
+import { ReplyFooterCandidate } from "./reply-footer-context";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
 import { ProgressiveOutlineRail } from "./progressive-outline-rail";
 import { ReturnToBottom } from "./draft-hero-layout";
@@ -24,10 +25,9 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const { t } = useTranslation("workbench");
   const view = useRef<HTMLDivElement>(null);
   const reviewOutlet = useContext(RunReviewOutlet);
+  const compactFooter = useContext(ReplyFooterCandidate);
+  const reviewAnchor = useRef<{ runId: string; button: HTMLElement; top: number } | null>(null);
   const inspection = useRightPanelStore(state => state.inspection?.key === threadId ? state.inspection : null);
-  const openReview = useCallback((runId: string) => {
-    if (threadId) useRightPanelStore.getState().openRunReview(threadId, "run", runId);
-  }, [threadId]);
   // Wait for an evicted thread's tail. Adjacent pages overlap by one Run, so rounding
   // the anchor's index to a page boundary can strand it at the end of a different page.
   const [requested, setOffset] = useState<number | undefined | "restore">("restore");
@@ -76,7 +76,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const pendingMessage = offset === undefined ? props.pendingMessage : undefined;
   const turns = useTurnSummaries(tail, props.live);
   const ready = !!snapshot;
-  const { reading, record, recordFind, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, pendingMessage?.runId, offset === undefined);
+  const { reading, record, holdReadingPosition, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, pendingMessage?.runId, offset === undefined);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const target = useRef<string | null>(null);
   const returnFocus = useRef<string | null>(null);
@@ -86,12 +86,24 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const currentOffset = snapshot?.runsOffset ?? 0;
   const latestOffset = tail?.runsOffset ?? 0;
   const visibleRuns = snapshot?.runs;
+  const openReview = useCallback((runId: string) => {
+    const viewport = view.current;
+    const button = compactFooter && viewport?.querySelector<HTMLElement>(
+      `[data-run-id="${CSS.escape(runId)}"] [data-review]`,
+    );
+    if (viewport && button) {
+      holdReadingPosition();
+      reviewAnchor.current = { runId, button, top: button.getBoundingClientRect().top - viewport.getBoundingClientRect().top };
+    } else reviewAnchor.current = null;
+    if (threadId) useRightPanelStore.getState().openRunReview(threadId, "run", runId);
+  }, [compactFooter, holdReadingPosition, threadId]);
   const openDiff = useCallback((runId: string, path?: string) => {
     if (!threadId) return;
+    if (compactFooter) holdReadingPosition();
     const index = visibleRuns?.findIndex(run => run.id === runId) ?? -1;
     useRightPanelStore.getState().openDiffTab(threadId, "turn", runId, path,
       index < 0 ? undefined : currentOffset + index + 1);
-  }, [threadId, visibleRuns, currentOffset]);
+  }, [compactFooter, currentOffset, holdReadingPosition, threadId, visibleRuns]);
   const locatePage = useCallback((id: string) => {
     bottom.current = false;
     const index = turns.findIndex(turn => turn.runId === id);
@@ -139,11 +151,28 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
     if (threadId) useRightPanelStore.getState().setPanelOpen(threadId, false);
   }
   function backToMessage(runId: string | undefined) {
+    const origin = reviewAnchor.current;
+    reviewAnchor.current = null;
     closeReview();
     if (runId && !snapshot?.runs.some(run => run.id === runId)) {
       returnFocus.current = runId;
       jump(runId);
     } else requestAnimationFrame(() => {
+      const viewport = view.current;
+      if (origin && origin.runId === runId && viewport?.contains(origin.button)) {
+        const closeMotion = document.getElementById("thread-inspector-panel")?.getAnimations()
+          .filter(animation => animation instanceof CSSTransition && animation.transitionProperty === "width") ?? [];
+        const restore = () => {
+          if (view.current !== viewport || !viewport.contains(origin.button)) return;
+          origin.button.focus({ preventScroll: true });
+          const top = origin.button.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+          viewport.scrollBy({ top: top - origin.top, behavior: "instant" });
+          record();
+        };
+        if (closeMotion.length) void Promise.allSettled(closeMotion.map(animation => animation.finished)).then(restore);
+        else restore();
+        return;
+      }
       if (!runId || !focusTurn(runId)) document.querySelector<HTMLElement>("[data-insights]")?.focus();
     });
   }
@@ -180,7 +209,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
       anchor.current = null; record();
     } else if (bottom.current) { bottom.current = false; toBottom(); }
   }, [snapshot, ready, navigating, select, record, toBottom, focusTurn]);
-  useFindHighlight(view, hit, snapshot, recordFind);
+  useFindHighlight(view, hit, snapshot, holdReadingPosition);
   useEffect(() => {
     const selection = () => {
       const range = window.getSelection();

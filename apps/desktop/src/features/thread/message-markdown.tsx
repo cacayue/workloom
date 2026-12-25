@@ -135,6 +135,7 @@ function FoldedReply({ actions, ...props }: BodyProps & { actions?: ReplyActions
     if (open) body.current?.focus({ preventScroll: true });
     else {
       expand.current?.focus({ preventScroll: true });
+      body.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
       expand.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
     }
   }, [open]);

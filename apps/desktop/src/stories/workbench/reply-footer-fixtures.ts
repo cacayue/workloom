@@ -62,8 +62,15 @@ export function footerHistory(snapshot: ThreadSnapshotWithHistory, scene: Footer
   } : run);
   const terminal = runs.some(run => run.id === "run-2" && "finishedAt" in run);
   const failure = terminal && scene === "failed";
+  const changes = terminal && (failure || scene === "cancelled") ? [partial, ...(failure ? [failed] : [])] : [];
   return {
     ...snapshot, runs,
+    timelineByRun: {
+      "run-1": [{ kind: "tool_call", seq: 1, refId: check.toolCallId, startedAt: earlier }],
+      ...(changes.length > 0 && { "run-2": changes.map((call, index) => ({
+        kind: "tool_call" as const, seq: index + 2, refId: call.toolCallId, startedAt: at,
+      })) }),
+    },
     attempts: snapshot.attempts.map(attempt => {
       const run = runs.find(row => row.id === attempt.runId);
       return run && "finishedAt" in run ? { ...attempt, native: {
@@ -87,7 +94,7 @@ export function footerHistory(snapshot: ThreadSnapshotWithHistory, scene: Footer
     history: snapshot.history?.map(entry => entry.status === "available" ? { ...entry, value: {
       ...entry.value,
       messages: entry.value.messages.filter(message => message.messageId !== "a2" || terminal),
-      toolCalls: [check, ...(terminal && (failure || scene === "cancelled") ? [partial] : []), ...(failure ? [failed] : [])],
+      toolCalls: [check, ...changes],
     } } : entry) ?? [],
   };
 }
