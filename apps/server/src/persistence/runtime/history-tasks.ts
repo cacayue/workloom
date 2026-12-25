@@ -1,7 +1,7 @@
 import type { HistoryRound, ThreadInput } from "@workloom/contracts";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { SqliteDb } from "../sqlite.ts";
-import { delegations as tasks, runs } from "./schema.ts";
+import { conversationDeletions, conversationMessages, delegations as tasks, runs } from "./schema.ts";
 
 type Task = HistoryRound["tasks"][number];
 
@@ -22,8 +22,10 @@ export function historyTasks(db: SqliteDb, threadId: string, inputs: ThreadInput
     resultAccess: sql<Task["resultAccess"]>`case
       when ${tasks.settledAt} is null then 'pending'
       when ${tasks.boundRunId} is null then 'unavailable'
-      when length(trim(${tasks.resultBody})) > 0 then 'available'
-      when ${tasks.resultRefJson} is not null then 'native_lookup'
+      when exists (select 1 from ${conversationDeletions} d where d.thread_id = ${tasks.childThreadId}) then 'unavailable'
+      when ${tasks.resultRefJson} is not null and exists (select 1 from ${conversationMessages} m
+        where m.thread_id = ${tasks.childThreadId} and m.attempt_id = ${tasks.boundAttemptId}
+        and m.kind = 'answer' and m.integrity = 'confirmed') then 'available'
       else 'unavailable' end`,
   }).from(tasks).where(or(
     and(eq(tasks.parentThreadId, threadId), or(inArray(tasks.parentRunId, runIds), inArray(tasks.id, notifications))),

@@ -92,8 +92,13 @@ export class AttachmentStore {
   // Uploads remain readable before claim. A claimed file requires a still-readable owner, not just its filename.
   async readContent(id: string) {
     const { owner } = parseId(id);
-    if (owner !== "pending") {
-      const threadId = this.threadIds().find(thread => segment(thread) === owner);
+    // A pending URL must not bypass revocation while its claimed copy awaits cleanup.
+    const owners = owner === "pending"
+      ? (await readdir(this.dir)).filter(name => name !== id && fileId.test(name) && name.endsWith(id.slice("pending".length)))
+        .map(name => parseId(name).owner)
+      : [owner];
+    for (const claimed of owners) {
+      const threadId = this.threadIds().find(thread => segment(thread) === claimed);
       if (!threadId) throw new ORPCError("NOT_FOUND");
       try { await this.authorize?.(threadId); }
       catch { throw new ORPCError("NOT_FOUND"); }
@@ -116,7 +121,7 @@ export class AttachmentStore {
     for (const ref of refs) {
       const parsed = parseId(ref.id);
       if (parsed.owner !== owner && parsed.owner !== "pending") throw new ORPCError("FORBIDDEN");
-      const { absPath, mimeType } = this.content(ref.id);
+      const { absPath, mimeType } = parsed.owner === "pending" ? await this.readContent(ref.id) : this.content(ref.id);
       const data = await readFile(absPath).catch(error => {
         if (error.code === "ENOENT") throw new ORPCError("NOT_FOUND");
         throw error;

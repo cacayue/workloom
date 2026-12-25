@@ -79,7 +79,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 轮次中的 `first` 和 `supplements` 用 `sourceKind` 区分用户、委派首发（delegation）、委派追问（delegation_follow_up）、系统续跑（continuation）和委派通知（delegation_result）。追问不推断操作者。用 `delegationId` 查 `tasks` 的当前绑定；通知的 `delegationResults` 保留整批原始绑定，续跑用 `continuation.sourceRunId` 回溯。任务摘要不作为关联键。
 
-`resultAccess` 在轮次页为 native_lookup（可定位，未核实正文）或 unavailable。任务项只有尚未结算才是 pending；本地已有结果为 available，取消且没有 Run 则是 unavailable、无消费状态。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
+`resultAccess` 根据本地确认答案、部分记录和缺档分别返回 available、partial_history 或 unavailable。任务项只有尚未结算才是 pending；本地已有结果为 available，取消且没有 Run 则是 unavailable、无消费状态。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
 
 不传 `view` 仍按 `offset`、`limit` 读取 Run 页。两种入口都只允许当前线程和获授权的直属子线程。读取前和异步返回前复核权限，重连后使用当前会话凭据。
 

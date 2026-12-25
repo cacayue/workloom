@@ -24,4 +24,4 @@ status: open
 
 ## 验收证据
 
-未送验。开发基线 3432939d，冻结方案 a52f1bb0。
+d5f8fd1f 初验分页返回 500，bf49da3d 修正计数序列化，三份固定样本恢复 200。独验 B 发现清理中断后 pending 附件和带来源的底稿部分行可读，见本机 conversation-records-1225/verify-b/remove1-data.json。修正后需独立复验。三份获准夹具定向回归 28 项通过，见 approved-regression-01.log；真实 6、1、2 轮历史性能与人工签字待验。

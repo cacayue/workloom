@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { HistoryImportCommand, HistoryImportStatus, ServerProvider, ThreadHistoryEntry } from "@workloom/contracts";
 import { api } from "@/api/orpc-client";
@@ -19,23 +19,29 @@ export function HistoryImport({ threadId, history, providers }: {
 }) {
   const { t } = useTranslation("workbench");
   const [batch, setBatch] = useState<(HistoryImportStatus & Pick<HistoryImportCommand, "instanceId" | "providerThreadId">)>();
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<HistoryImportCommand>();
+  const request = useRef(0);
   const [failed, setFailed] = useState(false);
   async function submit(body: HistoryImportCommand) {
-    setBusy(true);
+    const seq = ++request.current;
+    setPending(body);
     setFailed(false);
     try {
       const status = await api.threads.historyImport({ params: { threadId }, body });
-      setBatch({ ...status, instanceId: body.instanceId, providerThreadId: body.providerThreadId });
-    } catch { setFailed(true); }
-    finally { setBusy(false); }
+      if (seq === request.current) setBatch({ ...status, instanceId: body.instanceId, providerThreadId: body.providerThreadId });
+    } catch { if (seq === request.current) setFailed(true); }
+    finally { if (seq === request.current) setPending(undefined); }
   }
   const action = (kind: HistoryImportCommand["action"]) => {
     if (batch) void submit({ action: kind, instanceId: batch.instanceId, providerThreadId: batch.providerThreadId, batchId: batch.id });
   };
   return <details className="text-xs text-secondary">
     <summary className="cursor-pointer hover:text-primary">{t("archiveImport")}</summary>
-    <fieldset disabled={busy} className="mt-2 space-y-2">
+    {pending && ["start", "resume", "external"].includes(pending.action) && <div className="mt-2 flex gap-2">
+      <output>{t("archiveReading")}</output>
+      <button className="underline" onClick={() => void submit({ ...pending, action: "pause" })}>{t("archivePause")}</button>
+    </div>}
+    <fieldset disabled={!!pending} className="mt-2 space-y-2">
       {history.map(({ binding }) => <div key={JSON.stringify(binding)} className="flex items-center gap-2">
         <span className="truncate" title={binding.providerThreadId}>{binding.instanceId} · {binding.providerThreadId}</span>
         <button className="shrink-0 underline" onClick={() => void submit({ ...binding, action: "start" })}>{t("archiveFill")}</button>
@@ -53,7 +59,7 @@ export function HistoryImport({ threadId, history, providers }: {
         <input name="native" required aria-label={t("archiveNative")} placeholder={t("archiveNative")} className="min-w-0 grow border-b border-hairline p-1" />
         <button disabled={!providers.some(p => p.enabled)} className="underline">{t("archiveExternal")}</button>
       </form>
-      {batch && <div className="flex flex-wrap items-center gap-2">
+      {batch && !pending && <div className="flex flex-wrap items-center gap-2">
         <output>{t("archiveResult", { state: t(labels[batch.state]), n: batch.imported, conflicts: batch.conflicts })}</output>
         {batch.issue && <span className="text-amber">{batch.issue}</span>}
         <button className="underline" onClick={() => action("status")}>{t("archiveStatus")}</button>

@@ -74,7 +74,7 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
         return { attemptId, messages, gap: !replies.length ? "history_unavailable" as const : partial ? "partial_history" as const : null };
       });
       const resultAccess = turns.some(turn => turn.gap === "partial_history") ? "partial_history"
-        : turns.some(turn => turn.messages.some(m => m.role === "assistant" && m.text.trim())) ? "available" : "unavailable";
+        : round.resultAccess;
       return { ...round, resultAccess, view: query.view, inputs: inputs.map(({ id, prompt }) => ({ inputId: id, prompt })), turns };
     }
 

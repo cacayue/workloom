@@ -48,7 +48,8 @@ export function removeDerivedRecords(tx: WriteTxDb, ids: string[]) {
       .where(inArray(threadInputs.id, affected.map(ref => ref.inputId))).all();
     const replies = tx.select({ text: conversationMessages.body }).from(conversationMessages)
       .where(inArray(conversationMessages.threadId, affected.map(ref => ref.threadId))).all();
-    const excerpts = [...quotes, ...replies].map(row => row.text).filter(Boolean).sort((a, b) => b.length - a.length);
+    const excerpts = [...new Set([...quotes, ...replies].flatMap(({ text }) =>
+      [text, ...text.split("\n").map(line => line.trim())]).filter(Boolean))].sort((a, b) => b.length - a.length);
     const redact = (text: string) => {
       if (excerpts.includes(text)) return removed;
       return text.split("\n").map(line => {

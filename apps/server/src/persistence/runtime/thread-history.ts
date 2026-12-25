@@ -2,12 +2,12 @@ import { runExecutionResultSchema, toExecutionMentionRef, type Attempt, type Exe
 import { and, desc, eq, getColumns, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { LedgerSourceKind, ThreadContinuityLedger, ThreadHistory, ThreadHistoryReadOptions } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
-import { createConversationStore } from "./conversation-store.ts";
+import { createConversationStore, messageCutoff } from "./conversation-store.ts";
 import { historyTasks } from "./history-tasks.ts";
 import { timelineProjection } from "./thread-events.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { toThreadInput } from "./input-row.ts";
-import { attempts, runs, continuityAnchors, continuityFacts, threadInputs as inputs, threads } from "./schema.ts";
+import { attempts, conversationMessages, runs, continuityAnchors, continuityFacts, threadInputs as inputs, threads } from "./schema.ts";
 
 type HistoryEntry = HistoryRound["first"];
 
@@ -74,6 +74,11 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
   const attemptRows = db.select().from(attempts).where(inArray(attempts.runId, runIds))
     .orderBy(sql`rowid`).all().map(rowToAttempt);
 
+  const messages = db.select({ attempt: conversationMessages.attemptId, kind: conversationMessages.kind,
+    integrity: conversationMessages.integrity }).from(conversationMessages).where(and(
+    inArray(conversationMessages.attemptId, attemptRows.map(a => a.id)),
+    ne(conversationMessages.integrity, "conflict"), messageCutoff(threadId, options?.maxEventRowId),
+  )).all();
   const { anchorById: anchor, attemptDispatchSeq: dispatchSeq } = readAnchors(db, threadId);
   const continuityByRun = new Map<string, NonNullable<HistoryRound["continuity"]>>();
   if (runIds.length) {
@@ -147,8 +152,10 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     const extra = run ? rows.filter(row => row.targetRunId === run.id && row.id !== id) : [];
     const firstEntry = entry(first);
     const supplements = extra.map(entry);
-    const resultAccess: HistoryRound["resultAccess"] = history.some(a => a.native.kind !== "unobserved")
-      ? "native_lookup" : "unavailable";
+    const evidence = messages.filter(m => history.some(a => a.id === m.attempt));
+    const resultAccess: HistoryRound["resultAccess"] = !evidence.length ? "unavailable"
+      : evidence.some(m => m.integrity !== "confirmed") || !evidence.some(m => m.kind === "answer")
+        ? "partial_history" : "available";
     let adoption: ExecutionAdoptionRecord | undefined;
     if (run?.resultJson) {
       try {

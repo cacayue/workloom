@@ -7,6 +7,13 @@ import { withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
 import { attempts, runs, threadEvents, conversationTools as tools, conversationMessages as messages, conversationDeletions as deletions } from "./schema.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 
+export function messageCutoff(threadId: string, maxEventRowId?: number) {
+  return maxEventRowId === undefined ? undefined : and(eq(messages.integrity, "confirmed"),
+    sql`(select max(e.rowid) from ${threadEvents} e where e.thread_id = ${threadId}
+      and e.event_type = 'timelineItemRecorded' and json_extract(e.payload_json, '$.item.kind') = 'assistant_message'
+      and json_extract(e.payload_json, '$.item.refId') = ${messages.id}) < ${maxEventRowId}`);
+}
+
 export function createConversationStore(db: SqliteDb): ConversationStore {
   const blocked = (threadId: string) => !!db.select({ state: deletions.state }).from(deletions)
     .where(eq(deletions.threadId, threadId)).get();
@@ -29,10 +36,7 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
       if (!attemptIds.length || blocked(threadId)) return [];
       return db.select().from(messages).where(and(eq(messages.threadId, threadId),
         inArray(messages.attemptId, attemptIds),
-        maxEventRowId === undefined ? undefined : and(eq(messages.integrity, "confirmed"),
-          sql`(select max(e.rowid) from ${threadEvents} e where e.thread_id = ${threadId}
-            and e.event_type = 'timelineItemRecorded' and json_extract(e.payload_json, '$.item.kind') = 'assistant_message'
-            and json_extract(e.payload_json, '$.item.refId') = ${messages.id}) < ${maxEventRowId}`))).orderBy(messages.orderSeq).all();
+        messageCutoff(threadId, maxEventRowId))).orderBy(messages.orderSeq).all();
     },
     record: (input, settled) => withWriteTx(db, tx => writeMessage(tx, input, settled)),
   };
