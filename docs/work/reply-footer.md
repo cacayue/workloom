@@ -22,7 +22,8 @@ ref: https://github.com/cacayue/workloom/issues/590
 
 ## 验收证据
 
-- 候选 [Reply footer Story](../../apps/desktop/src/components/workbench/reply-footer.stories.tsx)：`workbench-reply-footer--candidate`。同数据对照 `workbench-reply-footer--baseline`。从首轮「收起正文」开始，折叠后通过更多操作复制全文，再从「本轮变更」与「运行详情」依次打开右侧工作面。
+- 候选 [Reply footer Story](../../apps/desktop/src/components/workbench/reply-footer.stories.tsx)：`workbench-reply-footer--candidate`。同数据对照 `workbench-reply-footer--baseline`。从首轮「收起正文」开始，折叠后通过更多操作复制全文，再从「查看差异」与「运行详情」依次打开右侧工作面。
 - 本机 Chrome 实操：1440、552、400 px 窗口，552 px 对应 478 px 中栏；两种主题。折叠后的焦点在「展开全文」，Tab 可到更多操作。剪贴板读回原文末句。首轮差异读回 `rules/refund.md`，运行详情读回 `attempt-1`、91.37 s 和 `write-rules`；两次返回维持首轮位置，第二轮审批和输入草稿仍在。
+- 文件摘要复验：1440、552、400、320 px 窗口分别用键盘或触控，从折叠态直接打开首轮全部变更；关闭后焦点回到「查看差异」，滚动位置、草稿和第二轮审批保持。点数量展开后，「查看差异」仍只有一个，单击文件可定位 `rules/refund.md`。
 - `finished` 的第二轮短文无折叠、零变更省略；`failed` 保留原因、部分变更和重发来源；`cancelled` 不报成功；`running`、`queued` 不提前列出运行结果；`read-error` 展示首次失败，重试读回文件。
 - 等待人工对同一 Story 版本签字。真实 Host 的恢复与写入验收留在签字后的接线阶段。

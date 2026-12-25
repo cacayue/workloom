@@ -185,21 +185,26 @@ export function TurnDiffTreeCard({
     {summary.source === "tool-report" && <Badge tone="amber">{t("diffFallback")}</Badge>}
     {summary.total.truncated && <Badge tone="neutral">{t("diffPartial")}</Badge>}
   </>;
-  const openDiff = <Button data-file-link="" className={heading ? "border border-hairline bg-surface" : undefined} size="sm" onClick={event => onOpenDiff(event.currentTarget)}>
+  const openDiff = <Button data-file-link="" className={compact ? "min-h-8 self-start" : heading ? "border border-hairline bg-surface" : undefined} size="sm" onClick={event => onOpenDiff(event.currentTarget)}>
     <FileDiff aria-hidden="true" className="size-3.5 text-secondary" />
-    <span>{t("diffOpen")}</span>
+    <span>{t(compact ? "reviewGitDiff" : "diffOpen")}</span>
   </Button>;
   const rows = <DiffTreeRows nodes={tree} depth={0} expandedDirs={expandedDirs}
     activePath={activePath} onToggleDir={toggleDir} onSelectFile={onSelectFile} />;
   if (compact) return <Collapsible.Root open={open} onOpenChange={setOpen}>
-    <Collapsible.Trigger render={<Button size="sm" variant="ghost" className="min-h-8 flex-wrap justify-start px-2 text-xs" />}>
-      <ChevronRight aria-hidden="true" className={cn("size-3.5 text-secondary motion-chevron", open && "rotate-90")} />
-      <span>{t("diffTurn")}</span>{counts}
-    </Collapsible.Trigger>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2">
+      <Collapsible.Trigger render={<Button size="sm" variant="ghost" className="h-auto min-h-8 min-w-0 flex-wrap justify-start justify-self-start gap-y-0 py-1 text-left" />}>
+        <span className="inline-flex items-center gap-1.5">
+          <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 text-secondary motion-chevron", open && "rotate-90")} />
+          {t("diffTurn")}
+        </span>
+        {counts}
+      </Collapsible.Trigger>
+      {openDiff}
+    </div>
     <CollapsiblePanel>
       <div className="mt-1 space-y-1 border-l border-hairline pl-2">
         {rows}
-        {openDiff}
       </div>
     </CollapsiblePanel>
   </Collapsible.Root>;
