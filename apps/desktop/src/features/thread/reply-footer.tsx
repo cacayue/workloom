@@ -24,11 +24,11 @@ export function ReplyRunSummary({ run, duration, onOpen }: {
   </div>;
 }
 
-export function ReplyCompletionLine({ bodyAction, actions, files, duration, onOpen }: {
+export function ReplyCompletionLine({ bodyAction, actions, files, duration, compactDuration, onOpen }: {
   bodyAction?: ReactNode;
   actions: (diffShortcut?: TurnFooterFiles["onOpenDiff"]) => ReactNode;
   files?: TurnFooterFiles | undefined;
-  duration: string | null; onOpen: () => void;
+  duration: string | null; compactDuration: string | null; onOpen: () => void;
 }) {
   const { t } = useTranslation("workbench");
   const row = useRef<HTMLDivElement>(null);
@@ -52,7 +52,7 @@ export function ReplyCompletionLine({ bodyAction, actions, files, duration, onOp
       <Button data-review="" size="xs" aria-label={label} title={label} onClick={onOpen}
         className="min-h-8 gap-1 whitespace-nowrap px-1.5 tabular-nums @max-[340px]/turn-footer:px-1">
         <Check aria-hidden className="size-3 shrink-0 text-sage" />
-        {duration ?? t("runDetails")}
+        {compactDuration ?? t("runDetails")}
         <ChevronRight aria-hidden className="size-3 shrink-0 @max-[340px]/turn-footer:hidden" />
       </Button>
     </div>

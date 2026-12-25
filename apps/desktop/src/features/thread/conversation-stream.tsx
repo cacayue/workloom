@@ -459,7 +459,7 @@ const ConversationTurn = memo(function ConversationTurn({ stop, turn, current, s
       onRetry={retry} />;
     if (!singleLine || !onOpenReview) return actions();
     return fileCard(files => <ReplyCompletionLine
-      bodyAction={collapse} actions={actions} files={files} duration={duration}
+      bodyAction={collapse} actions={actions} files={files} duration={duration} compactDuration={runElapsed(run, t, true)}
       onOpen={() => onOpenReview(run.id)} />);
   };
   const content = rows.flatMap(row => {

@@ -145,10 +145,14 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter)
     transfer.current = true;
     setManual(!open);
   }
+  const foldLabel = t(open ? "replyCollapseBody" : "replyExpandBody");
   const fold = !props.reveal && <Button ref={open ? undefined : expand} size="xs" variant="ghost"
     className={open && !inlineFold ? "ml-auto min-h-8 shrink-0" : "min-h-8 shrink-0 px-1.5 @max-[280px]/turn-footer:px-1"}
-    aria-expanded={open} aria-controls={id} onClick={toggle}>
-    {t(open ? "replyCollapseBody" : "replyExpandBody")}
+    aria-label={inlineFold ? foldLabel : undefined} aria-expanded={open} aria-controls={id} onClick={toggle}>
+    {inlineFold ? <>
+      <span className="@max-[400px]/turn-footer:hidden">{foldLabel}</span>
+      <span className="hidden @max-[400px]/turn-footer:inline">{t(open ? "streamLess" : "streamMore")}</span>
+    </> : foldLabel}
   </Button>;
   return <>
     <div className={open ? "" : "border-b border-hairline pb-1"}>
