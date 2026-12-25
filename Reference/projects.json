@@ -295,6 +295,14 @@
     },
     {
       "group": "agent-skills",
+      "name": "elephant-goldfish-model",
+      "description": "Google 的软件设计与独立评审插件，隔离起草上下文并核对设计与代码偏差",
+      "repo": "google/elephant-goldfish-model",
+      "url": "https://github.com/google/elephant-goldfish-model",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
       "name": "gstack",
       "description": "把编码 Agent 变成虚拟工程团队的角色化工作流",
       "repo": "garrytan/gstack",

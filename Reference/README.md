@@ -1,6 +1,6 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 118 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 119 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
 更新日期：2026-12-25。
 
@@ -9,7 +9,7 @@
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
 | Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 25 | 编码 Agent 的宿主、客户端与桌面交互参考 |
-| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 36 | Agent 技能及其按需查阅的上游工程资料 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 37 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 19 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 11 | 设计工具、设计系统与前端审美约束 |
@@ -62,7 +62,7 @@
 | [paperclip](agent-runtimes/paperclip/) | 以任务、心跳和适配器管理多 Agent 的协作平台 | [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | [参考说明](catalog/agent-runtimes/paperclip/README.md) | [AGENTS.md](agent-runtimes/paperclip/AGENTS.md) |
 | [agent-orchestrator](agent-runtimes/agent-orchestrator/) | 管理并行编码会话、工作区与 PR 反馈的编排工具 | [OrchestratorInc/agent-orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) | [参考说明](catalog/agent-runtimes/agent-orchestrator/README.md) | [AGENTS.md](agent-runtimes/agent-orchestrator/AGENTS.md) |
 
-## 编码技能与方法论（36）
+## 编码技能与方法论（37）
 
 Agent 技能及其按需查阅的上游工程资料。
 
@@ -73,6 +73,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [claude -skills](agent-skills/claude%20-skills/) | Anthropic 官方 Agent Skills 集合与示例 | [anthropics/skills](https://github.com/anthropics/skills) | [参考说明](catalog/agent-skills/claude%20-skills/README.md) | — |
 | [ECC](agent-skills/ECC/) | 面向多种 Agent 的技能、本能、记忆与安全一体化工程系统 | [affaan-m/ECC](https://github.com/affaan-m/ECC) | [参考说明](catalog/agent-skills/ECC/README.md) | [AGENTS.md](agent-skills/ECC/AGENTS.md) |
 | [effect-ts-skills](agent-skills/effect-ts-skills/) | Effect 官方 Agent 技能和版本迁移指南 | [Effect-TS/skills](https://github.com/Effect-TS/skills) | [参考说明](catalog/agent-skills/effect-ts-skills/README.md) | — |
+| [elephant-goldfish-model](agent-skills/elephant-goldfish-model/) | Google 的软件设计与独立评审插件，隔离起草上下文并核对设计与代码偏差 | [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | [参考说明](catalog/agent-skills/elephant-goldfish-model/README.md) | [AGENTS.md](agent-skills/elephant-goldfish-model/AGENTS.md) |
 | [gstack](agent-skills/gstack/) | 把编码 Agent 变成虚拟工程团队的角色化工作流 | [garrytan/gstack](https://github.com/garrytan/gstack) | [参考说明](catalog/agent-skills/gstack/README.md) | [AGENTS.md](agent-skills/gstack/AGENTS.md) |
 | [matt-skills](agent-skills/matt-skills/) | Matt Pocock 的日常工程技能集，拒绝 vibe coding | [mattpocock/skills](https://github.com/mattpocock/skills) | [参考说明](catalog/agent-skills/matt-skills/README.md) | [AGENTS.md](agent-skills/matt-skills/AGENTS.md) |
 | [mcollina-skills](agent-skills/mcollina-skills/) | Matteo Collina 的 Node.js 与 TypeScript 技能集 | [mcollina/skills](https://github.com/mcollina/skills) | [参考说明](catalog/agent-skills/mcollina-skills/README.md) | [AGENTS.md](agent-skills/mcollina-skills/AGENTS.md) |
