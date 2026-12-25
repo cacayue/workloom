@@ -35,9 +35,9 @@ export function onHistoryDenied(listener: (threadId: string, error: unknown) => 
 }
 
 // The body can outlive its grant in transit. Check the same local cursor before publishing it.
-export async function checkedHistory<T extends { throughSeq: number }>(threadId: string, signal: AbortSignal, result: Promise<T>) {
+export async function checkedHistory<T extends { throughSeq: number }>(threadId: string, signal: AbortSignal, result: Promise<T> | T) {
   try {
-    const page = await result;
+    const page = result instanceof Promise ? await result : result;
     signal.throwIfAborted();
     await api.threads.changes({ params: { threadId }, query: { afterSeq: String(page.throughSeq), limit: "1" } }, { signal });
     signal.throwIfAborted();

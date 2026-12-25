@@ -23,7 +23,7 @@ export function beginThreadOpen(id: string | undefined) {
   if (cached?.seeded || cached?.settling) return;
   const controller = new AbortController();
   const result = checkedHistory(id, controller.signal, cached
-    ? Promise.resolve(cached.snapshot)
+    ? cached.snapshot
     : openThreadPage(id, HISTORY_PAGE, controller.signal));
   opening = { id, controller, result };
   const unsubscribe = onViewCleared(id, () => controller.abort());
@@ -297,7 +297,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read();
     else {
-      const validated = initial?.result ?? checkedHistory(id, signal, Promise.resolve(cached.snapshot));
+      const validated = initial?.result ?? checkedHistory(id, signal, cached.snapshot);
       void validated.then(() => {
         if (signal.aborted || session.generation) return;
         touchView(id);

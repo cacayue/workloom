@@ -15,16 +15,20 @@ const USER_COLLAPSE_THRESHOLD_PX = 216;
 const overflowingInputs = new WeakMap<object, Set<string>>();
 
 export function CollapsibleUserBubble({
-  children, attachments, reveal, history, messageId,
-}: { history?: readonly unknown[] | null | undefined; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
+  children, attachments, reveal, history, messageId, source,
+}: { source?: string; history?: readonly unknown[] | null | undefined; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
+  // Keep the entire authored input selectable while folded. Never reveal a link target,
+  // hidden markup or a thread reference in place of its authorized rendering.
+  const multiline = source && source.split("\n", 24).length === 24 &&
+    !/workloom-thread:|\]\s*[(\[:]|<[/!a-z?]/i.test(source);
   const contentRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(() => !!(history && messageId && overflowingInputs.get(history)?.has(messageId)));
   const [expanded, setExpanded] = useState(false);
 
   useLayoutEffect(() => {
     const el = contentRef.current;
-    if (!el) return;
+    if (!el || multiline) return;
     // The inner flow-root is never clipped. Read its measured size instead of
     // forcing layout once per message while the transcript is mounting.
     const observer = new ResizeObserver(([entry]) => {
@@ -40,19 +44,22 @@ export function CollapsibleUserBubble({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [history, messageId]);
+  }, [history, messageId, multiline]);
 
-  const clipped = overflowing && !expanded && !reveal;
+  const collapsible = multiline || overflowing;
+  const clipped = collapsible && !expanded && !reveal;
 
   return (
     <div className="ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
       {attachments}
       <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
         <div className={clipped ? "max-h-44 overflow-hidden" : ""}>
-          <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">{children}</div>
+          <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">
+            {clipped && multiline ? <p data-i18n-preserve>{source}</p> : children}
+          </div>
         </div>
       </div>
-      {overflowing && (
+      {collapsible && (
         <Button
           size="xs"
           variant="ghost"
