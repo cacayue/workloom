@@ -7,14 +7,13 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { HISTORY_PAGE, readTurnProcess, threads } from "./api";
-import { reviewExcerpt, reviewHeading, projectRunReview, runReviewModel, type ReviewExecution } from "./run-review-model";
+import { reviewExcerpt, reviewHeading, projectRunReview, runReviewModel, uniqueToolRefs, type ReviewExecution } from "./run-review-model";
 import { RunReviewDetail, RunReviewOverview, type ReviewTurn } from "./run-review-tab";
 import type { InspectionSource } from "./run-evidence";
 import { LocateOriginal } from "./run-inspection-context";
 import { AttemptUsageReading, InsightReadStatus } from "./run-insight-readings";
 import { SessionInsightHistory } from "./session-insight-history";
 import { useAttemptInsights, useConversationInsights } from "./use-conversation-insights";
-import { ReplyFooterCandidate } from "./reply-footer-context";
 
 type MemberSource = Extract<InspectionSource, { kind: "member" }>;
 
@@ -40,7 +39,7 @@ function ExecutionDetail({ turn, execution, deferred, onRequest, onMember, usage
     queryFn: deferred ? ({ signal }) => readTurnProcess(run.threadId, run.id, offset, signal) : skipToken,
     staleTime: Infinity, retry: false,
   });
-  const tools = new Map(process.data?.tools.map(tool => [tool.toolCallId, tool]));
+  const tools = uniqueToolRefs(process.data?.tools ?? []);
   const activity = execution.activity.map(item => {
     const tool = item.kind === "tool" && tools.get(item.tool?.toolCallId ?? item.key.slice("tool_call:".length));
     return tool ? { ...item, kind: "tool" as const, tool } : item;
@@ -69,7 +68,6 @@ export function ThreadRunReview({ threadId, projectId, tail, snapshot, live, dis
 }) {
   const { t } = useTranslation("workbench");
   const locateOriginal = useContext(LocateOriginal);
-  const compactFooter = useContext(ReplyFooterCandidate);
   const tab = useRightPanelStore(state => state.byThreadId[threadId]?.tabs.find(item => item.kind === "run-review"));
   const [overviewOffset, setOverviewOffset] = useState<number>();
   const recent = tail?.runs.at(-1);
@@ -91,9 +89,9 @@ export function ThreadRunReview({ threadId, projectId, tail, snapshot, live, dis
   });
   const overviewSnapshot = scope === "thread" && overviewOffset !== undefined ? history.data : tail;
   const current = inTail ? tail : inView ? snapshot : history.data ?? tail;
-  const overview = useMemo(() => overviewSnapshot && projectRunReview(overviewSnapshot, live, compactFooter), [overviewSnapshot, live, compactFooter]);
-  const projection = useMemo(() => current === overviewSnapshot ? overview : current && projectRunReview(current, live, compactFooter),
-    [current, overviewSnapshot, live, overview, compactFooter]);
+  const overview = useMemo(() => overviewSnapshot && projectRunReview(overviewSnapshot, live), [overviewSnapshot, live]);
+  const projection = useMemo(() => current === overviewSnapshot ? overview : current && projectRunReview(current, live),
+    [current, overviewSnapshot, live, overview]);
   const round = selectedId ? projection?.rounds.find(item => item.executions.some(execution => execution.run.id === selectedId)) : projection?.rounds.at(-1);
   const execution = round?.executions.find(item => item.run.id === selectedId) ?? round?.executions.at(-1);
   const turns = overview?.rounds.map(item => ({

@@ -3,7 +3,7 @@ import {
   timelineItemKey, type Attempt, type PendingRequest, type Run, type RunTimelineEntry, type ServerProvider,
   type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadToolCall,
 } from "@workloom/contracts";
-import { groupRuns } from "./stream-merge";
+import { groupRuns, toolCallKey } from "./stream-merge";
 
 export type ReviewActivity =
   | { kind: "tool"; key: string; at: string; tool?: ThreadToolCall | undefined }
@@ -39,7 +39,7 @@ export type ReviewExecution = { members: NonNullable<ThreadSnapshotWithHistory["
 type ReviewRound = { question: string; source: "reviewNotice" | "reviewResume" | "reviewSteer" | "reviewRetryInput" | null; executions: ReviewExecution[] };
 
 // Use only the authorized thread view. Missing earlier inputs are not reconstructed.
-export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot | null = null, matchHistoricalCalls = false) {
+export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot | null = null) {
   const { attemptsByRun, toolsByRun, messagesByRun } = groupRuns(snapshot);
   const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
   const byRun = new Map(snapshot.runs.map(run => [run.id, run]));
@@ -62,12 +62,10 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     const active = current?.runId === run.id ? current : null;
     const tools = new Map(toolsByRun.get(run.id));
     for (const tool of active?.toolCalls ?? []) {
-      const key = matchHistoricalCalls && active ? active.attemptId + "\0" + tool.toolCallId : tool.toolCallId;
+      const key = toolCallKey(active?.attemptId, tool.toolCallId);
       if (run.status === "running" || !tools.has(key)) tools.set(key, tool);
     }
-    // Timeline refs carry the provider's raw call ID, while history is keyed by attempt.
-    // A raw ID shared by two attempts cannot safely identify either call.
-    const byRef = matchHistoricalCalls ? uniqueToolRefs(tools) : tools;
+    const byRef = uniqueToolRefs(tools.values());
     const activity = activities([...(active?.timelineOrder ?? []), ...(snapshot.timelineByRun?.[run.id] ?? [])], byRef, pending);
     const attempts = attemptsByRun.get(run.id) ?? [];
     const activeRequests = [...pending.values()].filter(request => attempts.some(attempt => attempt.id === request.attemptId));
@@ -90,10 +88,12 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     partial: offset > 0 || offset + snapshot.runs.length < (snapshot.totalRuns ?? snapshot.runs.length) };
 }
 
-function uniqueToolRefs(tools: ReadonlyMap<string, ThreadToolCall>) {
+// Timeline refs are raw provider IDs, while calls in history are keyed by attempt.
+// Do not pick an arbitrary result if two attempts share a raw ID.
+export function uniqueToolRefs(tools: Iterable<ThreadToolCall>) {
   const byRef = new Map<string, ThreadToolCall>();
   const ambiguous = new Set<string>();
-  for (const tool of tools.values()) {
+  for (const tool of tools) {
     const ref = tool.toolCallId;
     if (ambiguous.has(ref)) continue;
     if (byRef.has(ref)) {

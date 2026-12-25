@@ -11,7 +11,6 @@ import { Banner } from "@/components/ui/banner";
 import { HISTORY_PAGE, threads } from "./api";
 import { recoverableHistoryKey } from "./thread-store";
 import { ServerConversation } from "./conversation-stream";
-import { ReplyFooterCandidate } from "./reply-footer-context";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
 import { ProgressiveOutlineRail } from "./progressive-outline-rail";
 import { ReturnToBottom } from "./draft-hero-layout";
@@ -25,7 +24,6 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const { t } = useTranslation("workbench");
   const view = useRef<HTMLDivElement>(null);
   const reviewOutlet = useContext(RunReviewOutlet);
-  const compactFooter = useContext(ReplyFooterCandidate);
   const reviewAnchor = useRef<{ runId: string; button: HTMLElement; top: number } | null>(null);
   const inspection = useRightPanelStore(state => state.inspection?.key === threadId ? state.inspection : null);
   // Wait for an evicted thread's tail. Adjacent pages overlap by one Run, so rounding
@@ -88,7 +86,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const visibleRuns = snapshot?.runs;
   const openReview = useCallback((runId: string) => {
     const viewport = view.current;
-    const button = compactFooter && viewport?.querySelector<HTMLElement>(
+    const button = viewport?.querySelector<HTMLElement>(
       `[data-run-id="${CSS.escape(runId)}"] [data-review]`,
     );
     if (viewport && button) {
@@ -96,14 +94,14 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
       reviewAnchor.current = { runId, button, top: button.getBoundingClientRect().top - viewport.getBoundingClientRect().top };
     } else reviewAnchor.current = null;
     if (threadId) useRightPanelStore.getState().openRunReview(threadId, "run", runId);
-  }, [compactFooter, holdReadingPosition, threadId]);
+  }, [holdReadingPosition, threadId]);
   const openDiff = useCallback((runId: string, path?: string) => {
     if (!threadId) return;
-    if (compactFooter) holdReadingPosition();
+    holdReadingPosition();
     const index = visibleRuns?.findIndex(run => run.id === runId) ?? -1;
     useRightPanelStore.getState().openDiffTab(threadId, "turn", runId, path,
       index < 0 ? undefined : currentOffset + index + 1);
-  }, [compactFooter, currentOffset, holdReadingPosition, threadId, visibleRuns]);
+  }, [currentOffset, holdReadingPosition, threadId, visibleRuns]);
   const locatePage = useCallback((id: string) => {
     bottom.current = false;
     const index = turns.findIndex(turn => turn.runId === id);
