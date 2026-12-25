@@ -29,7 +29,7 @@ import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { useComposerCommands } from "./composer-command-dispatch";
-import { composerChips, useComposerTarget } from "./composer-target-validation";
+import { useComposerTarget } from "./composer-target-validation";
 import type {
   ComposerAgentCandidate,
   ComposerCrewMentionCandidate,
@@ -454,27 +454,18 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const checkingReason = target.checking ? t("checkingInputs") : undefined;
   const blockedReason = target.reasons[0] ?? checkingReason;
   const blocked = uncertain || upload.busy || commands.pending || !!blockedReason || !!execution?.blocked;
-  const [blockedAttempt, setBlockedAttempt] = useState<string>();
-  if (blockedAttempt !== undefined && (!target.checking || blockedAttempt !== target.validationKey)) {
-    setBlockedAttempt(undefined);
-  }
+  const [blockedAttempt, setBlockedAttempt] = useState<"checking" | "changed">();
   function submit(inverted: boolean, submission?: ComposerSubmission) {
-    if (submission && target.checking) {
-      setBlockedAttempt(target.validationKey);
+    if (submission && (target.checking || !target.coversSubmission(submission.chipDoc))) {
+      setBlockedAttempt(target.checking ? "checking" : "changed");
       return;
     }
+    setBlockedAttempt(undefined);
     if (action(inverted, submission, !!blockedReason).mode === "stop") {
       if (!submission) onStop();
       return;
     }
     if (blocked || sending) return;
-    // A submission may arrive before render-time validation has seen its chips.
-    const checkedChips = composerChips(chipDoc);
-    if (composerChips(submission?.chipDoc).some(chip => !checkedChips.some(checked =>
-      chip.kind === checked.kind && chip.value === checked.value &&
-      (chip.kind !== "skill" || (chip.skillPath ?? "") === (checked.skillPath ?? "")) &&
-      (chip.kind !== "target" || chip.target === checked.target),
-    ))) return;
     // Only a complete plain-text command uses the command API.
     const command = submission && !submission.promptFragments
       ? target.commands.find(item => item.name === submission.prompt.trim())
@@ -523,8 +514,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
         configure={configure}
         team={execution?.team}
         inputFeedback={<output className="text-xs text-secondary empty:sr-only">
-          {target.checking && (blockedAttempt === target.validationKey ? t("checkingInputsNotSent") :
-            <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>)}
+          {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :
+            <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>) :
+            blockedAttempt === "changed" && !blockedReason && t("inputChangedNotSent")}
         </output>}
         editor={{
           ...(agents && { agents }),
@@ -532,7 +524,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           ...(execution?.crewMentions && { crewMentions: execution.crewMentions }),
           ...(execution?.memberMentions && { memberMentions: execution.memberMentions }),
           ...(execution?.invalidExecutionRefs && { invalidExecutionRefs: execution.invalidExecutionRefs }),
-          ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt, onNativeEdit,
+          ...upload.props, value: prompt, chipDoc, rejectedId, onChange: (text, doc) => { setBlockedAttempt(undefined); onPrompt(text, doc); }, onNativeEdit,
           placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
           queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
           onSubmit: (submission, inverted) => submit(inverted, submission),

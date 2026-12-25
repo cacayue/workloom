@@ -184,7 +184,7 @@ export interface BrokenExecutionChipInfo {
 
 const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
 
-function collectChipAttrs(doc?: JSONContent) {
+export function composerChips(doc?: JSONContent) {
   return (doc?.content ?? [])
     .flatMap(block => block.content ?? [])
     .filter(node => node.type === "composerChip" && node.attrs)
@@ -221,7 +221,7 @@ export function findBrokenExecutionChips(
 ): BrokenExecutionChipInfo[] {
   const broken: BrokenExecutionChipInfo[] = [];
   const seen = new Set<string>();
-  for (const attrs of collectChipAttrs(doc)) {
+  for (const attrs of composerChips(doc)) {
     if (typeof attrs.kind !== "string" || !EXECUTION_CHIP_KINDS.has(attrs.kind)) continue;
     const id = typeof attrs.value === "string" ? attrs.value : "";
     if (!id) continue;

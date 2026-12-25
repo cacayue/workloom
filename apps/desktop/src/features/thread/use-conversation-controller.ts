@@ -16,11 +16,10 @@ import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
 import { queuedDocument } from "./reference-clipboard";
-import { extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
+import { composerChips, extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
-import { composerChips } from "./composer-target-validation";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
@@ -376,12 +375,9 @@ export function useConversationController({ model, actions, stream }: {
     return withSendClick(id, commandId, !!existingId, async click => {
       const mentionDoc = draft.pendingCommand ? (draft.editedSinceSend ? undefined : chipDoc) : submission?.chipDoc;
       const executionMentions = extractExecutionMentionRefs(mentionDoc);
-      const chipLabels = new Map(
-        (mentionDoc?.content ?? [])
-          .flatMap(b => b.content ?? [])
-          .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
-          .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
-      );
+      const chipLabels = new Map(composerChips(mentionDoc)
+        .filter(chip => chip.kind && chip.value)
+        .map(chip => [`${chip.kind}:${chip.value}`, String(chip.label ?? "")]));
       const optimisticMentions = executionMentions.map(ref => {
         if (ref.kind === "preset") return { kind: "preset" as const, presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
         if (ref.kind === "crew") return { kind: "crew" as const, crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };

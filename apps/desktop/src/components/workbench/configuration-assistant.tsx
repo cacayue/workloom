@@ -5,7 +5,7 @@ import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { JSONContent } from "@tiptap/core";
 import { TiptapComposer, type ComposerFocusHandle } from "@/features/thread/tiptap-composer";
-import { composerChips } from "@/features/thread/composer-target-validation";
+import { composerChips } from "@/features/thread/composer-ergonomics";
 import { renderMessage } from "@/features/thread/message-markdown";
 import type { ComposerCrewMentionCandidate, ComposerPresetMentionCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 

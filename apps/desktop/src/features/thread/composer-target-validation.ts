@@ -6,12 +6,7 @@ import { ApiClientError } from "@/api/orpc-client";
 import { formatApiFailure } from "./thread-failure";
 import { composerApi } from "./api";
 import { defaultSlashCommands, type ComposerSkillCandidate, type ComposerSlashCommand } from "./composer-trigger";
-
-export function composerChips(doc?: JSONContent) {
-  return (doc?.content ?? []).flatMap(block => block.content ?? [])
-    .filter(node => node.type === "composerChip" && node.attrs)
-    .map(node => node.attrs!);
-}
+import { composerChips } from "./composer-ergonomics";
 
 interface Target {
   selection: ModelSelection | undefined;
@@ -59,13 +54,14 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
   }
   const reasons: string[] = [];
   const needsCheck = files.length > 0 || references.length > 0 || selected.length > 0;
-  const checking = needsCheck && !snapshot && (query.isFetching || query.fetchStatus === "paused");
-  const failed = query.isError && !checking;
+  const checking = needsCheck && !snapshot && query.isFetching;
+  const paused = needsCheck && !snapshot && query.fetchStatus === "paused";
+  const failed = query.isError && !checking && !paused;
   const code = query.error instanceof ApiClientError ? query.error.errorInfo.code : undefined;
   if (failed && (code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath)) {
     reasons.push(formatApiFailure(query.error, errors));
   } else if (needsCheck && !snapshot && !checking) {
-    reasons.push(t("targetUnavailable"));
+    reasons.push(t(paused ? "targetWaitingOnline" : "targetUnavailable"));
   } else if (snapshot) {
     for (const file of isolated ? files : snapshot.invalidFiles) reasons.push(t("invalidFile", { file }));
     for (const chip of selected) {
@@ -77,7 +73,14 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
     if (chip.value === threadId || snapshot?.invalidReferences.includes(chip.value))
       reasons.push(t("invalidReference", { name: chip.label }));
   }
-  return { commands, skills, reasons, target, key: JSON.stringify(key),
+  // Execution mentions also depend on the rendered selection. Never submit a new one against stale state.
+  function coversSubmission(next?: JSONContent) {
+    return composerChips(next).every(chip => chips.some(checked =>
+      chip.kind === checked.kind && chip.value === checked.value &&
+      (chip.kind !== "skill" || (chip.skillPath ?? "") === (checked.skillPath ?? "")) &&
+      (chip.kind !== "target" || chip.target === checked.target)));
+  }
+  return { commands, skills, reasons, target, coversSubmission, key: JSON.stringify(key),
     checking, validationKey: JSON.stringify([key, files, references]),
     unavailable: code === RUNTIME_ERROR_CODES.WorktreeUnavailable, failed, retry: query.refetch };
 }

@@ -1,7 +1,6 @@
 import type { DraftSession, ThreadInput } from "./draft-store";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { executionTargetKey, serializePromptFragments, type PromptFragment } from "@workloom/contracts";
-import { composerChips } from "./composer-target-validation";
 import { pastedContent } from "./reference-clipboard";
 import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -12,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
-import { extractPromptFragments, insertComposerChip, handleComposerKeyDown, promptFragmentsEqual, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
+import { composerChips, extractPromptFragments, insertComposerChip, handleComposerKeyDown, promptFragmentsEqual, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
   defaultSlashCommands,
   detectComposerTrigger,
