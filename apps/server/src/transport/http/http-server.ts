@@ -121,16 +121,43 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
               const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);
+              if (id) await host.threadRead.authorizeLocalRead(id);
               const cursorForThread = id ? threadCursor(id) : undefined;
               if (id && cursorForThread === undefined) throw new RuntimeError("Thread:NotFound");
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
-              const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
+              const write = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
                 if (res.destroyed || res.writableEnded) return;
                 if (res.writableLength > SSE_MAX_BUFFERED_BYTES) { res.destroy(); return; }
                 try { res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); }
                 catch { res.destroy(); }
+              };
+              // Serialize authorization with delivery so asynchronous policies cannot reorder replay and live frames.
+              let delivery = Promise.resolve();
+              let queued = 0;
+              const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
+                if (res.destroyed || res.writableEnded) return;
+                if (++queued > MAX_REPLAY_EVENTS + 2) { res.destroy(); return; }
+                delivery = delivery.then(async () => {
+                  queued--;
+                  if (res.destroyed || res.writableEnded) return;
+                  if (event.type === "threads.snapshot") {
+                    const allowed = await host.threadRead.readableIds(event.threads.map(thread => thread.id));
+                    return write({ ...event, threads: event.threads.filter(thread => allowed.has(thread.id)) });
+                  }
+                  if (event.type === "thread.upserted") {
+                    if ((await host.threadRead.readableIds([event.thread.id])).size) write(event);
+                    return;
+                  }
+                  if (event.type === "sync.event" && event.entry.change.kind === "delegationUpdated") {
+                    const child = event.entry.change.delegation.childThreadId;
+                    if (!(await host.threadRead.readableIds([child])).size)
+                      event = { ...event, entry: { ...event.entry, change: { kind: "historyChanged" } } };
+                  }
+                  if (id) await host.threadRead.authorizeLocalRead(id);
+                  write(event);
+                }).catch(() => { res.end(); });
               };
               let unsubscribe: () => void;
               if (id) {

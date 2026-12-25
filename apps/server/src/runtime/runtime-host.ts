@@ -782,6 +782,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       requireOpen();
     }
+    async function readableIds(ids: readonly ThreadId[]) {
+      const allowed = new Set<ThreadId>();
+      for (const id of new Set(ids)) {
+        try { await authorizeLocalRead(id); allowed.add(id); }
+        catch { /* Omit inaccessible objects from mixed projections. */ }
+      }
+      return allowed;
+    }
     async function authorizeMutation(threadId: ThreadId) {
       requireOpen();
       await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, threadId);
@@ -988,7 +996,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeLocalRead(threadId);
         const result = board.view(threadId);
         if (!result) throw new RuntimeError("Thread:NotFound");
-        return result;
+        const versions = [...result.blocks, ...Object.values(result.proposalHistory ?? {}).flat()];
+        const allowed = await readableIds(versions.flatMap(block => block.sources.map(source => source.threadId)));
+        const hidden = new Set(versions.filter(block => block.sources.some(source => !allowed.has(source.threadId)))
+          .map(block => block.blockId));
+        await authorizeLocalRead(threadId);
+        if (!hidden.size) return result;
+        return { ...result, blocks: result.blocks.filter(block => !hidden.has(block.blockId)),
+          removedBlockIds: [...new Set([...result.removedBlockIds, ...hidden])],
+          ...(result.proposalHistory && { proposalHistory: Object.fromEntries(
+            Object.entries(result.proposalHistory).filter(([key]) => !hidden.has(key))) }),
+          ...(result.proposalResponses && { proposalResponses: result.proposalResponses.filter(row => !hidden.has(row.blockId)) }) };
       },
       async respondProposal(threadId: ThreadId, blockId: string, input: ProposalResponseBody) {
         await authorizeMutation(threadId);
@@ -1278,12 +1296,36 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       threadRead: {
         ...threadRead,
+        authorizeLocalRead,
+        readableIds,
+        async list(input: Parameters<typeof threadRead.list>[0]) {
+          const rows = threadRead.list(input);
+          const allowed = await readableIds(rows.map(row => row.id));
+          return rows.filter(row => allowed.has(row.id));
+        },
+        async changes(input: Parameters<typeof threadRead.changes>[0]) {
+          await authorizeLocalRead(input.threadId);
+          const page = threadRead.changes(input);
+          if (page.resyncRequired) return page;
+          const allowed = await readableIds(page.events.flatMap(({ change }) =>
+            change.kind === "delegationUpdated" ? [change.delegation.childThreadId] : []));
+          await authorizeLocalRead(input.threadId);
+          return { ...page, events: page.events.map(entry => entry.change.kind === "delegationUpdated" &&
+            !allowed.has(entry.change.delegation.childThreadId) ? { ...entry, change: { kind: "historyChanged" as const } } : entry) };
+        },
         async snapshot(...args: Parameters<typeof threadRead.snapshot>) {
           const [id] = args;
           try { await authorizeMutation(id); } catch { return null; }
           const result = await threadRead.snapshot(...args);
-          if (threadRead.blocked(id) || (authorizeThreadAccess.isCurrent &&
-              !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id))) return null;
+          const items = result?.delegations?.items ?? [];
+          const allowed = await readableIds(items.map(item => item.childThreadId));
+          try { await authorizeLocalRead(id); } catch { return null; }
+          if (result?.delegations && items.some(item => !allowed.has(item.childThreadId))) {
+            const visible = items.filter(item => allowed.has(item.childThreadId));
+            return { ...result, delegations: { ...result.delegations, items: visible },
+              thread: { ...result.thread, pendingRequestCount: result.pendingRequests.length +
+                visible.reduce((count, item) => count + (item.pendingRequests?.length ?? 0), 0) } };
+          }
           return result;
         },
       },

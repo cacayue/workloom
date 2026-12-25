@@ -7,7 +7,7 @@ import type { HistoryImports, ImportJob } from "../../shared/ports/history-impor
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
 import { attempts, conversationDeletions, conversationImportBlocks as blocks, conversationImports as jobs,
-  conversationMessages as messages, conversationTools as tools, externalMessages, runs, threads, threadProviderBindings as bindings } from "./schema.ts";
+  conversationMessages as messages, conversationTools as tools, externalMessages, runs, threadEvents, threads, threadProviderBindings as bindings } from "./schema.ts";
 import { writeMessage, writeTool } from "./conversation-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 
@@ -133,8 +133,19 @@ function readExternal(db: SqliteDb, threadId: string): ThreadHistoryEntry[] {
 }
 
 function rollback(tx: WriteTxDb, job: ImportJob) {
-  tx.delete(messages).where(and(eq(messages.importBatch, job.id), eq(messages.version, messages.importedVersion),
-    inArray(messages.source, ["import", "weak-import"]))).run();
+  const removed = tx.delete(messages).where(and(eq(messages.importBatch, job.id), eq(messages.version, messages.importedVersion),
+    inArray(messages.source, ["import", "weak-import"]))).returning({ id: messages.id, integrity: messages.integrity }).all();
+  // Each confirmed insertion appended one anchor. Preserve any earlier anchor and the SSE sequence.
+  const ids = removed.filter(row => row.integrity === "confirmed").map(row => row.id);
+  if (ids.length) {
+    const ref = sql<string>`json_extract(${threadEvents.payloadJson}, '$.item.refId')`;
+    const anchors = tx.select({ seq: sql<number>`max(${threadEvents.seq})` }).from(threadEvents)
+      .where(and(eq(threadEvents.threadId, job.threadId), eq(threadEvents.eventType, "timelineItemRecorded"),
+        eq(sql`json_extract(${threadEvents.payloadJson}, '$.item.kind')`, "assistant_message"),
+        sql`${ref} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`)).groupBy(ref).all();
+    tx.update(threadEvents).set({ eventType: "historyChanged", payloadJson: JSON.stringify({ kind: "historyChanged" }) })
+      .where(and(eq(threadEvents.threadId, job.threadId), inArray(threadEvents.seq, anchors.map(row => row.seq)))).run();
+  }
   tx.delete(tools).where(eq(tools.importBatch, job.id)).run();
   tx.delete(externalMessages).where(eq(externalMessages.batch, job.id)).run();
   appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, new Date().toISOString());

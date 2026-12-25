@@ -201,7 +201,9 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
           const read = instance.adapter.readLocalHistory(cwd ?? defaultCwd);
           return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });
         }
-        const historyPolicy = { cwd: cwd ?? defaultCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
+        // Codex thread/read addresses a session by ID, even after its original worktree was removed.
+        const importCwd = instance.driverKind === "codex" ? defaultCwd : cwd ?? defaultCwd;
+        const historyPolicy = { cwd: importCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
         const read = Effect.scoped(Effect.gen(function* () {
           const selection = yield* selectionFor(instance, "history").pipe(Effect.timeout(instanceProbeTimeoutMs()));
           return yield* instance.adapter.openSession({ selection, policy: historyPolicy }).pipe(

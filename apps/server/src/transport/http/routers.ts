@@ -265,9 +265,15 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         }
       })),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
-        runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
-          ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
-        }))),
+        runtimeResponse(async () => {
+          await host.threadRead.authorizeLocalRead(params.threadId);
+          const list = host.orchestration.facade.list(params.threadId, {
+            ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
+          });
+          const allowed = await host.threadRead.readableIds(list.items.map(item => item.childThreadId));
+          await host.threadRead.authorizeLocalRead(params.threadId);
+          return { ...list, items: list.items.filter(item => allowed.has(item.childThreadId)) };
+        })),
       listMembers: threads.listMembers.handler(({ input: { params, query } }) =>
         facadeResponse(() => host.orchestration.facade.listMembers(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
