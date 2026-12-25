@@ -31,6 +31,9 @@ export function RunChangedFilesCard({ threadId, runId, tools, ...props }: Props 
   if (summary?.source === "checkpoint" && summary.runId === runId) {
     return <TurnChangedFilesCard {...props} summary={summary} />;
   }
-  if (result.isPending || (!props.files.length && !props.incomplete)) return null;
-  return <ToolReport count={props.files.length} tools={tools.filter(call => call.status === "completed" && call.actionKind === "edit")} />;
+  return <>
+    {result.isError && <p role="alert" className="text-xs text-danger">{result.error.message}</p>}
+    {!result.isPending && (props.files.length > 0 || props.incomplete) &&
+      <ToolReport count={props.files.length} tools={tools.filter(call => call.status === "completed" && call.actionKind === "edit")} />}
+  </>;
 }
