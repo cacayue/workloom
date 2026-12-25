@@ -7,7 +7,7 @@ import { delegationScenario } from "./delegation-story-fixtures";
 import type { InsightsReader } from "@/features/thread/use-conversation-insights";
 import type { ReviewPageReader } from "@/features/thread/use-run-review-page";
 
-export type InsightScene = "overview" | "cancelled" | "collaboration" | "missing" | "retry" | "approval" |
+export type InsightScene = "progress" | "overview" | "cancelled" | "collaboration" | "missing" | "retry" | "approval" |
   "loading" | "empty" | "read-failed" | "revoked" | "usage-loading" | "usage-read-failed";
 const startTime = Date.parse("2026-12-25T08:20:00Z");
 const at = (seconds: number) => new Date(startTime + seconds * 1000).toISOString();
@@ -40,6 +40,15 @@ function calls(failed: boolean, turnId: string): ThreadToolCall[] {
   ].map((call, index) => ({ ...call, providerTurnId: turnId, toolCallId: turnId + "-tool-" + index })) as ThreadToolCall[];
 }
 
+function noticeCalls(providerTurnId: string): ThreadToolCall[] {
+  const names = ["agent_read_result", "agent_read_thread", "agent_read_thread", "commandExecution", "commandExecution", "read_file"];
+  return names.map((name, index) => ({
+    name, providerTurnId, toolCallId: providerTurnId + "-tool-" + index, status: "completed",
+    title: index === 3 ? '/bin/bash -lc "rtk git status -sb"' : index === 4 ? "pnpm test " + "--filter validation ".repeat(40) : name,
+    ...(index === 5 && { target: "src/validation.ts" }), detail: { output: "record " + index },
+  }));
+}
+
 function input(run: Run, prompt: string) {
   return {
     id: run.inputId, threadId: run.threadId, deliveryMode: "auto", targetRunId: null, status: "dispatched",
@@ -52,7 +61,7 @@ export function insightFixtures(scene: InsightScene, threadId: string) {
   const alternate = threadId === "export-follow-up";
   const empty = scene === "empty" || alternate;
   const working = scene === "approval";
-  const delegation = scene === "collaboration" && !empty ? delegationScenario("default") : undefined;
+  const delegation = (scene === "collaboration" || scene === "progress") && !empty ? delegationScenario("default") : undefined;
   const first = run("date-review", threadId, 10, scene === "retry" ? "failed" : "succeeded");
   const second = run("filename-review", threadId, 87, working ? "running" : scene === "retry" ? "succeeded" : "cancelled");
   const notice = run("result-notice", threadId, 140, "succeeded");
@@ -65,7 +74,7 @@ export function insightFixtures(scene: InsightScene, threadId: string) {
   })) ?? [];
   const records = runs.filter(item => item.status !== "queued").map((item, index) => {
     const turnId = "turn-" + (index + 1);
-    const tools = item === notice ? [] : calls(item.status === "failed" || item.status === "cancelled", turnId);
+    const tools = item === notice ? scene === "progress" ? noticeCalls(turnId) : [] : calls(item.status === "failed" || item.status === "cancelled", turnId);
     const reply = item === notice ? "收到跨日区间的核对结果，另一项仍在执行。" : item.status === "cancelled"
       ? "已保留停止前的调用和退出码。" : item.status === "failed" ? "" : "导出检查已记录。";
     const messages = reply ? [{ messageId: "reply-" + index, providerTurnId: turnId, role: "assistant", text: reply }] : [];
@@ -96,7 +105,7 @@ export function insightFixtures(scene: InsightScene, threadId: string) {
     attempts: empty ? [] : [firstAttempt, ...records.map(item => item.attempt)], delegations: { items: members, notDispatched: [] },
     timelineByRun: Object.fromEntries(records.map(item => [item.attempt.runId, item.timeline])),
     inputs: runs.map((item, index) => ({
-      ...input(item, prompts[index]!),
+      ...input(item, item === notice && scene === "progress" ? "[full-access] d4 (插话送达 · H4): completed" : prompts[index]!),
       ...(item === second && scene === "retry" && { retryOfInputId: first.inputId }),
       ...(item === notice && resultLink && { sourceKind: "delegation_result", delegationResult: resultLink, delegationResults: [resultLink] }),
     })),

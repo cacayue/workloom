@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { DiffFileBody } from "@/features/inspector/diff-file-body";
 import { insightFixtures, type InsightScene } from "./conversation-insight-fixtures";
 import { ConversationInsightPanel, type InsightView } from "@/features/thread/conversation-insight-panel";
-import { RunReviewSummary } from "@/features/thread/run-review-tab";
+import { ReplyCompletionLine, ReplyRunSummary } from "@/features/thread/reply-footer";
+import { AssistantTurnFooter } from "@/features/thread/assistant-turn-footer";
+import { runElapsed } from "@/features/thread/turn-run-details";
+import type { TurnFooterFiles } from "@/features/thread/turn-diff-tree-card";
 import { RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { TurnDiffTreeCard } from "@/features/thread/turn-diff-tree-card";
 import { projectRunReview } from "@/features/thread/run-review-model";
@@ -26,7 +29,7 @@ function StoryInsightPanel({ data, initial, ...actions }: Pick<React.ComponentPr
   const round = projection.rounds.find(item => item.executions.some(execution => execution.run.id === selected));
   const execution = round?.executions.find(item => item.run.id === selected);
   return <ConversationInsightPanel owner={owner} reader={reader} read={read} readRun={readRun} providers={providers}
-    view={view} onViewChange={setView} overview={projection} round={round} execution={execution}
+    view={view} onViewChange={setView} progress={projection} overview={projection} round={round} execution={execution}
     latestRunId={latest?.id} latestStartedAt={latest?.startedAt} revision={snapshot.throughSeq} {...actions} />;
 }
 
@@ -91,16 +94,22 @@ function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
             const record = data.records.find(item => item.attempt.runId === run.id);
             const reply = record?.messages[0]?.text;
             const prompt = data.prompts[index];
+            const duration = runElapsed(run, t);
+            const onOpen = () => show({ kind: "insights", view: { scope: "run", runId: run.id } }, document.activeElement as HTMLElement);
+            const footer = (files?: TurnFooterFiles) => run.status === "succeeded"
+              ? <ReplyCompletionLine files={files} duration={duration} compactDuration={runElapsed(run, t, true)} onOpen={onOpen}
+                actions={diffShortcut => <AssistantTurnFooter compact markdown={reply} timestamp={new Date(run.finishedAt).toLocaleString()}
+                  details={false} diffShortcut={diffShortcut} />} />
+              : <ReplyRunSummary run={run} duration={duration} onOpen={onOpen} />;
             return <article className="space-y-3" key={run.id}>
               {prompt && <p className="ml-auto w-fit max-w-full rounded-xl bg-subtle px-4 py-2.5 [overflow-wrap:anywhere]">{prompt}</p>}
               {reply && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{reply}</p>}
               {run.status === "queued" && <p className="text-secondary">{t("queued")}</p>}
-              {run.id === data.diff.runId && <TurnDiffTreeCard summary={data.diff} defaultOpen={false}
-                onOpenDiff={openDiff} onSelectFile={(_, from) => openDiff(from)} />}
-              <div className="empty:hidden" data-story-run={run.id}>
-                <RunReviewSummary buttonRef={node => { if (node && initialRunId === run.id && origin.current === null) origin.current = node; }}
-                  turn={{ run, model: "", ...(record && { tools: record.tools.length, calls: record.tools }) }}
-                  onOpen={from => show({ kind: "insights", view: { scope: "run", runId: run.id } }, from)} />
+              <div className="empty:hidden" data-story-run={run.id} ref={node => {
+                if (node && initialRunId === run.id && !origin.current) origin.current = node.querySelector("[data-review]");
+              }}>
+                {run.id === data.diff.runId ? <TurnDiffTreeCard summary={data.diff} defaultOpen={false} frame={footer}
+                  onOpenDiff={openDiff} onSelectFile={(_, from) => openDiff(from)} /> : footer()}
               </div>
             </article>;
           })}
@@ -148,6 +157,8 @@ export default { title: "Design Only/ConversationInsights", component: Candidate
 function story(scene: InsightScene, runId?: string): StoryObj<typeof Candidate> {
   return { args: { scene, ...(runId && { runId }) } };
 }
+export const Progress = story("progress");
+export const NoticeRun = story("progress", "result-notice");
 export const Overview = story("overview");
 export const CompletedRun = story("overview", "date-review");
 export const CancelledRun = story("cancelled", "filename-review");

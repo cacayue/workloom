@@ -79,7 +79,9 @@ function ConnectedInsightPanel({ threadId, projectId, tail, snapshot, live, disc
   const runRead = useReviewHistory(threadId, runOffset);
   const overviewSnapshot = overviewOffset === undefined ? tail : overviewRead.isError ? undefined : overviewRead.data;
   const runSnapshot = inTail ? tail : inTranscript ? snapshot : runRead.isError ? undefined : runRead.data;
-  const overview = useMemo(() => overviewSnapshot && projectRunReview(overviewSnapshot, currentLive), [overviewSnapshot, currentLive]);
+  const progress = useMemo(() => tail && projectRunReview(tail, currentLive), [tail, currentLive]);
+  const overview = useMemo(() => overviewSnapshot === tail ? progress
+    : overviewSnapshot && projectRunReview(overviewSnapshot, currentLive), [overviewSnapshot, tail, progress, currentLive]);
   const runProjection = useMemo(() => runSnapshot === overviewSnapshot ? overview
     : runSnapshot && projectRunReview(runSnapshot, currentLive), [runSnapshot, overviewSnapshot, overview, currentLive]);
   const round = runProjection?.rounds.find(item => item.executions.some(execution => execution.run.id === selected));
@@ -104,7 +106,7 @@ function ConnectedInsightPanel({ threadId, projectId, tail, snapshot, live, disc
   return <ConversationInsightPanel owner={owner} reader={reader} providers={providers} read={threads.insights} readRun={threads.runDetails}
     view={view} onViewChange={next => useRightPanelStore.getState().setRunReviewView(threadId, next.scope, next.scope === "run" ? next.runId : undefined)}
     latestRunId={latest?.id} latestStartedAt={currentLive?.startedAt ?? latest?.startedAt}
-    overview={overview} round={round} execution={execution} disconnected={disconnected} visible={visible}
+    progress={progress} overview={overview} round={round} execution={execution} disconnected={disconnected} visible={visible}
     revision={JSON.stringify([execution?.run.status, execution?.attempts.length, execution?.pending.map(item => item.id), disconnected])}
     overviewFallback={<HistoryFeedback read={overviewRead} onLatest={overviewOffset !== undefined ? () => setOverviewOffset(undefined) : undefined} />}
     overviewPaging={overviewPaging}
