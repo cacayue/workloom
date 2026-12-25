@@ -550,7 +550,6 @@ export function WorkbenchShell() {
                   const deleted = await index.deleteThread(thread.id);
                   if (deleted) {
                     useUiStore.getState().unpinThread(thread.id);
-                    useRightPanelStore.getState().removeThread(thread.id);
                     leaveConversation(`thread:${thread.id}`, thread);
                     setNotice(current => current?.threadId === thread.id ? null : current);
                   }

@@ -1,3 +1,4 @@
+import { useRightPanelStore } from "@/stores/right-panel-store";
 import { clearReading } from "./viewport-scroll-store";
 import { clearView, currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
@@ -53,6 +54,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const forget = useCallback((id: string) => {
     clearView(id, client);
     clearReading(id);
+    useRightPanelStore.getState().removeThread(id);
     listed.current.delete(id);
     void client.invalidateQueries({ queryKey: apiQuery.usage.summary.key() });
   }, [client]);
@@ -95,6 +97,11 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       for (const id of listed.current) if (!byId.has(id)) {
         revoked.add(id);
         forget(id);
+      }
+      // The full index includes archived threads. A previous window may have closed during cleanup.
+      const panels = useRightPanelStore.getState();
+      for (const key of Object.keys(panels.byThreadId)) {
+        if (key !== "__draft__" && !byId.has(key)) panels.removeThread(key);
       }
       listed.current = new Set(byId.keys());
       setLifecycleErrors(prev => {
