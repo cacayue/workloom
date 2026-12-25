@@ -1,3 +1,4 @@
+import { historyOwner } from "./history-owner";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type { ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
@@ -280,13 +281,13 @@ export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined
   const turns = useMemo(() => {
     if (!snapshot) return [];
     const prompts = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
-    const runsByTurn = new Map(snapshot.attempts.flatMap(a => a.native.kind === "unobserved" ? [] : [[a.instanceId + "\0" + a.native.turnId, a.runId] as const]));
+    const resolve = historyOwner(snapshot.attempts);
     const echoes = new Map<string, string>();
     const answers = new Map<string, string>();
     for (const entry of snapshot.history ?? []) {
       if (entry.status !== "available") continue;
       for (const message of entry.value.messages) {
-        const runId = runsByTurn.get(entry.binding.instanceId + "\0" + message.providerTurnId);
+        const runId = resolve(entry.binding, message)?.runId;
         if (!runId) continue;
         if (message.role === "assistant") answers.set(runId, message.text);
         else if (!echoes.has(runId)) echoes.set(runId, message.text);

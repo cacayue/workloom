@@ -1,3 +1,4 @@
+import { historyOwner } from "./history-owner";
 import { timelineItemKey, type Attempt, type Run, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { DisplayMessage } from "./message-markdown";
 import { messageDelivery } from "@/api/send-measurement";
@@ -14,21 +15,13 @@ function toolCallKey(attemptId: string | undefined, toolCallId: string): string 
 
 export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
   const { history, attempts } = snapshot;
-  const runsByTurn = new Map<string, string>();
-  const attemptIdByTurn = new Map<string, string>();
+  const resolve = historyOwner(attempts);
   const attemptsByRun = new Map<string, Attempt[]>();
-  const turnKey = (instance: string, thread: string, turn: string) => JSON.stringify([instance, thread, turn]);
   for (const attempt of attempts) {
     const group = attemptsByRun.get(attempt.runId);
     if (group) group.push(attempt);
     else attemptsByRun.set(attempt.runId, [attempt]);
-    if (attempt.native.kind !== "unobserved") {
-      const key = turnKey(attempt.instanceId, attempt.providerThreadId, attempt.native.turnId);
-      runsByTurn.set(key, attempt.runId);
-      attemptIdByTurn.set(key, attempt.id);
-    }
   }
-
 
   const toolsByRun = new Map<string, Map<string, ThreadToolCall>>();
   const toolEntriesByRun = new Map<string, Map<string, AttributedToolCall>>();
@@ -46,11 +39,9 @@ export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
     if (entry.status !== "available") continue;
     const instance = entry.binding.instanceId;
     for (const call of entry.value.toolCalls) {
-      const key = turnKey(instance, entry.binding.providerThreadId, call.providerTurnId);
-      const run = runsByTurn.get(key);
-      if (!run) continue;
-      // Only attribute attemptId on exact (instanceId, providerThreadId, native.turnId) match; never guess.
-      const attemptId = attemptIdByTurn.get(key);
+      const attempt = resolve(entry.binding, call);
+      if (!attempt) continue;
+      const { runId: run, id: attemptId } = attempt;
       const callKey = toolCallKey(attemptId, call.toolCallId);
       const calls = toolsByRun.get(run) ?? new Map<string, ThreadToolCall>();
       calls.set(callKey, call);
@@ -60,11 +51,11 @@ export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
       toolEntriesByRun.set(run, attributed);
     }
     for (const item of entry.value.reasonings ?? []) {
-      const run = runsByTurn.get(turnKey(instance, entry.binding.providerThreadId, item.providerTurnId));
+      const run = resolve(entry.binding, item)?.runId;
       if (run) addReasoning(run, item);
     }
     for (const message of entry.value.messages) {
-      const runId = runsByTurn.get(turnKey(instance, entry.binding.providerThreadId, message.providerTurnId));
+      const runId = resolve(entry.binding, message)?.runId;
       const item = { ...message, streaming: false, threadId: snapshot.thread.id, instance };
       if (!runId) withoutRun.push(item);
       else {

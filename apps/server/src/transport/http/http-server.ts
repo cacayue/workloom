@@ -38,7 +38,7 @@ interface TransportOptions {
   measurement?: TransportMeasurement | undefined;
   drivers: ProviderDriverRegistry;
   bus: ThreadEventBus;
-  reads: Pick<ThreadReadStore, "changes" | "list">;
+  reads: Pick<ThreadReadStore, "changes" | "list" | "records">;
   threadCursor: (id: string) => number | undefined;
   host: string;
   port: number;
@@ -86,6 +86,9 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               res.setHeader("cache-control", "no-store");
             }
             guardWrite(req);
+            const threadPath = /^\/api\/threads\/([^/?]+)/.exec(req.url ?? "");
+            if (threadPath && threadPath[1] !== "launch" && reads.records?.blocked(decodeURIComponent(threadPath[1]!)))
+              throw new RuntimeError("Thread:NotFound");
             if (measurement && req.method === "POST" && req.url === "/api/measurements/desktop") {
               const chunks: Buffer[] = [];
               let size = 0;

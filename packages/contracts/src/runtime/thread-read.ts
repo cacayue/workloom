@@ -46,6 +46,7 @@ export const threadSummarySchema = z.union([
 ]);
 
 const threadHistoryMessageSchema = z.object({
+  attemptId: z.string().exactOptional(),
   stage: z.enum(["plan", "process", "answer", "unknown"]).exactOptional(),
   revision: z.int().positive().exactOptional(),
   complete: z.boolean().exactOptional(),
@@ -300,6 +301,7 @@ const toolCallDetailSchema = z.object({
   inputSummary: z.string().exactOptional(),
 });
 export const threadToolCallSchema = z.object({
+  attemptId: z.string().exactOptional(),
   toolCallId: z.string(), providerTurnId: z.string(), name: z.string(),
   status: z.enum(["running", "completed", "failed", "declined"]),
   actionKind: z.enum(TOOL_ACTION_KINDS).exactOptional(), title: z.string().exactOptional(),

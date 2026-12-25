@@ -121,7 +121,7 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
             const hist = page.history?.find(h => h.binding.instanceId === a.instanceId &&
               h.binding.providerThreadId === a.providerThreadId);
             return hist?.status === "available" ? hist.value.messages
-              .filter(m => m.providerTurnId === turn && m.role === "assistant")
+              .filter(m => (m.attemptId ? m.attemptId === a.id : m.providerTurnId === turn) && m.role === "assistant")
               .map(m => ({ role: m.role, text: m.text })) : [];
           });
           return {
@@ -147,7 +147,7 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
           const hist = page.history?.find(h => h.binding.instanceId === a.instanceId &&
             h.binding.providerThreadId === a.providerThreadId);
           return hist?.status === "available" ? hist.value.messages
-            .filter(m => m.providerTurnId === turn && m.role === "assistant")
+            .filter(m => (m.attemptId ? m.attemptId === a.id : m.providerTurnId === turn) && m.role === "assistant")
             .map(m => ({ role: m.role, text: m.text })) : [];
         });
         return { runId: run.id, status: run.status, messages: [...messages, ...replies],

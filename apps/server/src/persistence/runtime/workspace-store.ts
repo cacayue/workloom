@@ -1,3 +1,4 @@
+import { createConversationStore } from "./conversation-store.ts";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
@@ -33,7 +34,9 @@ export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {
 }
 
 export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
+  const { blocked } = createConversationStore(db);
   const getThread = (id: string) => {
+    if (blocked(id)) throw new RuntimeError("Thread:NotFound");
     const row = db.select().from(threads).where(eq(threads.id, id)).get();
     if (!row) throw new RuntimeError("Thread:NotFound");
     return row;
@@ -49,6 +52,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     return row;
   };
   function changeThread(db: WriteTxDb, id: string, fields: Partial<Pick<typeof threads.$inferInsert, "projectId" | "worktreeId" | "title" | "settledAt" | "archivedAt">>, at: string) {
+    if (blocked(id)) throw new RuntimeError("Thread:NotFound");
     const row = db.update(threads).set({ ...fields, updatedAt: at }).where(eq(threads.id, id)).returning().get();
     if (!row) throw new RuntimeError("Thread:NotFound");
     if ("archivedAt" in fields) invalidateBoard(db, id, at);

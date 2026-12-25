@@ -23,7 +23,7 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
     }),
     tools(threadId, attemptIds) {
       if (!attemptIds.length || blocked(threadId)) return [];
-      return db.select({ toolCallId: tools.toolId, providerTurnId: tools.turn, name: tools.name, status: tools.status })
+      return db.select({ attemptId: tools.attemptId, toolCallId: tools.toolId, providerTurnId: tools.turn, name: tools.name, status: tools.status })
         .from(tools).innerJoin(attempts, eq(tools.attemptId, attempts.id)).innerJoin(runs, eq(attempts.runId, runs.id))
         .where(and(eq(runs.threadId, threadId), inArray(tools.attemptId, attemptIds))).all();
     },

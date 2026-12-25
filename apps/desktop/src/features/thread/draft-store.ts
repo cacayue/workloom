@@ -250,10 +250,10 @@ function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHisto
     delete next.acceptedRun;
     return next;
   }
-  const hasHistory = snapshot.attempts.some(({ runId, instanceId, native }) =>
+  const hasHistory = snapshot.attempts.some(({ id, runId, instanceId, providerThreadId, native }) =>
     runId === run.id && native.kind !== "unobserved" && snapshot.history?.some(entry =>
       entry.status === "available" && entry.binding.instanceId === instanceId &&
-      entry.value.messages.some(m => m.role === "user" && m.providerTurnId === native.turnId)));
+      entry.binding.providerThreadId === providerThreadId && entry.value.messages.some(m => m.role === "user" && (m.attemptId ? m.attemptId === id : m.providerTurnId === native.turnId))));
   const recorded = snapshot.inputs?.some(input => input.id === run.inputId && input.sourceKind === "user");
   const clearingAccepted = draft.acceptedRun === run.id;
   if (!clearingAccepted && !hasHistory && !recorded) return draft;

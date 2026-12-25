@@ -53,5 +53,7 @@ export function reduceLive(current: ThreadLiveSnapshot | null, event: Exclude<Th
   if (event.type === "live.phase") return { ...current, phase: event.phase, startedAt: event.startedAt };
   if (event.type === "live.tool_call") return { ...current, toolCalls: upsert(current.toolCalls, event.toolCall, c => c.toolCallId) };
   if (event.type === "live.reasoning") return { ...current, reasonings: upsert(current.reasonings ?? [], event.reasoning, r => r.reasoningId) };
+  const saved = current.streamingMessages.find(m => m.messageId === event.message.messageId);
+  if (saved?.complete || (saved?.revision !== undefined && saved.revision >= (event.message.revision ?? 0))) return current;
   return { ...current, streamingMessages: upsert(current.streamingMessages, event.message, m => m.messageId) };
 }
