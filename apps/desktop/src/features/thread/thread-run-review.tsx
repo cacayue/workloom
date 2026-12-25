@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { HISTORY_PAGE, readTurnProcess, threads } from "./api";
-import { projectRunReview, runReviewModel, type ReviewExecution } from "./run-review-model";
+import { reviewExcerpt, reviewHeading, projectRunReview, runReviewModel, type ReviewExecution } from "./run-review-model";
 import { RunReviewDetail, RunReviewOverview, type ReviewTurn } from "./run-review-tab";
 import type { InspectionSource } from "./run-evidence";
 import { LocateOriginal } from "./run-inspection-context";
@@ -21,7 +21,7 @@ function toTurn(execution: ReviewExecution, question: string, providers: readonl
   return {
     run: execution.run, model: runReviewModel(execution.run, providers) ?? "", question,
     target: { by: "run", id: execution.run.id }, read: threads.runDetails,
-    activity: execution.activity, pending: execution.pending,
+    tasks: execution.members, busy: execution.busy, reply: execution.reply, activity: execution.activity, pending: execution.pending,
     revision: JSON.stringify([execution.run.status, execution.attempts.length, execution.pending.map(request => request.id), disconnected]),
   };
 }
@@ -94,11 +94,15 @@ export function ThreadRunReview({ threadId, projectId, tail, snapshot, live, dis
     [current, overviewSnapshot, live, overview]);
   const round = selectedId ? projection?.rounds.find(item => item.executions.some(execution => execution.run.id === selectedId)) : projection?.rounds.at(-1);
   const execution = round?.executions.find(item => item.run.id === selectedId) ?? round?.executions.at(-1);
-  const turns = overview?.rounds.map(item => toTurn(item.executions.at(-1)!, item.question || t("reviewPromptUnavailable"), providers, disconnected)) ?? [];
+  const turns = overview?.rounds.map(item => ({
+    ...toTurn(item.executions.at(-1)!, reviewHeading(item, t), providers, disconnected),
+    topic: reviewExcerpt(overviewSnapshot?.thread.title ?? ""),
+    busy: item.executions.flatMap(entry => entry.busy),
+  })) ?? [];
   const selected = overview?.rounds.findIndex(item => item.executions.some(entry => entry.run.id === selectedId));
   const latestOffset = tail?.runsOffset ?? 0;
   const pageStart = overviewOffset ?? latestOffset;
-  const detail = round && execution && toTurn(execution, round.question || t("reviewPromptUnavailable"), providers, disconnected);
+  const detail = round && execution && toTurn(execution, reviewHeading(round, t), providers, disconnected);
   const changeScope = (value: "thread" | "run", runId?: string) => useRightPanelStore.getState().openRunReview(threadId, value, runId);
   const back = useRef<HTMLButtonElement>(null);
   const focusBack = () => back.current?.focus({ preventScroll: true });

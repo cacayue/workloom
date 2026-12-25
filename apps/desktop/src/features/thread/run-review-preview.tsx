@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { ArrowLeft, ChartNoAxesColumn, FileDiff, X } from "lucide-react";
 import type { PendingRequest, RunDiffSummary } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ type Props = {
 };
 
 export function RunReviewPreview({ turns, initial, initialIndex, title, window, partial, contextRecords, request }: Props) {
+  const { t } = useTranslation("workbench");
   const [active, setActive] = useState<View | "diff" | null>(initial);
   const [chosen, setSelected] = useState(initialIndex ?? (initial === "run" ? turns.length - 1 : undefined));
   const selected = chosen ?? turns.length - 1;
@@ -79,7 +81,7 @@ export function RunReviewPreview({ turns, initial, initialIndex, title, window, 
       <header className="flex items-center gap-3 border-b border-hairline px-4 py-2">
         <p aria-hidden="true" className="min-w-0 flex-1 truncate font-medium">{title}</p>
         <Button data-insights="" onClick={event => { origin.current = event.currentTarget; setActive("thread"); }}>
-          <ChartNoAxesColumn />对话洞察
+          <ChartNoAxesColumn />{t("reviewTitle")}
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -98,16 +100,16 @@ export function RunReviewPreview({ turns, initial, initialIndex, title, window, 
     {opened && <aside aria-label="检查器" className="flex w-full min-w-0 flex-col border-l border-hairline bg-surface lg:w-[440px]">
       <header className="flex items-center gap-1 border-b border-hairline p-2">
         <h2 className="flex items-center gap-2 rounded-md bg-subtle px-3 py-1.5 font-medium">
-          {active === "diff" ? <><FileDiff className="size-4" />文件差异</> : <><ChartNoAxesColumn className="size-4" />对话洞察</>}
+          {active === "diff" ? <><FileDiff className="size-4" />文件差异</> : <><ChartNoAxesColumn className="size-4" />{t("reviewTitle")}</>}
         </h2>
-        <Button ref={back} data-back="" className="ml-auto" onClick={close}><ArrowLeft />返回原消息</Button>
+        <Button ref={back} data-back="" className="ml-auto" onClick={close}><ArrowLeft />{t("reviewBackMessage")}</Button>
         <Button size="iconSm" aria-label="关闭检查器" onClick={close}><X /></Button>
       </header>
       {active !== "diff" && <div className="px-5 pt-4">
-        <SegmentedControl<View> fullWidth aria-label="洞察范围" value={active} onValueChange={view => {
+        <SegmentedControl<View> fullWidth aria-label={t("reviewScope")} value={active} onValueChange={view => {
           origin.current = cards.current.get(selected) ?? null; setActive(view);
           if (view === "run") setSelected(selected);
-        }} options={[{ value: "thread", label: "整段对话" }, { value: "run", label: chosen === undefined ? "本次运行" : "本次运行 · 第 " + (selected + 1) + " 轮" }]} />
+        }} options={[{ value: "thread", label: t("reviewThread") }, { value: "run", label: t("reviewRun") }]} />
       </div>}
       <div key={active + selected} className="min-h-0 flex-1 overflow-auto p-5">
         {active === "thread" && <RunReviewOverview turns={turns} selected={chosen} choose={choose} window={window} contextRecords={contextRecords} partial={partial} />}

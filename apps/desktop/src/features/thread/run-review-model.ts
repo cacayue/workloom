@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import {
   timelineItemKey, type Attempt, type PendingRequest, type Run, type RunTimelineEntry, type ServerProvider,
   type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadToolCall,
@@ -34,8 +35,8 @@ function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<st
   });
 }
 
-export type ReviewExecution = { run: Run; attempts: readonly Attempt[]; activity: ReviewActivity[]; pending: PendingRequest[]; offset: number };
-type ReviewRound = { question: string; executions: ReviewExecution[] };
+export type ReviewExecution = { members: NonNullable<ThreadSnapshotWithHistory["delegations"]>["items"]; busy: string[]; reply: string; run: Run; attempts: readonly Attempt[]; activity: ReviewActivity[]; pending: PendingRequest[]; offset: number };
+type ReviewRound = { question: string; source: "reviewNotice" | "reviewResume" | "reviewSteer" | "reviewRetryInput" | null; executions: ReviewExecution[] };
 
 // Use only the authorized thread view. Missing earlier inputs are not reconstructed.
 export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot | null = null) {
@@ -48,6 +49,7 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
   const current = live?.threadId === snapshot.thread.id ? live : null;
   const pending = new Map((current?.pendingRequests ?? snapshot.pendingRequests).map(item => [item.id, item]));
 
+  const members = snapshot.delegations?.items.filter(member => member.parentThreadId === snapshot.thread.id) ?? [];
   const offset = snapshot.runsOffset ?? 0;
   for (const [index, run] of snapshot.runs.entries()) {
     const input = inputs.get(run.inputId);
@@ -65,11 +67,18 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     const activity = activities([...(active?.timelineOrder ?? []), ...(snapshot.timelineByRun?.[run.id] ?? [])], tools, pending);
     const attempts = attemptsByRun.get(run.id) ?? [];
     const activeRequests = [...pending.values()].filter(request => attempts.some(attempt => attempt.id === request.attemptId));
-    const execution = { run, activity, attempts, pending: activeRequests, offset: offset + index };
+    const messages = messagesByRun.get(run.id) ?? [];
+    const reply = reviewExcerpt(messages.findLast(message => message.role === "assistant")?.text ?? "");
+    const busy = members.filter(member => member.parentRunId === run.id && member.status === "running").map(member => reviewExcerpt(member.title ?? member.role ?? ""));
+    const execution = { members, busy, reply, run, activity, attempts, pending: activeRequests, offset: offset + index };
     const round = rounds.get(owner);
     if (round) round.executions.push(execution);
     else rounds.set(owner, {
-      question: input?.prompt ?? messagesByRun.get(run.id)?.find(message => message.role === "user")?.text ?? "",
+      source: input?.sourceKind === "delegation_result" ? "reviewNotice" : input?.sourceKind === "continuation" ? "reviewResume"
+        : input?.deliveryMode === "steer" ? "reviewSteer" : input?.retryOfInputId ? "reviewRetryInput" : null,
+      question: input?.sourceKind === "delegation_result"
+        ? input.delegationResults.map(result => members.find(member => member.id === result.delegationId && member.boundRunId === result.boundRunId)?.title).filter(Boolean).join("、")
+        : input?.sourceKind === "continuation" ? "" : input?.prompt ?? messages.find(message => message.role === "user")?.text ?? "",
       executions: [execution],
     });
   }
@@ -81,4 +90,16 @@ export function runReviewModel(run: ReviewExecution["run"], providers: readonly 
   const selection = run.firstContext?.selection;
   return selection && (providers.find(item => item.instanceId === selection.instanceId)
     ?.models.find(model => model.slug === selection.model)?.name ?? selection.model);
+}
+
+export function reviewExcerpt(text: string) {
+  const line = text.trim().split("\n")[0]!.replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, "").trim();
+  if (/(\[full-access\]|\/bin\/(?:ba)?sh\b|\bagent_[a-z_]+\b|^\x60{3})/.test(line)) return "";
+  return line.length > 140 ? line.slice(0, 139) + "…" : line;
+}
+
+export function reviewHeading(round: ReviewRound, t: TFunction<"workbench">) {
+  const title = round.question.replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, "").trim();
+  if (/^\[(?:full-access|read-only|auto|approval-required)\].*:\s*(?:completed|failed|cancelled)$/s.test(title)) return t("reviewNotice");
+  return [round.source && t(round.source), reviewExcerpt(title)].filter(Boolean).join(" · ") || t("reviewPromptUnavailable");
 }

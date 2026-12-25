@@ -6,19 +6,23 @@ import { CopyText } from "./code-block";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { Ellipsis, Activity, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { UsageAggregate, Run, RunDetailsPage, RunDetailsQuery, PendingRequest } from "@workloom/contracts";
+import type { UsageAggregate, ThreadToolCall, Run, RunDetailsPage, RunDetailsQuery, PendingRequest } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/badge";
 import { ContextChange, ContextEvolution, type Composition } from "./run-context-composition";
 import { clock, elapsed, facts, stageName, summary, type InspectionSource, type Observation } from "./run-evidence";
 import { InspectionAction } from "./run-inspection";
 import { RunReviewActivity } from "./run-review-activity";
-import type { ReviewActivity } from "./run-review-model";
+import { actionLabel } from "./review-actions";
+import type { ReviewActivity, ReviewExecution } from "./run-review-model";
 import { useRunReviewPage, type ReviewPageReader } from "./use-run-review-page";
 import { WindowReading } from "./run-insight-readings";
 import type { ReviewWindow } from "./run-insight-model";
 
 export type ReviewTurn = {
+  tasks?: ReviewExecution["members"];
+  topic?: string; busy?: string[]; reply?: string;
+  calls?: readonly ThreadToolCall[];
   run: Run; model: string; question: string;
   target: RunDetailsQuery;
   read: ReviewPageReader;
@@ -127,7 +131,8 @@ function Evidence({ page, target, context, record }: { page: RunDetailsPage; tar
 
 type MemberSource = Extract<InspectionSource, { kind: "member" }>;
 
-function Continuity({ page, record, context, onMember }: {
+function Continuity({ page, record, context, onMember, tasks }: {
+  tasks?: ReviewExecution["members"] | undefined;
   page: RunDetailsPage; record: Run; context: ReactNode;
   onMember?: ((source: MemberSource, button: HTMLButtonElement) => void) | undefined;
 }) {
@@ -149,9 +154,11 @@ function Continuity({ page, record, context, onMember }: {
             runId: typeof member.bound_run_id === "string" ? member.bound_run_id : null,
             attemptId: typeof member.bound_attempt_id === "string" ? member.bound_attempt_id : null,
           } : undefined;
+        const task = tasks?.find(item => item.id === member.id && item.parentThreadId === record.threadId
+          && item.childThreadId === member.child_thread_id && item.boundRunId === member.bound_run_id);
         return <div key={String(member.id)} className="mt-3">
-          <p className="flex justify-between"><span>{typeof member.title === "string" ? member.title : t("reviewMember", { order: index + 1 })}</span>
-            {member.status === "completed" && <span className="text-sage">{t("completed")}</span>}</p>
+          <p className="flex justify-between"><span>{task?.title ?? (typeof member.title === "string" ? member.title : t("reviewMember", { order: index + 1 }))}</span>
+            {member.status === "running" ? <span className="text-secondary">{t("running")}</span> : member.status === "completed" && <span className="text-sage">{t("completed")}</span>}</p>
           <p className="text-meta text-secondary">{[
             typeof result?.elapsed_ms === "number" && elapsed(result.elapsed_ms),
             typeof result?.total_tokens === "number" && result.total_tokens + " Token",
@@ -164,12 +171,12 @@ function Continuity({ page, record, context, onMember }: {
   </>;
 }
 
-type ReviewHeader = Pick<ReviewTurn, "run" | "model" | "approval" | "pending" | "usage" | "tools">;
+type ReviewHeader = Pick<ReviewTurn, "run" | "model" | "approval" | "pending" | "usage" | "tools" | "calls">;
 
 function presentation({ run, approval, pending }: ReviewHeader, t: TFunction<"workbench">) {
   const waiting = approval || pending?.some(request => request.kind === "approval");
   const failed = run.status === "failed";
-  const status = t(waiting ? "phaseWaitingApproval" : pending?.length ? "phaseWaitingAnswer" : failed ? "runFailed" : run.status === "succeeded" ? "completed" : run.status === "cancelled" ? "cancelled" : run.status === "queued" ? "queued" : "running");
+  const status = t(waiting ? "phaseWaitingApproval" : pending?.length ? "phaseWaitingAnswer" : failed ? "runFailed" : run.status === "succeeded" ? "reviewRunDone" : run.status === "cancelled" ? "cancelled" : run.status === "queued" ? "queued" : "running");
   const began = "startedAt" in run && run.startedAt;
   const duration = "finishedAt" in run && began ? elapsed(Date.parse(run.finishedAt) - Date.parse(began)) : undefined;
   const time = clock(began || run.createdAt).slice(0, 8);
@@ -182,6 +189,7 @@ export function RunReviewSummary({ turn, onOpen, buttonRef }: {
 }) {
   const { t } = useTranslation("workbench");
   const { model, usage, tools, approval, run, pending } = turn;
+  const summary = [...new Set(turn.calls?.map(call => actionLabel(call, t)))].slice(0, 2).join(" · ");
   const { dot, status, duration } = presentation(turn, t);
   return <Button ref={buttonRef} data-review="" variant="outline" className="h-auto w-60 max-w-full flex-col items-stretch gap-0 rounded-lg bg-surface p-0 text-left" onClick={event => {
     onOpen(event.currentTarget);
@@ -193,10 +201,10 @@ export function RunReviewSummary({ turn, onOpen, buttonRef }: {
       {dot}{status}<span className="ml-auto font-medium tabular-nums">{duration}</span>
     </span>
     <span className="flex items-center justify-between gap-2 px-3 pb-3 pt-1 text-meta text-secondary">
-      <span className="truncate">{approval ?? pending?.find(request => request.kind === "approval")?.prompt ?? (run.status === "failed" ? run.error.message : model)}</span>
+      <span className="truncate">{approval ?? pending?.find(request => request.kind === "approval")?.prompt ?? (run.status === "failed" ? run.error.message : summary || model)}</span>
     </span>
     {(usage || !!tools) && <span className="flex justify-between gap-2 border-t border-hairline px-3 py-2 text-meta text-secondary">
-      <span>{usage?.totalTokens != null ? usage.totalTokens.toLocaleString() + " Token" : ""}</span>{tools ? <span>{t("reviewToolCount", { count: tools })}</span> : null}
+      <span className="truncate">{usage?.totalTokens != null ? usage.totalTokens.toLocaleString() + " Token" : summary && model}</span>{tools ? <span className="shrink-0">{t("reviewToolCount", { count: tools })}</span> : null}
     </span>}
   </Button>;
 }
@@ -263,6 +271,8 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
       </div>
       <p className="mt-1 truncate text-secondary">{model}{usage?.totalTokens != null && " · " + usage.totalTokens.toLocaleString() + " Token"}</p>
       <p className="mt-2 line-clamp-2 break-words">{question}</p>
+      {turn.reply && <p className="mt-2 line-clamp-3 break-words text-secondary" data-i18n-preserve>{turn.reply}</p>}
+      <BusyMembers turns={[turn]} />
       {run.status === "failed" && <p className="mt-2 break-words text-danger">{run.error.message}</p>}
       {waiting && <p className="mt-2 text-amber">{waiting}</p>}
     </section>
@@ -283,7 +293,7 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
         <span>{t("reviewMorePending")}</span>
         <Button variant="outline" disabled={readStatus === "loading" || readStatus === "error"} data-more="" onClick={readAgain}>{t("reviewLoadMore")}</Button>
       </div>}
-      <Continuity page={evidence} record={run} context={context} onMember={onMember} />
+      <Continuity tasks={turn.tasks} page={evidence} record={run} context={context} onMember={onMember} />
     </> : evidence.entries.length ? <Evidence page={evidence} target={target} record={run} context={context} />
       : <p>{t("inspectEmpty")}</p>)}
     {usageDetails ?? (usage && <details className="border-t border-hairline py-3">
@@ -297,6 +307,12 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
   </div>;
 }
 
+function BusyMembers({ turns }: { turns: readonly ReviewTurn[] }) {
+  const { t } = useTranslation("workbench");
+  const busy = turns.flatMap(turn => turn.busy ?? []);
+  return busy.length ? <p className="mt-2 line-clamp-2 break-words text-sage">{[t("reviewMemberBusy"), ...busy].filter(Boolean).join(" · ")}</p> : null;
+}
+
 export function RunReviewOverview({ turns, selected, choose, window, contextRecords, partial, recordsFallback }: {
   turns: readonly ReviewTurn[]; selected: number | undefined; choose: (index: number) => void;
   window?: ReviewWindow | null | undefined; contextRecords?: ReactNode; partial?: boolean | undefined; recordsFallback?: ReactNode;
@@ -307,6 +323,8 @@ export function RunReviewOverview({ turns, selected, choose, window, contextReco
   const total = known.reduce((sum, turn) => sum + turn.usage!.totalTokens!, 0);
   const max = Math.max(1, ...known.map(turn => turn.usage!.totalTokens!));
   return <div className="space-y-5">
+    {!recordsFallback && turns.at(-1)?.topic && <p className="line-clamp-2 break-words font-medium" data-i18n-preserve>{turns.at(-1)?.topic}</p>}
+    {!recordsFallback && <BusyMembers turns={turns} />}
     {samples.length > 0 && samples.length === turns.length && selected !== undefined
       ? <ContextEvolution samples={samples} capacity={turns.at(-1)?.capacity} selected={selected} choose={choose} />
       : window !== undefined && <WindowReading window={window} />}
@@ -323,6 +341,7 @@ export function RunReviewOverview({ turns, selected, choose, window, contextReco
               className="h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-left aria-current:border-hairline aria-current:bg-subtle">
               {dot}<span className="min-w-0 flex-1">
                 <span className="block truncate text-body text-primary">{turn.question}</span>
+                {turn.reply && <span className="mt-1 block truncate text-secondary" data-i18n-preserve>{turn.reply}</span>}
                 <span className="mt-1 block text-meta text-secondary">{[time, turn.run.status === "succeeded" ? null : status, turn.context, turn.members && turn.members + " 位成员"].filter(Boolean).join(" · ")}</span>
               </span>
               <span className="text-meta tabular-nums">{duration}</span><ChevronRight className="size-3" />
