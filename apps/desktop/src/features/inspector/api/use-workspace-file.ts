@@ -1,7 +1,7 @@
 import { api } from "@/api/orpc-client";
 import { useQuery } from "@tanstack/react-query";
 import { type ThreadBinding, workspaceFileReadResponseSchema, workspaceFileErrorResponseSchema } from "@workloom/contracts";
-import { isMemberDetailDenied, isMemberReadRejected } from "@/features/thread/thread-failure";
+import { isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { inferInspectorFileFormat, workspaceAssetUrl } from "@/lib/workspace-links";
 import type { InspectorFileContent } from "../types";
 

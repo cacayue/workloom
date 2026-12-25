@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export const FEEDBACK_DELAY_MS = 300;
+const FEEDBACK_DELAY_MS = 300;
 
 export function useDelayedFeedback(pending: boolean) {
   const [visible, setVisible] = useState(false);

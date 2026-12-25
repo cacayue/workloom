@@ -1,19 +1,6 @@
-import { RUNTIME_ERROR_CODES, type ErrorInfo, type MemberDetailResponse, type RuntimeErrorCode } from "@workloom/contracts";
+import { RUNTIME_ERROR_CODES, type ErrorInfo, type RuntimeErrorCode } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
-
-export function isAccessDenied(error: unknown) {
-  return error instanceof ApiClientError && (error.status === 401 || error.status === 403);
-}
-
-export function isMemberDetailDenied(detail: MemberDetailResponse) {
-  return !detail.readable || detail.member.reuse.reasonCode === "caller_not_authorized";
-}
-
-export function isMemberReadRejected(error: unknown) {
-  return isAccessDenied(error) || (error instanceof ApiClientError && error.status === 409 &&
-    error.errorInfo.code === RUNTIME_ERROR_CODES.ThreadReadOnly);
-}
 
 export type ThreadFailureKind =
   | "queueActionFailed"

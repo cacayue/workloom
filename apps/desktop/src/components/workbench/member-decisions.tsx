@@ -6,7 +6,7 @@ import { ArtifactCardGrid, PlainPrLink } from "@/features/thread/artifact-card";
 import { buildDeliverableArtifacts, type DeliverableArtifactItem } from "@/features/thread/artifact-projection";
 import { computeMemberIdentityMeta } from "@/features/thread/member-projection";
 import { requestDockHeight } from "@/features/thread/request-dock-height";
-import { isAccessDenied } from "@/features/thread/thread-failure";
+import { isAccessDenied } from "@/api/member-access";
 import {
   RUNTIME_ERROR_CODES,
   type DelegationSummary,

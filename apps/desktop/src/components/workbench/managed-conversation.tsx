@@ -27,7 +27,8 @@ import {
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
 import { noRestrictedReads, useRightPanelStore } from "@/stores/right-panel-store";
-import { formatApiFailure, isAccessDenied, isMemberDetailDenied, isMemberReadRejected } from "@/features/thread/thread-failure";
+import { formatApiFailure } from "@/features/thread/thread-failure";
+import { isAccessDenied, isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { clearView, currentThread, getView, useThreadView } from "@/features/thread/thread-store";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
 import type { WorkingBoardWorkbench } from "./working-board";

@@ -4,7 +4,7 @@ import { useLayoutEffect, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
-import { isMemberDetailDenied, isMemberReadRejected } from "./thread-failure";
+import { isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { threads } from "./api";
 import type { InspectionSource } from "./run-evidence";
 import { MemberDisposition } from "./member-disposition";

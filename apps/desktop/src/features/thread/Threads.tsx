@@ -20,7 +20,7 @@ import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
 import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
 import { toQueueTrayItems } from "./composer-options";
-import { isAccessDenied } from "./thread-failure";
+import { isAccessDenied } from "@/api/member-access";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
