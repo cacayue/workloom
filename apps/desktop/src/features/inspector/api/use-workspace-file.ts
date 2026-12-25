@@ -1,23 +1,29 @@
 import { api } from "@/api/orpc-client";
 import { useQuery } from "@tanstack/react-query";
 import { type ThreadBinding, workspaceFileReadResponseSchema, workspaceFileErrorResponseSchema } from "@workloom/contracts";
+import { isMemberDetailDenied, isMemberReadRejected } from "@/features/thread/thread-failure";
 import { inferInspectorFileFormat, workspaceAssetUrl } from "@/lib/workspace-links";
 import type { InspectorFileContent } from "../types";
 
-export async function readMemberBinding(parentId: string, childId: string, signal: AbortSignal): Promise<ThreadBinding | null> {
-  const { member, readable } = await api.threads.readMemberDetail({
-    params: { threadId: parentId, childThreadId: childId },
-  }, { signal });
-  if (!readable || member.reuse.reasonCode === "caller_not_authorized" ||
-      member.parentThreadId !== parentId || member.childThreadId !== childId) return null;
-  const { thread } = await api.threads.snapshot({
-    params: { threadId: childId },
-    query: { includeHistory: "false", includeInputs: "false" },
-  }, { signal });
-  if (thread.id !== childId || thread.parentThreadId !== parentId) return null;
-  const { projectId, worktreeId } = thread;
-  if (projectId === null) return worktreeId === null ? { projectId: null, worktreeId: null } : null;
-  return { projectId, worktreeId };
+export async function readMemberBinding(parentId: string, childId: string, signal: AbortSignal): Promise<ThreadBinding | "denied" | null> {
+  try {
+    const detail = await api.threads.readMemberDetail({
+      params: { threadId: parentId, childThreadId: childId },
+    }, { signal });
+    if (detail.member.parentThreadId !== parentId || detail.member.childThreadId !== childId) return null;
+    if (isMemberDetailDenied(detail)) return "denied";
+    const { thread } = await api.threads.snapshot({
+      params: { threadId: childId },
+      query: { includeHistory: "false", includeInputs: "false" },
+    }, { signal });
+    if (thread.id !== childId || thread.parentThreadId !== parentId) return null;
+    const { projectId, worktreeId } = thread;
+    if (projectId === null) return worktreeId === null ? { projectId: null, worktreeId: null } : null;
+    return { projectId, worktreeId };
+  } catch (error) {
+    if (isMemberReadRejected(error)) return "denied";
+    throw error;
+  }
 }
 
 const loadFailed = { status: "error", errorCode: "LOAD_FAILED" } as const;

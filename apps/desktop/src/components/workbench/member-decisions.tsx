@@ -456,6 +456,7 @@ function Deliveries({ parentId, tasks, members, results, inspect }: {
   const comparable = delivered.length === 2 &&
     delivered.every(task => results?.[task.id]?.delegationId === task.id && results[task.id]?.body);
   const pair = JSON.stringify(delivered.map(task => [task.id, task.boundRunId, task.resultDisposition]));
+  if (comparison && comparison !== pair) setComparison(undefined);
   const compare = comparable && comparison === pair;
   if (!delivered.length) return null;
   const artifactMap = new Map<string, DeliverableArtifactItem>();
