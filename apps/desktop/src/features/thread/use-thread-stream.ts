@@ -399,9 +399,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         } else if (event.type === "live.terminal") {
           putView({ ...previous, settling: event }); accept(previous.snapshot, event.runId); void read();
         } else if (event.type === "live.snapshot") {
+          // A reconnected idle thread already has an authoritative empty live state.
+          // Keep the first null: undefined still exposes the snapshot's pending requests.
+          if (event.snapshot === null && previous.live === null) return;
           if (event.snapshot) liveReceived(previous.snapshot, event.snapshot);
           putView({ ...previous, live: event.snapshot, ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
-          setLiveThread(id);
+          setLiveThread(event.snapshot ? id : undefined);
         } else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
         else if (event.type !== "live.heartbeat") {
           const live = reduceLive(previous.live ?? null, event);

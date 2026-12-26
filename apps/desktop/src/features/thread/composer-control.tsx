@@ -1,6 +1,5 @@
-import { Button as BaseButton } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 const composerControlStyles = cva(
@@ -33,10 +32,15 @@ export function ComposerControl({
   ...props
 }: ComponentProps<"button"> & VariantProps<typeof composerControlStyles>) {
   return (
-    <BaseButton
+    <button
       {...props}
       type={type}
       className={cn(composerControlStyles({ tone, size }), className)}
     />
   );
+}
+
+// Let the portal mount its options, including filtering and localization, only while visible.
+export function ComposerPopupContent({ children }: { children: () => ReactNode }) {
+  return children();
 }

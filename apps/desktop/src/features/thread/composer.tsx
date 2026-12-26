@@ -40,7 +40,7 @@ import type {
 } from "./composer-trigger";
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
@@ -101,7 +101,6 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const selectedModel = selectedProvider && readyModels(selectedProvider).find(model => model.slug === selection?.model);
   const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? available[0];
   const descriptor = findReasoningDescriptor(selectedModel);
-  const unsupported = unsupportedOptions(selection, selectedModel);
   const steerDisabled = selectedProvider?.supportsSteer === false;
   const effort = selection?.options?.find(option => option.id === descriptor?.id)?.value;
   const reasoning = descriptor?.options.find(choice => choice.id === effort)
@@ -125,11 +124,6 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
     setOpen(false);
   }
   const settings = useThreadSettings();
-  const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
-  const favorite = (slug: string) => prefs?.favoriteModels.includes(slug) ?? false;
-  const models = viewed ? readyModels(viewed).filter(model =>
-    (!prefs?.hiddenModels.includes(model.slug) || (selectedProvider === viewed && selectedModel?.slug === model.slug)) &&
-    `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => Number(favorite(b.slug)) - Number(favorite(a.slug))) : [];
 
   function changeOption(id: string, value: string | boolean) {
     if (selection && !disabled) select({
@@ -204,7 +198,14 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
         <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
+        <ComposerPopupContent>{() => {
+          const unsupported = unsupportedOptions(selection, selectedModel);
+          const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
+          const favorite = (slug: string) => prefs?.favoriteModels.includes(slug) ?? false;
+          const models = viewed ? readyModels(viewed).filter(model =>
+            (!prefs?.hiddenModels.includes(model.slug) || (selectedProvider === viewed && selectedModel?.slug === model.slug)) &&
+            `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => Number(favorite(b.slug)) - Number(favorite(a.slug))) : [];
+          return <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
           <Popover.Popup
             initialFocus={input}
             finalFocus={() => {
@@ -314,7 +315,8 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
               </div>
             </div>
           </Popover.Popup>
-        </Popover.Positioner>
+        </Popover.Positioner>;
+        }}</ComposerPopupContent>
       </Popover.Portal>
     </Popover.Root>
   );
