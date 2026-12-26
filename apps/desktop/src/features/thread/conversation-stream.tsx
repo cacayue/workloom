@@ -194,6 +194,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     full: new Intl.DateTimeFormat(i18n.language, {
       year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
     }),
+    divider: new Intl.DateTimeFormat(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }),
     clock: new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false }),
   }), [i18n.language, snapshot.thread.id]);
   const { history, runs } = snapshot;
@@ -242,14 +243,6 @@ type TurnProps = {
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 };
 
-function formatTurnTime(date: Date, locale: string) {
-  return date.toLocaleString(locale, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
-}
-
-function FinishedTime({ at, locale }: { at: string; locale: string }) {
-  return new Date(at).toLocaleString(locale);
-}
-
 const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
   const [expanded, setExpanded] = useState(false);
   return props.turn.deferred
@@ -273,7 +266,8 @@ function DeferredTurn(props: ExpandableTurn) {
 function TurnBody({ turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
   details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
-  const { t, i18n } = useTranslation("workbench");
+  const times = useContext(MessageTimes)!;
+  const { t } = useTranslation("workbench");
   const hasRunReview = onOpenReview !== undefined;
   const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
@@ -494,7 +488,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
     if (!finished) return null;
     const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
       retryPending={retryPending} markdown={text} model={hasRunReview || multiple ? undefined : model}
-      timestamp={<FinishedTime at={run.finishedAt} locale={i18n.language} />}
+      timestamp={singleLine ? undefined : times.full.format(new Date(run.finishedAt))}
       branchCount={turn.branchCount}
       onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
       forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
@@ -578,7 +572,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       </>}
     />;
   return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
-    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{formatTurnTime(created, i18n.language)}</time></div>}
+    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{times.divider.format(created)}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
       <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">

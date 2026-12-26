@@ -4,7 +4,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 
-export const MessageTimes = createContext<{ full: Intl.DateTimeFormat; clock: Intl.DateTimeFormat } | null>(null);
+export const MessageTimes = createContext<{ full: Intl.DateTimeFormat; divider: Intl.DateTimeFormat; clock: Intl.DateTimeFormat } | null>(null);
 
 export function MessageMore({ actions, bodyAction, plan = [], running = false, failure, finishedAt, review }: {
   actions?: ReactNode; bodyAction?: ReactNode; plan?: LivePlan | undefined; running?: boolean; failure?: string;

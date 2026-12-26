@@ -90,15 +90,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     presetId?: string | undefined;
     create?: boolean | undefined;
     repair?: PresetRepairPath | undefined;
-  }>({
-    scopeKey,
-    open: false,
-    tab: threadId ? "crew" : "presets",
-    subview: "list",
-  });
-  if (teamModal.scopeKey !== scopeKey && teamModal.open) {
-    setTeamModal({ scopeKey, open: false, tab: threadId ? "crew" : "presets", subview: "list" });
-  }
+  }>();
+  if (teamModal && teamModal.scopeKey !== scopeKey) setTeamModal(undefined);
   useEffect(() => {
     if (!threadId || !active || !getView(threadId)?.snapshot.delegations?.items.length) return;
     const controller = new AbortController();
@@ -356,7 +349,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       : null;
     const invalidExecutionRefs = catalog.computeInvalidRefs(activeCtx.chipDoc);
     const brokenChips = findBrokenExecutionChips(activeCtx.chipDoc, invalidExecutionRefs);
-    const modalOpen = teamModal.scopeKey === scopeKey && teamModal.open;
+    const modalOpen = teamModal?.scopeKey === scopeKey && teamModal.open;
     const blocked = brokenChips.length > 0 || (activeCtx.isDraft && !!activeCtx.mainPresetId && mainPresetResolution.data?.status === "blocked");
 
     function handleRepairBroken(chip: BrokenExecutionChipInfo) {
@@ -452,11 +445,11 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         readonly skills: readonly ComposerSkillCandidate[];
         readonly files: readonly ComposerFileCandidate[];
         readonly searchFiles: (query: string | null) => void;
-      }) => (
+      }) => teamModal?.scopeKey === scopeKey && (
         <ExecutionTeamDialog
           configure={presetsApi.configure}
           open={modalOpen}
-          onOpenChange={open => setTeamModal(prev => ({ ...prev, scopeKey, open }))}
+          onOpenChange={open => setTeamModal(prev => prev?.scopeKey === scopeKey ? { ...prev, open } : prev)}
           initialTab={teamModal.tab}
           initialSubview={teamModal.subview}
           initialPresetId={teamModal.presetId}

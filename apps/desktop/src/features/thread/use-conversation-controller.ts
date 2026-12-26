@@ -11,7 +11,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { RUNTIME_ERROR_CODES, executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
-import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
@@ -25,7 +24,6 @@ import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
 import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
 import { canReviseQueued, queueFailure, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
-import { useOutlineGutter } from "./progressive-outline-rail";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -84,7 +82,6 @@ export function useConversationController({ model, actions, stream }: {
   const [requestedStop, setRequestedStop] = useState<string>();
   const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ActionFailure } | null>(null);
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "id" | "projectId" | "worktreeId">>();
-  const { paneRef, sideGutter } = useOutlineGutter();
   const currentTarget = id ?? draftId;
   const setFailure = (failure: ActionFailure | null) =>
     setActionFailure(failure ? { target: currentTarget, failure } : null);
@@ -570,7 +567,6 @@ export function useConversationController({ model, actions, stream }: {
   const composerHint = presetBaseline === null && !selection ? t("presetBaselineUnknown")
     : staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
-  const motionSuppressed = usePanelNavigationSuppression(navigationKey);
   const promptHistory = useMemo(() => extractSessionPromptHistory(snapshot), [snapshot]);
   const olderPrompts = id && snapshot?.runsOffset ? async () => {
     try {
@@ -579,8 +575,8 @@ export function useConversationController({ model, actions, stream }: {
     } catch { setNotice({ id, text: t("retryHistory") }); return []; }
   } : undefined;
   return {
-    layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
-    transcript: { stop, id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
+    layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
+    transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
     composer: { retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };

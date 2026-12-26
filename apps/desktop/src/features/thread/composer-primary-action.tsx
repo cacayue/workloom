@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowUp,
@@ -48,6 +48,8 @@ export interface ComposerPrimaryActionProps {
   className?: string | undefined;
 }
 
+export const ConversationMotionSuppressed = createContext(false);
+
 function defaultModifierKey() {
   return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⌘" : "Ctrl";
 }
@@ -58,7 +60,7 @@ function isSubmitMode(mode: ComposerPrimaryActionMode) {
 
 export function ComposerPrimaryAction({
   mode,
-  motionSuppressed = false,
+  motionSuppressed: override,
   pausedQueueAppend = false,
   canSteer = false,
   stopping = true,
@@ -71,6 +73,8 @@ export function ComposerPrimaryAction({
   className,
 }: ComposerPrimaryActionProps) {
   const { t } = useTranslation("workbench");
+  const suppressed = useContext(ConversationMotionSuppressed);
+  const motionSuppressed = override ?? suppressed;
   const mod = modifierKey ?? defaultModifierKey();
   const disabled = mode === "queued" || mode === "stop_cooldown" || mode === "blocked" || submitting;
   const resolvedType = type ?? (isSubmitMode(mode) ? "submit" : "button");
