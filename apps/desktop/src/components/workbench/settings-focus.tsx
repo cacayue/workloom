@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
 import { SettingsDiagnosticBanner } from "@/components/ui/settings-primitives";
@@ -118,6 +119,7 @@ export interface SettingsViewProps {
   readonly diagnostic?: SettingsDiagnosticState | undefined;
   readonly pending?: boolean;
   readonly feedback?: string | undefined;
+  readonly refreshIssue?: { kind: "offline" | "stale"; retry: () => void } | undefined;
   readonly saved?: SavedPreferences;
   readonly general: GeneralSettingsState;
   readonly generalDefaults?: GeneralSettingsState | undefined;
@@ -133,7 +135,7 @@ export interface SettingsViewProps {
 }
 
 export function SettingsFocus({
-  activeSection, saved, pending, feedback,
+  activeSection, saved, pending, feedback, refreshIssue,
   diagnostic,
   general,
   generalDefaults = DEFAULT_GENERAL_SETTINGS,
@@ -319,7 +321,12 @@ export function SettingsFocus({
 
         <div ref={content} role={activeSection === "keybindings" ? "region" : undefined} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @[640px]/settings-shell:px-8">
           <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-[640px] space-y-7">
-            {feedback && <p role="alert">{feedback}</p>}
+            {refreshIssue ? <Banner tone="amber" role="alert">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p>{t(refreshIssue.kind === "offline" ? "settingsHostDisconnected" : "settingsShowingLastRead")}</p>
+                <Button variant="outline" size="xs" onClick={refreshIssue.retry}>{t("diagnosticReload")}</Button>
+              </div>
+            </Banner> : feedback && <p role="alert">{feedback}</p>}
             {diagnostic?.corrupt ? (
               <SettingsDiagnosticBanner
                 title={t("diagnosticCorruptTitle")}

@@ -235,17 +235,20 @@ interface StorySceneProps {
   readonly corrupt?: boolean;
   readonly envLocked?: boolean;
   readonly initialProjectId?: string;
+  readonly recoveryScene?: "worktrees" | "first-worktree-read" | "offline" | "stale";
 }
 
-function SettingsPageStoryScene({
+export function SettingsPageStoryScene({
   providerScene,
   workspaceScene,
+  recoveryScene,
   initialSection = "general",
   corrupt = false,
   envLocked = false,
   initialProjectId = "myagent",
 }: StorySceneProps) {
   const [open, setOpen] = useState(true);
+  const [recovery, setRecovery] = useState(recoveryScene);
   const [client] = useState(() => new QueryClient());
   const [section, setSection] = useState<SettingsSectionId>(initialSection);
   const storeTheme = useUiStore((s) => s.theme);
@@ -473,9 +476,17 @@ function SettingsPageStoryScene({
             },
           } }}
           workspacePolicy={workspacePolicy}
-          projects={projects}
+          projects={projects.map(asset => asset.project.id !== initialProjectId ? asset : {
+            ...asset,
+            ...(recoveryScene === "worktrees" && { slotsStatus: i18n.t("workbench:workspaceKeptBranch") }),
+            ...(recovery === "first-worktree-read" && { slots: [] }),
+            ...((recovery === "worktrees" || recovery === "first-worktree-read") && {
+              slotsReadFailure: { hasPrevious: recovery === "worktrees", retry: () => setRecovery(undefined) },
+            }),
+          })}
           selectedProjectId={selectedProjectId}
-          system={initialSystemState}
+          refreshIssue={recovery === "offline" || recovery === "stale" ? { kind: recovery, retry: () => setRecovery(undefined) } : undefined}
+          system={recovery === "offline" ? { ...initialSystemState, hostStatus: "offline" } : initialSystemState}
           callbacks={callbacks}
         />
       </div>
@@ -485,6 +496,7 @@ function SettingsPageStoryScene({
 
 const meta = {
   title: "Workbench/Settings Page",
+  excludeStories: ["SettingsPageStoryScene"],
   component: SettingsPageStoryScene,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof SettingsPageStoryScene>;

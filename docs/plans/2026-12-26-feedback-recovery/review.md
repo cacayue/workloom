@@ -6,9 +6,14 @@
 
 从 Storybook 的 **Design Only → Workspace Recovery** 打开 Missing Worktree。对话与洞察仍可读；输入区只报告原工作区不可用。选择项目后先核对分支与路径，确认后返回同一草稿。发送仍禁用：真实文件引用和 Diff 的重读要等正式接线。Unconfirmed Send 只允许查原请求；No Workspace 和 Binding Failed 分别覆盖无合法目标和确认失败。Story 的目标来自契约校验的 fixture，不提供 Host 回执或发送证据。
 
-A 剩余：沿同一线程保留 snapshot 与 changes 两步的失败证据；签字后接正文/历史查询与洞察各自的读取状态和局部重试，完成原目录复查、同源告警合并、目标复核以及引用和 Diff 重读。工作区失效不代表正文撤权。洞察返回明确的 401/403 已接现有撤权通道；项目不匹配也会返回 404，不能据此清除其他授权正文。
+## 待签字：正文、运行记录与设置
 
-B 剩余：服务离线主提示、单服务重读、已授权旧值标记，以及工作树读取和清理结果的独立显示需要补对应评审场景。项目状态操作迟到时已保留用户的新选择。成员检查器拒绝尚未在隔离 Host 复现，不改其授权规则；无项目与非 Git 一并作为对照。
+- **Design Only → ConversationInsights**：Waiting For Transcript Owner、Transcript Reading、Snapshot Read Failed、Access Recheck Failed、Records Read Failed、Read Failed、Empty、Transcript Revoked。区分前置等待、实际请求、成功无记录与撤权；运行记录失败时保留正文和已授权洞察。
+- **Design Only → Settings Recovery**：工作树首次读取失败、保留旧列表并独立显示清理结果、Host 离线、单 Provider 失败、保留旧设置。展开「工作树管理」查看列表与恢复入口。旧列表不提供清理动作。
+
+签字后再把这些视图接到正式 snapshot、changes、洞察和运行记录的请求状态，以及工作树、健康检查、Provider 与设置刷新。绑定恢复还需在真实 Host 核对文件引用、Diff 和原发送回执。
+
+成员拒绝已核对桌面分支与 Host 边界；现有 `delegation-access.test.ts` 7 项通过，包含读期间撤权。尚未在桌面复现原拒绝场景，不修改成员检查器。无项目、非 Git 及切换迟到响应留独立验收。
 
 ## 连同原入口回归
 
