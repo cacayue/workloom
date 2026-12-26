@@ -223,7 +223,6 @@ export function Conversation(props: Parameters<typeof useConversationController>
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
         projectName={project?.name}
-        runningThreads={localDraft && project ? props.model.threadRows.filter(row => !row.archivedAt && row.projectId === project.id && row.activeRun?.status === "running").length : 0}
         fallbackProject={binding?.projectId ? undefined : fallbackProject}
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
