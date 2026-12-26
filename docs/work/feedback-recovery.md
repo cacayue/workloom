@@ -15,7 +15,7 @@ ref: https://github.com/cacayue/workloom/issues/601
 
 ## 执行步骤（Tasks）
 
-- [ ] A 对话与洞察 → B 工作区与服务 → C 回归与 Agent 指南提案。先审同构 Story，签字后接入变更交互；治理另核权。不引入全局错误中心，不改执行权限、协议或加载性能切片。
+- [ ] A 对话与洞察 → B 工作区与服务 → C 回归与指南更新。先审同构 Story，签字后接入变更交互；已单独获准更新设计规范、前端 Guidance 和 Verify。不引入全局错误中心，不改执行权限、协议或加载性能切片。
 - [ ] 全批完成后 Gemini Helium high 审过度防御，处置后独立 verify，PR 回 milestone/m1.10，人工体验留 verifying。
 
 ## 验收证据
