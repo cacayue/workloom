@@ -50,7 +50,7 @@ export function CollapsibleUserBubble({
   const clipped = collapsible && !expanded && !reveal;
 
   return (
-    <div className="ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
+    <div className="motion-enter ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
       {attachments}
       <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
         <div className={clipped ? "max-h-44 overflow-hidden" : ""}>
