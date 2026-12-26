@@ -131,5 +131,12 @@ export function reviewExcerpt(text: string) {
 export function reviewHeading(round: ReviewRound, t: TFunction<"workbench">) {
   const title = round.question.replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, "").trim();
   if (/^\[(?:full-access|read-only|auto|approval-required)\].*:\s*(?:completed|failed|cancelled)$/s.test(title)) return t("reviewNotice");
-  return [round.source && t(round.source), reviewExcerpt(title)].filter(Boolean).join(" · ") || t("reviewPromptUnavailable");
+  let topic = reviewExcerpt(title);
+  // Only recover a complete prose sentence before an agent instruction, never a member or reply excerpt.
+  if (!topic && round.source !== "reviewNotice" && /\bagent_[a-z_]+\b/.test(title.split("\n")[0]!)) {
+    const sentence = title.match(/^[\p{L}\p{N} ,，、-]+(?:[。！？!?]|\.(?=\s))/u)?.[0];
+    if (sentence && !sentence.includes("--")) topic = reviewExcerpt(sentence);
+  }
+  return [round.source && t(round.source), topic].filter(Boolean).join(" · ")
+    || t(round.question.trim() ? "reviewTechnicalContent" : "reviewPromptUnavailable");
 }
