@@ -554,6 +554,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const trace = (!hasRunReview || !finished || processEntries.length > 0 || turn.deferred) && <ProcessTrace
       compact
       entries={processEntries}
+      liveAttempt={current?.attemptId}
       runStatus={taskRunStatus}
       approvalPending={approvalPending}
       stopping={stopping}

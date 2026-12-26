@@ -1,3 +1,4 @@
+import { OutputScope } from "./latest-process";
 import { readingFontFamily } from "./reading-fonts";
 import { RunReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
@@ -28,7 +29,8 @@ function TranscriptOutline(props: Omit<ComponentProps<typeof ProgressiveOutlineR
   </div>;
 }
 
-export function TranscriptReader({ threadId, projectId, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
+export function TranscriptReader({ outputScope, threadId, projectId, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
+  outputScope?: string | undefined;
   stopRun?: { id: string; stop: () => void } | undefined;
   accessDenied?: boolean | undefined;
   threadId: string | undefined; projectId: string | null | undefined; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
@@ -261,9 +263,11 @@ export function TranscriptReader({ threadId, projectId, banners, snapshot: tail,
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" disabled={page.isFetching} onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
-        <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
-          offline={props.offline}
-          onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
+        <OutputScope.Provider value={!inspection && offset === undefined && !denied ? outputScope : undefined}>
+          <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
+            offline={props.offline}
+            onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
+        </OutputScope.Provider>
         {offset !== undefined && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>
     </div>

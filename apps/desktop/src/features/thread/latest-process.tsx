@@ -5,7 +5,7 @@ import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import type { LivePlan, ThreadToolCall } from "@workloom/contracts";
-import { Children, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RevealFold } from "./assistant-turn-footer";
 import type { TaskRunStatus } from "./task-progress-card";
@@ -106,17 +106,38 @@ function groupTraceEntries(entries: readonly ProcessTraceEntry[]): GroupedItem[]
   return result;
 }
 
+export const OutputScope = createContext<string | undefined>(undefined);
+
 function CallDetailsRow({
+  expanded,
+  live,
   stepNumber,
   call,
   attemptId,
 }: {
+  expanded: boolean;
+  live: boolean;
   stepNumber: number;
   call: ThreadToolCall;
   attemptId?: string | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const detail = call.detail;
+  const scope = useContext(OutputScope);
+  const [openedIn, setOpenedIn] = useState<string>();
+  // Only the mounted, disclosed row owns the live output. The history record
+  // may deliberately contain just an exit code; never enrich it or its cache.
+  const [held, setHeld] = useState<{ scope: string; turn: string; output: string; truncated?: boolean | undefined }>();
+  const visible = expanded && scope && openedIn === scope;
+  if (openedIn && !visible) setOpenedIn(undefined);
+  const output = call.detail?.output;
+  if (visible && live && output && (held?.output !== output || held.scope !== scope || held.turn !== call.providerTurnId || held.truncated !== call.detail?.outputTruncated)) {
+    setHeld({ scope, turn: call.providerTurnId, output, truncated: call.detail?.outputTruncated });
+  } else if (held && (!visible || held.scope !== scope || held.turn !== call.providerTurnId || output !== undefined && !live)) {
+    setHeld(undefined);
+  }
+  const detail = held && output === undefined && call.detail
+    ? { ...call.detail, output: held.output, outputTruncated: held.truncated }
+    : call.detail;
   const isFailure = call.status === "failed" || call.status === "declined";
   const label = actionLabel(call, t);
   const hasDetail = detail && (detail.errorSummary || detail.inputSummary?.trim() || detail.command?.trim() || detail.output?.trim()
@@ -151,7 +172,7 @@ function CallDetailsRow({
     </div>
   );
   return (
-    <details className="review-fold" {...attributes}>
+    <details className="review-fold" {...attributes} onToggle={event => setOpenedIn(event.currentTarget.open ? scope : undefined)}>
       <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-xs hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
         {row}
       </summary>
@@ -212,6 +233,7 @@ function CallDetailsRow({
 
 export function ProcessTrace({
   compact = false,
+  liveAttempt,
   entries,
   durationLabel,
   runStatus,
@@ -227,6 +249,7 @@ export function ProcessTrace({
   extraFooter,
 }: {
   compact?: boolean;
+  liveAttempt?: string | undefined;
   entries: readonly ProcessTraceEntry[];
   durationLabel: ReactNode;
   runStatus: TaskRunStatus;
@@ -412,6 +435,8 @@ export function ProcessTrace({
                     return (
                       <CallDetailsRow
                         key={item.key}
+                        expanded={expanded}
+                        live={!!liveAttempt && liveAttempt === first.attemptId}
                         stepNumber={first.stepNumber}
                         call={first.call}
                         attemptId={first.attemptId}
@@ -438,6 +463,8 @@ export function ProcessTrace({
                         {item.items.map((sub) => (
                           <CallDetailsRow
                             key={`${sub.attemptId ?? ""}:${sub.call.toolCallId}`}
+                            expanded={expanded}
+                            live={!!liveAttempt && liveAttempt === sub.attemptId}
                             stepNumber={sub.stepNumber}
                             call={sub.call}
                             attemptId={sub.attemptId}
