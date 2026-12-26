@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/608
 ---
 
@@ -23,3 +23,9 @@ ref: https://github.com/cacayue/workloom/issues/608
 ## 2026-12-26 独立复核（[归档与候选](m1.10-track-b-final.md)）
 
 Story 核对准备、唯一停止、计划展开和审批；正式重开只见终态 5 秒。待补可审计的正式运行证据或获授权后隔离实测准备→运行→计划或工具→停止，不占 J4 预算。
+
+## 2026-12-26 安装版 RC.8 独验（d482523d）
+
+正式对话启动显示准备中，未误报排队。运行时活动与 0/2 · 12 秒同处一行（高 24 px），展开可见两步计划和执行中的命令。点击输入区唯一的停止按钮后，Host 记录 cancelled，原生结果 interrupted，取消回执 acknowledged。
+
+Host build：5bc5cff1-4840-4ab6-a3b1-4c4743735b5c。同版全检 6 项、测试 436 项通过。

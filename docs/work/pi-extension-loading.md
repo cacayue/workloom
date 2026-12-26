@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/617
 ---
 
@@ -9,7 +9,7 @@ ref: https://github.com/cacayue/workloom/issues/617
 
 ## 验收标准
 
-打包后 Pi 不再加载 Host 主程序作为扩展。配置、只读历史和协作会话均能握手，权限检查不变，连接结束释放临时模块。
+- [x] 打包后 Pi 不再加载 Host 主程序作为扩展。配置、只读历史和协作会话均能握手，权限检查不变，连接结束释放临时模块。
 
 ## 执行步骤（Tasks）
 
@@ -22,3 +22,9 @@ ref: https://github.com/cacayue/workloom/issues/617
 ### f998290c 独立复核
 
 RC.6（62a7981d）Pi 新线程调用 agent_ps 成功。RC.7（f998290c）解包 Host 上 Pi 1.11.0 恢复原线程及自然退出后重连均调用成功，关闭协作后移除十项工具。解包版不替代安装版新建与续聊；仍需触发真实压缩事件。
+
+## 2026-12-26 安装版 RC.8 独验（d482523d）
+
+真实 Pi 1.11.0 只读新建并完成 agent_ps；重启后续聊保留原生会话绑定，输入由 1 增至 2。另在旧隔离线程触发一次真实压缩，压缩前 4292 tokens，原生记录含摘要。三次运行均成功，临时模块和进程已回收，临时压缩阈值已清理。
+
+Host build：5bc5cff1-4840-4ab6-a3b1-4c4743735b5c。同版全检 6 项、测试 436 项通过。
