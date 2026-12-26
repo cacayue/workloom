@@ -142,7 +142,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           : t("inputMissingBinding")}</p>}
         {composer.bindingBlocked || composer.unverified === recoveryId
           ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
-        {original && <Button size="sm" disabled={composer.bindingBlocked || composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
+        {original && !composer.bindingBlocked && <Button size="sm" disabled={composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
         {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
       </details>
     </div>

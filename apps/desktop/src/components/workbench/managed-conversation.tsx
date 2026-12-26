@@ -471,6 +471,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           crewDetails={catalog.crewDetails}
           onLoadCrew={catalog.loadCrewDetail}
           catalogStatus={catalog.catalogStatus}
+          catalogConfirmed={catalog.catalogConfirmed}
           catalogError={catalog.catalogError}
           onRetryCatalog={catalog.retryCatalog}
           providers={ctx.providers}

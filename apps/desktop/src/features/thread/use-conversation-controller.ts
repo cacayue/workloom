@@ -101,7 +101,7 @@ export function useConversationController({ model, actions, stream }: {
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
   const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
-  const { slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active, true);
+  const { overview, slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active, true);
   const slots = slotsRead.data ?? [];
   const slot = slots.find(option => option.id === binding?.worktreeId);
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode
@@ -119,7 +119,8 @@ export function useConversationController({ model, actions, stream }: {
     current.projectId === originalBinding.projectId && current.worktreeId === originalBinding.worktreeId;
   const [unverified, setUnverified] = useState<string>();
   const slotUnknown = !!binding?.projectId && (!project || !!binding.worktreeId && !slotsRead.isSuccess);
-  const bindingBlocked = !!recoveryId && (!draft.pendingCommand || !sameTarget(thread) || !sameTarget(snapshot?.thread) || slotInvalid || slotUnknown);
+  const originalDirectoryUnverified = !!binding?.projectId && (binding.worktreeId ? slotInvalid || slotUnknown : !overview.isSuccess);
+  const bindingBlocked = !!recoveryId && (!draft.pendingCommand || !sameTarget(thread) || !sameTarget(snapshot?.thread) || slotInvalid || slotUnknown || originalDirectoryUnverified);
   const worktreeIssue = draft.pendingCommand ? "" : slotInvalid ? t(localDraft ? "worktreeUnavailable" : "boundWorktreeUnavailable") : slotUnknown && slotsRead.isError
     ? t("worktreeVerifyFailed") : "";
 
@@ -365,6 +366,19 @@ export function useConversationController({ model, actions, stream }: {
       setPending("verify");
       try {
         // FollowUpCommand carries no binding. Never infer its original target from a later read.
+        if (originalBinding?.projectId) {
+          const projectId = originalBinding.projectId;
+          if (originalBinding.worktreeId) {
+            const fresh = await client.fetchQuery({ ...slotsQuery(projectId), staleTime: 0, retry: false });
+            const originalSlot = fresh.find(item => item.id === originalBinding.worktreeId);
+            if (!project || project.status !== "active" || !originalSlot || !usableSlot(originalSlot, project)) {
+              setUnverified(draft.pendingCommand.commandId);
+              return;
+            }
+          } else {
+            await client.fetchQuery({ ...apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } }), staleTime: 0, retry: false });
+          }
+        }
         const latest = await threads.snapshot(id, AbortSignal.timeout(10000), false);
         if (!sameTarget(latest.thread) || latest.thread.archivedAt || latest.thread.readOnly ||
             !sameTarget(getView(id)?.snapshot.thread) ||
