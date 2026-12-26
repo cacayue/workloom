@@ -32,7 +32,7 @@ export function WorkspaceRecovery({ targets, receiptUnknown, pending, error, onC
       </Button>
     </div>
     <Dialog open={open && !receiptUnknown} onOpenChange={setOpen} dismissDisabled={pending}
-      title={t("recoveryChooseWorkspace")} description={t("recoveryKeepsDraft")} closeLabel={t("reviewClosePanel")}>
+      title={t("recoveryChooseWorkspace")} description={t("recoveryKeepsDraft")} closeLabel={t("recoveryBackDraft")}>
       {targets.length ? <fieldset className="space-y-2" disabled={pending}>
         <legend className="sr-only">{t("recoveryChooseWorkspace")}</legend>
         {targets.map(target => <label key={target.id} aria-label={[target.project, target.branch, target.path].filter(Boolean).join(" · ")}
