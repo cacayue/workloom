@@ -215,14 +215,28 @@ export function ProposalCard({
       )}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-subtle/70 px-3.5 py-2">
-        <Badge tone={isLatest ? (confirmedForViewed ? "sage" : "blue") : "neutral"}>
-          {isLatest
-            ? t(confirmedForViewed ? "proposalBadgeConfirmed" : "proposalBadgeCurrent", { revision: viewed.revision })
-            : t("proposalBadgeReadOnly", { revision: viewed.revision })}
-        </Badge>
-        <span data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium text-primary">
+        <span data-i18n-preserve className="min-w-0 truncate text-sm font-medium text-primary">
           {viewed.title}
         </span>
+        {versions.length === 1 && <Badge tone="neutral">v{viewed.revision}</Badge>}
+        {confirmedForViewed ? (
+          <output
+            data-proposal-receipt={block.blockId}
+            className="ml-auto flex items-center gap-1 whitespace-nowrap text-xs font-medium text-sage"
+          >
+            <CheckCircle2 aria-hidden="true" className="size-3.5" />
+            <time dateTime={confirmedForViewed.decidedAt} className="tabular-nums">
+              {new Date(confirmedForViewed.decidedAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
+            </time>
+            <span>{t("proposalConfirmedReceipt")}</span>
+          </output>
+        ) : (
+          <span className="ml-auto">
+            <Badge tone={isLatest ? "blue" : "neutral"}>
+              {t(isLatest ? "proposalBadgeCurrent" : "proposalBadgeReadOnly")}
+            </Badge>
+          </span>
+        )}
       </header>
 
       {versions.length > 1 && (
@@ -305,21 +319,7 @@ export function ProposalCard({
         )}
 
         {confirmedForViewed && (
-          <div className="space-y-1.5 border-t border-hairline pt-2.5">
-            <output
-              data-proposal-receipt={block.blockId}
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-sage/35 bg-sage-soft/20 px-3 py-2 text-xs text-primary"
-            >
-              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-sage" />
-              <span className="font-medium">{t("proposalConfirmedReceipt", { revision: viewed.revision })}</span>
-              <time dateTime={confirmedForViewed.decidedAt} className="ml-auto font-mono text-[11px] text-muted tabular-nums">
-                {new Date(confirmedForViewed.decidedAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
-              </time>
-            </output>
-            <p className="text-[11px] text-muted">
-              {t("proposalConfirmedNotExecuted", { revision: viewed.revision })}
-            </p>
-          </div>
+          <p className="text-xs text-muted">{t("proposalConfirmedNotExecuted")}</p>
         )}
 
         {isLatest && !confirmedForViewed && (
