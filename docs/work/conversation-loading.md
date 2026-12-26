@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: bugfix
 status: open
+ref: https://github.com/cacayue/workloom/issues/614
 ---
 
 # 解除会话阅读、首页输入与执行检查的阻塞
