@@ -1,23 +1,7 @@
-import { readFileSync, realpathSync } from "node:fs";
-import { resolve, sep } from "node:path";
-
 interface SessionEntry {
   type: string;
   timestamp: string;
   message?: { role: string; toolsAdded?: unknown[]; toolsRemoved?: unknown[] };
-}
-
-function restoredFromReadOnly(entries: SessionEntry[]) {
-  const file = process.env.WORKLOOM_PI_READ_ONLY_HISTORY;
-  if (!file) return false;
-  const change = entries.findLast(({ type, message }) =>
-    type === "message" && message?.role === "system" &&
-    (message.toolsAdded?.length || message.toolsRemoved?.length),
-  );
-  if (!change) return false;
-  const at = Date.parse(change.timestamp);
-  const intervals: { from: string; through: string }[] = JSON.parse(readFileSync(file, "utf8"));
-  return intervals.some(({ from, through }) => Date.parse(from) <= at && at <= Date.parse(through));
 }
 
 interface Context {
@@ -52,7 +36,23 @@ interface Extension {
   ): void;
 }
 
-function policy(pi: Extension) {
+// Serialized for Pi: keep every runtime dependency inside the factory.
+export default function policy(pi: Extension) {
+  const { readFileSync, realpathSync } = process.getBuiltinModule("node:fs");
+  const { resolve, sep } = process.getBuiltinModule("node:path");
+  function restoredFromReadOnly(entries: SessionEntry[]) {
+    const file = process.env.WORKLOOM_PI_READ_ONLY_HISTORY;
+    if (!file) return false;
+    const change = entries.findLast(({ type, message }) =>
+      type === "message" && message?.role === "system" &&
+      (message.toolsAdded?.length || message.toolsRemoved?.length),
+    );
+    if (!change) return false;
+    const at = Date.parse(change.timestamp);
+    const intervals: { from: string; through: string }[] = JSON.parse(readFileSync(file, "utf8"));
+    return intervals.some(({ from, through }) => Date.parse(from) <= at && at <= Date.parse(through));
+  }
+
   const mode = process.env.WORKLOOM_PI_MODE;
   const mountedTools = new Set(process.env.WORKLOOM_PI_TOOLS?.split(",").filter(Boolean));
   const denied = {
@@ -103,5 +103,3 @@ function policy(pi: Extension) {
     ctx.ui.notify("workloom:policy:v1:" + mode);
   });
 }
-
-export default Object.assign(policy, { path: import.meta.filename });
