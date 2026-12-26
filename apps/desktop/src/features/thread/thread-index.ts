@@ -193,10 +193,18 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, [applyIndexEvent, forget]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
+    if (thread.projectId && thread.worktreeId) {
+      const { queryKey } = slotsQuery(thread.projectId);
+      // Launch can create a worktree after the draft's last successful read.
+      // Invalidation alone would still expose the old list during refetch.
+      if (!client.getQueryData(queryKey)?.some(slot => slot.id === thread.worktreeId)) {
+        void client.resetQueries({ queryKey, exact: true });
+      }
+    }
     seedThreadView(thread);
     seedThreadIfAbsent(thread);
     onPromoted(draftId, thread);
-  }, [onPromoted, seedThreadIfAbsent]);
+  }, [client, onPromoted, seedThreadIfAbsent]);
 
   const drafts = useDraftStore(state => state.drafts);
   const reclaimKeys = listedThreads
