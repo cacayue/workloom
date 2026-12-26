@@ -1,7 +1,6 @@
 import { memberTabId, useRightPanelStore } from "@/stores/right-panel-store";
-import { ReviewOutlet, ReviewRun } from "@/lib/review-slots";
+import { ReviewOutlet } from "@/lib/review-slots";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 import { ArtifactCardGrid, PlainPrLink } from "@/features/thread/artifact-card";
 import { buildDeliverableArtifacts, type DeliverableArtifactItem } from "@/features/thread/artifact-projection";
 import { computeMemberIdentityMeta } from "@/features/thread/member-projection";
@@ -17,7 +16,7 @@ import {
   type ThreadSnapshotWithHistory,
 } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, FileText, WifiOff } from "lucide-react";
+import { WifiOff } from "lucide-react";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,7 +59,7 @@ export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderPar
   onDenied: (thread: string) => void;
   retryAccess?: () => void;
   readCurrent: (thread: string, task?: Task) => Promise<ThreadSnapshotWithHistory>;
-  renderParent: (dock: ReactNode, inspect: (id: string) => void, content: ReactNode, pending: NonNullable<DelegationWorkbenchProps["requests"]>) => ReactNode;
+  renderParent: (dock: ReactNode, inspect: (id: string) => void, pending: NonNullable<DelegationWorkbenchProps["requests"]>) => ReactNode;
   respond?: ((thread: string, id: string, body: RespondRuntimeRequestBody) => Promise<{ status: "resolved"; decision?: RuntimeRequestDecisionRecord | undefined }>) | undefined;
 }
 
@@ -367,6 +366,15 @@ function Workspace({
       },
       detail: (task, inspect) => {
         const member = shell.members?.find(item => item.childThreadId === task.childThreadId);
+        const peers = new Map<string, Task>();
+        for (const other of ordered) {
+          if (!other.resultReady || other.parentRunId !== task.parentRunId) continue;
+          if (other.childThreadId === task.childThreadId && (other.boundRunId ?? other.id) === (task.boundRunId ?? task.id)) continue;
+          const key = JSON.stringify([other.childThreadId, other.boundRunId ?? other.id]);
+          if (!peers.has(key)) peers.set(key, other);
+        }
+        const peer = task.resultReady && peers.size === 1 && peers.values().next().value;
+        const comparison = peer && shell.results?.[peer.id];
         const isHistorical = Boolean(member && member.latestDelegationId !== task.id);
         const meta = computeMemberIdentityMeta(shell.members ?? [], ordered).get(task.childThreadId);
         const sourceLabel = meta?.tabTitle ?? name(task);
@@ -411,110 +419,19 @@ function Workspace({
           )}
           {task.resultReady && <><p data-i18n-preserve className="whitespace-pre-wrap break-words">{shell.results?.[task.id]?.body}</p>
             <p className="text-xs text-secondary">{task.readAt ? t("decisionRead") : t("decisionUnread")} · {task.consumedAt ? t("inspectConsumedShort") : t("decisionUnused")} · {t("decisionUnverified")}</p></>}
+          {peer && comparison && comparison.delegationId === peer.id && comparison.body &&
+            shell.results?.[task.id]?.delegationId === task.id && shell.results[task.id]?.body &&
+            <details key={JSON.stringify([task.id, peer.id])}>
+              <summary className="cursor-pointer">{t("decisionCompare")}</summary>
+              <Button onClick={() => inspect(peer.id)}>{name(peer)} · {peer.taskSummary}</Button>
+              <p data-i18n-preserve className="whitespace-pre-wrap break-words">{comparison.body}</p>
+            </details>}
           {ordered.filter(other => other.childThreadId === task.childThreadId && other.id !== task.id).map(other =>
-            <Button key={other.id} onClick={() => inspect(other.id)}>{t(other.followUpInputId ? "decisionFollow" : "decisionOriginal")}</Button>)}
+            <Button key={other.id} onClick={() => inspect(other.id)}>{other.taskSummary || t(other.followUpInputId ? "decisionFollow" : "decisionOriginal")}</Button>)}
         </div>;
       },
     },
-    renderParent: (lead, inspect) => renderParent(lead, inspect,
-      ordered.some(task => task.resultReady) && <Deliveries parentId={parentId} tasks={ordered} members={shell.members} results={shell.results} inspect={inspect} />, requests),
+    renderParent: (lead, inspect) => renderParent(lead, inspect, requests),
   };
   return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;
-}
-
-function Deliveries({ parentId, tasks, members, results, inspect }: {
-  parentId: string;
-  tasks: Task[];
-  members?: DecisionProps["members"];
-  results: DecisionProps["results"];
-  inspect: (id: string) => void;
-}) {
-  const { t } = useTranslation("workbench");
-  const reviewOutlet = useContext(ReviewOutlet);
-  const [comparison, setComparison] = useState<string>();
-  const run = useContext(ReviewRun);
-  const identityByChild = computeMemberIdentityMeta(members ?? [], tasks);
-  const memberByChild = new Map((members ?? []).map(member => [member.childThreadId, member]));
-  const seen = new Set<string>();
-  const delivered = tasks.filter(task => {
-    if (!task.resultReady || (run && task.parentRunId !== run)) return false;
-    const dedupKey = JSON.stringify([task.childThreadId, task.boundRunId ?? task.id]);
-    if (seen.has(dedupKey)) return false;
-    seen.add(dedupKey);
-    return true;
-  });
-  const openArtifact = (item: DeliverableArtifactItem, button: HTMLButtonElement) => {
-    if (item.status !== "ready") return;
-    if (item.isHistorical && !item.originRunId) return;
-    reviewOutlet?.rememberReportTrigger?.(item.sourceThreadId, button);
-    useRightPanelStore.getState().openFileTab(parentId, item.pathOrRef, undefined, item.sourceThreadId, {
-      title: `${item.sourceLabel} · ${item.title}`,
-      originTabId: memberTabId(item.sourceThreadId, item.delegationId, item.isHistorical),
-      ...(item.originRunId ? { originRunId: item.originRunId } : {}),
-      ...(item.kind === "html" || item.kind === "report" ? { staticPreview: true } : {}),
-    });
-  };
-  const comparable = delivered.length === 2 &&
-    delivered.every(task => results?.[task.id]?.delegationId === task.id && results[task.id]?.body);
-  const pair = JSON.stringify(delivered.map(task => [task.id, task.boundRunId, task.resultDisposition]));
-  if (comparison && comparison !== pair) setComparison(undefined);
-  const compare = comparable && comparison === pair;
-  if (!delivered.length) return null;
-  const artifactMap = new Map<string, DeliverableArtifactItem>();
-  const allPrLinks = new Map<string, ReturnType<typeof buildDeliverableArtifacts>["prLinks"][number]>();
-  for (const task of delivered) {
-    const member = memberByChild.get(task.childThreadId);
-    const isHistorical = Boolean(member && member.latestDelegationId !== task.id);
-    const meta = identityByChild.get(task.childThreadId);
-    const { artifacts, prLinks } = buildDeliverableArtifacts({
-      task,
-      deliverables: results?.[task.id]?.deliverables ?? [],
-      sourceLabel: meta?.tabTitle ?? name(task),
-      isHistorical,
-      unauthorized: member?.reuse.reasonCode === "caller_not_authorized",
-    });
-    for (const item of artifacts) {
-      const existing = artifactMap.get(item.sourceKey);
-      if (existing) {
-        artifactMap.set(item.sourceKey, {
-          ...existing,
-          originRunId: existing.originRunId ?? item.originRunId,
-          refCount: existing.refCount + item.refCount,
-        });
-      } else {
-        artifactMap.set(item.sourceKey, item);
-      }
-    }
-    for (const link of prLinks) {
-      if (!allPrLinks.has(link.url)) allPrLinks.set(link.url, link);
-    }
-  }
-  const allArtifacts = [...artifactMap.values()];
-  return <section className="border-b border-hairline pb-3">
-    <h2 className="text-base font-medium">{t("decisionResults")} · {delivered.length}</h2>
-    <div className={compare ? "grid gap-4 @min-[660px]:grid-cols-2" : ""}>{delivered.map(task => {
-      const meta = identityByChild.get(task.childThreadId);
-      return <div key={task.id} className="min-w-0 break-words py-2">
-        <button type="button" data-member-row={task.childThreadId} className="flex w-full items-center gap-2 rounded-md text-left hover:bg-hover" onClick={() => inspect(task.id)}>
-          <FileText aria-hidden className="size-4 shrink-0" />
-          <span data-i18n-preserve className="min-w-0 flex-1 font-medium">{meta?.displayName ?? name(task)}</span>
-          {meta?.duplicated && meta.disambiguator && (
-            <Badge tone="neutral"><span data-i18n-preserve>{meta.disambiguator}</span></Badge>
-          )}
-          {task.resultDisposition?.candidateRef && <span data-i18n-preserve className="max-w-[45%] break-all font-mono-code text-xs text-secondary">{task.resultDisposition.candidateRef}</span>}
-          <ChevronRight aria-hidden className="size-4 shrink-0" />
-        </button>
-        <p className="pl-6 text-secondary">{task.resultDisposition?.disposition === "adopted" ? t("delegationDispositionAdopted") :
-          task.resultDisposition?.disposition === "rejected" ? t("delegationDispositionRejected") : t("delegationDispositionPending")} {task.resultDisposition?.note}</p>
-        {compare && <p data-i18n-preserve className="whitespace-pre-wrap break-words pl-6">{results?.[task.id]?.body}</p>}
-      </div>;
-    })}</div>
-    {(allArtifacts.length > 0 || allPrLinks.size > 0) && (
-      <div className="mt-2 space-y-2">
-        <ArtifactCardGrid items={allArtifacts} onOpen={openArtifact} />
-        {[...allPrLinks.values()].map(link => <PlainPrLink key={link.key} link={link} />)}
-      </div>
-    )}
-    {comparable && <Button onClick={() => setComparison(compare ? undefined : pair)}>{t(compare ? "decisionClose" : "decisionCompare")}</Button>}
-  </section>;
 }

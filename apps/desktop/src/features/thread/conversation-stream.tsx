@@ -1,6 +1,6 @@
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
-import { ReviewRun, ReviewQueue } from "@/lib/review-slots";
+import { ReviewQueue } from "@/lib/review-slots";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
 import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
@@ -615,8 +615,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
         onConflictRefresh={delegation?.board?.onConflictRefresh}
       />
     ))}
-    {tasks.length > 0 && <ReviewRun.Provider value={run.id}>{delegation?.decisions?.deliveries}</ReviewRun.Provider>}
-    {delegation && [...unmatched].filter(task => !delegation.decisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    {delegation && [...unmatched].filter(task => !delegation.managesDecisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
     {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
