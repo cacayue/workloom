@@ -38,7 +38,6 @@ cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
   recursive: true, filter: path => path !== join(desktop, "dist/electron"),
 });
 
-// Keep the Pi extension as an actual module: Pi loads it by its absolute path.
 await build({
   entryPoints: {
     main: join(server, "main.js"),
@@ -47,15 +46,7 @@ await build({
   outdir: join(host, "bin"),
   bundle: true, platform: "node", format: "esm", target: "node24", minifyWhitespace: true,
   banner: { js: "import {createRequire as nodeRequire} from 'node:module';const require=nodeRequire(import.meta.url);" },
-  plugins: [{
-    name: "pi-extension",
-    setup(context) {
-      context.onResolve({ filter: /^\.\/policy\.js$/ }, args =>
-        args.importer === join(server, "providers/pi/rpc.js") ? { path: args.path, external: true } : undefined);
-    },
-  }],
 });
-cpSync(join(server, "providers/pi/policy.js"), join(host, "bin/policy.js"));
 cpSync(join(server, "../src/providers/acp/protocol/LICENSE"), join(host, "LICENSE.acp.txt"));
 writeFileSync(join(host, "package.json"), '{"type":"module"}');
 cpSync(join(server, "version.json"), join(host, "version.json"));
