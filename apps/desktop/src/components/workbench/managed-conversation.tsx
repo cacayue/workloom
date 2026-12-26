@@ -73,6 +73,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     [threadId, canManage, retryBoard],
   );
   const localDraft = useDraftStore(state => (draftId ? state.drafts[draftId] : undefined));
+  // The tab survives promotion, but MemberDecisions remounts its Conversation.
+  const [reservation] = useState(localDraft?.reservedThreadId);
   const threadInput = useDraftStore(state => (threadId ? state.threadInputs[threadId] : undefined));
   const [taskId, setTaskId] = useState<string>();
   const [failure, setFailure] = useState<string | { childThreadId: string; commandId: string; message: string }>("");
@@ -687,7 +689,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         readOnly: !canManage,
       } : undefined,
     }}>
-      <Conversation {...props} stream={stream} useExecution={useExecution} />
+      <Conversation {...props} promoted={threadId === reservation} stream={stream} useExecution={useExecution} />
     </DelegationContext.Provider>,
   };
   if (isChildThread || parent?.thread.archivedAt || props.model.initialThread?.archivedAt) return <MemberDecisions {...workbench} />;

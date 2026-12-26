@@ -1,3 +1,4 @@
+import { useConversationEntries } from "./message-entry";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
 import { useThreadSettings } from "./thread-settings";
 import { useTranslation } from "react-i18next";
@@ -68,6 +69,7 @@ export function useConversationController({ model, actions, stream }: {
   const missing = isThreadNotFound(error?.cause);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
+  const entries = useConversationEntries(id);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
   const [pendingByThread, setPendingByThread] = useState<Record<string, "bind" | "verify" | "send" | undefined>>({});
   const pending = id ? pendingByThread[id] : undefined;
@@ -432,6 +434,8 @@ export function useConversationController({ model, actions, stream }: {
         if (result.kind === "accepted") {
           setNotice(undefined);
           const { runId } = result.receipt;
+          const entrance = entries.get("user:" + command.commandId);
+          if (runId && entrance) entries.set("user:" + runId, entrance);
           const latest = getView(id);
           commitAcceptedSend(id, { commandId: command.commandId, deliveryMode: command.deliveryMode,
             runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions });
@@ -575,7 +579,7 @@ export function useConversationController({ model, actions, stream }: {
     } catch { setNotice({ id, text: t("retryHistory") }); return []; }
   } : undefined;
   return {
-    layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
+    layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
     composer: { retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },

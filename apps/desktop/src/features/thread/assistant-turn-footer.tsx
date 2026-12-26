@@ -3,6 +3,7 @@ import { Popover } from "@base-ui/react/popover";
 import { ChevronDown, ChevronRight, Ellipsis, GitBranch, Info, RotateCcw } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useMessageEntry } from "./message-entry";
 import { CopyText } from "./code-block";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,8 @@ const USER_COLLAPSE_THRESHOLD_PX = 216;
 const overflowingInputs = new WeakMap<object, Set<string>>();
 
 export function CollapsibleUserBubble({
-  children, attachments, reveal, history, messageId, source,
-}: { source?: string; history?: readonly unknown[] | null | undefined; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
+  children, attachments, reveal, history, messageId, source, entryId,
+}: { entryId?: string; source?: string; history?: readonly unknown[] | null | undefined; messageId?: string; children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
   // Keep the entire authored input selectable while folded. Never reveal a link target,
   // hidden markup or a thread reference in place of its authorized rendering.
@@ -50,7 +51,7 @@ export function CollapsibleUserBubble({
   const clipped = collapsible && !expanded && !reveal;
 
   return (
-    <div className="motion-enter ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
+    <div ref={useMessageEntry(entryId)} className="motion-enter ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
       {attachments}
       <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
         <div className={clipped ? "max-h-44 overflow-hidden" : ""}>
