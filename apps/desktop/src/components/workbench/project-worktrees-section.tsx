@@ -114,7 +114,7 @@ export function ProjectWorktreesSection({
 
       {!readFailure && !slotsStatus && !projectGit?.isGit && slots.length === 0 ? (
         <p className="py-1 text-xs text-muted">{t("noProjectWorktrees")}</p>
-      ) : (
+      ) : (projectGit?.isGit || slots.length > 0) && (
         <ul className="max-h-56 divide-y divide-hairline overflow-auto">
           {projectGit?.isGit && (
             <li className="flex items-center gap-2 py-2">

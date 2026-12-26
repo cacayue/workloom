@@ -46,13 +46,13 @@ function Candidate({ unknown = false, noTargets = false, bindingFailed = false }
         </section>
         <section aria-label="草稿" className="mx-auto w-full max-w-[792px] space-y-2 px-4 pb-4">
           {target ? <output className="block text-meta text-secondary">已切换至 {target.project}；原目录的文件引用需要复查。</output>
-            : <WorkspaceRecovery targets={noTargets ? [] : targets} receiptUnknown={unknown} pending={false} error={error}
+            : <WorkspaceRecovery targets={noTargets ? [] : targets} pending={false} error={error}
               onConfirm={async next => {
                 if (bindingFailed) { setError("目标工作区已不可用，草稿已保留。"); return false; }
                 setTarget(next);
                 requestAnimationFrame(() => composer.current?.focus());
                 return true;
-              }} onReceipt={() => setReceipt(true)} />}
+              }} onReceipt={unknown ? () => setReceipt(true) : undefined} />}
           <TiptapComposer editorRef={composer} value={draft} onChange={setDraft} fileState={{ status: "unbound" }}
             primaryAction={<Button variant="ink" disabled>发送</Button>} />
         </section>

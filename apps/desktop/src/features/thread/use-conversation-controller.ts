@@ -311,18 +311,18 @@ export function useConversationController({ model, actions, stream }: {
       const updated = await threads.bind(id, next);
       if (projectId) rememberWorktree(projectId, worktreeId);
       setBlockedSlot(old => old?.id === id ? undefined : old);
-      onThreadChange(updated);
       const diffQueries = [{ queryKey: ["turn-diff", id] }, { queryKey: ["inspector-diff", id] }];
       // Invalidation alone reuses an in-flight first fetch when there is no cached data.
       await Promise.all(diffQueries.map(filter => client.cancelQueries(filter)));
       for (const filter of diffQueries) void client.invalidateQueries(filter);
       const checkout = worktreeId ? slots.find(item => item.id === worktreeId)?.checkoutPath
         : projects.find(item => item.id === projectId)?.workspaceRoot;
-      if (checkout) await client.invalidateQueries({
+      if (checkout) void client.resetQueries({
         predicate: ({ queryKey }) => queryKey[0] === "composer-target" &&
           typeof queryKey[1] === "object" && queryKey[1] !== null &&
           "cwd" in queryKey[1] && queryKey[1].cwd === checkout,
       });
+      onThreadChange(updated);
       refresh(true);
       return true;
     } catch (error) {

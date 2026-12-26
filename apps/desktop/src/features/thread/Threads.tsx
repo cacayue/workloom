@@ -1,3 +1,5 @@
+import { ThreadStreamDisconnected } from "./use-thread-stream";
+import { isThreadNotFound } from "./thread-failure";
 import { ThreadAccessRecheckError } from "./api";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { ReviewQueue } from "@/lib/review-slots";
@@ -96,7 +98,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const execution = props.useExecution?.(executionContext);
   const recoverable = !localDraft && isRootThread && !!thread && !thread.archivedAt && !edit &&
     (!contextDisabled || pending === "bind");
-  const [chooserOpen, setChooserOpen] = useState(false);
+  const [chooserThread, setChooserThread] = useState<string>();
+  const chooserOpen = !!id && chooserThread === id;
   const availableProjects = projects.filter(item => item.status === "active");
   const roots = useQueries({ queries: chooserOpen && recoverable ? availableProjects.map(item =>
     apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId: item.id } }, retry: false })) : [] });
@@ -114,9 +117,11 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const rejectedId = failure?.params?.referenceId;
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
   const resolved = failure?.kind === "sendUnconfirmed" && failure.commandId !== draft.pendingCommand?.commandId;
-  const bindingFailure = failure?.kind === "bindContext";
+  const bindingFailure = failure?.kind === "bindContext" && chooserOpen && recoverable;
+  const failedRoots = roots.filter(root => root.isError);
+  const slotsFailed = !!project && slotsRead.isError;
   const sameWorkspaceSendFailure = slotInvalid && failure?.kind === "sendRejected" && failure.code === "Runtime:WorktreeUnavailable";
-  const message = resolved || (recoverable && bindingFailure) || sameWorkspaceSendFailure ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
+  const message = resolved || bindingFailure || sameWorkspaceSendFailure ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const commandId = resolved || sameWorkspaceSendFailure || failure?.params?.inspection === "unavailable" ? undefined : failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
   const original = localDraft?.pending ?? draft.pendingCommand;
   const recoveryId = original?.commandId ?? composer.recoveryId;
@@ -154,10 +159,12 @@ export function Conversation(props: Parameters<typeof useConversationController>
     </div></Banner>
   </> : message;
   const offline = !!props.model.hostOffline;
+  const denied = isAccessDenied(error?.cause) || isThreadNotFound(error?.cause);
   const banners = (error || projectsFailed || offline) ? (
     <>
-      {offline ? <Banner role="alert" tone="amber">{tErr("reconnect")}</Banner>
-        : error && (!snapshot || error.cause instanceof ThreadAccessRecheckError)
+      {denied ? <ConversationReadFeedback state={{ kind: "revoked" }} />
+        : offline ? <Banner role="alert" tone="amber">{tErr("reconnect")}</Banner>
+        : error && !(error.cause instanceof ThreadStreamDisconnected) && (!snapshot || error.cause instanceof ThreadAccessRecheckError)
           ? <ConversationReadFeedback state={isAccessDenied(error.cause) ? { kind: "revoked" } : {
             kind: "failed", stage: error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: () => refresh(true),
           }} />
@@ -230,7 +237,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={isAccessDenied(error?.cause)} /></ReviewQueue.Provider>
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} /></ReviewQueue.Provider>
         }
         composerLead={
           <>
@@ -249,7 +256,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                     request={request}
                     sourceLabel={t("decisionSourceMain")}
                     sourceKind="main"
-                    offline={!!error}
+                    offline={offline}
                     disabled={!requestsReady}
                     refresh={refresh}
                   />
@@ -307,16 +314,19 @@ export function Conversation(props: Parameters<typeof useConversationController>
             sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
             message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
             recovery={recoverable && !recoveryId ? <WorkspaceRecovery targets={targets}
-              receiptUnknown={false} pending={pending === "bind"} onChooserChange={setChooserOpen}
-              targetsLoading={roots.some(root => root.isFetching)}
-              error={bindingFailure && failure ? tErr("bindContext") : undefined}
-              onConfirm={async target => {
-                const choice = targets.find(item => item.id === target.id);
+              pending={pending === "bind"} onChooserChange={open => setChooserThread(open ? id : undefined)}
+              targetsLoading={roots.some(root => root.isFetching) || (!!project && slotsRead.isFetching)}
+              retryTargets={failedRoots.length || slotsFailed ? () => {
+                for (const root of failedRoots) void root.refetch();
+                if (slotsFailed) void slotsRead.refetch();
+              } : undefined}
+              error={bindingFailure && failure ? <ThreadFailureMessage failure={failure} /> : undefined}
+              onConfirm={async choice => {
                 const editor = document.getElementById("message-input");
-                if (!choice || !await bind(choice.binding, true)) return false;
+                if (!await bind(choice.binding, true)) return false;
                 requestAnimationFrame(() => { if (editor?.isConnected) editor.focus(); });
                 return true;
-              }} onReceipt={() => {}} /> : undefined}
+              }} /> : undefined}
             mode={mode} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />

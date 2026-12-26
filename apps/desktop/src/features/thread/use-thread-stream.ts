@@ -4,7 +4,7 @@ import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
-import { checkedHistory, HISTORY_PAGE, onHistoryDenied, threads } from "./api";
+import { ThreadAccessRecheckError, checkedHistory, HISTORY_PAGE, onHistoryDenied, threads } from "./api";
 import { ApiClientError, openThreadPage } from "@/api/orpc-client";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
@@ -21,6 +21,7 @@ type Opening = {
   authorized?: ThreadSnapshotWithHistory;
 };
 let opening: Opening | undefined;
+export class ThreadStreamDisconnected extends Error {}
 // Browser back/forward and direct links do not pass through the sidebar.
 export function useThreadAdmission(id: string | undefined) {
   const initial = () => ({
@@ -44,15 +45,16 @@ export function useThreadAdmission(id: string | undefined) {
     // A sidebar cold read already checks access after the full response arrives.
     // Admit its snapshot and editor together instead of laying out an empty thread first.
     const initial = opening?.id === id ? opening : undefined;
-    const admission = initial?.result ?? checkedHistory(id, controller.signal, { throughSeq: getView(id)?.snapshot.throughSeq ?? 0 });
+    const cached = getView(id)?.snapshot;
+    const admission = initial?.result ?? (cached ? checkedHistory(id, controller.signal, cached) : threads.snapshot(id, controller.signal));
     void admission.then(value => {
       if (controller.signal.aborted) return;
-      if (initial && "thread" in value) {
-        if (initial.controller.signal.aborted || opening !== initial || value.thread.id !== id) {
+      if (!cached || initial) {
+        if ((initial && (initial.controller.signal.aborted || opening !== initial)) || value.thread.id !== id) {
           setState({ id, ready: false, error: { cause: new Error("Thread read superseded") } });
           return;
         }
-        initial.authorized = value;
+        if (initial) initial.authorized = value;
         snapshotReceived(value);
         putView({ snapshot: value, delegationSeq: 1 });
       }
@@ -205,6 +207,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
     async function read(admission?: Opening["result"]) {
+      if (signal.aborted) return;
       clearTimeout(session.timer);
       // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
       if (!current()?.settling) clearBoard();
@@ -243,6 +246,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           delegationSeq: (previous?.delegationSeq ?? 0) + 1,
           ...(previous?.notices && { notices: previous.notices }),
         });
+        setDelegationFailure(undefined);
         accept(value);
         setError(null);
         connect();
@@ -251,14 +255,15 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           clearBoard();
           setError({ cause });
           if (isThreadNotFound(cause) || isAccessDenied(cause)) clearView(id, client);
-          else retry(read);
+          else if (!(cause instanceof ThreadAccessRecheckError)) retry(read);
         }
       }
     }
     async function readDelegations() {
+      const generation = session.generation;
       try {
         await refreshDelegations(id!, signal);
-        if (!signal.aborted) setDelegationFailure(undefined);
+        if (!signal.aborted && generation === session.generation) setDelegationFailure(undefined);
       } catch (cause) {
         if (signal.aborted) return;
         if (isAccessDenied(cause) || isThreadNotFound(cause)) {
@@ -266,7 +271,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           clearView(id, client);
           return;
         }
-        setDelegationFailure({ session: activeSession, cause });
+        if (generation === session.generation) setDelegationFailure({ session: activeSession, cause });
       }
     }
     retryDelegations.current = () => void readDelegations();
@@ -280,7 +285,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         clearBoard();
         stream.close(); delete session.source;
         setLiveThread(undefined);
-        setError({ cause: new Error("Thread stream disconnected") });
+        setError({ cause: new ThreadStreamDisconnected("Thread stream disconnected") });
         // EventSource hides 403/404. Recheck access on the local snapshot before reconnecting.
         retry(read);
       };
@@ -408,7 +413,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (signal.aborted || session.generation) return;
         setError({ cause });
         if (isThreadNotFound(cause) || isAccessDenied(cause)) clearView(id, client);
-        else retry(read);
+        else if (!(cause instanceof ThreadAccessRecheckError)) retry(read);
       });
     }
     const close = () => {
@@ -434,6 +439,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       if (threadId === id) {
         setSessionState(prev => prev.session !== activeSession ? prev : { ...prev, permitted: false });
         setError({ cause });
+        if (!signal.aborted) clearView(id, client);
       }
     });
     return () => { stopDenied(); unsubscribe(); close(); };

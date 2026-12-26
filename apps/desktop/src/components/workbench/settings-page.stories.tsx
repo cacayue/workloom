@@ -467,7 +467,7 @@ export function SettingsPageStoryScene({
           providers={{ ...providers, controls: {
             drivers: validatedProviders.drivers!, feedback,
             refresh: id => {
-              const ids = id ? [id] : providers.instances.filter(i => i.enabled).map(i => i.instanceId);
+              const ids = [id];
               function mark(status: "pending" | "success") {
                 setFeedback(prev => ({ ...prev, ...Object.fromEntries(ids.map(key => [key, status])) }));
               }

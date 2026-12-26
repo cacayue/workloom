@@ -321,12 +321,13 @@ export function SettingsFocus({
 
         <div ref={content} role={activeSection === "keybindings" ? "region" : undefined} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @[640px]/settings-shell:px-8">
           <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-[640px] space-y-7">
-            {refreshIssue ? <Banner tone="amber" role="alert">
+            {refreshIssue && <Banner tone="amber" role="alert">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <p>{t(refreshIssue.kind === "offline" ? "settingsHostDisconnected" : "settingsShowingLastRead")}</p>
                 <Button variant="outline" size="xs" onClick={refreshIssue.retry}>{t("diagnosticReload")}</Button>
               </div>
-            </Banner> : feedback && <p role="alert">{feedback}</p>}
+            </Banner>}
+            {feedback && <p role="alert">{feedback}</p>}
             {diagnostic?.corrupt ? (
               <SettingsDiagnosticBanner
                 title={t("diagnosticCorruptTitle")}

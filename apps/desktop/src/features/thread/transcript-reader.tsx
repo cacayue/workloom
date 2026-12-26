@@ -232,7 +232,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
     {(!inspection || inspection.returnToReview) && threadId && reviewOutlet?.node?.dataset.reviewOwner === threadId && createPortal(
       <div hidden={!!inspection} className={inspection ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         {denied ? <p className="p-4">{t("inspectUnavailable")}</p> : tail &&
-          <Suspense fallback={tail ? <ConversationLoading className="block p-4 text-xs text-secondary" /> : null}>
+          <Suspense fallback={<ConversationLoading className="block p-4 text-xs text-secondary" />}>
             <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
               providers={props.providers} disconnected={!!props.offline} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} />
           </Suspense>}

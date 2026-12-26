@@ -10,7 +10,7 @@ import {
   type ThreadSummary,
   type SettingsSnapshot,
 } from "@workloom/contracts";
-import { apiQuery } from "@/api/orpc-client";
+import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { SettingsModal } from "@/components/workbench/settings-shell";
 import { savedModelPreferences } from "./saved-model-preferences";
 import type {
@@ -186,7 +186,7 @@ function OpenSettings({
     drivers,
     refresh: id => refresh.mutate(id),
     feedback: Object.fromEntries(instances
-      .filter(i => !refresh.isIdle && i.enabled && (!refresh.variables || refresh.variables === i.instanceId))
+      .filter(i => !refresh.isIdle && i.enabled && refresh.variables === i.instanceId)
       .map(i => [i.instanceId, refresh.isPending ? "pending" : refresh.isError ? "failed" : "success"])),
   };
   const saved = savedModelPreferences(s, update);
@@ -217,10 +217,11 @@ function OpenSettings({
   const reloadFailed = change.isError && change.variables === "reload";
   const message = (reloadFailed ? null : error) ?? action.error ?? (section === "providers" ? catalog.error
     : section === "system" ? storage.error : null);
+  const offlineDuplicate = (cause: unknown) => offline && cause instanceof ApiClientError && cause.errorInfo.code === "Client:NetworkError";
   return (
     <SettingsModal
       pending={busy || action.isPending || branches.remove.isPending}
-      feedback={offline ? undefined : message?.message}
+      feedback={offlineDuplicate(message) ? undefined : message?.message}
       refreshIssue={offline || snapshot.isError || reloadFailed ? {
         kind: offline ? "offline" : "stale",
         retry: () => {
@@ -286,11 +287,11 @@ function OpenSettings({
           ), }),
           projectGit: branches.overview.data,
           ...(project.id === id && {
-            slotsStatus: branches.slots.isFetching && !branches.slots.data ? t("worktreesLoading")
+            slotsStatus: branches.slots.isFetching && !branches.slots.isError && !branches.slots.data ? t("worktreesLoading")
               : branches.remove.data?.branchPreservedReason === "unmerged" ? t("workspaceKeptBranch") : undefined,
             slotsReadFailure: branches.slots.isError && !offline
               ? { hasPrevious: !!branches.slots.data, retry: () => void branches.slots.refetch() } : undefined,
-            actionError: branches.remove.error?.message,
+            actionError: offlineDuplicate(branches.remove.error) ? undefined : branches.remove.error?.message,
           }),
         };
       })}
