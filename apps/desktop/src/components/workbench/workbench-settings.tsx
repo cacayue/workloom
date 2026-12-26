@@ -106,7 +106,8 @@ function OpenSettings({
     ui.settingsTarget?.projectId,
   );
   const projects = projectList.data ?? [];
-  const id = selectedId ?? projects.find(p => p.status === "active")?.id ?? projects[0]?.id ?? "";
+  const defaultProjectId = projects.find(p => p.status === "active")?.id ?? projects[0]?.id ?? "";
+  const id = selectedId ?? defaultProjectId;
   const branches = useWorkspaceBranches(projects.find((p) => p.id === id));
   function select(next: string) {
     branches.remove.reset();
@@ -138,12 +139,13 @@ function OpenSettings({
     action.mutate(async () => {
       const updated = await f();
       const previous = projects.find((p) => p.id === updated.id);
-      if (previous && previous.status !== updated.status)
-        select(
-          projects.find(
-            (p) => p.id !== updated.id && p.status === previous.status,
-          )?.id ?? updated.id,
-        );
+      if (previous && previous.status !== updated.status) {
+        const next = projects.find(
+          (p) => p.id !== updated.id && p.status === previous.status,
+        )?.id ?? updated.id;
+        // A completed project action must not take over a newer selection.
+        setSelectedId(current => (current ?? defaultProjectId) === updated.id ? next : current);
+      }
       await client.invalidateQueries({ queryKey: projectsQuery().queryKey });
     });
   const s = data.settings;
