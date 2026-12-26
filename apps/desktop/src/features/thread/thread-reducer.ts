@@ -1,3 +1,4 @@
+import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { timelineItemKey, type ThreadSnapshotWithHistory, type ThreadStreamEvent, type ThreadLiveSnapshot, type ThreadLiveStreamEvent } from "@workloom/contracts";
 
 type Entry = Extract<ThreadStreamEvent, { type: "sync.event" }>["entry"];
@@ -39,7 +40,19 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, se
       }
       return { ...next, requestDecisions: [...existing, change.decision] };
     }
-    case "delegationUpdated": return { ...next, delegations: { items: upsert(next.delegations?.items ?? [], change.delegation, d => d.id), notDispatched: next.delegations?.notDispatched.filter(item => item.parentRunId !== change.delegation.parentRunId) ?? [] } };
+    case "delegationUpdated": {
+      const items = next.delegations?.items ?? [];
+      const incoming = change.delegation;
+      // Status events can omit the decision projection supplied by the snapshot.
+      const saved = incoming.requestDecisions === undefined
+        ? items.find(item => sameDelegationBinding(item, incoming))?.requestDecisions
+        : undefined;
+      const delegation = saved ? { ...incoming, requestDecisions: saved } : incoming;
+      return { ...next, delegations: {
+        items: upsert(items, delegation, d => d.id),
+        notDispatched: next.delegations?.notDispatched.filter(item => item.parentRunId !== incoming.parentRunId) ?? [],
+      } };
+    }
   }
 }
 export function optimisticMessage(runId: string, text: string) {

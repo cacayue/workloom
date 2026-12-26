@@ -1,3 +1,4 @@
+import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { memberTabId, useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -133,15 +134,17 @@ function Workspace({
     const item = { thread: parentId, request };
     entries.set(identity(item), item);
   }
-  const permitted = (entry: Entry) => entry.thread === parentId || ordered.some(task =>
-    task.childThreadId === entry.thread && task.id === entry.task?.id);
+  const permitted = (entry: Entry) => entry.task
+    ? ordered.some(task => entry.task && sameDelegationBinding(task, entry.task))
+    : entry.thread === parentId;
   const live = [...entries.values()];
   const versions = new Set(live.map(version));
   const durableFor = (entry: Entry) =>
     entry.request.attemptId ? durableByIdentity.get(decisionKey(entry.thread, entry.request.attemptId, entry.request.id))?.decision : undefined;
 
+  // A read can confirm a decision after its request leaves the pending list.
   const interrupted = [...receipts].filter(([key, item]) =>
-    (item.outcome === "checking" || item.outcome === "pending") && (!versions.has(key) || isOffline));
+    (item.outcome === "checking" && isOffline) || (item.outcome === "pending" && (!versions.has(key) || isOffline)));
   if (interrupted.length) {
     const next = new Map(receipts);
     for (const [key, item] of interrupted) {

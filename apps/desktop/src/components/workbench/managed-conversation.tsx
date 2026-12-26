@@ -1,3 +1,4 @@
+import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { describeSelectionOverride } from "./preset-selection";
 import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
@@ -593,8 +594,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           throw new Error("Parent unavailable");
         });
         if (owner.thread.id !== threadId || owner.thread.readOnly || owner.thread.archivedAt ||
-          !owner.delegations?.items.some(item => item.id === task.id && item.childThreadId === id &&
-            item.boundRunId === task.boundRunId && item.boundAttemptId === task.boundAttemptId)) {
+          !owner.delegations?.items.some(item => item.childThreadId === id && sameDelegationBinding(item, task))) {
           throw new Error("Original delegation unavailable");
         }
         const detail = await threads.memberDetail(threadId, id, signal);
