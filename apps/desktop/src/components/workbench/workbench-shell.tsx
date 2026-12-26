@@ -1,3 +1,4 @@
+import { prepareReadingFonts } from "@/features/thread/reading-fonts";
 import { ConversationReadFeedback } from "@/features/thread/conversation-read-feedback";
 import { ThreadAccessRecheckError } from "@/features/thread/api";
 import { isAccessDenied } from "@/api/member-access";
@@ -160,18 +161,6 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openNew, toggleSidebar, toggleSurface, openThread]);
-}
-
-// Linux resolves each size and weight through the sandbox font service. Use the
-// localized UI label to resolve prose and inline-code fonts without opening a thread.
-function prepareReadingFonts(label: string) {
-  const context = document.createElement("canvas").getContext("2d");
-  if (!context) return;
-  const family = getComputedStyle(document.body).fontFamily;
-  for (const font of [`13.5px ${family}`, `15px ${family}`, `bold 15px ${family}`, '13.8px "JetBrains Mono Variable", ui-monospace, monospace']) {
-    context.font = font;
-    context.measureText(label);
-  }
 }
 
 export function WorkbenchShell() {

@@ -1,8 +1,10 @@
 import type { LivePlan } from "@workloom/contracts";
 import { AlertCircle, Check, ChevronDown, Circle, LoaderCircle } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+
+export const MessageTimes = createContext<{ full: Intl.DateTimeFormat; clock: Intl.DateTimeFormat } | null>(null);
 
 export function MessageMore({ actions, bodyAction, plan = [], running = false, failure, finishedAt, review }: {
   actions?: ReactNode; bodyAction?: ReactNode; plan?: LivePlan | undefined; running?: boolean; failure?: string;
@@ -11,6 +13,7 @@ export function MessageMore({ actions, bodyAction, plan = [], running = false, f
   const { t, i18n } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
   const done = plan.filter(item => item.status === "completed").length;
+  const times = useContext(MessageTimes);
   const at = finishedAt && new Date(finishedAt);
   const complete = done === plan.length;
   const tone = failure ? "text-danger" : running ? "text-blue" : complete ? "text-sage" : "text-secondary";
@@ -20,8 +23,8 @@ export function MessageMore({ actions, bodyAction, plan = [], running = false, f
       <div className="flex items-center whitespace-nowrap">
         {bodyAction}
         {actions}
-        {at && <time className="ml-2 text-muted tabular-nums" dateTime={finishedAt} title={at.toLocaleString(i18n.language)}>
-          {at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false })}
+        {at && <time className="ml-2 text-muted tabular-nums" dateTime={finishedAt} title={times?.full.format(at) ?? at.toLocaleString(i18n.language)}>
+          {times?.clock.format(at) ?? at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false })}
         </time>}
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">

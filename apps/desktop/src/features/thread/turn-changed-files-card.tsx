@@ -32,7 +32,13 @@ export function RunChangedFilesCard({ threadId, runId, tools, frame, ...props }:
 }) {
   const { t } = useTranslation("workbench");
   const result = useQuery({ queryKey: ["turn-diff", threadId, runId], staleTime: Infinity, refetchOnWindowFocus: false,
-    queryFn: ({ signal }) => api.threads.gitDiffSummary({ params: { threadId }, query: { scope: "turn", runId } }, { signal }) });
+    queryFn: async ({ signal }) => {
+      // Let the transcript paint before starting one Git request per finished turn.
+      await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      signal.throwIfAborted();
+      return api.threads.gitDiffSummary({ params: { threadId }, query: { scope: "turn", runId } }, { signal });
+    } });
+
   const summary = !result.isError && !result.isFetching && result.data?.kind === "ready" ? result.data.summary : undefined;
   const checkpoint = summary?.source === "checkpoint" && summary.runId === runId ? summary : undefined;
   if (checkpoint && !frame) {
