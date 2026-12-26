@@ -137,6 +137,7 @@ export interface WorkspaceProjectAsset {
   readonly dirtySlots?: ReadonlySet<string> | undefined;
   readonly projectGit?: ProjectGitState | undefined;
   readonly slotsStatus?: string | undefined;
+  readonly slotsPending?: boolean | undefined;
   readonly slotsReadFailure?: { hasPrevious: boolean; retry: () => void } | undefined;
   readonly actionError?: string | undefined;
 }

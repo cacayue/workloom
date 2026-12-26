@@ -237,6 +237,7 @@ export function SelectedProjectPanel({
             busySlots={asset.busySlots}
             archived={archived}
             slotsStatus={asset.slotsStatus}
+            pending={asset.slotsPending}
             readFailure={asset.slotsReadFailure}
             copiedPath={copiedPath}
             onCopy={onCopy}

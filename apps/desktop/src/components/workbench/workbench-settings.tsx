@@ -213,6 +213,7 @@ function OpenSettings({
     scratch: "storageScratchDesc",
     worktrees: "storageWorktreesDesc",
   } as const;
+  const removal = branches.remove.variables?.projectId === id ? branches.remove : undefined;
   const offline = hostStatus === "offline";
   const reloadFailed = change.isError && change.variables === "reload";
   const message = (reloadFailed ? null : error) ?? action.error ?? (section === "providers" ? catalog.error
@@ -220,7 +221,7 @@ function OpenSettings({
   const offlineDuplicate = (cause: unknown) => offline && cause instanceof ApiClientError && cause.errorInfo.code === "Client:NetworkError";
   return (
     <SettingsModal
-      pending={busy || action.isPending || branches.remove.isPending}
+      pending={busy || action.isPending || !!removal?.isPending}
       feedback={offlineDuplicate(message) ? undefined : message?.message}
       refreshIssue={offline || snapshot.isError || reloadFailed ? {
         kind: offline ? "offline" : "stale",
@@ -287,11 +288,13 @@ function OpenSettings({
           ), }),
           projectGit: branches.overview.data,
           ...(project.id === id && {
-            slotsStatus: branches.slots.isFetching && !branches.slots.isError && !branches.slots.data ? t("worktreesLoading")
-              : branches.remove.data?.branchPreservedReason === "unmerged" ? t("workspaceKeptBranch") : undefined,
+            slotsStatus: removal?.isSuccess
+              ? t(removal.data.branchPreservedReason === "unmerged" ? "workspaceKeptBranch" : "workspaceCleanSucceeded")
+              : branches.slots.isFetching && !branches.slots.isError && !branches.slots.data ? t("worktreesLoading") : undefined,
+            slotsPending: branches.slots.isError || !!removal?.isPending || (!!removal?.isSuccess && branches.slots.isFetching),
             slotsReadFailure: branches.slots.isError && !offline
               ? { hasPrevious: !!branches.slots.data, retry: () => void branches.slots.refetch() } : undefined,
-            actionError: offlineDuplicate(branches.remove.error) ? undefined : branches.remove.error?.message,
+            actionError: offlineDuplicate(removal?.error) ? undefined : removal?.error?.message,
           }),
         };
       })}
@@ -354,7 +357,7 @@ function OpenSettings({
         onArchiveProject: (id) =>
           projectAction(() => projectCommands.archive(id)),
         onCleanWorktree: (projectId, request) => {
-          if (projectId === id) branches.remove.mutate(request);
+          if (projectId === id) branches.remove.mutate({ ...request, projectId });
         },
         onCopyPath: (path) => navigator.clipboard.writeText(path),
       }}
