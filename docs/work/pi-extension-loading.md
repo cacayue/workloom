@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: bugfix
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/617
 ---
 
 # 修复桌面包 Pi 会话扩展加载
