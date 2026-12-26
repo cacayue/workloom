@@ -46,6 +46,7 @@ interface Options {
   loadingProviders?: boolean;
   pendingClaim?: boolean;
   queuedRun?: boolean;
+  liveClock?: boolean;
   sendOutcomes?: readonly ("queuedInput" | "failedRun")[];
   attempts?: readonly (readonly Attempt[])[];
   fault?: { path: string; kind: Fault };
@@ -88,7 +89,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         pending: { commandId: "launch-refund", threadId: row.id, binding: { projectId: project.id, worktreeId: slot.id }, prompt: row.title } },
     } : scene === "sidebar" ? {
       note: { id: "note", binding: row, reservedThreadId: "reserved", isolateInWorktree: false, isolateBaseBranch: null, phase: "editing", prompt: "整理下一轮验收清单" },
-    } : {}, threadInputs: options.queuedRun ? {
+    } : {}, threadInputs: options.queuedRun && !options.liveClock ? {
       refund: { prompt: "", acceptedRun: busy.runId, pendingMessage: { runId: busy.runId, text: "Already accepted" } },
     } : scene === "failure" ? { refund: { prompt: "重新核对退款上限" } } : {} });
   }
@@ -578,7 +579,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const running = thread.id === activeId;
       const resumed = options.restartContinuation && thread.id === row.id;
       const extended = (resumed || options.history) && thread.id === row.id;
-      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: (options.projectInput || options.plan) && running ? liveStartedAt : at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
+      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: (options.liveClock || options.projectInput || options.plan) && running ? liveStartedAt : at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
       const steps = options.attempts ?? [];
       const queued = queuedRun && thread.id === row.id;
       const snapshot: ThreadSnapshotWithHistory = { ...(delegations && thread.id === row.id && { delegations }), inputs: threadInputs, thread: { ...thread, activeRun: queued ? { ...busy, status: "queued" } : running ? busy : thread.activeRun }, throughSeq: cursors.get(thread.id) ?? 2,

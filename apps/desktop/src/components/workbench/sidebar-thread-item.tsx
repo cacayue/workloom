@@ -36,7 +36,7 @@ const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel
   const running = thread.activeDelegationCount ?? 0;
   const decisions = thread.pendingRequestCount ?? 0;
   const { icon: Icon, ink, text } = indicators[state];
-  const status = state === "working" && thread.activeRun?.status === "queued" ? t("queued") : t(text);
+  const status = state === "working" && thread.activeRun?.status === "queued" ? t("phasePreparing") : t(text);
   const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>

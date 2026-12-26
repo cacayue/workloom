@@ -20,6 +20,7 @@ import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-s
 const ThreadRunReview = lazy(() => import("./thread-run-review").then(module => ({ default: module.ThreadRunReview })));
 
 export function TranscriptReader({ threadId, projectId, sideGutter, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
+  stopRun?: { id: string; stop: () => void } | undefined;
   accessDenied?: boolean | undefined;
   threadId: string | undefined; projectId: string | null | undefined; sideGutter: number; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
   onQuote: (text: string) => void;
@@ -247,7 +248,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" disabled={page.isFetching} onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
-        <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} stopRun={offset === undefined ? stopRun : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
+        <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
           offline={props.offline}
           onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
         {offset !== undefined && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
