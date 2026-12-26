@@ -42,6 +42,7 @@ export function useConversationController({ model, actions, stream }: {
     settling: boolean;
     projectList: UseQueryResult<readonly Project[]>;
     projectsWaiting: boolean;
+    hostOffline?: boolean;
     providers: readonly ServerProvider[];
     providersLoading: boolean;
     retryProviders?: () => void;
@@ -292,18 +293,18 @@ export function useConversationController({ model, actions, stream }: {
     }
   }
 
-  async function bind(next: ThreadBinding) {
+  async function bind(next: ThreadBinding, recheck = false) {
     const { projectId, worktreeId } = next;
     if (localDraft) {
-      if (localDraft.pending || sending) return;
+      if (localDraft.pending || sending) return false;
       editDraft(localDraft.id, { binding: next });
       if (projectId) rememberWorktree(projectId, worktreeId);
-      return;
+      return true;
     }
-    if (requests.length || pending || runState || !thread || !id) return;
+    if (requests.length || pending || runState || settling || error || !thread || !id || thread.readOnly || thread.archivedAt) return false;
     const current = useDraftStore.getState().threadInputs[id];
-    if (current?.pendingCommand || current?.commandId) return;
-    if (thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid) return;
+    if (current?.pendingCommand || current?.commandId) return false;
+    if (thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid && !recheck) return false;
     setPending("bind");
     setFailure(null);
     try {
@@ -315,9 +316,18 @@ export function useConversationController({ model, actions, stream }: {
       // Invalidation alone reuses an in-flight first fetch when there is no cached data.
       await Promise.all(diffQueries.map(filter => client.cancelQueries(filter)));
       for (const filter of diffQueries) void client.invalidateQueries(filter);
+      const checkout = worktreeId ? slots.find(item => item.id === worktreeId)?.checkoutPath
+        : projects.find(item => item.id === projectId)?.workspaceRoot;
+      if (checkout) await client.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey[0] === "composer-target" &&
+          typeof queryKey[1] === "object" && queryKey[1] !== null &&
+          "cwd" in queryKey[1] && queryKey[1].cwd === checkout,
+      });
       refresh(true);
+      return true;
     } catch (error) {
       setFailure(toThreadFailure("bindContext", error));
+      return false;
     } finally {
       setPending(undefined);
     }

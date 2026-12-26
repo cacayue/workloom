@@ -10,28 +10,34 @@ export type RecoveryTarget = {
   path: string;
 };
 
-export function WorkspaceRecovery({ targets, receiptUnknown, pending, error, onConfirm, onReceipt }: {
+export function WorkspaceRecovery({ targets, receiptUnknown, pending, error, onConfirm, onReceipt, targetsLoading, onChooserChange }: {
   targets: readonly RecoveryTarget[];
   receiptUnknown: boolean;
   pending: boolean;
   error?: string | undefined;
   onConfirm: (target: RecoveryTarget) => Promise<boolean>;
   onReceipt: () => void;
+  targetsLoading?: boolean;
+  onChooserChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation("workbench");
   const group = useId();
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    onChooserChange?.(next);
+  }
   const selected = targets.find(target => target.id === selectedId);
 
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-surface px-3 py-2">
       <p role="alert" className="text-xs text-amber">{t(receiptUnknown ? "recoveryUnknownReceipt" : "recoveryWorkspaceUnavailable")}</p>
-      <Button size="xs" variant="outline" onClick={receiptUnknown ? onReceipt : () => setOpen(true)}>
+      <Button size="xs" variant="outline" onClick={receiptUnknown ? onReceipt : () => changeOpen(true)}>
         {t(receiptUnknown ? "recoveryCheckReceipt" : "recoveryChooseWorkspace")}
       </Button>
     </div>
-    <Dialog open={open && !receiptUnknown} onOpenChange={setOpen} dismissDisabled={pending}
+    <Dialog open={open && !receiptUnknown} onOpenChange={changeOpen} dismissDisabled={pending}
       title={t("recoveryChooseWorkspace")} description={t("recoveryKeepsDraft")} closeLabel={t("recoveryBackDraft")}>
       {targets.length ? <fieldset className="space-y-2" disabled={pending}>
         <legend className="sr-only">{t("recoveryChooseWorkspace")}</legend>
@@ -44,11 +50,11 @@ export function WorkspaceRecovery({ targets, receiptUnknown, pending, error, onC
             <code className="block break-all text-meta text-secondary">{target.path}</code>
           </span>
         </label>)}
-      </fieldset> : <output className="block text-xs text-secondary">{t("recoveryNoWorkspace")}</output>}
+      </fieldset> : <output className="block text-xs text-secondary">{t(targetsLoading ? "loading" : "recoveryNoWorkspace")}</output>}
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       <div className="flex justify-end">
         <Button size="sm" variant="ink" disabled={!selected || pending} onClick={async () => {
-          if (selected && await onConfirm(selected)) setOpen(false);
+          if (selected && await onConfirm(selected)) changeOpen(false);
         }}>{t("recoveryConfirmWorkspace")}</Button>
       </div>
     </Dialog>
