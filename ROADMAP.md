@@ -12,8 +12,8 @@
 | --- | --- | ---: | --- |
 | 执行事实与版本 | [事实与版本](docs/architecture/11-observability.md#事实与版本) | 2/2 | 工作项已完成 |
 | 默认采集与隔离 | [采集与隔离](docs/architecture/11-observability.md#采集与隔离) | 2/2 | 工作项已完成 |
-| 单轮运行详情与上下文 | [查询与运行详情](docs/architecture/11-observability.md#查询与运行详情) | 2/2 | 工作项已完成 |
-| 协作与成果追踪 | [因果追踪与责任](docs/architecture/11-observability.md#因果追踪与责任) | 3/4 | 部分完成 |
+| 单轮运行详情与上下文 | [查询与运行详情](docs/architecture/11-observability.md#查询与运行详情) | 2/12 | 待验收 |
+| 协作与成果追踪 | [因果追踪与责任](docs/architecture/11-observability.md#因果追踪与责任) | 3/3 | 工作项已完成 |
 
 ## Next
 
