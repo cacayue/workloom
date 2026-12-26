@@ -1,3 +1,4 @@
+import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
 import { ReviewQueue } from "@/lib/review-slots";
@@ -187,11 +188,18 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
 }
 
 function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
+  // A formatter captures the system time zone. Recreate it when reopening a thread.
+  const times = useMemo(() => ({
+    full: new Intl.DateTimeFormat(i18n.language, {
+      year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+    }),
+    clock: new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false }),
+  }), [i18n.language, snapshot.thread.id]);
   const { history, runs } = snapshot;
   const groups = useMemo(() => groupTurns(snapshot), [snapshot]);
   const origin = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
-  return <>
+  return <MessageTimes.Provider value={times}>
     {origin?.markerKind === "branchOrigin" && <p role="note" className="flex items-center gap-2 text-xs text-muted before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
       <a href={"?"+ new URLSearchParams({ threadId: origin.threadId, runId: origin.runId })} className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-subtle/60 px-2.5 py-1 text-secondary hover:text-primary">
         <GitBranch className="size-3" aria-hidden="true" />{origin.turnNumber ? t("branchOriginTurn", { title: origin.title, turn: origin.turnNumber }) : t("branchOrigin", { title: origin.title })}
@@ -221,7 +229,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     <QueueEnd />
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
-  </>;
+  </MessageTimes.Provider>;
 }
 
 function QueueEnd() { return useContext(ReviewQueue); }
@@ -234,14 +242,8 @@ type TurnProps = {
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 };
 
-let turnTime: Intl.DateTimeFormat | undefined;
-let turnLocale: string | undefined;
 function formatTurnTime(date: Date, locale: string) {
-  if (!turnTime || locale !== turnLocale) {
-    turnTime = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
-    turnLocale = locale;
-  }
-  return turnTime.format(date);
+  return date.toLocaleString(locale, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 function FinishedTime({ at, locale }: { at: string; locale: string }) {
