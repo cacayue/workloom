@@ -127,6 +127,7 @@ export function TaskProgressCard({
     return null;
   }
 
+
   let summaryText: string;
   let collapsedAction: string | undefined;
   if (!hasPlan) {
@@ -218,7 +219,7 @@ export function TaskProgressCard({
               )}
               <span
                 className={cn(
-                  "min-w-0 tabular-nums text-primary",
+                  "min-w-0 tabular-nums", isFailed ? "text-danger" : "text-primary",
                   collapsedAction && "shrink-0",
                 )}
               >

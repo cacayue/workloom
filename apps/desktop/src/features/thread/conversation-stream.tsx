@@ -451,7 +451,9 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
 
   const records = process.map(step => <div data-find-item={step.id} key={step.key}>{step.node}</div>);
   const singleLine = hasRunReview && run.status === "succeeded";
-  const historicalTasks = historicalPlans.map((savedPlan) => {
+  const footerPlan = singleLine && historicalPlans.at(-1)?.attemptId === attemptGroup.at(-1)?.id
+    ? historicalPlans.at(-1) : undefined;
+  const historicalTasks = historicalPlans.filter(item => item !== footerPlan).map((savedPlan) => {
     const attempt = attemptById.get(savedPlan.attemptId);
     const attemptIndex = attemptOrdinal.get(savedPlan.attemptId);
     const attemptFailedEntry = firstFailedForAttempt(savedPlan.attemptId);
@@ -498,11 +500,10 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       bodyAction={singleLine ? undefined : collapse}
       compact={singleLine}
       diffShortcut={diffShortcut}
-      checklist={singleLine && historicalTasks.length > 0 && <div className="mt-1 space-y-1 border-t border-hairline pt-1">{historicalTasks}</div>}
       onRetry={retry} />;
     if (!singleLine || !onOpenReview) return actions();
     return fileCard(files => <ReplyCompletionLine
-      bodyAction={collapse} actions={actions} files={files} duration={duration} compactDuration={runElapsed(run, t, true)}
+      plan={footerPlan?.plan} finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files} duration={duration} compactDuration={runElapsed(run, t, true)}
       onOpen={() => onOpenReview(run.id)} />);
   };
   const content = rows.flatMap(row => {
@@ -554,7 +555,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       durationLabel={liveLine && !offline && !approvalPending && !stopping ? <>
         <span className="min-w-0 truncate" title={activity}>{activity}</span>
         <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
-          {run.status === "running" && activePlan.length > 0 && <>{activePlan.filter(item => item.status === "completed").length}/{activePlan.length} · </>}
+          {run.status === "running" && activePlan.length > 0 && <><span className="text-blue">{activePlan.filter(item => item.status === "completed").length}/{activePlan.length}</span> · </>}
           {run.status === "running" && <WorkingTime compact start={run.startedAt} />}
         </span>
       </> : hasRunReview && finished ? t("processTraceLabel") : offline && (running || run.status === "running")
@@ -619,7 +620,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
     {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
-    {!singleLine && historicalTasks}
+    {historicalTasks}
     {liveLine && trace}
     {onOpenReview && !answer && run.status === "failed" && retry &&
       <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
