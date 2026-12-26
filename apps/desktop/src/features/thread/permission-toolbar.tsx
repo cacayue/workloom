@@ -4,7 +4,7 @@ import { Check, ChevronDown, Shield, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import type { ComposerContextStripProps } from "./composer-context-strip";
 import { permissionCopy } from "./permission-copy";
 
@@ -52,7 +52,7 @@ export function PermissionMenu(props: Props) {
         <ChevronDown className="size-3" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner side="top" align="end" sideOffset={6} className="z-20">
+        <ComposerPopupContent>{() => <Menu.Positioner side="top" align="end" sideOffset={6} className="z-20">
           <Menu.Popup aria-label={t("policyTitle")} className={popoverSurfaceClass("max-h-[var(--available-height)] w-[min(292px,calc(100vw-24px))] overflow-auto p-1.5 text-[13px]")}>
             <p className={caption}>{t("policyTitle")}</p>
             {readonly && <p className={caption}>{t("readOnlySlot")}</p>}
@@ -71,7 +71,7 @@ export function PermissionMenu(props: Props) {
             </Menu.RadioGroup>}
             {previousMode && <p className={caption}>{t("inputPrevious")} · {label(previousMode)}</p>}
           </Menu.Popup>
-        </Menu.Positioner>
+        </Menu.Positioner>}</ComposerPopupContent>
       </Menu.Portal>
     </Menu.Root>
   );

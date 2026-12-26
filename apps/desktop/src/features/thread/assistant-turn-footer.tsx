@@ -60,7 +60,7 @@ export function CollapsibleUserBubble({
         </div>
       </div>
       {collapsible && (
-        <Button
+        <Button native
           size="xs"
           variant="ghost"
           aria-expanded={expanded}

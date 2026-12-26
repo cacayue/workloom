@@ -226,9 +226,10 @@ export function TiptapComposer({
     [onQueryFiles],
   );
 
+  // Start empty editors from a document instead of parsing empty HTML on each switch.
   const editor = useEditor({
     editable: !disabled,
-    content: chipDoc ?? (initialText ? `<p>${initialText.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>` : ""),
+    content: chipDoc ?? (initialText ? `<p>${initialText.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>` : { type: "doc", content: [{ type: "paragraph" }] }),
     extensions: COMPOSER_EDITOR_EXTENSIONS,
     editorProps: {
       // The caret in a single empty paragraph is already visible. Measuring it on focus

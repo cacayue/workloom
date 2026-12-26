@@ -249,6 +249,8 @@ export function useReadingViewport(
     const anchor = runs(view).find(run => run.dataset.runId === runId);
     if (!anchor) return;
     cancelReturn();
+    // A previous disclosure must not pull an explicit outline jump back on resize.
+    foldRef.current.anchor = null;
     const anchorTop = view.scrollTop + anchor.getBoundingClientRect().top - view.getBoundingClientRect().top;
     const maxScroll = Math.max(0, view.scrollHeight - view.clientHeight);
     const targetTop = Math.min(maxScroll, Math.max(0, anchorTop));

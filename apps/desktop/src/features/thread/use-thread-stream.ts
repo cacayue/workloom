@@ -2,7 +2,7 @@ import { isAccessDenied } from "@/api/member-access";
 import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
-import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { ThreadAccessRecheckError, checkedHistory, HISTORY_PAGE, onHistoryDenied, threads } from "./api";
 import { ApiClientError, openThreadPage } from "@/api/orpc-client";
@@ -19,6 +19,7 @@ type Opening = {
   controller: AbortController;
   result: ReturnType<typeof threads.snapshot>;
   authorized?: ThreadSnapshotWithHistory;
+  claimed?: boolean;
 };
 let opening: Opening | undefined;
 export class ThreadStreamDisconnected extends Error {}
@@ -26,17 +27,30 @@ export class ThreadStreamDisconnected extends Error {}
 export function useThreadAdmission(id: string | undefined) {
   const initial = () => ({
     id, ready: !id || !!getView(id)?.seeded ||
-      (opening?.id === id && !opening.controller.signal.aborted && !!opening.authorized),
+      (opening?.id === id && !opening.controller.signal.aborted && !!opening.authorized &&
+        opening.authorized === getView(id)?.snapshot),
     error: null as { cause: unknown } | null,
   });
   const [state, setState] = useState(initial);
   if (state.id !== id) setState(initial());
   const pending = state.id === id && !state.ready && !state.error;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!id) return;
-    return onViewCleared(id, () => {
+    // A committed route can outlive the frame that started its read. Keep its
+    // exact grant until the stream takes ownership or this route leaves.
+    const request = opening?.id === id ? opening : undefined;
+    if (request) request.claimed = true;
+    const abandon = () => {
+      if (request && opening === request) {
+        opening = undefined;
+        request.controller.abort();
+      }
+    };
+    const stop = onViewCleared(id, () => {
+      abandon();
       setState({ id, ready: false, error: { cause: new ApiClientError({ code: "Thread:NotFound", message: "Thread unavailable" }, 404) } });
     });
+    return () => { stop(); abandon(); };
   }, [id]);
   useEffect(() => {
     if (!id || !pending) return;
@@ -89,7 +103,7 @@ export function beginThreadOpen(id: string | undefined, navigate: () => void, on
   const unsubscribe = onViewCleared(id, () => controller.abort());
   const release = () => {
     unsubscribe();
-    if (opening === request) opening = undefined;
+    if (opening === request && !request.claimed) opening = undefined;
   };
   if (!cached) {
     void result.then(() => requestAnimationFrame(release), release);
@@ -177,8 +191,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const setError = (value: { cause: unknown } | null) => {
       setErrorState(value ? { scope: id, session: activeSession, cause: value.cause } : null);
     };
-    const initial = opening?.id === id ? opening : undefined;
-    if (initial) opening = undefined;
+    const request = opening?.id === id ? opening : undefined;
+    if (request) opening = undefined;
+    const initial = request?.authorized && !request.controller.signal.aborted &&
+      request.authorized === getView(id)?.snapshot ? request : undefined;
     const controller = initial?.controller ?? new AbortController();
     const signal = controller.signal;
     const current = () => getView(id);
@@ -383,9 +399,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         } else if (event.type === "live.terminal") {
           putView({ ...previous, settling: event }); accept(previous.snapshot, event.runId); void read();
         } else if (event.type === "live.snapshot") {
+          // A reconnected idle thread already has an authoritative empty live state.
+          // Keep the first null: undefined still exposes the snapshot's pending requests.
+          if (event.snapshot === null && previous.live === null) return;
           if (event.snapshot) liveReceived(previous.snapshot, event.snapshot);
           putView({ ...previous, live: event.snapshot, ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
-          setLiveThread(id);
+          setLiveThread(event.snapshot ? id : undefined);
         } else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
         else if (event.type !== "live.heartbeat") {
           const live = reduceLive(previous.live ?? null, event);

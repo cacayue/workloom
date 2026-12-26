@@ -154,7 +154,7 @@ function LongReply(props: BodyProps) {
   const open = props.reveal || (manual ?? !collapse);
   const { t } = useTranslation("workbench");
   return <><div className={open ? "" : "max-h-64 overflow-hidden"}><MessageBody {...props} collapsed={!open} /></div>
-    <Button size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button></>;
+    <Button native size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button></>;
 }
 
 type ReplyActions = (collapse?: ReactNode) => ReactNode;
@@ -185,7 +185,7 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter)
     setManual(!open);
   }
   const foldLabel = t(open ? "replyCollapseBody" : "replyExpandBody");
-  const fold = !props.reveal && <Button ref={open ? undefined : expand} size="xs" variant="ghost"
+  const fold = !props.reveal && <Button native ref={open ? undefined : expand} size="xs" variant="ghost"
     className={open && !inlineFold ? "ml-auto min-h-8 shrink-0" : "min-h-8 shrink-0 px-1.5 @max-[280px]/turn-footer:px-1"}
     aria-label={inlineFold ? foldLabel : undefined} aria-expanded={open} aria-controls={id} onClick={toggle}>
     {inlineFold ? <>

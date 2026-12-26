@@ -14,16 +14,24 @@ import { isThreadNotFound } from "./thread-failure";
 import { HISTORY_PAGE, threads } from "./api";
 import { ServerConversation } from "./conversation-stream";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
-import { ProgressiveOutlineRail } from "./progressive-outline-rail";
+import { ProgressiveOutlineRail, useOutlineGutter } from "./progressive-outline-rail";
 import { ReturnToBottom } from "./draft-hero-layout";
 import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
 
 const ThreadRunReview = lazy(() => import("./thread-run-review").then(module => ({ default: module.ThreadRunReview })));
 
-export function TranscriptReader({ threadId, projectId, sideGutter, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
+// Gutter measurements affect only the rail, not the editor or the transcript.
+function TranscriptOutline(props: Omit<ComponentProps<typeof ProgressiveOutlineRail>, "sideGutter">) {
+  const { paneRef, sideGutter } = useOutlineGutter();
+  return <div ref={paneRef} className="pointer-events-none absolute inset-0">
+    <ProgressiveOutlineRail {...props} sideGutter={sideGutter} />
+  </div>;
+}
+
+export function TranscriptReader({ threadId, projectId, banners, snapshot: tail, onForked, onQuote, accessDenied, stopRun, ...props }: ComponentProps<typeof ServerConversation> & {
   stopRun?: { id: string; stop: () => void } | undefined;
   accessDenied?: boolean | undefined;
-  threadId: string | undefined; projectId: string | null | undefined; sideGutter: number; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
+  threadId: string | undefined; projectId: string | null | undefined; banners: ReactNode; onForked: ((thread: ThreadSummary) => void) | undefined;
   onQuote: (text: string) => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -33,14 +41,18 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   const inspection = useRightPanelStore(state => state.inspection?.key === threadId ? state.inspection : null);
   // Wait for an evicted thread's tail. Adjacent pages overlap by one Run, so rounding
   // the anchor's index to a page boundary can strand it at the end of a different page.
-  const [restoring, setRestoring] = useState(false);
-  const [requested, setOffset] = useState<number | undefined | "restore">("restore");
-  if (requested === "restore" && tail) {
+  function initialPage() {
+    if (!tail) return "restore" as const;
     const saved = savedReading(threadId);
-    const older = saved && !saved.pinnedToBottom && saved.pageOffset < (tail.runsOffset ?? 0)
-      && !tail.runs.some(run => run.id === saved.anchorRunId);
-    setRestoring(!!older);
-    setOffset(older ? saved.pageOffset : undefined);
+    return saved && !saved.pinnedToBottom && saved.pageOffset < (tail.runsOffset ?? 0)
+      && !tail.runs.some(run => run.id === saved.anchorRunId) ? saved.pageOffset : undefined;
+  }
+  const [requested, setOffset] = useState(initialPage);
+  const [restoring, setRestoring] = useState(typeof requested === "number");
+  if (requested === "restore" && tail) {
+    const page = initialPage();
+    setRestoring(typeof page === "number");
+    setOffset(page);
   }
   const destination = requested === "restore" ? undefined : requested;
   const [displayed, setDisplayed] = useState<Awaited<ReturnType<typeof threads.snapshot>>>();
@@ -242,8 +254,8 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
       reviewOutlet.node,
     )}
     {threadId && tail && !denied && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
-    <ProgressiveOutlineRail turns={turns} sideGutter={sideGutter} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
-    <div ref={view} data-reading-viewport onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
+    <TranscriptOutline turns={turns} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
+    <div ref={view} data-reading-viewport style={{ contain: "size layout" }} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
       <div style={{ fontFamily: readingFontFamily }} className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
         {banners}
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}

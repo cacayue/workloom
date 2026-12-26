@@ -141,6 +141,10 @@ export function ServerConversation(props: ConversationProps) {
   return !error && <ConversationLoading className="block my-auto text-center text-secondary" />;
 }
 
+// Reuse only the exact immutable snapshot admitted by the stream. A replacement
+// snapshot (including a different history page) owns a different grouping.
+const groupedSnapshots = new WeakMap<ThreadSnapshotWithHistory, ReturnType<typeof groupTurns>>();
+
 function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const groups = groupRuns(snapshot);
   const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
@@ -194,10 +198,15 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     full: new Intl.DateTimeFormat(i18n.language, {
       year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
     }),
+    divider: new Intl.DateTimeFormat(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }),
     clock: new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false }),
   }), [i18n.language, snapshot.thread.id]);
   const { history, runs } = snapshot;
-  const groups = useMemo(() => groupTurns(snapshot), [snapshot]);
+  let groups = groupedSnapshots.get(snapshot);
+  if (!groups) {
+    groups = groupTurns(snapshot);
+    groupedSnapshots.set(snapshot, groups);
+  }
   const origin = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
   return <MessageTimes.Provider value={times}>
     {origin?.markerKind === "branchOrigin" && <p role="note" className="flex items-center gap-2 text-xs text-muted before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
@@ -242,14 +251,6 @@ type TurnProps = {
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 };
 
-function formatTurnTime(date: Date, locale: string) {
-  return date.toLocaleString(locale, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
-}
-
-function FinishedTime({ at, locale }: { at: string; locale: string }) {
-  return new Date(at).toLocaleString(locale);
-}
-
 const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
   const [expanded, setExpanded] = useState(false);
   return props.turn.deferred
@@ -273,7 +274,8 @@ function DeferredTurn(props: ExpandableTurn) {
 function TurnBody({ turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
   details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
-  const { t, i18n } = useTranslation("workbench");
+  const times = useContext(MessageTimes)!;
+  const { t } = useTranslation("workbench");
   const hasRunReview = onOpenReview !== undefined;
   const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
@@ -287,7 +289,8 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       seq: (prev?.seq ?? 0) + 1,
     }));
   };
-  const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details?.data }, turn.timeline, current);
+  const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run,
+    details?.data ? { ...turn, ...details.data } : turn, turn.timeline, current);
   const delegation = useContext(DelegationContext);
   const tasks = delegation?.items.filter(task => task.parentRunId === run.id) ?? [];
   const rejected = delegation?.notDispatched.filter(record => record.parentRunId === run.id) ?? [];
@@ -301,7 +304,8 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const retryPending = useDraftStore(state =>
     Boolean(input && state.threadInputs[threadId]?.pendingRetries?.[input.id]),
   );
-  const receipt = run.status === "succeeded" ? skillReceiptSchema.safeParse(run.result).data : undefined;
+  const receipt = run.status === "succeeded" && run.result && typeof run.result === "object" && "skills" in run.result
+    ? skillReceiptSchema.safeParse(run.result).data : undefined;
   const suffix = turn.target && "\n\n@Agent " + JSON.stringify({ target: turn.target });
   const visiblePrompt = (text: string) => suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
   const sentText = input ? visiblePrompt(input.prompt) : pendingMessage?.text;
@@ -334,7 +338,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
     rows.push(task ? { id, key: rowKey, process: false, spawn: { task, turnId: call.providerTurnId }, node: null }
       : { id, key: rowKey, process: true, call, attemptId, node: <ToolTimeline reveal={hit?.item === id} calls={[call]} /> });
   }
-  const model = runReviewModel(run, providers);
+  const model = hasRunReview ? undefined : runReviewModel(run, providers);
   for (const message of messages.slice(split)) rows.push({
     id: message.role + "_message:" + message.messageId, key: message.role + "_message:" + message.messageId, message,
     process: false,
@@ -358,7 +362,6 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
     message.stage !== "plan" && message.stage !== "process" && message.complete !== false);
   const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
-  const inspection = <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />;
   const running = run.status === "running" && !stopping && current?.phase !== "waiting_request" && !current?.pendingRequests.length;
   const approvalPending = run.status === "running" && ((current?.pendingRequests.length ?? 0) > 0 || current?.phase === "waiting_request");
   const match = process.find(step => step.id === hit?.item);
@@ -441,7 +444,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const finished = "finishedAt" in run;
   const liveLine = !finished;
   const currentStep = activePlan.find(item => item.status === "inProgress");
-  const activity = run.status === "queued" || current?.phase === "preparing" ? t("phasePreparing")
+  const activity = finished ? "" : run.status === "queued" || current?.phase === "preparing" ? t("phasePreparing")
     : taskRunStatus === "finalizing" ? t("taskProgressFinalizingNoPlan")
     : currentStep?.step || latestActionText
       || (current?.phase === "responding" ? t("phaseResponding") : t("phaseThinking"));
@@ -451,7 +454,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const showMultiAttemptLabel =
     attemptGroup.length > 1 || historicalPlans.length + (activeAttemptId ? 1 : 0) > 1;
 
-  const records = process.map(step => <div data-find-item={step.id} key={step.key}>{step.node}</div>);
+  const records = hasRunReview ? [] : process.map(step => <div data-find-item={step.id} key={step.key}>{step.node}</div>);
   const singleLine = hasRunReview && run.status === "succeeded";
   const footerPlan = singleLine && historicalPlans.at(-1)?.attemptId === attemptGroup.at(-1)?.id
     ? historicalPlans.at(-1) : undefined;
@@ -494,7 +497,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
     if (!finished) return null;
     const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
       retryPending={retryPending} markdown={text} model={hasRunReview || multiple ? undefined : model}
-      timestamp={<FinishedTime at={run.finishedAt} locale={i18n.language} />}
+      timestamp={singleLine ? undefined : times.full.format(new Date(run.finishedAt))}
       branchCount={turn.branchCount}
       onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
       forkReason={attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
@@ -531,7 +534,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
   // Provider history can arrive after the Host confirms a steer. Match each echo only once.
   const hasPromptEcho = turn.input?.sourceKind !== "delegation_result" && promptIndex < 0;
-  const userEchoes = messages.filter(message => message.role === "user").slice(hasPromptEcho ? 1 : 0).map(message => message.text);
+  const userEchoes = !turn.steers?.length ? [] : messages.filter(message => message.role === "user").slice(hasPromptEcho ? 1 : 0).map(message => message.text);
   const confirmedSteers = turn.steers?.filter(input => {
     const echo = userEchoes.indexOf(input.prompt);
     if (echo < 0) return true;
@@ -578,7 +581,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       </>}
     />;
   return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
-    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{formatTurnTime(created, i18n.language)}</time></div>}
+    {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{times.divider.format(created)}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
       <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -627,7 +630,8 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
     {singleLine ? !answer && actionRow() : <div className={hasRunReview ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>
       {fileCard()}
-      {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> : inspection}
+      {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> :
+        <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />}
     </div>}
   </section>;
 }

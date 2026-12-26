@@ -23,7 +23,7 @@ export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, 
 }) {
   const { t } = useTranslation("workbench");
   const group = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<boolean>();
   const [selectedId, setSelectedId] = useState<string>();
   function changeOpen(next: boolean) {
     setOpen(next);
@@ -38,7 +38,7 @@ export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, 
         {t(onReceipt ? "recoveryCheckReceipt" : "recoveryChooseWorkspace")}
       </Button>
     </div>
-    <Dialog open={open && !onReceipt} onOpenChange={changeOpen} dismissDisabled={pending}
+    {open !== undefined && <Dialog open={open && !onReceipt} onOpenChange={changeOpen} dismissDisabled={pending}
       title={t("recoveryChooseWorkspace")} description={t("recoveryKeepsDraft")} closeLabel={t("recoveryBackDraft")}>
       {retryTargets && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber">
         <p role="alert">{t("projectsReadError")}</p>
@@ -62,6 +62,6 @@ export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, 
           if (selected && await onConfirm(selected)) changeOpen(false);
         }}>{t("recoveryConfirmWorkspace")}</Button>
       </div>
-    </Dialog>
+    </Dialog>}
   </>;
 }

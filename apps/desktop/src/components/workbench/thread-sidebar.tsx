@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
@@ -56,13 +56,40 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(true);
   const [scope, setScope] = useState<ThreadFilter>("all");
+  const [dialog, setDialog] = useState(false);
+  // A thread switch changes the project used by Shift+New, not the filter controls.
+  const navigation = useRef({ travel, openNew });
+  useLayoutEffect(() => { navigation.current = { travel, openNew }; }, [travel, openNew]);
+  const controls = useMemo(() => (
+    <>
+      {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
+        <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
+          <Button data-overlay-close id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
+            aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
+            <PanelLeft aria-hidden="true" />
+          </Button>
+        </Tooltip>
+        <span className="mr-auto text-sm font-semibold tracking-[-0.025em]">Workloom</span>
+        <Tooltip content={t("addProject")} side="bottom">
+          <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
+        </Tooltip>
+        <Tooltip content={t("back")} side="bottom">
+          <Button size="iconSm" data-draft-return="history" aria-label={t("back")} disabled={!canGoBack} onClick={() => navigation.current.travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
+        </Tooltip>
+        <Tooltip content={t("forward")} side="bottom">
+          <Button size="iconSm" data-draft-return="history" aria-label={t("forward")} disabled={!canGoForward} onClick={() => navigation.current.travel(1)}><ArrowRight aria-hidden="true" /></Button>
+        </Tooltip>
+      </div>}
+      <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
+        scope={scope} setScope={setScope} openNew={withProject => navigation.current.openNew(withProject)} />
+    </>
+  ), [canGoBack, canGoForward, expanded, groupByProject, scope, search, t, toggleSidebar]);
   const onlyRunning = scope === "running";
   const onlyArchived = scope === "archived";
   const collapsedProjects = useUiStore(state => state.collapsedProjectIds);
   const pinnedProjects = useUiStore(state => state.pinnedProjectIds);
   const setCollapsed = useUiStore(state => state.setProjectCollapsed);
   const setPinned = useUiStore(state => state.setProjectPinned);
-  const [dialog, setDialog] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
   const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
@@ -210,26 +237,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         expanded ? "flex" : "hidden",
       )}
     >
-      {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
-        <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
-          <Button data-overlay-close id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
-            aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
-            <PanelLeft aria-hidden="true" />
-          </Button>
-        </Tooltip>
-        <span className="mr-auto text-sm font-semibold tracking-[-0.025em]">Workloom</span>
-        <Tooltip content={t("addProject")} side="bottom">
-          <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
-        </Tooltip>
-        <Tooltip content={t("back")} side="bottom">
-          <Button size="iconSm" data-draft-return="history" aria-label={t("back")} disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
-        </Tooltip>
-        <Tooltip content={t("forward")} side="bottom">
-          <Button size="iconSm" data-draft-return="history" aria-label={t("forward")} disabled={!canGoForward} onClick={() => travel(1)}><ArrowRight aria-hidden="true" /></Button>
-        </Tooltip>
-      </div>}
-      <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
-        scope={scope} setScope={setScope} openNew={openNew} />
+      {controls}
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectLabel(filter)}</Button>}

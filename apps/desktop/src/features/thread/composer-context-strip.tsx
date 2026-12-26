@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { ComposerBranchControl } from "./composer-branch-control";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
@@ -96,7 +96,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
               <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
             </Menu.Trigger>
             <Menu.Portal>
-              <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
+              <ComposerPopupContent>{() => <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
                 <Menu.Popup
                   aria-label={t("switchProject")}
                   className={cn(popupStyle, "w-[min(304px,calc(100vw-24px))] p-1")}
@@ -119,7 +119,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
                     <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>
                   )}
                 </Menu.Popup>
-              </Menu.Positioner>
+              </Menu.Positioner>}</ComposerPopupContent>
             </Menu.Portal>
           </Menu.Root>
         )}
