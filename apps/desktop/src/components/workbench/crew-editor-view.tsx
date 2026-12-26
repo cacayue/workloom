@@ -345,7 +345,7 @@ export function CrewEditorView({
           </Banner>
         )}
 
-        {!catalogConfirmed && unresolvedIds.length > 0 && (
+        {!catalogConfirmed && (
           <Banner tone="amber" role="alert">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>{t("crewEditorUnconfirmedPresets")}</span>
