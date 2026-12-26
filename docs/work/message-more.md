@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/604
 ---
 
@@ -10,7 +10,7 @@ ref: https://github.com/cacayue/workloom/issues/604
 ## 验收标准
 
 - [x] 菜单只列操作；时间与清单独立，完成、运行、失败、无任务和部分完成可区分。
-- [ ] 独立验证多次尝试、分支、重发、文件差异与运行详情。
+- [x] 独立验证多次尝试、分支、重发、文件差异与运行详情。
 
 ## 执行步骤（Tasks）
 
@@ -32,3 +32,9 @@ ref: https://github.com/cacayue/workloom/issues/604
 ## 2026-12-26 独立复核（[归档与候选](m1.10-track-b-final.md)）
 
 菜单三项、Esc 回焦、不可用说明和洞察已核，六份 Git 摘要及补丁均 200。9 运行各一次尝试，无失败轮。保留 #604 评论中的前轮证据，待独验同轮多尝试切换、运行失败定位及实际分支和重发。
+
+### 2026-12-26 · RC.8 安装版独立验收（d482523d，根检查 6/6、测试 436/436）
+
+在真实 Codex 故障恢复历史的隔离副本上，打开失败回复详情的首个查询命中 88c5965b。本轮只有两项，按 1 → 2 → 1 → 2 切换，失败 13 秒、成功 29 秒及各自轨迹对应原运行，无关第三项未混入。[同轮归组](../../apps/desktop/src/features/thread/run-review-model.ts#L69-L74)按 retryOfInputId 关联重发前后的 Run，各有一个 Attempt；未触发单个 Run 内多个 Attempt。
+
+独立实测分支后有两个线程，重发产生新输入和运行；已打开文件差异、核对焦点、定位失败步骤并重开终态清单（完成 5/5）。未采用 C4 删除样本。停止后工具状态问题由 #583 单独跟进。
