@@ -4,6 +4,14 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 
+let clock: { locale: string; formatter: Intl.DateTimeFormat } | undefined;
+function formatFinishedTime(at: Date, locale: string) {
+  if (clock?.locale !== locale) {
+    clock = { locale, formatter: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false }) };
+  }
+  return clock.formatter.format(at);
+}
+
 export function MessageMore({ actions, bodyAction, plan = [], running = false, failure, finishedAt, review }: {
   actions?: ReactNode; bodyAction?: ReactNode; plan?: LivePlan | undefined; running?: boolean; failure?: string;
   finishedAt?: string | undefined; review?: ReactNode;
@@ -21,7 +29,7 @@ export function MessageMore({ actions, bodyAction, plan = [], running = false, f
         {bodyAction}
         {actions}
         {at && <time className="ml-2 text-muted tabular-nums" dateTime={finishedAt} title={at.toLocaleString(i18n.language)}>
-          {at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false })}
+          {formatFinishedTime(at, i18n.language)}
         </time>}
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">

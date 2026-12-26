@@ -231,6 +231,9 @@ export function TiptapComposer({
     content: chipDoc ?? (initialText ? `<p>${initialText.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>` : ""),
     extensions: COMPOSER_EDITOR_EXTENSIONS,
     editorProps: {
+      // The caret in a single empty paragraph is already visible. Measuring it on focus
+      // forces layout of the newly mounted transcript before the browser can paint.
+      handleScrollToSelection: view => view.state.doc.childCount === 1 && view.state.doc.firstChild?.content.size === 0,
       attributes: {
         id: inputId,
         "data-i18n-preserve": "",
