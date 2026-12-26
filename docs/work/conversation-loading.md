@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: open
+status: done
 ref: https://github.com/cacayue/workloom/issues/614
 ---
 
@@ -13,7 +13,7 @@ ref: https://github.com/cacayue/workloom/issues/614
 
 - [x] 生产 Renderer 中普通启动直接打开可编辑草稿，不读取旧线程；指定线程、切换、重载依然显示真实原文和正确的会话状态。
 - [x] Codex 历史读取不等待首次执行能力检查。绑定校验、历史缺失反馈、执行模型和权限检查继续生效。
-- [ ] 真 Electron 和隔离 Host 实测窗口到可输入 ≤200 ms、首次切换 ≤200 ms、缓存切换 ≤50 ms；分别记录目标首帧和真实正文。
+- [x] 真 Electron 和隔离 Host 实测窗口到可输入 ≤200 ms、首次切换 ≤200 ms、缓存切换 ≤50 ms；分别记录目标首帧和真实正文。
 
 ## 执行步骤（Tasks）
 
@@ -22,6 +22,20 @@ ref: https://github.com/cacayue/workloom/issues/614
 - [x] 在空库和只读备份生成的隔离副本中复测生产 Renderer 与真实 Host，不向模型发送消息。
 
 ## 验收证据
+
+### RC.9 安装版独验通过（b4c3b819）
+
+从[系统安装入口](m1.10-rc9.md)启动 Electron，连接隔离 Host。按冻结样本原顺序，三次窗口到可信键盘输入、首次切换和缓存返回均达到原预算。切换从点击计时，分别列出首个动画帧回调和 X11 首次匹配最终正文的采样上界；以正文判定是否达标。
+
+| 轮数 | 窗口到输入 (ms) | 首次 rAF / 正文 (ms) | 缓存 rAF / 正文 (ms) |
+| --- | ---: | ---: | ---: |
+| 6 | 113.78 | 130.60 / 155.23 | 39.20 / 47.82 |
+| 1 | 114.06 | 134.20 / 153.27 | 25.90 / 39.82 |
+| 2 | 105.45 | 133.00 / 156.77 | 30.60 / 42.06 |
+
+六次切换各核权一次，均返回 200。首次点击前无历史请求，点击后各读取一次，缓存返回没有重读。Host 分别匹配 24/24、5/5、8/8 条消息，轮序正确。首次与缓存的可见助手正文分别匹配 35/35、123/123、22/22 个片段。单轮样本的引用源不在范围内，引用标签未显示，不计入正文匹配。
+
+本机独验记录：rc9-validation/performance 下的 timings.json（windowToInputMS、raf1、firstUpperMatchesFinal）、render-authorization.json、official1-launch.json、metrics.log 和 evidence.log。以下为历次候选的原始结论。
 
 ### #614 独验超预算后的修复（基线 d8a578a8）
 
