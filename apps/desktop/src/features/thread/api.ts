@@ -34,6 +34,10 @@ export function onHistoryDenied(listener: (threadId: string, error: unknown) => 
   return () => { deniedReaders.delete(listener); };
 }
 
+function reportReadDenied(threadId: string, signal: AbortSignal, error: unknown) {
+  if (!signal.aborted) for (const listener of deniedReaders) listener(threadId, error);
+}
+
 // The body can outlive its grant in transit. Check the same local cursor before publishing it.
 export async function checkedHistory<T extends { throughSeq: number }>(threadId: string, signal: AbortSignal, result: Promise<T> | T) {
   try {
@@ -43,9 +47,7 @@ export async function checkedHistory<T extends { throughSeq: number }>(threadId:
     signal.throwIfAborted();
     return page;
   } catch (error) {
-    if (!signal.aborted && (isThreadNotFound(error) || isAccessDenied(error))) {
-      for (const listener of deniedReaders) listener(threadId, error);
-    }
+    if (isThreadNotFound(error) || isAccessDenied(error)) reportReadDenied(threadId, signal, error);
     throw error;
   }
 }
@@ -55,6 +57,8 @@ export const threads = {
     try {
       return await api.runDetails.insights({ body }, { signal });
     } catch (error) {
+      // A project mismatch is also a 404 here; only an explicit denial revokes the thread view.
+      if (isAccessDenied(error)) reportReadDenied(body.threadId, signal, error);
       if (error instanceof ApiClientError && (error.status === 401 || error.status === 403 || error.status === 404)) return "unavailable" as const;
       throw error;
     }
