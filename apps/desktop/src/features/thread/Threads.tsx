@@ -1,5 +1,5 @@
 import { ThreadStreamDisconnected } from "./use-thread-stream";
-import { isThreadNotFound } from "./thread-failure";
+import { isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
 import { ThreadAccessRecheckError } from "./api";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { ReviewQueue } from "@/lib/review-slots";
@@ -118,8 +118,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
   const resolved = failure?.kind === "sendUnconfirmed" && failure.commandId !== draft.pendingCommand?.commandId;
   const bindingFailure = failure?.kind === "bindContext" && chooserOpen && recoverable;
-  const failedRoots = roots.filter(root => root.isError);
-  const slotsFailed = !!project && slotsRead.isError;
+  const failedRoots = roots.filter(root => root.isError && !isWorkspaceUnavailable(root.error));
+  const slotsFailed = !!project && slotsRead.isError && !isWorkspaceUnavailable(slotsRead.error);
   const sameWorkspaceSendFailure = slotInvalid && failure?.kind === "sendRejected" && failure.code === "Runtime:WorktreeUnavailable";
   const message = resolved || bindingFailure || sameWorkspaceSendFailure ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const commandId = resolved || sameWorkspaceSendFailure || failure?.params?.inspection === "unavailable" ? undefined : failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));

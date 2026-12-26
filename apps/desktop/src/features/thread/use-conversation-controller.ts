@@ -23,7 +23,7 @@ import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
-import { isSendRejected, isThreadNotFound, toThreadFailure } from "./thread-failure";
+import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
 import { canReviseQueued, queueFailure, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 import { useOutlineGutter } from "./progressive-outline-rail";
 
@@ -109,6 +109,7 @@ export function useConversationController({ model, actions, stream }: {
     && thread && thread.updatedAt <= lastRun.finishedAt;
   const slotInvalid = !!binding?.projectId && (
     project?.status === "archived" || (projectsRead && !project)
+    || (!binding.worktreeId && isWorkspaceUnavailable(overview.error))
     || !!binding.worktreeId && slotsRead.isSuccess && (!slot || !!project && !usableSlot(slot, project))
     || !!blockedSlot && blockedSlot.id === id && blockedSlot.projectId === binding.projectId && blockedSlot?.worktreeId === binding.worktreeId
     || prepareFailed
@@ -118,10 +119,9 @@ export function useConversationController({ model, actions, stream }: {
   const sameTarget = (current: ThreadSummary | undefined) => !!originalBinding && !!current && current.id === id &&
     current.projectId === originalBinding.projectId && current.worktreeId === originalBinding.worktreeId;
   const [unverified, setUnverified] = useState<string>();
-  const slotUnknown = !!binding?.projectId && (!project || !!binding.worktreeId && !slotsRead.isSuccess);
-  const originalDirectoryUnverified = !!binding?.projectId && (binding.worktreeId ? slotInvalid || slotUnknown : !overview.isSuccess);
-  const bindingBlocked = !!recoveryId && (!draft.pendingCommand || !sameTarget(thread) || !sameTarget(snapshot?.thread) || slotInvalid || slotUnknown || originalDirectoryUnverified);
-  const worktreeIssue = draft.pendingCommand ? "" : slotInvalid ? t(localDraft ? "worktreeUnavailable" : "boundWorktreeUnavailable") : slotUnknown && slotsRead.isError
+  const slotUnknown = !!binding?.projectId && (!project || !(binding.worktreeId ? slotsRead.isSuccess : overview.isSuccess));
+  const bindingBlocked = !!recoveryId && (!draft.pendingCommand || !sameTarget(thread) || !sameTarget(snapshot?.thread) || slotInvalid || slotUnknown);
+  const worktreeIssue = draft.pendingCommand ? "" : slotInvalid ? t(localDraft ? "worktreeUnavailable" : "boundWorktreeUnavailable") : slotUnknown && (binding?.worktreeId ? slotsRead.isError : overview.isError)
     ? t("worktreeVerifyFailed") : "";
 
   const origin = snapshot?.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
@@ -231,7 +231,7 @@ export function useConversationController({ model, actions, stream }: {
   const stopping = !!runId && (runId === stoppingRun || runId === requestedStop || !!running && isStopping(running));
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const sendBlocked = !!(awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
-      (!localDraft?.pending && !draft.pendingCommand && (slotInvalid || slotUnknown || !modeAllowed || !currentModel || staleOptions)));
+      slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (!modeAllowed || !currentModel || staleOptions)));
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
@@ -354,7 +354,7 @@ export function useConversationController({ model, actions, stream }: {
         attachments,
       });
     }
-    if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
+    if (slotInvalid || slotUnknown || (operation !== "send" && operation !== "steer" && operation !== "queue")) return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
       await promoteDraft(localDraft.id, onPromoted, submission, selection, mode, threadId => getView(threadId)?.snapshot);

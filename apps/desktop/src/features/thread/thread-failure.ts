@@ -135,3 +135,8 @@ export function formatThreadFailure({ kind, code, detail, params }: ThreadFailur
   const translated = reason ? t(reason, { replace: params }) : detail;
   return translated ? t("withCodeReason", { action, code, reason: translated }) : t("withCode", { action, code });
 }
+
+
+export function isWorkspaceUnavailable(error: unknown) {
+  return error instanceof ApiClientError && error.errorInfo.code === RUNTIME_ERROR_CODES.WorktreeUnavailable;
+}

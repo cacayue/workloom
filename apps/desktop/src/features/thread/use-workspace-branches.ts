@@ -3,11 +3,10 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { CleanWorktreeRequest, Project } from "@workloom/contracts";
-import { RUNTIME_ERROR_CODES } from "@workloom/contracts";
-import { ApiClientError, api, apiQuery } from "@/api/orpc-client";
+import { api, apiQuery } from "@/api/orpc-client";
 import { slotsQuery } from "./api";
 import { editDraft, type DraftSession } from "./draft-store";
-import { formatApiFailure } from "./thread-failure";
+import { formatApiFailure, isWorkspaceUnavailable } from "./thread-failure";
 
 export function useWorkspaceBranches(project?: Project, draft?: DraftSession, active = true, deferBranches = false) {
   const client = useQueryClient();
@@ -41,8 +40,7 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
   const error = checkout.error ?? branches.error ?? overview.error ?? slots.error;
   return { overview, slots, remove, branchControl: {
     bindOnly: !draft,
-    rootUnavailable: [overview.error, branches.error].some(failure =>
-      failure instanceof ApiClientError && failure.errorInfo.code === RUNTIME_ERROR_CODES.WorktreeUnavailable),
+    rootUnavailable: [overview.error, branches.error].some(isWorkspaceUnavailable),
     projectGit: overview.data ?? { isGit: !!project?.repositoryIdentity, head: null, branch: null, dirty: false },
     branches: branches.data?.items ?? [], isolateInWorktree: !!draft?.isolateInWorktree, isolateBaseBranch: draft?.isolateBaseBranch ?? null,
     loading: branches.isFetching || checkout.isPending, error: error ? formatApiFailure(error, t) : undefined,
