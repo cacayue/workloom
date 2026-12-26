@@ -44,3 +44,7 @@ D1 取代 C2，用户于 2026-12-25 确认此版 Story。design-only-runreviewta
 本机证据：`~/.local/share/agent/artifacts/Workloom/run-details/right-tab/`，含实操读回、截图和首次失败。验真路径沿用 [J-CONV-06](../../.agents/skills/verify/features/thread-workbench.md#对话与恢复)。首次验真发现队列回执返回的焦点异常和时间轴列宽溢出，修复后复查。E 精细耗时诊断已拆分，保留原预算另行验收。
 
 拆出 E 后，关闭阶段测量，用隔离 Host 在 1440 和 400 宽从消息卡进入本轮轨迹，再从技术详情打开时间轴。未测时只显示一条说明，返回原轨迹和消息卡均还焦。读回归档：本机 `~/.local/share/agent/artifacts/Workloom/run-details/ad-split-564/`。
+
+## 2026-12-26 独立复核（[归档与候选](m1.10-track-b-final.md)）
+
+D1 宽窄屏从整段进入 24.22 秒历史轮，返回焦点在原条目，本次运行仍为最新 21.54 秒。失败和队列有原因，未测量不造耗时。待完整样本对照阶段、上下文演进及用量，并由产品负责人签安装版。

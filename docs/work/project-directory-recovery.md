@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: open
 ref: https://github.com/cacayue/workloom/issues/536
 ---
 
@@ -29,3 +29,7 @@ pnpm run check 六项通过，pnpm test 43 文件 434 项通过。Chrome 连接�
 - [x] 用户确认后，旧根目录和旧 Git 公共目录分别解析到所选根目录和 Git 公共目录时，允许更新登记值。已有槽位且身份变化无法核实时仍拒绝。保留槽位，不自动切换或删除。
 - [x] 在隔离 SQLite 中重放旧登记和 13 条失效槽位：原路径报 pathChanged，独立 Git 仓库报 unverifiedRepository，缺失目录报 directory，拒绝后绑定不变。重选原目录恢复分支，槽位逐项不变；旧请求报 ThreadBindingChanged。仅 Git 身份不符时返回 repositoryMismatch。
 - [x] Chrome 读回桌面错误格式化函数的四类中英文提示。pnpm run check 六项通过，pnpm test 43 文件 434 项通过。安装版原生重选仍待验证。
+
+## 2026-12-26 独立复核（[归档与候选](m1.10-track-b-final.md)）
+
+**退回 open。** 临时 Git 项目改名，旧路径用软链接指向新目录。Bay 首次误选父目录取消后绑定未变；明确选新目录后输入框无确认。独立 Canyon 初始仅通用提示，编辑后重选，GTK 确认 Canyon-next 后仍仅提示旧路径失效，无新路径或确认按钮，无更新请求，库仍为 Canyon。对照 Bay 分支菜单可确认，项目 ID 不变，根和 Git 公共目录更新，草稿、分支、文件、技能保留。重复登记、不存在目录及旧绑定重试均 409，未覆盖新绑定。由输入区维护者排查窗口回焦和查询刷新时确认状态丢失的原因；修后双入口复验取消、成功、拒绝、占用、仅槽位失效和已有会话保全，历史 13 槽位不代本轮。

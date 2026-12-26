@@ -28,3 +28,7 @@ ref: https://github.com/cacayue/workloom/issues/594
 正式接线将当前进展与历史页分开，避免旧页末轮冒充当前进展。check:fast、tokens:check 和 Storybook 构建通过。独立 4A 使用隔离真实 Host 和受控 Provider：明暗主题 1440×900 与 400×900，通知完成与成员在执行同时显示，六次调用聚为五行，两条读取分别可查。27 轮翻至首轮后进展仍为第 27 轮；成员、草稿、审批定位、失败重试、上下文趋势、独立差异和返回焦点已核对。首个分页样本排队，另建隔离实例完成翻页验证。证据：本机 ~/.local/share/agent/artifacts/Workloom/run-details/progress-2026122503/formal.html。
 
 - [ ] 安装版人工验收。
+
+## 2026-12-26 独立复核（[归档与候选](m1.10-track-b-final.md)）
+
+原四组尺寸主题及 27 轮分页未覆盖当前轮，本次工具回看与原消息返回有效。Story 已签，待人工在安装版核对六调用归组、待办与成员状态。

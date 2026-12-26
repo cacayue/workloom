@@ -28,3 +28,7 @@ ref: https://github.com/cacayue/workloom/issues/581
 隔离 Host 和受控 Provider 复现 H4 通知完成、T6 仍在执行。首验发现模型名缺失、成员标题退化为序号；修复后同实例读回模型、任务名和各自状态。复查草稿、审批定位、差异标签、同名成员、历史用量与重试原失败。证据：本机 ~/.local/share/agent/artifacts/Workloom/run-details/presentation-t3/answer.html 与 host/。
 
 6b62305 增量独立验收：隔离 Host 同线程第二轮排队、运行、等待审批期间只保留首轮卡；从顶部洞察定位审批。成功、失败、取消后均能打开并返回原消息。首次失败夹具漏传 error，修正受控 Provider 输入后同候选通过。正式截图与状态在上述目录 host/6b62305/formal/。pnpm run check 六项通过，pnpm test 436 项通过。
+
+## 2026-12-26 独立复核（[归档与候选](m1.10-track-b-final.md)）
+
+原独验区分通知、提问与同名调用，父轮可先于成员结束；本次原轮返回正常。冻结库不能重演在途变化，待人工在安装版确认审批、队列、成员和原消息返回。

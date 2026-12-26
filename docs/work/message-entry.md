@@ -17,3 +17,7 @@ status: verifying
 ## 验收证据
 
 check:fast 通过。Chrome 加载实际 renderMessage，用户与助手各触发 opacity 和 translate；同一消息流式追加、开启切换保护或减少动态效果时均未触发整条过渡。真实 Host 会话切换待人工体验。
+
+## 2026-12-26 独立复核（[归档与候选](m1.10-track-b-final.md)）
+
+正常→减少动效→正常切换 1、2、6 轮历史未重播。待人工在真实 Host 触发新用户气泡、助手入场与流式追加，核对 240ms、6px 和减少动效。
