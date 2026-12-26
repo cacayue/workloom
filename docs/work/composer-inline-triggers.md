@@ -18,3 +18,4 @@ ref: https://github.com/cacayue/workloom/issues/603
 ## 验收证据
 
 - pnpm run check:fast 通过。直接调用 detectComposerTrigger 核对正文、第二段、路径、金额和替换起点；待真实 Host 验证选中技能后保留前文与软换行触发。
+- 首次实机验真 0ce16af：空白首行 Shift+Enter 后仍能触发 /model。修正为只允许文首空格或制表符，待原场景复验。

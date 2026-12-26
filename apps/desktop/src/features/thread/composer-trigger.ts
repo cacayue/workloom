@@ -114,7 +114,7 @@ export function detectComposerTrigger(
 
   const length = query.length + 1;
   const leadingSlash = prefix === "/" && isAtDocumentStartLine &&
-    !textBeforeCursor.slice(0, -length).trim();
+    /^[ \t]*$/.test(textBeforeCursor.slice(0, -length));
   return {
     kind: prefix === "@" ? "file" : leadingSlash ? "command" : "skill",
     query,
