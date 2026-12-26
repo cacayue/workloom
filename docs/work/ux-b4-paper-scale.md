@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 arch:
@@ -9,6 +9,8 @@ arch:
 # B4 纸面与刻度同构评审
 
 ## 验收标准
+
+- [ ] [A2 真人体验](../milestones/A2.md#后续构建期的人工验收)：小图盲认、持续阅读与动效。按 [M1.10 复盘](../plans/2026-12-17-conversation-observability/09-closeout.md)移交，待用户记录体验版本与结论。
 
 - [x] 真实工作台同数据对照，检查侧栏、正文、品牌、双主题和恢复；人工签字后才接线。
 

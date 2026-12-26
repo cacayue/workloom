@@ -27,6 +27,10 @@
 
 - [P2](../../work/m1.10-d8-p2.md) 的 J5 后续已由 [P3b](../../work/m1.10-d8-p3b.md) 补齐；与 [P3a](../../work/m1.10-d8-p3a.md) 共用 J4 缺口。Codex、Pi 已各用完四轮。真实旧凭据失效、前缀次数、驱动失活与升级需补证；Antigravity 无强制只读，不按只读授权运行。
 - 既有 Provider 关单记录不能代替 [Pi 同线程改档后实际调用](../../work/m1.10-provider-p1.md)第 46 行及[旧托管委派跨升级](../../work/m1.10-provider-p3.md)第 80 行。迁移负责人先证明旧写者安全退出且保留排队委派，再验同库新旧任务与追问。不得绕过 cutover_guard，普通主线程排队不是替代样本。
-- [B3](../../work/ux-b3-project-input-story.md) 输入、选区、草稿与项目切换及 [B4](../../work/ux-b4-paper-scale.md) 小图、持续阅读与动效仍待人体验，见 [A2](../../milestones/A2.md)。[PM 校验](../../../scripts/pm/check.mts#L62)拒绝 shipped 下任何非 done 项。人工项承接与 F4B/F5A/F5B 撤项归档须在冻结前按批准范围处理，避免把撤项伪装成交付。
+- [B3](../../work/ux-b3-project-input-story.md) 输入、选区、草稿与项目切换及 [B4](../../work/ux-b4-paper-scale.md) 小图、持续阅读与动效仍待人体验，见 [A2](../../milestones/A2.md)。[PM 校验](../../../scripts/pm/check.mts#L62)拒绝 shipped 下任何非 done 项。
+
+### 2026-12-26 · [范围处理](../../work/m1.10-closeout-archive.md)
+
+[F4B](m1.10-f4b.md)、[F5A](m1.10-f5a.md)、[F5B](m1.10-f5b.md) 按撤项归档，不计交付。B3、B4 仅余上述真人体验，移交 A2，仍为 verifying。原候选统计不回改，技术补证仍由 M1.10 负责。
 
 **Global Non-Goals**：不恢复撤项，不改默认采集，不合并本机与 MCP 授权，不弱化写者退出保护，不因热点引入新框架。[P5](../2026-12-23-d8-p5/PLAN.md)仅进 M1.11 草案。
