@@ -554,6 +554,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const trace = (!hasRunReview || !finished || processEntries.length > 0 || turn.deferred) && <ProcessTrace
       compact
       entries={processEntries}
+      liveAttempt={current?.attemptId}
       runStatus={taskRunStatus}
       approvalPending={approvalPending}
       stopping={stopping}
@@ -614,28 +615,31 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}
-    {!liveLine && trace}
-    {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
-      events={rejected.map(record => ({ kind: "rejected", record }))} />}
-    {content}
-    {turnProposals.map(block => (
-      <ProposalCard
-        key={block.blockId}
-        block={block}
-        history={boardView?.proposalHistory?.[block.blockId]}
-        responses={boardView?.proposalResponses}
-        offline={offline}
-        readOnly={delegation?.board?.readOnly}
-        onRespond={delegation?.board?.onRespondProposal}
-        onConflictRefresh={delegation?.board?.onConflictRefresh}
-      />
-    ))}
-    {delegation && [...unmatched].filter(task => !delegation.managesDecisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-      .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
-    {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-    {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
-    {historicalTasks}
-    {liveLine && trace}
+    {/* Reordering the trace with two JSX slots remounts every open tool on settlement.
+        Keep both the trace and the answer in place; only the live visual order differs. */}
+    <div className={liveLine ? "grid grid-cols-1 gap-3 [&>[data-process-trace]]:order-last" : "space-y-3 empty:hidden"}>
+      {trace}
+      {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
+        events={rejected.map(record => ({ kind: "rejected", record }))} />}
+      {content}
+      {turnProposals.map(block => (
+        <ProposalCard
+          key={block.blockId}
+          block={block}
+          history={boardView?.proposalHistory?.[block.blockId]}
+          responses={boardView?.proposalResponses}
+          offline={offline}
+          readOnly={delegation?.board?.readOnly}
+          onRespond={delegation?.board?.onRespondProposal}
+          onConflictRefresh={delegation?.board?.onConflictRefresh}
+        />
+      ))}
+      {delegation && [...unmatched].filter(task => !delegation.managesDecisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+        .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
+      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
+      {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
+      {historicalTasks}
+    </div>
     {onOpenReview && !answer && run.status === "failed" && retry &&
       <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
     {singleLine ? !answer && actionRow() : <div className={hasRunReview ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>

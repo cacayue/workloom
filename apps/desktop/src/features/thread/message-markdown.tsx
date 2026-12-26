@@ -1,3 +1,4 @@
+import { ReplySelection } from "./reply-selection";
 import { ReplyEntry } from "./message-entry";
 import { CanvasProse } from "./canvas-prose";
 import { usePacedReply } from "./use-paced-reply";
@@ -28,7 +29,7 @@ import { MarkdownLinks } from "./markdown-links";
 import { useReplyMeasurement, type ReplyIdentity } from "./use-reply-measurement";
 
 const noFiles: readonly string[] = [];
-type BodyProps = { added?: number; lead?: number; spread?: number; basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
+type BodyProps = { incremental?: boolean; added?: number; lead?: number; spread?: number; basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
   reply?: ReplyIdentity | undefined; collapsed?: boolean };
 const BodyContext = createContext<BodyProps>({ text: "", threadId: "", files: [] });
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -129,7 +130,7 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
 function MessageBody(props: BodyProps) {
-  return props.streaming ? <StreamingBody {...props} /> : <RecordedBody {...props} />;
+  return props.incremental ? <StreamingBody {...props} /> : <RecordedBody {...props} />;
 }
 
 function RecordedBody({ text, threadId, files, reveal, reply, collapsed }: BodyProps) {
@@ -140,32 +141,42 @@ function RecordedBody({ text, threadId, files, reveal, reply, collapsed }: BodyP
   </div>;
 }
 
-function StreamingBody({ text: source, threadId, files, reveal, reply, collapsed }: BodyProps) {
-  const { text, growing, added, lead, spread } = usePacedReply(source, !reveal && reply?.delivery !== "snapshot");
+function StreamingBody({ text: source, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
+  const { text, growing, added, lead, spread } = usePacedReply(source, !!streaming && !reveal && reply?.delivery !== "snapshot");
   const [split] = useState(createMarkdownSplitter);
   const parts = useMemo(() => split(text), [split, text]);
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
-  return <div ref={body} data-stream-growth={growing ? "" : undefined} className="space-y-2">{parts.blocks.map((block, index) =>
-    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={index === parts.blocks.length - 1} />)}</div>;
+  return <ReplySelection body={body} growing={growing}>{parts.blocks.map((block, index) =>
+    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</ReplySelection>;
 }
 
-function LongReply(props: BodyProps) {
+function LongReply(props: BodyProps & { long: boolean }) {
   const collapse = useThreadSettings()?.workbench.collapseLongReplies;
   const [manual, setManual] = useState<boolean>();
-  const open = props.reveal || (manual ?? !collapse);
+  const open = !props.long || props.reveal || (manual ?? !collapse);
   const { t } = useTranslation("workbench");
   return <><div className={open ? "" : "max-h-64 overflow-hidden"}><MessageBody {...props} collapsed={!open} /></div>
-    <Button native size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button></>;
+    {props.long && <Button native size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button>}</>;
 }
 
 type ReplyActions = (collapse?: ReactNode) => ReactNode;
 
 type ReplyFooter = { actions?: ReplyActions; inlineFold?: boolean };
 
-function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter) {
+function AssistantBody({ footer, long, ...props }: BodyProps & { long: boolean; footer: ReplyFooter | undefined }) {
+  // Keep the live block tree through confirmation. Cold history still parses
+  // once and short recorded messages pay no disclosure or animation cost.
+  const [incremental, setIncremental] = useState(!!props.streaming);
+  if (props.streaming && !incremental) setIncremental(true);
+  if (!incremental && !long) return <><RecordedBody {...props} />{footer?.actions?.()}</>;
+  return footer ? <FoldedReply {...props} {...footer} long={long} incremental={incremental} />
+    : <LongReply {...props} long={long} incremental={incremental} />;
+}
+
+function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter & { long: boolean }) {
   const collapse = useThreadSettings()?.workbench.collapseLongReplies;
   const [manual, setManual] = useState<boolean>();
-  const open = props.reveal || (manual ?? !collapse);
+  const open = !props.long || props.reveal || (manual ?? !collapse);
   const { t } = useTranslation("workbench");
   const id = useId();
   const body = useRef<HTMLDivElement>(null);
@@ -186,7 +197,7 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter)
     setManual(!open);
   }
   const foldLabel = t(open ? "replyCollapseBody" : "replyExpandBody");
-  const fold = !props.reveal && <Button native ref={open ? undefined : expand} size="xs" variant="ghost"
+  const fold = props.long && !props.reveal && <Button native ref={open ? undefined : expand} size="xs" variant="ghost"
     className={open && !inlineFold ? "ml-auto min-h-8 shrink-0" : "min-h-8 shrink-0 px-1.5 @max-[280px]/turn-footer:px-1"}
     aria-label={inlineFold ? foldLabel : undefined} aria-expanded={open} aria-controls={id} onClick={toggle}>
     {inlineFold ? <>
@@ -201,7 +212,7 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter)
       </div>
     </div>
     {!inlineFold && !open && fold}
-    {actions ? actions(inlineFold || open ? fold : null) : open && fold}
+    {actions ? actions(props.long && (inlineFold || open) ? fold : undefined) : open && fold}
   </>;
 }
 
@@ -211,11 +222,10 @@ export function renderMessage({ messageId, entryId, instance, role, text, attach
   const key = `${instance}:${messageId}`;
   const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
   const props = { reveal, streaming, text, threadId, files, reply };
-  const body = long ? footer ? <FoldedReply {...props} {...footer} /> : <LongReply {...props} /> : <MessageBody {...props} />;
+  const body = role === "assistant" ? <AssistantBody {...props} long={long} footer={footer} /> : <RecordedBody {...props} />;
   if (role === "user") return <CollapsibleUserBubble entryId={entryId ?? "user-message:" + key} source={text} history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <ReplyEntry identity={"reply:" + key} key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
     {body}
-    {!long && footer?.actions?.()}
   </ReplyEntry>;
 }

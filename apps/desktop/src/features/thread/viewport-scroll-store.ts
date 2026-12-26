@@ -218,7 +218,16 @@ export function useReadingViewport(
     }
     const selection = () => {
       const range = window.getSelection();
-      if (range && !range.isCollapsed && view.contains(range.anchorNode)) release();
+      if (fold.anchor && !fold.anchor.matches("button")) unlock();
+      if (!range || range.isCollapsed || !view.contains(range.anchorNode)) return;
+      release();
+      // A trace changes order relative to the answer and loses its command
+      // line on settlement. Anchor the side the reader actually selected.
+      const selected = range.anchorNode?.parentElement?.closest('details[data-call] pre, [data-find-item^="assistant_message:"]');
+      if (selected instanceof HTMLElement && selected.contains(range.focusNode)) {
+        fold.anchor = selected;
+        fold.top = selected.getBoundingClientRect().top;
+      }
     };
     document.addEventListener("selectionchange", selection);
     const wheel = (event: WheelEvent) => { unlock(); if (event.deltaY < 0) release(); };
@@ -235,6 +244,7 @@ export function useReadingViewport(
     observer.observe(view);
     observer.observe(view.firstElementChild);
     return () => {
+      unlock();
       document.removeEventListener("selectionchange", selection);
       returning.current = false;
       observer.disconnect(); view.removeEventListener("scrollend", finishScroll);
