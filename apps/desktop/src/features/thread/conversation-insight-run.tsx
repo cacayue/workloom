@@ -27,7 +27,8 @@ function ToolRow({ entries, finished }: { entries: readonly ToolActivity[]; fini
     return [
       [t("reviewToolSource"), call.name], [t("reviewToolTarget"), call.target],
       [t("reviewToolCommand"), call.detail?.command ?? (call.actionKind === "command" || call.name === "commandExecution" ? call.title : undefined)],
-      [t("reviewToolArguments"), call.detail?.inputSummary], [t("reviewToolResult"), call.detail?.output],
+      [t("reviewToolArguments"), call.detail?.inputSummary], [t("processErrorSummary"), call.detail?.errorSummary],
+      [t(call.detail?.outputTruncated ? "processOutputTail" : "reviewToolResult"), call.detail?.output],
     ].filter((entry): entry is [string, string] => !!entry[1]);
   }
   function status(call: ThreadToolCall) {

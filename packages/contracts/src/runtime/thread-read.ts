@@ -291,6 +291,8 @@ const threadSnapshotSchema = z.object({
 const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
 export type ToolActionKind = typeof TOOL_ACTION_KINDS[number];
 const toolCallDetailSchema = z.object({
+  errorSummary: z.string().exactOptional(),
+  outputTruncated: z.boolean().exactOptional(),
   command: z.string().exactOptional(), output: z.string().exactOptional(), exitCode: z.int().exactOptional(),
   diff: z.string().exactOptional(), additions: sequence.exactOptional(), deletions: sequence.exactOptional(),
   files: z.array(z.object({

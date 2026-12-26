@@ -1,3 +1,4 @@
+import { toolSummary } from "./tool-summary.ts";
 import type { ThreadToolCall } from "@workloom/contracts";
 import { rememberDeletion } from "./deletion-evidence.ts";
 import { randomUUID } from "node:crypto";
@@ -22,9 +23,10 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
     tool: (threadId, attemptId, call) => withWriteTx(db, tx => { writeTool(tx, threadId, attemptId, call); }),
     tools(threadId, attemptIds) {
       if (!attemptIds.length || blocked(threadId)) return [];
-      return db.select({ attemptId: tools.attemptId, toolCallId: tools.toolId, providerTurnId: tools.turn, name: tools.name, status: tools.status })
+      return db.select({ attemptId: tools.attemptId, toolCallId: tools.toolId, providerTurnId: tools.turn, name: tools.name, status: tools.status, summary: tools.summary })
         .from(tools).innerJoin(attempts, eq(tools.attemptId, attempts.id)).innerJoin(runs, eq(attempts.runId, runs.id))
-        .where(and(eq(runs.threadId, threadId), inArray(tools.attemptId, attemptIds))).all();
+        .where(and(eq(runs.threadId, threadId), inArray(tools.attemptId, attemptIds))).orderBy(sql`${tools}.rowid`).all()
+        .map(({ summary, ...call }) => ({ ...call, ...summary }));
     },
     mark: (threadId, state, at) => withWriteTx(db, tx => {
       tx.insert(deletions).values({ threadId, state, at }).onConflictDoUpdate({
@@ -48,11 +50,15 @@ export function writeTool(tx: WriteTxDb, threadId: string, attemptId: string, ca
     .where(and(eq(attempts.id, attemptId), eq(runs.threadId, threadId))).get();
   if (!owner || (owner.turnId && owner.turnId !== call.providerTurnId)) throw new Error("Tool owner mismatch");
   const { toolCallId: toolId, providerTurnId: turn, status } = call;
-  const name = /^[A-Za-z0-9_.:-]{1,128}$/.test(call.name) ? call.name : call.actionKind ?? "other";
-  const insert = tx.insert(tools).values({ attemptId, toolId, turn, name, status, importBatch: importBatch ?? null });
+  const name = call.actionKind === "command" ? "command" : /^[A-Za-z0-9_.:-]{1,128}$/.test(call.name) ? call.name : call.actionKind ?? "other";
+  const summary = toolSummary(call);
+  const insert = tx.insert(tools).values({ attemptId, toolId, turn, name, status, summary, importBatch: importBatch ?? null });
   if (importBatch) return insert.onConflictDoNothing().run().changes;
   insert.onConflictDoUpdate({
-    target: [tools.attemptId, tools.toolId], set: { status, importBatch: null }, where: eq(tools.status, "running"),
+    target: [tools.attemptId, tools.toolId], set: {
+      status, importBatch: null,
+      summary: sql`json_patch(coalesce(${tools.summary}, '{}'), ${JSON.stringify(summary)})`,
+    }, where: eq(tools.status, "running"),
   }).run();
 }
 

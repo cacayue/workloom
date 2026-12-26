@@ -1,3 +1,4 @@
+import { actionLabel } from "./review-actions";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { AlertCircle, Check, ChevronDown, LoaderCircle, ShieldCheck, Users } from "lucide-react";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
@@ -117,20 +118,19 @@ function CallDetailsRow({
   const { t } = useTranslation("workbench");
   const detail = call.detail;
   const isFailure = call.status === "failed" || call.status === "declined";
-  const label = call.target ?? call.title ?? call.name;
-  return (
-    <details
-      className="review-fold"
-      data-call={call.toolCallId}
-      data-attempt-id={attemptId}
-      data-step-number={stepNumber}
-      data-find-item={`tool_call:${call.toolCallId}`}
-    >
-      <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-xs hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
+  const label = actionLabel(call, t);
+  const hasDetail = detail && (detail.errorSummary || detail.inputSummary?.trim() || detail.command?.trim() || detail.output?.trim()
+    || detail.diff?.trim() || detail.additions !== undefined || detail.deletions !== undefined || detail.exitCode !== undefined || detail.files?.length);
+  const attributes = {
+    "data-call": call.toolCallId,
+    "data-attempt-id": attemptId,
+    "data-step-number": stepNumber,
+    "data-find-item": `tool_call:${call.toolCallId}`,
+  };
+  const row = <>
         <span className="shrink-0 tabular-nums text-muted">
           {t("processStepNumber", { step: stepNumber })}
         </span>
-        <span className="shrink-0 font-mono-code text-[11px] text-secondary">{call.name}</span>
         <span data-i18n-preserve className="min-w-0 truncate text-primary" title={label}>
           {label}
         </span>
@@ -143,6 +143,17 @@ function CallDetailsRow({
         {call.status === "running" && (
           <span className="ml-auto shrink-0 text-sage">{t("processStatusRunning")}</span>
         )}
+        {call.status === "failed" && !hasDetail && <span className="text-muted">{t("processMissingDetail")}</span>}
+  </>;
+  if (!hasDetail) return (
+    <div {...attributes} tabIndex={-1} className="flex items-center gap-2 rounded-sm px-2 py-1 text-xs focus-visible:outline-1">
+      {row}
+    </div>
+  );
+  return (
+    <details className="review-fold" {...attributes}>
+      <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-xs hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
+        {row}
       </summary>
       <div
         className={cn(
@@ -150,6 +161,11 @@ function CallDetailsRow({
           isFailure ? "border-danger/30 bg-danger-soft/40" : "border-hairline bg-subtle",
         )}
       >
+        {(detail.additions !== undefined || detail.deletions !== undefined) && <p className="tabular-nums">
+          {detail.additions !== undefined && `+${detail.additions} `}
+          {detail.deletions !== undefined && `−${detail.deletions}`}
+        </p>}
+        {detail.files?.map(file => <p key={file.path} className="break-all">{file.path}</p>)}
         {detail?.inputSummary && (
           <p data-i18n-preserve className="text-secondary">
             <span className="text-muted">{t("processInputLabel")}</span>
@@ -161,6 +177,10 @@ function CallDetailsRow({
             $ {detail.command}
           </code>
         )}
+        {detail.errorSummary && <p className="text-danger">{t("processErrorSummary")}: {detail.errorSummary}</p>}
+        {detail.outputTruncated && <p className="text-muted">{t("processOutputTail")}</p>}
+        {detail.output === "" && call.actionKind === "command" && call.status !== "running" &&
+          <p className="text-muted">{t("processNoOutput")}</p>}
         {detail?.output && (
           <pre
             data-i18n-preserve
@@ -255,18 +275,18 @@ export function ProcessTrace({
       const container = listRef.current;
       if (!container) return;
       // A delayed history page can change step numbers. Never substitute another attempt's call.
-      const details = Array.from(container.querySelectorAll<HTMLDetailsElement>("details[data-call]")).find(el =>
+      const details = Array.from(container.querySelectorAll<HTMLElement>("[data-call]")).find(el =>
         el.dataset.attemptId === focusStepRequest.attemptId &&
         (focusStepRequest.toolCallId !== undefined
           ? el.dataset.call === focusStepRequest.toolCallId
           : el.dataset.stepNumber === String(focusStepRequest.stepNumber)),
       );
       if (!details) return;
-      details.open = true;
+      if (details instanceof HTMLDetailsElement) details.open = true;
       const parentGroup = details.parentElement?.closest("details");
       if (parentGroup) parentGroup.open = true;
       details.scrollIntoView({ block: "nearest" });
-      details.querySelector("summary")?.focus({ preventScroll: true });
+      (details.querySelector("summary") ?? details).focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(id);
   }, [focusStepRequest, expanded, deferred]);

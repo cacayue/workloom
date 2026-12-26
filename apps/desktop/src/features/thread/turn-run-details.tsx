@@ -1,3 +1,4 @@
+import { actionLabel } from "./review-actions";
 import { RevealFold } from "./assistant-turn-footer";
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { TFunction } from "i18next";
@@ -135,22 +136,17 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
 
 const toolIcons = { read: Eye, edit: FilePenLine, command: Terminal, search: Search, web: Globe, mcp: Wrench, other: Wrench };
 
-function toolLabel(call: ThreadToolCall, t: TFunction<"workbench">) {
-  if (!call.actionKind || (call.title && (!call.target || call.actionKind === "other"))) return call.title ?? call.name;
-  const target = call.target ?? (call.name === "commandExecution" ? t("commandTarget") : call.name === "fileChange" ? t("fileTarget") : call.name);
-  return t(`${call.actionKind}Action${call.status === "completed" ? "Completed" : "Active"}`, { target });
-}
-
 export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
   if (!calls.length) return null;
   const rows = calls.map(call => {
     const Icon = toolIcons[call.actionKind ?? "other"];
     const detail = call.detail;
-    const body = [detail?.command, detail?.inputSummary, detail?.output, detail?.diff,
+    const body = [detail?.command, detail?.inputSummary, detail?.errorSummary,
+      detail?.outputTruncated && t("processOutputTail"), detail?.output, detail?.diff,
       detail?.additions !== undefined && `+${detail.additions}`, detail?.deletions !== undefined && `−${detail.deletions}`,
       detail?.exitCode !== undefined && t("exitCode", { code: detail.exitCode })].filter(Boolean).join("\n");
-    const summary = toolLabel(call, t).replace(/\s+/g, " ");
+    const summary = actionLabel(call, t).replace(/\s+/g, " ");
     const content = <>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-pulse text-sage" : ""}`} />
       <span data-i18n-preserve className="min-w-0 truncate" title={summary}>{summary}</span>
@@ -167,7 +163,7 @@ export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; revea
       </CollapsiblePanel>
     </RevealFold> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
   });
-  const failed = calls.filter(call => call.status === "failed" || call.status === "declined").length;
+  const failed = calls.filter(call => call.status === "failed").length;
   return <section aria-label={t("toolOperations")} className="space-y-1 border-l border-tree-guide pl-2.5 text-ui text-secondary">
     {calls.length > 3 && calls.every(call => call.status !== "running")
       ? <Collapsible.Root>
