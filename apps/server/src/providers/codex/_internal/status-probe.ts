@@ -1,7 +1,7 @@
 import { mapCodexModel } from "./model-options.ts";
 import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { readLimits } from "./usage-limits.ts";
-import type { AcquireClient } from "./client-lease.ts";
+import type { AcquireReadClient, ReadClient } from "./client-lease.ts";
 import { resolveProbeBudgetMs, runLayeredProbe, type ProbeStageError } from "@workloom/provider-core";
 import type {
   ProviderDriverKind,
@@ -19,7 +19,6 @@ import type { CreateCodexDriverOptions } from "../codex-driver.ts";
 import type {
   V2GetAccountResponse,
 } from "../_generated/schema.gen.ts";
-import type { CodexAppServerClient } from "../app-server-client.ts";
 import { buildCodexClientOptions } from "./launch.ts";
 import { resolveRuntimePaths } from "./settings.ts";
 
@@ -153,7 +152,7 @@ function mapCodexAccount({ account, requiresOpenaiAuth }: V2GetAccountResponse):
     }
 }
 
-function readCodexModels(client: CodexAppServerClient) {
+function readCodexModels(client: ReadClient) {
     return Effect.gen(function* () {
         const models: ServerProviderModel[] = [];
         const seenCursors = new Set<string>();
@@ -177,7 +176,7 @@ function readCodexModels(client: CodexAppServerClient) {
 
 export function makeDefaultCodexStatusProbe(
     spawner: CreateCodexDriverOptions["spawner"],
-    acquire: AcquireClient,
+    acquire: AcquireReadClient,
 ): (input: CodexStatusProbeInput) => Effect.Effect<CodexStatusProbeResult> {
     return ({ settings, env, host }) => Effect.suspend(() => {
         let initialized: { version: string | null } | undefined;

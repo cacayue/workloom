@@ -197,12 +197,12 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         const instance = findEnabled(binding.instanceId);
         if (!instance) return null;
         const thread = { threadId, providerThreadId: binding.providerThreadId, purpose: "import" as const };
-        if (instance.adapter.readLocalHistory) {
-          const read = instance.adapter.readLocalHistory(cwd ?? defaultCwd);
-          return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });
-        }
         // Codex thread/read addresses a session by ID, even after its original worktree was removed.
         const importCwd = instance.driverKind === "codex" ? defaultCwd : cwd ?? defaultCwd;
+        if (instance.adapter.readLocalHistory) {
+          const read = instance.adapter.readLocalHistory(importCwd);
+          return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });
+        }
         const historyPolicy = { cwd: importCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
         const read = Effect.scoped(Effect.gen(function* () {
           const selection = yield* selectionFor(instance, "history").pipe(Effect.timeout(instanceProbeTimeoutMs()));

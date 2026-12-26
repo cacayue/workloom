@@ -2,6 +2,7 @@ import { codexTurnOptions } from "./_internal/model-options.ts";
 import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { isCodexAppServerError } from "./errors.ts";
 import type {
+  PendingRequest,
   ProviderInstanceId,
   ProviderDriverKind,
   CodexSettings,
@@ -35,7 +36,7 @@ import * as Stream from "effect/Stream";
 import { codexSessionError, toProviderSessionError } from "./_internal/session-error.ts";
 import { mapThreadSnapshot } from "./_internal/transcript.ts";
 import { randomUUID } from "node:crypto";
-import { openClient, type AcquireClient } from "./_internal/client-lease.ts";
+import { openClient, type AcquireClient, type AcquireReadClient, type ReadClient } from "./_internal/client-lease.ts";
 
 import type { V2TurnStartParams__UserInput } from "./_generated/schema.gen.ts";
 
@@ -59,6 +60,7 @@ export interface CreateCodexAdapterOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readonly acquireClient?: AcquireClient;
+  readonly acquireReadClient?: AcquireReadClient;
   readonly clientInfo?: {
     readonly name: string;
     readonly title?: string;
@@ -82,6 +84,18 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportedInteractionModes: ["default", "plan"],
   supportedRuntimeModes: executionModes,
 };
+
+function readNativeHistory(client: ReadClient, input: ProviderReadThreadSnapshotInput,
+  pendingRequests: Effect.Effect<readonly PendingRequest[]> = Effect.succeed([])) {
+  return Effect.gen(function* () {
+    const { thread } = yield* client.request("thread/read", { threadId: input.providerThreadId, includeTurns: true })
+      .pipe(Effect.mapError(toProviderSessionError));
+    if (thread.id !== input.providerThreadId) {
+      return yield* Effect.fail(codexSessionError("codex.history_mismatch", { message: "Unexpected history thread" }));
+    }
+    return mapThreadSnapshot(input, thread, yield* pendingRequests);
+  });
+}
 
 const makeSessionRuntime = (options: {
   readonly applyUsageLimits?: ((limits: ServerProviderUsageLimits) => Effect.Effect<void>) | undefined;
@@ -248,21 +262,7 @@ const makeSessionRuntime = (options: {
 
     const readThreadSnapshot: ProviderSessionRuntime["readThreadSnapshot"] = (
       input: ProviderReadThreadSnapshotInput,
-    ) =>
-      Effect.gen(function* () {
-        const res = yield* options.client
-          .request("thread/read", {
-            threadId: input.providerThreadId,
-            includeTurns: true,
-          })
-          .pipe(Effect.mapError((error) => toProviderSessionError(error)));
-        if (res.thread.id !== input.providerThreadId)
-          return yield* Effect.fail(codexSessionError("codex.history_mismatch", { message: "Unexpected history thread" }));
-        const pendingRequests = yield* runtimeRequests.listForThread(
-          input.providerThreadId,
-        );
-        return mapThreadSnapshot(input, res.thread, pendingRequests);
-      });
+    ) => readNativeHistory(options.client, input, runtimeRequests.listForThread(input.providerThreadId));
 
     return {
       instanceId: options.instanceId,
@@ -300,6 +300,12 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
   const driverKind: ProviderDriverKind = options.driverKind ?? "codex";
   const getCapabilities: ProviderAdapter["getCapabilities"] = () =>
     Effect.succeed(CODEX_CAPABILITIES);
+  const acquire = (cwd: string) => options.acquireClient
+    ? options.acquireClient(cwd) : openClient(options.settings, options.env, cwd, options);
+  const acquireRead: AcquireReadClient = options.acquireReadClient ?? acquire;
+  const normalizeConnectionError = (error: Effect.Error<ReturnType<typeof acquire>>) =>
+    isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause)
+      : codexSessionError("codex.session_error", { message: error.message, cause: error });
 
   const planSelectionTransition: NonNullable<ProviderAdapter["planSelectionTransition"]> = (
     input,
@@ -322,11 +328,10 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
       const providerSessionId: ProviderSessionId = `codex:${randomUUID()}`;
       const policy = mapRuntimeModeToCodexPolicy(openInput.policy.runtimeMode);
       const mount = openInput.orchestrationMcp;
-      const connection = !mount && options.acquireClient
-        ? options.acquireClient(openInput.policy.cwd)
-        : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
+      const connection = mount ? openClient(options.settings, options.env, openInput.policy.cwd, options, mount)
+        : acquire(openInput.policy.cwd);
       const { client, initialize, alive, canDispatch, canReuse } = yield* connection.pipe(
-          Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
+        Effect.mapError(normalizeConnectionError));
       const runtime = yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,
         instanceId: options.instanceId,
@@ -346,6 +351,10 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     driverKind,
     getCapabilities,
     planSelectionTransition,
+    readLocalHistory: cwd => thread => Effect.scoped(acquireRead(cwd).pipe(
+      Effect.mapError(normalizeConnectionError),
+      Effect.flatMap(({ client }) => readNativeHistory(client, thread)),
+    )),
     openSession,
   };
 }
