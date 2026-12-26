@@ -213,11 +213,11 @@ export const ProposalRevisedAndConfirmed: Story = {
     const box = await ui.findByPlaceholderText(i18n.t("proposalFeedbackPlaceholder"));
     await userEvent.type(box, "补充批次号便于对账");
     await userEvent.click(await ui.findByRole("button", { name: i18n.t("proposalSubmitRevision") }));
-    await ui.findByText(i18n.t("proposalBadgeCurrent", { revision: 2 }), {}, { timeout: 3000 });
+    await ui.findByRole("tab", { name: /^v2$/, selected: true }, { timeout: 3000 });
     await userEvent.click(await ui.findByRole("tab", { name: /v1/ }));
     await ui.findByText(i18n.t("proposalOldVersionBanner", { viewed: 1, latest: 2 }));
     await userEvent.click(await ui.findByRole("tab", { name: /^v2$/ }));
     await userEvent.click(await ui.findByRole("button", { name: i18n.t("proposalConfirmButton") }));
-    await ui.findByText(i18n.t("proposalConfirmedReceipt", { revision: 2 }));
+    await ui.findByText(i18n.t("proposalConfirmedReceipt"));
   },
 };
