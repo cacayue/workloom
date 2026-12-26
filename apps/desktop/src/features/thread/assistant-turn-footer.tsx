@@ -111,8 +111,8 @@ export function TurnProcessFold({ running, count, duration, children, onOpenChan
   );
 }
 
-export function MessageActions({ markdown, header, children, spacious, diffShortcut }: {
-  markdown?: string | undefined; header?: ReactNode; children?: (close: () => void) => ReactNode; spacious?: boolean;
+export function MessageActions({ markdown, children, diffShortcut }: {
+  markdown?: string | undefined; children?: (close: () => void) => ReactNode;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
@@ -128,8 +128,8 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
     return () => document.removeEventListener("scroll", closeOnScroll, true);
   }, [menuOpen]);
   const label = t("moreTurnActions");
-  const button = <Button native size={spacious ? "icon" : "iconSm"} variant="ghost" data-file-link={diffShortcut ? "" : undefined}
-    className={spacious ? "@max-[280px]/turn-footer:w-7" : undefined} aria-label={label} title={label}
+  const button = <Button native size="iconSm" variant="ghost" data-file-link={diffShortcut ? "" : undefined}
+    className="text-muted aria-expanded:bg-hover" aria-label={label} title={label}
     ref={trigger} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => {
       setMounted(true);
       setMenuOpen(open => !open);
@@ -141,8 +141,7 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
     {mounted && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
       <Popover.Portal>
         <Popover.Positioner anchor={trigger} side="bottom" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup finalFocus={trigger} className={popoverSurfaceClass(spacious ? "w-64 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs" : "w-52 p-1.5 text-xs")}>
-            {header}
+          <Popover.Popup finalFocus={trigger} className={popoverSurfaceClass("w-52 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs")}>
             {diffShortcut && <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => {
               setMenuOpen(false);
               if (trigger.current) diffShortcut(trigger.current);
@@ -157,24 +156,19 @@ export function MessageActions({ markdown, header, children, spacious, diffShort
 }
 
 export function AssistantTurnFooter({
-  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, checklist, diffShortcut,
+  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, diffShortcut,
 }: {
-  markdown?: string | undefined; timestamp: ReactNode; model?: string | undefined; duration?: string | null;
+  markdown?: string | undefined; timestamp?: ReactNode; model?: string | undefined; duration?: string | null;
   details: ReactNode; retryPending?: boolean; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
-  bodyAction?: ReactNode; compact?: boolean; checklist?: ReactNode;
+  bodyAction?: ReactNode; compact?: boolean;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const retryLabel = () => t(retryPending ? "checkRetryReceipt" : "retryTurn");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const menu = (
-    <MessageActions markdown={markdown} spacious={!!compact} diffShortcut={diffShortcut} header={<>
-        <div className="px-2 py-1.5 font-mono-code text-[11px] text-muted tabular-nums">
-          {timestamp}
-        </div>
-        <div className="my-1 h-px bg-hairline" />
-      </>}>
+    <MessageActions markdown={markdown} diffShortcut={diffShortcut}>
       {close => <>
         <button
           type="button"
@@ -186,7 +180,7 @@ export function AssistantTurnFooter({
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
         >
           <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
-          <span>{retryLabel()}</span>
+          <span title={retryLabel()}>{t(retryPending ? "checkRetryReceipt" : "retryTurnShort")}</span>
         </button>
         <button
           type="button"
@@ -218,12 +212,11 @@ export function AssistantTurnFooter({
           <Info className="size-3.5 text-secondary" aria-hidden="true" />
           <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
         </button>}
-        {checklist}
-        {compact && branchCount > 0 && <p className="px-2 py-1.5 text-secondary">{t("branchCount", { count: branchCount })}</p>}
+
       </>}
     </MessageActions>
   );
-  if (compact) return menu;
+  if (compact) return <>{menu}{branchCount > 0 && <span className="inline-flex items-center gap-1 text-muted" title={t("branchCount", { count: branchCount })}><GitBranch aria-hidden className="size-3" />{branchCount}</span>}</>;
 
   return (
     <div className="space-y-2 pt-1">
@@ -240,6 +233,7 @@ export function AssistantTurnFooter({
             <RotateCcw className="size-3.5" aria-hidden="true" />
           </Button>
           {menu}
+          <span className="text-muted">{timestamp}</span>
           {branchCount > 0 && (
             <span className="ml-1 inline-flex items-center gap-1 rounded-full border border-hairline bg-subtle px-2 py-0.5 text-[11px] text-secondary tabular-nums">
               <GitBranch className="size-3" aria-hidden="true" />

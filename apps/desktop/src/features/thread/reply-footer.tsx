@@ -1,5 +1,6 @@
 import { ArrowUpRight, Check, ChevronRight } from "lucide-react";
-import type { Run } from "@workloom/contracts";
+import { MessageMore } from "./message-more";
+import type { LivePlan, Run } from "@workloom/contracts";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
@@ -24,8 +25,8 @@ export function ReplyRunSummary({ run, duration, onOpen }: {
   </div>;
 }
 
-export function ReplyCompletionLine({ bodyAction, actions, files, duration, compactDuration, onOpen }: {
-  bodyAction?: ReactNode;
+export function ReplyCompletionLine({ bodyAction, plan, finishedAt, actions, files, duration, compactDuration, onOpen }: {
+  bodyAction?: ReactNode; plan?: LivePlan | undefined; finishedAt?: string;
   actions: (diffShortcut?: TurnFooterFiles["onOpenDiff"]) => ReactNode;
   files?: TurnFooterFiles | undefined;
   duration: string | null; compactDuration: string | null; onOpen: () => void;
@@ -44,18 +45,18 @@ export function ReplyCompletionLine({ bodyAction, actions, files, duration, comp
   }, [files?.onOpenDiff, files?.viewDiff]);
   const label = [t("runDetails"), t("reviewRunDone"), duration].filter(Boolean).join(" · ");
   return <div className="@container/turn-footer">
-    <div ref={row} data-reply-completion="" className="flex min-w-0 items-center gap-0.5 text-xs text-secondary">
-      {bodyAction}
-      {actions(diffInMenu ? files?.onOpenDiff : undefined)}
-      <span aria-hidden className="min-w-0 flex-1" />
-      {files?.toggle}
-      {!diffInMenu && files?.viewDiff}
-      <Button native data-review="" size="xs" aria-label={label} title={label} onClick={onOpen}
-        className="min-h-8 gap-1 whitespace-nowrap px-1.5 tabular-nums @max-[340px]/turn-footer:px-1">
-        <Check aria-hidden className="size-3 shrink-0 text-sage" />
-        {compactDuration ?? t("runDetails")}
-        <ChevronRight aria-hidden className="size-3 shrink-0 @max-[340px]/turn-footer:hidden" />
-      </Button>
+    <div ref={row} data-reply-completion="" className="min-w-0">
+      <MessageMore bodyAction={bodyAction} finishedAt={finishedAt} plan={plan}
+        actions={actions(diffInMenu ? files?.onOpenDiff : undefined)} review={<>
+          {files?.toggle}
+          {!diffInMenu && files?.viewDiff}
+          <Button native data-review="" size="xs" aria-label={label} title={label} onClick={onOpen}
+            className="min-h-8 gap-1 whitespace-nowrap px-1.5 tabular-nums @max-[340px]/turn-footer:px-1">
+            <Check aria-hidden className="size-3 shrink-0 text-sage" />
+            {compactDuration ?? t("runDetails")}
+            <ChevronRight aria-hidden className="size-3 shrink-0 @max-[340px]/turn-footer:hidden" />
+          </Button>
+      </>} />
     </div>
     {files?.panel}
   </div>;
