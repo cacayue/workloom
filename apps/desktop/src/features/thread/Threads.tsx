@@ -63,7 +63,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
-  const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
+  const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
@@ -313,7 +313,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
             action={action} motionSuppressed={motionSuppressed} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
             message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
-            recovery={recoverable && !recoveryId ? <WorkspaceRecovery targets={targets}
+            keepWorkspaceRecovery={workspaceProbeFailed || chooserOpen}
+            recovery={recoverable && !recoveryId ? <WorkspaceRecovery targets={targets} probeFailed={workspaceProbeFailed}
               pending={pending === "bind"} onChooserChange={open => setChooserThread(open ? id : undefined)}
               targetsLoading={roots.some(root => root.isFetching) || (!!project && slotsRead.isFetching)}
               retryTargets={failedRoots.length || slotsFailed ? () => {

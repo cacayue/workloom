@@ -336,7 +336,7 @@ export interface ConnectedComposerExecution {
 }
 
 export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
-  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, recovery, workspaceInvalid = false, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   draftSession?: TiptapComposerProps["draftSession"];
   previousMode?: RuntimeMode | undefined;
   frozenAttachments?: readonly AttachmentRef[] | undefined;
@@ -380,6 +380,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   message: ReactNode;
   worktreeIssue: string;
   workspaceInvalid?: boolean;
+  keepWorkspaceRecovery?: boolean;
   recovery?: ReactNode;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
@@ -494,7 +495,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     };
   }, []);
 
-  const recoveryShown = !!recovery && (workspaceInvalid || target.workspaceFailed);
+  const recoveryShown = !!recovery && (workspaceInvalid || keepWorkspaceRecovery || target.workspaceFailed);
   const sameWorkspaceFailure = (workspaceInvalid && !target.failed) || target.workspaceFailed;
   const visibleReasons = sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed) ? target.referenceReasons : target.reasons;
   const visibleReadFailure = target.failed && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));

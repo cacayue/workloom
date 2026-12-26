@@ -10,7 +10,7 @@ export type RecoveryTarget = {
   path: string;
 };
 
-export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, error, onConfirm, onReceipt, targetsLoading, onChooserChange, retryTargets }: {
+export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, error, onConfirm, onReceipt, targetsLoading, onChooserChange, retryTargets, probeFailed }: {
   targets: readonly T[];
   pending: boolean;
   error?: React.ReactNode | undefined;
@@ -18,6 +18,7 @@ export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, 
   onReceipt?: (() => void) | undefined;
   retryTargets?: (() => void) | undefined;
   targetsLoading?: boolean;
+  probeFailed?: boolean;
   onChooserChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -32,7 +33,7 @@ export function WorkspaceRecovery<T extends RecoveryTarget>({ targets, pending, 
 
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-surface px-3 py-2">
-      <p role="alert" className="text-xs text-amber">{t(onReceipt ? "recoveryUnknownReceipt" : "recoveryWorkspaceUnavailable")}</p>
+      <p role="alert" className="text-xs text-amber">{t(onReceipt ? "recoveryUnknownReceipt" : probeFailed ? "recoveryWorkspaceProbeFailed" : "recoveryWorkspaceUnavailable")}</p>
       <Button size="xs" variant="outline" onClick={onReceipt ? onReceipt : () => changeOpen(true)}>
         {t(onReceipt ? "recoveryCheckReceipt" : "recoveryChooseWorkspace")}
       </Button>
