@@ -117,4 +117,4 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ### 本轮历史与当前任务
 
-[对话流](conversation-stream.tsx)保留各段正文和搜索锚点。[顶部摘要和实时任务](latest-process.tsx)共用本轮数据：顶部显示耗时与历史动作，底部仅在执行中显示当前任务。计划取自当前运行的实时快照，无计划时只显示动作；审批、停止请求与终态不再显示运行中任务。任务栏停止复用当前运行的取消入口，不按点击时最新线程另行查找目标。
+[对话流](conversation-stream.tsx)保留各段正文和搜索锚点。[实时状态行](latest-process.tsx)在回复下方显示阶段、当前步骤或工具动作和耗时，展开可查计划和调用。新运行等待启动显示「准备中」，与等待上一轮结束的后续消息分开。停止操作由输入框提供；翻阅历史时保留返回和停止入口。

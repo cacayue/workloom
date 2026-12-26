@@ -1,4 +1,3 @@
-import { MessageMore } from "./message-more";
 import { Collapsible } from "@base-ui/react/collapsible";
 import {
   AlertCircle,
@@ -128,11 +127,6 @@ export function TaskProgressCard({
     return null;
   }
 
-  if (hasPlan && isRunning && showSpinner && !historicalLabel) {
-    return <section aria-label={t("taskProgressLabel")} data-attempt-id={attemptId} data-plan-revision={planRevision}>
-      <MessageMore running plan={plan} review={onStop && <Button size="xs" variant="outline" onClick={onStop}>{t("progressStop")}</Button>} />
-    </section>;
-  }
 
   let summaryText: string;
   let collapsedAction: string | undefined;

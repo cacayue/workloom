@@ -191,6 +191,7 @@ function CallDetailsRow({
 }
 
 export function ProcessTrace({
+  compact = false,
   entries,
   durationLabel,
   runStatus,
@@ -205,6 +206,7 @@ export function ProcessTrace({
   deferred = false,
   extraFooter,
 }: {
+  compact?: boolean;
   entries: readonly ProcessTraceEntry[];
   durationLabel: ReactNode;
   runStatus: TaskRunStatus;
@@ -285,8 +287,8 @@ export function ProcessTrace({
         }
         pulse={showSweep}
       />
-      <span className="tabular-nums">{durationLabel}</span>
-      {callCount > 0 && (
+      {compact ? durationLabel : <span className="tabular-nums">{durationLabel}</span>}
+      {!compact && callCount > 0 && (
         <span className="text-xs text-muted tabular-nums">
           · {t("processStepsCount", { count: callCount })}
         </span>
@@ -295,12 +297,12 @@ export function ProcessTrace({
   );
 
   return (
-    <div className="border-b border-hairline pb-2 text-sm text-secondary">
+    <div className={compact ? "text-sm text-secondary" : "border-b border-hairline pb-2 text-sm text-secondary"}>
       <div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {expandable ? (
             <button type="button" aria-expanded={expanded} aria-controls={hasOpened ? panelId : undefined}
-              onClick={() => onExpandedChange(!expanded)} className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
+              style={compact ? { width: "100%", minWidth: 0 } : undefined} onClick={() => onExpandedChange(!expanded)} className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
               {headerContent}
               <ChevronDown
                 aria-hidden
@@ -308,7 +310,7 @@ export function ProcessTrace({
               />
             </button>
           ) : (
-            <span className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm">
+            <span style={compact ? { width: "100%", minWidth: 0 } : undefined} className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm">
               {headerContent}
             </span>
           )}
