@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: open
+status: verifying
 ref: https://github.com/cacayue/workloom/issues/601
 ---
 
@@ -23,3 +23,8 @@ ref: https://github.com/cacayue/workloom/issues/601
 基线 eea75d04。原图双告警、双加载；源码可并显，具体请求时序待隔离 Host 核实。P4 已停止新登记。
 
 候选、未覆盖范围与后续验收见 [工作区恢复候选与剩余验收](../plans/2026-12-26-feedback-recovery/review.md)。
+
+
+人工签字：工作区恢复 `ba2c72ef`、正文/设置读态 `f506f4aa`、Provider 修订 `7ebe788e`。正式接线：`d11f5c37`、`1eed9c45`、`7461cf76`。
+
+隔离 Host 读回：原目录可用时拒绝换绑；移走独立工作树后 snapshot 与 changes 均为 HTTP 200；失效的新目标返回 409 且不改原绑定；合法换绑返回 200，仍只有原 Run、零新增派发。现有全套测试 436 项通过。独立桌面验收还需核对草稿、引用与 Diff、撤权及迟到响应；Gemini 扫描和 PR 按计划由交付负责人执行。
