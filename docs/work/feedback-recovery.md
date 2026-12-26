@@ -21,3 +21,5 @@ ref: https://github.com/cacayue/workloom/issues/601
 ## 验收证据
 
 基线 eea75d04。原图双告警、双加载；源码可并显，具体请求时序待隔离 Host 核实。P4 已停止新登记。
+
+候选、未覆盖范围与后续验收见 [工作区恢复候选与剩余验收](../plans/2026-12-26-feedback-recovery/review.md)。
