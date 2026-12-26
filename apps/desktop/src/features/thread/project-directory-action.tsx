@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { projectCommands } from "./api";
 import { formatApiFailure } from "./thread-failure";
 
-export function ProjectDirectoryAction({ project, recovery = false }: { project: Project; recovery?: boolean }) {
+export function ProjectDirectoryAction({ project, recovery = false, visible = true, collapsed = false }: {
+  project: Project; recovery?: boolean; visible?: boolean; collapsed?: boolean;
+}) {
   const { t } = useTranslation("workbench");
   const { t: errors } = useTranslation("errors");
   const client = useQueryClient();
@@ -29,9 +31,16 @@ export function ProjectDirectoryAction({ project, recovery = false }: { project:
       setPath("");
     }
   }
-  if (path === null) return <Button size="xs" variant="outline" disabled={save.isPending} onClick={() => void choose()}>
-    {t(recovery ? "recoverProjectRoot" : "changeProjectRoot")}
-  </Button>;
+  if (path === null) {
+    if (!visible) return null;
+    const button = <Button size="xs" variant="outline" disabled={save.isPending} onClick={() => void choose()}>
+      {t(recovery ? "recoverProjectRoot" : "changeProjectRoot")}
+    </Button>;
+    return collapsed ? <details className="mt-1 text-xs text-secondary">
+      <summary className="cursor-pointer">{t("inputRecovery")}</summary>
+      {button}
+    </details> : button;
+  }
   return <span className="flex min-w-0 basis-full flex-wrap items-center gap-2 text-xs text-secondary">
     <span className="w-full break-all">{t("changeRootFrom", { path: project.workspaceRoot })}</span>
     <Input aria-label={t("newProjectRoot")} placeholder={t("newProjectRoot")} value={path}

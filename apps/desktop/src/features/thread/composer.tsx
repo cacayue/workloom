@@ -509,17 +509,13 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
       {(visibleReasons.length > 0 || visibleReadFailure) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
         {visibleReasons.join(" · ") || t("targetUnavailable")}
-        {visibleReadFailure && target.unavailable && project && !thread?.worktreeId &&
-          <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />}
         {visibleReadFailure && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
       </p>}
-      {recoveryShown && <div id={issueId} className="mb-2">
-        {recovery}
-        {target.unavailable && project && !thread?.worktreeId && <details className="mt-1 text-xs text-secondary">
-          <summary className="cursor-pointer">{t("inputRecovery")}</summary>
-          <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />
-        </details>}
-      </div>}
+      {recoveryShown && <div id={issueId} className="mb-2">{recovery}</div>}
+      {/* Focus refetch clears the error while the native picker returns. Keep its owner mounted. */}
+      {project && project.status !== "archived" && !thread?.worktreeId && !unconfirmed && <ProjectDirectoryAction key={project.id + project.workspaceRoot}
+        project={project} recovery visible={target.unavailable || !!branchControl?.rootUnavailable}
+        collapsed={recoveryShown} />}
       {!recoveryShown && worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : allowed.length ? t("permissionConflict", {
