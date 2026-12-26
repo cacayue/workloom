@@ -231,10 +231,10 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
   return <>
     {(!inspection || inspection.returnToReview) && threadId && reviewOutlet?.node?.dataset.reviewOwner === threadId && createPortal(
       <div hidden={!!inspection} className={inspection ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-        {denied ? <p className="p-4">{t("inspectUnavailable")}</p> :
-          <Suspense fallback={<ConversationLoading className="block p-4 text-xs text-secondary" />}>
+        {denied ? <p className="p-4">{t("inspectUnavailable")}</p> : tail &&
+          <Suspense fallback={tail ? <ConversationLoading className="block p-4 text-xs text-secondary" /> : null}>
             <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
-              providers={props.providers} disconnected={!!props.error} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} />
+              providers={props.providers} disconnected={!!props.offline} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} />
           </Suspense>}
       </div>,
       reviewOutlet.node,
@@ -248,7 +248,7 @@ export function TranscriptReader({ threadId, projectId, sideGutter, banners, sna
         {page.isError && <Button size="xs" disabled={page.isFetching} onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
         <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} stopRun={offset === undefined ? stopRun : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
-          offline={!!props.error}
+          offline={props.offline}
           onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
         {offset !== undefined && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>

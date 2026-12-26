@@ -613,9 +613,10 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     memberSelectionUnresolved: directoryPending || (!!memberDirectory.error && !isAccessDenied(memberDirectory.error)),
     actionError: restricted.size || isAccessDenied(memberDirectory.error) ? <Banner role="alert" tone="amber">
       {tWorkbench("decisionMemberRevoked")} <Button size="sm" onClick={() => void retryAccess(threadId)}>{tWorkbench("decisionRetry")}</Button>
-    </Banner> : (actionError || result.error || deliveryLoadError || memberDirectory.error)
-      ? <Banner role="alert" tone="amber">{actionError || message(result.error ?? deliveryLoadError ?? memberDirectory.error)}
-          {(memberDirectory.isError || deliveryLoadError) && <Button size="sm" onClick={() => {
+    </Banner> : (actionError || result.error || deliveryLoadError || memberDirectory.error || stream.delegationError)
+      ? <Banner role="alert" tone="amber">{actionError || message(result.error ?? deliveryLoadError ?? memberDirectory.error ?? stream.delegationError)}
+          {(memberDirectory.isError || deliveryLoadError || !!stream.delegationError) && <Button size="sm" onClick={() => {
+            if (stream.delegationError) stream.retryDelegations();
             if (memberDirectory.isError) void memberDirectory.refetch();
             for (const item of deliveryQueries) if (item.isError && !isMemberReadRejected(item.error)) void item.refetch();
           }}>{tWorkbench("decisionRetry")}</Button>}

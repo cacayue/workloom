@@ -10,7 +10,7 @@ type Usage = Extract<Entry["sample"], { kind: "usage" }>;
 export function useConversationInsights({ threadId, projectId }: { threadId: string; projectId: string | null | undefined }, read: InsightsReader, revision: string, disconnected: boolean) {
   const [head, setHead] = useState<ConversationInsightsPage>();
   const [older, setOlder] = useState<ConversationInsightsPage[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
+  const [status, setStatus] = useState<"waiting" | "loading" | "ready" | "error" | "unavailable">("waiting");
   const [failedBefore, setFailedBefore] = useState<number>();
   const pending = useRef<AbortController | null>(null);
   const revoke = useCallback(() => {
@@ -61,7 +61,7 @@ export function useConversationInsights({ threadId, projectId }: { threadId: str
     return () => window.clearTimeout(timer);
   }, [disconnected, fetchPage, older.length, recording, status]);
   const nextBefore = (older.at(-1) ?? head)?.nextBefore ?? null;
-  return { head, older, nextBefore, status, headFailed: status === "error" && failedBefore === undefined, revoke,
+  return { head, older, nextBefore, status: projectId === undefined ? "waiting" as const : status, headFailed: status === "error" && failedBefore === undefined, revoke,
     loadMore: () => { if (nextBefore !== null) void fetchPage(nextBefore); },
     retry: () => void fetchPage(failedBefore) };
 }

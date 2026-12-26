@@ -2,7 +2,7 @@ import { isAccessDenied } from "@/api/member-access";
 import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { checkedHistory, HISTORY_PAGE, onHistoryDenied, threads } from "./api";
 import { ApiClientError, openThreadPage } from "@/api/orpc-client";
@@ -62,7 +62,14 @@ export function useThreadAdmission(id: string | undefined) {
     );
     return () => { stop(); controller.abort(); };
   }, [id, pending]);
-  return state;
+  const retry = useCallback(() => {
+    if (opening?.id === id) {
+      opening?.controller.abort();
+      opening = undefined;
+    }
+    setState({ id, ready: false, error: null });
+  }, [id]);
+  return useMemo(() => ({ ...state, pending, retry }), [state, pending, retry]);
 }
 
 export function beginThreadOpen(id: string | undefined, navigate: () => void, onRemoved: () => void) {
@@ -95,8 +102,12 @@ export function beginThreadOpen(id: string | undefined, navigate: () => void, on
   }, () => {
     // A denied reader is removed by the index. Transport failures use the normal error UI.
     if (opening === request) {
-      if (controller.signal.aborted) onRemoved();
-      else navigate();
+      if (!controller.signal.aborted) {
+        navigate();
+        requestAnimationFrame(release);
+        return;
+      }
+      onRemoved();
     }
     release();
   });
@@ -155,6 +166,8 @@ export function useThreadStream(id: string | undefined, active: boolean) {
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
     ? { cause: errorState.cause }
     : null;
+  const [delegationFailure, setDelegationFailure] = useState<{ session: number; cause: unknown }>();
+  const retryDelegations = useRef<() => void>(() => {});
   const retryBoard = useRef<() => void>(() => {});
   const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
   useEffect(() => {
@@ -242,6 +255,21 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         }
       }
     }
+    async function readDelegations() {
+      try {
+        await refreshDelegations(id!, signal);
+        if (!signal.aborted) setDelegationFailure(undefined);
+      } catch (cause) {
+        if (signal.aborted) return;
+        if (isAccessDenied(cause) || isThreadNotFound(cause)) {
+          setError({ cause });
+          clearView(id, client);
+          return;
+        }
+        setDelegationFailure({ session: activeSession, cause });
+      }
+    }
+    retryDelegations.current = () => void readDelegations();
     function connect() {
       const cached = current();
       if (!cached || signal.aborted) return;
@@ -344,7 +372,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
                 snapshot.inputs?.some(input => input.id === change.run.inputId && input.executionMentions?.some(entry => entry.kind === "target")) ||
                 snapshot.systemMarkers?.some(({ marker }) => marker.markerKind === "delegation_requested" && marker.inputId === change.run.inputId)
               )) {
-              void refreshDelegations(id!, signal).catch(() => { if (!signal.aborted) void read(); });
+              void readDelegations();
             }
           }
         } else if (event.type === "live.terminal") {
@@ -386,6 +414,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const close = () => {
       retryBoard.current = () => {};
       refreshRef.current = () => {};
+      retryDelegations.current = () => {};
       session.boardRequest?.abort();
       controller.abort();
       session.source?.close();
@@ -412,6 +441,8 @@ export function useThreadStream(id: string | undefined, active: boolean) {
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
     retryBoard: useCallback(() => retryBoard.current(), []),
+    delegationError: active && view && delegationFailure?.session === activeSession ? delegationFailure.cause : undefined,
+    retryDelegations: useCallback(() => retryDelegations.current(), []),
     snapshot: view?.snapshot, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
