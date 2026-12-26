@@ -340,7 +340,7 @@ export function ProcessTrace({
   );
 
   return (
-    <div className={compact ? "text-sm text-secondary" : "border-b border-hairline pb-2 text-sm text-secondary"}>
+    <div data-process-trace="" className={compact ? "text-sm text-secondary" : "border-b border-hairline pb-2 text-sm text-secondary"}>
       <div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {expandable ? (
