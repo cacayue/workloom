@@ -121,8 +121,12 @@ export class LiveStreamHub {
       const aggregate = call.detail?.output;
       const output = event.type === "command_output.delta" ? (streamed ?? "") + event.delta
         : aggregate && (!streamed || aggregate.includes(streamed)) ? aggregate : streamed ?? aggregate;
+      const tail = output !== undefined ? truncateUtf8Tail(output, MAX_TOOL_OUTPUT_TAIL_BYTES) : undefined;
       const merged = { ...old, ...call, ...((old?.detail || call.detail || output !== undefined) && {
-        detail: { ...old?.detail, ...call.detail, ...(output !== undefined && { output: truncateUtf8Tail(output, MAX_TOOL_OUTPUT_TAIL_BYTES) }) },
+        detail: { ...old?.detail, ...call.detail, ...(tail !== undefined && {
+          output: tail, outputTruncated: tail !== output || (event.type === "command_output.delta" || output !== aggregate)
+            && old?.detail?.outputTruncated === true,
+        }) },
       }) };
       if (index < 0) calls.push(merged);
       else calls[index] = merged;

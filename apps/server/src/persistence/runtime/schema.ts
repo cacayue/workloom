@@ -1,3 +1,4 @@
+import type { ThreadToolCall } from "@workloom/contracts";
 import type { UsageObservation } from "../../shared/ports/runtime-stores.ts";
 import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
@@ -67,6 +68,7 @@ export const externalMessages = sqliteTable("external_messages", {
 }, t => [primaryKey({ columns: [t.batch, t.id] })]);
 
 export const conversationTools = sqliteTable("conversation_tools", {
+  summary: text("summary", { mode: "json" }).$type<Pick<ThreadToolCall, "actionKind" | "title" | "detail">>(),
   importBatch: text("import_batch"),
   attemptId: text("attempt_id").notNull().references((): AnySQLiteColumn => attempts.id, { onDelete: "cascade" }),
   toolId: text("tool_id").notNull(),
