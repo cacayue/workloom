@@ -235,7 +235,6 @@ interface StorySceneProps {
   readonly corrupt?: boolean;
   readonly envLocked?: boolean;
   readonly initialProjectId?: string;
-  readonly detectionFailureBanner?: boolean;
   readonly recoveryScene?: "worktrees" | "first-worktree-read" | "offline" | "stale";
 }
 
@@ -243,7 +242,6 @@ export function SettingsPageStoryScene({
   providerScene,
   workspaceScene,
   recoveryScene,
-  detectionFailureBanner = false,
   initialSection = "general",
   corrupt = false,
   envLocked = false,
@@ -467,7 +465,7 @@ export function SettingsPageStoryScene({
           general={general}
           generalEnvLocks={generalEnvLocks}
           providers={{ ...providers, controls: {
-            drivers: validatedProviders.drivers!, feedback, detectionFailureBanner,
+            drivers: validatedProviders.drivers!, feedback,
             refresh: id => {
               const ids = id ? [id] : providers.instances.filter(i => i.enabled).map(i => i.instanceId);
               function mark(status: "pending" | "success") {

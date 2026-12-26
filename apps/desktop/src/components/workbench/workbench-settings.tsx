@@ -18,7 +18,7 @@ import type {
   SettingsPageCallbacks,
   SettingsSectionId,
 } from "@/components/workbench/settings-types";
-import { useHostStatus } from "@/features/host/api";
+import { healthQueryOptions, useHostStatus } from "@/features/host/api";
 import type { InstanceControls } from "./provider-instance-controls";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -81,6 +81,7 @@ export function WorkbenchSettings({
   return (
     <OpenSettings
       {...props}
+      snapshot={snapshot}
       data={snapshot.data}
       change={change}
     />
@@ -91,9 +92,11 @@ function OpenSettings({
   projectsWaiting,
   rows,
   data,
+  snapshot,
   change,
 }: Props & {
   data: SettingsSnapshot;
+  snapshot: ReturnType<typeof useSettings>["snapshot"];
   change: ReturnType<typeof useSettings>["change"];
 }) {
   const { t } = useTranslation("workbench");
@@ -210,12 +213,22 @@ function OpenSettings({
     scratch: "storageScratchDesc",
     worktrees: "storageWorktreesDesc",
   } as const;
-  const message = error ?? action.error ?? branches.remove.error ?? (section === "providers" ? refresh.error ?? catalog.error
+  const offline = hostStatus === "offline";
+  const reloadFailed = change.isError && change.variables === "reload";
+  const message = (reloadFailed ? null : error) ?? action.error ?? (section === "providers" ? catalog.error
     : section === "system" ? storage.error : null);
   return (
     <SettingsModal
-      pending={busy || refresh.isPending || action.isPending || branches.remove.isPending}
-      feedback={message?.message}
+      pending={busy || action.isPending || branches.remove.isPending}
+      feedback={offline ? undefined : message?.message}
+      refreshIssue={offline || snapshot.isError || reloadFailed ? {
+        kind: offline ? "offline" : "stale",
+        retry: () => {
+          if (offline) void client.refetchQueries({ queryKey: healthQueryOptions().queryKey });
+          if (reloadFailed) update("reload");
+          else void snapshot.refetch();
+        },
+      } : undefined}
       open
       onOpenChange={ui.setSettingsOpen}
       activeSection={section}
@@ -270,15 +283,15 @@ function OpenSettings({
           busySlots: new Set(running.flatMap((r) => r.worktreeId ?? [])),
           ...(project.id === id && { dirtySlots: new Set(
             branches.slots.data?.filter((sl) => sl.dirty).map((sl) => sl.id),
-          ),
+          ), }),
           projectGit: branches.overview.data,
-          slotsStatus: branches.slots.isPending
-            ? t("worktreesLoading")
-            : (branches.slots.error?.message ??
-              (branches.remove.data?.branchPreservedReason === "unmerged"
-                ? t("workspaceKeptBranch")
-                : "")),
-          actionError: message?.message }),
+          ...(project.id === id && {
+            slotsStatus: branches.slots.isFetching && !branches.slots.data ? t("worktreesLoading")
+              : branches.remove.data?.branchPreservedReason === "unmerged" ? t("workspaceKeptBranch") : undefined,
+            slotsReadFailure: branches.slots.isError && !offline
+              ? { hasPrevious: !!branches.slots.data, retry: () => void branches.slots.refetch() } : undefined,
+            actionError: branches.remove.error?.message,
+          }),
         };
       })}
       system={{
