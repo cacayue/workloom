@@ -7,7 +7,7 @@ import type { RespondProposalFn } from "./proposal-card";
 export const DelegationContext = createContext<(TaskControls &
   NonNullable<ThreadSnapshotWithHistory["delegations"]> & {
     dock: ReactNode;
-    decisions?: { deliveries: ReactNode };
+    managesDecisions?: boolean;
     originalMemberAccess?: { restricted: Pick<ReadonlySet<string>, "has">; revoke: (id: string) => void };
     members?: readonly DelegationMemberSummary[] | undefined;
     identityByChild?: ReadonlyMap<string, MemberIdentityMeta> | undefined;

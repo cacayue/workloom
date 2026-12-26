@@ -228,7 +228,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
-          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} sideGutter={sideGutter} banners={<>{banners}{!queueInTranscript && delegation?.decisions?.deliveries}</>} onForked={thread?.archivedAt ? undefined : onForked}
+          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} sideGutter={sideGutter} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
             onQuote={text => {
               const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
               const doc = composer.chipDoc;
@@ -242,7 +242,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         composerLead={
           <>
             {delegation?.dock}
-            {!delegation?.decisions && (requests.length > 0 || (snapshot?.requestDecisions?.length ?? 0) > 0) && (
+            {!delegation?.managesDecisions && (requests.length > 0 || (snapshot?.requestDecisions?.length ?? 0) > 0) && (
               <RuntimeRequestDock pendingApproval={requests.some(request => request.kind === "approval")}>
                 {requests.length > 1 && (
                   <p className="px-1 text-xs font-medium text-secondary">

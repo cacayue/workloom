@@ -25,5 +25,3 @@ export function closeVisibleRunReview(threadKey: string): boolean {
   close.click();
   return true;
 }
-
-export const ReviewRun = createContext<string | null>(null);

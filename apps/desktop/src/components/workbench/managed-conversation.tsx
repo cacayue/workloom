@@ -682,8 +682,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       }
       return false;
     } : undefined,
-    renderParent: (dock, onInspect, deliveries, pending) => <DelegationContext.Provider value={{
-      decisions: { deliveries },
+    renderParent: (dock, onInspect, pending) => <DelegationContext.Provider value={{
+      managesDecisions: true,
       originalMemberAccess: { restricted, revoke }, items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
       members, identityByChild, unreadByChild, activeMemberChildId,
       results, requests: pending, cancellingIds: cancelling, onCancel: canManage ? cancel : undefined, onInspect,

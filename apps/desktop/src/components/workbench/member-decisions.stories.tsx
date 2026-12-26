@@ -17,12 +17,16 @@ const [project] = projectsContract.list["~orpc"].outputSchema!.parse([{
   id: row.projectId, name: "Release notes", workspaceRoot: "/workspace/docs", status: "active", repositoryIdentity: null,
 }]);
 
-type Scene = "ready" | "error" | "loading" | "revoked" | "race" | "read" | "long" | "slow" | "mixed";
+type Scene = "history" | "ready" | "error" | "loading" | "revoked" | "race" | "read" | "long" | "slow" | "mixed";
 function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene }) {
+  const history = scene === "history";
   const en = useTranslation().i18n.language.startsWith("en");
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { enabled: false } } }));
   const [hidden, withdraw] = useState<string>();
-  const [messages] = useState(() => [
+  const [messages] = useState(() => history ? [
+    parentMessage("user", "请独立验收输入框修复，核对合入版本。"),
+    parentMessage("assistant", "20 组输入全部通过，空白换行不再触发命令。当前安装版尚未更新。"),
+  ] : [
     parentMessage("user", en ? "Check both openings before publishing the release notes." : "请核对两份发布说明的开篇，先不要发布。"),
     parentMessage("assistant", (en ? [
       "The first draft opens with the changes readers will see. The second starts with a migration example.",
@@ -58,14 +62,14 @@ function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene
   const key = (id: string, attempt: string, request: string) => JSON.stringify([id, attempt, request]);
   const parent = threadsContract.snapshot["~orpc"].outputSchema!.parse({
     thread: { ...row, id: "export" }, throughSeq: event, bindings: [], runs: [], attempts: [], history: null,
-    pendingRequests: count && !done.includes(key("export","parent","X")) ? [{ ...input, attemptId: "parent",
+    pendingRequests: !history && count && !done.includes(key("export","parent","X")) ? [{ ...input, attemptId: "parent",
       prompt: en ? "Read the internal release checklist?" : "允许读取内部发布清单吗？" }] : [],
   });
   const tasks = Array.from({ length: count }, (_,i) => {
-    const waiting = i === 0 || (["race","slow","mixed"].includes(scene) && i === 1);
-    const result = !waiting && (i === 1 || i === 2);
-    const task = waiting ? blocked : base[result ? i - 1 : 2]!;
-    const thread = "child-" + i;
+    const waiting = !history && i === 0 || (["race","slow","mixed"].includes(scene) && i === 1);
+    const result = history || !waiting && (i === 1 || i === 2);
+    const task = waiting ? blocked : base[history ? 0 : result ? i - 1 : 2]!;
+    const thread = history ? "child-review" : "child-" + i;
     const attempt = "attempt-" + i + ((i === 0 || scene === "mixed" && i === 1) && event >= 2 ? "-new" : "");
     const request = i === 0 && event === 3 ? "Y" : "X";
     const prompt = i ? en ? "Read the glossary?" : "允许读取术语表吗？" : event === 3 ? en ? "Write docs/guide.md instead?" : "改为写入 docs/guide.md 吗？" : event >= 2
@@ -76,14 +80,14 @@ function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene
     if (inserted && !i) pendingRequests.unshift({ ...input, id: "insert", attemptId: attempt,
       prompt: en ? "Read the appendix?" : "允许读取附录吗？" });
     return delegationSummarySchema.parse({ ...task, id: "task-" + i, childThreadId: thread, handle: "member-" + i,
-      title: scene === "long" && !i ? (en ? "International release notes and accessibility review " : "国际化发布说明与无障碍核查").repeat(5) : names[i] ?? (en ? "Reviewer " : "核查成员 ") + (i+1),
-      taskSummary: en ? "Check the public release notes against the internal draft." : "核对公开发布说明与内部原稿的差异。",
+      title: history ? "独立验真 #603" : scene === "long" && !i ? (en ? "International release notes and accessibility review " : "国际化发布说明与无障碍核查").repeat(5) : names[i] ?? (en ? "Reviewer " : "核查成员 ") + (i+1),
+      taskSummary: history ? ["检查空白换行是否触发命令", "复验修复后的 20 组输入", "核对合入版本与验收版本"][i] : en ? "Check the public release notes against the internal draft." : "核对公开发布说明与内部原稿的差异。",
       createdAt: new Date(Date.parse(base[0]!.createdAt) + i).toISOString(),
       boundRunId: "run-" + i, boundAttemptId: attempt, runtimeMode: waiting ? "approval-required" : "read-only",
       status: i === 11 ? "cancelled" : waiting && !pendingRequests.length ? "running" : task.status,
       blockedReason: pendingRequests.length ? "awaiting_request" : null, pendingRequests: scene === "mixed" && i === 1 ?
         [{ ...input, id: "question", attemptId: attempt, kind: "user_input", questions: [{ id: "intro", prompt: event >= 2 ? en ? "Who is the appendix for?" : "附录面向哪些读者？" : en ? "Who is the opening for?" : "开篇面向哪些读者？" }] }] : pendingRequests,
-      ...(result && { resultDisposition: {
+      ...(history ? {} : result && { resultDisposition: {
         disposition: i === 1 ? "adopted" : "pending_review",
         note: i === 1 ? en ? "Release notes · opening" : "发布说明 · 开篇" : en ? "Alternative opening" : "备选开篇",
         recordedAt: task.updatedAt } }) });
@@ -93,7 +97,13 @@ function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene
     resultReady: false, status: "running", consumptionState: null, settledAt: null }));
   const results = Object.fromEntries(tasks.filter(task => task.resultReady).map(task => [task.id, delegationResultViewSchema.parse({
     delegationId: task.id, handle: task.handle, status: task.status, resultReady: true, refs: [],
-    body: task.id === "task-1" ? en ? "Start with the changes readers can see.\n\n  git status\n  git diff" : "先介绍读者可以直接看到的变化。\n\n  git status\n  git diff" :
+    ...(history && task.id === "task-2" && { deliverables: [{
+      kind: "file", ref: "composer-inline-triggers.md", source: "checkpoint", status: "added",
+      delegationId: task.id, childThreadId: task.childThreadId, boundRunId: task.boundRunId, boundAttemptId: task.boundAttemptId,
+    }] }),
+    body: history ? task.id === "task-0" ? "首次检查发现空白换行会触发命令。" :
+      task.id === "task-1" ? "修复后 20 组输入全部通过。" : "合入版本与验收版本一致。" :
+      task.id === "task-1" ? en ? "Start with the changes readers can see.\n\n  git status\n  git diff" : "先介绍读者可以直接看到的变化。\n\n  git status\n  git diff" :
       en ? "Start with a short migration example.\n\nKeep the previous settings." : "先给出一个简短的迁移示例。\n\n保留原有设置。" })]));
   const visible = tasks.filter(task => task.childThreadId !== hidden);
   const members = [...new Set(visible.map(task => task.childThreadId))].map(thread => {
@@ -141,12 +151,12 @@ function Example({ count = 6, scene = "ready" }: { count?: number; scene?: Scene
           pendingRequests: readMode === "gone" ? [] : source.pendingRequests });
       }}
       showHeader members={members} conversations={conversations} providers={[provider]} project={project}
-      renderParent={(dock,inspect,content) => <StoryDelegationParent project={project} providers={[provider]}
+      renderParent={(dock,inspect) => <StoryDelegationParent project={project} providers={[provider]}
         model={{ instanceId: provider.instanceId, model: provider.models[0]!.slug, options: [] }} tasks={visible} events={inserted ? [...messages,process] : messages}
         results={results} cancellingIds={new Set()} requests={[]} agents={STORY_AGENTS} fileState={{ status: "unbound" }}
-        dock={dock} content={content} onInspect={inspect} onCancel={scene === "read" ? undefined : () => {}} />}
+        dock={dock} onInspect={inspect} onCancel={scene === "read" ? undefined : () => {}} />}
       tasks={reverse ? [...visible].reverse() : visible} results={results} retry={() => change("ready")}
-      title={en ? "Release notes" : "核对发布说明"} {...(scene !== "read" && { respond: async (thread,id,body) => {
+      title={history ? "输入框修复验收" : en ? "Release notes" : "核对发布说明"} {...(scene !== "read" && { respond: async (thread,id,body) => {
         const target = key(thread,body.attemptId,id);
         record(previous => previous + target + (body.kind === "approval" ? body.decision : ""));
         if (scene === "slow") await new Promise(resolve => window.setTimeout(resolve, 2400));
@@ -175,3 +185,5 @@ export const Revoked: Story = { args: { scene: "revoked" } };
 
 export const Slow: Story = { args: { scene: "slow" } };
 export const Mixed: Story = { args: { scene: "mixed" } };
+
+export const History: Story = { args: { scene: "history", count: 3 } };
