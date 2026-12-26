@@ -1,3 +1,4 @@
+import { MessageEntries } from "./message-entry";
 import { ThreadStreamDisconnected } from "./use-thread-stream";
 import { isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
 import { ThreadAccessRecheckError } from "./api";
@@ -34,8 +35,8 @@ import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
 // Releasing entrance suppression after paint should only update the article and primary action.
-function ConversationPane({ navigationKey, children }: { navigationKey: string; children: ReactNode }) {
-  const suppressed = usePanelNavigationSuppression(navigationKey);
+function ConversationPane({ navigationKey, promoted, children }: { navigationKey: string; promoted: boolean; children: ReactNode }) {
+  const suppressed = usePanelNavigationSuppression(navigationKey) && !promoted;
   return <article data-motion-suppressed={suppressed ? "true" : undefined} className="group/conversation flex h-full min-h-0 min-w-0 flex-col">
     <ConversationMotionSuppressed.Provider value={suppressed}>{children}</ConversationMotionSuppressed.Provider>
   </article>;
@@ -67,6 +68,7 @@ export interface ConversationExecutionContext {
 }
 
 export function Conversation(props: Parameters<typeof useConversationController>[0] & {
+  promoted?: boolean;
   useExecution?: ((ctx: ConversationExecutionContext | null) => ConnectedComposerExecution | undefined) | undefined;
 }) {
   const delegation = useContext(DelegationContext);
@@ -210,7 +212,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       if (queued || delivered) settleReviewedCommand(id, target.id);
     }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
-    <ConversationPane navigationKey={navigationKey}>
+    <ConversationPane navigationKey={navigationKey} promoted={!!props.promoted}>
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && (!isRootThread || thread.archivedAt) && (
         <CopyThreadReference thread={thread} projectName={project?.name} />
@@ -237,7 +239,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
-          <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
+          <MessageEntries.Provider value={layout.entries}>
+            <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
             onQuote={text => {
               const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
               const doc = composer.chipDoc;
@@ -247,6 +250,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
               ] });
             }}
             onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} /></ReviewQueue.Provider>
+          </MessageEntries.Provider>
         }
         composerLead={
           <>

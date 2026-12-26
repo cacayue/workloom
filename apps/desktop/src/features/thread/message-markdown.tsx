@@ -1,3 +1,4 @@
+import { ReplyEntry } from "./message-entry";
 import { CanvasProse } from "./canvas-prose";
 import { usePacedReply } from "./use-paced-reply";
 import { useThreadSettings } from "./thread-settings";
@@ -204,17 +205,17 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter)
   </>;
 }
 
-export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text" | "stage" | "revision" | "complete"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
+export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text" | "stage" | "revision" | "complete"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; entryId?: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
+export function renderMessage({ messageId, entryId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
   const key = `${instance}:${messageId}`;
   const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
   const props = { reveal, streaming, text, threadId, files, reply };
   const body = long ? footer ? <FoldedReply {...props} {...footer} /> : <LongReply {...props} /> : <MessageBody {...props} />;
-  if (role === "user") return <CollapsibleUserBubble source={text} history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
-  return <div key={key} className="motion-enter min-w-0 space-y-1.5">
+  if (role === "user") return <CollapsibleUserBubble entryId={entryId ?? "user-message:" + key} source={text} history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
+  return <ReplyEntry identity={"reply:" + key} key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
     {body}
     {!long && footer?.actions?.()}
-  </div>;
+  </ReplyEntry>;
 }

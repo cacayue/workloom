@@ -84,6 +84,7 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
 }
 
 type PendingMessage = {
+  entryRunId?: string;
   threadId: string;
   runId: string;
   text: string;
@@ -92,10 +93,10 @@ type PendingMessage = {
   mainPresetName?: string | undefined;
 };
 
-function PendingConversationMessage({ threadId, runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
+function PendingConversationMessage({ threadId, runId, entryRunId = runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
   return (
     <div className="space-y-1.5">
-      {renderMessage({ instance: "", messageId: runId, role: "user", text, attachments, threadId })}
+      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, role: "user", text, attachments, threadId })}
       <ExecutionTurnBadges mainPresetName={mainPresetName} executionMentions={executionMentions} />
     </div>
   );
@@ -301,6 +302,15 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
   const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
   const input = turn.input?.sourceKind === "user" ? turn.input : undefined;
+  // SSE may mount the active input before send() returns its run ID. Only
+  // share the entrance, not the optimistic text, attachments or operation IDs.
+  const [entryRunId] = useState(() => {
+    const draft = useDraftStore.getState().threadInputs[threadId];
+    const command = draft?.pendingCommand;
+    return (run.status === "queued" || run.status === "running") && command &&
+      command.commandId === draft?.pendingMessage?.runId && input?.prompt === command.prompt
+      ? command.commandId : run.id;
+  });
   const retryPending = useDraftStore(state =>
     Boolean(input && state.threadInputs[threadId]?.pendingRetries?.[input.id]),
   );
@@ -313,7 +323,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   if (echo >= 0) {
     const message = messages[echo]!;
     if (turn.input?.sourceKind === "delegation_result" && message.text === turn.input.prompt) messages.splice(echo, 1);
-    else if (suffix) messages[echo] = { ...message, text: visiblePrompt(message.text) };
+    else messages[echo] = { ...message, entryId: "user:" + entryRunId, text: visiblePrompt(message.text) };
   }
   const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
   const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
@@ -594,7 +604,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       </CollapsiblePanel>
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
-    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} entryRunId={entryRunId} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
