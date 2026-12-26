@@ -326,7 +326,7 @@ export function setEditorPlainContent(editor: Editor, text: string, emitUpdate =
 export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, bridge: ComposerKeydownBridge): boolean {
   if (view.composing || event.isComposing || event.keyCode === 229) return false;
 
-  if (bridge.trigger && (bridge.trigger.kind !== "command" || bridge.optionCount > 0)) {
+  if (bridge.trigger && (bridge.trigger.kind === "file" || bridge.optionCount > 0)) {
     if (event.key === "Escape") {
       event.preventDefault();
       bridge.dismissTrigger();

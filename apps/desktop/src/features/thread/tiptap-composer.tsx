@@ -203,7 +203,9 @@ export function TiptapComposer({
         return;
       }
       const { $from } = selection;
-      const textBefore = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
+      const textBefore = $from.parent.textBetween(0, $from.parentOffset, "\0", node =>
+        node.type.name === "hardBreak" ? "\n" : "\0",
+      );
       const isFirstBlock = $from.index(0) === 0;
       const detected = detectComposerTrigger(textBefore, $from.pos, isFirstBlock);
       if (!detected) {
