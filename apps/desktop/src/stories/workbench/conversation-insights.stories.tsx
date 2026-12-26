@@ -13,14 +13,18 @@ import type { TurnFooterFiles } from "@/features/thread/turn-diff-tree-card";
 import { RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { TurnDiffTreeCard } from "@/features/thread/turn-diff-tree-card";
 import { projectRunReview } from "@/features/thread/run-review-model";
+import { ConversationReadFeedback, type ConversationReadState } from "@/features/thread/conversation-read-feedback";
 import { useConversationInsights } from "@/features/thread/use-conversation-insights";
+
+type ReadScene = "snapshot" | "access" | "records" | "waiting" | "reading" | "revoked";
 
 type Surface = { kind: "insights"; view: InsightView } | { kind: "diff" } | null;
 
-function StoryInsightPanel({ data, initial, ...actions }: Pick<React.ComponentProps<typeof ConversationInsightPanel>,
-  "onReturn" | "onRequest" | "onMember" | "visible"> & { data: ReturnType<typeof insightFixtures>; initial: InsightView }) {
+function StoryInsightPanel({ data, initial, readScene, ...actions }: Pick<React.ComponentProps<typeof ConversationInsightPanel>,
+  "onReturn" | "onRequest" | "onMember" | "visible"> & { data: ReturnType<typeof insightFixtures>; initial: InsightView; readScene: ReadScene | undefined }) {
   const [view, setView] = useState(initial);
   const { snapshot, read, readRun, providers } = data;
+  const [recordsFailed, setRecordsFailed] = useState(readScene === "records");
   const owner = { threadId: snapshot.thread.id, projectId: snapshot.thread.projectId };
   const reader = useConversationInsights(owner, read, String(snapshot.throughSeq), false);
   const projection = useMemo(() => projectRunReview(snapshot), [snapshot]);
@@ -29,12 +33,15 @@ function StoryInsightPanel({ data, initial, ...actions }: Pick<React.ComponentPr
   const round = projection.rounds.find(item => item.executions.some(execution => execution.run.id === selected));
   const execution = round?.executions.find(item => item.run.id === selected);
   return <ConversationInsightPanel owner={owner} reader={reader} read={read} readRun={readRun} providers={providers}
-    view={view} onViewChange={setView} progress={projection} overview={projection} round={round} execution={execution}
-    latestRunId={latest?.id} latestStartedAt={latest?.startedAt} revision={snapshot.throughSeq} {...actions} />;
+    view={view} onViewChange={setView} progress={recordsFailed ? undefined : projection}
+    overview={recordsFailed ? undefined : projection} round={round} execution={execution}
+    overviewFallback={recordsFailed ? <ConversationReadFeedback state={{ kind: "failed", stage: "records", retry: () => setRecordsFailed(false) }} /> : undefined}
+    latestRunId={recordsFailed ? undefined : latest?.id} latestStartedAt={latest?.startedAt} revision={snapshot.throughSeq} {...actions} />;
 }
 
-function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
+function Candidate({ scene, runId, initialRead }: { scene: InsightScene; runId?: string; initialRead?: ReadScene }) {
   const { t } = useTranslation("workbench");
+  const [readScene, setReadScene] = useState(initialRead);
   const [threadId, setThreadId] = useState("export-main");
   const [surface, setSurface] = useState<Surface>({ kind: "insights", view: runId ? { scope: "run", runId } : { scope: "thread" } });
   const [memberId, setMemberId] = useState<string | null>(null);
@@ -48,7 +55,10 @@ function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
   const data = useMemo(() => insightFixtures(scene, threadId), [scene, threadId]);
   const { snapshot } = data;
   const member = memberId && data.children[memberId];
-  const open = surface !== null;
+  const bodyRead: ConversationReadState | undefined = readScene === "snapshot" || readScene === "access"
+    ? { kind: "failed", stage: readScene, retry: () => { setReadScene(undefined); setSurface(null); } }
+    : readScene === "reading" || readScene === "waiting" || readScene === "revoked" ? { kind: readScene } : undefined;
+  const open = surface !== null && !bodyRead;
   useLayoutEffect(() => {
     if (!open && wasOpen.current) {
       const target = origin.current?.isConnected ? origin.current : insights.current;
@@ -74,15 +84,16 @@ function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
   const showDiff = surface?.kind === "diff";
   return <main className="flex h-dvh min-w-0 flex-col bg-canvas text-body text-primary">
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
-      <h1 className="text-page-title">{snapshot.thread.title}</h1>
+      <h1 className="text-page-title">{bodyRead ? t("reviewThread") : snapshot.thread.title}</h1>
       <div className="flex flex-wrap items-center gap-1">
         <Button size="sm" data-switch-thread="" onClick={() => {
+          setReadScene(undefined);
           setThreadId(threadId === "export-main" ? "export-follow-up" : "export-main");
           setMemberId(null);
           setSurface({ kind: "insights", view: { scope: "thread" } });
           origin.current = null;
         }}>{threadId === "export-main" ? "切到复核对话" : "返回导出对话"}</Button>
-        <Button ref={insights} size="sm" data-open-overview="" onClick={event => show({ kind: "insights", view: { scope: "thread" } }, event.currentTarget)}>
+        <Button ref={insights} size="sm" data-open-overview="" disabled={!!bodyRead} onClick={event => show({ kind: "insights", view: { scope: "thread" } }, event.currentTarget)}>
           <ChartNoAxesColumn aria-hidden="true" />{t("reviewTitle")}
         </Button>
       </div>
@@ -90,7 +101,7 @@ function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
     <div className="flex min-h-0 flex-1">
       <section aria-label="对话消息" className={(open ? "hidden lg:block " : "") + "min-w-0 flex-1 overflow-auto bg-surface"}>
         <div className="mx-auto max-w-[46rem] space-y-8 p-5 lg:px-8 lg:py-7">
-          {snapshot.runs.map((run, index) => {
+          {bodyRead ? <ConversationReadFeedback state={bodyRead} /> : snapshot.runs.map((run, index) => {
             const record = data.records.find(item => item.attempt.runId === run.id);
             const reply = record?.messages[0]?.text;
             const prompt = data.prompts[index];
@@ -113,14 +124,14 @@ function Candidate({ scene, runId }: { scene: InsightScene; runId?: string }) {
               </div>
             </article>;
           })}
-          {snapshot.pendingRequests.length > 0 && <section ref={request} tabIndex={-1} aria-label="原操作" data-original-request="">
+          {!bodyRead && snapshot.pendingRequests.length > 0 && <section ref={request} tabIndex={-1} aria-label="原操作" data-original-request="">
             {snapshot.pendingRequests.map(item => <RuntimeRequestView key={item.id} request={item} disabled />)}
           </section>}
         </div>
       </section>
-      {surface?.kind === "insights" && <div key={JSON.stringify([threadId, surface.view])}
+      {open && surface?.kind === "insights" && <div key={JSON.stringify([threadId, surface.view])}
         hidden={!!member} className="h-full w-full min-w-0 border-l border-hairline lg:w-[440px] [&>aside]:h-full">
-        <StoryInsightPanel data={data} visible={!member}
+        <StoryInsightPanel data={data} visible={!member} readScene={readScene}
           initial={surface.view} onReturn={close} onRequest={() => {
             if (!request.current) return false;
             origin.current = request.current;
@@ -173,3 +184,10 @@ export const Loading = story("loading");
 export const Empty = story("empty");
 export const ReadFailed = story("read-failed");
 export const Revoked = story("revoked");
+
+export const SnapshotReadFailed: StoryObj<typeof Candidate> = { args: { scene: "overview", initialRead: "snapshot" } };
+export const AccessRecheckFailed: StoryObj<typeof Candidate> = { args: { scene: "overview", initialRead: "access" } };
+export const WaitingForTranscriptOwner: StoryObj<typeof Candidate> = { args: { scene: "overview", initialRead: "waiting" } };
+export const TranscriptReading: StoryObj<typeof Candidate> = { args: { scene: "overview", initialRead: "reading" } };
+export const RecordsReadFailed: StoryObj<typeof Candidate> = { args: { scene: "overview", initialRead: "records" } };
+export const TranscriptRevoked: StoryObj<typeof Candidate> = { args: { scene: "overview", initialRead: "revoked" } };

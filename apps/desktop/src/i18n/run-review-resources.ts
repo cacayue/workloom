@@ -121,6 +121,9 @@ export const runReviewResources = {
     reviewRecords: "运行记录",
     reviewPartialRounds: "这里只显示已加载的轮次。",
     reviewNoRuns: "还没有运行记录。",
+    snapshotReadFailed: "无法读取对话正文。",
+    snapshotAccessFailed: "暂时无法确认正文读取权限。",
+    runRecordsReadFailed: "无法读取运行记录。",
     reviewOpenDetail: "查看详情：{{title}}",
     reviewCloseDetail: "关闭详情",
     reviewCopyDetail: "复制详情",
@@ -285,5 +288,8 @@ export const runReviewResources = {
     reviewRecords: "Run records",
     reviewPartialRounds: "Only loaded turns are shown.",
     reviewNoRuns: "No runs yet.",
+    snapshotReadFailed: "Could not read the conversation.",
+    snapshotAccessFailed: "Could not confirm access to the conversation.",
+    runRecordsReadFailed: "Could not read run history.",
   },
 } as const;

@@ -23,7 +23,7 @@ import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
-import { isSendRejected, isThreadNotFound, toThreadFailure } from "./thread-failure";
+import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
 import { canReviseQueued, queueFailure, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 import { useOutlineGutter } from "./progressive-outline-rail";
 
@@ -42,6 +42,7 @@ export function useConversationController({ model, actions, stream }: {
     settling: boolean;
     projectList: UseQueryResult<readonly Project[]>;
     projectsWaiting: boolean;
+    hostOffline?: boolean;
     providers: readonly ServerProvider[];
     providersLoading: boolean;
     retryProviders?: () => void;
@@ -100,7 +101,7 @@ export function useConversationController({ model, actions, stream }: {
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
   const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
-  const { slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active, true);
+  const { overview, slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active, true);
   const slots = slotsRead.data ?? [];
   const slot = slots.find(option => option.id === binding?.worktreeId);
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode
@@ -108,6 +109,7 @@ export function useConversationController({ model, actions, stream }: {
     && thread && thread.updatedAt <= lastRun.finishedAt;
   const slotInvalid = !!binding?.projectId && (
     project?.status === "archived" || (projectsRead && !project)
+    || (!binding.worktreeId && isWorkspaceUnavailable(overview.error))
     || !!binding.worktreeId && slotsRead.isSuccess && (!slot || !!project && !usableSlot(slot, project))
     || !!blockedSlot && blockedSlot.id === id && blockedSlot.projectId === binding.projectId && blockedSlot?.worktreeId === binding.worktreeId
     || prepareFailed
@@ -117,9 +119,10 @@ export function useConversationController({ model, actions, stream }: {
   const sameTarget = (current: ThreadSummary | undefined) => !!originalBinding && !!current && current.id === id &&
     current.projectId === originalBinding.projectId && current.worktreeId === originalBinding.worktreeId;
   const [unverified, setUnverified] = useState<string>();
-  const slotUnknown = !!binding?.projectId && (!project || !!binding.worktreeId && !slotsRead.isSuccess);
+  const slotUnknown = !!binding?.projectId && (!project || !(binding.worktreeId ? slotsRead.isSuccess : overview.isSuccess));
   const bindingBlocked = !!recoveryId && (!draft.pendingCommand || !sameTarget(thread) || !sameTarget(snapshot?.thread) || slotInvalid || slotUnknown);
-  const worktreeIssue = draft.pendingCommand ? "" : slotInvalid ? t(localDraft ? "worktreeUnavailable" : "boundWorktreeUnavailable") : slotUnknown && slotsRead.isError
+  const workspaceProbeFailed = slotUnknown && (binding?.worktreeId ? slotsRead.isError : overview.isError) && !slotInvalid;
+  const worktreeIssue = draft.pendingCommand ? "" : slotInvalid ? t(localDraft ? "worktreeUnavailable" : "boundWorktreeUnavailable") : workspaceProbeFailed
     ? t("worktreeVerifyFailed") : "";
 
   const origin = snapshot?.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
@@ -229,7 +232,7 @@ export function useConversationController({ model, actions, stream }: {
   const stopping = !!runId && (runId === stoppingRun || runId === requestedStop || !!running && isStopping(running));
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const sendBlocked = !!(awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
-      (!localDraft?.pending && !draft.pendingCommand && (slotInvalid || slotUnknown || !modeAllowed || !currentModel || staleOptions)));
+      slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (!modeAllowed || !currentModel || staleOptions)));
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
@@ -292,32 +295,41 @@ export function useConversationController({ model, actions, stream }: {
     }
   }
 
-  async function bind(next: ThreadBinding) {
+  async function bind(next: ThreadBinding, recheck = false) {
     const { projectId, worktreeId } = next;
     if (localDraft) {
-      if (localDraft.pending || sending) return;
+      if (localDraft.pending || sending) return false;
       editDraft(localDraft.id, { binding: next });
       if (projectId) rememberWorktree(projectId, worktreeId);
-      return;
+      return true;
     }
-    if (requests.length || pending || runState || !thread || !id) return;
+    if (requests.length || pending || runState || settling || error || !thread || !id || thread.readOnly || thread.archivedAt) return false;
     const current = useDraftStore.getState().threadInputs[id];
-    if (current?.pendingCommand || current?.commandId) return;
-    if (thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid) return;
+    if (current?.pendingCommand || current?.commandId) return false;
+    if (thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid && !recheck) return false;
     setPending("bind");
     setFailure(null);
     try {
       const updated = await threads.bind(id, next);
       if (projectId) rememberWorktree(projectId, worktreeId);
       setBlockedSlot(old => old?.id === id ? undefined : old);
-      onThreadChange(updated);
       const diffQueries = [{ queryKey: ["turn-diff", id] }, { queryKey: ["inspector-diff", id] }];
       // Invalidation alone reuses an in-flight first fetch when there is no cached data.
       await Promise.all(diffQueries.map(filter => client.cancelQueries(filter)));
       for (const filter of diffQueries) void client.invalidateQueries(filter);
+      const checkout = worktreeId ? slots.find(item => item.id === worktreeId)?.checkoutPath
+        : projects.find(item => item.id === projectId)?.workspaceRoot;
+      if (checkout) void client.resetQueries({
+        predicate: ({ queryKey }) => queryKey[0] === "composer-target" &&
+          typeof queryKey[1] === "object" && queryKey[1] !== null &&
+          "cwd" in queryKey[1] && queryKey[1].cwd === checkout,
+      });
+      onThreadChange(updated);
       refresh(true);
+      return true;
     } catch (error) {
       setFailure(toThreadFailure("bindContext", error));
+      return false;
     } finally {
       setPending(undefined);
     }
@@ -343,7 +355,7 @@ export function useConversationController({ model, actions, stream }: {
         attachments,
       });
     }
-    if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
+    if (slotInvalid || slotUnknown || (operation !== "send" && operation !== "steer" && operation !== "queue")) return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
       await promoteDraft(localDraft.id, onPromoted, submission, selection, mode, threadId => getView(threadId)?.snapshot);
@@ -355,6 +367,19 @@ export function useConversationController({ model, actions, stream }: {
       setPending("verify");
       try {
         // FollowUpCommand carries no binding. Never infer its original target from a later read.
+        if (originalBinding?.projectId) {
+          const projectId = originalBinding.projectId;
+          if (originalBinding.worktreeId) {
+            const fresh = await client.fetchQuery({ ...slotsQuery(projectId), staleTime: 0, retry: false });
+            const originalSlot = fresh.find(item => item.id === originalBinding.worktreeId);
+            if (!project || project.status !== "active" || !originalSlot || !usableSlot(originalSlot, project)) {
+              setUnverified(draft.pendingCommand.commandId);
+              return;
+            }
+          } else {
+            await client.fetchQuery({ ...apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } }), staleTime: 0, retry: false });
+          }
+        }
         const latest = await threads.snapshot(id, AbortSignal.timeout(10000), false);
         if (!sameTarget(latest.thread) || latest.thread.archivedAt || latest.thread.readOnly ||
             !sameTarget(getView(id)?.snapshot.thread) ||
@@ -556,7 +581,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

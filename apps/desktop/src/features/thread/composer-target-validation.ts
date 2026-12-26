@@ -53,6 +53,7 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
     });
   }
   const reasons: string[] = [];
+  const referenceReasons: string[] = [];
   const needsCheck = files.length > 0 || references.length > 0 || selected.length > 0;
   const checking = needsCheck && !snapshot && query.isFetching;
   const paused = needsCheck && !snapshot && query.fetchStatus === "paused";
@@ -71,7 +72,7 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
   }
   for (const chip of chips.filter(item => item.kind === "thread")) {
     if (chip.value === threadId || snapshot?.invalidReferences.includes(chip.value))
-      reasons.push(t("invalidReference", { name: chip.label }));
+      referenceReasons.push(t("invalidReference", { name: chip.label }));
   }
   // Execution mentions also depend on the rendered selection. Never submit a new one against stale state.
   function coversSubmission(next?: JSONContent) {
@@ -80,7 +81,8 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
       (chip.kind !== "skill" || (chip.skillPath ?? "") === (checked.skillPath ?? "")) &&
       (chip.kind !== "target" || chip.target === checked.target)));
   }
-  return { commands, skills, reasons, target, coversSubmission, key: JSON.stringify(key),
+  return { commands, skills, reasons: [...reasons, ...referenceReasons], referenceReasons, target, coversSubmission, key: JSON.stringify(key),
     checking, validationKey: JSON.stringify([key, files, references]),
+    workspaceFailed: code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath,
     unavailable: code === RUNTIME_ERROR_CODES.WorktreeUnavailable, failed, retry: query.refetch };
 }

@@ -336,7 +336,7 @@ export interface ConnectedComposerExecution {
 }
 
 export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
-  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   draftSession?: TiptapComposerProps["draftSession"];
   previousMode?: RuntimeMode | undefined;
   frozenAttachments?: readonly AttachmentRef[] | undefined;
@@ -379,6 +379,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   onStop: () => void;
   message: ReactNode;
   worktreeIssue: string;
+  workspaceInvalid?: boolean;
+  keepWorkspaceRecovery?: boolean;
+  recovery?: ReactNode;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
@@ -492,6 +495,10 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     };
   }, []);
 
+  const recoveryShown = !!recovery && (workspaceInvalid || keepWorkspaceRecovery || target.workspaceFailed);
+  const sameWorkspaceFailure = (workspaceInvalid && !target.failed) || target.workspaceFailed;
+  const visibleReasons = sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed) ? target.referenceReasons : target.reasons;
+  const visibleReadFailure = target.failed && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));
   const primary = action(invert, undefined, !!blockedReason);
   const keepPrimary = primary.mode === "stop" || (!!blockedReason &&
     (primary.mode === "stop_cooldown" || primary.mode === "queued"));
@@ -500,13 +507,20 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
-      {(target.reasons.length > 0 || target.failed) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
-        {target.reasons.join(" · ") || t("targetUnavailable")}
-        {target.unavailable && project && !thread?.worktreeId &&
+      {(visibleReasons.length > 0 || visibleReadFailure) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
+        {visibleReasons.join(" · ") || t("targetUnavailable")}
+        {visibleReadFailure && target.unavailable && project && !thread?.worktreeId &&
           <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />}
-        {target.failed && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
+        {visibleReadFailure && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
       </p>}
-      {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
+      {recoveryShown && <div id={issueId} className="mb-2">
+        {recovery}
+        {target.unavailable && project && !thread?.worktreeId && <details className="mt-1 text-xs text-secondary">
+          <summary className="cursor-pointer">{t("inputRecovery")}</summary>
+          <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />
+        </details>}
+      </div>}
+      {!recoveryShown && worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : allowed.length ? t("permissionConflict", {
           requested: t(permissionCopy[mode][0]),
@@ -550,8 +564,8 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           ...((inputLocked || primary.mode === "stop" || primary.mode === "resume") && { onAction: submit }) }}
         context={{
           project, projects, projectsRead, projectsFailed, projectsWaiting, selectedProjectId: thread?.projectId, slots, branchControl,
-          slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
-          describedBy: worktreeIssue ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
+          slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled: contextDisabled || recoveryShown, sending,
+          describedBy: worktreeIssue || recoveryShown ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
           providerState: providersLoading ? "pending" : retryProviders ? "failed" : undefined,
         }}
       />

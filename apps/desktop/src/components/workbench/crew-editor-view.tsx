@@ -38,6 +38,8 @@ export interface CrewEditorDraftSnapshot {
 }
 
 export interface CrewEditorViewProps {
+  readonly catalogConfirmed?: boolean;
+  readonly onRetryCatalog?: (() => void) | undefined;
   readonly renderAssistant?: AssistantRenderer;
   readonly mode: "create" | "edit";
   readonly editingCrew?: CrewSummary | undefined;
@@ -61,6 +63,7 @@ export interface CrewEditorViewProps {
 }
 
 export function CrewEditorView({
+  catalogConfirmed = true, onRetryCatalog,
   mode,
   editingCrew,
   crewDetail,
@@ -135,10 +138,11 @@ export function CrewEditorView({
   }, [crewDetail, editingCrewId, loadError, onLoadCrew, tErr]);
 
   const presetById = useMemo(() => new Map(presets.map(p => [p.id, p])), [presets]);
-  const missingIds = useMemo(
+  const unresolvedIds = useMemo(
     () => selectedIds.filter(id => !presetById.has(id)),
     [presetById, selectedIds],
   );
+  const missingIds = catalogConfirmed ? unresolvedIds : [];
   const validPresets = useMemo(
     () => selectedIds.map(id => presetById.get(id)).filter((p): p is AgentPresetSummary => Boolean(p)),
     [presetById, selectedIds],
@@ -213,7 +217,7 @@ export function CrewEditorView({
   }
 
   async function submitSave() {
-    if (validPresets.length === 0 || missingIds.length > 0) return;
+    if (!catalogConfirmed || validPresets.length === 0 || unresolvedIds.length > 0) return;
     setSaveError(undefined);
     const body: SaveCrewBody = {
       ...(mode === "edit" && editingCrewId ? { id: editingCrewId } : {}),
@@ -311,7 +315,7 @@ export function CrewEditorView({
     );
   }
 
-  const canSubmit = !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
+  const canSubmit = catalogConfirmed && !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
 
   const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -338,6 +342,15 @@ export function CrewEditorView({
         {saveError && (
           <Banner tone="danger" role="alert">
             <span className="text-xs break-words">{saveError}</span>
+          </Banner>
+        )}
+
+        {!catalogConfirmed && (
+          <Banner tone="amber" role="alert">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>{t("crewEditorUnconfirmedPresets")}</span>
+              {onRetryCatalog && <Button size="xs" variant="outline" onClick={onRetryCatalog}>{t("crewCatalogRetry")}</Button>}
+            </div>
           </Banner>
         )}
 

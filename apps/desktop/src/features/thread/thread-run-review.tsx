@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { PendingRequest, ServerProvider, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
+import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { HISTORY_PAGE, readTurnProcess, threads } from "./api";
 import { ConversationInsightPanel, type InsightView } from "./conversation-insight-panel";
@@ -41,13 +42,10 @@ function HistoryFeedback({ read, onLatest }: { read: ReturnType<typeof useReview
   const unavailable = status === 401 || status === 403 || status === 404;
   if (unavailable) return <output className="text-secondary">{t("inspectUnavailable")}</output>;
   if (read.isError) return <div className="space-y-2">
-    <p role="alert">{t("inspectError")}</p>
-    <div className="flex flex-wrap gap-2">
-      <Button variant="outline" size="xs" onClick={() => void read.refetch()}>{t("inspectRetry")}</Button>
-      {onLatest && <Button variant="outline" size="xs" onClick={onLatest}>{t("laterTurns")}</Button>}
-    </div>
+    <ConversationReadFeedback state={{ kind: "failed", stage: "records", retry: () => void read.refetch() }} />
+    {onLatest && <Button variant="outline" size="xs" onClick={onLatest}>{t("laterTurns")}</Button>}
   </div>;
-  return <output className="text-secondary">{t("loading")}</output>;
+  return <ConversationReadFeedback state={{ kind: read.isFetching ? "reading" : "waiting" }} />;
 }
 
 function fillDeferredTools(execution: ReviewExecution, data: Awaited<ReturnType<typeof readTurnProcess>>): ReviewExecution {

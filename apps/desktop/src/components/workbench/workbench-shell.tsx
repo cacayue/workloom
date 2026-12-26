@@ -1,3 +1,7 @@
+import { ConversationReadFeedback } from "@/features/thread/conversation-read-feedback";
+import { ThreadAccessRecheckError } from "@/features/thread/api";
+import { isAccessDenied } from "@/api/member-access";
+import { isThreadNotFound } from "@/features/thread/thread-failure";
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
@@ -171,6 +175,7 @@ function prepareReadingFonts(label: string) {
 }
 
 export function WorkbenchShell() {
+  const hostOffline = useHostStatus() === "offline";
   const [runReviewTarget, setRunReviewTarget] = useState<HTMLDivElement | null>(null);
   const [memberThread, setMemberThread] = useState<string | null>(null);
   const [memberOutlet, attach] = useState<Omit<MemberOutlet, "threadKey"> | null>(null);
@@ -528,11 +533,15 @@ export function WorkbenchShell() {
         {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
-            {admission.error && <Banner role="alert" tone="amber"><DiagnosticError error={admission.error.cause} action="reconnect" /></Banner>}
+            {(admission.pending || admission.error) && <div className="mx-auto max-w-[760px] p-4">
+              <ConversationReadFeedback state={!admission.error ? { kind: "reading" }
+                : isAccessDenied(admission.error.cause) || isThreadNotFound(admission.error.cause) ? { kind: "revoked" }
+                : { kind: "failed", stage: admission.error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: admission.retry }} />
+            </div>}
             {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
               model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
-                settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting,
+                settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting, hostOffline,
                 providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending ||
                   (!providerList.isError && !!providerList.data?.providers.some(providerCheckPending)),
                 ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}

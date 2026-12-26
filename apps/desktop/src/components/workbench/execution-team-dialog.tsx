@@ -47,6 +47,7 @@ export interface ExecutionTeamDialogProps {
   readonly crews: readonly CrewSummary[];
   readonly crewDetails: Readonly<Record<string, CrewDetail>>;
   readonly onLoadCrew?: ((crewId: string) => Promise<CrewDetail | undefined>) | undefined;
+  readonly catalogConfirmed?: boolean | undefined;
   readonly catalogStatus?: "ready" | "loading" | "error" | undefined;
   readonly catalogError?: string | undefined;
   readonly onRetryCatalog?: (() => void) | undefined;
@@ -124,6 +125,7 @@ function ExecutionTeamDialogBody({
   crewDetails,
   onLoadCrew,
   catalogStatus = "ready",
+  catalogConfirmed = catalogStatus === "ready",
   catalogError,
   onRetryCatalog,
   providers,
@@ -510,6 +512,8 @@ function ExecutionTeamDialogBody({
             editingCrew={editingCrew}
             crewDetail={editingDetail}
             restoredDraft={savedCrewDraft}
+            catalogConfirmed={catalogConfirmed}
+            onRetryCatalog={onRetryCatalog}
             onLoadCrew={onLoadCrew}
             presets={presetSummaries}
             initialPresetIds={

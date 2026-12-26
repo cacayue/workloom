@@ -278,7 +278,12 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       if (task && isMemberReadRejected(item.error)) revoke(task.childThreadId);
     });
   });
-  const deliveryLoadError = deliveryQueries.find(item => item.isError && !isMemberReadRejected(item.error))?.error;
+  const failedDelivery = deliveryQueries.find(item => item.isError && !isMemberReadRejected(item.error));
+  const deliveryLoadError = failedDelivery?.error;
+  const retryDisplayedRead = result.error ? () => void result.refetch()
+    : failedDelivery ? () => void failedDelivery.refetch() : memberDirectory.isError ? () => void memberDirectory.refetch()
+    : stream.delegationError ? stream.retryDelegations : undefined;
+
   const results = canStreamChild && selected && result.isSuccess && result.data.delegationId === selected.id
     ? { [selected.id]: result.data } : {};
   const loadedDeliveryResults = Object.fromEntries(deliveryQueries.flatMap((item, index) =>
@@ -466,6 +471,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           crewDetails={catalog.crewDetails}
           onLoadCrew={catalog.loadCrewDetail}
           catalogStatus={catalog.catalogStatus}
+          catalogConfirmed={catalog.catalogConfirmed}
           catalogError={catalog.catalogError}
           onRetryCatalog={catalog.retryCatalog}
           providers={ctx.providers}
@@ -613,12 +619,9 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     memberSelectionUnresolved: directoryPending || (!!memberDirectory.error && !isAccessDenied(memberDirectory.error)),
     actionError: restricted.size || isAccessDenied(memberDirectory.error) ? <Banner role="alert" tone="amber">
       {tWorkbench("decisionMemberRevoked")} <Button size="sm" onClick={() => void retryAccess(threadId)}>{tWorkbench("decisionRetry")}</Button>
-    </Banner> : (actionError || result.error || deliveryLoadError || memberDirectory.error)
-      ? <Banner role="alert" tone="amber">{actionError || message(result.error ?? deliveryLoadError ?? memberDirectory.error)}
-          {(memberDirectory.isError || deliveryLoadError) && <Button size="sm" onClick={() => {
-            if (memberDirectory.isError) void memberDirectory.refetch();
-            for (const item of deliveryQueries) if (item.isError && !isMemberReadRejected(item.error)) void item.refetch();
-          }}>{tWorkbench("decisionRetry")}</Button>}
+    </Banner> : (actionError || result.error || deliveryLoadError || memberDirectory.error || stream.delegationError)
+      ? <Banner role="alert" tone="amber">{actionError || message(result.error ?? deliveryLoadError ?? memberDirectory.error ?? stream.delegationError)}
+          {!actionError && retryDisplayedRead && <Button size="sm" onClick={retryDisplayedRead}>{tWorkbench("decisionRetry")}</Button>}
         </Banner>
       : (taskId && !initialSelected && directoryPending && <DelayedFeedback><output>{tWorkbench("delegationDirectoryLoading")}</output></DelayedFeedback>),
     onMemberChange: id => { setFailure(""); setTaskId(id); },

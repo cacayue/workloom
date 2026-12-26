@@ -1,6 +1,12 @@
+import { ThreadStreamDisconnected } from "./use-thread-stream";
+import { isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
+import { ThreadAccessRecheckError } from "./api";
+import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { ReviewQueue } from "@/lib/review-slots";
 import { CopyThreadReference } from "./thread-reference";
-import { useContext } from "react";
+import { useContext, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
+import { apiQuery } from "@/api/orpc-client";
 import type { JSONContent } from "@tiptap/core";
 import type { ModelSelection, Project, RuntimeMode, ServerProvider } from "@workloom/contracts";
 import { DelegationContext } from "./delegation-context";
@@ -19,7 +25,8 @@ import { LiveRunInspection } from "./live-run-inspection";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
 import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
-import { toQueueTrayItems } from "./composer-options";
+import { WorkspaceRecovery } from "./workspace-recovery";
+import { toQueueTrayItems, usableSlot } from "./composer-options";
 import { isAccessDenied } from "@/api/member-access";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
@@ -56,7 +63,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
-  const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
+  const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
@@ -89,11 +96,33 @@ export function Conversation(props: Parameters<typeof useConversationController>
     }
     : null;
   const execution = props.useExecution?.(executionContext);
+  const recoverable = !localDraft && isRootThread && !!thread && !thread.archivedAt && !edit &&
+    (!contextDisabled || pending === "bind");
+  const [chooserThread, setChooserThread] = useState<string>();
+  const chooserOpen = !!id && chooserThread === id;
+  const availableProjects = projects.filter(item => item.status === "active");
+  const roots = useQueries({ queries: chooserOpen && recoverable ? availableProjects.map(item =>
+    apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId: item.id } }, retry: false })) : [] });
+  const targets = recoverable ? availableProjects.flatMap((item, index) => {
+    const root = roots[index];
+    return [
+      ...(root?.isSuccess ? [{ id: JSON.stringify([item.id, null]), project: item.name, path: item.workspaceRoot,
+        branch: root.data.branch, binding: { projectId: item.id, worktreeId: null } }] : []),
+      ...(item.id === project?.id && slotsRead.isSuccess ? slots.filter(slot => usableSlot(slot, item)).map(slot => ({
+        id: JSON.stringify([item.id, slot.id]), project: item.name, path: slot.checkoutPath, branch: slot.git?.branch ?? null,
+        binding: { projectId: item.id, worktreeId: slot.id },
+      })) : []),
+    ];
+  }) : [];
   const rejectedId = failure?.params?.referenceId;
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));
   const resolved = failure?.kind === "sendUnconfirmed" && failure.commandId !== draft.pendingCommand?.commandId;
-  const message = resolved ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
-  const commandId = resolved || failure?.params?.inspection === "unavailable" ? undefined : failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
+  const bindingFailure = failure?.kind === "bindContext" && chooserOpen && recoverable;
+  const failedRoots = roots.filter(root => root.isError && !isWorkspaceUnavailable(root.error));
+  const slotsFailed = !!project && slotsRead.isError && !isWorkspaceUnavailable(slotsRead.error);
+  const sameWorkspaceSendFailure = slotInvalid && failure?.kind === "sendRejected" && failure.code === "Runtime:WorktreeUnavailable";
+  const message = resolved || bindingFailure || sameWorkspaceSendFailure ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
+  const commandId = resolved || sameWorkspaceSendFailure || failure?.params?.inspection === "unavailable" ? undefined : failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
   const original = localDraft?.pending ?? draft.pendingCommand;
   const recoveryId = original?.commandId ?? composer.recoveryId;
   const composerMessage = recoveryId && !sending ? <>
@@ -113,7 +142,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           : t("inputMissingBinding")}</p>}
         {composer.bindingBlocked || composer.unverified === recoveryId
           ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
-        {original && <Button size="sm" disabled={composer.bindingBlocked || composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
+        {original && !composer.bindingBlocked && <Button size="sm" disabled={composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
         {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
       </details>
     </div>
@@ -129,10 +158,18 @@ export function Conversation(props: Parameters<typeof useConversationController>
       <InspectionAction target={{ by: "command", id: commandId }} />
     </div></Banner>
   </> : message;
-  const banners = (error || projectsFailed) ? (
+  const offline = !!props.model.hostOffline;
+  const denied = isAccessDenied(error?.cause) || isThreadNotFound(error?.cause);
+  const banners = (error || projectsFailed || offline) ? (
     <>
-      {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
-      {projectsFailed && <Banner role="alert" tone="amber">{t("projectsReadFailed")}</Banner>}
+      {denied ? <ConversationReadFeedback state={{ kind: "revoked" }} />
+        : offline ? <Banner role="alert" tone="amber">{tErr("reconnect")}</Banner>
+        : error && !(error.cause instanceof ThreadStreamDisconnected) && (!snapshot || error.cause instanceof ThreadAccessRecheckError)
+          ? <ConversationReadFeedback state={isAccessDenied(error.cause) ? { kind: "revoked" } : {
+            kind: "failed", stage: error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: () => refresh(true),
+          }} />
+          : error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
+      {!offline && projectsFailed && <Banner role="alert" tone="amber">{t("projectsReadFailed")}</Banner>}
     </>
   ) : null;
 
@@ -200,7 +237,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} accessDenied={isAccessDenied(error?.cause)} /></ReviewQueue.Provider>
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} /></ReviewQueue.Provider>
         }
         composerLead={
           <>
@@ -219,7 +256,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                     request={request}
                     sourceLabel={t("decisionSourceMain")}
                     sourceKind="main"
-                    offline={!!error}
+                    offline={offline}
                     disabled={!requestsReady}
                     refresh={refresh}
                   />
@@ -275,7 +312,22 @@ export function Conversation(props: Parameters<typeof useConversationController>
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} motionSuppressed={motionSuppressed} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
-            message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
+            message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
+            keepWorkspaceRecovery={workspaceProbeFailed || chooserOpen}
+            recovery={recoverable && !recoveryId ? <WorkspaceRecovery targets={targets} probeFailed={workspaceProbeFailed}
+              pending={pending === "bind"} onChooserChange={open => setChooserThread(open ? id : undefined)}
+              targetsLoading={roots.some(root => root.isFetching) || (!!project && slotsRead.isFetching)}
+              retryTargets={failedRoots.length || slotsFailed ? () => {
+                for (const root of failedRoots) void root.refetch();
+                if (slotsFailed) void slotsRead.refetch();
+              } : undefined}
+              error={bindingFailure && failure ? <ThreadFailureMessage failure={failure} /> : undefined}
+              onConfirm={async choice => {
+                const editor = document.getElementById("message-input");
+                if (!await bind(choice.binding, true)) return false;
+                requestAnimationFrame(() => { if (editor?.isConnected) editor.focus(); });
+                return true;
+              }} /> : undefined}
             mode={mode} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
