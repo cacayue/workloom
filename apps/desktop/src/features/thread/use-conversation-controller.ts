@@ -26,7 +26,8 @@ import { composerAction, STOP_COOLDOWN_MS, type ComposerRunControl } from "./com
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
 import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
-import { canReviseQueued, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
+import { heldRunId } from "@/lib/thread-status";
+import { cancelledBeforeStart, canReviseQueued, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -244,17 +245,20 @@ export function useConversationController({ model, actions, stream }: {
     ? resumeTarget(snapshot, thread, queued, activeRun?.status === "queued" ? activeRun.runId : null)
     : undefined;
   const resumeKey = resume && JSON.stringify(resume);
+  const cancelHeld = !!heldRunId(thread);
+  const instructionOnly = resume?.kind === "manual_resume" && !!snapshot && cancelledBeforeStart(snapshot);
   const runControl: ComposerRunControl | undefined = stopping || cooldown ? undefined
-    : runId && (runState === "running" || queuedRunInput) ? { mode: "stop", target: runId, invoke: stop }
+    : runId && (runState === "running" || queuedRunInput) ? { mode: "stop", target: cancelHeld ? "held:" + runId : runId, cancelHeld, invoke: stop }
     : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked
-      ? { mode: "resume", target: resumeKey, manual: resume.kind === "manual_resume", invoke: () => mutate() }
+      ? { mode: "resume", target: resumeKey, invoke: () => mutate(),
+        ...(resume.kind === "manual_resume" && { manual: instructionOnly ? "instruction" : "run" }) }
       : undefined;
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
       return { mode: delivery === "steer" || delivery === "queue" ? delivery : "send" };
     }
-    if (queuedRunInput && !edit && !stopping && !cooldown) return { mode: "stop" };
+    if (queuedRunInput && !edit && !stopping && !cooldown) return { mode: "stop", cancelHeld };
     const hasSteerBlockingChip = composerChips(content.chipDoc).some(
       chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
     );
@@ -263,7 +267,7 @@ export function useConversationController({ model, actions, stream }: {
       blocked: sendBlocked || inputBlocked,
       steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
-      interrupted: resume?.kind === "manual_resume", settled: !!thread?.settledAt,
+      interrupted: resume?.kind === "manual_resume" && !instructionOnly, settled: !!thread?.settledAt,
     }, invert);
   };
 

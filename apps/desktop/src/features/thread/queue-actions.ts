@@ -19,6 +19,14 @@ export function resumeTarget(snapshot: ThreadSnapshotWithHistory, thread: Thread
   }
 }
 
+// Cancelling a retained head leaves an eligible manual command, but no original turn to continue.
+export function cancelledBeforeStart(snapshot: ThreadSnapshotWithHistory) {
+  const run = snapshot.runs.at(-1);
+  return run?.status === "cancelled" && !run.startedAt &&
+    !snapshot.attempts.some(attempt => attempt.runId === run.id) &&
+    snapshot.inputs?.some(input => input.id === run.inputId && input.status === "cancelled") === true;
+}
+
 export function canReviseQueued(item: { sourceKind: InputSourceKind; targetRunId?: string | null }) {
   return item.sourceKind !== "delegation_result" && item.targetRunId == null;
 }

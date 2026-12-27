@@ -1,3 +1,4 @@
+import { heldRunId } from "@/lib/thread-status";
 import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
@@ -167,9 +168,10 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   }
   let previousSelection: ModelSelection | undefined;
   const visibleRuns = new Set(snapshot.runs.map(run => run.id));
+  const held = heldRunId(snapshot.thread);
   const turns = snapshot.runs.map((run, index) => {
     const input = inputs.get(run.inputId);
-    const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
+    const value = { run, held: held === run.id, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
       previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input, target: targets.get(run.inputId),
       fragments: input?.promptFragments,
       executionMentions: input?.executionMentions, mainPresetName: input?.mainPreset?.preset.presetName,
@@ -455,7 +457,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const finished = "finishedAt" in run;
   const liveLine = !finished;
   const currentStep = activePlan.find(item => item.status === "inProgress");
-  const activity = finished ? "" : run.status === "queued" || current?.phase === "preparing" ? t("phasePreparing")
+  const activity = finished ? "" : turn.held ? t("phaseHeld") : run.status === "queued" || current?.phase === "preparing" ? t("phasePreparing")
     : taskRunStatus === "finalizing" ? t("taskProgressFinalizingNoPlan")
     : currentStep?.step || latestActionText
       || (current?.phase === "responding" ? t("phaseResponding") : t("phaseThinking"));

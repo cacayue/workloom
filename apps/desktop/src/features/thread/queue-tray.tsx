@@ -153,8 +153,9 @@ export function QueueTray({
     ? "queueBindingGuide"
     : items[0]?.needsModel ? "queueMissingModelGuide"
     : items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
-  const pendingCount = items.length + Number(heldRun);
   const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
+  const retained = heldRun && isUserStop;
+  const pendingCount = items.length + Number(retained);
   const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";
   const steerTooltip = canSteer ? t("queueSendNow") : (steerDisabledReason ?? t("queueSteerUnavailable"));
 
@@ -177,7 +178,7 @@ export function QueueTray({
             <StatusDot tone="amber" />
             <span className="truncate font-medium text-primary">
               {pendingCount > 0
-                ? t("queuePausedStopped", { count: pendingCount })
+                ? t(retained ? "queuePausedHeld" : "queuePausedStopped", { count: pendingCount })
                 : t("queuePausedStoppedEmpty")}
             </span>
           </output>
@@ -266,7 +267,7 @@ export function QueueTray({
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="w-5 shrink-0 font-mono-code text-[11px] tabular-nums text-amber">
-                      #{index + 1}
+                      #{index + (retained ? 2 : 1)}
                     </span>
                     <StatusDot tone="amber" />
                     <span className="shrink-0 font-medium text-amber">
@@ -299,7 +300,7 @@ export function QueueTray({
               >
                 <div className={cn("flex min-w-0 flex-1 items-center gap-1.5", unknownSteer && "basis-56")}>
                   <span className="w-5 shrink-0 font-mono-code text-[11px] tabular-nums text-muted">
-                    #{index + 1}
+                    #{index + (retained ? 2 : 1)}
                   </span>
                   {item.sourceKind === "delegation_result" && (
                     <Badge tone="neutral">{t("queueResultBadge")}</Badge>

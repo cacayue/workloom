@@ -5,7 +5,8 @@ import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 export type ComposerRunControl = {
   mode: "stop" | "resume";
   target: string;
-  manual?: boolean;
+  cancelHeld?: boolean;
+  manual?: "run" | "instruction";
   invoke: () => void;
 };
 

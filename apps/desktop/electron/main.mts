@@ -73,8 +73,8 @@ function start() {
     if (!connection) return;
     monitor = new AbortController();
     const signal = AbortSignal.any([connection.signal, monitor.signal]);
-    void observeTasks(connection, signal, (running, finished) => {
-      sync({ running });
+    void observeTasks(connection, signal, (counts, finished) => {
+      sync(counts);
       if (finished) menus.notify(finished);
     }).catch(() => {
       if (signal.aborted) return;
