@@ -13,6 +13,8 @@ description: 对已确认需求制作同构页面 Story，停在人工签字。�
 
 沿[界面地图](../../../../ui-design/README.md)与指定参考走入口到返回。同数据同窗口比较前后。试删一项：不影响判断、操作、风险或找证据就不常驻。讲后果和恢复，不直译内部状态。收起进度再找过程、决定与结果；切换和并发查剩余请求、草稿、焦点与归属。
 
+从真实入口核对平台、权限和 Host 限制，按[组件复用与技术选型](../workloom-frontend/references/frontend-ui.md#组件复用与技术选型)查现有能力。按需参考成熟案例，比较同一任务的操作成本和误判风险，不让常用操作掩盖阻塞事项。
+
 ## 制作同构候选
 
 草图只比方向。试验分支按[设计](../../../../ui-design/DESIGN.md)、词典和生成 Token，用 docs-list/docs-show 或 components/ui 找真实原语，按 componentPath 导入，缺口才扩 CVA。页面与同目录 Story 共用未来路由 TSX，仅传输边界注入 contracts 校验的 fixture。play 只操作查询等待，禁断言、mock、金图、真实 Host、数据库和业务写入；不改保护基线。
@@ -20,6 +22,8 @@ description: 对已确认需求制作同构页面 Story，停在人工签字。�
 ## 送审前，找一个能推翻设计的反例
 
 根跑 pnpm tokens:check、pnpm run check:fast、pnpm storybook:build && pnpm storybook:preview。双主题实看默认、加载、空、失败重试、长文本及 a11y。用 pnpm ui:inspect --story <id> --snap --tree --viewport 1440x900,400x900，加 --script 回放连续操作。
+
+对受侧栏、检查器或弹窗挤压的控件，在最窄可达容器内用长名称重走关键操作，检查遮挡、焦点和操作入口。
 
 在同一 Story 里按实际尺寸自审整屏：第一眼能否看出操作对象、当前值和下一步？看字重、间距、对齐和焦点边线是否让主次更清楚。沿需求中最易误判的一步，在同一 Story 先走通，再改变一个条件，如等待时切换项目或重试时断网。对照动作前的判断依据、途中的反馈、返回后的焦点和下一步；检查用户能否区分已完成与仍待恢复的部分。按需查[体验问题](../../../../ui-design/ux-reference.md)。
 
