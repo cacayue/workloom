@@ -501,7 +501,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
     );
   });
   const fileCard = (frame?: TurnDiffTreeCardProps["frame"]) => finished && <RunChangedFilesCard
-    tools={calls} threadId={threadId} runId={run.id} duration={hasRunReview ? null : duration}
+    context={run.firstContext} tools={calls} threadId={threadId} runId={run.id} duration={hasRunReview ? null : duration}
     compact={hasRunReview} frame={frame} {...aggregateChanges(run.id, entries)}
     onOpenDiff={path => onOpenDiff?.(run.id, path)} />;
   const actionRow = (text?: string, collapse?: ReactNode) => {

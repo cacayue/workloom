@@ -109,7 +109,7 @@ export function ThreadFind({ threadId, live, tail, view, onHit }: {
   </search>;
 }
 
-export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: FindHit | undefined, snapshot: ThreadSnapshotWithHistory | undefined, recordFind: () => void) {
+export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: FindHit | undefined, snapshot: ThreadSnapshotWithHistory | undefined, recordFind: (item: HTMLElement) => void) {
   const { runId, item: itemId, query, occurrence: wanted } = hit ?? {};
   const threadId = snapshot?.thread.id;
   useLayoutEffect(() => {
@@ -145,13 +145,13 @@ export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: Fi
             bar.style.top = "auto";
             bar.style.bottom = "0.5rem";
           }
-          recordFind();
+          recordFind(item);
           return;
         }
       }
       observer.disconnect();
       item.scrollIntoView({ block: "center", behavior: "instant" });
-      recordFind();
+      recordFind(item);
     };
     // Measure after the process and its nested panel have committed their open state.
     let frame = 0;

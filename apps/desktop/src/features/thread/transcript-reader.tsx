@@ -213,7 +213,8 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
       const frame = requestAnimationFrame(() => {
         if (target.current !== runId) return;
         target.current = null;
-        select(runId);
+        // The old page is gone. Anchor immediately, before late diff cards resize.
+        select(runId, "instant");
         if (returnFocus.current === runId) {
           returnFocus.current = null;
           focusTurn(runId);
