@@ -496,10 +496,10 @@ export function useConversationController({ model, actions, stream }: {
       const result = await threads.cancel(id, runId);
       if (result.status === "requested") setRequestedStop(runId);
     } catch (error) {
-      setFailure(toThreadFailure("stopUnconfirmed", error));
+      setFailure({ ...toThreadFailure("stopUnconfirmed", error), stopRunId: runId });
     } finally {
       refresh(true);
-      setStoppingRun(undefined);
+      setStoppingRun(current => current === runId ? undefined : current);
     }
   }
 

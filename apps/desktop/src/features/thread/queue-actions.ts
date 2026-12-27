@@ -46,6 +46,7 @@ export function useQueueEditFocus(id: string | undefined, inputId: string | unde
 
 export type ActionFailure = ThreadFailure & {
   editInputId?: string;
+  stopRunId?: string;
   resume?: { afterSeq: number; inputIds: readonly string[] };
 };
 
@@ -64,6 +65,10 @@ export function queueFailure(error: unknown, snapshot: ThreadSnapshotWithHistory
 export function visibleActionFailure(failure: ActionFailure | undefined, snapshot: ThreadSnapshotWithHistory | undefined,
   editingId: string | undefined) {
   if (failure?.editInputId && failure.editInputId !== editingId) return undefined;
+  // A lost HTTP reply cannot contradict this run's terminal state. The attempt
+  // details still report whether the provider acknowledged the interruption.
+  const stopped = failure?.stopRunId;
+  if (stopped && snapshot?.runs.some(run => run.id === stopped && "finishedAt" in run)) return undefined;
   // Resume releases the entire queue in one transaction. Its HTTP receipt names only the head.
   const resume = failure?.resume;
   if (resume && snapshot?.systemMarkers?.some(({ seq, marker }) => seq > resume.afterSeq &&
