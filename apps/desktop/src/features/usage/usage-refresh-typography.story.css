@@ -1,0 +1,18 @@
+/* Match the dialog's viewport breakpoints even when two narrow windows share a desktop canvas. */
+[data-refresh-proof="compact"] {
+  & > header { padding-inline: 12px; }
+  & > header > .order-last.flex-wrap { order: 9999; margin-left: 0; }
+  & > header > button:first-of-type { margin-left: auto; }
+  & > .overflow-y-auto { padding: 16px; }
+  & .tabular-nums > .grid { grid-template-columns: minmax(0, 1fr); }
+  & dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+[data-refresh-proof="wide"] {
+  & > header { padding-inline: 20px; }
+  & > header > .order-last.flex-wrap { order: 0; margin-left: auto; }
+  & > header > button:first-of-type { margin-left: 0; }
+  & > .overflow-y-auto { padding: 24px; }
+  & .tabular-nums > .grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  & dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
