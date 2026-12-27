@@ -8,7 +8,7 @@ import { resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { RunReviewActions } from "./run-review-actions";
 import { InsightDetailRow, InsightDetailScope } from "./insight-detail-popover";
 import { activityGroups, actionLabel } from "./review-actions";
-import { AttemptUsageValues, InsightReadStatus } from "./run-insight-readings";
+import { AttemptUsageValues, InsightReadStatus, InsightReplyExcerpt } from "./run-insight-readings";
 import { clock, facts } from "./run-evidence";
 import { runCaption, type ReviewActivity, type ReviewExecution } from "./run-review-model";
 import { useRunReviewPage, type ReviewPageReader } from "./use-run-review-page";
@@ -129,21 +129,19 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
   if (readStatus === "unavailable") return <output ref={unavailable} tabIndex={-1}>{t("inspectUnavailable")}</output>;
   return <div className="space-y-4">
     <section className="space-y-2 border-b border-hairline pb-4">
-      <h3 ref={heading} tabIndex={-1} className="text-section [overflow-wrap:anywhere]">{title}</h3>
+      <h3 ref={heading} tabIndex={-1} className="text-pretty text-[14px]/[21px] font-medium [overflow-wrap:anywhere]">{title}</h3>
       <div className="flex items-center gap-2">
         <StatusDot tone={run.status === "failed" ? "danger" : run.status === "succeeded" ? "sage" : pending.length ? "amber" : "muted"} />
-        <p className="min-w-0 flex-1 text-heading">{status}</p>
-        {duration && <span className="shrink-0 font-mono text-page-title">{duration}</span>}
+        <p className="min-w-0 flex-1 text-page-title">{status}</p>
+        {duration && <span className="shrink-0 font-mono text-section">{duration}</span>}
         <RunReviewActions run={run} title={title} status={status} duration={duration} model={model} page={page} visible={visible} />
       </div>
-      {execution.reply && <p className="line-clamp-3 [overflow-wrap:anywhere]">
-        <span className="text-meta text-secondary">{t("reviewExcerptLabel")} · </span>{execution.reply}
-      </p>}
+      <InsightReplyExcerpt text={execution.reply} />
       {(model || handoff || compacted) && <p className="break-words text-meta text-secondary">
         {[model, compacted && t("reviewContinuityCompacted"), handoff && t(handoff.session_reused === 1 ? "reviewContinuityReused" : "reviewContinuityUpdated")].filter(Boolean).join(" · ")}
       </p>}
-      {run.status === "failed" && <p className="break-words text-danger">{run.error.message}</p>}
-      <p className="text-meta text-secondary">
+      {run.status === "failed" && <p className="break-words text-pretty text-[13px]/[20px] text-danger">{run.error.message}</p>}
+      <p className="mt-1 text-meta text-secondary">
         {t("reviewRecordedTools", { count: tools.length })}
         {failures.length > 0 && <span className="text-danger"> · {t("reviewKnownFailures", { count: failures.length })}</span>}
       </p>

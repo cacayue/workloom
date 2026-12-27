@@ -1,0 +1,25 @@
+/* Isolate the progress section from the unrelated context chart. */
+[data-insight-type] > div[tabindex="-1"] > :not(:first-child) { display: none; }
+
+[data-insight-type="优化前"] {
+  & [data-open-run] {
+    padding-block: 8px;
+    margin-inline-start: 0;
+    width: 100%;
+  }
+
+  & [data-open-run] > span > span:first-child,
+  & section > p {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+    text-wrap: wrap;
+  }
+
+  & [data-open-run] > span > span:nth-child(2) {
+    font-weight: inherit;
+    font-variant-numeric: normal;
+  }
+
+  & section > p > span { white-space: normal; }
+}

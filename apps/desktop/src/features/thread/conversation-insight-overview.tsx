@@ -1,10 +1,11 @@
 import { useRef, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { InsightDetailRow } from "./insight-detail-popover";
 import { observedWindow, sampleTime } from "./run-insight-model";
-import { InsightReadStatus } from "./run-insight-readings";
+import { InsightReadStatus, InsightReplyExcerpt } from "./run-insight-readings";
 import { clock } from "./run-evidence";
 import { reviewHeading, runCaption } from "./run-review-model";
 import { sessionHistory, type HistoryPoint } from "./session-insight-series";
@@ -66,7 +67,8 @@ function ContextPoints({ points }: { points: readonly HistoryPoint[] }) {
   </ol>;
 }
 
-function RunRow({ round, choose }: {
+function RunRow({ round, choose, featured = false }: {
+  featured?: boolean;
   round: Projection["rounds"][number]; choose: (id: string, source: HTMLButtonElement) => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -75,11 +77,12 @@ function RunRow({ round, choose }: {
   const { start, duration, status } = runCaption(execution, t);
   const title = reviewHeading(round, t);
   return <li>
-    <Button variant="ghost" className="h-auto w-full items-start justify-start gap-3 whitespace-normal px-2 py-2 text-left"
+    <Button variant="ghost" className={cn("h-auto items-start justify-start gap-3 whitespace-normal px-2 text-left",
+      featured ? "-ms-[9px] w-[calc(100%+9px)] py-1" : "w-full py-2")}
       data-open-run={run.id} onClick={event => choose(run.id, event.currentTarget)}>
       <span className="min-w-0 flex-1">
-        <span className="block [overflow-wrap:anywhere]">{title}</span>
-        <span className="mt-1 block text-meta text-secondary">
+        <span className={cn("block [overflow-wrap:anywhere]", featured && "text-pretty text-[14px]/[21px] text-primary")}>{title}</span>
+        <span className={cn("mt-1 block text-meta text-secondary", featured && "font-normal tabular-nums")}>
           {[clock(start ?? run.createdAt).slice(0, 8), status, duration, round.executions.length > 1 &&
             t("reviewRunRetryCount", { count: round.executions.length })].filter(Boolean).join(" · ")}
         </span>
@@ -117,19 +120,17 @@ export function ConversationInsightOverview({ reader, projection, progress, disc
   return <div ref={region} tabIndex={-1} className="space-y-5">
     {latest && current && <section className="space-y-2 border-b border-hairline pb-3">
       <h3 className="text-section">{t("reviewProgress")}</h3>
-      <ol><RunRow round={latest} choose={choose} /></ol>
-      {current.reply && <p className="line-clamp-3 [overflow-wrap:anywhere]">
-        <span className="text-meta text-secondary">{t("reviewExcerptLabel")} · </span>{current.reply}
-      </p>}
-      <ol>{[...attention].map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+      <ol><RunRow featured round={latest} choose={choose} /></ol>
+      <InsightReplyExcerpt text={current.reply} />
+      <ol>{[...attention].map(round => <RunRow featured key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
     </section>}
     <div className="space-y-4 border-b border-hairline pb-3">
       {(reader.head || reader.status === "ready") && <LatestWindow reader={reader} disconnected={disconnected} startedAt={startedAt} />}
       {canPlot && <SessionInsightTrend points={points} segments={segments} lost={lost}
-        renderSelection={(_, label) => <InsightDetailRow id="observation" detail={{
+        renderSelection={(selection, label) => <InsightDetailRow id="observation" detail={{
           title: t("reviewSelectedObservation"), content: <><p>{label}</p><p className="text-meta text-secondary">{t("reviewSessionNoRun")}</p></>,
         }}>
-          <span className="block text-meta text-secondary [overflow-wrap:anywhere]" data-session-selection="">{label}</span>
+          {selection}
         </InsightDetailRow>} />}
       {points.length > 0 && <InsightDetailRow id="context" detail={{
         title: t("reviewSessionHistory"), content: <ContextPoints points={points} />,

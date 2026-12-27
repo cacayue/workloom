@@ -19,7 +19,7 @@ function axisCeiling(value: number) {
 
 export function SessionInsightTrend({ points, segments, lost, renderSelection }: {
   points: readonly HistoryPoint[]; segments: readonly HistoryPoint[][]; lost: boolean;
-  renderSelection?: (point: HistoryPoint, label: string) => ReactNode;
+  renderSelection?: (selection: ReactNode, label: string) => ReactNode;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const title = useId();
@@ -65,9 +65,11 @@ export function SessionInsightTrend({ points, segments, lost, renderSelection }:
     const tokens = number.format(sample.used) + (sample.capacity === null ? "" : " / " + number.format(sample.capacity)) + " Token";
     return sample.precision === "estimated" ? tokens + " · " + t("reviewWindowEstimate") : tokens;
   };
-  const pointLabel = (point: HistoryPoint) => [
-    sampleTime(point.sample.at, locale), readingText(point), eventText(point), point.modelChanged && point.sample.model,
-  ].filter(Boolean).join(" · ");
+  const time = sampleTime(current.sample.at, locale);
+  const reading = readingText(current);
+  const event = eventText(current);
+  const summary = [reading, event, current.modelChanged && current.sample.model].filter(Boolean).join(" · ");
+  const label = [time, summary].filter(Boolean).join(" · ");
 
   function selectAt(event: PointerEvent<HTMLInputElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -132,7 +134,7 @@ export function SessionInsightTrend({ points, segments, lost, renderSelection }:
             </g>;
           })}
         </svg>
-        <input type="range" aria-label={t("reviewSessionPick")} aria-valuetext={pointLabel(current)} data-session-plot=""
+        <input type="range" aria-label={t("reviewSessionPick")} aria-valuetext={label} data-session-plot=""
           min={1} max={items.length} value={index + 1} onChange={event => setSelectedSeq(items[event.currentTarget.valueAsNumber - 1]!.seq)}
           onKeyDown={handleKey}
           onPointerDown={event => { event.preventDefault(); event.currentTarget.focus({ preventScroll: true }); }}
@@ -148,10 +150,15 @@ export function SessionInsightTrend({ points, segments, lost, renderSelection }:
       </div>
     </div>
     {lost && <p className="text-meta text-secondary">{t("reviewSessionUnlocatedLoss")}</p>}
-    {renderSelection ? renderSelection(current, pointLabel(current)) : selected && <div data-session-selection="" className="space-y-1 rounded-md bg-subtle px-3 py-2 [overflow-wrap:anywhere]">
-      <time dateTime={selected.sample.at} className="block text-meta tabular-nums text-secondary">{sampleTime(selected.sample.at, locale)}</time>
-      {readingText(selected) && <p className="font-medium tabular-nums">{readingText(selected)}</p>}
-      {eventText(selected) && <p className={selected.sample.kind === "compaction" ? "font-medium" : "text-meta text-secondary"}>{eventText(selected)}</p>}
+    {renderSelection ? renderSelection(
+      <span data-session-selection="" className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums">
+        <time className="text-meta text-secondary" dateTime={current.sample.at}>{time}</time>
+        <span className="text-ui text-primary [overflow-wrap:anywhere]">{summary}</span>
+      </span>, label,
+    ) : selected && <div data-session-selection="" className="space-y-1 rounded-md bg-subtle px-3 py-2 [overflow-wrap:anywhere]">
+      <time dateTime={selected.sample.at} className="block text-meta tabular-nums text-secondary">{time}</time>
+      {reading && <p className="font-medium tabular-nums">{reading}</p>}
+      {event && <p className={selected.sample.kind === "compaction" ? "font-medium" : "text-meta text-secondary"}>{event}</p>}
       {selected.modelChanged && <p className="text-meta text-secondary">{selected.sample.model}</p>}
     </div>}
   </section>;

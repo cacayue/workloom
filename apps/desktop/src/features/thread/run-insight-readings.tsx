@@ -14,6 +14,14 @@ const gapMessage = {
   attempt_unobserved: "reviewInsightsUnobserved",
 } as const;
 
+export function InsightReplyExcerpt({ text }: { text: string }) {
+  const { t } = useTranslation("workbench");
+  if (!text) return null;
+  return <p className="line-clamp-3 text-pretty text-[13px]/[20px] [overflow-wrap:anywhere]">
+    <span className="whitespace-nowrap text-meta text-secondary">{t("reviewExcerptLabel")} · </span>{text}
+  </p>;
+}
+
 export function WindowReading({ window, withTrend = false }: { window: ReviewWindow | null; withTrend?: boolean }) {
   const { t, i18n } = useTranslation("workbench");
   const observation = window && "observation" in window ? window.observation : undefined;
