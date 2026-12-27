@@ -64,6 +64,7 @@ export interface QueueTrayProps {
   onCancelEdit?: (() => void) | undefined;
   onReorder?: ((inputId: string, nextIndex: number) => void) | undefined;
   onCancel?: ((inputId: string) => void) | undefined;
+  resumeKey?: string | undefined;
   onResumeQueue?: (() => void) | undefined;
   renderDetails?: (inputId: string) => React.ReactNode;
   className?: string | undefined;
@@ -121,6 +122,7 @@ export function QueueTray({
   onCancelEdit,
   onReorder,
   onCancel,
+  resumeKey,
   onResumeQueue,
   renderDetails,
   className,
@@ -184,13 +186,15 @@ export function QueueTray({
               size="xs"
               variant="outline"
               disabled={busy || pendingCount === 0}
+              key={resumeKey}
               onClick={onResumeQueue}
               className="rounded-md [&_svg]:size-3"
             >
               <Play className="fill-current" aria-hidden="true" />
-              {t("queueResume")}
+              {t(unknownSteer ? "queueResumeAll" : "queueResume")}
             </Button>
           )}
+          {unknownSteer && <p role="alert" className="basis-full text-xs text-amber">{t("queueUnknownSteerGuide")}</p>}
         </div>
       )}
 
@@ -219,6 +223,7 @@ export function QueueTray({
               size="xs"
               variant="outline"
               disabled={busy || items.length === 0}
+              key={resumeKey}
               onClick={onResumeQueue}
               className="shrink-0 rounded-md [&_svg]:size-3"
             >

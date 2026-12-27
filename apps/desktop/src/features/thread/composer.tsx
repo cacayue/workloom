@@ -42,7 +42,8 @@ import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
-import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
+import type { ComposerRunControl } from "./composer-action";
+import { ComposerPrimaryAction, DraftRunControl, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
 import { TiptapComposer, type ComposerFocusHandle, type ComposerSubmission, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
@@ -338,7 +339,7 @@ export interface ConnectedComposerExecution {
 }
 
 export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
-  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, policyState, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, runControl, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, policyState, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   draftSession?: TiptapComposerProps["draftSession"];
   previousMode?: RuntimeMode | undefined;
   policyState?: ComposerContextStripProps["policyState"];
@@ -378,7 +379,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   inputLocked: boolean;
   onEscape: () => void;
   onSubmit: (invert: boolean, submission?: ComposerSubmission) => void;
-  onStop: () => void;
+  runControl: ComposerRunControl | undefined;
   message: ReactNode;
   worktreeIssue: string;
   workspaceInvalid?: boolean;
@@ -471,8 +472,10 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       return;
     }
     setBlockedAttempt(undefined);
-    if (action(inverted, submission, !!blockedReason).mode === "stop") {
-      if (!submission) onStop();
+    const mode = action(inverted, submission, !!blockedReason).mode;
+    if (mode === "stop" || mode === "resume") {
+      // A submission is editor input, never an instruction to stop or resume.
+      if (!submission && runControl?.mode === mode && (mode === "stop" || !blocked)) runControl.invoke();
       return;
     }
     if (blocked || sending) return;
@@ -503,8 +506,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const visibleReasons = sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed) ? target.referenceReasons : target.reasons;
   const visibleReadFailure = target.failed && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));
   const primary = action(invert, undefined, !!blockedReason);
-  const keepPrimary = primary.mode === "stop" || (!!blockedReason &&
-    (primary.mode === "stop_cooldown" || primary.mode === "queued"));
+  const keepPrimary = primary.mode === "stop" || primary.mode === "stop_cooldown" || (!!blockedReason && primary.mode === "queued");
+  const primaryControl = runControl?.mode === primary.mode ? runControl : undefined;
+  const draftControl = !primaryControl && (runControl?.mode === "stop" || (runControl?.manual && !blocked)) ? runControl : undefined;
   return (
     <div ref={composerAnchor} {...upload.drag} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
@@ -530,11 +534,14 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       <UnifiedComposer
         configure={configure}
         team={execution?.team}
-        inputFeedback={<output className="text-xs text-secondary empty:sr-only">
-          {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :
-            <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>) :
-            blockedAttempt === "changed" && !blockedReason && t("inputChangedNotSent")}
-        </output>}
+        inputFeedback={<>
+          {draftControl && <DraftRunControl control={draftControl} />}
+          <output className="text-xs text-secondary empty:sr-only">
+            {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :
+              <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>) :
+              blockedAttempt === "changed" && !blockedReason && t("inputChangedNotSent")}
+          </output>
+        </>}
         editor={{
           ...(agents && { agents }),
           ...(execution?.presetMentions && { presetMentions: execution.presetMentions }),
@@ -560,7 +567,8 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           onChange: onSelection, disabled: sending && editingQueue, loading: providersLoading,
         }}
         primary={{ ...(blocked && !keepPrimary ? { mode: "blocked" as const, blockedReason } : primary),
-          ...((inputLocked || primary.mode === "stop" || primary.mode === "resume") && { onAction: submit }) }}
+          controlTarget: primaryControl?.target,
+          ...((inputLocked || primaryControl) && { onAction: submit }) }}
         context={{
           project, projects, projectsRead, projectsFailed, projectsWaiting, selectedProjectId: thread?.projectId, slots, branchControl,
           slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled: contextDisabled || recoveryShown, sending,

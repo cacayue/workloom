@@ -22,7 +22,7 @@ import { useDraftSaveError } from "./draft-persistence";
 import { originalDoc, recoverSubmission, startNextDraft } from "./send-draft";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
-import { composerAction } from "./composer-action";
+import { composerAction, STOP_COOLDOWN_MS, type ComposerRunControl } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
 import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
@@ -173,7 +173,7 @@ export function useConversationController({ model, actions, stream }: {
     previous.current = { id, runId };
     setCooldown(ended);
     if (ended) {
-      const timer = setTimeout(() => setCooldown(false), 500);
+      const timer = setTimeout(() => setCooldown(false), STOP_COOLDOWN_MS);
       return () => clearTimeout(timer);
     }
   }, [id, runId]);
@@ -240,12 +240,21 @@ export function useConversationController({ model, actions, stream }: {
   const unsaved = useDraftSaveError(state => state === "unsaved");
   const sendBlocked = !!(unsaved || awaitingDefaults || sending || pending || settling || staleEdit || requests.length || policyState ||
       slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (!modeAllowed || !currentModel || staleOptions)));
+  const resume = thread && snapshot && !thread.settledAt && activeRun?.status !== "running"
+    ? resumeTarget(snapshot, thread, queued, activeRun?.status === "queued" ? activeRun.runId : null)
+    : undefined;
+  const resumeKey = resume && JSON.stringify(resume);
+  const runControl: ComposerRunControl | undefined = stopping || cooldown ? undefined
+    : runId && (runState === "running" || queuedRunInput) ? { mode: "stop", target: runId, invoke: stop }
+    : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked
+      ? { mode: "resume", target: resumeKey, manual: resume.kind === "manual_resume", invoke: () => mutate() }
+      : undefined;
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
       return { mode: delivery === "steer" || delivery === "queue" ? delivery : "send" };
     }
-    if (queuedRunInput && !stopping && !cooldown) return { mode: "stop" };
+    if (queuedRunInput && !edit && !stopping && !cooldown) return { mode: "stop" };
     const hasSteerBlockingChip = composerChips(content.chipDoc).some(
       chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
     );
@@ -254,7 +263,7 @@ export function useConversationController({ model, actions, stream }: {
       blocked: sendBlocked || inputBlocked,
       steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
-      interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
+      interrupted: resume?.kind === "manual_resume", settled: !!thread?.settledAt,
     }, invert);
   };
 
@@ -291,12 +300,11 @@ export function useConversationController({ model, actions, stream }: {
         await threads.queueAction(id, inputId, change);
         if (change.kind === "edit") setQueueEdit(id);
       } else {
-        const target = thread && resumeTarget(snapshot, thread, queued, activeRun?.status === "queued" ? activeRun.runId : null);
-        if (!target) {
+        if (!resume) {
           setNotice({ id, text: t("resumeTargetChanged") });
           return;
         }
-        const result = await threads.resumeThread(id, crypto.randomUUID(), target);
+        const result = await threads.resumeThread(id, crypto.randomUUID(), resume);
         if (result.kind === "blocked" || result.kind === "commandConflict") {
           setNotice({ id, text: t(result.kind === "blocked" && result.reason === "target_changed" ? "resumeTargetChanged" : "resumeUnavailable") });
         }
@@ -358,7 +366,6 @@ export function useConversationController({ model, actions, stream }: {
   async function send(invert: boolean, submission?: ComposerSubmission) {
     const frozen = edit ? undefined : localDraft?.pending ?? draft.pendingCommand;
     const operation = action(invert, frozen ? { prompt: frozen.prompt, chipDoc } : submission).mode;
-    if (operation === "resume") return mutate();
     if (operation === "edit_save" && edit && submission) {
       const original = queued.find(item => item.id === edit.inputId);
       return mutate(edit.inputId, {
@@ -601,8 +608,8 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
-    queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
+    composer: { runControl, policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    queue: { resumeKey, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }
 

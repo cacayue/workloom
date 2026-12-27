@@ -191,7 +191,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   const queueInTranscript = !!snapshot?.runs.length;
-  const tray = thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+  const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
               heldRun={activeRun?.status === "queued"}
@@ -335,7 +335,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
-            sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
+            sending={sending} onEscape={cancelEdit} onSubmit={send} runControl={composer.runControl}
             message={<>
               <DraftSaveWarning />
               {composerMessage}
