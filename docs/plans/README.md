@@ -36,7 +36,7 @@
 
 - [Provider 能力发现与执行解耦（已合入，P0 完成，P1–P4 待补验）](2026-12-22-provider-capabilities/PLAN.md) · [图文评审](2026-12-22-provider-capabilities/review.html)
 
-- [知识与记忆工作台（M1.11 草案，9 个 Feature、4 批验收）](2026-12-19-project-memory/PLAN.md) · [工作台](../product/knowledge-workbench.md) · [40 场景与效果对照](2026-12-19-project-memory/04-evaluation.md) · [Dream 取证与恢复](2026-12-19-project-memory/03-dream.md) · [技术依据](2026-12-19-project-memory/research/README.md) · [图文概览](2026-12-19-project-memory/review.html)
+- [知识与记忆工作台（M1.11 草案，F1–F9 四批验收）](2026-12-19-project-memory/PLAN.md) · [开工评审与首批切片](2026-12-19-project-memory/06-readiness.md) · [V0–V2 回归](2026-12-19-project-memory/05-baseline.md) · [工作台](../product/knowledge-workbench.md) · [40 场景与效果对照](2026-12-19-project-memory/04-evaluation.md) · [Dream 取证与恢复](2026-12-19-project-memory/03-dream.md) · [技术依据](2026-12-19-project-memory/research/README.md) · [图文概览](2026-12-19-project-memory/review.html)
 
 - [Agent 执行指引减法：AGENTS.md、Skills 与 Git Hooks（Later，待评审）](2026-12-18-agent-guidance/PLAN.md) · [Skill 全链路优化计划](2026-12-18-agent-guidance/skill-chain.md)
 
