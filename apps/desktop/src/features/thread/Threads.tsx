@@ -5,6 +5,7 @@ import { ThreadAccessRecheckError } from "./api";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { ReviewQueue } from "@/lib/review-slots";
 import { CopyThreadReference } from "./thread-reference";
+import { ThreadLifecycleAction } from "./thread-lifecycle-action";
 import { ConversationMotionSuppressed } from "./composer-primary-action";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { useContext, useState, type ReactNode } from "react";
@@ -217,12 +218,11 @@ export function Conversation(props: Parameters<typeof useConversationController>
       {thread && (!isRootThread || thread.archivedAt) && (
         <CopyThreadReference thread={thread} projectName={project?.name} />
       )}
-      {thread && !thread.archivedAt && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
-              title={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
-              aria-description={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
-              onClick={() => void changeLifecycle()}>
-              {isSettled ? t("unsettle") : t("settle")}
-            </Button>, lifecycleTarget)}
+      {thread && !thread.archivedAt && lifecycleTarget && createPortal(
+        <ThreadLifecycleAction title={thread.title} settled={isSettled} disabled={settling || !!pending || !!error}
+          blocked={settleBlocked} onChange={() => void changeLifecycle()} />,
+        lifecycleTarget,
+      )}
       {thread && !thread.archivedAt && isSettled && (
         <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
           <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-x-2 text-xs text-secondary">
