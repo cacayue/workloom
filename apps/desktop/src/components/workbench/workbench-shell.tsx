@@ -42,6 +42,7 @@ import { ThreadInspectorSurface } from "@/features/inspector/thread-inspector-su
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { setDocumentResizing } from "./resize-state";
 import type { SidebarUndo } from "./sidebar-undo-notice";
+import { ComposerSkipLink } from "./composer-skip-link";
 import { ThreadSidebar } from "./thread-sidebar";
 import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
 import { useSidebarNavigation } from "./use-sidebar-navigation";
@@ -86,7 +87,7 @@ const IconRail = memo(function IconRail({ openUsage, running, returnToConversati
   const themeLabel = theme === "dark" ? t("light") : t("dark");
 
   return (
-    <nav aria-label={t("workbench")} className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-r border-hairline bg-canvas py-2">
+    <nav aria-label={t("workbench")} className="flex w-11 shrink-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-r border-hairline bg-canvas py-2">
       <Tooltip content={t("home")}>
         <Button size="icon" className="mb-1 text-primary" aria-label={t("home")} onClick={returnToConversation}>
           <Weave size={16} />
@@ -402,13 +403,7 @@ export function WorkbenchShell() {
       const link = targetEl?.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights], article [data-member-row], [data-reading-viewport] [data-file-link], [data-reading-viewport] [data-member-row]");
       if (link) source.current = link;
     }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input"
-        onClick={event => {
-          // Jump within this conversation, without pushing a hash-only history slot.
-          event.preventDefault();
-          document.getElementById("message-input")?.focus();
-        }}
-        className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
+      <ComposerSkipLink blocked={drawerOpen || surfaceModal} />
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div

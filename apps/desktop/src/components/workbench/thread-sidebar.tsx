@@ -74,7 +74,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
             <PanelLeft aria-hidden="true" />
           </Button>
         </Tooltip>
-        <span className="mr-auto text-sm font-semibold tracking-[-0.025em]">Workloom</span>
+        <span className="mr-auto min-w-0 truncate text-sm font-semibold tracking-[-0.025em]">Workloom</span>
         <Tooltip content={t("addProject")} side="bottom">
           <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
         </Tooltip>
@@ -260,16 +260,16 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     }
   }
   return (
-    <aside
+    <div
       id="thread-sidebar"
       aria-label={t("list")}
-      role={modal ? "dialog" : undefined}
+      role={modal ? "dialog" : "complementary"}
       aria-modal={modal || undefined}
       tabIndex={-1}
       onKeyDownCapture={onHistoryKey}
       inert={!expanded || blocked}
       className={cn(
-        "w-[228px] shrink-0 flex-col border-r border-hairline bg-surface outline-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:max-w-[85vw] max-md:shadow-popover",
+        "w-[228px] shrink-0 flex-col border-r border-hairline bg-surface outline-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:max-w-[max(85vw,min(192px,calc(100vw-8px)))] max-md:shadow-popover",
         expanded ? "flex" : "hidden",
       )}
     >
@@ -380,6 +380,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         onClose={() => setDialog(false)} onAdded={id => {
           setCollapsed(id, false); setGroupByProject(true); setSearch(""); setScope("all"); setFilter(undefined); setDialog(false); onProjectAdded?.(id);
         }} />}
-    </aside>
+    </div>
   );
 }

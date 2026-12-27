@@ -6,6 +6,7 @@ import { windowActions, type WindowState, type DesktopBridge } from "@/lib/deskt
 import { StatusDot } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { SkipLinkTarget } from "./composer-skip-link";
 import { Kbd } from "../ui/kbd";
 import { popoverSurfaceClass } from "../ui/popover-surface";
 
@@ -35,6 +36,7 @@ export function DesktopFrame({ state, act, children }: {
 }) {
   const { t } = useTranslation(["workbench", "settings"]);
   const cancel = useRef<HTMLButtonElement>(null);
+  const [skipTarget, setSkipTarget] = useState<HTMLDivElement | null>(null);
   const { maximized, running, confirming, tray } = state;
   const close = t(tray ? "trayClose" : "windowClose");
   const maximize = t(maximized ? "restoreWindow" : "maximize");
@@ -49,7 +51,8 @@ export function DesktopFrame({ state, act, children }: {
     executing && t("quitWarning", { count: executing }),
     preparing && t("quitPreparing", { count: preparing }), held && t("quitHeld", { count: held }),
   ].filter(Boolean).join(" ") : t("quitUnknown");
-  return <div className="flex h-dvh min-w-0 flex-col overflow-hidden bg-canvas text-primary">
+  return <div className="group/workbench flex h-dvh min-w-0 flex-col overflow-hidden bg-canvas text-primary">
+    <div className="relative top-8" ref={setSkipTarget} inert={running === "offline"} />
     <div className="flex h-8 shrink-0 select-none items-center border-b border-hairline">
       <Menu.Root>
         <Menu.Trigger aria-label={t("appMenu")} title={t("appMenu")} render={<Button size="icon" className="w-11 rounded-none focus-visible:-outline-offset-2" />}>
@@ -85,7 +88,9 @@ export function DesktopFrame({ state, act, children }: {
       <Button size="icon" className="w-10 rounded-none hover:bg-danger-soft hover:text-danger focus-visible:-outline-offset-2"
         aria-label={close} title={close} onClick={() => act(windowActions.close)}><X aria-hidden="true" /></Button>
     </div>
-    <div className="min-h-0 flex-1 [&>div]:h-full" inert={running === "offline"}>{children}</div>
+    <div className="min-h-0 flex-1 [&>div]:h-full" inert={running === "offline"}>
+      <SkipLinkTarget value={skipTarget}>{children}</SkipLinkTarget>
+    </div>
     <Dialog open={confirming} title={t("quitTitle")} closeLabel={t("settings:close")}
       description={warning}
       initialFocus={cancel} onOpenChange={open => { if (!open) act(windowActions.cancel); }}>

@@ -34,9 +34,9 @@ function ThreadFacts(payload: ThreadFactsProps) {
   const { row, projectLabel, projectName } = payload;
   const branch = row.branch;
   return <>
-    <div className="flex items-center gap-1.5 text-xs text-secondary"><ProjectBadge projectId={row.thread.projectId} name={projectName ?? ""} compact />{projectLabel}</div>
+    <div className="flex items-center gap-1.5 text-xs text-secondary [overflow-wrap:anywhere]"><ProjectBadge projectId={row.thread.projectId} name={projectName ?? ""} compact />{projectLabel}</div>
     <h3 className="break-words text-sm font-semibold">{row.thread.title}</h3>
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs [&_dt]:text-muted [&_dd]:break-all [&_dd]:font-mono-code">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 max-[320px]:grid-cols-1 gap-y-1.5 text-xs [&_dt]:text-muted [&_dd]:break-all [&_dd]:font-mono-code">
       <dt>{t("branchName")}</dt><dd className="flex min-w-0" title={branch ?? undefined}>{branch ?? "—"}</dd>
       <dt>{t("workingDirectory")}</dt>
       <dd>
