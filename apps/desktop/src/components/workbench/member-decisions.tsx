@@ -4,7 +4,7 @@ import { ReviewOutlet } from "@/lib/review-slots";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArtifactCardGrid, PlainPrLink } from "@/features/thread/artifact-card";
 import { buildDeliverableArtifacts, type DeliverableArtifactItem } from "@/features/thread/artifact-projection";
-import { computeMemberIdentityMeta } from "@/features/thread/member-projection";
+import { MemberTaskLink } from "./member-task-reading";
 import { requestDockHeight } from "@/features/thread/request-dock-height";
 import { isAccessDenied } from "@/api/member-access";
 import {
@@ -367,7 +367,7 @@ function Workspace({
         }
         return task.status === "blocked" ? t("decisionReadOnly") : undefined;
       },
-      detail: (task, inspect) => {
+      detail: (task, inspect, sourceLabel) => {
         const member = shell.members?.find(item => item.childThreadId === task.childThreadId);
         const peers = new Map<string, Task>();
         for (const other of ordered) {
@@ -379,8 +379,6 @@ function Workspace({
         const peer = task.resultReady && peers.size === 1 && peers.values().next().value;
         const comparison = peer && shell.results?.[peer.id];
         const isHistorical = Boolean(member && member.latestDelegationId !== task.id);
-        const meta = computeMemberIdentityMeta(shell.members ?? [], ordered).get(task.childThreadId);
-        const sourceLabel = meta?.tabTitle ?? name(task);
         const unauthorized = member?.reuse.reasonCode === "caller_not_authorized";
         const { artifacts, prLinks } = buildDeliverableArtifacts({
           task,
@@ -426,11 +424,11 @@ function Workspace({
             shell.results?.[task.id]?.delegationId === task.id && shell.results[task.id]?.body &&
             <details key={JSON.stringify([task.id, peer.id])}>
               <summary className="cursor-pointer">{t("decisionCompare")}</summary>
-              <Button onClick={() => inspect(peer.id)}>{name(peer)} · {peer.taskSummary}</Button>
+              <MemberTaskLink task={peer} name={name(peer)} inspect={inspect} />
               <p data-i18n-preserve className="whitespace-pre-wrap break-words">{comparison.body}</p>
             </details>}
           {ordered.filter(other => other.childThreadId === task.childThreadId && other.id !== task.id).map(other =>
-            <Button key={other.id} onClick={() => inspect(other.id)}>{other.taskSummary || t(other.followUpInputId ? "decisionFollow" : "decisionOriginal")}</Button>)}
+            <MemberTaskLink key={other.id} task={other} inspect={inspect} />)}
         </div>;
       },
     },

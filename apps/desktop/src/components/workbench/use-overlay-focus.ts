@@ -15,7 +15,7 @@ export function useOverlayFocus(id: string | null, dismiss: () => void, focusClo
     const panel = document.getElementById(id);
     if (!panel) return;
     const controls = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>(
-      'button, input, textarea, select, a[href], [tabindex="0"]',
+      'button, input, textarea, select, summary, a[href], [tabindex="0"]',
     )).filter(el => !el.matches(":disabled") && el.tabIndex >= 0 && el.getClientRects().length && !el.closest("[inert]"));
     const panelControls = () => controls(panel);
     const initialTarget =

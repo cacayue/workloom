@@ -1,0 +1,15 @@
+/* Keep up to three 24px lines plus the existing 36px action row. */
+.paper-scale [data-conversation-frame]:has([data-reading-actions]) {
+  min-height: min(108px, 50%);
+}
+
+.paper-scale [data-conversation-frame]:has([data-reading-actions]) + div {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+
+  /* Scroll long drafts in the editor first, leaving room for the toolbar and permissions. */
+  & #message-input { max-height: clamp(3.5rem, 100dvh - 20rem, 13rem); }
+}

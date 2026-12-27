@@ -8,6 +8,7 @@ import type { LivePlan, ThreadToolCall } from "@workloom/contracts";
 import { Children, createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RevealFold } from "./assistant-turn-footer";
+import { CommandReading } from "./command-reading";
 import type { TaskRunStatus } from "./task-progress-card";
 
 export interface FocusStepTarget {
@@ -136,9 +137,10 @@ function CallDetailsRow({
     setHeld(undefined);
   }
   const detail = held && output === undefined && call.detail
-    ? { ...call.detail, output: held.output, outputTruncated: held.truncated }
+    ? { ...call.detail, output: held.output, ...(held.truncated !== undefined && { outputTruncated: held.truncated }) }
     : call.detail;
   const isFailure = call.status === "failed" || call.status === "declined";
+  const isCommand = call.actionKind === "command" || detail?.command !== undefined;
   const label = actionLabel(call, t);
   const hasDetail = detail && (detail.errorSummary || detail.inputSummary?.trim() || detail.command?.trim() || detail.output?.trim()
     || detail.diff?.trim() || detail.additions !== undefined || detail.deletions !== undefined || detail.exitCode !== undefined || detail.files?.length);
@@ -193,26 +195,21 @@ function CallDetailsRow({
             {detail.inputSummary}
           </p>
         )}
-        {detail?.command && (
-          <code data-i18n-preserve className="block break-all font-mono-code text-[11px] text-primary">
-            $ {detail.command}
-          </code>
-        )}
-        {detail.errorSummary && <p className="text-danger">{t("processErrorSummary")}: {detail.errorSummary}</p>}
-        {detail.outputTruncated && <p className="text-muted">{t("processOutputTail")}</p>}
-        {detail.output === "" && call.actionKind === "command" && call.status !== "running" &&
-          <p className="text-muted">{t("processNoOutput")}</p>}
-        {detail?.output && (
-          <pre
-            data-i18n-preserve
-            className={cn(
-              "max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono-code text-[11px]",
-              isFailure ? "text-danger" : "text-primary",
-            )}
-          >
-            {detail.output}
-          </pre>
-        )}
+        {isCommand ? <CommandReading detail={detail} status={call.status} /> : <>
+          {detail.errorSummary && <p className="text-danger">{t("processErrorSummary")}: {detail.errorSummary}</p>}
+          {detail.outputTruncated && <p className="text-muted">{t("processOutputTail")}</p>}
+          {detail.output && (
+            <pre
+              data-i18n-preserve
+              className={cn(
+                "max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono-code text-[11px]",
+                isFailure ? "text-danger" : "text-primary",
+              )}
+            >
+              {detail.output}
+            </pre>
+          )}
+        </>}
         {detail?.diff && (
           <pre
             data-i18n-preserve
@@ -221,7 +218,7 @@ function CallDetailsRow({
             {detail.diff}
           </pre>
         )}
-        {detail?.exitCode !== undefined && (
+        {!isCommand && detail.exitCode !== undefined && (
           <p className={cn("tabular-nums", detail.exitCode !== 0 ? "text-danger" : "text-muted")}>
             {t("exitCode", { code: detail.exitCode })}
           </p>

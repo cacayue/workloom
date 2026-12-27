@@ -22,7 +22,13 @@ export type EditableConfigResolver = Pick<ProviderDriverRegistry, "supportsEdita
 
 function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, unknown> }, input: SettingsPatch, resolver: EditableConfigResolver) {
     const patch = structuredClone(input);
-    if (patch.worktreesDirectory && !isAbsolute(patch.worktreesDirectory)) throw new ORPCError("BAD_REQUEST",{message:"工作树目录必须为绝对路径。"});
+    if (patch.worktreesDirectory && !isAbsolute(patch.worktreesDirectory)) {
+      const message = "工作树目录必须为绝对路径。";
+      throw new ORPCError("BAD_REQUEST", {
+        message,
+        data: { error: { code: "Http:InvalidInput", message, params: { reason: "worktreesDirectoryNotAbsolute" } } },
+      });
+    }
     if (patch.textGenerators && !isDeepStrictEqual(patch.textGenerators, publicGenerators(disk.settings.textGenerators)) ||
         patch.secretProviders && !isDeepStrictEqual(patch.secretProviders, publicProviders(disk.settings.secretProviders))) {
       throw new ORPCError("BAD_REQUEST", { message: "此接口不能修改密钥提供方或文本生成器。" });

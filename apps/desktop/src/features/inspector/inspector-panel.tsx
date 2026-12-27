@@ -117,8 +117,18 @@ export function InspectorPanel({
       focusAfterTabChange.current = false;
       if (open) (activeTabRef.current?.querySelector("button") ?? collapseRef.current)?.focus();
     }
-    if (!open) return;
-    activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const group = activeTabRef.current;
+    if (!open || !group) return;
+    group.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const strip = group.parentElement;
+    if (!strip) return;
+    const observer = new ResizeObserver(() => {
+      const focused = strip.querySelector("button:focus-visible");
+      (focused?.parentElement ?? group).scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    observer.observe(strip);
+    observer.observe(group);
+    return () => observer.disconnect();
   }, [activeTab?.id, open, tabs.length]);
 
   const handleCopy = (path: string) => {
@@ -157,6 +167,11 @@ export function InspectorPanel({
                   <div
                     key={tab.id}
                     ref={selected ? activeTabRef : null}
+                    onFocus={event => {
+                      if (event.target.matches("button:focus-visible")) {
+                        event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                      }
+                    }}
                     className={cn(
                       "group flex h-7 max-w-[168px] shrink-0 items-center gap-1 rounded-sm border pr-1 pl-2 text-xs transition-colors",
                       selected

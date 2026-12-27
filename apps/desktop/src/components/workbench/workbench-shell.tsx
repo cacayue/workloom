@@ -135,9 +135,12 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
   useEffect(() => {
     const commands = { settings: () => useUiStore.getState().setSettingsOpen(true), sidebar: toggleSidebar, new: openNew, surface: toggleSurface } satisfies Record<Extract<DesktopCommand, string>, () => void>;
     function allowed(action: () => void, target: EventTarget | null) {
-      const dialog = target instanceof Element && target.closest('[role="dialog"]');
-      return !dialog || dialog.id === "thread-sidebar" && action === toggleSidebar ||
-        dialog.id === "thread-inspector-panel" && action === toggleSurface;
+      if (!(target instanceof Element)) return true;
+      const dialog = target.closest('[role="dialog"]');
+      if (!dialog) return true;
+      if (dialog.id === "thread-sidebar") return action === toggleSidebar;
+      return action === toggleSurface && (dialog.id === "thread-inspector-panel" ||
+        (dialog.id === "member-inspector" && !!target.closest("#thread-inspector-panel")));
     }
     if (window.workloomDesktop) return window.workloomDesktop.onMenu(command => {
       if (typeof command === "object") {

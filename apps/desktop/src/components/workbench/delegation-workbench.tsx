@@ -24,6 +24,7 @@ import {
 } from "@/features/thread/member-projection";
 import { chipReferences } from "@/features/thread/reference-clipboard";
 import { CopyThreadReference } from "@/features/thread/thread-reference";
+import { MemberTaskHeading, memberTaskIdentity } from "./member-task-reading";
 import { filesQuery } from "@/features/thread/api";
 import { UnifiedComposer } from "@/features/thread/composer";
 import { readyModels, resolveOptions, unsupportedOptions } from "@/features/thread/composer-options";
@@ -56,7 +57,7 @@ export interface DelegationWorkbenchProps {
   decisionSurface?: {
     dock: (task?: DelegationSummary) => React.ReactNode;
     state: (task: DelegationSummary) => string | undefined;
-    detail: (task: DelegationSummary, inspect: (id: string) => void) => React.ReactNode;
+    detail: (task: DelegationSummary, inspect: (id: string) => void, sourceLabel: string) => React.ReactNode;
   };
   titleInBar?: boolean | undefined;
   showHeader?: boolean | undefined;
@@ -110,6 +111,8 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const selectedMember = resolveSelectedMember(list, effectiveSelectedId);
   const selected = selectedMember ? (props.decisionSurface && tasks.find(task => task.id === effectiveSelectedId &&
     task.childThreadId === selectedMember.childThreadId)) || representativeTaskForMember(selectedMember, tasks) : undefined;
+  const selectedIdentity = selected && selectedMember &&
+    memberTaskIdentity(selectedMember, identityByChild.get(selectedMember.childThreadId)!, selected);
   if (props.decisionSurface && !target && selectedId && !selected && !props.memberSelectionUnresolved) setSelectedId(undefined);
   const showingMember = !!selected;
   const outlet = target && selected && target.threadKey === selected.parentThreadId ? target.node : null;
@@ -161,6 +164,25 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     }
   }, [target, effectiveSelectedId, selectedId]);
 
+  // Restored tabs and open "latest" tabs can outlive the task that supplied their label.
+  const threadKey = target?.threadKey;
+  useLayoutEffect(() => {
+    if (!threadKey || !panel) return;
+    const changed = new Map<string, { title: string; subtitle: string | undefined }>();
+    for (const tab of panel.tabs) {
+      if (tab.kind !== "member") continue;
+      const member = list.find(item => item.childThreadId === tab.childThreadId);
+      if (!member) continue;
+      const task = tab.delegationId
+        ? member.tasks.find(item => item.delegationId === tab.delegationId)
+        : { handle: member.latestHandle };
+      if (!task) continue;
+      const { title, subtitle } = memberTaskIdentity(member, identityByChild.get(tab.childThreadId)!, task);
+      if (tab.title !== title || tab.subtitle !== subtitle) changed.set(tab.id, { title, subtitle });
+    }
+    if (changed.size) useRightPanelStore.getState().renameMemberTabs(threadKey, changed);
+  }, [threadKey, panel, list, identityByChild]);
+
   function switchTo(id?: string) {
     props.board?.close();
     setExpanded(false);
@@ -173,12 +195,12 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       }
       const member = resolveSelectedMember(list, id);
       if (member) {
-        const meta = identityByChild.get(member.childThreadId);
+        const meta = identityByChild.get(member.childThreadId)!;
         const explicitTask = tasks.find(task => task.id === id && task.childThreadId === member.childThreadId);
         const isHistorical = Boolean(explicitTask && explicitTask.id !== member.latestDelegationId);
-        const title = meta?.tabTitle ?? member.displayName;
+        const { title, subtitle } = memberTaskIdentity(member, meta, explicitTask ?? { handle: member.latestHandle });
         useRightPanelStore.getState().openMemberTab(target.threadKey, member.childThreadId, title, {
-          subtitle: meta?.disambiguator ?? member.latestHandle,
+          subtitle,
           ...(isHistorical && explicitTask ? { delegationId: explicitTask.id, historical: true } : {}),
         });
         setSelectedId(isHistorical && explicitTask ? explicitTask.id : member.childThreadId);
@@ -260,36 +282,23 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   useLayoutEffect(() => {
     if (outlet && activeMemberTab) heading.current?.focus({ preventScroll: true });
   }, [outlet, activeMemberTab?.id]);
-  const selectedMeta = selectedMember ? identityByChild.get(selectedMember.childThreadId) : undefined;
   const memberPane = (
-    <section hidden={!showingMember} data-member-conversation="" aria-label={(selectedMeta?.tabTitle ?? selectedMember?.displayName) ?? t("delegationListHeading")}
+    <section hidden={!showingMember} data-member-conversation="" aria-label={selectedIdentity?.title ?? t("delegationListHeading")}
       className={outlet ? "flex min-h-0 min-w-0 flex-1 flex-col" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
       {showingMember && !outlet && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>}
         <h2 data-member-return="" data-overlay-initial-focus={panel?.open ? undefined : ""} ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
-          {selectedMeta?.tabTitle ?? (props.decisionSurface && selected?.title) ?? selectedMember?.displayName ?? selected?.title ?? selected?.role ?? selected?.handle}
+          {selectedIdentity?.title}
         </h2>
         {narrow && pendingButton}
         {picker}
         {!narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
-      {showingMember && outlet && selected && (
-        <header className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-subtle/60 px-3 py-1 text-[11px] text-secondary">
-          <h2 data-member-return="" ref={heading} tabIndex={-1} data-i18n-preserve className="truncate font-medium text-primary outline-none">
-            {selectedMeta?.displayName ?? selectedMember?.displayName ?? selected.title ?? selected.role ?? selected.handle}
-          </h2>
-          {selectedMeta?.disambiguator && (
-            <Badge tone="neutral"><span data-i18n-preserve>{selectedMeta.disambiguator}</span></Badge>
-          )}
-          {selected.handle !== selectedMeta?.disambiguator && (
-            <span className="ml-auto truncate font-mono text-muted">{selected.handle}</span>
-          )}
-        </header>
-      )}
+      {outlet && selectedIdentity && <MemberTaskHeading ref={heading} identity={selectedIdentity} />}
       {selected && props.actionError}
-      {selected && (
+      {selected && selectedIdentity && (
         <MemberFollowUpPane
-          evidence={props.decisionSurface?.detail(selected, switchTo)}
+          evidence={props.decisionSurface?.detail(selected, switchTo, selectedIdentity.title)}
           project={props.project}
           providers={props.providers}
           results={results}

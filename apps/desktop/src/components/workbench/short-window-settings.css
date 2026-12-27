@@ -1,0 +1,43 @@
+/* Keep the navigation targets intact. The selected item already names this section. */
+@media (height < 360px) and (width < 640px) {
+  [role="dialog"]:has(> .settings-center) {
+    height: calc(100dvh - 16px);
+    max-height: none;
+  }
+}
+
+@media (height < 360px) {
+  @container settings-shell (width < 640px) {
+    .settings-center > div { position: relative; }
+    .settings-center nav { max-height: max(96px, 100% - 76px); }
+    .settings-center nav > div:first-child { flex-shrink: 0; padding: 8px 48px 4px 12px; }
+    .settings-center nav > div:last-child { overflow-y: auto; padding-top: 4px; scroll-padding-block: 4px; }
+    .settings-center nav + div > header { display: contents; }
+    /* A filter can hide the current section without changing the form below it. */
+    .settings-center nav:not(:has([aria-current])) { max-height: max(96px, 100% - 118px); }
+    .settings-center nav + div > header > h1 { flex-shrink: 0; padding: 12px 16px 0; }
+    .settings-center nav:has([aria-current]) + div > header > h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      clip-path: inset(50%);
+    }
+    .settings-center nav + div > header > div { top: 12px; right: 12px; }
+    .settings-center nav + div > div[tabindex] {
+      position: relative;
+      padding-top: 12px;
+      scroll-padding-block: 30px 6px;
+    }
+  }
+
+  /* Two aligned columns for the full three-row list; filtered results wrap normally. */
+  @container settings-shell (288px <= width < 356px) {
+    .settings-center:lang(en) nav ul:has(> li:nth-child(5)) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      & > li:last-child { grid-column: 1 / -1; }
+      & button { width: fit-content; }
+    }
+  }
+}

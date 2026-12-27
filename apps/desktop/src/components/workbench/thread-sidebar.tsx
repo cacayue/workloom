@@ -6,6 +6,7 @@ import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
+import { workbenchShortcuts } from "./workbench-shortcuts";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -63,7 +64,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const controls = useMemo(() => (
     <>
       {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
-        <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
+        <Tooltip content={t("sidebar")} side="bottom" shortcut={workbenchShortcuts.sidebar.join("+")}>
           <Button data-overlay-close id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
             aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
             <PanelLeft aria-hidden="true" />

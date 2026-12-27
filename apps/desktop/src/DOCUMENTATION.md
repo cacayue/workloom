@@ -16,6 +16,10 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [工作台外壳](components/workbench/workbench-shell.tsx)统一使用[阅读样式](components/workbench/paper-scale.css)和[交织标志](components/ui/weave.tsx)。悬停截断标题可看全名；在会话行按 Tab 打开详情按钮，Enter 查看，Esc 返回原位。引用选区与返回底部共用阅读区外的固定操作行。
 
+[窗口较矮时](components/workbench/short-window-reading.css)，已有会话先给正文和操作行保留高度。长草稿在编辑器内滚动。若工具栏和权限仍放不下，可在输入区下滚或按 Tab 到达，不必滚走正文。新对话沿用原有布局。
+
+[会话顶栏](components/workbench/workbench-top-bar.tsx)按实际栏宽排版。空间不足时，英文[收尾和恢复按钮](features/thread/thread-lifecycle-action.tsx)简写为 Settle 和 Reopen；悬停或用 Tab 聚焦可操作的按钮可查看完整动作和会话名。快捷键提示与设置页共用[按键名称](components/workbench/workbench-shortcuts.ts)。窄窗里再次按切换工作面的快捷键可收起工作面；Tab 在溢出的标签栏内移动时，标签与关闭按钮一起滚入视野。
+
 ## 拥有的状态与唯一写入入口
 
 - **窗口、导航与偏好**：[工作台壳](components/workbench/workbench-shell.tsx)组合[线程历史](components/workbench/use-thread-tabs.ts)、抽屉与浮层；[UI Store](stores/ui-store.ts)保存当前设置目标。首绘按[本地语言偏好](i18n/start.ts)和主题启动；Host 的 workbench 快照到达后由壳同步主题、语言和续发偏好。原生菜单语言另查菜单装配。
@@ -25,6 +29,8 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 ### 设置与连接
 
 [设置容器](components/workbench/workbench-settings.tsx)组合[对话框](components/workbench/settings-shell.tsx)、[五区与损坏横幅](components/workbench/settings-focus.tsx)、[设置 Query](features/settings/use-settings.ts)和实例状态。先看哪个请求完成，再看哪次回调写缓存。
+
+[窄矮窗的设置](components/workbench/short-window-settings.css)把关闭键移到搜索框旁，保留导航按钮间距。高亮项已经标明当前分区，表单不再重复显示标题。搜索滤掉当前项时标题重新显示，选中结果后才切换表单。
 
 | 症状 | 从哪个动作追查 | 读回点 |
 |---|---|---|

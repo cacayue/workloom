@@ -89,7 +89,7 @@ export function ThreadInspectorSurface({
   const byThreadId = useRightPanelStore(s => s.byThreadId);
   const panel = byThreadId[threadKey] ?? emptyPanel;
   const actions = useRightPanelStore.getState();
-  const inspecting = useRightPanelStore(s => s.inspection?.key === threadKey);
+  const inspection = useRightPanelStore(s => s.inspection?.key === threadKey ? s.inspection : null);
   const width = useUiStore(s => s.rightSurfaceWidth);
   const tab = panel.tabs.find(t => t.id === panel.activeTabId) ?? panel.tabs[0];
   const owningThread = resolveThread(threadKey);
@@ -308,6 +308,8 @@ export function ThreadInspectorSurface({
   const attach = reviewOutlet?.attach;
   const focusReportTrigger = reviewOutlet?.focusReportTrigger;
   const activeMemberVisible = Boolean(panel.open && tab?.kind === "member");
+  const readingMember = panel.open && tab?.kind === "member" && inspection?.memberTabId === tab.id;
+  const showMember = activeMemberVisible && !readingMember;
   const hasMemberTab = panel.tabs.some(item => item.kind === "member");
   const closeTabWithReturn = useCallback((id: string, closePanelIfEmpty = false) => {
     const current = useRightPanelStore.getState().byThreadId[threadKey] ?? emptyPanel;
@@ -384,15 +386,17 @@ export function ThreadInspectorSurface({
   const memberMount = attach ? (
     <div
       ref={mount}
-      hidden={panel.open && !activeMemberVisible}
+      hidden={panel.open && !showMember}
       className={panel.open
-        ? (activeMemberVisible ? "flex min-h-0 min-w-0 flex-1 flex-col empty:hidden" : "hidden")
+        ? (showMember ? "flex min-h-0 min-w-0 flex-1 flex-col empty:hidden" : "hidden")
         : "flex min-h-0 w-[440px] max-w-full flex-1 empty:hidden"}
     />
   ) : null;
+  const reviewOwner = readingMember ? tab.childThreadId : threadKey;
+  const reviewMount = <div key={reviewOwner} ref={runReviewTarget} data-review-owner={reviewOwner} className="flex min-h-0 flex-1 flex-col" />;
   const modalOverlay = overlay && overlayHeight === undefined;
   return (<div id="member-inspector" role={modalOverlay ? "dialog" : undefined} aria-modal={modalOverlay || undefined}
-    aria-label={modalOverlay ? (memberModal ? "成员会话" : "检查器") : undefined}
+    aria-label={modalOverlay ? t(memberModal ? "inspectorMemberConversation" : "inspectorTitle") : undefined}
     style={overlay ? { width: memberModal ? 440 : width, height: overlayHeight } : undefined}
     className={cn(
       overlay ? "absolute inset-y-0 right-0 z-10 flex max-w-full flex-col bg-surface [&>#thread-inspector-panel]:relative" :
@@ -404,8 +408,7 @@ export function ThreadInspectorSurface({
     <InspectorPanel
       {...panel}
       tabs={labeledTabs}
-      runReviewContent={(canRead || inspecting) && panel.open && tab?.kind === "run-review" &&
-        <div key={threadKey} ref={runReviewTarget} data-review-owner={threadKey} className="flex min-h-0 flex-1 flex-col" />}
+      runReviewContent={(canRead || inspection) && panel.open && tab?.kind === "run-review" && reviewMount}
       modal={modal && !attach && overlayHeight === undefined}
       overlayHeight={!attach ? overlayHeight : undefined}
       width={width}
@@ -421,7 +424,7 @@ export function ThreadInspectorSurface({
           switchTurn={switchTurn}
         />
       )}
-      memberContent={attach && (panel.open || hasMemberTab) ? memberMount : undefined}
+      memberContent={attach && (panel.open || hasMemberTab) ? <>{memberMount}{readingMember && reviewMount}</> : undefined}
       activeMemberVisible={activeMemberVisible}
       fileContents={path ? { [path]: content } : {}}
       onBackToSource={backFromFileTab || undefined}
@@ -433,9 +436,9 @@ export function ThreadInspectorSurface({
       onCopyPath={value => void navigator.clipboard.writeText(value)}
       onRevealFile={window.workloomDesktop && threadKey !== "__draft__" && !originRunId ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
       onClosePanel={() => {
-        if (!inspecting && closeVisibleRunReview(threadKey)) return;
+        if (!inspection && closeVisibleRunReview(threadKey)) return;
         actions.setPanelOpen(threadKey, false);
-        if (!inspecting) restoreFocus();
+        if (!inspection) restoreFocus();
       }}
       onCloseTab={id => closeTabWithReturn(id)}
       onSelectTab={id => actions.selectTab(threadKey, id)}

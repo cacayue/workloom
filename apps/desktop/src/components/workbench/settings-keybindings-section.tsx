@@ -1,51 +1,48 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Kbd } from "@/components/ui/kbd";
+import { workbenchShortcuts } from "./workbench-shortcuts";
 
 const KEYBINDING_GROUPS = [
   {
     id: "nav",
     titleKey: "keybindingsNavGroup",
     items: [
-      { id: "new-thread", titleKey: "kbNewThreadTitle", combos: [["⌘N"], ["Ctrl", "N"]] },
-      { id: "open-settings", titleKey: "kbOpenSettingsTitle", combos: [["⌘,"], ["Ctrl", ","]] },
+      { id: "new-thread", titleKey: "kbNewThreadTitle", combo: workbenchShortcuts.newThread },
+      { id: "open-settings", titleKey: "kbOpenSettingsTitle", combo: workbenchShortcuts.settings },
     ],
   },
   {
     id: "sidebar",
     titleKey: "keybindingsSidebarGroup",
     items: [
-      { id: "toggle-sidebar", titleKey: "kbToggleSidebarTitle", combos: [["⌘B"], ["Ctrl", "B"]] },
-      { id: "toggle-surface", titleKey: "kbToggleSurfaceTitle", combos: [["⌘\\"], ["Ctrl", "\\"]] },
+      { id: "toggle-sidebar", titleKey: "kbToggleSidebarTitle", combo: workbenchShortcuts.sidebar },
+      { id: "toggle-surface", titleKey: "kbToggleSurfaceTitle", combo: workbenchShortcuts.surface },
     ],
   },
   {
     id: "chat",
     titleKey: "keybindingsChatGroup",
     items: [
-      { id: "send-message", titleKey: "kbSendMessageTitle", combos: [["Enter"]] },
-      { id: "newline", titleKey: "kbNewline", combos: [["Shift", "Enter"]] },
-      { id: "find-thread", titleKey: "kbFindThreadTitle", combos: [["⌘F"], ["Ctrl", "F"]] },
-      { id: "cycle-reasoning", titleKey: "kbCycleReasoningTitle", combos: [["⌘⇧E"], ["Ctrl", "Shift", "E"]] },
-      { id: "quick-option", titleKey: "kbQuickOptionTitle", combos: [["1–9"]] },
+      { id: "send-message", titleKey: "kbSendMessageTitle", combo: ["Enter"] },
+      { id: "newline", titleKey: "kbNewline", combo: ["Shift", "Enter"] },
+      { id: "find-thread", titleKey: "kbFindThreadTitle", combo: workbenchShortcuts.findThread },
+      { id: "cycle-reasoning", titleKey: "kbCycleReasoningTitle", combo: workbenchShortcuts.cycleReasoning },
+      { id: "quick-option", titleKey: "kbQuickOptionTitle", combo: ["1–9"] },
     ],
   },
   {
     id: "overlay",
     titleKey: "keybindingsOverlayGroup",
     items: [
-      { id: "close-overlay", titleKey: "kbCloseOverlayTitle", combos: [["Esc"]] },
+      { id: "close-overlay", titleKey: "kbCloseOverlayTitle", combo: ["Esc"] },
     ],
   },
 ] as const;
 
-function shortcut(combos: readonly (readonly string[])[]) {
-  return combos[navigator.platform.includes("Mac") ? 0 : 1] ?? combos[0] ?? [];
-}
-
 export function useShortcutLabels() {
   const { t } = useTranslation("settings");
-  return KEYBINDING_GROUPS.flatMap(group => group.items.map(item => t(item.titleKey) + " " + shortcut(item.combos).join("+")));
+  return KEYBINDING_GROUPS.flatMap(group => group.items.map(item => t(item.titleKey) + " " + item.combo.join("+")));
 }
 
 export function SettingsKeybindingsSection() {
@@ -63,7 +60,7 @@ export function SettingsKeybindingsSection() {
           </h2>
           <dl>
             {group.items.map((item) => {
-              const combo = shortcut(item.combos);
+              const { combo } = item;
               return (
                 <div
                   key={item.id}

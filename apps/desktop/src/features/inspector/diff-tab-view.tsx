@@ -28,6 +28,7 @@ import {
   type RunDiffSummary,
 } from "@/lib/diff-tree";
 import { DiffFileHeader } from "./diff-file-header";
+import { diffDirectories } from "./diff-directories";
 import { MiniTree } from "./diff-mini-tree";
 import { DiffFileBody } from "./diff-file-body";
 import { DiffStatusBars } from "./diff-status-bars";
@@ -103,6 +104,7 @@ export function DiffTabView({
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const files = summary?.files ?? EMPTY_FILES;
+  const directories = useMemo(() => diffDirectories(files), [files]);
   const activePath = selectedPath ?? files[0]?.path;
   const tree = useMemo(() => buildTurnDiffTree(files.filter(file => file.path.toLowerCase().includes(query.toLowerCase()))), [files, query]);
   useEffect(() => {
@@ -370,6 +372,7 @@ export function DiffTabView({
                   >
                     <DiffFileHeader
                       file={file}
+                      directory={directories.get(file.path)}
                       isCollapsed={isCollapsed}
                       copiedPath={copiedPath}
                       toggleSection={toggleSection}
