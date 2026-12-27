@@ -9,7 +9,7 @@ export function prepareReadingFonts(label: string) {
   if (!context) return;
   const family = readingFontFamily;
   for (const font of [
-    `13.5px ${family}`, `15px ${family}`, `bold 15px ${family}`, '13.8px "JetBrains Mono Variable", ui-monospace, monospace',
+    `13.5px ${family}`, `15px ${family}`, `bold 15px ${family}`, '13.5px "JetBrains Mono Variable", ui-monospace, monospace',
   ]) {
     context.font = font;
     context.measureText(label);

@@ -216,7 +216,10 @@ function OpenSettings({
   const removal = branches.remove.variables?.projectId === id ? branches.remove : undefined;
   const offline = hostStatus === "offline";
   const reloadFailed = change.isError && change.variables === "reload";
-  const message = (reloadFailed ? null : error) ?? action.error ?? (section === "providers" ? catalog.error
+  const directoryError = error instanceof ApiClientError && error.status === 400 &&
+    typeof change.variables === "object" && "worktreesDirectory" in change.variables && change.variables.worktreesDirectory !== undefined
+    ? { value: change.variables.worktreesDirectory, message: error.message } : undefined;
+  const message = (reloadFailed || directoryError ? null : error) ?? action.error ?? (section === "providers" ? catalog.error
     : section === "system" ? storage.error : null);
   const offlineDuplicate = (cause: unknown) => offline && cause instanceof ApiClientError && cause.errorInfo.code === "Client:NetworkError";
   return (
@@ -267,7 +270,7 @@ function OpenSettings({
         defaultRuntimeMode: s.defaultRuntimeMode,
         supportedRuntimeModes: RUNTIME_MODES,
       }}
-      workspacePolicy={s}
+      workspacePolicy={{ ...s, worktreesDirectoryError: directoryError }}
       selectedProjectId={id}
       initialProjectScope={selectedId !== undefined}
       projectRead={projectList.data ? undefined : projectList.isError

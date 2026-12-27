@@ -46,6 +46,6 @@ export class ReplySelection extends Component<Props> {
 
   override render() {
     return <div ref={this.props.body} data-stream-growth={this.props.growing ? "" : undefined}
-      className="space-y-2">{this.props.children}</div>;
+      className="reply-prose">{this.props.children}</div>;
   }
 }

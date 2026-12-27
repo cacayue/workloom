@@ -36,7 +36,7 @@ export function SettingsSection({
                 {icon}
               </span>
             ) : null}
-            <span className="truncate">{title}</span>
+            <span className="min-w-0 text-balance [word-break:keep-all] [overflow-wrap:anywhere]">{title}</span>
           </h2>
           {description ? (
             <p className="text-xs leading-[18px] text-secondary">{description}</p>

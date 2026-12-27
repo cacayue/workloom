@@ -125,7 +125,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
           <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>}
       </div>
-      {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p data-i18n-preserve className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
         <RunTechnicalDetails run={run} attempts={attempts} />
         {detailsAction}

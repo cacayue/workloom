@@ -89,7 +89,7 @@ function BlurCommitTextInput({
         className="h-8 w-full rounded-md border border-hairline bg-canvas px-2.5 font-mono-code text-xs text-primary placeholder:text-muted focus:border-strong disabled:cursor-not-allowed"
       />
       {error ? (
-        <p role="alert" className="text-[11px] text-danger">
+        <p role="alert" className="text-action-notice text-danger">
           {error}
         </p>
       ) : dirty ? (

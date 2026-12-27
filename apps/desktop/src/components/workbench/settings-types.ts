@@ -119,7 +119,7 @@ export interface ProvidersSettingsState {
 export interface WorkspacePolicyState {
   readonly defaultThreadEnvMode: ThreadEnvMode | null;
   readonly worktreesDirectory: string;
-  readonly worktreesDirectoryError?: string | undefined;
+  readonly worktreesDirectoryError?: { value: string; message: string } | undefined;
   readonly newWorktreesStartFromOrigin: boolean;
   readonly envLocks?: {
     readonly defaultThreadEnvMode?: SettingsEnvLock | undefined;

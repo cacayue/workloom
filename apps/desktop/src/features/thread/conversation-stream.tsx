@@ -637,7 +637,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       {delegation && [...unmatched].filter(task => !delegation.managesDecisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
         .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
       {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-      {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       {historicalTasks}
     </div>
     {onOpenReview && !answer && run.status === "failed" && retry &&

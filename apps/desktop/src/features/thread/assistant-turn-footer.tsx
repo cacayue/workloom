@@ -13,6 +13,22 @@ import { cn } from "@/lib/cn";
 
 const USER_COLLAPSE_THRESHOLD_PX = 216;
 
+// Measure text fragments only: a paragraph box can span the entire preview.
+function promptPreviewHeight(content: HTMLElement) {
+  const top = content.getBoundingClientRect().top;
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  const limit = 176;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (rect.top >= top + limit) return limit;
+      if (rect.bottom > top + limit) return Math.floor(rect.top - top);
+    }
+  }
+  return limit;
+}
+
 const overflowingInputs = new WeakMap<object, Set<string>>();
 
 export function CollapsibleUserBubble({
@@ -29,12 +45,16 @@ export function CollapsibleUserBubble({
 
   useLayoutEffect(() => {
     const el = contentRef.current;
-    if (!el || multiline) return;
+    if (!el) return;
     // The inner flow-root is never clipped. Read its measured size instead of
     // forcing layout once per message while the transcript is mounting.
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const tall = Math.round(entry.contentRect.height) > USER_COLLAPSE_THRESHOLD_PX;
+      if ((tall || multiline) && !expanded && !reveal) {
+        el.parentElement?.style.setProperty("--prompt-limit", promptPreviewHeight(el) + "px");
+      }
+      if (multiline) return;
       if (history && messageId) {
         const ids = overflowingInputs.get(history);
         if (!tall) ids?.delete(messageId);
@@ -45,36 +65,38 @@ export function CollapsibleUserBubble({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [history, messageId, multiline]);
+  }, [history, messageId, multiline, expanded, reveal, source]);
 
   const collapsible = multiline || overflowing;
   const clipped = collapsible && !expanded && !reveal;
 
   return (
-    <div ref={useMessageEntry(entryId)} className="motion-enter ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
-      {attachments}
-      <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
-        <div className={clipped ? "max-h-44 overflow-hidden" : ""}>
-          <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">
-            {clipped && multiline ? <p data-i18n-preserve>{source}</p> : children}
+    <div className="@container/prompt">
+      <div ref={useMessageEntry(entryId)} className="motion-enter ml-auto flex w-fit max-w-[82%] @max-[480px]/prompt:max-w-[88%] flex-col items-end gap-1.5">
+        {attachments}
+        <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
+          <div className={clipped ? "max-h-[var(--prompt-limit,176px)] overflow-hidden" : ""}>
+            <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">
+              {clipped && multiline ? <p data-i18n-preserve>{source}</p> : children}
+            </div>
           </div>
         </div>
+        {collapsible && (
+          <Button native
+            size="xs"
+            variant="ghost"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(prev => !prev)}
+            className="text-muted hover:text-primary"
+          >
+            {t(expanded ? "collapsePrompt" : "expandPrompt")}
+            <ChevronDown
+              className={cn("size-3 motion-chevron", expanded && "rotate-180")}
+              aria-hidden="true"
+            />
+          </Button>
+        )}
       </div>
-      {collapsible && (
-        <Button native
-          size="xs"
-          variant="ghost"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(prev => !prev)}
-          className="text-muted hover:text-primary"
-        >
-          {t(expanded ? "collapsePrompt" : "expandPrompt")}
-          <ChevronDown
-            className={cn("size-3 motion-chevron", expanded && "rotate-180")}
-            aria-hidden="true"
-          />
-        </Button>
-      )}
     </div>
   );
 }
@@ -243,7 +265,7 @@ export function AssistantTurnFooter({
           )}
         </div>
         {(model || duration) && <div className="flex items-center gap-2 font-mono-code text-[11px] text-muted tabular-nums">
-          <span>{model}</span>
+          <span className="text-meta">{model}</span>
           {model && duration && <span aria-hidden="true">·</span>}
           <span>{duration}</span>
         </div>}

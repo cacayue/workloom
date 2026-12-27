@@ -241,7 +241,7 @@ export function TiptapComposer({
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": inputAriaLabel,
-        class: "field-editor -m-1 block min-h-[calc(2lh+0.5rem)] max-h-52 overflow-y-auto p-1 text-[14px]/relaxed text-primary",
+        class: "field-editor -m-1 block min-h-[calc(45.5px+0.5rem)] max-h-52 overflow-y-auto p-1 text-[15px]/[1.6] text-primary",
       },
       handlePaste: (_view, event) => {
         const content = event.clipboardData && pastedContent(event.clipboardData);
@@ -542,7 +542,7 @@ export function TiptapComposer({
             {activeSerialized.length === 0 && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 select-none truncate text-[14px]/relaxed text-muted"
+                className="pointer-events-none absolute inset-x-0 top-0 select-none line-clamp-2 text-balance text-[14px]/[22px] text-muted"
               >
                 {placeholder ?? t(projectName ? "projectPrompt" : "generalPrompt")}
               </span>

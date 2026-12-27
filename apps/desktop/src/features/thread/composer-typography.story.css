@@ -1,0 +1,14 @@
+[data-composer-type="优化前"] .field-frame {
+  & .flow-root > span[aria-hidden] {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 1.625;
+  }
+
+  & .field-editor {
+    font-size: 14px;
+    line-height: 1.625;
+    min-height: calc(2lh + 0.5rem);
+  }
+}

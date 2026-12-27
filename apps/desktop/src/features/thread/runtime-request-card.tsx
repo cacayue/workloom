@@ -249,7 +249,7 @@ export function RuntimeRequestView({
               </Badge>
             )}
             {isOffline && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber">
+              <span className="inline-flex items-center gap-1 text-action-notice text-amber">
                 <WifiOff aria-hidden className="size-3" />
                 {t("decisionOfflineReadOnly")}
               </span>
@@ -264,7 +264,7 @@ export function RuntimeRequestView({
         )}
         {request.kind === "approval" ? (
           <>
-            <p data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-5 text-primary">
+            <p data-i18n-preserve className="whitespace-pre-wrap break-words text-[15px]/6 font-medium text-primary">
               {request.prompt}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -273,6 +273,7 @@ export function RuntimeRequestView({
                   key={decision}
                   type="button"
                   size="sm"
+                  className="min-h-[30px] text-[13px]"
                   aria-label={t(labels[decision])}
                   onKeyDown={handleApprovalShortcut}
                   aria-keyshortcuts={keys[decision]}

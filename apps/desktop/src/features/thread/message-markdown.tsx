@@ -1,3 +1,4 @@
+import "./reply-typography.css";
 import { ReplySelection } from "./reply-selection";
 import { ReplyEntry } from "./message-entry";
 import { CanvasProse } from "./canvas-prose";
@@ -39,7 +40,9 @@ function prose(tag: "p" | "li" | "strong" | "em" | "td" | "th") {
   const Tag = tag;
   return function StreamingProse({ node, children, ...props }: React.HTMLAttributes<HTMLElement> & ExtraProps) {
     const { streaming, text, added = 0, lead = 0, spread = 0 } = useContext(BodyContext);
-    if (tag === "p" && typeof children === "string" && text.trim() === children) {
+    // Canvas text metrics omit CSS autospace. Keep mixed CJK runs in the native glyph path.
+    if (tag === "p" && typeof children === "string" && text.trim() === children &&
+      !(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(children) && /[\p{Script=Latin}\p{Number}]/u.test(children))) {
       return <CanvasProse text={children} added={streaming ? added : 0} />;
     }
     if (!streaming || (node?.position?.end.offset ?? 0) < text.length - 64)
@@ -133,10 +136,10 @@ function MessageBody(props: BodyProps) {
   return props.incremental ? <StreamingBody {...props} /> : <RecordedBody {...props} />;
 }
 
-function RecordedBody({ text, threadId, files, reveal, reply, collapsed }: BodyProps) {
+function RecordedBody({ text, threadId, files, reveal, reply, collapsed, assistant = true }: BodyProps & { assistant?: boolean }) {
   // Parse a confirmed document once. Only a growing reply needs incremental block boundaries.
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
-  return <div ref={body} className="space-y-2">
+  return <div ref={body} className={assistant ? "reply-prose" : "space-y-2"}>
     <MessageMarkdown text={text} threadId={threadId} files={files} reveal={!!reveal} streaming={false} />
   </div>;
 }
@@ -222,10 +225,10 @@ export function renderMessage({ messageId, entryId, instance, role, text, attach
   const key = `${instance}:${messageId}`;
   const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
   const props = { reveal, streaming, text, threadId, files, reply };
-  const body = role === "assistant" ? <AssistantBody {...props} long={long} footer={footer} /> : <RecordedBody {...props} />;
+  const body = role === "assistant" ? <AssistantBody {...props} long={long} footer={footer} /> : <RecordedBody {...props} assistant={false} />;
   if (role === "user") return <CollapsibleUserBubble entryId={entryId ?? "user-message:" + key} source={text} history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <ReplyEntry identity={"reply:" + key} key={key} className="motion-enter min-w-0 space-y-1.5">
-    {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
+    {modelName && <p className="font-mono-code text-meta text-secondary">{modelName}</p>}
     {body}
   </ReplyEntry>;
 }

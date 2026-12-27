@@ -1,0 +1,7 @@
+.reply-prose.comfortable {
+  --reply-measure: 42ic;
+  --reply-paragraph: 12px;
+  --reply-chapter: 26px;
+  --reply-subhead: 18px;
+  --reply-item: 6px;
+}

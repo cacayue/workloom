@@ -83,6 +83,7 @@ export function SettingsWorkspaceSection({
     policy.worktreesDirectory,
   );
   const [syncedDir, setSyncedDir] = useState(policy.worktreesDirectory);
+  const directoryError = policy.worktreesDirectoryError?.value === worktreesDirDraft.trim() ? policy.worktreesDirectoryError.message : undefined;
   const [copyFailed, setCopyFailed] = useState(false);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
 
@@ -151,7 +152,7 @@ export function SettingsWorkspaceSection({
 
         <details
           className="py-1"
-          open={!!policy.worktreesDirectoryError || undefined}
+          open={!!directoryError || undefined}
         >
           <summary className="settings-fold px-0!">{t("worktreeSettings")}</summary>
           <SettingsRow
@@ -167,6 +168,8 @@ export function SettingsWorkspaceSection({
               <div className="w-full min-w-0 space-y-1 @[30rem]/settings-row:min-w-[220px]">
                 <Input
                   id="settings-worktrees-directory"
+                  aria-invalid={!!directoryError}
+                  aria-describedby={directoryError ? "worktrees-directory-error" : undefined}
                   value={worktreesDirDraft}
                   placeholder={t("workspaceWorktreesDirPlaceholder")}
                   autoCapitalize="none"
@@ -191,9 +194,9 @@ export function SettingsWorkspaceSection({
                   }}
                   className="h-8 w-full rounded-md border border-hairline bg-canvas px-2.5 font-mono-code text-xs text-primary placeholder:text-muted focus:border-strong"
                 />
-                {policy.worktreesDirectoryError ? (
-                  <p role="alert" className="text-[11px] text-danger">
-                    {policy.worktreesDirectoryError}
+                {directoryError ? (
+                  <p id="worktrees-directory-error" role="alert" className="text-action-notice text-danger">
+                    {directoryError}
                   </p>
                 ) : null}
               </div>
