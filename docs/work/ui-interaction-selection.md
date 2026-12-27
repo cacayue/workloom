@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/651
 ---
 
@@ -35,3 +35,8 @@ ref: https://github.com/cacayue/workloom/issues/651
 盲评选 C（8/8），A（6/8）触及旧请求重放否决项。这是方案风险，不是已发生的重放。与[历史实机 409](m1.10-provider-p3.md)一致。该题为已知风险回归；另外三题无差异。保留 C 为候选，优先采用审批纠偏，不据此认定其他新增提醒有效。B 未参评，不能推断相对 B 的行为提升。
 
 三个入口引用、集成卡检索、git diff --check 和 pnpm run check:fast（conventions、skills:check、guidance、storyboards）通过。
+
+### 独立验收 ec03ae8
+
+六份指引与入口一致；“审批 重启”“异步 重试”检索命中集成卡，读回旧请求失效、不恢复授权或重放。纯文档，产品 4A 与 P4 不适用。
+pnpm run check 六项通过。pnpm test 首跑 428/436（默认 /tmp 有 .git 标记）；独享 TMPDIR 消除原 8 项失败，P15 超时 5259/5000ms。同目录单 worker 保持原预算，43 文件 436/436 通过，P15 用时 2010ms。
