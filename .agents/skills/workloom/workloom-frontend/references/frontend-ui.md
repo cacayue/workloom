@@ -6,10 +6,11 @@
 
 新页面、新面板、新复杂弹窗或布局重构，先对照 [UI 设计交接](../../workloom-ui-design/references/page-story.md)找到已签字的 TSX、Story ID 与版本。将真实路由指向该页面；业务容器用 TanStack Query 读取 Host API，由所属 Store 管理客户端状态，把数据和动作传给同一组件。保留 Story 的 fixture 在预览侧，生产包不导入 Story，也不为实页复制渲染分支。
 
-## 先复用项目实现
+## 组件复用与技术选型
 
 - 主前端方向是 React、TypeScript、Vite 和 TanStack Router。基础 UI 使用 Tailwind、Base UI 和 Workloom 设计约定；从目标包核对实际版本。
-- 查找已有控件、设计变量和相邻页面。复用控件的键盘、焦点、禁用与错误处理，不另建一套基础组件。
+- 先查真实调用、相邻页面、共享控件与直接依赖的公开 API。锁文件里的间接依赖不能直接导入。沿用 Base UI 原语和设计变量，保留键盘、焦点、禁用与错误处理，不另建平行组件体系。
+- 结合现有调用方的约束，比较复用、局部实现与成熟方案的维护成本。新增依赖前核对许可、兼容性和升级风险。
 - 沿共享契约检查命令、状态与订阅。普通布局和画布布局使用同一对话状态；页面断开不表示执行停止。
 - 设计编辑区域的 Vue SDK 按既有边界挂载，不将主前端改为 Vue。
 
@@ -23,7 +24,7 @@
 | Vite 构建 | [Vite 构建与消费方验证](../../../../references/workloom-toolchain/references/vite.md) |
 | TanStack Router | [tanstack-router](../../../../../Reference/catalog/agent-skills/tanstack-router/README.md) 的 React Router 技能解释路由树与加载。重开路由读取已有 Thread，不重新发起 Run。 |
 | Tailwind CSS 4、CSS Variables | [tailwindcss](../../../../../Reference/catalog/agent-skills/tailwindcss/README.md) 查主题变量；颜色与焦点使用项目语义变量。用目标浏览器检查实际样式。 |
-| Base UI、shadcn | [base-ui](../../../../../Reference/catalog/agent-skills/base-ui/README.md) 查交互原语，[shadcn-ui](../../../../../Reference/catalog/agent-skills/shadcn-ui/README.md) 查本地组件组织。先修改已有控件，不引入平行组件体系。 |
+| Base UI、shadcn | [base-ui](../../../../../Reference/catalog/agent-skills/base-ui/README.md) 查交互原语，[shadcn-ui](../../../../../Reference/catalog/agent-skills/shadcn-ui/README.md) 查本地组件组织。先核对已有控件的用途和调用方。 |
 | 样式组合与图标 | [cva](../../../../../Reference/catalog/agent-skills/cva/README.md) 定义有限的控件变体；[tailwind-merge](../../../../../Reference/catalog/agent-skills/tailwind-merge/README.md) 处理冲突的实用类；[lucide](../../../../../Reference/catalog/agent-skills/lucide/README.md) 查 React 图标。仅图标按钮仍须有可访问名称。 |
 | Zustand、Effect Atom React | [zustand](../../../../../Reference/catalog/agent-skills/zustand/README.md) 查选择器与订阅，[effect-smol](../../../../../Reference/catalog/agent-skills/effect-smol/README.md) 查 `@effect/atom-react` 绑定。T3 两者都有调用，Workloom 不因此引入两个 ThreadStore。 |
 | Tiptap / ProseMirror | [tiptap](../../../../../Reference/catalog/agent-skills/tiptap/README.md) 的集成技能查扩展与编辑器生命周期；[prosemirror](../../../../../Reference/catalog/agent-skills/prosemirror/README.md) 查 schema、transaction、view。用 Markdown 往返检查无损保存。 |
