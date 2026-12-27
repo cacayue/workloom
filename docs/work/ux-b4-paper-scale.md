@@ -4,6 +4,7 @@ feature: foundation
 status: verifying
 arch:
   - ui-design/DESIGN.md#1-设计原则
+ref: https://github.com/cacayue/workloom/issues/479
 ---
 
 # B4 纸面与刻度同构评审

@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: done
+ref: https://github.com/cacayue/workloom/issues/552
 ---
 
 # 知识与记忆工作台、Dream 与效果验收设计收敛

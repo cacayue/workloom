@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: run-details
 status: done
+ref: https://github.com/cacayue/workloom/issues/576
 ---
 
 # 对话洞察 A：基础轨迹和正式入口

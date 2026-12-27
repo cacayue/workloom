@@ -2,6 +2,7 @@
 milestone: A2
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/478
 ---
 
 # B3 项目与输入体验同构评审

@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: run-details
 status: done
+ref: https://github.com/cacayue/workloom/issues/578
 ---
 
 # 对话洞察 C：采集、持久化与授权读取

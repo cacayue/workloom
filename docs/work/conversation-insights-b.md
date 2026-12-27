@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: run-details
 status: done
+ref: https://github.com/cacayue/workloom/issues/577
 ---
 
 # 对话洞察 B：确认 Provider 数据能力

@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: done
+ref: https://github.com/cacayue/workloom/issues/600
 ---
 
 # [Docs] 统一会话记录与实时流规划

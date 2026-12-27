@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: run-details
 status: done
+ref: https://github.com/cacayue/workloom/issues/579
 ---
 
 # 对话洞察 D：窗口、会话记录与执行用量

@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: bugfix
 status: done
+ref: https://github.com/cacayue/workloom/issues/615
 ---
 
 # 移除新建对话页的项目运行计数
