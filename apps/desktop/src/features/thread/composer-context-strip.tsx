@@ -72,20 +72,28 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
   const unknownProjectLabel = useUnknownProjectLabel(projectsRead, projectsFailed, projectsWaiting);
   const { labels, hints } = useProjectLabels(projects);
   const projectLabel = project ? labels.get(project.id) ?? project.name : selectedProjectId ? unknownProjectLabel : t("chooseProject");
-  const projectText = project && hints.has(project.id) ? <>
-    <span className="truncate">{project.name}</span>
-    <span className="max-w-[70%] shrink-0 truncate">· {hints.get(project.id)}</span>
-  </> : projectLabel;
+  const projectText = (
+    <span data-i18n-preserve={project ? true : undefined} className="flex min-w-0 gap-1 truncate @max-[218px]/context:flex-col @max-[218px]/context:gap-0 @max-[218px]/context:text-left">
+      {project && hints.has(project.id) ? <>
+        <span className="truncate">{project.name}</span>
+        <span className="max-w-[70%] shrink-0 truncate @max-[218px]/context:max-w-full">· {hints.get(project.id)}</span>
+      </> : projectLabel}
+    </span>
+  );
   const projectLocked = !!project && (branchControl?.locked || contextDisabled);
   const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
 
   return (
-    <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[12px] text-secondary">
-      <div className="flex min-w-0 flex-[1_1_218px] items-center gap-1 [&>button]:shrink [&>button:first-child]:max-w-[45%]">
+    <div className="@container/context flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[12px] text-secondary">
+      <div className="flex min-w-0 flex-[1_1_218px] items-center gap-1 [&>button]:shrink
+        @min-[218px]/context:[&>button:first-child]:max-w-[45%]
+        @max-[218px]/context:flex-col @max-[218px]/context:items-start
+        @max-[218px]/context:[&>*]:h-auto @max-[218px]/context:[&>*]:min-h-6
+        @max-[218px]/context:[&>*]:max-w-full @max-[218px]/context:[&>*]:gap-1 @max-[218px]/context:[&>*]:px-1">
         {projectLocked ? (
           <span title={project.workspaceRoot} className="inline-flex h-6 max-w-[180px] min-w-0 items-center gap-1.5 px-1.5 text-[12px] text-secondary">
             <Folder className="size-3.5 shrink-0" aria-hidden="true" />
-            <span data-i18n-preserve className="flex min-w-0 gap-1 truncate">{projectText}</span>
+            {projectText}
           </span>
         ) : (
           <Menu.Root>
@@ -96,9 +104,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
               render={<ComposerControl size="xs" className="max-w-[200px]" />}
             >
               <Folder className="shrink-0" aria-hidden="true" />
-              <span data-i18n-preserve={project ? true : undefined} className="flex min-w-0 gap-1 truncate">
-                {projectText}
-              </span>
+              {projectText}
               <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
             </Menu.Trigger>
             <Menu.Portal>
@@ -155,7 +161,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
         ) : null}
       </div>
 
-      <div className="ml-auto shrink-0"><PermissionMenu {...props} /></div>
+      <div className="ml-auto min-w-0 max-w-full"><PermissionMenu {...props} /></div>
     </div>
   );
 }

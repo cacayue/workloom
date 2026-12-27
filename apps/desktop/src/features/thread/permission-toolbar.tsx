@@ -8,13 +8,15 @@ import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import type { ComposerContextStripProps } from "./composer-context-strip";
 import { permissionCopy } from "./permission-copy";
 
+const trigger = "h-auto min-h-6 max-w-full whitespace-normal [&>svg]:shrink-0 @max-[218px]/context:gap-1 @max-[218px]/context:px-1";
+
 type Props = ComposerContextStripProps & { baseline?: RuntimeMode | undefined; projectDefault?: boolean };
 
 export function PermissionMenu(props: Props) {
   const { t } = useTranslation("workbench");
   const { baseline, projectDefault, previousMode, mode, supported, allowed, onMode, providerState } = props;
   if (props.policyState) return (
-    <ComposerControl disabled>
+    <ComposerControl disabled className={trigger}>
       <Shield aria-hidden />
       {t(props.policyState === "failed" ? "policyReadFailed" : "policyChecking")}
     </ComposerControl>
@@ -52,7 +54,7 @@ export function PermissionMenu(props: Props) {
   const unavailable = providerState === "pending" ? t("policyChecking") : providerState === "failed" ? t("policyReadFailed") : undefined;
   return (
     <Menu.Root>
-      <Menu.Trigger disabled={props.sending} render={<ComposerControl className={full ? "bg-amber/10 text-amber" : ""} />}>
+      <Menu.Trigger disabled={props.sending} render={<ComposerControl className={cn(trigger, full && "bg-amber/10 text-amber")} />}>
         <Icon aria-hidden />
         {allowed.length ? t("policyThis") + " · " + label(mode, true) : unavailable ?? t("policyNone")}
         <ChevronDown className="size-3" aria-hidden />
