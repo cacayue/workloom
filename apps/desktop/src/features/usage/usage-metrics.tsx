@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { cn } from "@/lib/cn";
 
 type Metric = "costUsd" | "totalTokens";
 const colors = ["var(--accent-sage)", "var(--accent-stale)", "var(--accent-amber)", "var(--accent-blue)", "var(--accent-signal)"];
@@ -16,6 +17,13 @@ function share(value: number | null, total: number | null) {
   return total && value !== null ? (value / total * 100).toFixed(1) + "%" : "—";
 }
 type Props = { data: UsageSummaryResponse; metric: Metric };
+
+const unknownValue = "text-[13px]/[20px] font-normal text-secondary";
+
+function itemizedCost(usage: UsageAggregate, metric: Metric) {
+  return metric === "costUsd" && usage.reportedUsd !== undefined &&
+    (usage.reportedUsd !== null || usage.estimatedUsd != null);
+}
 
 function DailyChart({ data, metric, price }: Props & { price?: "estimatedUsd" | "reportedUsd" }) {
   const { t } = useTranslation("workbench");
@@ -35,9 +43,9 @@ function DailyChart({ data, metric, price }: Props & { price?: "estimatedUsd" | 
     const last = labels.at(-1);
     if (!last || x(date) - x(last) >= 58) labels.push(date);
   }
-  return <figure className="min-w-0">
-    <figcaption className="font-medium">{title}</figcaption>
-    {!values.length ? <div className="grid h-32 place-items-center text-secondary">{t("usageUnknown")}</div> :
+  return <figure className={cn("min-w-0", !values.length && "flex items-baseline gap-3")}>
+    <figcaption className="text-section">{title}</figcaption>
+    {!values.length ? <div className="text-secondary">{t("usageUnknown")}</div> :
       <svg aria-label={title} viewBox="0 0 500 186" className="w-full text-secondary">
         {(peak ? [1, 0.75, 0.5, 0.25, 0] : [0]).map(ratio => <g key={ratio} transform={"translate(0 " + y(peak * ratio) + ")"}>
           <line x1="82" x2="474" stroke="currentColor" strokeOpacity=".18" />
@@ -95,11 +103,13 @@ function Totals({ usage, metric }: { usage: UsageAggregate; metric: Metric }) {
     [[t("usageCost"), costUsd], [t("usageAverage"), costUsd !== null && knownCostCount ? costUsd / knownCostCount : null],
       [t("usageKnown"), knownCostCount], [t("usageUnknownCount"), unknownCostCount]] as const;
   return <section className="space-y-3 border-t border-hairline pt-4">
-    <h3 className="font-semibold">{t("usageTotal")}</h3>
+    <h3 className="text-section">{t("usageTotal")}</h3>
     <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {stats.map(([label, value], i) => <div key={label}>
         <dt className="text-secondary">{label}</dt>
-        <dd className="mt-1 text-base font-semibold">{value === null ? t("usageUnknown") : format(value, i < 2 ? metric : "totalTokens")}</dd>
+        <dd className={cn("mt-1", value === null ? unknownValue : "text-base font-semibold")}>
+          {value === null ? t("usageUnknown") : format(value, i < 2 ? metric : "totalTokens")}
+        </dd>
       </div>)}
     </dl>
     {totalTokens !== null && totalTokens > 0 && uncached !== null && uncached >= 0 && <>
@@ -119,10 +129,13 @@ export function UsageMetrics({ data, metric }: Props) {
   const [detail, setDetail] = useState<"model" | "day">("model");
   const total = data.totals[metric];
   const missing = metric === "totalTokens" ? data.totals.unknownTokensCount : data.totals.unknownCostCount;
+  // Reported and estimated amounts can both be present without a combined total.
+  const itemized = itemizedCost(data.totals, metric);
+  const unmetered = total === null && !itemized && missing === data.totals.attemptCount;
   function display(usage: UsageAggregate, key: Metric) {
-    if (key === "costUsd" && usage.reportedUsd !== undefined && (usage.reportedUsd !== null || usage.estimatedUsd != null)) {
+    if (itemizedCost(usage, key)) {
       return <span className="inline-flex flex-col">
-        {usage.reportedUsd !== null && <span>{t("usageReported")} {format(usage.reportedUsd, key)}</span>}
+        {usage.reportedUsd != null && <span>{t("usageReported")} {format(usage.reportedUsd, key)}</span>}
         {usage.estimatedUsd != null && <span>{t("usageEstimated")} {format(usage.estimatedUsd, key)}</span>}
       </span>;
     }
@@ -154,19 +167,24 @@ export function UsageMetrics({ data, metric }: Props) {
     </ul>}
     <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="space-y-3">
-        <div className="text-3xl font-semibold tracking-tight">{display(data.totals, metric)}</div>
-        <div className="flex flex-wrap items-center gap-2 text-secondary">
+        <div className={unmetered ? "hidden" : itemized ? "text-heading" : "text-3xl font-semibold tracking-tight"}>
+          {display(data.totals, metric)}
+        </div>
+        <div className={cn("flex flex-wrap items-center gap-2", unmetered ? "text-heading" : "text-secondary")}>
           {t("usageCount", { n: data.totals.attemptCount })}
           {metric === "costUsd" && data.totals.hasEstimatedCost &&
             <span className="rounded-md bg-subtle px-2 py-1" title={t("usageBasis", { basis: data.totals.estimateBases.join(" · ") || t("usageUnknown") })}>{t("usageEstimate")}</span>}
-          {missing > 0 && <span className="text-amber">{t("usageMissing", { n: missing })}</span>}
+          {missing > 0 && <span className="text-meta text-amber">{t("usageMissing", { n: missing })}</span>}
         </div>
         {data.byProvider.map((p, i) => <div key={p.instanceId} className="flex items-center gap-2">
           <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color(i) }} />
           <ProviderGlyph driver={p.driver} className="size-4 shrink-0" />
           <div className="min-w-0 flex-1"><div className="truncate" title={p.displayName}>{p.displayName}</div>
             <span className="text-meta text-secondary">{t("usageCount", { n: p.usage.attemptCount })}</span></div>
-          <strong>{display(p.usage, metric)}</strong><span className="w-12 text-right text-secondary">{share(p.usage[metric], total)}</span>
+          <strong className={p.usage[metric] === null && !itemizedCost(p.usage, metric) ? unknownValue : undefined}>
+            {display(p.usage, metric)}
+          </strong>
+          <span className="w-12 text-right text-secondary">{share(p.usage[metric], total)}</span>
         </div>)}
       </div>
       {metric === "costUsd" && data.totals.reportedUsd != null && data.totals.estimatedUsd != null
@@ -180,26 +198,29 @@ export function UsageMetrics({ data, metric }: Props) {
     <Totals usage={data.totals} metric={metric} />
     <section className="space-y-2 border-t border-hairline pt-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold">{t("usageDetails")}</h3>
+        <h3 className="text-section">{t("usageDetails")}</h3>
         <SegmentedControl size="sm" aria-label={t("usageDetails")} value={detail} onValueChange={setDetail}
           options={[{ value: "model", label: t("usageModel") }, { value: "day", label: t("usageDay") }]} />
       </div>
-      <table className="w-full table-fixed text-right">
-        <thead className="text-secondary"><tr><th className="w-6 text-left">#</th>
+      <table className="w-full text-right">
+        <thead className="text-secondary"><tr><th className="w-4 text-left">#</th>
           <th className="text-left">{t(detail === "model" ? "usageModel" : "usageDay")}</th>
-          <th className="w-[23%]">{t("usageCost")}</th><th className="w-[15%]">{t("usageShare")}</th><th className="w-[18%]">token</th>
+          <th className="w-[18%] [overflow-wrap:normal]">{t("usageCost")}</th>
+          <th className="w-[15%] pl-1.5 whitespace-nowrap">{t("usageShare")}</th>
+          <th className="w-[18%] pl-1.5 whitespace-nowrap">token</th>
         </tr></thead>
         <tbody>{rows.map((row, i) => <tr key={row.key} className="border-t border-hairline">
-          <td className="text-left text-secondary">{i + 1}</td>
-          <th scope="row" className="py-2 pr-2 text-left font-medium">
+          <td className="pr-1.5 text-left whitespace-nowrap text-secondary">{i + 1}</td>
+          <th scope="row" className="py-2 pr-1 text-left font-medium">
             <span className="flex items-center gap-1.5">
               {row.driver && <ProviderGlyph driver={row.driver} className="size-4 shrink-0" />}
               <span title={row.provider}>{row.label}</span>
             </span>
             {!!total && row.usage[metric] !== null && <span className="mt-1 block h-1 rounded-full bg-sage" style={{ width: share(row.usage[metric], total) }} />}
           </th>
-          <td>{display(row.usage, "costUsd")}</td><td className="text-secondary">{share(row.usage[metric], total)}</td>
-          <td>{display(row.usage, "totalTokens")}</td>
+          <td className="[overflow-wrap:normal]">{display(row.usage, "costUsd")}</td>
+          <td className="pl-1.5 whitespace-nowrap text-secondary">{share(row.usage[metric], total)}</td>
+          <td className="pl-1.5 whitespace-nowrap">{display(row.usage, "totalTokens")}</td>
         </tr>)}</tbody>
       </table>
     </section>
