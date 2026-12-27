@@ -19,7 +19,7 @@ subtitle: 文档 00–11 · 六组同步核心图（当前实现与目标架构�
 | 04 | [协作、写入并发与审计](../04-collaboration.md) | 现行写互斥 vs 未来受控通道 |
 | 05 | [项目管理与本地迭代](../05-project-management.md) | 仓内 `pnpm pm:gh`、M1.8 派发与 Later PM |
 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) | 开发期 CodeGraph 与 Later 产品能力分开 |
-| 07 | [知识库与记忆](../07-knowledge-memory.md) | 项目经验与 Dream（M1.11 草案）；正式索引属 Later |
+| 07 | [知识库与记忆](../07-knowledge-memory.md) | 限定文档索引、项目经验、工作台与 Dream（M1.11 草案） |
 | 08 | [参考采纳索引](../08-references.md) | 上游方法原件与本地选择分开 |
 | 09 | [编排总览](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [子代理验收矩阵](../09-subagent-matrix.md) | 内置委派与续接；旧接管仅供追溯 |
 | 10 | [UI 设计画布与设计交接](../10-ui-design-canvas.md) | Later Canvas-Collab、冻结交接与人工签字 |
@@ -61,7 +61,7 @@ subtitle: 文档 00–11 · 六组同步核心图（当前实现与目标架构�
 
 ## F 图 5 · 项目记忆与最佳实践闭环
 
-![前台纠错、Dream 补查、独立验证和反例回流](context-and-knowledge.png)
+![用户与前台 Agent 可直接提案，Dream 也可补漏提案。独立验证和后续复用分开核对。](context-and-knowledge.png)
 
 [放大 SVG](context-and-knowledge.svg) · [PNG](context-and-knowledge.png) · [Mermaid 源](context-and-knowledge.mmd) · [知识正文](../07-knowledge-memory.md)
 

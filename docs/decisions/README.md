@@ -14,7 +14,7 @@
 | 协作与编排 | Host 提供单层异步星型委派原语、按驱动能力收窄父权限与真实禁写结算（[ADR 0024](0024-general-subagent-delegation.md)、[ADR 0027](0027-delegation-readonly-enforcement.md)、[ADR 0028](0028-delegation-runtime-mode.md)）；用户管理执行预设与 Crew、父子 Agent 按权限维护共享 Board、按原线程与子线程延续工作（[ADR 0025](0025-agent-presets-and-plan-dispatch.md)、[ADR 0031](0031-thread-work-context-and-continuity.md) 第 1–3 条、[ADR 0032](0032-agent-led-orchestration.md)，M1.8 主体已交付，长路径终审承接 A2）。 |
 | 恢复与进程 | 已确认业务历史归 Host，原生历史限执行恢复、授权迁移和显式补缺（[ADR 0036](0036-conversation-records.md)，待实施），Host 在启动屏障内清理旧进程并结算中断执行，不设人工解锁（[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)）；可选重启自动续跑与人工一键续跑统一归口 `thread_inputs` 续跑原语并保留 5 分钟 3 次熔断（[ADR 0017](0017-optional-restart-continuation.md)、[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | UI 与验证 | desktop 按 4A 检验真实页面（[ADR 0012](0012-desktop-verification-without-test-suite.md)），使用同构 Story 和设计令牌（[ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)，已合入，开发与验收侧现行基线），在构建时校验双语词典（[ADR 0016](0016-desktop-bilingual-i18n-architecture.md)）。UI 设计画布按目标架构与工程开发解耦，见下方 ADR 0022。 |
-| 治理与 PM | 开发流程可选，阶段动作留在同一 Thread（[ADR 0002](0002-optional-flow-and-document-source.md)、[ADR 0006](0006-thread-stage-actions.md)）；知识保存后可读，未决业务取舍由人决定（[ADR 0007](0007-knowledge-and-native-session-ownership.md)）；本仓 Arch-PM 以本地 Markdown 为唯一真源、JSONL 校验引用/状态/证据、GitHub 可选单向镜像（[ADR 0021](0021-arch-driven-local-pm.md)、[ADR 0030](0030-retire-pm-timestamp-drift.md)）。 |
+| 治理与 PM | 开发流程可选，阶段动作留在同一 Thread（[ADR 0002](0002-optional-flow-and-document-source.md)、[ADR 0006](0006-thread-stage-actions.md)）；知识保存后可读，未决业务取舍由人决定（[ADR 0007](0007-knowledge-and-native-session-ownership.md)）；本仓 Arch-PM 以本地 Markdown 为唯一真源、JSONL 校验引用/状态/证据、GitHub 可选单向镜像（[ADR 0021](0021-arch-driven-local-pm.md)、[ADR 0030](0030-retire-pm-timestamp-drift.md)）。[ADR 0037](0037-feature-boundaries.md) 按独立验收结果划分 Feature，不限数量。 |
 
 **目标架构（未上线 / 部分待实施）**：
 
@@ -25,6 +25,7 @@
 
 ## 当前记录
 
+- [ADR 0037：按独立验收结果划分 Feature](0037-feature-boundaries.md)：修订 ADR 0021 的数量条款，保留每期一个价值目标。
 - [ADR 0035：知识与记忆工作台](0035-knowledge-workbench.md)：修订 0033、0034，明确经验提醒、跨服务商授权、全局 Dream 和独立效果评价。
 - [ADR 0034：项目经验按运行模式写入，Dream 按来源版本续查](0034-memory-scope-and-dream-recovery.md)：修订 ADR 0033；沿用已有权限，重启不自动补写正式文件。
 - [ADR 0033：项目共享经验，Dream 以最佳实践的后续复用为终点](0033-project-memory-and-dream.md)：修订 ADR 0007、0008、0019；不要求专用标记，后台按项目开启。
