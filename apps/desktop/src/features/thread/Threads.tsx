@@ -202,18 +202,23 @@ export function Conversation(props: Parameters<typeof useConversationController>
               onReorder={(key, position) => void mutate(key, { kind: "reorder", position })}
               onCancel={key => void mutate(key, { kind: "cancel" })} />;
   return (
-    <LiveRunInspection onReviewed={(target, page) => {
-      if (!id || error || snapshot?.thread.id !== id || target.by !== "command" ||
-          draft.pendingCommand?.commandId !== target.id || sending) return;
+    <LiveRunInspection review={(target, page) => {
+      if (!id || target.by !== "command" || draft.pendingCommand?.commandId !== target.id || sending) return;
+      const unresolved = { message: t("inputReviewUnknown") };
+      if (!page || error || snapshot?.thread.id !== id) return unresolved;
       const command = facts(page, "command").find(row => row.command_id === target.id);
-      if (!command?.input_id || facts(page, "rejection").length) return;
+      if (!command?.input_id || facts(page, "rejection").length) return unresolved;
       // Command facts omit the owner. Join the input to this thread's authorized snapshot.
       const input = snapshot.inputs?.find(item => item.threadId === id && item.id === command.input_id);
       const fact = facts(page, "input").find(row => row.id === command.input_id);
-      if (!input || !fact || fact.status !== input.status || fact.delivery_mode !== input.deliveryMode) return;
+      if (!input || !fact || fact.status !== input.status || fact.delivery_mode !== input.deliveryMode) return unresolved;
       const queued = input.status === "queued" && fact.delivery === "queued" && !input.targetRunId;
       const delivered = input.status === "dispatched" && fact.delivery === "delivered";
-      if (queued || delivered) settleReviewedCommand(id, target.id);
+      if (!queued && !delivered) return unresolved;
+      return {
+        message: t(queued ? "inputReviewQueued" : "inputReviewReceived"),
+        onReturn: () => settleReviewedCommand(id, target.id),
+      };
     }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
     <ConversationPane navigationKey={navigationKey} promoted={!!props.promoted}>

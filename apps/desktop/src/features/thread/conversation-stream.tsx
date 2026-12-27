@@ -640,8 +640,11 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       {historicalTasks}
     </div>
+    {retryPending && <output className="block text-xs text-secondary">{t("turnRetryPending")} · {t("turnReplayHint")}</output>}
     {onOpenReview && !answer && run.status === "failed" && retry &&
-      <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
+      <Button size="xs" variant="outline" onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>
+        {t(retryPending ? "replayTurnRetry" : "retryTurn")}
+      </Button>}
     {singleLine ? !answer && actionRow() : <div className={hasRunReview ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>
       {fileCard()}
       {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> :
