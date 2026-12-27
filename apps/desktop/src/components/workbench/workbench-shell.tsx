@@ -491,7 +491,7 @@ export function WorkbenchShell() {
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
   return (<ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
   <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey,
-    projectHint: id => index.contexts[id]?.projectHint, openThread: id => selectFromSidebar(`thread:${id}`) }}>
+    binding: id => index.byId.get(id), projectHint: id => index.contexts[id]?.projectHint, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
       if (!drawerOpen && !targetEl?.closest('[data-draft-return="history"]')) cancelHistoryFocus();

@@ -174,8 +174,8 @@ type ChipProps = { label: string; value: string; meta: string | undefined; statu
 function CheckedChip({ target, ...props }: ChipProps & { target: string }) {
   const { t } = useTranslation("workbench");
   const query = useReference(target, props.value);
-  const ref = query.data;
-  return <ThreadChip {...props} target={target} status={ref?.status ?? props.status}
+  const ref = query.isSuccess ? query.data : undefined;
+  return <ThreadChip {...props} {...(ref && { target })} status={ref?.status ?? props.status}
     label={ref && ref.status !== "unavailable" ? [ref.projectName ?? t("freeReference"), ref.title].join(" · ") : props.label} />;
 }
 
@@ -240,7 +240,7 @@ function PreviewContent({ preview }: { preview: ThreadReferenceResult }) {
     <span className="min-w-0 [overflow-wrap:anywhere]">
       <span className="block font-medium">{unavailable ? t("referenceUnavailable") : [projectHint?.(preview.threadId), preview.title].filter(Boolean).join(" · ")}</span>
       <span className="mt-1 block text-secondary">
-        {unavailable ? t("referenceWarning") : excerpt || t("referencePreviewEmpty")}
+        {unavailable ? t("referencePreviewUnavailable") : excerpt || t("referencePreviewEmpty")}
       </span>
     </span>
   );

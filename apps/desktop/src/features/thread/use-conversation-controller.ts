@@ -335,6 +335,10 @@ export function useConversationController({ model, actions, stream }: {
       const updated = await threads.bind(id, next);
       if (projectId) rememberWorktree(projectId, worktreeId);
       setBlockedSlot(old => old?.id === id ? undefined : old);
+      // Rechecking a repaired directory does not change the reference query's binding key.
+      if (thread.projectId === projectId && thread.worktreeId === worktreeId) {
+        void client.resetQueries({ queryKey: ["thread-reference", id] });
+      }
       const diffQueries = [{ queryKey: ["turn-diff", id] }, { queryKey: ["inspector-diff", id] }];
       // Invalidation alone reuses an in-flight first fetch when there is no cached data.
       await Promise.all(diffQueries.map(filter => client.cancelQueries(filter)));

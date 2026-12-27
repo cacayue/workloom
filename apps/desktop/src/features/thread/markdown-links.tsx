@@ -1,3 +1,4 @@
+import type { ThreadSummary } from "@workloom/contracts";
 import { createContext, type ReactNode } from "react";
 import { defaultUrlTransform } from "react-markdown";
 
@@ -11,5 +12,6 @@ const defaults = {
 };
 
 export const MarkdownLinks = createContext<typeof defaults & {
+  binding?: (threadId: string) => Pick<ThreadSummary, "projectId" | "worktreeId"> | undefined;
   projectHint?: (threadId: string) => string | undefined;
 }>(defaults);

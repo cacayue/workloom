@@ -5,8 +5,12 @@ import { MarkdownLinks } from "./markdown-links";
 import { ThreadReferenceLink } from "./thread-reference";
 
 export function useReference(target: string, source: string, inputId?: string) {
+  // A grant belongs to the input, but the Host rechecks the current workspace on each read.
+  const { binding } = useContext(MarkdownLinks);
+  const to = binding?.(target);
+  const from = binding?.(source);
   return useQuery({
-    queryKey: ["thread-reference", target, source, inputId],
+    queryKey: ["thread-reference", target, source, inputId, to?.projectId, to?.worktreeId, from?.projectId, from?.worktreeId],
     queryFn: ({ signal }) => threads.reference(target, source, signal, inputId),
     enabled: !!target && target !== "__draft__",
     retry: false, gcTime: 0,
