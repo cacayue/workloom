@@ -8,7 +8,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { workbenchShortcuts } from "./workbench-shortcuts";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
@@ -31,7 +31,7 @@ import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
-export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
+export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, cancelHistoryFocus, onFinish, openSameBranch, notice, onExpire, onUndo }: {
   modal: boolean;
   blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
@@ -47,6 +47,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   canGoBack: boolean;
   canGoForward: boolean;
   travel: (offset: -1 | 1) => void;
+  cancelHistoryFocus: () => void;
   onFinish: (id: string, action: "settle" | "archive") => void;
   openSameBranch: (thread: ThreadSummary) => void;
   notice: SidebarUndo | null; onExpire: () => void; onUndo: (notice: SidebarUndo) => void;
@@ -61,6 +62,9 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   // A thread switch changes the project used by Shift+New, not the filter controls.
   const navigation = useRef({ travel, openNew });
   useLayoutEffect(() => { navigation.current = { travel, openNew }; }, [travel, openNew]);
+  const onHistoryKey = useCallback(({ key }: React.KeyboardEvent) => {
+    if (key === "Tab" || key === "Escape") cancelHistoryFocus();
+  }, [cancelHistoryFocus]);
   const controls = useMemo(() => (
     <>
       {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
@@ -75,16 +79,16 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
         </Tooltip>
         <Tooltip content={t("back")} side="bottom">
-          <Button size="iconSm" data-draft-return="history" aria-label={t("back")} disabled={!canGoBack} onClick={() => navigation.current.travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
+          <Button size="iconSm" data-draft-return="history" onKeyDown={onHistoryKey} aria-label={t("back")} disabled={!canGoBack} onClick={() => navigation.current.travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
         </Tooltip>
         <Tooltip content={t("forward")} side="bottom">
-          <Button size="iconSm" data-draft-return="history" aria-label={t("forward")} disabled={!canGoForward} onClick={() => navigation.current.travel(1)}><ArrowRight aria-hidden="true" /></Button>
+          <Button size="iconSm" data-draft-return="history" onKeyDown={onHistoryKey} aria-label={t("forward")} disabled={!canGoForward} onClick={() => navigation.current.travel(1)}><ArrowRight aria-hidden="true" /></Button>
         </Tooltip>
       </div>}
       <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
         scope={scope} setScope={setScope} openNew={withProject => navigation.current.openNew(withProject)} />
     </>
-  ), [canGoBack, canGoForward, expanded, groupByProject, scope, search, t, toggleSidebar]);
+  ), [canGoBack, canGoForward, expanded, groupByProject, onHistoryKey, scope, search, t, toggleSidebar]);
   const onlyRunning = scope === "running";
   const onlyArchived = scope === "archived";
   const collapsedProjects = useUiStore(state => state.collapsedProjectIds);
@@ -125,7 +129,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const key = row.projectId ?? "";
     if (row.updatedAt > (latest.get(key) ?? "")) latest.set(key, row.updatedAt);
     const context = index.contexts[row.id];
-    const matches = [row.title, row.projectId ? index.projectsById.get(row.projectId)?.name : t("noProject"), context?.branch, row.latestProvider]
+    const matches = !query || [row.title, row.projectId ? index.projectsById.get(row.projectId)?.name : t("noProject"), context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
     if (row.settledAt !== null && !row.activeRun) {
@@ -140,31 +144,48 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pinnedRows = pinnedThreadIds.flatMap(id => visiblePins.get(id) ?? []);
   const activeCount = working.length + pinnedRows.length + unpinnedRows.length;
 
+  async function copyPath(path: string) {
+    try { await navigator.clipboard.writeText(path); setCopyError(false); }
+    catch { setCopyError(true); }
+  }
+
+  function perform(action: ThreadAction, row: SidebarThread) {
+    const { thread } = row;
+    const context = index.contexts[thread.id];
+    switch (action) {
+      case "sameBranch": openSameBranch(thread); break;
+      case "pin": togglePinThread(thread.id); break;
+      case "settle": if (thread.settledAt) void index.unsettle(thread.id); else onFinish(thread.id, "settle"); break;
+      case "archive": onFinish(thread.id, "archive"); break;
+      case "rename": mutation.reset(); setRename(thread); break;
+      case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
+      case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;
+      case "copyReference": void copyThreadReference(thread, thread.projectId ? context?.projectName : t("freeReference")).then(() => setCopyError(false), () => setCopyError(true)); break;
+      case "copyTitle": void copyPath(thread.title); break;
+      case "copyId": void copyPath(thread.id); break;
+      case "copyBranch": if (row.branch) void copyPath(row.branch); break;
+      case "copyPath": if (row.path) void copyPath(row.path); break;
+    }
+  }
+
+  // One bridge for the entire list. Switching threads must not run a layout
+  // effect for every row just to replace its action callbacks.
+  const actions = useRef({ open, perform });
+  useLayoutEffect(() => { actions.current = { open, perform }; });
+  const rowActions = useMemo(() => ({
+    onOpen: (id: string) => actions.current.open(`thread:${id}`),
+    onAction: (action: ThreadAction, row: SidebarThread) => actions.current.perform(action, row),
+  }), []);
+
   function renderThreadRow(thread: ThreadSummary, position: number, showProject: boolean, pinned = false) {
     const context = index.contexts[thread.id];
     const kind = kindOf(thread);
     const row: SidebarThread = { thread, state: kind === "running" || kind === "queued" ? "working" : kind,
       branch: context?.branch ?? null, path: context?.path ?? null, model: context?.model ?? null,
       completed: !!context?.completedAt, ...(context?.warning && { warning: context.warning }) };
-    function perform(action: ThreadAction) {
-      switch (action) {
-        case "sameBranch": openSameBranch(thread); break;
-        case "pin": togglePinThread(thread.id); break;
-        case "settle": if (thread.settledAt) void index.unsettle(thread.id); else onFinish(thread.id, "settle"); break;
-        case "archive": onFinish(thread.id, "archive"); break;
-        case "rename": mutation.reset(); setRename(thread); break;
-        case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
-        case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;
-        case "copyReference": void copyThreadReference(thread, thread.projectId ? context?.projectName : t("freeReference")).then(() => setCopyError(false), () => setCopyError(true)); break;
-        case "copyTitle": void copyPath(thread.title); break;
-        case "copyId": void copyPath(thread.id); break;
-        case "copyBranch": if (row.branch) void copyPath(row.branch); break;
-        case "copyPath": if (row.path) void copyPath(row.path); break;
-      }
-    }
     return <SidebarThreadItem position={position} key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
-      active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
-      pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} onOpen={id => open(`thread:${id}`)} onAction={perform} />;
+      active={activeThreadId === thread.id} pinned={pinned} showProject={showProject} quickActions
+      pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} {...rowActions} />;
   }
 
   const groups = new Map<string, ThreadSummary[]>();
@@ -220,11 +241,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       case "copyPath": void copyPath(project.workspaceRoot); break;
     }
   }
-  async function copyPath(path: string) {
-    try { await navigator.clipboard.writeText(path); setCopyError(false); }
-    catch { setCopyError(true); }
-  }
-
   return (
     <aside
       id="thread-sidebar"

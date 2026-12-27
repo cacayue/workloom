@@ -1,7 +1,9 @@
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createStore, useStore } from "zustand";
 import { useDraftStore } from "@/features/thread/draft-store";
+import { getView } from "@/features/thread/thread-store";
+import { beginThreadOpen } from "@/features/thread/use-thread-stream";
 
 export type WorkbenchTabId = `draft:${string}` | `thread:${string}`;
 
@@ -25,6 +27,21 @@ export function useThreadTabs() {
   const activeId: WorkbenchTabId | null = threadId ? `thread:${threadId}` : activeDraft ? `draft:${activeDraft}` : null;
   const [start] = useState(state.__TSR_index);
   const [end, setEnd] = useState(start);
+  // A visited slot is a hint for checking access, never a navigation target.
+  // The router still owns the destination; admission matches its exact ID.
+  const visited = useRef(new Map<number, string>());
+  useLayoutEffect(() => {
+    if (threadId) visited.current.set(state.__TSR_index, threadId);
+    else visited.current.delete(state.__TSR_index);
+  }, [state.__TSR_index, threadId]);
+
+  function travel(offset: -1 | 1) {
+    const target = visited.current.get(state.__TSR_index + offset);
+    const go = () => {
+      if (router.latestLocation.state.__TSR_key === state.__TSR_key) router.history.go(offset);
+    };
+    beginThreadOpen(target && getView(target) ? target : undefined, go, go);
+  }
   // Draft removal is an external store update. Publish its replacement on the
   // same synchronous lane, so the editor never unmounts between the two IDs.
   const [promoted] = useState(() => createStore<Record<string, WorkbenchTabId>>(() => ({})));
@@ -62,6 +79,6 @@ export function useThreadTabs() {
     activeId: activeId ?? promotedTab ?? null, handoffKey: state.handoffFrom ?? (draftId ? `draft:${draftId}` : activeId), open, replace, promoteTab,
     historyIndex: state.__TSR_index,
     canGoBack: state.__TSR_index > start, canGoForward: state.__TSR_index < end,
-    travel: (offset: -1 | 1) => router.history.go(offset),
+    travel,
   };
 }

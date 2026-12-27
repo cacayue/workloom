@@ -38,6 +38,13 @@ export function useThreadAdmission(id: string | undefined) {
     if (!id) return;
     // A committed route can outlive the frame that started its read. Keep its
     // exact grant until the stream takes ownership or this route leaves.
+    // Back/forward commits without a sidebar click. Check the exact cached
+    // snapshot once and hand that same grant to the mounted stream.
+    const cached = getView(id);
+    if (!opening && cached && !cached.seeded && !cached.settling) {
+      const controller = new AbortController();
+      opening = { id, controller, result: checkedHistory(id, controller.signal, cached.snapshot) };
+    }
     const request = opening?.id === id ? opening : undefined;
     if (request) request.claimed = true;
     const abandon = () => {
@@ -52,7 +59,7 @@ export function useThreadAdmission(id: string | undefined) {
     });
     return () => { stop(); abandon(); };
   }, [id]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!id || !pending) return;
     const controller = new AbortController();
     const stop = onViewCleared(id, () => controller.abort());
@@ -69,8 +76,10 @@ export function useThreadAdmission(id: string | undefined) {
           return;
         }
         if (initial) initial.authorized = value;
-        snapshotReceived(value);
-        putView({ snapshot: value, delegationSeq: 1 });
+        if (value !== cached) {
+          snapshotReceived(value);
+          putView({ snapshot: value, delegationSeq: 1 });
+        }
       }
       setState({ id, ready: true, error: null });
     },

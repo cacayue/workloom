@@ -11,7 +11,7 @@ const rowActionStyle = "motion-crossfade absolute pointer-events-none group-hove
 
 export function SidebarTime({ value }: { value: string }) {
   const { t, i18n } = useTranslation("workbench");
-  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-micro font-normal text-muted group-hover:invisible group-has-[:focus-visible]:invisible">
+  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-micro font-normal text-muted group-hover:invisible">
     {formatTime(value, i18n.language, t("now"))}
   </time>;
 }
@@ -102,7 +102,7 @@ export function CompactThreadRow({ thread, project, active, settling, onOpen, on
   </button>;
   if (!onUnsettle) return button;
   return (
-    <div className="group relative">
+    <div className="group relative focus-within:[&_time]:invisible">
       {button}
       <Tooltip content={t("unsettle")} side="right">
         <Button

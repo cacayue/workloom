@@ -150,7 +150,7 @@ function ProviderInstanceCard({
   return (
     <div className="min-w-0 space-y-1 text-sm [overflow-wrap:anywhere]">
       {controls && <LoginGuide controls={controls} instance={instance} />}
-      <details open={instance.enabled && instance.status === "error" && instance.auth?.status !== "unauthenticated"} className="py-2">
+      <details open={instance.enabled && instance.status === "error" && instance.auth?.status !== "unauthenticated"} className="settings-disclosure py-2">
         <summary className="settings-fold after:ml-0!">
           {t("advancedSettings")}
           <span className={invalidPath ? "ml-auto text-danger" : "ml-auto text-secondary"}>{summary}</span>
@@ -216,7 +216,7 @@ function ProviderInstanceCard({
               <SettingsSwitch aria-label={t("showModel") + " " + m.model} checked={!off} onCheckedChange={() => flag(m.key, "hidden")} />
             </div>);
           if (!off) return <div key="visible">{items}</div>;
-          return <details key="hidden" open={Boolean(query)} className="border-t border-hairline pt-3 text-secondary">
+          return <details key="hidden" open={Boolean(query)} className="settings-disclosure border-t border-hairline pt-3 text-secondary">
             <summary className="settings-fold">{t("hiddenGroup")} ({rows.length})</summary>
             {items}
           </details>;
@@ -259,7 +259,7 @@ export function SettingsProvidersSection({
   return (
     <div className="space-y-6 text-sm">
 
-      <details open id="settings-providers-defaults">
+      <details open id="settings-providers-defaults" className="settings-disclosure">
         <summary className="settings-fold px-0 text-page-title font-semibold!"><h2>{t("providersDefaultsGroup")}</h2></summary>
         <ModelPicker scope="global" envLocked={state.envLocks?.defaultModelKey} />
 

@@ -224,7 +224,7 @@ export function SelectedProjectPanel({
             );
           })}
         </fieldset>
-        <details className="py-3">
+        <details className="settings-disclosure py-3">
           <summary className="settings-fold px-0 text-page-title">
             {t("settings:manageWorktrees")}{" "}
             <span className="text-muted">

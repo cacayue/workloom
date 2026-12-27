@@ -105,7 +105,7 @@ function Workspace(props: WorkspaceProps) {
 
   if (props.state === "draft") return <WorkingBoardWorkbench {...props.draft} />;
   const { workingBoard, parentReady = true, parentId, parentRequests, parentDecisions,
-    tasks, respond, state, offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
+    tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 

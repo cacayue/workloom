@@ -375,7 +375,7 @@ details[open] > .settings-fold::after {
 
 @media (prefers-reduced-motion: no-preference) {
   .review-fold:not([data-motion-suppressed="true"] *),
-  details:has(> .settings-fold):not([data-motion-suppressed="true"] *) {
+  .settings-disclosure:not([data-motion-suppressed="true"] *) {
     interpolate-size: allow-keywords;
 
     & > .settings-fold::after,

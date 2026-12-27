@@ -257,6 +257,11 @@ export function WorkbenchShell() {
   const activeDraft = activeParsed?.kind === "draft" ? drafts[activeParsed.value] : undefined;
   const drawerDestination = useRef<number | null>(null);
   const closingDrawer = useRef(false);
+  const cancelHistoryFocus = useCallback(() => { drawerDestination.current = null; }, []);
+  useEffect(() => {
+    window.addEventListener("blur", cancelHistoryFocus);
+    return () => window.removeEventListener("blur", cancelHistoryFocus);
+  }, [cancelHistoryFocus]);
   function travel(offset: -1 | 1) {
     drawerDestination.current = tabs.historyIndex + offset;
     tabs.travel(offset);
@@ -280,15 +285,13 @@ export function WorkbenchShell() {
     if (!admission.ready && !admission.error) return;
     drawerDestination.current = null;
     if (!closingDrawer.current) {
-      if (destination !== tabs.historyIndex || surfaceModal) return;
-      const frame = requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active !== document.body && !active?.matches('[data-draft-return="history"]')) return;
-        const input = document.getElementById("message-input");
-        if (input?.isContentEditable && !input.closest("[inert]") && !document.querySelector('[aria-modal="true"]'))
-          input.focus({ preventScroll: true });
-      });
-      return () => cancelAnimationFrame(frame);
+      if (destination !== tabs.historyIndex || !admission.ready || surfaceModal || !document.hasFocus()) return;
+      const active = document.activeElement;
+      if (active !== document.body && !active?.matches('[data-draft-return="history"]')) return;
+      const input = document.getElementById("message-input");
+      if (input?.isContentEditable && !input.closest("[inert]") && !document.querySelector('[aria-modal="true"], [data-pending-approval-dock]'))
+        input.focus({ preventScroll: true });
+      return;
     }
     closingDrawer.current = false;
     if (surfaceModal || document.querySelector('[aria-modal="true"]')) return;
@@ -484,6 +487,7 @@ export function WorkbenchShell() {
   <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
+      if (!drawerOpen && !targetEl?.closest('[data-draft-return="history"]')) cancelHistoryFocus();
       const reportLink = targetEl?.closest<HTMLElement>("[data-member-report-link]");
       if (reportLink?.dataset.memberReportLink) {
         reportTriggers.current.set(reportLink.dataset.memberReportLink, reportLink);
@@ -500,7 +504,7 @@ export function WorkbenchShell() {
           className="motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
         />
       )}
-      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
+      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} cancelHistoryFocus={cancelHistoryFocus} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         onProjectAdded={addedId => {
           const parsed = latestTabs.current.activeId ? parseTabId(latestTabs.current.activeId) : null;
           if (bindUnboundDraft(parsed?.kind === "draft" ? parsed.value : undefined, addedId)) {

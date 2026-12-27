@@ -20,6 +20,8 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [会话顶栏](components/workbench/workbench-top-bar.tsx)按实际栏宽排版。空间不足时，英文[收尾和恢复按钮](features/thread/thread-lifecycle-action.tsx)简写为 Settle 和 Reopen；悬停或用 Tab 聚焦可操作的按钮可查看完整动作和会话名。快捷键提示与设置页共用[按键名称](components/workbench/workbench-shortcuts.ts)。窄窗里再次按切换工作面的快捷键可收起工作面；Tab 在溢出的标签栏内移动时，标签与关闭按钮一起滚入视野。
 
+[历史导航](components/workbench/use-thread-tabs.ts)只记录已到过的历史位置与线程编号，不保存正文或授权。点击前进、后退才核对目标；仅当实际路由与核准快照都匹配，才把同一次读取交给[线程订阅](features/thread/use-thread-stream.ts)。前台输入框就绪才还焦，失窗、另选、Tab、Esc 和审批入口优先。侧栏行保留时间节点，沿用双行标题和原位快捷动作。
+
 ## 拥有的状态与唯一写入入口
 
 - **窗口、导航与偏好**：[工作台壳](components/workbench/workbench-shell.tsx)组合[线程历史](components/workbench/use-thread-tabs.ts)、抽屉与浮层；[UI Store](stores/ui-store.ts)保存当前设置目标。首绘按[本地语言偏好](i18n/start.ts)和主题启动；Host 的 workbench 快照到达后由壳同步主题、语言和续发偏好。原生菜单语言另查菜单装配。
