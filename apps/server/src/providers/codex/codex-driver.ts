@@ -114,6 +114,7 @@ export function createCodexDriver(
                     ...(input.accentColor === undefined ? {} : { accentColor: input.accentColor }),
                     enabled: effectiveEnabled,
                     snapshot,
+                    generateThreadTitle: codexConfiguration(effectiveSettings, env, options, "title"),
                     generateConfiguration: codexConfiguration(effectiveSettings, env, options),
                     workspaceSkills: (cwd: string) => cwd ? workspaceCodexSkills(acquireClient, cwd) : codexSkills(effectiveSettings, env, ""),
                     executeCommand: (cwd: string, name: string, signal: AbortSignal) =>
