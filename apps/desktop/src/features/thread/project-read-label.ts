@@ -16,8 +16,10 @@ function compactHints(projects: readonly Project[], hints: Map<string, string>) 
   }
   for (const ids of groups.values()) {
     const parts = ids.map(id => Array.from(hints.get(id)!));
-    const shortened = parts.map((part, i) => {
-      if (part.length <= 10) return part.join("");
+    const shortened = ids.map((id, i) => {
+      const part = parts[i]!;
+      const full = { id, name: hints.get(id)!, parents: [] };
+      if (part.length <= 10) return full;
       let peers = parts.filter((_, j) => j !== i);
       let prefix = 0;
       while (prefix < part.length) {
@@ -25,10 +27,21 @@ function compactHints(projects: readonly Project[], hints: Map<string, string>) 
         if (!peers.length) break;
         prefix++;
       }
-      if (prefix < 5 || prefix === part.length) return part.join("");
-      return "…" + part.slice(prefix).join("");
+      if (prefix < 5 || prefix === part.length) return full;
+      const parents = part.slice(0, prefix).join("").split(/[\\/._\s-]+/).filter(Boolean);
+      return { id, name: "…" + part.slice(prefix).join(""), parents };
     });
-    if (new Set(shortened).size === ids.length) ids.forEach((id, i) => compact.set(id, shortened[i]!));
+    // Two different branches can both end in “…west”. Resolve just those
+    // collisions using the distinguishing words before the shared ending.
+    const qualifiers = locationHints(shortened);
+    const resolved = shortened.map(({ id, name }) => {
+      const qualifier = qualifiers.get(id);
+      return qualifier ? name + "·" + qualifier : name;
+    });
+    ids.forEach((id, i) => {
+      const label = resolved[i]!;
+      if (resolved.indexOf(label) === resolved.lastIndexOf(label)) compact.set(id, label);
+    });
   }
   return compact;
 }

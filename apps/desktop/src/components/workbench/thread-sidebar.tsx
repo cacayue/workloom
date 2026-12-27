@@ -327,7 +327,8 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
               const kinds = isOpen ? null : new Set(rows.map(kindOf));
               const dot = kinds && groupPriority.find(k => k === "working" ? kinds.has("running") || kinds.has("queued") : kinds.has(k));
               const unpinned = rows.filter(row => !pins.has(row.id));
-              return <SidebarProjectGroup key={projectKey} projectId={projectKey || null} name={name} hint={index.projectHints.get(projectKey)} open={isOpen}
+              return <SidebarProjectGroup key={projectKey} projectId={projectKey || null} name={name} hint={index.projectHints.get(projectKey)}
+                fullLabel={index.projectLabel(projectKey)} open={isOpen}
                 currentDraft={activeId?.startsWith("draft:") && drafts[activeId.slice(6)]?.binding.projectId === projectKey}
                 count={rows.length} pinned={pinnedProjects.includes(projectKey)} onToggle={() => setCollapsed(projectKey, isOpen)}
                 onNew={() => openForProject(projectKey || null)} onAction={project ? action => projectAction(project, action) : undefined}

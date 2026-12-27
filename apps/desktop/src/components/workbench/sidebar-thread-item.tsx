@@ -35,7 +35,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row
   const decisions = thread.pendingRequestCount ?? 0;
   const { icon: Icon, ink, text } = indicators[state];
   const status = state === "working" && thread.activeRun?.status === "queued" ? t("phasePreparing") : t(text);
-  const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
+  const context = ((showProject || projectHint) && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project ? projectLabel : undefined} active={active} settling={pending}
