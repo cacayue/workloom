@@ -92,7 +92,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
 
       checkReferences(db, command);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
-        collaborationEnabled: command.collaborationEnabled ?? true, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
+        collaborationEnabled: command.collaborationEnabled ?? true, title: deriveThreadTitle(prompt, command.promptFragments), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, resolvedExecution, at);
       const thread = threadSummary(db, row);
@@ -106,7 +106,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const input = tx.select().from(threadInputs).where(eq(threadInputs.id, inputId)).get();
       if (!input || input.prompt !== prompt || blocked(input.threadId)) return;
       const row = findThread(input.threadId);
-      if (!row || row.title !== deriveThreadTitle(prompt) || row.title === title) return;
+      if (!row || row.title !== deriveThreadTitle(prompt, input.promptFragmentsJson ?? undefined) || row.title === title) return;
       tx.update(threads).set({ title }).where(eq(threads.id, row.id)).run();
       const thread = threadSummary(tx, { ...row, title });
       appendThreadEvent(tx, row.id, { kind: "threadUpdated", thread }, at);

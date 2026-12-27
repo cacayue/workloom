@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { draftStorage, useDraftSaveError } from "./draft-persistence";
 import { originalDoc, promotedInput, recoverSubmission, startNextDraft, type SendDraft } from "./send-draft";
-import { extractExecutionMentionRefs } from "./composer-ergonomics";
+import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -163,7 +163,9 @@ export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ l
 export const draftHasUserContent = (draft: DraftSession) =>
   !!draft.pending || !!draft.savedDrafts?.length || /\S/.test(draft.prompt) || !!draft.attachments?.length || extractExecutionMentionRefs(draft.chipDoc).length > 0;
 export function draftTitle(draft: DraftSession | undefined) {
-  return draft ? deriveThreadTitle(draft.pending?.prompt ?? draft.prompt) : DEFAULT_THREAD_TITLE;
+  if (!draft) return DEFAULT_THREAD_TITLE;
+  if (draft.pending) return deriveThreadTitle(draft.pending.prompt, draft.pending.promptFragments);
+  return deriveThreadTitle(draft.prompt, draft.chipDoc && extractPromptFragments(draft.chipDoc));
 }
 
 function editable(draft: DraftSession) {

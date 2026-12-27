@@ -103,7 +103,7 @@ function ExecutionMentionChip({
 
 export const ThreadPreviewContext = createContext<ReadonlyMap<string, ThreadReferenceResult> | null>(null);
 
-function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
+function ComposerChipNodeView({ node, deleteNode, editor }: NodeViewProps) {
   const { threadKey } = useContext(MarkdownLinks);
   const previews = useContext(ThreadPreviewContext);
   const rawKind = node.attrs.kind;
@@ -137,7 +137,11 @@ function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
           : "file";
 
   if (kind === "thread") {
-    const props = { label, value, meta, status };
+    const props = { label, value, meta, status, remove() {
+      if (!editor.isEditable) return;
+      deleteNode();
+      editor.view.focus();
+    } };
     if (previews) {
       const preview = previews.get(value);
       return <ThreadChip {...props} preview={preview} status={status === "unavailable" ? status : preview?.status ?? "unavailable"} />;
@@ -165,7 +169,7 @@ function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
   );
 }
 
-type ChipProps = { label: string; value: string; meta: string | undefined; status: string };
+type ChipProps = { label: string; value: string; meta: string | undefined; status: string; remove: () => void };
 
 function CheckedChip({ target, ...props }: ChipProps & { target: string }) {
   const { t } = useTranslation("workbench");
@@ -241,12 +245,12 @@ function PreviewContent({ preview }: { preview: ThreadReferenceResult }) {
   );
 }
 
-function ThreadChip({ label, value, status, meta, preview, target }: ChipProps & {
+function ThreadChip({ label, value, status, meta, preview, target, remove }: ChipProps & {
   preview?: ThreadReferenceResult | undefined;
   target?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const interactive = !!preview || !!target || status === "unavailable";
+  const draft = !preview && !target && status !== "unavailable";
   const { t } = useTranslation("workbench");
   const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
   if (source) label = source.title;
@@ -260,8 +264,13 @@ function ThreadChip({ label, value, status, meta, preview, target }: ChipProps &
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={MOTION_FAST}
-        tabIndex={interactive ? 0 : undefined}
-        title={interactive ? undefined : unavailable ? label : value ? `${label} (${value})` : label}
+        tabIndex={0}
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing || (event.key !== "Backspace" && event.key !== "Delete")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          remove();
+        }}
         className={cn(
           "inline-flex max-w-[260px] items-center gap-1 rounded px-1 py-px text-[13px]/5 font-medium select-none focus-visible:outline-2 focus-visible:outline-accent",
           unavailable ? "bg-danger/10 text-danger line-through" : "bg-accent/10 text-accent",
@@ -269,20 +278,23 @@ function ThreadChip({ label, value, status, meta, preview, target }: ChipProps &
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="truncate">{label}</span>
+        {draft && <span className="shrink-0 text-xs font-normal text-secondary">· {t("referenceCheckAtSend")}</span>}
         {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">· {meta}</span>}
       </m.span>
   );
   return (
     <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
-      {interactive ? (
-        <Tooltip side="top" className="max-w-[min(22rem,90vw)] px-3 py-2" onOpenChange={setOpen} content={
-          unavailable ? <PreviewContent preview={{ status: "unavailable" }} />
-            : preview ? <PreviewContent preview={preview} />
-            : open && target ? <LivePreview target={target} value={value} /> : null
-        }>
-          {chip}
-        </Tooltip>
-      ) : chip}
+      <Tooltip side="top" className="max-w-[min(22rem,90vw)] px-3 py-2" onOpenChange={setOpen} content={
+        unavailable ? <PreviewContent preview={{ status: "unavailable" }} />
+          : draft ? <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="block font-medium">{label}</span>
+            <span className="mt-1 block text-secondary">{t("referenceCheckAtSend")}</span>
+          </span>
+          : preview ? <PreviewContent preview={preview} />
+          : open && target ? <LivePreview target={target} value={value} /> : null
+      }>
+        {chip}
+      </Tooltip>
     </NodeViewWrapper>
   );
 }
