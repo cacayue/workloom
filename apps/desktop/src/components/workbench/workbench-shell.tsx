@@ -175,10 +175,7 @@ export function WorkbenchShell() {
   const { snapshot, change } = useSettings();
   const settings = snapshot.data?.settings;
   const { t } = useTranslation("workbench");
-  useEffect(() => {
-    const task = requestIdleCallback(() => prepareReadingFonts(t("home")));
-    return () => cancelIdleCallback(task);
-  }, [t]);
+  useEffect(prepareReadingFonts, []);
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<SidebarUndo | null>(null);
   const tabs = useThreadTabs();
