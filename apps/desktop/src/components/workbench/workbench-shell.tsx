@@ -274,20 +274,21 @@ export function WorkbenchShell() {
   // The drawer owns focus until React removes inert from the conversation.
   useLayoutEffect(() => {
     const destination = drawerDestination.current;
-    if (drawerOpen) {
-      // At either end of history the pressed button becomes disabled and loses focus.
+    if (drawerOpen || (!admission.ready && !admission.error)) {
+      // A disabled end-of-history button loses focus before access is ready.
+      // Keep Tab/Escape with the sidebar until the user leaves or we can hand off.
       const focused = document.activeElement;
-      if (destination === tabs.historyIndex && (focused === document.body || focused?.matches("[data-draft-return]:disabled"))) {
+      if (destination === tabs.historyIndex && !surfaceModal && document.hasFocus()
+        && (focused === document.body || focused?.matches("[data-draft-return]:disabled"))) {
         document.getElementById("thread-sidebar")?.focus({ preventScroll: true });
       }
       return;
     }
-    if (!admission.ready && !admission.error) return;
     drawerDestination.current = null;
     if (!closingDrawer.current) {
       if (destination !== tabs.historyIndex || !admission.ready || surfaceModal || !document.hasFocus()) return;
       const active = document.activeElement;
-      if (active !== document.body && !active?.matches('[data-draft-return="history"]')) return;
+      if (active !== document.body && !active?.matches('#thread-sidebar, [data-draft-return="history"]')) return;
       const input = document.getElementById("message-input");
       if (input?.isContentEditable && !input.closest("[inert]") && !document.querySelector('[aria-modal="true"], [data-pending-approval-dock]'))
         input.focus({ preventScroll: true });
@@ -495,7 +496,13 @@ export function WorkbenchShell() {
       const link = targetEl?.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights], article [data-member-row], [data-reading-viewport] [data-file-link], [data-reading-viewport] [data-member-row]");
       if (link) source.current = link;
     }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
+      <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input"
+        onClick={event => {
+          // Jump within this conversation, without pushing a hash-only history slot.
+          event.preventDefault();
+          document.getElementById("message-input")?.focus();
+        }}
+        className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div

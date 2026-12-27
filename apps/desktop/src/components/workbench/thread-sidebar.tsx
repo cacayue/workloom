@@ -79,16 +79,16 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
         </Tooltip>
         <Tooltip content={t("back")} side="bottom">
-          <Button size="iconSm" data-draft-return="history" onKeyDown={onHistoryKey} aria-label={t("back")} disabled={!canGoBack} onClick={() => navigation.current.travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
+          <Button size="iconSm" data-draft-return="history" aria-label={t("back")} disabled={!canGoBack} onClick={() => navigation.current.travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
         </Tooltip>
         <Tooltip content={t("forward")} side="bottom">
-          <Button size="iconSm" data-draft-return="history" onKeyDown={onHistoryKey} aria-label={t("forward")} disabled={!canGoForward} onClick={() => navigation.current.travel(1)}><ArrowRight aria-hidden="true" /></Button>
+          <Button size="iconSm" data-draft-return="history" aria-label={t("forward")} disabled={!canGoForward} onClick={() => navigation.current.travel(1)}><ArrowRight aria-hidden="true" /></Button>
         </Tooltip>
       </div>}
       <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
         scope={scope} setScope={setScope} openNew={withProject => navigation.current.openNew(withProject)} />
     </>
-  ), [canGoBack, canGoForward, expanded, groupByProject, onHistoryKey, scope, search, t, toggleSidebar]);
+  ), [canGoBack, canGoForward, expanded, groupByProject, scope, search, t, toggleSidebar]);
   const onlyRunning = scope === "running";
   const onlyArchived = scope === "archived";
   const collapsedProjects = useUiStore(state => state.collapsedProjectIds);
@@ -247,7 +247,8 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       aria-label={t("list")}
       role={modal ? "dialog" : undefined}
       aria-modal={modal || undefined}
-      tabIndex={modal ? -1 : undefined}
+      tabIndex={-1}
+      onKeyDownCapture={onHistoryKey}
       inert={!expanded || blocked}
       className={cn(
         "w-[228px] shrink-0 flex-col border-r border-hairline bg-surface outline-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:max-w-[85vw] max-md:shadow-popover",
