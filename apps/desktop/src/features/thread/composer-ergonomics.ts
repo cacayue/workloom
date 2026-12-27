@@ -577,6 +577,28 @@ export function useComposerEditableSync(editor: Editor | null, disabled: boolean
 
 export function useComposerShellFocus(shellRef: RefObject<HTMLDivElement | null>, editor: Editor | null, disabled: boolean) {
   useEffect(() => {
+    if (!editor || disabled) return;
+    const dom = editor.view.dom;
+    // Refocus restores the selection after the browser has scrolled to the start.
+    // Observe the first layout and reflows, never the user's own scroll events.
+    const observer = new ResizeObserver(() => {
+      if (!editor.isDestroyed && editor.view.hasFocus() && !editor.view.composing && dom.scrollHeight > dom.clientHeight) {
+        editor.commands.scrollIntoView();
+      }
+    });
+    const watch = () => observer.observe(dom);
+    const stop = () => observer.disconnect();
+    if (editor.view.hasFocus()) watch();
+    dom.addEventListener("focus", watch);
+    dom.addEventListener("blur", stop);
+    return () => {
+      stop();
+      dom.removeEventListener("focus", watch);
+      dom.removeEventListener("blur", stop);
+    };
+  }, [disabled, editor]);
+
+  useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
     const handleMouseDown = (event: globalThis.MouseEvent) => {
