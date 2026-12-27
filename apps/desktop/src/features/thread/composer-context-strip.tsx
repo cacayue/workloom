@@ -80,7 +80,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
 
   return (
     <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[12px] text-secondary">
-      <div className="flex min-w-0 flex-1 items-center gap-1 [&>button]:shrink [&>button:first-child]:max-w-[45%]">
+      <div className="flex min-w-0 flex-[1_1_218px] items-center gap-1 [&>button]:shrink [&>button:first-child]:max-w-[45%]">
         {projectLocked ? (
           <span title={project.workspaceRoot} className="inline-flex h-6 max-w-[180px] min-w-0 items-center gap-1.5 px-1.5 text-[12px] text-secondary">
             <Folder className="size-3.5 shrink-0" aria-hidden="true" />

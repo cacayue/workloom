@@ -234,10 +234,11 @@ function LivePreview({ target, value }: { target: string; value: string }) {
 function PreviewContent({ preview }: { preview: ThreadReferenceResult }) {
   const { t } = useTranslation("workbench");
   const unavailable = preview.status === "unavailable";
+  const { projectHint } = useContext(MarkdownLinks);
   const excerpt = unavailable ? undefined : preview.messages?.findLast(item => item.role === "user" && item.text.trim())?.text.trim();
   return (
     <span className="min-w-0 [overflow-wrap:anywhere]">
-      <span className="block font-medium">{unavailable ? t("referenceUnavailable") : preview.title}</span>
+      <span className="block font-medium">{unavailable ? t("referenceUnavailable") : [projectHint?.(preview.threadId), preview.title].filter(Boolean).join(" · ")}</span>
       <span className="mt-1 block text-secondary">
         {unavailable ? t("referenceWarning") : excerpt || t("referencePreviewEmpty")}
       </span>
@@ -253,8 +254,9 @@ function ThreadChip({ label, value, status, meta, preview, target, remove }: Chi
   const draft = !preview && !target && status !== "unavailable";
   const { t } = useTranslation("workbench");
   const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
-  if (source) label = source.title;
-  if (status === "unavailable") label = t("referenceUnavailable");
+  const { projectHint } = useContext(MarkdownLinks);
+  label = status === "unavailable" ? t("referenceUnavailable")
+    : [projectHint?.(value), source?.title ?? label].filter(Boolean).join(" · ");
   if (status === "archived") meta = t("referenceArchived");
   const unavailable = status === "unavailable";
   const archived = status === "archived";

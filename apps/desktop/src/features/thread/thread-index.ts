@@ -302,8 +302,9 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       path: row.worktreeId ? slot?.checkoutPath ?? meta?.path ?? null : project?.workspaceRoot ?? meta?.path ?? null,
       warning: meta?.failure?.message || (row.worktreeId && slots && (!slot || project && !usableSlot(slot, project)) ? t("slotStale") : undefined),
       projectName: project?.name,
+      projectHint: project && projectHints.get(project.id),
     }] as const;
-  })), [rows, projectsById, byProject, mainByProject, t]);
+  })), [rows, projectsById, projectHints, byProject, mainByProject, t]);
   return {
     allRows,
     rows,

@@ -46,7 +46,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setActionLines(null);
       }}>
-      <button type="button" aria-current={active || undefined}
+      <button id={`sidebar-thread-${thread.id}`} type="button" aria-current={active || undefined}
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
           "motion-interactive flex min-h-9 py-1.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",

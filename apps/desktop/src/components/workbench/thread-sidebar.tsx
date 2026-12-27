@@ -111,6 +111,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const kindOf = (row: ThreadSummary) => rowKind(row, index.contexts[row.id], visits[row.id]);
   const pinnedThreadIds = useUiStore(state => state.pinnedThreadIds);
   const togglePinThread = useUiStore(state => state.togglePinThread);
+  // Moving between groups replaces the menu trigger. Restore just this action,
+  // not focus on every pin change (e.g. store hydration or another window).
+  const focusAfterPin = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = focusAfterPin.current;
+    focusAfterPin.current = null;
+    if (id) document.getElementById(`sidebar-thread-${id}`)?.focus();
+  }, [pinnedThreadIds]);
   const pins = new Set(pinnedThreadIds);
   const visiblePins = new Map<string, ThreadSummary>();
   const unpinnedRows: ThreadSummary[] = [];
@@ -154,7 +162,13 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const context = index.contexts[thread.id];
     switch (action) {
       case "sameBranch": openSameBranch(thread); break;
-      case "pin": togglePinThread(thread.id); break;
+      case "pin":
+        focusAfterPin.current = thread.id;
+        if (groupByProject && pins.has(thread.id) && collapsedProjects.includes(thread.projectId ?? "")) {
+          setCollapsed(thread.projectId ?? "", false);
+        }
+        togglePinThread(thread.id);
+        break;
       case "settle": if (thread.settledAt) void index.unsettle(thread.id); else onFinish(thread.id, "settle"); break;
       case "archive": onFinish(thread.id, "archive"); break;
       case "rename": mutation.reset(); setRename(thread); break;

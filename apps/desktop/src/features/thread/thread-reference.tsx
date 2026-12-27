@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { MarkdownLinks } from "./markdown-links";
 import { Button } from "@/components/ui/button";
 import { copyThreadReference } from "./reference-clipboard";
 import { threadMarkdown, type ThreadSummary, type ThreadReferenceResult } from "@workloom/contracts";
@@ -23,6 +24,7 @@ export function ThreadReferenceLink({ reference, onOpen }: {
 }) {
   const { t } = useTranslation("workbench");
   const [feedback, setFeedback] = useState<"referenceReady" | "attCopyFailed">();
+  const { projectHint } = useContext(MarkdownLinks);
   if (reference.status === "unavailable") {
     return (
       <span className="mx-0.5 inline-flex max-w-full items-center gap-1 rounded bg-danger/10 px-1 py-px align-baseline text-[13px]/5 font-medium text-danger line-through select-none">
@@ -33,12 +35,13 @@ export function ThreadReferenceLink({ reference, onOpen }: {
   }
   const { title, threadId, status } = reference;
   const label = reference.projectName === undefined ? title : [reference.projectName ?? t("freeReference"), title].join(" · ");
+  const displayLabel = [projectHint?.(threadId), label].filter(Boolean).join(" · ");
   const until = reference.grantedAt && t("referenceUntil", { time: new Date(reference.grantedAt).toLocaleString() });
   const Icon = status === "archived" ? Archive : MessageSquare;
   const state = status === "archived" ? t("referenceArchived") : status === "settled" ? t("settled") : t("referenceActive");
   return (
     <>
-    <Tooltip side="top" className="max-w-[min(22rem,90vw)] break-words" content={[label, state, t("referenceReadonly"), until].filter(Boolean).join(" · ")}>
+    <Tooltip side="top" className="max-w-[min(22rem,90vw)] break-words" content={[displayLabel, state, t("referenceReadonly"), until].filter(Boolean).join(" · ")}>
       <button
         type="button"
         onClick={() => onOpen(threadId)}
@@ -47,7 +50,7 @@ export function ThreadReferenceLink({ reference, onOpen }: {
         )}
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{label}</span>
+        <span className="truncate">{displayLabel}</span>
         {status === "archived" && <span className="shrink-0 text-[11px] font-normal text-secondary">· {t("referenceArchived")}</span>}
       </button>
     </Tooltip>

@@ -3,7 +3,7 @@ import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, WorktreeSlotView } from "@workloom/contracts";
 import { AlertTriangle, Check, ChevronDown, FolderGit, FolderGit2, GitBranch, Plus, RefreshCw } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,7 @@ export function ComposerBranchControl({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const branchDescription = useId();
 
   const chosenSlot = slots.find(slot => slot.id === selectedSlotId);
   const baseBranch = isolateBaseBranch ?? projectGit.branch ?? branches[0]?.name ?? "main";
@@ -108,6 +109,7 @@ export function ComposerBranchControl({
         disabled={disabled}
         title={triggerPath}
         aria-label={t("workingDirectory")}
+        aria-describedby={branchDescription}
         render={<ComposerControl size="xs" className="max-w-[240px]" />}
       >
         {isolateInWorktree ? (
@@ -117,7 +119,7 @@ export function ComposerBranchControl({
         ) : (
           <GitBranch className="shrink-0" aria-hidden="true" />
         )}
-        <span data-i18n-preserve className="truncate font-mono-code text-primary">
+        <span id={branchDescription} data-i18n-preserve className="truncate font-mono-code text-primary">
           {triggerText}
         </span>
         {!isolateInWorktree && !chosenSlot && projectGit.dirty && <StatusDot tone="amber" />}
