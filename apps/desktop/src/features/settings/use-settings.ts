@@ -22,11 +22,10 @@ async function applyChange(change: SettingsChange) {
   }
 }
 
-export function useSettings() {
+export function useSettingsChange() {
   const client = useQueryClient();
   const options = apiQuery.settings.get.queryOptions();
-  const snapshot = useQuery(options);
-  const change = useMutation({
+  return useMutation({
     scope: { id: "settings" },
     mutationFn: (change: SettingsChange | { remember: ModelSelection }) => {
       if (typeof change !== "object" || !("remember" in change)) return applyChange(change);
@@ -51,5 +50,10 @@ export function useSettings() {
       }
     },
   });
+}
+
+export function useSettings() {
+  const snapshot = useQuery(apiQuery.settings.get.queryOptions());
+  const change = useSettingsChange();
   return { snapshot, change };
 }

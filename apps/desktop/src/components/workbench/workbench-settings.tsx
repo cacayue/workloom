@@ -26,7 +26,7 @@ import { projectCommands, projectsQuery } from "@/features/thread/api";
 import { useWorkspaceBranches } from "@/features/thread/use-workspace-branches";
 import { useUiStore } from "@/stores/ui-store";
 import type { useThreadIndex } from "@/features/thread/thread-index";
-import type { useSettings } from "@/features/settings/use-settings";
+import { useSettingsChange, type useSettings } from "@/features/settings/use-settings";
 
 type Props = {
   projectList: Pick<ReturnType<typeof useThreadIndex>["projectList"], "data" | "isError" | "refetch">;
@@ -99,8 +99,16 @@ function OpenSettings({
   snapshot: ReturnType<typeof useSettings>["snapshot"];
   change: ReturnType<typeof useSettings>["change"];
 }) {
-  const { t } = useTranslation("workbench");
-  const { mutate: update, error, isPending: busy } = change;
+  const { t } = useTranslation(["workbench", "settings"]);
+  const { mutate: update, error } = change;
+  // Blurring the directory can also activate a switch. Serialize both writes,
+  // but keep the directory result attached to its own draft.
+  const directory = useSettingsChange();
+  const busy = change.isPending || directory.isPending;
+  const onChangeWorkspacePolicy: SettingsPageCallbacks["onChangeWorkspacePolicy"] = (key, value) => {
+    const save = key === "worktreesDirectory" ? directory.mutate : update;
+    save({ [key]: value });
+  };
   const ui = useUiStore();
   const [section, setSection] = useState<SettingsSectionId>(
     ui.settingsTarget?.section ?? "general",
@@ -216,10 +224,17 @@ function OpenSettings({
   const removal = branches.remove.variables?.projectId === id ? branches.remove : undefined;
   const offline = hostStatus === "offline";
   const reloadFailed = change.isError && change.variables === "reload";
-  const directoryError = error instanceof ApiClientError && error.status === 400 &&
-    typeof change.variables === "object" && "worktreesDirectory" in change.variables && change.variables.worktreesDirectory !== undefined
-    ? { value: change.variables.worktreesDirectory, message: error.message } : undefined;
-  const message = (reloadFailed || directoryError ? null : error) ?? action.error ?? (section === "providers" ? catalog.error
+  const rejected = directory.error;
+  const directoryError = rejected instanceof ApiClientError && rejected.status === 400 &&
+    typeof directory.variables === "object" && "worktreesDirectory" in directory.variables && directory.variables.worktreesDirectory !== undefined
+    ? {
+        value: directory.variables.worktreesDirectory,
+        message: rejected.errorInfo.code === "Http:InvalidInput" && rejected.errorInfo.params?.reason === "worktreesDirectoryNotAbsolute"
+          ? t("settings:workspaceWorktreesDirAbsolute")
+          : rejected.message,
+      }
+    : undefined;
+  const message = (reloadFailed ? null : error) ?? (directoryError ? null : rejected) ?? action.error ?? (section === "providers" ? catalog.error
     : section === "system" ? storage.error : null);
   const offlineDuplicate = (cause: unknown) => offline && cause instanceof ApiClientError && cause.errorInfo.code === "Client:NetworkError";
   return (
@@ -349,8 +364,8 @@ function OpenSettings({
                 (m) => (typeof m === "string" ? m : m.slug) !== v,
               ),
           } }),
-        onChangeWorkspacePolicy: (k, v) => update({ [k]: v }),
-        onResetWorkspaceField: (k) => update({ [k]: defaults[k] }),
+        onChangeWorkspacePolicy,
+        onResetWorkspaceField: (k) => onChangeWorkspacePolicy(k, defaults[k]),
         onSelectProject: select,
         onPinProject: ui.setProjectPinned,
         onRenameProject: (id, name) =>
