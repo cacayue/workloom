@@ -3,7 +3,7 @@ import { ConversationReadFeedback } from "@/features/thread/conversation-read-fe
 import { ThreadAccessRecheckError } from "@/features/thread/api";
 import { isAccessDenied } from "@/api/member-access";
 import { isThreadNotFound } from "@/features/thread/thread-failure";
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
@@ -28,7 +28,7 @@ import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucid
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
 import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
-import { beginThreadOpen, useThreadAdmission } from "@/features/thread/thread-admission";
+import { useThreadAdmission } from "@/features/thread/thread-admission";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -44,6 +44,7 @@ import { setDocumentResizing } from "./resize-state";
 import type { SidebarUndo } from "./sidebar-undo-notice";
 import { ThreadSidebar } from "./thread-sidebar";
 import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
+import { useSidebarNavigation } from "./use-sidebar-navigation";
 import { WorkbenchTopBar } from "./workbench-top-bar";
 
 const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
@@ -61,13 +62,6 @@ function useProviderSignal() {
     return { tone: signal.tone, label: t(signal.key) };
   }
   return { tone: "muted", label: t("providerLoading") } as const;
-}
-
-function focusAdmittedEditor() {
-  const input = document.getElementById("message-input");
-  if (document.hasFocus() && input?.isContentEditable && !input.closest("[inert]") &&
-    !document.querySelector('[aria-modal="true"], [data-pending-approval-dock]'))
-    input.focus({ preventScroll: true });
 }
 
 const IconRail = memo(function IconRail({ openUsage, running, returnToConversation }: {
@@ -259,59 +253,9 @@ export function WorkbenchShell() {
   }, [activeThreadId, completedAt]);
 
   const activeDraft = activeParsed?.kind === "draft" ? drafts[activeParsed.value] : undefined;
-  const drawerDestination = useRef<number | null>(null);
-  const closingDrawer = useRef(false);
-  const sidebarFocus = useRef<{ id: WorkbenchTabId; from: WorkbenchTabId | null; source: Element | null } | null>(null);
-  const cancelHistoryFocus = useCallback(() => {
-    drawerDestination.current = null;
-    sidebarFocus.current = null;
-  }, []);
-  useEffect(() => {
-    window.addEventListener("blur", cancelHistoryFocus);
-    return () => window.removeEventListener("blur", cancelHistoryFocus);
-  }, [cancelHistoryFocus]);
-  function travel(offset: -1 | 1) {
-    sidebarFocus.current = null;
-    drawerDestination.current = tabs.historyIndex + offset;
-    tabs.travel(offset);
-  }
-
-  const dismissDrawer = useCallback(() => {
-    closingDrawer.current = true;
-    setSidebarOpen(false);
-  }, [setSidebarOpen]);
-  // The drawer owns focus until React removes inert from the conversation.
-  useLayoutEffect(() => {
-    const destination = drawerDestination.current;
-    if (drawerOpen || (!admission.ready && !admission.error)) {
-      // A disabled end-of-history button loses focus before access is ready.
-      // Keep Tab/Escape with the sidebar until the user leaves or we can hand off.
-      const focused = document.activeElement;
-      if (destination === tabs.historyIndex && !surfaceModal && document.hasFocus()
-        && (focused === document.body || focused?.matches("[data-draft-return]:disabled"))) {
-        document.getElementById("thread-sidebar")?.focus({ preventScroll: true });
-      }
-      return;
-    }
-    drawerDestination.current = null;
-    if (!closingDrawer.current) {
-      if (destination !== tabs.historyIndex || !admission.ready || surfaceModal) return;
-      const active = document.activeElement;
-      if (active !== document.body && !active?.matches('#thread-sidebar, [data-draft-return="history"]')) return;
-      focusAdmittedEditor();
-      return;
-    }
-    closingDrawer.current = false;
-    if (surfaceModal || document.querySelector('[aria-modal="true"]')) return;
-    const editor = document.getElementById("message-input");
-    if (destination === tabs.historyIndex && activeDraft && draftHasUserContent(activeDraft)
-      && editor?.dataset.restoredDraft === activeDraft.id && editor.isContentEditable && !editor.closest("[inert]")) {
-      editor.focus();
-      return;
-    }
-    document.getElementById("thread-sidebar-toggle")?.focus();
-  }, [drawerOpen, surfaceModal, tabs.historyIndex, activeDraft, admission]);
-
+  const { travel, cancelHistoryFocus, dismissDrawer, selectFromSidebar } = useSidebarNavigation({
+    tabs, latestTabs, contexts: index.contexts, admission, activeDraft, drawerOpen, surfaceModal, setSidebarOpen,
+  });
   const toggleSidebar = useCallback(() => {
     if (drawerOpen) return dismissDrawer();
     const nextOpen = !sidebarOpen;
@@ -402,49 +346,6 @@ export function WorkbenchShell() {
   useEffect(() => {
     if (activeId === null) replaceTab(`draft:${openOrReuseDraft(generalBinding).id}`);
   }, [activeId, replaceTab]);
-
-  useLayoutEffect(() => {
-    const pending = sidebarFocus.current;
-    if (!pending) return;
-    if (pending.id !== activeId) {
-      if (activeId !== pending.from) sidebarFocus.current = null;
-      return;
-    }
-    if (admission.pending || drawerOpen) return;
-    sidebarFocus.current = null;
-    if (!admission.ready || surfaceModal) return;
-    const active = document.activeElement;
-    if (active !== document.body && active !== pending.source) return;
-    focusAdmittedEditor();
-  }, [activeId, admission, drawerOpen, surfaceModal]);
-
-  function selectFromSidebar(id: WorkbenchTabId) {
-    // Re-selecting the pending destination must not abort its only snapshot.
-    if (id === activeId && !admission.ready && !admission.error) return;
-    // Record the click now so Tab, Escape or window blur can revoke the handoff
-    // even while the cached destination is still checking access.
-    const pending = { id, from: activeId, source: document.activeElement };
-    sidebarFocus.current = id !== activeId || drawerOpen || admission.error ? pending : null;
-    const target = parseTabId(id);
-    beginThreadOpen(id !== activeId && target.kind === "thread" ? target.value : undefined, () => {
-      if (latestTabs.current.activeId !== activeId) return;
-      const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
-      if (at) useUiStore.getState().markThreadVisited(target.value, at);
-      if (id === activeId) {
-        if (admission.error) admission.retry();
-        else if (!drawerOpen && !surfaceModal) focusAdmittedEditor();
-      }
-      const navigation = openTab(id);
-      if (drawerOpen) setSidebarOpen(false);
-      return navigation;
-    }, () => {
-      if (sidebarFocus.current !== pending) return;
-      sidebarFocus.current = null;
-      // After a denial, keep navigation on the sidebar, never in the previous draft.
-      if (latestTabs.current.activeId === activeId && document.hasFocus() && document.activeElement === document.body)
-        document.getElementById("thread-sidebar")?.focus({ preventScroll: true });
-    });
-  }
 
   function openFromSidebar(withProject: boolean) {
     if (drawerOpen) setSidebarOpen(false);

@@ -63,14 +63,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const navigation = useRef({ travel, openNew });
   useLayoutEffect(() => { navigation.current = { travel, openNew }; }, [travel, openNew]);
   const onHistoryKey = useCallback(({ key }: React.KeyboardEvent) => {
-    if (key === "Tab" || key === "Escape") cancelHistoryFocus();
-  }, [cancelHistoryFocus]);
+    if (key === "Tab" || (key === "Escape" && !modal)) cancelHistoryFocus();
+  }, [cancelHistoryFocus, modal]);
   const controls = useMemo(() => (
     <>
-      {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut={workbenchShortcuts.sidebar.join("+")}>
-          <Button data-overlay-close id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
-            aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
+          <Button data-overlay-close id={expanded ? "thread-sidebar-toggle" : undefined} size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
+            aria-controls="thread-sidebar" aria-expanded={expanded} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
             <PanelLeft aria-hidden="true" />
           </Button>
         </Tooltip>
@@ -84,7 +84,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         <Tooltip content={t("forward")} side="bottom">
           <Button size="iconSm" data-draft-return="history" aria-label={t("forward")} disabled={!canGoForward} onClick={() => navigation.current.travel(1)}><ArrowRight aria-hidden="true" /></Button>
         </Tooltip>
-      </div>}
+      </div>
       <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
         scope={scope} setScope={setScope} openNew={withProject => navigation.current.openNew(withProject)} />
     </>
