@@ -1,6 +1,6 @@
 import type {
   DelegationMemberSummary, DelegationResultView, DelegationSummary, FollowUpBody,
-  InterruptDelegationResult, RespondRuntimeRequestBody, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
+  InterruptDelegationResult, RespondRuntimeRequestBody, ResumeTarget, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
 } from "@workloom/contracts";
 import { CircleStop, GitBranch, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +17,7 @@ import { api } from "@/api/orpc-client";
 import type { SendClick } from "@/api/send-measurement";
 import { useQuery } from "@tanstack/react-query";
 import { QueueTray } from "./queue-tray";
+import { resumeTarget } from "./queue-actions";
 import { groupRuns } from "./stream-merge";
 
 export type MemberView =
@@ -28,7 +29,7 @@ export type MemberView =
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
   onFollowUp: (command: FollowUpBody, click?: SendClick) => Promise<false | { inputId: string }>;
-  onResumeQueue?: () => Promise<void>;
+  onResumeQueue?: (target: ResumeTarget) => Promise<void>;
   onInterrupt?: (delegationId: string, expectedRunId: string) => Promise<InterruptDelegationResult | undefined>;
   onRetry: (id: string) => void;
 }
@@ -121,9 +122,11 @@ export function DelegationMember({ historical, task, member, view, result, onRes
     snapshot.thread.queuePauseReason === "user_stop";
   async function resumeQueue() {
     if (!held || !onResumeQueue || busy) return;
+    const target = resumeTarget(snapshot, snapshot.thread, [], run.id);
+    if (!target) return;
     setBusy(true);
     try {
-      await onResumeQueue();
+      await onResumeQueue(target);
     } finally {
       setBusy(false);
     }

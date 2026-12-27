@@ -631,11 +631,13 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         if (id === member) child.refresh(true);
       }
     } : undefined,
-    onResumeQueue: canManage && canStreamChild && member ? async () => {
+    onResumeQueue: canManage && canStreamChild && member ? async target => {
       setFailure("");
       try {
-        const result = await threads.resumeThread(member, crypto.randomUUID());
-        if (result.kind === "blocked" || result.kind === "commandConflict") setFailure(tWorkbench("resumeUnavailable"));
+        const result = await threads.resumeThread(member, crypto.randomUUID(), target);
+        if (result.kind === "blocked" || result.kind === "commandConflict") {
+          setFailure(tWorkbench(result.kind === "blocked" && result.reason === "target_changed" ? "resumeTargetChanged" : "resumeUnavailable"));
+        }
       } catch (error) {
         setFailure(message(error));
       } finally {

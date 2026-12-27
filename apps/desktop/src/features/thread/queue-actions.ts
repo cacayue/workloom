@@ -1,6 +1,23 @@
 import { useEffect, useRef } from "react";
-import type { InputSourceKind, QueueAction, ThreadInput, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { InputSourceKind, QueueAction, ResumeTarget, ThreadBinding, ThreadInput, ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
+
+// Freeze the displayed scope. Never fetch a newer target to satisfy an old click.
+export function resumeTarget(snapshot: ThreadSnapshotWithHistory, thread: ThreadSummary,
+  queued: readonly ThreadInput[], heldRunId: string | null): ResumeTarget | undefined {
+  const { projectId, worktreeId, queuePauseReason } = thread;
+  if (snapshot.thread.id !== thread.id || snapshot.thread.projectId !== projectId || snapshot.thread.worktreeId !== worktreeId) return;
+  const binding: ThreadBinding = projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
+  if (heldRunId || queued.length) {
+    if (thread.queueState !== "paused") return;
+    return { kind: "paused_queue", binding, heldRunId, pauseReason: queuePauseReason, throughSeq: snapshot.throughSeq,
+      pendingInputIds: queued.map(item => item.id) };
+  }
+  const source = snapshot.runs.at(-1);
+  if (source?.status === "cancelled" || source?.status === "failed") {
+    return { kind: "manual_resume", sourceRunId: source.id, binding };
+  }
+}
 
 export function canReviseQueued(item: { sourceKind: InputSourceKind; targetRunId?: string | null }) {
   return item.sourceKind !== "delegation_result" && item.targetRunId == null;

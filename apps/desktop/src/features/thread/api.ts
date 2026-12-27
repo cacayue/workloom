@@ -2,7 +2,7 @@ import { isAccessDenied } from "@/api/member-access";
 import { isThreadNotFound } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import type {
-  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy,
+  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
   InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
@@ -125,7 +125,8 @@ export const threads = {
       selection: wireSelection(selection),
     } }, options)),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
-  resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
+  resumeThread: (threadId: string, commandId: string, expectedTarget: ResumeTarget) =>
+    api.threads.resumeThread({ params: { threadId }, body: { commandId, expectedTarget } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
   bind: (id: string, body: ThreadBinding) =>
     api.threads.setBinding({ params: { threadId: id }, body }),

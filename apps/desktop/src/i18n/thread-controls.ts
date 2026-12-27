@@ -237,6 +237,7 @@ export const threadControls = {
     "followUpMode": "运行中发送",
     "editRecovered": "这条消息已不可编辑，修改已转入线程草稿。",
     "resumeUnavailable": "当前无法继续执行。",
+    "resumeTargetChanged": "待继续的任务或工作位置已变。本次未执行，请核对后再继续。",
     "editOccupied": "原草稿已保留。请复制修改后按 Esc 返回。",
 
     "runtimeRead": "只读",
@@ -594,6 +595,7 @@ export const threadControls = {
     "followUpMode": "While running",
     "editRecovered": "This item can no longer be edited. Your changes are now in the conversation draft.",
     "resumeUnavailable": "Cannot resume this thread now.",
+    "resumeTargetChanged": "The pending work or workspace changed. Nothing was resumed. Review it before continuing.",
     "editOccupied": "Your thread draft is preserved. Copy these edits before pressing Esc.",
 
     "runtimeRead": "Read only",

@@ -26,7 +26,7 @@ import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
 import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
-import { canReviseQueued, queueFailure, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
+import { canReviseQueued, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -286,8 +286,15 @@ export function useConversationController({ model, actions, stream }: {
         await threads.queueAction(id, inputId, change);
         if (change.kind === "edit") setQueueEdit(id);
       } else {
-        const result = await threads.resumeThread(id, crypto.randomUUID());
-        if (result.kind === "blocked" || result.kind === "commandConflict") setNotice({ id, text: t("resumeUnavailable") });
+        const target = thread && resumeTarget(snapshot, thread, queued, activeRun?.status === "queued" ? activeRun.runId : null);
+        if (!target) {
+          setNotice({ id, text: t("resumeTargetChanged") });
+          return;
+        }
+        const result = await threads.resumeThread(id, crypto.randomUUID(), target);
+        if (result.kind === "blocked" || result.kind === "commandConflict") {
+          setNotice({ id, text: t(result.kind === "blocked" && result.reason === "target_changed" ? "resumeTargetChanged" : "resumeUnavailable") });
+        }
       }
     } catch (error) {
       setFailure(queueFailure(error, snapshot, queued, inputId, change));
