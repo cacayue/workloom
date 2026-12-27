@@ -23,9 +23,14 @@ type Opening = {
 };
 let opening: Opening | undefined;
 export class ThreadStreamDisconnected extends Error {}
+
+function unavailable(id: string) {
+  return { id, ready: false, error: { cause: new ApiClientError({ code: "Thread:NotFound", message: "Thread unavailable" }, 404) } };
+}
+
 // Browser back/forward and direct links do not pass through the sidebar.
 export function useThreadAdmission(id: string | undefined) {
-  const initial = () => ({
+  const initial = () => id && opening?.id === id && opening.controller.signal.aborted ? unavailable(id) : ({
     id, ready: !id || !!getView(id)?.seeded ||
       (opening?.id === id && !opening.controller.signal.aborted && !!opening.authorized &&
         opening.authorized === getView(id)?.snapshot),
@@ -55,7 +60,7 @@ export function useThreadAdmission(id: string | undefined) {
     };
     const stop = onViewCleared(id, () => {
       abandon();
-      setState({ id, ready: false, error: { cause: new ApiClientError({ code: "Thread:NotFound", message: "Thread unavailable" }, 404) } });
+      setState(unavailable(id));
     });
     return () => { stop(); abandon(); };
   }, [id]);
@@ -97,7 +102,7 @@ export function useThreadAdmission(id: string | undefined) {
   return useMemo(() => ({ ...state, pending, retry }), [state, pending, retry]);
 }
 
-export function beginThreadOpen(id: string | undefined, navigate: () => void, onRemoved: () => void) {
+export function beginThreadOpen(id: string | undefined, navigate: () => void, onRemoved?: () => void) {
   opening?.controller.abort();
   opening = undefined;
   if (!id) return navigate();
@@ -112,7 +117,9 @@ export function beginThreadOpen(id: string | undefined, navigate: () => void, on
   const unsubscribe = onViewCleared(id, () => controller.abort());
   const release = () => {
     unsubscribe();
-    if (opening === request && !request.claimed) opening = undefined;
+    // A revoked route may commit after the next frame. Hand it the denial,
+    // not a fresh cold read. Leaving the route or a new selection releases it.
+    if (opening === request && !request.claimed && !controller.signal.aborted) opening = undefined;
   };
   if (!cached) {
     void result.then(() => requestAnimationFrame(release), release);
@@ -125,16 +132,15 @@ export function beginThreadOpen(id: string | undefined, navigate: () => void, on
     navigate();
     requestAnimationFrame(release);
   }, () => {
-    // A denied reader is removed by the index. Transport failures use the normal error UI.
-    if (opening === request) {
-      if (!controller.signal.aborted) {
-        navigate();
-        requestAnimationFrame(release);
-        return;
-      }
+    if (opening !== request) return release();
+    if (controller.signal.aborted && onRemoved) {
+      // A sidebar row can disappear. History, in contrast, still visits its slot.
+      opening = undefined;
       onRemoved();
+      return release();
     }
-    release();
+    navigate();
+    requestAnimationFrame(release);
   });
 }
 

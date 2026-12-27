@@ -40,7 +40,7 @@ export function useThreadTabs() {
     const go = () => {
       if (router.latestLocation.state.__TSR_key === state.__TSR_key) router.history.go(offset);
     };
-    beginThreadOpen(target && getView(target) ? target : undefined, go, go);
+    beginThreadOpen(target && getView(target) ? target : undefined, go);
   }
   // Draft removal is an external store update. Publish its replacement on the
   // same synchronous lane, so the editor never unmounts between the two IDs.
