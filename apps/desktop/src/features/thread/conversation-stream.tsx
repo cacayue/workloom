@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { InspectionAction } from "./run-inspection";
 import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { DelegationContext } from "./delegation-context";
+import { type TurnDelegation, useTurnDelegations } from "./delegation-context";
 import { matchTask } from "./delegation-match";
 import { DelegationConversation, TaskRows } from "./delegation-inline-card";
 import { useContext, Fragment, memo, type ReactNode, useMemo, useState } from "react";
@@ -206,6 +206,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     clock: new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false }),
   }), [i18n.language, snapshot.thread.id]);
   const { history, runs } = snapshot;
+  const delegations = useTurnDelegations();
   let groups = groupedSnapshots.get(snapshot);
   if (!groups) {
     groups = groupTurns(snapshot);
@@ -236,7 +237,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>
       {m.role === "assistant" && <MessageActions markdown={m.text} />}
     </Fragment>)}
-    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn}
+    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn} team={delegations.get(turn.run.id)}
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
@@ -248,7 +249,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
 function QueueEnd() { return useContext(ReviewQueue); }
 
 type TurnProps = {
-
+  team: TurnDelegation | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; offline?: boolean | undefined; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
   onOpenReview: ConversationProps["onOpenReview"];
@@ -260,7 +261,7 @@ const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
   return props.turn.deferred
     ? <DeferredTurn {...props} expanded={expanded} setExpanded={setExpanded} />
     : <TurnBody {...props} expanded={expanded} setExpanded={setExpanded} />;
-}, (a, b) => a.current === b.current && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
+}, (a, b) => a.team === b.team && a.current === b.current && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
   a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
   a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
 
@@ -275,7 +276,7 @@ function DeferredTurn(props: ExpandableTurn) {
   return <TurnBody {...props} details={details} />;
 }
 
-function TurnBody({ turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
+function TurnBody({ turn, team, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
   details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
   const times = useContext(MessageTimes)!;
@@ -295,11 +296,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   };
   const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run,
     details?.data ? { ...turn, ...details.data } : turn, turn.timeline, current);
-  const delegation = useContext(DelegationContext);
-  const tasks = delegation?.items.filter(task => task.parentRunId === run.id) ?? [];
-  const rejected = delegation?.notDispatched.filter(record => record.parentRunId === run.id) ?? [];
-  const boardView = delegation?.board?.view && typeof delegation.board.view !== "string" ? delegation.board.view : undefined;
-  const turnProposals = boardView?.blocks.filter(block => block.kind === "proposal" && block.authorRunId === run.id) ?? [];
+  const { delegation, tasks = [], rejected = [], boardView, proposals: turnProposals = [] } = team ?? {};
   const entries = Array.from(tools.values(), call => ({ runId: run.id, call }));
   const rootPrefix = run.firstContext?.checkout?.root ? `${run.firstContext.checkout.root.replace(/\/+$/, "")}/` : "";
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
