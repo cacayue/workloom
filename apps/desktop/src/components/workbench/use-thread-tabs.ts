@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createStore, useStore } from "zustand";
 import { useDraftStore } from "@/features/thread/draft-store";
 import { getView } from "@/features/thread/thread-store";
-import { beginThreadOpen } from "@/features/thread/use-thread-stream";
+import { beginThreadOpen } from "@/features/thread/thread-admission";
 
 export type WorkbenchTabId = `draft:${string}` | `thread:${string}`;
 
@@ -38,7 +38,13 @@ export function useThreadTabs() {
   function travel(offset: -1 | 1) {
     const target = visited.current.get(state.__TSR_index + offset);
     const go = () => {
-      if (router.latestLocation.state.__TSR_key === state.__TSR_key) router.history.go(offset);
+      if (router.latestLocation.state.__TSR_key !== state.__TSR_key) return;
+      // Unlike navigate(), browser history.go() returns before the route commits.
+      const committed = new Promise<void>(resolve => {
+        const stop = router.subscribe("onResolved", () => { stop(); resolve(); });
+      });
+      router.history.go(offset);
+      return committed;
     };
     beginThreadOpen(target && getView(target) ? target : undefined, go);
   }
@@ -51,19 +57,20 @@ export function useThreadTabs() {
     const target = parseTabId(id);
     const current = router.latestLocation;
     if (target.kind === "thread" ? current.search.threadId === target.value :
-      !current.search.threadId && current.state.draftId === target.value) return false;
-    void navigate({
+      !current.search.threadId && current.state.draftId === target.value) return;
+    return navigate({
       search: target.kind === "thread" ? { threadId: target.value } : {},
       state: { ...(target.kind === "draft" && { draftId: target.value }), ...(handoffFrom && { handoffFrom }) },
       replace,
     });
-    return true;
   }, [navigate, router]);
 
   const open = useCallback((id: WorkbenchTabId) => {
     const current = router.latestLocation;
     const push = !!(current.search.threadId || current.state.draftId);
-    if (select(id, !push) && push) setEnd(current.state.__TSR_index + 1);
+    const navigation = select(id, !push);
+    if (navigation && push) setEnd(current.state.__TSR_index + 1);
+    return navigation;
   }, [router, select]);
   const replace = useCallback((id: WorkbenchTabId) => select(id, true), [select]);
   const promoteTab = useCallback((from: `draft:${string}`, to: `thread:${string}`) => {

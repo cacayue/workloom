@@ -28,7 +28,7 @@ import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucid
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
 import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
-import { beginThreadOpen, useThreadAdmission } from "@/features/thread/use-thread-stream";
+import { beginThreadOpen, useThreadAdmission } from "@/features/thread/thread-admission";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -434,8 +434,9 @@ export function WorkbenchShell() {
         if (admission.error) admission.retry();
         else if (!drawerOpen && !surfaceModal) focusAdmittedEditor();
       }
-      openTab(id);
+      const navigation = openTab(id);
       if (drawerOpen) setSidebarOpen(false);
+      return navigation;
     }, () => {
       if (sidebarFocus.current !== pending) return;
       sidebarFocus.current = null;
