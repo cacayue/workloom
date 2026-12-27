@@ -1,5 +1,6 @@
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { createStore, useStore } from "zustand";
 import { useDraftStore } from "@/features/thread/draft-store";
 
 export type WorkbenchTabId = `draft:${string}` | `thread:${string}`;
@@ -24,7 +25,10 @@ export function useThreadTabs() {
   const activeId: WorkbenchTabId | null = threadId ? `thread:${threadId}` : activeDraft ? `draft:${activeDraft}` : null;
   const [start] = useState(state.__TSR_index);
   const [end, setEnd] = useState(start);
-  const [promoted, setPromoted] = useState<Record<string, WorkbenchTabId>>({});
+  // Draft removal is an external store update. Publish its replacement on the
+  // same synchronous lane, so the editor never unmounts between the two IDs.
+  const [promoted] = useState(() => createStore<Record<string, WorkbenchTabId>>(() => ({})));
+  const promotedTab = useStore(promoted, rows => draftId ? rows[draftId] : undefined);
 
   const select = useCallback((id: WorkbenchTabId, replace: boolean, handoffFrom?: WorkbenchTabId) => {
     const target = parseTabId(id);
@@ -47,10 +51,9 @@ export function useThreadTabs() {
   const replace = useCallback((id: WorkbenchTabId) => select(id, true), [select]);
   const promoteTab = useCallback((from: `draft:${string}`, to: `thread:${string}`) => {
     const id = from.slice(6);
-    setPromoted(previous => ({ ...previous, [id]: to }));
+    promoted.setState({ [id]: to });
     if (router.latestLocation.state.draftId === id) select(to, true, from);
-  }, [router, select]);
-  const promotedTab = draftId ? promoted[draftId] : undefined;
+  }, [router, select, promoted]);
   useEffect(() => {
     if (!threadId && promotedTab) replace(promotedTab);
   }, [threadId, promotedTab, replace]);

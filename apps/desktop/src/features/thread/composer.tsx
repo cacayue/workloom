@@ -392,7 +392,8 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   olderPrompts?: (() => Promise<readonly string[]>) | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked, frozenAttachments);
+  const editingQueue = !draftSession;
+  const upload = useAttachmentInput(attachments, changeAttachments, sending && editingQueue, frozenAttachments);
   const composerAnchor = useRef<HTMLDivElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
@@ -541,7 +542,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           ...(execution?.invalidExecutionRefs && { invalidExecutionRefs: execution.invalidExecutionRefs }),
           ...upload.props, value: prompt, chipDoc, rejectedId, onChange: (text, doc) => { setBlockedAttempt(undefined); onPrompt(text, doc); }, onNativeEdit,
           placeholder: thread?.projectId ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
-          queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
+          queueTray: tray, disabled: (sending && editingQueue) || commands.pending, onEscape,
           onSubmit: (submission, inverted) => submit(inverted, submission),
           onQueryFiles: setQuery, onCloseFiles: () => setQuery(null),
           onRetryFiles: project ? () => void files.refetch() : !projectsRead && projectsFailed ? retryProjects : undefined,
@@ -555,7 +556,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
         }}
         picker={{
           capabilities, anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
-          onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
+          onChange: onSelection, disabled: sending && editingQueue, loading: providersLoading,
         }}
         primary={{ ...(blocked && !keepPrimary ? { mode: "blocked" as const, blockedReason } : primary),
           ...((inputLocked || primary.mode === "stop" || primary.mode === "resume") && { onAction: submit }) }}
@@ -640,7 +641,10 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
         instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
         onConfigure={configure} /> :
         <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
-      primaryAction={submit => <ComposerPrimaryAction {...primary} type="button" onAction={primary.onAction ?? submit} />}
+      primaryAction={submit => <ComposerPrimaryAction {...primary} type="button" onAction={primary.onAction ?? (invert => {
+        if (editor.draftSession) resolvedEditorRef.current?.focus();
+        submit(invert);
+      })} />}
     />
     <ComposerContextStrip {...context} />
   </>;

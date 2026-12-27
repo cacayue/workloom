@@ -24,7 +24,7 @@ type BoardProps = SourceProps & {
 };
 
 export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> & {
-  board: BoardProps;
+  board?: BoardProps;
 }) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
@@ -37,6 +37,7 @@ export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentPro
     }
   }, [open]);
 
+  if (!board) return <DelegationWorkbench {...workbench} />;
   return <DelegationWorkbench {...workbench} board={{
     close: () => setOpen(false),
     entry: compact => <div className={compact ? "" : "border-b border-hairline p-2"}>

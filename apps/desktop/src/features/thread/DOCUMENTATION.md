@@ -10,7 +10,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 拥有的状态与唯一写入入口
 
-[useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。编辑走 editDraft；首发走 promoteDraft。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
+[useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。未提交时编辑走 editDraft，首发走 promoteDraft。在途只开放下一稿的本地编辑，不允许改绑或重新提交。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
 
 选用主线程预设时，[控制器](use-conversation-controller.ts)把模型、完整选项和默认权限记为本地输入基准。调整只改本轮选择，仅存在真实预设基准且不在队列编辑态时才在[工作台](../../components/workbench/managed-conversation.tsx)展示 `TemporaryOverrideBanner`（非 Preset 普通线程切模型/权限不误报临时覆盖）。首发被拒保留草稿，回执未知保留冻结请求；匹配受理后把基准交给线程输入，不把临时选择记作模型偏好。刷新、撤销覆盖和下一轮发送均优先使用这份基准，不从已执行的 Run 反推。后续输入不携带主预设 ID。
 
@@ -65,6 +65,10 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 普通线程收到 `Runtime:OutcomeUnknown` 时，冻结命令留在原线程。原 Run 结束、继续失败、取消暂存都不清原稿。[草稿仓储](draft-store.ts)从快照或实时流读到 [Host 的恢复记录](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)后，仅当本线程的 `pendingCommand.commandId` 仍与记录一致，才按发送已受理清理原稿。恢复记录可能指向非队首输入，不能按队首、正文、运行状态或 HTTP 回包顺序判断。
 
 同窗切回未发送草稿或已有会话时，[编辑器](tiptap-composer.tsx)按原输入对象恢复选区，不把光标写入持久化数据。已有会话切换不主动抢焦，选定模型或档位后可在原选区继续输入。[附件](use-attachment-input.tsx)按选择、拖入或粘贴顺序排列，重试沿用原位置，只有成功上传的引用进入草稿。
+
+发送时，[草稿交接](send-draft.ts)把原命令与后写的内容分开。已有 v1 记录仍可读；本地附带原文排版、点名和另存稿，不写入命令。首发只用预留编号保持组件和选区，不提前订阅线程。仅在受理对象匹配后把新稿交给正式线程；迟到时若目标已有另一稿，两份分别保留。确认拒绝时，无新稿就恢复原件，否则在原处切换未发送草稿。切换本身不发送。重试被拒不等于早先的请求没有送达；明确放弃首发重试时，保留当前稿，另取预留编号，避免把新稿发给可能已受理的旧线程。
+
+[本机拒写](draft-persistence.ts)时保留窗口里的内容并提示复制或重试保存。新命令无法保存恢复编号时不发出，回到原编辑内容。已发出的请求仍须核对；存储恢复不代发。
 
 编辑器区分受控内容回填和用户编辑。续发结果未知时，原生输入、粘贴、历史召回、修改附件和点名标记为新稿，即便替换成同文。冻结命令保留原载荷；移除附件或 /clear 不释放它引用的附件。确认受理只清理未改写的原稿。空框回车不会代点「停止运行」。[模型选择器](composer.tsx)（主线程与托管成员输入区共用 `UnifiedComposer`）在选定模型/选项或从输入区打开后按 `Escape` 关闭时，立即通过 `editor.view.focus()` 同步归还输入焦点与 ProseMirror 选区并抑制退场动画结束后的二次 `finalFocus`，避免淡出期丢键或选区脱节，保留草稿与既有光标；点击外部控件、按 `Tab` 离焦或 IME 组合期间不抢焦。[实机复验](../../../../../docs/work/m1.8-queue-draft.md)覆盖刷新、回包丢失和另写草稿。
 

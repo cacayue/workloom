@@ -22,7 +22,7 @@ import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
-import { LeaveRecovery } from "./recovery-exit";
+import { DraftSaveWarning, LeaveRecovery, OtherDrafts } from "./recovery-exit";
 import { FrozenTarget } from "./project-input";
 import { InspectionAction } from "./run-inspection";
 import { LiveRunInspection } from "./live-run-inspection";
@@ -136,9 +136,10 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const sameWorkspaceSendFailure = slotInvalid && failure?.kind === "sendRejected" && failure.code === "Runtime:WorktreeUnavailable";
   const message = resolved || bindingFailure || sameWorkspaceSendFailure ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const commandId = resolved || sameWorkspaceSendFailure || failure?.params?.inspection === "unavailable" ? undefined : failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
+  const otherDrafts = (localDraft ?? draft).savedDrafts;
   const original = localDraft?.pending ?? draft.pendingCommand;
   const recoveryId = original?.commandId ?? composer.recoveryId;
-  const composerMessage = recoveryId && !sending ? <>
+  const composerMessage = recoveryId && sending ? <output>{t("inputSending")}</output> : recoveryId ? <>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
       <output>{t("inputUnknown")}</output>
       <InspectionAction target={{ by: "command", id: recoveryId }} caption={t("inputCheck")} />
@@ -156,7 +157,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         {composer.bindingBlocked || composer.unverified === recoveryId
           ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
         {original && !composer.bindingBlocked && <Button size="sm" disabled={composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
-        {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
+        <LeaveRecovery key={recoveryId} threadId={id} draftId={localDraft?.id} commandId={recoveryId} disabled={!!pending || !!edit} />
       </details>
     </div>
   </> : commandId && (failure?.kind === "sendRejected" || failure?.kind === "promoteRejected") ? <>
@@ -328,7 +329,12 @@ export function Conversation(props: Parameters<typeof useConversationController>
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
-            message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
+            message={<>
+              <DraftSaveWarning />
+              {composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")}
+              {!!otherDrafts?.length && !edit && <OtherDrafts drafts={otherDrafts} draftId={localDraft?.id}
+                threadId={id} disabled={!!recoveryId || !!pending || sending} />}
+            </>} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
             keepWorkspaceRecovery={workspaceProbeFailed || chooserOpen}
             recovery={recoverable && !recoveryId ? <WorkspaceRecovery targets={targets} probeFailed={workspaceProbeFailed}
               pending={pending === "bind"} onChooserChange={open => setChooserThread(open ? id : undefined)}
