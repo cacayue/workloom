@@ -81,7 +81,8 @@ export interface SendCommandStore {
     readonly checkedBinding: WorkspaceBinding;
     readonly resolvedExecution?: ResolvedExecutionMetadata;
     readonly at: IsoDateTime;
-  }) => LaunchThreadResult;
+  }, markCreated?: () => void) => LaunchThreadResult;
+  readonly applyGeneratedTitle: (inputId: string, prompt: string, title: string, at: IsoDateTime) => void;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
     readonly steerFailed?: boolean;
     readonly steerUnconfirmed?: boolean;

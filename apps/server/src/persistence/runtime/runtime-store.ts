@@ -11,7 +11,7 @@ import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
-import { type SqliteDb, type WriteTxDb, withReadTx } from "../sqlite.ts";
+import { type SqliteDb, type WriteTxDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
@@ -80,7 +80,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   return {
     lookup,
     replayLaunch: (key, fingerprint) => withReadTx(db.$client, () => readLaunch(key, fingerprint)),
-    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => observedWrite(db, (db, decided) => {
+    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }, markCreated) => observedWrite(db, (db, decided) => {
       const existing = readLaunch(command, payloadFingerprint);
       if (existing) {
         if (existing.kind === "accepted") decided({ source: "runtime", stage: "replay" }, receiptLinks("launch", existing.receipt));
@@ -99,7 +99,17 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       decided({ source: "runtime", stage: "accepted" }, receiptLinks("launch", receipt));
+      markCreated?.();
       return { kind: "accepted", receipt, thread } as const;
+    }),
+    applyGeneratedTitle: (inputId, prompt, title, at) => withWriteTx(db, tx => {
+      const input = tx.select().from(threadInputs).where(eq(threadInputs.id, inputId)).get();
+      if (!input || input.prompt !== prompt || blocked(input.threadId)) return;
+      const row = findThread(input.threadId);
+      if (!row || row.title !== deriveThreadTitle(prompt) || row.title === title) return;
+      tx.update(threads).set({ title }).where(eq(threads.id, row.id)).run();
+      const thread = threadSummary(tx, { ...row, title });
+      appendThreadEvent(tx, row.id, { kind: "threadUpdated", thread }, at);
     }),
     accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => observedWrite(db, (db, decided) => {
       const { threadId } = command;

@@ -42,6 +42,7 @@ import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { relative, resolve } from "node:path";
 import { isInsideRoot, verifyDriverSkills } from "./workspace-skills-refs.ts";
 import { createHistoryImporter } from "./history-import.ts";
+import { createThreadTitles } from "./thread-title.ts";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { ProviderProcessMonitor } from "../process/provider-process-registry.ts";
 import { makeRunExecutor, type RunExecutorShape } from "./run-executor.ts";
@@ -603,6 +604,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
       },
     } });
+    const titles = createThreadTitles(commands, composer, now);
+    yield* Effect.addFinalizer(() => Effect.sync(titles.close));
     const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: async (command, isolated) => {
       const end = begin({ source: "runtime", stage: "prepare" }, { threadId: command.threadId, commandId: command.commandId, operation: "launch" });
       try { return await prepare(command, workspaceStore.resolveBinding(command.binding), "launch", isolated); }
@@ -611,7 +614,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => {
         requireOpen();
-        return commands.acceptLaunch(input);
+        return titles.acceptLaunch(input);
       },
     } });
     const send = makeSend();
@@ -1172,7 +1175,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async rename(threadId: ThreadId, title: string) {
         await authorizeMutation(threadId);
-        return workspace.rename(threadId, title, now());
+        const renamed = workspace.rename(threadId, title, now());
+        titles.cancel(threadId);
+        return renamed;
       },
       async settle(threadId: ThreadId) {
         await authorizeMutation(threadId);
