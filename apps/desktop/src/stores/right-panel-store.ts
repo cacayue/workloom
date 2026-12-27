@@ -91,9 +91,9 @@ export const noRestrictedReads: RestrictedReads = new Map();
 interface Store {
   byThreadId: Record<string, Panel>;
   restrictedReads: Readonly<Partial<Record<string, RestrictedReads>>>;
-  inspection: { key: string; owner: string; returnToReview: boolean } | null;
+  inspection: { key: string; owner: string; returnToReview: boolean; memberTabId?: InspectorMemberTab["id"] | undefined } | null;
   reviewEntry: { key: string; sequence: number; runId: string | undefined } | null;
-  openInspection(key: string, owner: string, returnToReview: boolean): void;
+  openInspection(key: string, owner: string, returnToReview: boolean, memberTabId?: InspectorMemberTab["id"]): void;
   endInspection(key: string, owner: string): void;
   openRunReview(key: string, scope: InspectorRunReviewTab["scope"], runId?: string): void;
   setRunReviewView(key: string, scope: InspectorRunReviewTab["scope"], runId?: string): void;
@@ -102,6 +102,7 @@ interface Store {
   setDiffViewMode(key: string, id: string, mode: DiffViewMode): void;
   openFileTab(key: string, path: string, line?: number, sourceThreadId?: string, options?: OpenFileTabOptions): void;
   openMemberTab(key: string, childThreadId: string, title: string, options?: OpenMemberTabOptions): void;
+  renameMemberTabs(key: string, labels: ReadonlyMap<string, Pick<InspectorMemberTab, "title" | "subtitle">>): void;
   selectTab(key: string, id: string): void;
   closeTab(key: string, id: string): void;
   revokeThreadRead(key: string, sourceId: string): void;
@@ -138,9 +139,10 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
     restrictedReads: {},
     inspection: null,
     reviewEntry: null,
-    openInspection: (key, owner, returnToReview) => {
-      set({ inspection: { key, owner, returnToReview } });
-      update(key, panel => showReview(panel));
+    openInspection: (key, owner, returnToReview, memberTabId) => {
+      set({ inspection: { key, owner, returnToReview, memberTabId } });
+      // Changing tabs would unmount the member that owns this inspection.
+      if (!memberTabId) update(key, panel => showReview(panel));
     },
     endInspection: (key, owner) => set(state =>
       state.inspection?.key === key && state.inspection.owner === owner ? { inspection: null } : state),
@@ -214,6 +216,13 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
         : [...panel.tabs, next];
       return { open: true, activeTabId: id, tabs };
     }),
+    renameMemberTabs: (key, labels) => update(key, panel => ({
+      ...panel,
+      tabs: panel.tabs.map(tab => {
+        const label = tab.kind === "member" && labels.get(tab.id);
+        return label ? { ...tab, ...label } : tab;
+      }),
+    })),
     selectTab: (key, id) => update(key, p => ({ ...p, activeTabId: id })),
     closeTab: (key, id) => update(key, p => {
       const index = p.tabs.findIndex(t => t.id === id);

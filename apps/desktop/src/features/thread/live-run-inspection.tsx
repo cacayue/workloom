@@ -171,8 +171,13 @@ function InspectionVisit({ threadId, revision, session, onBack, reviewed }: {
   </section>;
 }
 
-// Each conversation owns its read session, even when its triggers are in the member pane
-// and the details are mounted beside the parent transcript.
+function inspectionOpen(state: ReturnType<typeof useRightPanelStore.getState>, key: string) {
+  const panel = state.byThreadId[key];
+  const memberTabId = state.inspection?.memberTabId;
+  return panel?.open && (memberTabId ? panel.activeTabId === memberTabId : panel.tabs.some(tab => tab.kind === "run-review"));
+}
+
+// Each conversation owns its read session and returns to its own message.
 export function LiveRunInspection({ threadId, revision, children, requests, onReviewed }: {
   onReviewed?: ((target: RunDetailsQuery, page: RunDetailsPage) => void) | undefined;
   requests: readonly PendingRequest[];
@@ -181,9 +186,8 @@ export function LiveRunInspection({ threadId, revision, children, requests, onRe
   const outlet = useContext(RunReviewOutlet);
   const key = outlet?.threadKey;
   const owner = useId();
-  const active = useRightPanelStore(state => state.inspection?.key === key && state.inspection?.owner === owner);
-  const open = useRightPanelStore(state => key === undefined || (state.byThreadId[key]?.open &&
-    state.byThreadId[key]?.tabs.some(tab => tab.kind === "run-review")));
+  const inspection = useRightPanelStore(state => key !== undefined && state.inspection?.key === key &&
+    state.inspection.owner === owner && inspectionOpen(state, key) ? state.inspection : null);
   const [session, setSession] = useState<Session>();
   const sequence = useRef(0);
   const last = useRef<RunDetailsPage | undefined>(undefined);
@@ -193,7 +197,10 @@ export function LiveRunInspection({ threadId, revision, children, requests, onRe
     const shared = { id: ++sequence.current, origin, returnToReview, originals: requests,
       memberPane: origin.button.closest<HTMLElement>("[data-member-conversation]") };
     setSession(source ? { ...shared, kind: "original", source } : { ...shared, kind: "reading" });
-    useRightPanelStore.getState().openInspection(key, owner, returnToReview);
+    const store = useRightPanelStore.getState();
+    const panel = store.byThreadId[key];
+    const tab = shared.memberPane && panel?.tabs.find(item => item.id === panel.activeTabId);
+    store.openInspection(key, owner, returnToReview, tab?.kind === "member" ? tab.id : undefined);
   };
   function report() {
     if (session && last.current) onReviewed?.(session.origin.target, last.current);
@@ -205,19 +212,18 @@ export function LiveRunInspection({ threadId, revision, children, requests, onRe
     setSession(undefined);
     const panel = useRightPanelStore.getState();
     panel.endInspection(key, owner);
-    if (!session.returnToReview) panel.setPanelOpen(key, false);
+    if (!session.returnToReview && !inspection?.memberTabId) panel.setPanelOpen(key, false);
     focusOrigin(session, session.returnToReview);
   }
   const finishClosed = useEffectEvent(() => {
     if (!session || key === undefined) return;
     report();
     useRightPanelStore.getState().endInspection(key, owner);
-    focusOrigin(session, false);
+    if (!session.memberPane) focusOrigin(session, false);
   });
   useEffect(() => useRightPanelStore.subscribe((state, before) => {
     if (key === undefined || before.inspection?.owner !== owner || state.inspection?.owner !== owner) return;
-    const panel = state.byThreadId[key];
-    if (!panel?.open || !panel.tabs.some(tab => tab.kind === "run-review")) finishClosed();
+    if (!inspectionOpen(state, key)) finishClosed();
   }), [key, owner]);
   useLayoutEffect(() => () => {
     if (key !== undefined) useRightPanelStore.getState().endInspection(key, owner);
@@ -226,7 +232,7 @@ export function LiveRunInspection({ threadId, revision, children, requests, onRe
   return <OpenInspection.Provider value={outlet ? begin : null}>
     <LocateOriginal.Provider value={outlet ? (source, origin) => begin(origin, true, source) : null}>
       {children}
-      {active && open && session && node && node.dataset.reviewOwner === key && createPortal(
+      {inspection && session && node && node.dataset.reviewOwner === (inspection.memberTabId ? threadId : key) && createPortal(
         <InspectionVisit key={session.id} threadId={threadId} session={session} revision={revision} onBack={finish}
           reviewed={page => { last.current = page; }} />,
         node,
