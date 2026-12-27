@@ -235,7 +235,9 @@ export function FileTabBody({
     );
   }
 
-  if (payload.imageUrl) return <ImagePreview key={payload.imageUrl} src={payload.imageUrl} path={tab.path} />;
+  if (payload.imageUrl) return (
+    <ImagePreview key={payload.imageUrl} src={payload.imageUrl} path={tab.path} downloadUrl={payload.downloadUrl} />
+  );
   const content = payload.content ?? "";
 
   if (tab.format === "html" && tab.viewMode === "preview") {
@@ -291,9 +293,22 @@ export function FileTabBody({
   return <CodeSourceView content={content} revealLine={tab.revealLine} />;
 }
 
-function ImagePreview({ src, path }: { src: string; path: string }) {
-  const [failed, setFailed] = useState(false);
-  return failed ? <FileErrorState path={path} code="LOAD_FAILED" onRetry={() => setFailed(false)} />
-    : <figure className="grid h-full place-content-center gap-2 overflow-auto p-4"><figcaption className="break-all text-xs text-secondary">{path}</figcaption>
-      <img className="max-h-full max-w-full rounded-sm border border-hairline object-contain" src={src} alt={path} onError={() => setFailed(true)} /></figure>;
+function ImagePreview({ src, path, downloadUrl }: { src: string; path: string; downloadUrl: string | undefined }) {
+  const { t } = useTranslation("workbench");
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  if (status === "failed") return <FileErrorState path={path} code="LOAD_FAILED" onRetry={() => setStatus("loading")} />;
+  return (
+    <figure className="grid h-full place-content-center gap-2 overflow-auto p-4">
+      <figcaption className="flex items-baseline justify-between gap-3 text-xs text-secondary">
+        <span className="break-all">{path}</span>
+        {status === "ready" && downloadUrl && (
+          <a className="shrink-0 text-primary underline" download href={downloadUrl} aria-label={`${t("inspectorDownload")} · ${path}`}>
+            {t("inspectorDownload")}
+          </a>
+        )}
+      </figcaption>
+      <img className="max-h-full max-w-full rounded-sm border border-hairline object-contain" src={src} alt={path}
+        onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} />
+    </figure>
+  );
 }
