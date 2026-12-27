@@ -36,7 +36,7 @@ function start() {
   const icon = join(app.getAppPath(), "workloom.png");
   const placement = windowPlacement(profile);
   const window = new BrowserWindow({
-    ...placement.bounds, show: false, frame: false, autoHideMenuBar: true, icon, minWidth: 400, minHeight: 480, title: "Workloom",
+    ...placement.size, show: false, frame: false, autoHideMenuBar: true, icon, title: "Workloom",
     webPreferences: { additionalArguments: measure ? ["--a2-measurements"] : [], sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(app.getAppPath(), "preload.cjs") },
   });
   placement.track(window);
