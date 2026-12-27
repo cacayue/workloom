@@ -141,7 +141,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const otherDrafts = (localDraft ?? draft).savedDrafts;
   const original = localDraft?.pending ?? draft.pendingCommand;
   const recoveryId = original?.commandId ?? composer.recoveryId;
-  const composerMessage = recoveryId && sending ? <output>{t("inputSending")}</output> : recoveryId ? <>
+  const composerMessage = recoveryId && (localDraft ? sending : pending === "send") ? <output>{t("inputSending")}</output> : recoveryId ? <>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
       <output>{t("inputUnknown")}</output>
       <InspectionAction target={{ by: "command", id: recoveryId }} caption={t("inputCheck")} />
@@ -333,7 +333,11 @@ export function Conversation(props: Parameters<typeof useConversationController>
             sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
             message={<>
               <DraftSaveWarning />
-              {composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")}
+              {composerMessage}
+              {recoveryId && failure && (failure.kind === "resumeUnconfirmed" || failure.kind === "queueActionFailed" || failure.kind === "stopUnconfirmed") &&
+                <ThreadFailureMessage failure={failure} />}
+              {staleEdit && (draft.prompt || draft.attachments?.length) ? <output className="block">{t("editOccupied")}</output> : null}
+              {notice && notice.id === id && <output className="block text-amber">{notice.text}</output>}
               {!!otherDrafts?.length && !edit && <OtherDrafts drafts={otherDrafts} draftId={localDraft?.id}
                 threadId={id} disabled={!!recoveryId || !!pending || sending} />}
             </>} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}

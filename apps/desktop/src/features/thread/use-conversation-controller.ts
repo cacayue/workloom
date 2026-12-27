@@ -73,7 +73,7 @@ export function useConversationController({ model, actions, stream }: {
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
   const entries = useConversationEntries(id);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
-  const [pendingByThread, setPendingByThread] = useState<Record<string, "bind" | "verify" | "send" | undefined>>({});
+  const [pendingByThread, setPendingByThread] = useState<Record<string, "bind" | "verify" | "send" | "queue" | undefined>>({});
   const pending = id ? pendingByThread[id] : undefined;
   function setPending(value: typeof pending) {
     if (id) setPendingByThread(previous => {
@@ -151,7 +151,7 @@ export function useConversationController({ model, actions, stream }: {
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && resolveOptions(rawSelection, currentModel);
   const staleOptions = !!currentModel && unsupportedOptions(selection, currentModel).length > 0;
-  const sending = localDraft ? localDraft.phase === "promoting" : pending === "send";
+  const sending = localDraft ? localDraft.phase === "promoting" : pending === "send" || pending === "queue";
   function isStopping(run: Run) {
     return run.status === "running" &&
       (run.id === stoppingRun || requestedStop === run.id || !!snapshot?.attempts.some(attempt =>
@@ -278,7 +278,7 @@ export function useConversationController({ model, actions, stream }: {
     if (!id || !snapshot || pending) return;
     if ((change?.kind === "edit" || change?.kind === "promote_to_steer") &&
       !queued.some(item => item.id === inputId && canReviseQueued(item))) return;
-    setPending("send");
+    setPending("queue");
     setFailure(null);
     setNotice(undefined);
     try {
