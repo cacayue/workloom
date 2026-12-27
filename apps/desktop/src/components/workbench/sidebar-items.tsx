@@ -27,10 +27,18 @@ function formatTime(value: string, locale: string, now: string) {
   return relativeTime.format(-Math.floor(minutes / 1440), "day");
 }
 
-export function DraftCard({ draft, title, project, projectId, active, onOpen, onDiscard }: {
+function ProjectCaption({ label, compact }: { label: string; compact: string }) {
+  return <span data-i18n-preserve title={label} className="min-w-0 [overflow-wrap:anywhere]">
+    <span aria-hidden="true">{compact}</span>
+    <span className="sr-only">{label}</span>
+  </span>;
+}
+
+export function DraftCard({ draft, title, project, compactProject, projectId, active, onOpen, onDiscard }: {
   draft: DraftSession;
   title: string;
   project: string;
+  compactProject?: string | undefined;
   projectId: string | null;
   active: boolean;
   onOpen: () => void;
@@ -55,7 +63,8 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
           <span className="sr-only">{t("drafts")}</span>
           <SquarePen className="size-3 shrink-0 text-amber" strokeWidth={1.8} aria-hidden="true" />
           {projectId && <ProjectBadge projectId={projectId} name={project} compact />}
-          <span data-i18n-preserve className="min-w-0 truncate text-secondary">{project}</span>
+          {compactProject ? <ProjectCaption label={project} compact={compactProject} />
+            : <span data-i18n-preserve className="min-w-0 truncate text-secondary">{project}</span>}
           {draft.pending && <span className="shrink-0 text-action-notice text-amber">{t("pending")}</span>}
         </span>
         <span data-i18n-preserve className="truncate text-ui leading-5 text-primary">
@@ -66,7 +75,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
         <Tooltip content={t("discard")} side="right">
           <Button
             size="iconSm"
-            aria-label={t("namedAction", { action: t("discard"), title })}
+            aria-label={t("namedAction", { action: t("discard"), title: compactProject ? `${project} · ${title}` : title })}
             className={cn(rowActionStyle, "top-1.5 right-1.5 size-6 text-muted hover:text-primary")}
             onClick={onDiscard}
           >
@@ -78,9 +87,10 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   );
 }
 
-export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle }: {
+export function CompactThreadRow({ thread, project, compactProject, active, settling, onOpen, onUnsettle }: {
   thread: ThreadSummary;
   project: string | undefined;
+  compactProject?: string | undefined;
   active: boolean;
   settling?: boolean;
   onOpen: () => void;
@@ -94,10 +104,15 @@ export function CompactThreadRow({ thread, project, active, settling, onOpen, on
     title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}
     onClick={onOpen}
     className={cn("motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 text-left text-xs text-secondary hover:bg-hover hover:text-primary aria-[current=true]:border-hairline aria-[current=true]:bg-active aria-[current=true]:text-primary",
-      onUnsettle && "pr-7")}
+      compactProject && "h-auto min-h-8 py-1", onUnsettle && "pr-7")}
   >
-    <span data-i18n-preserve className="min-w-0 flex-1 truncate text-ui font-normal text-primary">{title}</span>
-    {project && <span title={project} className="max-w-[28%] truncate text-meta text-muted">{project}</span>}
+    <span data-i18n-preserve className="min-w-0 flex-1 truncate text-ui font-normal text-primary">
+      {title}
+      {project && compactProject && <span className="block text-meta whitespace-normal text-secondary">
+        <ProjectCaption label={project} compact={compactProject} />
+      </span>}
+    </span>
+    {project && !compactProject && <span title={project} className="max-w-[28%] truncate text-meta text-muted">{project}</span>}
     <SidebarTime value={thread.archivedAt ?? thread.updatedAt} />
   </button>;
   if (!onUnsettle) return button;
@@ -107,7 +122,7 @@ export function CompactThreadRow({ thread, project, active, settling, onOpen, on
       <Tooltip content={t("unsettle")} side="right">
         <Button
           size="iconSm"
-          aria-label={t("namedAction", { action: t("unsettle"), title })}
+          aria-label={t("namedAction", { action: t("unsettle"), title: compactProject ? `${project} · ${title}` : title })}
           disabled={settling}
           className={cn(rowActionStyle, "top-1 right-1 size-6 text-muted hover:text-primary")}
           onClick={onUnsettle}

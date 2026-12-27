@@ -255,8 +255,9 @@ function ThreadChip({ label, value, status, meta, preview, target, remove }: Chi
   const { t } = useTranslation("workbench");
   const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
   const { projectHint } = useContext(MarkdownLinks);
-  label = status === "unavailable" ? t("referenceUnavailable")
-    : [projectHint?.(value), source?.title ?? label].filter(Boolean).join(" · ");
+  const hint = status !== "unavailable" ? projectHint?.(value) : undefined;
+  const title = status === "unavailable" ? t("referenceUnavailable") : source?.title ?? label;
+  label = hint ? `${hint} · ${title}` : title;
   if (status === "archived") meta = t("referenceArchived");
   const unavailable = status === "unavailable";
   const archived = status === "archived";
@@ -279,13 +280,17 @@ function ThreadChip({ label, value, status, meta, preview, target, remove }: Chi
         )}
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{label}</span>
-        {draft && <span className="shrink-0 text-xs font-normal text-secondary">· {t("referenceCheckAtSend")}</span>}
-        {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">· {meta}</span>}
+        <span className={hint ? "min-w-0" : "contents"}>
+          {hint ? <span className="block whitespace-normal [overflow-wrap:anywhere]">
+            {hint} · <span className="inline-block max-w-full truncate align-bottom">{title}</span>
+          </span> : <span className="truncate">{title}</span>}
+          {draft && <span className="shrink-0 text-xs font-normal text-secondary">{!hint && "· "}{t("referenceCheckAtSend")}</span>}
+          {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">{!hint && "· "}{meta}</span>}
+        </span>
       </m.span>
   );
   return (
-    <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
+    <NodeViewWrapper as="span" className="mx-0.5 inline-flex max-w-[calc(100%-4px)] align-baseline">
       <Tooltip side="top" className="max-w-[min(22rem,90vw)] px-3 py-2" onOpenChange={setOpen} content={
         unavailable ? <PreviewContent preview={{ status: "unavailable" }} />
           : draft ? <span className="min-w-0 [overflow-wrap:anywhere]">

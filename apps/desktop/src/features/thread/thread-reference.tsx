@@ -18,7 +18,8 @@ export function CopyThreadReference({ thread, projectName }: { thread: ThreadSum
   </Button>;
 }
 
-export function ThreadReferenceLink({ reference, onOpen }: {
+export function ThreadReferenceLink({ reference, onOpen, showCutoff = true }: {
+  showCutoff?: boolean;
   reference: ThreadReferenceResult;
   onOpen: (threadId: string) => void;
 }) {
@@ -36,7 +37,7 @@ export function ThreadReferenceLink({ reference, onOpen }: {
   const { title, threadId, status } = reference;
   const label = reference.projectName === undefined ? title : [reference.projectName ?? t("freeReference"), title].join(" · ");
   const displayLabel = [projectHint?.(threadId), label].filter(Boolean).join(" · ");
-  const until = reference.grantedAt && t("referenceUntil", { time: new Date(reference.grantedAt).toLocaleString() });
+  const until = showCutoff && reference.grantedAt && t("referenceUntil", { time: new Date(reference.grantedAt).toLocaleString() });
   const Icon = status === "archived" ? Archive : MessageSquare;
   const state = status === "archived" ? t("referenceArchived") : status === "settled" ? t("settled") : t("referenceActive");
   return (

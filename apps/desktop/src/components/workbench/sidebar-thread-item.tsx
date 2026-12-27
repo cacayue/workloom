@@ -39,6 +39,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project ? projectLabel : undefined} active={active} settling={pending}
+      compactProject={projectHint && project ? `${project.name} · ${projectHint}` : undefined}
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative"
       onMouseEnter={showActions}
       onMouseLeave={event => { if (!event.currentTarget.matches(":has(:focus-visible)")) setActionLines(null); }}

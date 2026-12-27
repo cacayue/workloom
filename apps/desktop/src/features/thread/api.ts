@@ -105,8 +105,8 @@ export const threads = {
     measureSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
   referencePreview: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId, preview: "true" } }, { signal }),
-  reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
-    api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
+  reference: (threadId: string, sourceId: string, signal: AbortSignal, inputId?: string) =>
+    api.threads.reference({ params: { threadId }, query: { sourceId, ...(inputId && { inputId }) } }, { signal }),
   launch: ({ selection, ...body }: LaunchThreadBody, click?: SendClick) =>
     measureSend(body.threadId, body.commandId, click, options => api.threads.launch({
       body: { ...body, ...(selection && { selection: wireSelection(selection) }) },

@@ -222,6 +222,10 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     || (sort === "name" ? 0 : (latest.get(b) ?? "").localeCompare(latest.get(a) ?? ""))
     || name(a).localeCompare(name(b)));
 
+  function compactProject(id: string | null) {
+    const hint = id && index.projectHints.get(id);
+    return hint ? `${name(id)} · ${hint}` : undefined;
+  }
   const visibleDrafts = onlyArchived ? [] : Object.values(drafts).flatMap(draft => {
     if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length)) return [];
     const title = draftLabel(draft);
@@ -282,7 +286,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           <section className="space-y-0.5" aria-label={t("archivedThreads")}>
             <h3 className="px-2 pb-0.5 text-meta font-medium text-muted">{t("archivedThreads")}</h3>
             {archived.map(thread => <CompactThreadRow key={thread.id} thread={thread}
-              project={index.projectLabel(thread.projectId)}
+              project={index.projectLabel(thread.projectId)} compactProject={compactProject(thread.projectId)}
               active={activeId === `thread:${thread.id}`} onOpen={() => open(`thread:${thread.id}`)} />)}
           </section>
         )}
@@ -302,6 +306,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
                   draft={draft}
                   title={title}
                   project={project}
+                  compactProject={compactProject(projectId)}
                   projectId={projectId}
                   active={activeId === id}
                   onOpen={() => open(id)}

@@ -84,6 +84,7 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
 }
 
 type PendingMessage = {
+  inputId?: string;
   entryRunId?: string;
   threadId: string;
   runId: string;
@@ -93,10 +94,10 @@ type PendingMessage = {
   mainPresetName?: string | undefined;
 };
 
-function PendingConversationMessage({ threadId, runId, entryRunId = runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
+function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
   return (
     <div className="space-y-1.5">
-      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, role: "user", text, attachments, threadId })}
+      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, attachments, threadId })}
       <ExecutionTurnBadges mainPresetName={mainPresetName} executionMentions={executionMentions} />
     </div>
   );
@@ -605,7 +606,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       </CollapsiblePanel>
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
-    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} entryRunId={entryRunId} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
@@ -636,7 +637,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       ))}
       {delegation && [...unmatched].filter(task => !delegation.managesDecisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
         .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
-      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
+      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} attachments={item.attachments} />)}
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       {historicalTasks}
     </div>

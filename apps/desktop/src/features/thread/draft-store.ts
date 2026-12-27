@@ -58,6 +58,7 @@ export interface ThreadInput extends SendDraft {
   pendingBinding?: Pick<ThreadSummary, "projectId" | "worktreeId">;
   acceptedRun?: string;
   pendingMessage?: {
+    inputId?: string;
     runId: string;
     text: string;
     chipDoc?: JSONContent | undefined;
@@ -370,6 +371,7 @@ export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapsh
 
 export function commitAcceptedSend(id: string, receipt: {
   readonly commandId: string;
+  readonly inputId: string;
   readonly deliveryMode?: DeliveryMode | undefined;
   readonly runId: string | null;
   readonly snapshot?: ThreadSnapshotWithHistory | undefined;
@@ -383,6 +385,7 @@ export function commitAcceptedSend(id: string, receipt: {
     const next = clearAcceptedDraft(input);
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = {
+        inputId: receipt.inputId,
         runId: receipt.runId,
         text: command.prompt,
         chipDoc: originalDoc(input),
@@ -513,6 +516,7 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
       ...(selection && { selection }),
       ...(receipt.runId && {
         pendingMessage: {
+          inputId: receipt.inputId,
           runId: receipt.runId,
           chipDoc: originalDoc(current),
           attachments: [...(pending.attachments ?? [])],

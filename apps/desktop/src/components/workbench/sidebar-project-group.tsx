@@ -17,22 +17,22 @@ export function SidebarProjectGroup({ projectId, name, hint, fullLabel, currentD
   const description = hint && fullLabel !== label ? fullLabel : undefined;
   const title = hint ? <>
     <span className="truncate">{name}</span>
-    <span className="max-w-[65%] shrink-0 truncate">· {hint}</span>
+    <span className="max-w-full whitespace-normal [overflow-wrap:anywhere]">· {hint}</span>
   </> : name;
   if (projectId && !count) {
     const row = <button type="button" onClick={onNew} title={description ?? label}
       aria-label={t("newInProject", { project: label })} aria-current={currentDraft || undefined}
-      className="group motion-interactive flex h-8 w-full items-center gap-1.5 rounded-md px-2 text-left hover:bg-hover aria-current:bg-active">
-      <span data-i18n-preserve className="flex min-w-0 flex-1 gap-1 truncate text-[13px] font-semibold text-primary">{title}</span>
+      className="group motion-interactive flex min-h-8 w-full items-center gap-1.5 rounded-md px-2 text-left hover:bg-hover aria-current:bg-active">
+      <span data-i18n-preserve className="flex min-w-0 flex-1 flex-wrap gap-x-1 truncate py-1 text-[13px]/4 font-semibold text-primary">{title}</span>
       {pinned && <Pin className="size-3 text-muted" aria-hidden />}
       <Plus aria-hidden className="size-3.5 shrink-0 text-primary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100" />
     </button>;
     return onAction ? <ProjectContextMenu pinned={pinned} onAction={onAction}>{row}</ProjectContextMenu> : row;
   }
   const header = <div className={cn("group relative", currentDraft && "rounded-md bg-active")}>
-    <Collapsible.Trigger title={description} className="motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left hover:bg-hover">
+    <Collapsible.Trigger title={description} className="motion-interactive flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left hover:bg-hover">
       <ChevronRight className={cn("size-3 shrink-0 text-muted motion-chevron", open && "rotate-90")} />
-      <span data-i18n-preserve={projectId ? true : undefined} className="flex min-w-0 flex-1 gap-1 truncate text-[13px] font-semibold text-primary">{title}</span>
+      <span data-i18n-preserve={projectId ? true : undefined} className="flex min-w-0 flex-1 flex-wrap gap-x-1 truncate py-1 text-[13px]/4 font-semibold text-primary">{title}</span>
       {pinned && <Pin className="size-3 text-muted" />}
       {signal}
       <span className="w-5 text-center font-mono-code text-[11px] text-muted group-hover:invisible group-has-[:focus-visible]:invisible [@media(hover:none)]:invisible">{count}</span>
