@@ -27,6 +27,7 @@ import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
 import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
 import { heldRunId } from "@/lib/thread-status";
+import { dismissResume, requestResume, useResumeCommand } from "./resume-command";
 import { cancelledBeforeStart, canReviseQueued, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
@@ -75,7 +76,8 @@ export function useConversationController({ model, actions, stream }: {
   const entries = useConversationEntries(id);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
   const [pendingByThread, setPendingByThread] = useState<Record<string, "bind" | "verify" | "send" | "queue" | undefined>>({});
-  const pending = id ? pendingByThread[id] : undefined;
+  const resumeState = useResumeCommand(snapshot?.thread.id === id ? id : undefined);
+  const pending = resumeState?.status === "pending" ? "queue" : id ? pendingByThread[id] : undefined;
   function setPending(value: typeof pending) {
     if (id) setPendingByThread(previous => {
       const next = { ...previous };
@@ -166,7 +168,8 @@ export function useConversationController({ model, actions, stream }: {
   const running = snapshot?.runs.find(run => run.id === runId);
   const edit = useDraftStore(state => id ? state.edits[id] : undefined);
   const preference = useDraftStore(state => state.followUpBehavior);
-  const [notice, setNotice] = useState<{ id: string; text: string }>();
+  const [localNotice, setNotice] = useState<{ id: string; text: string }>();
+  const notice = id && resumeState?.status === "blocked" ? { id, text: t(resumeState.reason) } : localNotice;
   const [cooldown, setCooldown] = useState(false);
   const previous = useRef({ id, runId });
   useLayoutEffect(() => {
@@ -250,7 +253,7 @@ export function useConversationController({ model, actions, stream }: {
   const runControl: ComposerRunControl | undefined = stopping || cooldown ? undefined
     : runId && (runState === "running" || queuedRunInput) ? { mode: "stop", target: cancelHeld ? "held:" + runId : runId, cancelHeld, invoke: stop }
     : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked
-      ? { mode: "resume", target: resumeKey, invoke: () => mutate(),
+      ? { mode: "resume", target: resumeKey, invoke: continueThread,
         ...(resume.kind === "manual_resume" && { manual: instructionOnly ? "instruction" : "run" }) }
       : undefined;
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
@@ -281,6 +284,7 @@ export function useConversationController({ model, actions, stream }: {
     if (id && item && canReviseQueued(item) && !edit) {
       if (actionFailure?.target === id && actionFailure.failure.editInputId) setFailure(null);
       setNotice(undefined);
+      dismissResume(id);
       setQueueEdit(id, {
         inputId: key,
         prompt: item.prompt,
@@ -292,27 +296,26 @@ export function useConversationController({ model, actions, stream }: {
     }
   }
 
-  async function mutate(inputId?: string, change?: QueueAction) {
-    if (!id || !snapshot || pending) return;
-    if ((change?.kind === "edit" || change?.kind === "promote_to_steer") &&
-      !queued.some(item => item.id === inputId && canReviseQueued(item))) return;
-    setPending("queue");
+  async function continueThread() {
+    if (!id || snapshot?.thread.id !== id || pending) return;
     setFailure(null);
     setNotice(undefined);
+    if (resume) await requestResume(snapshot, resume, queued);
+    else setNotice({ id, text: t("resumeTargetChanged") });
+    refresh(true);
+  }
+
+  async function mutate(inputId: string, change: QueueAction) {
+    if (!id || snapshot?.thread.id !== id || pending) return;
+    if ((change.kind === "edit" || change.kind === "promote_to_steer") &&
+      !queued.some(item => item.id === inputId && canReviseQueued(item))) return;
+    setFailure(null);
+    setNotice(undefined);
+    dismissResume(id);
+    setPending("queue");
     try {
-      if (inputId && change) {
-        await threads.queueAction(id, inputId, change);
-        if (change.kind === "edit") setQueueEdit(id);
-      } else {
-        if (!resume) {
-          setNotice({ id, text: t("resumeTargetChanged") });
-          return;
-        }
-        const result = await threads.resumeThread(id, crypto.randomUUID(), resume);
-        if (result.kind === "blocked" || result.kind === "commandConflict") {
-          setNotice({ id, text: t(result.kind === "blocked" && result.reason === "target_changed" ? "resumeTargetChanged" : "resumeUnavailable") });
-        }
-      }
+      await threads.queueAction(id, inputId, change);
+      if (change.kind === "edit") setQueueEdit(id);
     } catch (error) {
       setFailure(queueFailure(error, snapshot, queued, inputId, change));
     } finally {
@@ -464,6 +467,7 @@ export function useConversationController({ model, actions, stream }: {
         if (useDraftStore.getState().threadInputs[id]?.pendingCommand?.commandId !== command.commandId) return;
         if (result.kind === "accepted") {
           setNotice(undefined);
+          dismissResume(id);
           const { runId } = result.receipt;
           const entrance = entries.get("user:" + command.commandId);
           if (runId && entrance) entries.set("user:" + runId, entrance);
@@ -592,7 +596,8 @@ export function useConversationController({ model, actions, stream }: {
   const pendingMessage = useMemo(() => id && draftPendingMessage ? { ...draftPendingMessage, threadId: id } : undefined,
     [id, draftPendingMessage]);
   const recordedFailure = localDraft ? localDraft.failure : visibleActionFailure(
-    actionFailure?.target === currentTarget ? actionFailure?.failure : undefined, snapshot, staleEdit ? undefined : edit?.inputId,
+    actionFailure?.target === currentTarget ? actionFailure?.failure : resumeState?.status === "failed" ? resumeState.failure : undefined,
+    snapshot, staleEdit ? undefined : edit?.inputId,
   );
   const rejectedModel = recordedFailure?.code === RUNTIME_ERROR_CODES.ModelUnavailable ? recordedFailure.commandId : undefined;
   // Keep the rejection, but do not ask the user to sign in again after recovery.
@@ -617,7 +622,7 @@ export function useConversationController({ model, actions, stream }: {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
     composer: { runControl, policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
-    queue: { resumeKey, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
+    queue: { resumeKey, continueThread, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }
 

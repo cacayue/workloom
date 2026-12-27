@@ -33,6 +33,7 @@ import { formatApiFailure } from "@/features/thread/thread-failure";
 import { isAccessDenied, isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { clearView, currentThread, getView, useThreadView } from "@/features/thread/thread-store";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
+import { requestResume } from "@/features/thread/resume-command";
 import type { WorkingBoardWorkbench } from "./working-board";
 import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "./execution-preset-bars";
 import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
@@ -234,6 +235,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     if (isMemberReadRejected(memberDetail.error) && member) clearView(member, client);
   }, [memberDetail.error, member, client]);
   const child = useThreadStream(canStreamChild ? member : undefined, canStreamChild);
+  const childSnapshot = child.snapshot;
   const result = useQuery({
     queryKey: ["delegation-result", threadId, selected?.id, selected?.boundRunId, selected?.updatedAt],
     enabled: !!(canStreamChild && selected?.resultReady && selected.boundRunId), gcTime: 0, retry: false,
@@ -631,18 +633,10 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         if (id === member) child.refresh(true);
       }
     } : undefined,
-    onResumeQueue: canManage && canStreamChild && member ? async target => {
+    onResumeQueue: canManage && canStreamChild && childSnapshot && childSnapshot.thread.id === member ? async target => {
       setFailure("");
-      try {
-        const result = await threads.resumeThread(member, crypto.randomUUID(), target);
-        if (result.kind === "blocked" || result.kind === "commandConflict") {
-          setFailure(tWorkbench(result.kind === "blocked" && result.reason === "target_changed" ? "resumeTargetChanged" : "resumeUnavailable"));
-        }
-      } catch (error) {
-        setFailure(message(error));
-      } finally {
-        child.refresh(true);
-      }
+      await requestResume(childSnapshot, target, []);
+      child.refresh(true);
     } : undefined,
     onInterrupt: canManage ? async (delegationId, expectedRunId) => {
       setFailure("");

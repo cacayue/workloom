@@ -18,6 +18,8 @@ import type { SendClick } from "@/api/send-measurement";
 import { useQuery } from "@tanstack/react-query";
 import { QueueTray } from "./queue-tray";
 import { resumeTarget } from "./queue-actions";
+import { useResumeCommand } from "./resume-command";
+import { ThreadFailureMessage } from "./thread-failure-message";
 import { groupRuns } from "./stream-merge";
 
 export type MemberView =
@@ -98,7 +100,9 @@ export function DelegationMember({ historical, task, member, view, result, onRes
 }) {
   const { t } = useTranslation("workbench");
   const [diff, setDiff] = useState<{ runId: string; path?: string | undefined }>();
-  const [busy, setBusy] = useState(false);
+  const [submitting, setBusy] = useState(false);
+  const resume = useResumeCommand(!historical && view.status === "ready" ? view.snapshot.thread.id : undefined);
+  const busy = submitting || resume?.status === "pending";
   const [interruptNote, setInterruptNote] = useState<string>();
   if (view.status === "loading") return (
     <DelayedFeedback>
@@ -157,6 +161,8 @@ export function DelegationMember({ historical, task, member, view, result, onRes
     input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
   return <LiveRunInspection key={snapshot.thread.id} requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}
     revision={JSON.stringify([snapshot.throughSeq, view.live?.phase, view.live?.pendingRequests.length])}>
+    {resume?.status === "blocked" && <Banner role="alert" tone="amber">{t(resume.reason)}</Banner>}
+    {resume?.status === "failed" && <Banner role="alert" tone="amber"><ThreadFailureMessage failure={resume.failure} /></Banner>}
     {held && <QueueTray items={[]} heldRun queueState="paused" queuePauseReason="user_stop" canSteer={false}
       busy={busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
       onResumeQueue={onResumeQueue ? () => void resumeQueue() : undefined} />}
