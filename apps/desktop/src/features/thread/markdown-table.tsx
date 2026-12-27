@@ -18,15 +18,16 @@ export function MarkdownTable(props: {
     const el = scroller.current;
     if (!el) return;
     const sync = () => setHasMoreRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
-    sync();
+    // ResizeObserver delivers the initial size after layout as well as later changes.
     const observer = new ResizeObserver(sync);
     observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
     el.addEventListener("scroll", sync, { passive: true });
     return () => {
       observer.disconnect();
       el.removeEventListener("scroll", sync);
     };
-  }, [markdown, headers, rows]);
+  }, []);
 
   return (
     <CardFrame

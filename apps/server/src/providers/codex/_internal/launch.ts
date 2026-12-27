@@ -44,7 +44,7 @@ export function buildCodexClientOptions(
     binaryPath: settings.binaryPath || "codex",
     args,
     cwd,
-    env: buildProcessEnvironment(process.env, env, { inject }),
+    env: buildProcessEnvironment(process.env, env, { inject, stripKeys: mount ? [] : ["WORKLOOM_MCP_TOKEN"] }),
     extendEnv: false,
   } satisfies CodexAppServerClientOptions;
 }

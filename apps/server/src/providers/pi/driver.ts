@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolveExecutable } from "../executable-identity.ts";
+import { generateConfiguration } from "./configuration.ts";
 import { discover } from "./models.ts";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
@@ -16,7 +17,7 @@ import {
   type ProviderDriver,
 } from "@workloom/provider-core";
 import { connect, list, record, task, type Launch, type Rpc } from "./rpc.ts";
-import { executionModes, openSession } from "./session.ts";
+import { executionModes, openSession, readLocalHistory } from "./session.ts";
 
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
@@ -176,6 +177,7 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
           enabled,
           continuationIdentity,
           snapshot,
+          generateConfiguration: generateConfiguration(launch),
           workspaceSkills: (cwd) =>
             Effect.runPromise(
               Effect.scoped(
@@ -195,6 +197,7 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
             getCapabilities: () => Effect.succeed(capabilities),
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
+            readLocalHistory: cwd => readLocalHistory(launch, cwd),
             openSession: (open) => Effect.gen(function* () {
               let evidence = "";
               if (open.readOnlyWindows?.length && open.policy.runtimeMode !== "read-only") {

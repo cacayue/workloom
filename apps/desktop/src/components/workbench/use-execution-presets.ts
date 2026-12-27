@@ -144,9 +144,6 @@ export function useExecutionPresetsCatalog({
 
   function retryCatalog() {
     void catalogQuery.refetch();
-    for (const q of crewDetailQueries) {
-      if (q.isError) void q.refetch();
-    }
   }
 
   const savePresetMutation = useMutation({
@@ -293,6 +290,7 @@ export function useExecutionPresetsCatalog({
     crewDetails,
     loadCrewDetail,
     catalogStatus,
+    catalogConfirmed: catalogQuery.isSuccess && !catalogQuery.isFetching && !catalogQuery.isPlaceholderData,
     catalogError,
     retryCatalog,
     presetMentions,

@@ -55,7 +55,7 @@ Linux x64 优先用 deb。首次从 Web 迁入，先导出草稿和侧栏偏好�
 
 同一次桌面会话中，向上滚动后切走再回来，应停在原回合的阅读位置。跟到底部时才随新内容滚动。位置记在内存里，刷新后不要依赖它；用目录和查找定位原回合。见[切回时的定位机制](../../apps/desktop/src/features/thread/DOCUMENTATION.md#切回线程时如何恢复阅读位置)和[长输入、翻页与草稿实测](../work/m1.8-f7-reading-restore.md)。
 
-对支持分叉的 Codex 已结束回合，分叉会建立另一条对话，保留原历史和回跳位置。只想借用上下文时，从侧栏复制线程引用，粘贴后检查是否出现引用块。手输地址只显示链接。能点开历史不代表能发送其正文。改绑后要核对来源和目标是否仍在同一项目、同一工作树。来源有其他检出的运行历史时也不能借改绑带入。见[来源与绑定校验](../../apps/server/src/persistence/runtime/thread-reference.ts)。
+对支持分叉的 Codex 已结束回合，分叉会建立另一条对话，保留原历史和回跳位置。只想借用上下文时，从侧栏复制线程引用，粘贴后检查是否出现引用块。手输地址只显示链接。能点开历史不代表能发送其正文。项目、工作树和自由对话之间可以互相引用，成员和只读线程也可复制引用。发送时授权按需读取此前的历史，不授予来源目录文件权限。改绑保留引用；查看已发送引用的提示了解截止时间，点击更新图标复制，再粘贴发送才扩展范围。原始委派回执及私有元数据不随引用传递。见[来源与绑定校验](../../apps/server/src/persistence/runtime/thread-reference.ts)。
 
 [引用控件](../../apps/desktop/src/features/thread/thread-reference.tsx) · [查找与分叉验收](../work/m1.5-thread-stream-nav-branch.md) · [引用回源验收](../work/m1.5-thread-reference-chips.md)
 

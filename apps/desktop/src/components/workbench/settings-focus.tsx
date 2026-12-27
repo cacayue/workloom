@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
 import { SettingsDiagnosticBanner } from "@/components/ui/settings-primitives";
@@ -33,7 +34,7 @@ import {
   type WorkspacePolicyState,
   type WorkspaceProjectAsset,
 } from "./settings-types";
-import { SettingsWorkspaceSection } from "./settings-workspace-section";
+import { SettingsWorkspaceSection, type SettingsWorkspaceSectionProps } from "./settings-workspace-section";
 
 const SETTINGS_NAV_SECTIONS = [
   {
@@ -118,6 +119,7 @@ export interface SettingsViewProps {
   readonly diagnostic?: SettingsDiagnosticState | undefined;
   readonly pending?: boolean;
   readonly feedback?: string | undefined;
+  readonly refreshIssue?: { kind: "offline" | "stale"; retry: () => void } | undefined;
   readonly saved?: SavedPreferences;
   readonly general: GeneralSettingsState;
   readonly generalDefaults?: GeneralSettingsState | undefined;
@@ -125,13 +127,15 @@ export interface SettingsViewProps {
   readonly providers: ProvidersSettingsState;
   readonly workspacePolicy: WorkspacePolicyState;
   readonly projects: readonly WorkspaceProjectAsset[];
+  readonly initialProjectScope?: boolean;
+  readonly projectRead?: SettingsWorkspaceSectionProps["projectRead"];
   readonly selectedProjectId: string | null;
   readonly system: SystemSettingsState;
   readonly callbacks: SettingsPageCallbacks;
 }
 
 export function SettingsFocus({
-  activeSection, saved, pending, feedback,
+  activeSection, saved, pending, feedback, refreshIssue,
   diagnostic,
   general,
   generalDefaults = DEFAULT_GENERAL_SETTINGS,
@@ -139,6 +143,8 @@ export function SettingsFocus({
   providers,
   workspacePolicy,
   projects,
+  initialProjectScope,
+  projectRead,
   selectedProjectId,
   system,
   callbacks,
@@ -150,7 +156,7 @@ export function SettingsFocus({
 
   const [selectedProvider, selectProvider] = useState("");
   const [selection, setSelection] = useState({ target: "" });
-  const [projectScope, setProjectScope] = useState(projects.length > 0);
+  const [projectScope, setProjectScope] = useState(initialProjectScope || !!projectRead || projects.length > 0);
   const content = useRef<HTMLDivElement>(null);
   const matches = (value: string) => value.toLowerCase().includes(normalizedQuery);
   const globalScopeMatch = [t("globalScope"), t("workspaceNewThreadEnv"), "新建对话", "new conversations", t("workspaceDefaultEnvTitle"),
@@ -315,6 +321,12 @@ export function SettingsFocus({
 
         <div ref={content} role={activeSection === "keybindings" ? "region" : undefined} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @[640px]/settings-shell:px-8">
           <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-[640px] space-y-7">
+            {refreshIssue && <Banner tone="amber" role="alert">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p>{t(refreshIssue.kind === "offline" ? "settingsHostDisconnected" : "settingsShowingLastRead")}</p>
+                <Button variant="outline" size="xs" onClick={refreshIssue.retry}>{t("diagnosticReload")}</Button>
+              </div>
+            </Banner>}
             {feedback && <p role="alert">{feedback}</p>}
             {diagnostic?.corrupt ? (
               <SettingsDiagnosticBanner
@@ -375,6 +387,7 @@ export function SettingsFocus({
                 globalMode={providers.defaultRuntimeMode}
                 policy={workspacePolicy}
                 projects={projects}
+                projectRead={projectRead}
                 selectedProjectId={selectedProjectId}
                 onChangePolicy={callbacks.onChangeWorkspacePolicy}
                 onResetPolicyField={callbacks.onResetWorkspaceField}

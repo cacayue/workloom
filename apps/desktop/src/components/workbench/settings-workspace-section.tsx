@@ -25,6 +25,7 @@ export interface SettingsWorkspaceSectionProps {
   readonly globalMode: string;
   readonly policy: WorkspacePolicyState;
   readonly projects: readonly WorkspaceProjectAsset[];
+  readonly projectRead?: { state: "pending"; visible: boolean } | { state: "failed"; retry: () => void } | undefined;
   readonly selectedProjectId: string | null;
   readonly onChangePolicy: <
     K extends
@@ -59,6 +60,7 @@ export function SettingsWorkspaceSection({
   globalMode,
   policy,
   projects,
+  projectRead,
   selectedProjectId,
   onChangePolicy,
   onResetPolicyField,
@@ -215,7 +217,7 @@ export function SettingsWorkspaceSection({
       </div>
 
       <section hidden={!projectScope} id="settings-workspace-projects" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        {!projectRead && <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="sr-only">
             <h2 className="text-section font-semibold text-primary">
               {t("workspaceProjectsGroup")}
@@ -250,9 +252,17 @@ export function SettingsWorkspaceSection({
               {t("workspaceArchivedTab")}
             </Button>
           </div>
-        </div>
+        </div>}
 
-        {visibleProjects.length === 0 ? (
+        {projectScope && projectRead?.state === "pending" && projectRead.visible && (
+          <output className="block px-1 py-2 text-xs text-muted">{t("workbench:projectsLoading")}</output>
+        )}
+        {projectRead?.state === "failed" && (
+          <div role="alert" className="px-1 py-2 text-xs text-danger">
+            {t("workbench:projectsReadFailed")} <Button size="xs" onClick={projectRead.retry}>{t("workbench:attRetry")}</Button>
+          </div>
+        )}
+        {!projectRead && visibleProjects.length === 0 ? (
           <p className="px-1 py-2 text-xs text-muted">
             {t("workspaceEmptyProjects")}
           </p>

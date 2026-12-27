@@ -228,7 +228,7 @@ export function SelectedProjectPanel({
           <summary className="settings-fold px-0 text-page-title">
             {t("settings:manageWorktrees")}{" "}
             <span className="text-muted">
-              {asset.slotsStatus ?? asset.slots.length}
+              {asset.slotsReadFailure ? "" : asset.slotsStatus ?? asset.slots.length}
             </span>
           </summary>
           <ProjectWorktreesSection
@@ -237,6 +237,8 @@ export function SelectedProjectPanel({
             busySlots={asset.busySlots}
             archived={archived}
             slotsStatus={asset.slotsStatus}
+            pending={asset.slotsPending}
+            readFailure={asset.slotsReadFailure}
             copiedPath={copiedPath}
             onCopy={onCopy}
             projectGit={asset.projectGit}

@@ -1,3 +1,4 @@
+import type { PendingMessage } from "./message-recording.ts";
 import { attemptLinks, measureRun, type measureAttempt } from "./run-measurement.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
@@ -29,6 +30,7 @@ import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 export interface ActiveAttempt {
   readonly observation?: ReturnType<typeof measureAttempt>;
   lastAnswer?: string;
+  messages?: Map<string, PendingMessage>;
   checkpointRoot?: string;
   readonly supportsSteer: boolean;
   readonly compactionObservation?: CompactionObservationCapability;
@@ -144,13 +146,7 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     }
     active.awaitingRequest = false;
     const delegated = fact.kind === "terminal" && state.options.delegations?.activePolicyForRun(active.runId);
-    let resultBody = delegated ? active.lastAnswer : undefined;
-    if (delegated && !resultBody && fact.kind === "terminal") {
-      const snapshot = yield* active.lease.runtime.readThreadSnapshot({
-        threadId: active.threadId, providerThreadId: active.providerThreadId,
-      }).pipe(Effect.timeout("5 seconds"), Effect.catch(() => Effect.succeed(null)));
-      resultBody = snapshot?.messages.findLast(m => m.role === "assistant" && m.providerTurnId === fact.turnId)?.text;
-    }
+    const resultBody = delegated ? active.lastAnswer : undefined;
     yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact,
       ...(resultBody && { resultBody }) }));
     settled?.();

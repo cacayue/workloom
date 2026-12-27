@@ -1,3 +1,4 @@
+import { revealActiveRow } from "@/components/ui/reveal-active-row";
 import type { ComponentProps, PropsWithChildren, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 import { Dialog } from "./dialog";
@@ -68,6 +69,7 @@ export function CommandPaletteBody({
   return (
     <div
       {...props}
+      data-option-scroll=""
       className={cn("min-h-0 flex-1 overflow-y-auto px-2 py-2", className)}
     >
       {children}
@@ -120,6 +122,7 @@ export function CommandPaletteItem({
     <button
       id={id}
       type="button"
+      ref={highlighted ? revealActiveRow : undefined}
       aria-current={highlighted ? "true" : undefined}
       disabled={disabled}
       data-highlighted={highlighted ? "" : undefined}

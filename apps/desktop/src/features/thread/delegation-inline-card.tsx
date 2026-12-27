@@ -4,8 +4,9 @@ import { ChevronDown, ChevronRight, CircleStop, TriangleAlert } from "lucide-rea
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { StatusDot } from "@/components/ui/badge";
+import { Badge, StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
+import type { MemberIdentityMeta } from "./member-projection";
 import {
   formatDelegationElapsed, formatDelegationTarget,
   isDelegationActive, resolveDelegationDisplayState, type DelegationRequests,
@@ -46,6 +47,9 @@ export interface TaskControls {
   cancellingIds: ReadonlySet<string>;
   onCancel?: ((id: string) => void) | undefined;
   onInspect: (id: string) => void;
+  identityByChild?: ReadonlyMap<string, MemberIdentityMeta> | undefined;
+  unreadByChild?: Readonly<Record<string, number>> | undefined;
+  activeMemberChildId?: string | null | undefined;
 }
 
 function TaskElapsed({ task }: { task: DelegationSummary }) {
@@ -61,20 +65,58 @@ function TaskElapsed({ task }: { task: DelegationSummary }) {
   return <span className="shrink-0 text-xs text-muted tabular-nums">{formatDelegationElapsed(elapsed, t)}</span>;
 }
 
-function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }: TaskControls & { task: DelegationSummary }) {
+function TaskRow({
+  task,
+  requests,
+  cancellingIds,
+  onInspect,
+  onCancel,
+  identityByChild,
+  unreadByChild,
+  activeMemberChildId,
+}: TaskControls & { task: DelegationSummary }) {
   const { t } = useTranslation("workbench");
-  const title = task.title ?? task.role ?? task.handle;
+  const identity = identityByChild?.get(task.childThreadId);
+  const title = identity?.displayName ?? task.title ?? task.role ?? task.handle;
+  const disambiguator = identity?.disambiguator;
+  const unread = unreadByChild?.[task.childThreadId] ?? 0;
+  const isOpen = activeMemberChildId === task.childThreadId;
   const busy = cancellingIds.has(task.id);
   const display = resolveDelegationDisplayState(task, t, "task", requests, busy);
-  const preview = task.errorMessage ?? results[task.id]?.body;
   return (
-    <div className="rounded-lg px-2.5 py-2 hover:bg-hover">
+    <div
+      className={cn(
+        "rounded-lg border px-2.5 py-2 transition-colors hover:bg-hover",
+        isOpen
+          ? "border-strong bg-active/70"
+          : isDelegationActive(task.status)
+            ? "border-hairline bg-subtle/80"
+            : "border-transparent bg-subtle/30",
+      )}
+    >
       <div className="flex items-center gap-2">
-        <button type="button" title={t("delegationOpen", { title })}
-          className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left"
-          onClick={() => onInspect(task.id)}>
+        <button
+          type="button"
+          data-member-row={task.childThreadId}
+          aria-current={isOpen ? "true" : undefined}
+          title={t("delegationOpen", { title: identity?.tabTitle ?? title })}
+          className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:outline-1 focus-visible:outline-offset-1"
+          onClick={() => onInspect(task.id)}
+        >
           <StatusDot tone={display.dotTone} pulse={display.pulse} />
-          <span data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium text-primary" title={title}>{title}</span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span data-i18n-preserve className="truncate text-sm font-medium text-primary" title={title}>{title}</span>
+            {disambiguator && (
+              <Badge tone={isDelegationActive(task.status) ? "sage" : "neutral"}>
+                <span data-i18n-preserve>{disambiguator}</span>
+              </Badge>
+            )}
+            {unread > 0 && (
+              <Badge tone="amber" data-unread-badge={task.childThreadId}>
+                {t("delegationUnreadCount", { count: unread })}
+              </Badge>
+            )}
+          </span>
           <span className={cn("shrink-0 text-xs", display.textClass)}>{display.label}</span>
           <TaskElapsed task={task} />
           <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
@@ -84,7 +126,9 @@ function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }
             onClick={() => onCancel(task.id)}><CircleStop aria-hidden="true" /></Button>
         )}
       </div>
-      {preview && <p data-i18n-preserve title={preview} className="truncate pl-4 text-xs leading-5 text-secondary">{preview}</p>}
+      {task.status === "failed" && task.errorMessage && (
+        <p data-i18n-preserve title={task.errorMessage} className="truncate pl-4 text-xs leading-5 text-secondary">{task.errorMessage}</p>
+      )}
       {task.status === "failed" && task.errorCode && <p className="pl-4 text-xs leading-5 text-danger">{t("delegationRetryHint")}</p>}
     </div>
   );

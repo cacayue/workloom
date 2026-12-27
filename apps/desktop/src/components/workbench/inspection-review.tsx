@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { TurnPatches } from "./turn-patch";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
-import { matchOriginalMember } from "@/features/thread/original-member";
+import { matchOriginalMember } from "@/features/thread/member-projection";
 import { RunInspection } from "@/features/thread/run-inspection";
 import { facts, type InspectionSource } from "@/features/thread/run-evidence";
 import { ContextHistory } from "@/features/thread/run-relationships";
 import { ApprovalPreview } from "@/features/thread/runtime-request-card";
 import { TiptapComposer, type ComposerFocusHandle } from "@/features/thread/tiptap-composer";
 import { CheckpointFiles, ToolReport } from "@/features/thread/turn-evidence";
-import { RunDetails } from "@/features/thread/turn-run-details";
+import { RunTechnicalDetails } from "@/features/thread/turn-run-details";
 
 export interface ReviewProps {
   presentation: "fixed" | "inspector";
@@ -40,7 +40,7 @@ function LocatedSource({ source, members, previousContext }: Pick<ReviewProps, "
     const match = detail && matchOriginalMember(source, detail);
     if (match) return <>
       <h2 className="text-section">{match.id} · {match.name}</h2>
-      {match.run && <RunDetails run={match.run} attempts={match.run.attempts} />}
+      {match.run && <RunTechnicalDetails run={match.run} attempts={match.run.attempts} />}
     </>;
   }
   return <output>{t("inspectUnavailable")}</output>;

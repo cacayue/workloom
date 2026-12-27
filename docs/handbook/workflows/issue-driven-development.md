@@ -25,7 +25,7 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 
 ## 按复杂度实施
 
-讨论默认留在对话。围绕一个里程碑目标，按[可独立验收的结果](../../decisions/0036-feature-boundaries.md)划分 Feature，不设数量上下限。每项引用架构章节并写明验收口径。共享实现不要求合并验收，纯接入步骤不单列 Feature。
+讨论默认留在对话。围绕一个里程碑目标，按[可独立验收的结果](../../decisions/0037-feature-boundaries.md)划分 Feature，不设数量上下限。每项引用架构章节并写明验收口径。共享实现不要求合并验收，纯接入步骤不单列 Feature。
 
 开工时才按可独立审查合入的范围拆 Issue。一个 PR 能交付的小 Feature 不硬拆。在 `docs/work/<slug>.md` 用二级标题「验收标准」「执行步骤（Tasks）」「验收证据」；不按状态移动文件。会话内的临时步骤可留在 Thread。
 

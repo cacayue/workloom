@@ -457,6 +457,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
         expect(provThreadId).toBe("prov-thread-1");
         const startThreadReq = yield* takeOutgoingRequest(harness, "thread/start");
         expect(startThreadReq.params).toStrictEqual({
+          config: { "tools.update_plan.enabled": true },
           developerInstructions: expect.any(String),
           cwd: "/repo/app",
           model: "test-model-a",
@@ -471,6 +472,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
         });
         const resumeReq = yield* takeOutgoingRequest(harness, "thread/resume");
         expect(resumeReq.params).toStrictEqual({
+          config: { "tools.update_plan.enabled": true },
           threadId: "prov-thread-1",
           developerInstructions: expect.any(String),
           cwd: "/repo/app",

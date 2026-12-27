@@ -45,7 +45,7 @@ it.live("replays launch and send, projects only accepted references and leaves a
     expect(refBlock?.text).not.toContain('"messages"');
     const path = "/api/threads/t-replay";
     const read = (suffix = "") => fetch(url + path + "/reference?sourceId=t" + suffix).then(r => r.json());
-    expect(await read()).toEqual({ status: "active", threadId: "t", title: "first" });
+    expect(await read()).toEqual({ projectName: "Demo", grantedAt: accepted.receipt.acceptedAt, status: "active", threadId: "t", title: "first" });
     for (const [action, status] of [["settle", "settled"], ["archive", "archived"]]) {
       expect((await fetch(url + "/api/threads/t/" + action, { method: "POST" })).ok).toBe(true);
       expect(await read()).toMatchObject({ status });
@@ -58,7 +58,7 @@ it.live("replays launch and send, projects only accepted references and leaves a
     expect((await post(url, path + "/send", { ...send, references: [{ kind: "thread", threadId: "missing" }] })).kind).toBe("commandConflict");
     expect(await read("&inputId=wrong")).toEqual({ status: "unavailable" });
     expect(await read("&inputId=" + accepted.receipt.inputId)).toEqual({
-      status: "archived", threadId: "t", title: "first",
+      status: "archived", threadId: "t", title: "first", projectName: "Demo", grantedAt: accepted.receipt.acceptedAt,
     });
     expect((await snapshot("t-replay")).inputs).toEqual([expect.objectContaining({ references }), expect.objectContaining({ references })]);
     expect(await snapshot("t")).toEqual(archived);
@@ -68,7 +68,26 @@ it.live("replays launch and send, projects only accepted references and leaves a
     expect((await post(url, path + "/send", send)).receipt).toEqual(result.receipt);
   })));
 
-it.live("rejects missing, foreign project and isolated checkout references without creating a target", () =>
+for (const isolatedSource of [false, true]) {
+  it.live(`accepts same-project references on launch from ${isolatedSource ? "isolated" : "main"} to the other checkout`, () =>
+    Effect.promise(() => withHost(async ({ url, repo, provider }) => {
+      const { thread } = await projectThread(url, repo, isolatedSource);
+      await finishTurn(provider, await Effect.runPromise(Queue.take(provider.started)));
+      const binding = { projectId: thread.projectId, worktreeId: null,
+        ...(!isolatedSource && { isolateWorktree: { baseBranch: "main" } }) };
+      const result = await post(url, "/api/threads/launch", { ...send, threadId: "target", binding });
+      expect(result.thread.worktreeId).not.toBe(thread.worktreeId);
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      const block = turn.hostInstructions?.find(item => item.key === "thread_references");
+      expect(block?.text).toContain('"authorizedRoundCount":1');
+      expect(block?.text).not.toContain('"messages"');
+      const response = await fetch(url + "/api/threads/target/reference?sourceId=t");
+      expect(await response.json()).toMatchObject({ status: "active", threadId: "t" });
+      await finishTurn(provider, turn);
+    })));
+}
+
+it.live("rejects missing and self references but keeps explicit grants across projects, free chat and rebinding", () =>
   Effect.promise(() => withHost(async ({ url, repo, provider }) => {
     const { thread } = await projectThread(url, repo, true);
     const turn = await Effect.runPromise(Queue.take(provider.started));
@@ -77,19 +96,34 @@ it.live("rejects missing, foreign project and isolated checkout references witho
     mkdirSync(workspaceRoot);
     const foreign = await post(url, "/api/projects", { name: "Other", workspaceRoot });
     for (const projectId of [null, foreign.id, thread.projectId]) {
-      for (const threadId of ["t", "missing"]) {
+      for (const threadId of ["missing", "target"]) {
         await expect(post(url, "/api/threads/launch", { ...send, threadId: "target", binding: { projectId, worktreeId: null },
           references: [{ kind: "thread", threadId }] })).rejects.toThrow("Thread:NotFound");
       }
     }
     expect((await fetch(url + "/api/threads/target")).status).toBe(404);
-    const binding = { projectId: foreign.id, worktreeId: null };
-    await post(url, "/api/threads/launch", { commandId: "plain", threadId: "target", prompt: "plain", binding, selection });
-    const path = "/api/threads/target";
-    await expect(post(url, path + "/send", send)).rejects.toThrow("Thread:NotFound");
-    for (const id of ["t", "missing"]) {
-      const response = await fetch(url + path + "/reference?sourceId=" + id);
-      expect(await response.json()).toEqual({ status: "unavailable" });
+    for (const [id, projectId] of [["free", null], ["foreign", foreign.id]] as const) {
+      const result = await post(url, "/api/threads/launch", { ...send, commandId: id, threadId: id,
+        binding: { projectId, worktreeId: null } });
+      const next = await Effect.runPromise(Queue.take(provider.started));
+      expect(next.hostInstructions?.find(b => b.key === "thread_references")?.text).toContain('"authorizedRoundCount":1');
+      const path = "/api/threads/" + id;
+      const abort = new AbortController();
+      try {
+        const snapshot = await fetch(url + path).then(r => r.json());
+        const frame = await readFrames(url + path + "/stream?afterSeq=" + snapshot.throughSeq, abort.signal);
+        await finishTurn(provider, next);
+        while ((await frame()).type !== "live.terminal") { /* wait for commit */ }
+      } finally { abort.abort(); }
+      if (projectId) renameSync(workspaceRoot, workspaceRoot + "-moved");
+      const rebound = await fetch(url + path + "/binding", { method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ projectId: projectId ? null : foreign.id, worktreeId: null }) });
+      expect(rebound.status, await rebound.text()).toBe(200);
+      const response = await fetch(url + path + "/reference?sourceId=t&inputId=" + result.receipt.inputId);
+      expect(await response.json()).toMatchObject({ status: "active", threadId: "t" });
+      const page = await post(url, path + "/segment", { threadId: "t", view: "rounds" });
+      expect(page.rounds).toHaveLength(1);
     }
   })));
 

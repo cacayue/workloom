@@ -32,8 +32,7 @@ export interface ComposerKeydownBridge {
   filteredCommands: readonly ComposerSlashCommand[];
   filteredSkills: readonly ComposerSkillCandidate[];
   fileState: ComposerFileSearchState;
-  setSuppressedFrom: (pos: number | null) => void;
-  setTrigger: (trigger: ComposerTriggerMatch | null) => void;
+  dismissTrigger: () => boolean;
   setActiveIndex: (fn: (prev: number) => number) => void;
   selectPresetMention: (item: ComposerPresetMentionCandidate) => void;
   selectCrewMention: (item: ComposerCrewMentionCandidate) => void;
@@ -184,7 +183,7 @@ export interface BrokenExecutionChipInfo {
 
 const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
 
-function collectChipAttrs(doc?: JSONContent) {
+export function composerChips(doc?: JSONContent) {
   return (doc?.content ?? [])
     .flatMap(block => block.content ?? [])
     .filter(node => node.type === "composerChip" && node.attrs)
@@ -221,7 +220,7 @@ export function findBrokenExecutionChips(
 ): BrokenExecutionChipInfo[] {
   const broken: BrokenExecutionChipInfo[] = [];
   const seen = new Set<string>();
-  for (const attrs of collectChipAttrs(doc)) {
+  for (const attrs of composerChips(doc)) {
     if (typeof attrs.kind !== "string" || !EXECUTION_CHIP_KINDS.has(attrs.kind)) continue;
     const id = typeof attrs.value === "string" ? attrs.value : "";
     if (!id) continue;
@@ -327,11 +326,10 @@ export function setEditorPlainContent(editor: Editor, text: string, emitUpdate =
 export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, bridge: ComposerKeydownBridge): boolean {
   if (view.composing || event.isComposing || event.keyCode === 229) return false;
 
-  if (bridge.trigger) {
+  if (bridge.trigger && (bridge.trigger.kind === "file" || bridge.optionCount > 0)) {
     if (event.key === "Escape") {
       event.preventDefault();
-      bridge.setSuppressedFrom(bridge.trigger.from);
-      bridge.setTrigger(null);
+      bridge.dismissTrigger();
       return true;
     }
     if (event.key === "ArrowDown") {

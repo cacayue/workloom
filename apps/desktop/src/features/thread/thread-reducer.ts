@@ -1,3 +1,4 @@
+import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { timelineItemKey, type ThreadSnapshotWithHistory, type ThreadStreamEvent, type ThreadLiveSnapshot, type ThreadLiveStreamEvent } from "@workloom/contracts";
 
 type Entry = Extract<ThreadStreamEvent, { type: "sync.event" }>["entry"];
@@ -5,11 +6,13 @@ function upsert<T>(rows: readonly T[], value: T, key: (item: T) => string) {
   const index = rows.findIndex(item => key(item) === key(value));
   return index < 0 ? [...rows, value] : rows.with(index, value);
 }
-export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, seq, change }: Entry): ThreadSnapshotWithHistory {
+export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, seq, at, change }: Entry): ThreadSnapshotWithHistory {
   if (snapshot.thread.id !== threadId || seq <= snapshot.throughSeq) return snapshot;
   const next = { ...snapshot, throughSeq: seq };
   switch (change.kind) {
+    case "historyChanged":
     case "boardChanged": return next;
+    case "proposalResponded": return next;
     case "threadUpdated": return { ...next, thread: change.thread };
     case "inputUpdated":
       return { ...next, inputs: upsert(next.inputs ?? [], change.input, i => i.id).sort((a,b) => a.position-b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) };
@@ -19,7 +22,37 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, se
     case "bindingUpdated": return { ...next, bindings: upsert(next.bindings, change.binding, b => b.instanceId) };
     case "systemMarkerRecorded": return { ...next, systemMarkers: [...next.systemMarkers ?? [], { seq, marker: change.marker }] };
     case "timelineItemRecorded": return { ...next, timelineByRun: { ...next.timelineByRun, [change.runId]: upsert(next.timelineByRun?.[change.runId] ?? [], change.item, timelineItemKey) } };
-    case "delegationUpdated": return { ...next, delegations: { items: upsert(next.delegations?.items ?? [], change.delegation, d => d.id), notDispatched: next.delegations?.notDispatched.filter(item => item.parentRunId !== change.delegation.parentRunId) ?? [] } };
+    case "planUpdated": {
+      const existing = next.plansByAttempt?.[change.attemptId];
+      if (existing && change.revision <= existing.revision) return snapshot;
+      return {
+        ...next,
+        plansByAttempt: {
+          ...next.plansByAttempt,
+          [change.attemptId]: { runId: change.runId, attemptId: change.attemptId, revision: change.revision, plan: change.plan, updatedAt: at },
+        },
+      };
+    }
+    case "requestDecided": {
+      const existing = next.requestDecisions ?? [];
+      if (existing.some(item => item.attemptId === change.decision.attemptId && item.requestId === change.decision.requestId)) {
+        return next;
+      }
+      return { ...next, requestDecisions: [...existing, change.decision] };
+    }
+    case "delegationUpdated": {
+      const items = next.delegations?.items ?? [];
+      const incoming = change.delegation;
+      // Status events can omit the decision projection supplied by the snapshot.
+      const saved = incoming.requestDecisions === undefined
+        ? items.find(item => sameDelegationBinding(item, incoming))?.requestDecisions
+        : undefined;
+      const delegation = saved ? { ...incoming, requestDecisions: saved } : incoming;
+      return { ...next, delegations: {
+        items: upsert(items, delegation, d => d.id),
+        notDispatched: next.delegations?.notDispatched.filter(item => item.parentRunId !== incoming.parentRunId) ?? [],
+      } };
+    }
   }
 }
 export function optimisticMessage(runId: string, text: string) {
@@ -34,5 +67,7 @@ export function reduceLive(current: ThreadLiveSnapshot | null, event: Exclude<Th
   if (event.type === "live.phase") return { ...current, phase: event.phase, startedAt: event.startedAt };
   if (event.type === "live.tool_call") return { ...current, toolCalls: upsert(current.toolCalls, event.toolCall, c => c.toolCallId) };
   if (event.type === "live.reasoning") return { ...current, reasonings: upsert(current.reasonings ?? [], event.reasoning, r => r.reasoningId) };
+  const saved = current.streamingMessages.find(m => m.messageId === event.message.messageId);
+  if (saved?.complete || (saved?.revision !== undefined && saved.revision >= (event.message.revision ?? 0))) return current;
   return { ...current, streamingMessages: upsert(current.streamingMessages, event.message, m => m.messageId) };
 }

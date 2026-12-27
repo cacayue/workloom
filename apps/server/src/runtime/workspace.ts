@@ -189,6 +189,11 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
           if (valid) throw new RuntimeError("Runtime:ThreadBindingChanged");
         }
       }
+      if (next.projectId !== null) {
+        const { project, slot } = store.resolveBinding(next);
+        if (project?.status !== "active" || (next.worktreeId !== null && slot?.projectId !== project.id)) throw unavailable();
+        await inspectCheckout(slot?.checkoutPath ?? project.workspaceRoot, project, "read-only");
+      }
       return store.setBinding(id, next, at);
     },
     rename: store.rename,

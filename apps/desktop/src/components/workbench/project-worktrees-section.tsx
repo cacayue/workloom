@@ -15,6 +15,7 @@ export interface ProjectWorktreesSectionProps {
   readonly archived: boolean;
   readonly pending?: boolean | undefined;
   readonly slotsStatus?: string | undefined;
+  readonly readFailure?: { hasPrevious: boolean; retry: () => void } | undefined;
   readonly copiedPath?: string | null;
   readonly onCopy: (path: string) => void;
   readonly projectGit?: ProjectGitState | undefined;
@@ -30,6 +31,7 @@ export function ProjectWorktreesSection({
   archived,
   pending = false,
   slotsStatus,
+  readFailure,
   copiedPath,
   onCopy,
   projectGit,
@@ -45,7 +47,7 @@ export function ProjectWorktreesSection({
   const cleanTarget = slots.find(slot => slot.id === cleanTargetId) ?? null;
   const cleanDirty = !!cleanTarget && !!dirtySlots?.has(cleanTarget.id);
   const cleanBusy = !!cleanTarget && busySlots.has(cleanTarget.id);
-  const cleanBlocked = !cleanTarget || cleanBusy || pending || (cleanDirty && !forceClean);
+  const cleanBlocked = !cleanTarget || cleanBusy || pending || !!readFailure || (cleanDirty && !forceClean);
 
   function openClean(slotId: string) {
     setCleanTargetId(slotId);
@@ -65,6 +67,10 @@ export function ProjectWorktreesSection({
 
   return (
     <section aria-label={t("projectWorktrees")} className="space-y-2.5 border-t border-hairline pt-3">
+      {readFailure && <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <p role="alert" className="text-amber">{t(readFailure.hasPrevious ? "worktreeReadStale" : "worktreeReadFailed")}</p>
+        <Button variant="outline" size="xs" onClick={readFailure.retry}>{t("inspectRetry")}</Button>
+      </div>}
       {slotsStatus && <output className="block text-xs text-secondary">{slotsStatus}</output>}
       {actionError && <p role="alert" className="text-xs text-danger">{actionError}</p>}
 
@@ -106,9 +112,9 @@ export function ProjectWorktreesSection({
         </section>
       )}
 
-      {!slotsStatus && !projectGit?.isGit && slots.length === 0 ? (
+      {!readFailure && !slotsStatus && !projectGit?.isGit && slots.length === 0 ? (
         <p className="py-1 text-xs text-muted">{t("noProjectWorktrees")}</p>
-      ) : (
+      ) : (projectGit?.isGit || slots.length > 0) && (
         <ul className="max-h-56 divide-y divide-hairline overflow-auto">
           {projectGit?.isGit && (
             <li className="flex items-center gap-2 py-2">
@@ -130,7 +136,7 @@ export function ProjectWorktreesSection({
             </li>
           )}
 
-          {slots.length === 0 && (
+          {!readFailure && slots.length === 0 && (
             <li className="py-2 text-xs text-muted">{t("noProjectWorktrees")}</li>
           )}
 
@@ -155,7 +161,7 @@ export function ProjectWorktreesSection({
                   <Button size="iconSm" aria-label={t("copyWorktreePath", { slot: label })} onClick={() => onCopy(slot.checkoutPath)}>
                     {copiedPath === slot.checkoutPath ? <Check className="text-sage" /> : <Copy />}
                   </Button>
-                  {!archived && onCleanWorktree && (
+                  {!archived && !readFailure && onCleanWorktree && (
                     <Button
                       size="xs"
                       disabled={isBusy || pending}

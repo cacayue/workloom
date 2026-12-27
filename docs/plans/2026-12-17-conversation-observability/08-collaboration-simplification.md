@@ -1,6 +1,6 @@
 # 协作治理完全清理：五批重构计划
 
-2026-12-23 · [五批已合入](../../work/collaboration-cleanup.md) · 规划基线 `milestone/m1.10@39d739a3` · [总计划](PLAN.md) · [目标架构](../../architecture/09-orchestrator.md#任务优先的协作边界) · [F4B 撤项记录](../../work/m1.10-f4b.md)
+2026-12-23 · [五批已合入](../../work/collaboration-cleanup.md) · 规划基线 `milestone/m1.10@39d739a3` · [总计划](PLAN.md) · [目标架构](../../architecture/09-orchestrator.md#任务优先的协作边界) · [F4B 撤项记录](m1.10-f4b.md)
 
 ## 已定终点
 

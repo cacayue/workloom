@@ -1,10 +1,11 @@
-import type { PointerEvent } from "react";
-import { Check, FolderGit, GitBranch, Pin } from "lucide-react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { shallow } from "zustand/shallow";
+import { m } from "motion/react";
+import { Check, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Project } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
-import { MotionMenuHighlight, anchorToDocumentClock } from "@/components/ui/motion";
-import type { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
+import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { CompactThreadRow, SidebarTime } from "./sidebar-items";
 import { ProjectBadge } from "./project-badge";
@@ -12,81 +13,61 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-export function SidebarThreadItem({ row, project, active, pinned, showProject = pinned, onOpen, onAction, intent, pending = false, filtered = false, quickActions = false }: {
-  row: SidebarThread; project: Project | undefined;
+type ItemProps = {
+  position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction) => void;
-  intent?: ReturnType<typeof useThreadIntentPrefetch>; pending?: boolean; filtered?: boolean; quickActions?: boolean;
-}) {
+  pending?: boolean; filtered?: boolean; quickActions?: boolean;
+};
+
+// The sidebar owns the callbacks, but selection changes need only repaint the affected rows.
+export function SidebarThreadItem({ onOpen, onAction, ...props }: ItemProps) {
+  const current = useRef({ onOpen, onAction });
+  useLayoutEffect(() => { current.current = { onOpen, onAction }; }, [onOpen, onAction]);
+  const actions = useMemo(() => ({
+    onOpen: (id: string) => current.current.onOpen(id),
+    onAction: (action: ThreadAction) => current.current.onAction(action),
+  }), []);
+  return <ThreadRow {...props} {...actions} />;
+}
+
+const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: ItemProps) {
   const { t } = useTranslation("workbench");
-  const name = project?.name ?? t(row.thread.projectId ? "projectMissing" : "noProject");
   const { thread, state } = row;
   const running = thread.activeDelegationCount ?? 0;
   const decisions = thread.pendingRequestCount ?? 0;
-  const both = running > 0 && decisions > 0;
-  const counts = <>
-    {running > 0 && <span className="text-xs text-secondary">{t("delegationRunningCount", { count: running })}</span>}
-    {decisions > 0 && <span className="text-xs text-amber">{t("delegationPending", { count: decisions })}</span>}
-  </>;
   const { icon: Icon, ink, text } = indicators[state];
-  const status = state === "working" && thread.activeRun?.status === "queued" ? t("queued") : t(text);
-  const context = (showProject ? name + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
-  const trigger = {
-    onPointerEnter: (event: PointerEvent) => intent?.enter(thread.id, event.pointerType),
-    onPointerDown: () => { intent?.down(thread.id); },
-    onPointerLeave: () => intent?.leave(thread.id),
-  };
+  const status = state === "working" && thread.activeRun?.status === "queued" ? t("phasePreparing") : t(text);
+  const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
-      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")}
-      intentProps={trigger} /> : <div className="group relative">
-      <button {...trigger} type="button" aria-current={active || undefined}
+      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative">
+      <button type="button" aria-current={active || undefined}
+        title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
-          "motion-interactive relative isolate w-full min-w-0 cursor-pointer rounded-md border px-2 py-1.5 text-left",
-          state === "attention" && "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-signal",
-          active
-            ? "border-hairline text-primary"
-            : cn("border-transparent hover:bg-hover", state === "idle" || state === "working" ? "text-secondary hover:text-primary" : "text-primary"),
+          "motion-interactive flex h-9 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
+          quickActions && (thread.activeRun
+            ? "group-hover:pr-14 group-has-[:focus-visible]:pr-14 [@media(hover:none)]:pr-14"
+            : "group-hover:pr-20 group-has-[:focus-visible]:pr-20 [@media(hover:none)]:pr-20"),
+          active ? "bg-active text-primary" : "text-secondary hover:bg-hover hover:text-primary",
         )}>
-        {active && <MotionMenuHighlight layoutId={pinned ? "sidebar-pinned" : "sidebar-thread"} className="-z-10 bg-active" />}
-        <span className="mb-1 flex min-h-6 min-w-0 items-center gap-1.5">
-          <span
-            data-i18n-preserve
-            onPointerEnter={event => {
-              const label = event.currentTarget;
-              label.title = label.scrollHeight > label.clientHeight || label.scrollWidth > label.clientWidth ? thread.title : "";
-            }}
-            onAnimationStart={!active && state === "working" ? event => anchorToDocumentClock(event, "motion-shimmer") : undefined}
-            className={cn("line-clamp-2 min-w-0 flex-1 font-medium text-[13px] [overflow-wrap:anywhere]", !active && state === "working" && "motion-shimmer")}
-          >
-            {thread.title}
-          </span>
-          {!both && counts}
-          <span className={ink} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
-        </span>
-        {both && <span className="mb-1 flex flex-wrap gap-x-2">{counts}</span>}
-        <span className={cn("flex min-w-0 items-center gap-1.5 text-muted", quickActions && "min-h-6 group-hover:pr-[76px] group-focus-within:pr-[76px] [@media(hover:none)]:pr-[76px]")}>
-          {pinned ? (
-            <ProjectBadge compact projectId={thread.projectId} name={name} />
-          ) : thread.worktreeId ? (
-            <FolderGit className="size-3 shrink-0" aria-hidden="true" />
-          ) : (
-            <GitBranch className="size-3 shrink-0" aria-hidden="true" />
-          )}
-          <span title={context} data-i18n-preserve className="truncate font-mono-code text-[11px]">{context}</span>
-          {quickActions && <span className="ml-auto shrink-0 group-hover:hidden group-focus-within:hidden [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
-        </span>
+        {showProject && <ProjectBadge compact projectId={thread.projectId} name={project?.name ?? ""} />}
+        <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[13px]">{thread.title}</span>
+        {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>↳{running}</span>}
+        {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
+        <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
+        {quickActions && <span className="shrink-0 group-hover:hidden group-has-[:focus-visible]:hidden [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
       </button>
       {quickActions && <div className={cn(
-        "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-        "bottom-1.5",
+        "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+        "top-1/2 -translate-y-1/2",
         "[&_button]:size-6 [&_svg]:size-3.5",
-        active ? "border border-hairline bg-elevated" : "bg-hover",
+        active ? "bg-active" : "bg-hover",
       )}>
-        <InspectThread row={row} project={project} />
+        <InspectThread row={row} projectLabel={projectLabel} projectName={project?.name} />
         <Button size="iconSm" aria-label={t(pinned ? "unpin" : "pin")} onClick={() => onAction("pin")}><Pin className="size-3" /></Button>
         {!thread.activeRun && <Button size="iconSm" disabled={pending} aria-label={t("namedAction", { action: t(thread.settledAt ? "unsettle" : "settle"), title: thread.title })} onClick={() => onAction("settle")}><Check className="size-3" /></Button>}
       </div>}
-    </div>}
+    </m.div>}
   </ThreadContextMenu>;
-}
+}, ({ row: a, ...left }, { row: b, ...right }) => shallow(a, b) && shallow(left, right));

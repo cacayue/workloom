@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 
 export function createQueryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+  // The Renderer talks to the local Host, including when the OS has no external network.
+  return new QueryClient({ defaultOptions: { queries: { networkMode: "always", retry: 1, refetchOnWindowFocus: false } } });
 }

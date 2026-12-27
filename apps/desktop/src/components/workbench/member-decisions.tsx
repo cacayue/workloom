@@ -1,12 +1,30 @@
+import { sameDelegationBinding } from "@/lib/delegation-binding";
+import { memberTabId, useRightPanelStore } from "@/stores/right-panel-store";
+import { ReviewOutlet } from "@/lib/review-slots";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArtifactCardGrid, PlainPrLink } from "@/features/thread/artifact-card";
+import { buildDeliverableArtifacts, type DeliverableArtifactItem } from "@/features/thread/artifact-projection";
+import { computeMemberIdentityMeta } from "@/features/thread/member-projection";
 import { requestDockHeight } from "@/features/thread/request-dock-height";
-import { isAccessDenied } from "@/features/thread/thread-failure";
-import { RUNTIME_ERROR_CODES, type ThreadSnapshotWithHistory, type DelegationSummary, type PendingRequest, type RespondRuntimeRequestBody } from "@workloom/contracts";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { isAccessDenied } from "@/api/member-access";
+import {
+  RUNTIME_ERROR_CODES,
+  type DelegationSummary,
+  type PendingRequest,
+  type RespondRuntimeRequestBody,
+  type RuntimeRequestDecisionOutcome,
+  type RuntimeRequestDecisionRecord,
+  type ThreadSnapshotWithHistory,
+} from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, FileText } from "lucide-react";
+import { WifiOff } from "lucide-react";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
-import { type AnswerDrafts, RuntimeRequestView } from "@/features/thread/runtime-request-card";
+import {
+  type AnswerDrafts,
+  DecisionReceiptRow,
+  RuntimeRequestView,
+} from "@/features/thread/runtime-request-card";
 import { isDelegationActive } from "@/lib/delegation-format";
 import { WorkingBoardWorkbench } from "./working-board";
 import { DelegationWorkbench, type DelegationWorkbenchProps } from "./delegation-workbench";
@@ -16,27 +34,34 @@ type Entry = { thread: string; request: PendingRequest; task?: Task };
 const identity = ({ thread, request }: Entry) => JSON.stringify([thread, request.attemptId, request.id]);
 const version = (entry: Entry) => JSON.stringify([identity(entry), entry.task?.id, entry.task?.boundRunId, entry.request]);
 const name = (task: Task) => task.title || task.role || task.handle;
-type Outcome = "checking" | "pending" | "gone" | "replaced" | "unverified" | "sending" | "expired" | "missing" | "unknown" | "allowed" | "declined" | "answered" | "cancelled";
+type Outcome =
+  | "checking" | "pending" | "gone" | "replaced" | "unverified"
+  | "sending" | "expired" | "missing" | "unknown"
+  | RuntimeRequestDecisionOutcome;
 const outcomeKey = {
   checking: "decisionReading", pending: "decisionStillPending", gone: "decisionGone", replaced: "decisionReplaced",
-  unverified: "decisionInconclusive", sending: "decisionSending", expired: "decisionExpired", missing: "decisionMissing", unknown: "decisionUnknown",
-  allowed: "decisionAllowed", declined: "decisionDeclined", answered: "decisionAnswered", cancelled: "decisionCancelled",
+  unverified: "decisionInconclusive", sending: "decisionSending", expired: "decisionExpired", missing: "decisionMissing",
+  unknown: "decisionUnknown", allowed: "decisionAllowed", declined: "decisionDeclined",
+  answered: "decisionAnswered", cancelled: "decisionCancelled",
 } as const;
-type Receipt = { entry: Entry; outcome: Outcome };
+const DURABLE_OUTCOMES = new Set<Outcome>(["allowed", "declined", "cancelled", "answered"]);
+type Receipt = { entry: Entry; outcome: Outcome; decision?: RuntimeRequestDecisionRecord | undefined };
 
 export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderParent" | "requests" | "onRespond"> {
   state: "ready" | "loading" | "error" | "revoked";
+  offline?: boolean | undefined;
   workingBoard?: React.ComponentProps<typeof WorkingBoardWorkbench>["board"];
   parentReady?: boolean;
   parentId: string;
   parentRequests: readonly PendingRequest[];
+  parentDecisions?: readonly RuntimeRequestDecisionRecord[] | undefined;
   tasks: readonly Task[];
   retry: () => void;
   onDenied: (thread: string) => void;
   retryAccess?: () => void;
   readCurrent: (thread: string, task?: Task) => Promise<ThreadSnapshotWithHistory>;
-  renderParent: (dock: ReactNode, inspect: (id: string) => void, content: ReactNode, pending: NonNullable<DelegationWorkbenchProps["requests"]>) => ReactNode;
-  respond?: ((thread: string, id: string, body: RespondRuntimeRequestBody) => Promise<{ status: "resolved" }>) | undefined;
+  renderParent: (dock: ReactNode, inspect: (id: string) => void, pending: NonNullable<DelegationWorkbenchProps["requests"]>) => ReactNode;
+  respond?: ((thread: string, id: string, body: RespondRuntimeRequestBody) => Promise<{ status: "resolved"; decision?: RuntimeRequestDecisionRecord | undefined }>) | undefined;
 }
 
 export function MemberDecisions(props: DecisionProps) {
@@ -48,23 +73,57 @@ export function MemberDecisions(props: DecisionProps) {
   return <Workspace key={props.parentId} {...props} />;
 }
 
-function Workspace({ workingBoard, parentReady = true, parentId, parentRequests, tasks, respond, state, retry, onDenied, readCurrent, renderParent, ...shell }: DecisionProps) {
+function decisionKey(threadId: string, attemptId: string, requestId: string) {
+  return JSON.stringify([threadId, attemptId, requestId]);
+}
+
+function Workspace({
+  workingBoard,
+  parentReady = true,
+  parentId,
+  parentRequests,
+  parentDecisions,
+  tasks,
+  respond,
+  state,
+  offline,
+  retry,
+  onDenied,
+  readCurrent,
+  renderParent,
+  ...shell
+}: DecisionProps) {
   const { t } = useTranslation("workbench");
-  const [visits, setVisits] = useState(() => new Map<string, Entry>());
+  const reviewOutlet = useContext(ReviewOutlet);
   const [receipts, update] = useState(() => new Map<string, Receipt>());
   const [answers, save] = useState(() => new Map<string, AnswerDrafts>());
   const retryFrom = useRef<HTMLElement | null>(null);
+  const locks = useRef(new Set<string>());
+  const isOffline = !!offline || state === "error";
+
   useLayoutEffect(() => {
     const inbox = retryFrom.current;
-    if (!inbox || state !== "ready") return;
+    if (!inbox || isOffline) return;
     retryFrom.current = null;
     const target = inbox.querySelector<HTMLElement>("[data-recheck]") ?? inbox;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "nearest" });
-  }, [state]);
-  const locks = useRef(new Set<string>());
+  }, [isOffline]);
+
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
-    .sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+  // Index authoritative Host durable decision records strictly by (threadId, attemptId, requestId).
+  const durableByIdentity = new Map<string, { decision: RuntimeRequestDecisionRecord; task?: Task }>();
+  for (const decision of parentDecisions ?? []) {
+    durableByIdentity.set(decisionKey(parentId, decision.attemptId, decision.requestId), { decision });
+  }
+  for (const task of ordered) {
+    for (const decision of task.requestDecisions ?? []) {
+      durableByIdentity.set(decisionKey(task.childThreadId, decision.attemptId, decision.requestId), { decision, task });
+    }
+  }
+
   const entries = new Map<string, Entry>();
   for (const task of ordered) for (const request of task.pendingRequests ?? []) {
     if (!request.attemptId || request.attemptId !== task.boundAttemptId || !isDelegationActive(task.status)) continue;
@@ -75,250 +134,307 @@ function Workspace({ workingBoard, parentReady = true, parentId, parentRequests,
     const item = { thread: parentId, request };
     entries.set(identity(item), item);
   }
-  const permitted = (entry: Entry) => entry.thread === parentId || ordered.some(task =>
-    task.childThreadId === entry.thread && task.id === entry.task?.id);
+  const permitted = (entry: Entry) => entry.task
+    ? ordered.some(task => entry.task && sameDelegationBinding(task, entry.task))
+    : entry.thread === parentId;
   const live = [...entries.values()];
   const versions = new Set(live.map(version));
-  const interrupted = [...receipts].filter(([key,item]) =>
-    (item.outcome === "checking" || item.outcome === "pending") && (!versions.has(key) || state !== "ready"));
+  const durableFor = (entry: Entry) =>
+    entry.request.attemptId ? durableByIdentity.get(decisionKey(entry.thread, entry.request.attemptId, entry.request.id))?.decision : undefined;
+
+  // A read can confirm a decision after its request leaves the pending list.
+  const interrupted = [...receipts].filter(([key, item]) =>
+    (item.outcome === "checking" && isOffline) || (item.outcome === "pending" && (!versions.has(key) || isOffline)));
   if (interrupted.length) {
     const next = new Map(receipts);
-    for (const [key,item] of interrupted) next.set(key,{ ...item, outcome: "unknown" });
+    for (const [key, item] of interrupted) {
+      const durable = durableFor(item.entry);
+      next.set(key, durable ? { entry: item.entry, outcome: durable.outcome, decision: durable } : { ...item, outcome: "unknown" });
+    }
     update(next);
   }
   const keepAnswer = (key: string) => {
     const receipt = receipts.get(key);
-    return receipt ? permitted(receipt.entry) && !["answered", "expired", "missing"].includes(receipt.outcome) : versions.has(key);
+    if (receipt) return permitted(receipt.entry) && !durableFor(receipt.entry) && !["answered", "expired", "missing"].includes(receipt.outcome);
+    return versions.has(key);
   };
   if ([...answers.keys()].some(key => !keepAnswer(key))) save(new Map([...answers].filter(([key]) => keepAnswer(key))));
-  if ([...visits.values()].some(entry => !permitted(entry))) setVisits(new Map([...visits].filter(([,entry]) => permitted(entry))));
-  if ([...receipts.values()].some(item => !permitted(item.entry))) update(new Map([...receipts].filter(([,item]) => permitted(item.entry))));
-  const writable = (entry: Entry) => !!respond && (!!entry.task || parentReady) && !!entry.request.attemptId;
-  const pending = live.filter(entry => !receipts.has(version(entry)) && writable(entry) && state === "ready");
-  const requests = pending.flatMap(({ task, request }) => task ? [{ task, request }] : []);
-  function toggle(entry: Entry) {
+  if ([...receipts.values()].some(item => !permitted(item.entry))) update(new Map([...receipts].filter(([, item]) => permitted(item.entry))));
+
+  const writable = (entry: Entry) => !!respond && !isOffline && (!!entry.task || parentReady) && !!entry.request.attemptId;
+  const pending = live.filter(entry => {
     const key = version(entry);
-    setVisits(previous => {
-      const next = new Map(previous);
-      if (next.has(key)) next.delete(key);
-      else next.set(key,entry);
-      return next;
-    });
-  }
+    if (durableFor(entry) || receipts.has(key)) return false;
+    return writable(entry);
+  });
+  const requests = pending.flatMap(({ task, request }) => task ? [{ task, request }] : []);
+
   async function submit(entry: Entry, body: RespondRuntimeRequestBody) {
     const key = version(entry);
-    if (!respond || !writable(entry) || locks.current.has(key) || receipts.has(key) || state !== "ready" || body.attemptId !== entry.request.attemptId) return;
+    if (!respond || !writable(entry) || locks.current.has(key) || receipts.has(key) || durableFor(entry) || body.attemptId !== entry.request.attemptId) return;
     locks.current.add(key);
-    update(previous => new Map(previous).set(key,{ entry, outcome: "sending" }));
+    update(previous => new Map(previous).set(key, { entry, outcome: "sending" }));
     let outcome: Outcome;
+    let decision: RuntimeRequestDecisionRecord | undefined;
     try {
       const result = await respond(entry.thread, entry.request.id, body);
-      outcome = result.status !== "resolved" ? "unknown" : body.kind !== "approval" ? "answered" :
-        body.decision === "decline" ? "declined" : body.decision === "cancel" ? "cancelled" : "allowed";
+      decision = result.decision;
+      if (result.status !== "resolved") outcome = "unknown";
+      else if (decision) outcome = decision.outcome;
+      else outcome = body.kind !== "approval" ? "answered"
+        : body.decision === "decline" ? "declined" : body.decision === "cancel" ? "cancelled" : "allowed";
     } catch (error) {
       if (isAccessDenied(error)) onDenied(entry.thread);
       const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
-      outcome = code === RUNTIME_ERROR_CODES.RequestExpired ? "expired" :
-        code === RUNTIME_ERROR_CODES.RequestNotFound ? "missing" : "unknown";
+      outcome = code === RUNTIME_ERROR_CODES.RequestExpired ? "expired"
+        : code === RUNTIME_ERROR_CODES.RequestNotFound ? "missing" : "unknown";
     } finally {
       locks.current.delete(key);
     }
-    if (outcome !== "unknown") setVisits(previous => {
-      const next = new Map(previous);
-      next.delete(key);
-      return next;
-    });
     update(previous => {
       if (!previous.has(key)) return previous;
       const next = new Map(previous);
       next.delete(key);
-      return next.set(key,{ entry, outcome });
+      return next.set(key, { entry, outcome, decision });
     });
   }
 
   async function check(entry: Entry) {
     const key = version(entry);
     const reading: Receipt = { entry, outcome: "checking" };
-    update(previous => new Map(previous).set(key,reading));
+    update(previous => new Map(previous).set(key, reading));
     let outcome: Outcome = "unverified";
+    let decision: RuntimeRequestDecisionRecord | undefined;
     try {
       const snapshot = await readCurrent(entry.thread, entry.task);
       if (snapshot.thread.id === entry.thread) {
-        const same = snapshot.pendingRequests.find(request =>
-          request.attemptId === entry.request.attemptId && request.id === entry.request.id);
-        outcome = same && version({ ...entry, request: same }) === key ? "pending" :
-          snapshot.pendingRequests.some(request => request.id === entry.request.id) ? "replaced" : "gone";
+        // Authoritative durable Host decision ALWAYS takes precedence over pending disappearance.
+        const savedDecision = entry.request.attemptId
+          ? snapshot.requestDecisions?.find(item => item.attemptId === entry.request.attemptId && item.requestId === entry.request.id)
+          : undefined;
+        if (savedDecision) {
+          outcome = savedDecision.outcome;
+          decision = savedDecision;
+        } else {
+          const same = snapshot.pendingRequests.find(request =>
+            request.attemptId === entry.request.attemptId && request.id === entry.request.id);
+          outcome = same && version({ ...entry, request: same }) === key ? "pending"
+            : snapshot.pendingRequests.some(request => request.id === entry.request.id) ? "replaced" : "gone";
+        }
       }
     } catch (error) {
       if (isAccessDenied(error)) onDenied(entry.thread);
       // Other read failures say nothing about the preceding write.
     }
-    update(previous => previous.get(key) === reading ? new Map(previous).set(key,{ entry, outcome }) : previous);
+    update(previous => previous.get(key) === reading ? new Map(previous).set(key, { entry, outcome, decision }) : previous);
   }
+
   function reopen(entry: Entry) {
     const key = version(entry);
-    if (!versions.has(key) || receipts.get(key)?.outcome !== "pending" || state !== "ready") return;
+    if (!versions.has(key) || receipts.get(key)?.outcome !== "pending" || isOffline || durableFor(entry)) return;
     update(previous => {
       const next = new Map(previous);
       next.delete(key);
       return next;
     });
-    setVisits(previous => new Map(previous).set(key,entry));
   }
 
   function dock(selected?: Task) {
     const visible = (entry: Entry) => permitted(entry) && (!selected || entry.task?.id === selected.id);
-    const rows = new Map(live.filter(visible).map(entry => [version(entry),entry]));
-    for (const entry of visits.values()) if (visible(entry) && !rows.has(version(entry))) rows.set(version(entry),entry);
-    for (const { entry } of receipts.values()) if (visible(entry)) rows.set(version(entry),entry);
-    const count = requests.filter(item => !selected || item.task.id === selected.id).length;
-    const parentCount = pending.filter(entry => !entry.task && visible(entry)).length;
-    function jump(button: HTMLElement, group: string) {
-      const row = button.closest("section")?.querySelector<HTMLElement>('[data-group="' + group + '"]');
-      row?.focus({ preventScroll: true });
-      row?.scrollIntoView({ block: "start" });
+    const visibleDurable = [...durableByIdentity.entries()].filter(([, item]) => !selected || item.task?.id === selected.id);
+    const activeRows = new Map(live.filter(visible).filter(entry => !durableFor(entry)).map(entry => [version(entry), entry]));
+    for (const { entry, outcome } of receipts.values()) {
+      if (visible(entry) && !durableFor(entry) && !DURABLE_OUTCOMES.has(outcome)) {
+        activeRows.set(version(entry), entry);
+      }
     }
-    const finished = [...receipts].filter(([key,item]) => rows.has(key) &&
-      ["expired", "missing", "allowed", "declined", "answered", "cancelled", "gone", "replaced"].includes(item.outcome));
-    const earlier = new Set(finished.slice(0,-1).map(([key]) => key));
-    if (!rows.size && state !== "error") return null;
-    function renderRow([key,entry]: [string,Entry]) {
-      const { request, task } = entry;
-      const outcome = receipts.get(key)?.outcome;
-      const gone = !versions.has(key);
-      const replacement = gone && live.some(item => item.thread === entry.thread && item.request.id === request.id);
-      const label = task ? name(task) : t("decisionParent");
-      const review = outcome === "unknown" || outcome === "unverified" || outcome === "checking" || outcome === "pending";
-      const expanded = visits.has(key);
-      const prompt = request.kind === "approval" ? request.prompt : request.questions[0]?.prompt;
-      const message = outcome && !(review && gone) ? t(outcomeKey[outcome]) : gone ? t(replacement ? "decisionReplaced" : "decisionGone") :
-        !writable(entry) ? t("decisionReadOnly") : undefined;
-      return <DecisionRow key={key} approval={request.kind === "approval"} group={pending.includes(entry) ? task ? "member" : "parent" : undefined}
-        control={review && !gone && <Button size="sm" disabled={!writable(entry) || state !== "ready" || outcome === "checking"}
-          onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}>
-          {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
-        </Button>} label={label} message={message} prompt={prompt} expanded={expanded}
-        toggle={() => toggle(entry)} locked={!!outcome || gone || !writable(entry)}>
-        {expanded && ((!gone && (!message || review)) || (outcome !== "sending" && answers.has(key))) && <RuntimeRequestView key={message ? "preview" : "form"} labelled request={request}
-          disabled={state !== "ready" || !!message} source={label} saved={answers.get(key)}
-          onDraft={value => save(previous => new Map(previous).set(key,value))}
-          onRespond={body => submit(entry,body)} />}
-      </DecisionRow>;
+    const readOnlyReceipts = new Map<string, { requestId: string; sourceLabel: string; sourceKind: "main" | "member"; outcome: RuntimeRequestDecisionOutcome; promptSummary?: string | undefined }>();
+    for (const [idKey, { decision, task }] of visibleDurable) {
+      readOnlyReceipts.set(idKey, {
+        requestId: decision.requestId,
+        sourceLabel: task ? name(task) : t("decisionSourceMain"),
+        sourceKind: task ? "member" : "main",
+        outcome: decision.outcome,
+        promptSummary: decision.promptSummary,
+      });
     }
-    return <section tabIndex={-1} aria-label={t("decisionInbox")} className={requestDockHeight + " mx-auto w-full max-w-[792px] overflow-y-auto border-t border-hairline px-2 text-sm"}>
-      {state === "error" && <div role="alert">{t("decisionOffline")} <Button onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>{t("decisionRetry")}</Button></div>}
-      {(count > 0 || parentCount > 0) && <div className="[@media(min-height:640px)]:sticky top-0 z-10 flex gap-3 bg-canvas px-2 py-1 font-medium">
-        {count > 0 && <button className="hover:underline" onClick={event => jump(event.currentTarget,"member")}>{t("decisionMembers")} · {count}</button>}
-        {parentCount > 0 && <button className="hover:underline" onClick={event => jump(event.currentTarget,"parent")}>{t("decisionParentPending")} · {parentCount}</button>}
-      </div>}
-      {[...rows].filter(([key]) => !earlier.has(key))
-        .sort(([,a],[,b]) => Number(pending.includes(b)) - Number(pending.includes(a)) || Number(!a.task) - Number(!b.task))
-        .map(renderRow)}
-      {earlier.size > 0 && <details>
-        <summary className="cursor-pointer px-2 py-1 text-secondary">{t("decisionEarlier")} · {earlier.size}</summary>
-        {[...rows].filter(([key]) => earlier.has(key)).map(renderRow)}
-      </details>}
-    </section>;
+    for (const { entry, outcome, decision } of receipts.values()) {
+      if (!visible(entry) || !DURABLE_OUTCOMES.has(outcome)) continue;
+      const idKey = entry.request.attemptId ? decisionKey(entry.thread, entry.request.attemptId, entry.request.id) : identity(entry);
+      if (readOnlyReceipts.has(idKey)) continue;
+      const promptSummary = decision?.promptSummary ?? (entry.request.kind === "approval" ? entry.request.prompt : entry.request.questions[0]?.prompt);
+      readOnlyReceipts.set(idKey, {
+        requestId: entry.request.id,
+        sourceLabel: entry.task ? name(entry.task) : t("decisionSourceMain"),
+        sourceKind: entry.task ? "member" : "main",
+        outcome: outcome as RuntimeRequestDecisionOutcome,
+        promptSummary,
+      });
+    }
+    const totalPending = activeRows.size;
+    if (!totalPending && !readOnlyReceipts.size && !isOffline) return null;
+
+    const sortedActive = [...activeRows].sort(([, a], [, b]) => Number(pending.includes(b)) - Number(pending.includes(a)) || Number(!a.task) - Number(!b.task));
+    const receiptItems = [...readOnlyReceipts.entries()];
+
+    return (
+      <section
+        tabIndex={-1}
+        aria-label={t("decisionInbox")}
+        data-pending-approval-dock={sortedActive.some(([key, entry]) => versions.has(key) && entry.request.kind === "approval") ? "" : undefined}
+        className={requestDockHeight + " relative z-10 mx-auto mb-2 w-full max-w-[792px] space-y-2 overflow-y-auto border-t border-hairline bg-surface px-2 pt-2 text-sm"}
+      >
+        {isOffline && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber/35 bg-amber-soft/35 px-3 py-1.5 text-xs text-amber">
+            <WifiOff className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">{t("decisionOffline")}</span>
+            <Button type="button" size="xs" variant="secondary" onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>
+              {t("decisionRetry")}
+            </Button>
+          </div>
+        )}
+        {totalPending > 1 && (
+          <p data-decision-header="" className="px-1 text-xs font-medium text-secondary">
+            {t("decisionPendingTotal", { count: totalPending })}
+          </p>
+        )}
+        {sortedActive.map(([key, entry]) => {
+          const { request, task } = entry;
+          const label = task ? name(task) : t("decisionSourceMain");
+          const sourceKind = task ? "member" : "main";
+          const outcome = receipts.get(key)?.outcome;
+          const gone = !versions.has(key);
+          const replacement = gone && live.some(item => item.thread === entry.thread && item.request.id === request.id);
+          const canRecheck = outcome === "unknown" || outcome === "unverified" || outcome === "pending";
+          const message = outcome ? t(outcomeKey[outcome])
+            : gone ? t(replacement ? "decisionReplaced" : "decisionGone")
+              : !writable(entry) && !isOffline ? t("decisionReadOnly") : undefined;
+          return (
+            <div key={key} data-group={task ? "member" : "parent"} data-recheck={canRecheck ? "" : undefined} tabIndex={-1} className="space-y-1">
+              <RuntimeRequestView
+                request={request}
+                source={label}
+                sourceKind={sourceKind}
+                offline={isOffline}
+                disabled={!!outcome || gone || (!isOffline && !writable(entry))}
+                saved={answers.get(key)}
+                onDraft={value => save(previous => new Map(previous).set(key, value))}
+                onRespond={body => submit(entry, body)}
+              />
+              {(message || canRecheck) && (
+                <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-secondary">
+                  {message && <output className={outcome === "unknown" || outcome === "unverified" ? "text-amber" : undefined}>{message}</output>}
+                  {canRecheck && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={isOffline || !respond}
+                      onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}
+                    >
+                      {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {receiptItems.length > 0 && (
+          <div aria-label={t("decisionReceiptsLabel")} className="space-y-1">
+            {receiptItems.map(([idKey, item]) => (
+              <DecisionReceiptRow key={idKey} {...item} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
   }
+
   const workbench: DelegationWorkbenchProps = {
-    ...shell, tasks: ordered, requests,
-    decisionSurface: { dock,
+    ...shell,
+    tasks: ordered,
+    requests,
+    decisionSurface: {
+      dock,
       state: task => {
         if (requests.some(item => item.task.childThreadId === task.childThreadId)) return t("decisionWaiting");
         const receipt = [...receipts.values()].reverse().find(item => item.entry.task?.id === task.id);
         if (receipt && task.status === "blocked") {
           if (receipt.outcome === "expired" || receipt.outcome === "missing" || receipt.outcome === "gone" || receipt.outcome === "replaced") return t("decisionUnavailable");
-          if (["sending","unknown","checking","pending","unverified"].includes(receipt.outcome)) return t("decisionChecking");
+          if (["sending", "unknown", "checking", "pending", "unverified"].includes(receipt.outcome)) return t("decisionChecking");
           return t("decisionSubmitted");
         }
         return task.status === "blocked" ? t("decisionReadOnly") : undefined;
       },
-      detail: (task,inspect) => <div className="space-y-2">
-        <p>{task.taskSummary}</p>
-        <details><summary className="cursor-pointer">{t("decisionRuns")}</summary>
-          {[...new Set(ordered.filter(other => other.childThreadId === task.childThreadId).map(other => other.boundRunId))]
-            .map(run => run && <p key={run}>{run}</p>)}
-        </details>
-        {task.resultReady && <><p data-i18n-preserve className="whitespace-pre-wrap break-words">{shell.results?.[task.id]?.body}</p>
-          <p className="text-xs text-secondary">{task.readAt ? t("decisionRead") : t("decisionUnread")} · {task.consumedAt ? t("inspectConsumedShort") : t("decisionUnused")} · {t("decisionUnverified")}</p></>}
-        {ordered.filter(other => other.childThreadId === task.childThreadId && other.id !== task.id).map(other =>
-          <Button key={other.id} onClick={() => inspect(other.id)}>{t(other.followUpInputId ? "decisionFollow" : "decisionOriginal")}</Button>)}
-      </div> },
-    renderParent: (lead,inspect) => renderParent(lead,inspect,
-      ordered.some(task => task.resultReady) && <Deliveries tasks={ordered} results={shell.results} inspect={inspect} />,requests),
+      detail: (task, inspect) => {
+        const member = shell.members?.find(item => item.childThreadId === task.childThreadId);
+        const peers = new Map<string, Task>();
+        for (const other of ordered) {
+          if (!other.resultReady || other.parentRunId !== task.parentRunId) continue;
+          if (other.childThreadId === task.childThreadId && (other.boundRunId ?? other.id) === (task.boundRunId ?? task.id)) continue;
+          const key = JSON.stringify([other.childThreadId, other.boundRunId ?? other.id]);
+          if (!peers.has(key)) peers.set(key, other);
+        }
+        const peer = task.resultReady && peers.size === 1 && peers.values().next().value;
+        const comparison = peer && shell.results?.[peer.id];
+        const isHistorical = Boolean(member && member.latestDelegationId !== task.id);
+        const meta = computeMemberIdentityMeta(shell.members ?? [], ordered).get(task.childThreadId);
+        const sourceLabel = meta?.tabTitle ?? name(task);
+        const unauthorized = member?.reuse.reasonCode === "caller_not_authorized";
+        const { artifacts, prLinks } = buildDeliverableArtifacts({
+          task,
+          deliverables: shell.results?.[task.id]?.deliverables ?? [],
+          sourceLabel,
+          isHistorical,
+          unauthorized,
+        });
+        const openArtifact = (item: DeliverableArtifactItem, button: HTMLButtonElement) => {
+          if (item.status !== "ready") return;
+          if (item.isHistorical && !item.originRunId) return;
+          reviewOutlet?.rememberReportTrigger?.(item.sourceThreadId, button);
+          const panel = useRightPanelStore.getState().byThreadId[parentId];
+          const active = panel?.tabs.find(tab => tab.id === panel.activeTabId);
+          const expectedOriginTab = memberTabId(item.sourceThreadId, item.delegationId, item.isHistorical);
+          const originTabId = active?.kind === "member"
+            && active.childThreadId === item.sourceThreadId
+            && (item.isHistorical ? active.delegationId === item.delegationId : !active.delegationId)
+            ? active.id
+            : expectedOriginTab;
+          useRightPanelStore.getState().openFileTab(parentId, item.pathOrRef, undefined, item.sourceThreadId, {
+            title: `${item.sourceLabel} · ${item.title}`,
+            originTabId,
+            ...(item.originRunId ? { originRunId: item.originRunId } : {}),
+            ...(item.kind === "html" || item.kind === "report" ? { staticPreview: true } : {}),
+          });
+        };
+        return <div className="space-y-2">
+          <p>{task.taskSummary}</p>
+          <details><summary className="cursor-pointer">{t("decisionRuns")}</summary>
+            {[...new Set(ordered.filter(other => other.childThreadId === task.childThreadId).map(other => other.boundRunId))]
+              .map(run => run && <p key={run}>{run}</p>)}
+          </details>
+          {(artifacts.length > 0 || prLinks.length > 0) && (
+            <div className="space-y-2">
+              <ArtifactCardGrid items={artifacts} onOpen={openArtifact} />
+              {prLinks.map(link => <PlainPrLink key={link.key} link={link} />)}
+            </div>
+          )}
+          {task.resultReady && <><p data-i18n-preserve className="whitespace-pre-wrap break-words">{shell.results?.[task.id]?.body}</p>
+            <p className="text-xs text-secondary">{task.readAt ? t("decisionRead") : t("decisionUnread")} · {task.consumedAt ? t("inspectConsumedShort") : t("decisionUnused")} · {t("decisionUnverified")}</p></>}
+          {peer && comparison && comparison.delegationId === peer.id && comparison.body &&
+            shell.results?.[task.id]?.delegationId === task.id && shell.results[task.id]?.body &&
+            <details key={JSON.stringify([task.id, peer.id])}>
+              <summary className="cursor-pointer">{t("decisionCompare")}</summary>
+              <Button onClick={() => inspect(peer.id)}>{name(peer)} · {peer.taskSummary}</Button>
+              <p data-i18n-preserve className="whitespace-pre-wrap break-words">{comparison.body}</p>
+            </details>}
+          {ordered.filter(other => other.childThreadId === task.childThreadId && other.id !== task.id).map(other =>
+            <Button key={other.id} onClick={() => inspect(other.id)}>{other.taskSummary || t(other.followUpInputId ? "decisionFollow" : "decisionOriginal")}</Button>)}
+        </div>;
+      },
+    },
+    renderParent: (lead, inspect) => renderParent(lead, inspect, requests),
   };
   return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;
-}
-
-function DecisionRow({ approval, group, control, label, prompt, message, expanded, locked, toggle, children }: {
-  approval: boolean; group: string | undefined; control: ReactNode;
-  label: string; prompt: string | undefined; message: string | undefined; expanded: boolean; locked: boolean;
-  toggle: () => void; children: ReactNode;
-}) {
-  const row = useRef<HTMLDivElement>(null);
-  const focused = useRef(false);
-  useLayoutEffect(() => {
-    if (focused.current && (document.activeElement === document.body || row.current?.contains(document.activeElement))) {
-      row.current?.focus({ preventScroll: true });
-      row.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [message]);
-  return <div ref={row} data-group={group} data-recheck={control ? "" : undefined} tabIndex={-1} onFocusCapture={event => {
-      focused.current = true;
-      if (expanded && event.target.matches("button:focus-visible") && !event.target.hasAttribute("aria-expanded")) {
-        event.currentTarget.scrollIntoView({ block: "nearest" });
-      }
-    }}
-    onClickCapture={event => {
-      if (!approval || !expanded || !(event.target instanceof Element) || !event.target.closest("fieldset button")) return;
-      const card = event.currentTarget;
-      const dock = card.closest("section");
-      if (!dock) return;
-      const bounds = card.getBoundingClientRect();
-      const inset = parseFloat(getComputedStyle(card).scrollMarginTop);
-      // Reveal the owner before accepting a decision. Longer requests must remain scrollable.
-      if (bounds.height + inset <= dock.clientHeight && bounds.top < dock.getBoundingClientRect().top + inset) {
-        event.preventDefault();
-        event.stopPropagation();
-        card.scrollIntoView({ block: "start", behavior: "instant" });
-      }
-    }}
-    onBlurCapture={event => { if (event.relatedTarget && !row.current?.contains(event.relatedTarget)) focused.current = false; }}
-    className="[@media(min-height:640px)]:scroll-mt-9 break-words rounded-md border-b border-hairline px-2 py-1.5">
-    <button type="button" className="flex w-full items-start gap-2 text-left hover:bg-hover" aria-expanded={expanded} onClick={toggle}>
-      <ChevronRight aria-hidden className={expanded ? "mt-0.5 size-4 shrink-0 rotate-90" : "mt-0.5 size-4 shrink-0"} />
-      <span className="min-w-0 flex-1"><strong className={locked ? "font-medium" : "font-medium text-amber"}>{label}</strong>
-        {!expanded && !message && <span className="block whitespace-pre-wrap">{prompt}</span>}</span>
-    </button>
-    {message && <output className="block pl-6 text-secondary">{message}</output>}
-    {message && expanded && !children && <p className="whitespace-pre-wrap pl-6">{prompt}</p>}
-    {control}
-    {children}
-  </div>;
-}
-
-function Deliveries({ tasks, results, inspect }: { tasks: Task[]; results: DecisionProps["results"]; inspect: (id: string) => void }) {
-  const { t } = useTranslation("workbench");
-  const [comparison, setComparison] = useState<string>();
-  const delivered = tasks.filter(task => task.resultReady);
-  const comparable = delivered.length === 2 &&
-    delivered.every(task => results?.[task.id]?.delegationId === task.id && results[task.id]?.body);
-  const pair = JSON.stringify(delivered.map(task => [task.id, task.boundRunId, task.resultDisposition]));
-  const compare = comparable && comparison === pair;
-  if (!delivered.length) return null;
-  return <section className="border-b border-hairline pb-3">
-    <h2 className="text-base font-medium">{t("decisionResults")} · {delivered.length}</h2>
-    <div className={compare ? "grid gap-4 @min-[660px]:grid-cols-2" : ""}>{delivered.map(task =>
-      <div key={task.id} className="min-w-0 break-words py-2">
-        <button className="flex w-full items-center gap-2 rounded-md text-left hover:bg-hover" onClick={() => inspect(task.id)}>
-          <FileText aria-hidden className="size-4 shrink-0"/><span data-i18n-preserve className="min-w-0 flex-1 font-medium">{name(task)}</span>
-          {task.resultDisposition?.candidateRef && <span data-i18n-preserve className="max-w-[45%] break-all font-mono-code text-xs text-secondary">{task.resultDisposition.candidateRef}</span>}
-          <ChevronRight aria-hidden className="size-4 shrink-0"/>
-        </button>
-        <p className="pl-6 text-secondary">{task.resultDisposition?.disposition === "adopted" ? t("delegationDispositionAdopted") :
-          task.resultDisposition?.disposition === "rejected" ? t("delegationDispositionRejected") : t("delegationDispositionPending")} {task.resultDisposition?.note}</p>
-        {compare && <p data-i18n-preserve className="whitespace-pre-wrap break-words pl-6">{results?.[task.id]?.body}</p>}
-      </div>)}</div>
-    {comparable && <Button onClick={() => setComparison(compare ? undefined : pair)}>{t(compare ? "decisionClose" : "decisionCompare")}</Button>}
-  </section>;
 }

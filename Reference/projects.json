@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-25",
   "groups": [
     {
       "dir": "agent-runtimes",
@@ -100,6 +100,14 @@
       "description": "融合文档、白板与数据库的本地优先协作工作区",
       "repo": "toeverything/AFFiNE",
       "url": "https://github.com/toeverything/AFFiNE"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "cyberslots",
+      "description": "集成本地编程 CLI、跨引擎子代理、多模型赛马与手机远控的桌面工作台",
+      "repo": "seeyaSisyphus/cyberslots",
+      "url": "https://github.com/seeyaSisyphus/cyberslots",
+      "agentsMd": true
     },
     {
       "group": "agent-runtimes",
@@ -292,6 +300,14 @@
       "description": "Effect 官方 Agent 技能和版本迁移指南",
       "repo": "Effect-TS/skills",
       "url": "https://github.com/Effect-TS/skills"
+    },
+    {
+      "group": "agent-skills",
+      "name": "elephant-goldfish-model",
+      "description": "Google 的软件设计与独立评审插件，隔离起草上下文并核对设计与代码偏差",
+      "repo": "google/elephant-goldfish-model",
+      "url": "https://github.com/google/elephant-goldfish-model",
+      "agentsMd": true
     },
     {
       "group": "agent-skills",
@@ -872,6 +888,14 @@
       "description": "开源语义层与 GenBI 引擎，为 Agent 提供可信数据访问指引与取数能力",
       "repo": "Canner/WrenAI",
       "url": "https://github.com/Canner/WrenAI",
+      "agentsMd": true
+    },
+    {
+      "group": "backend",
+      "name": "layerfs",
+      "description": "为并行 Agent 提供分支工作区、提交、合并与去重存储的文件系统",
+      "repo": "Ephemeral-AI-Lab/layerfs",
+      "url": "https://github.com/Ephemeral-AI-Lab/layerfs",
       "agentsMd": true
     },
     {

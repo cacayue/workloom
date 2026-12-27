@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { SettingsRow, SettingsSection } from "@/components/ui/settings-primitives";
 import type { SettingsDiagnosticState, SystemSettingsState } from "./settings-types";
 import { downloadDrafts, previewDrafts, type TransferTargets } from "@/features/thread/draft-transfer";
@@ -31,7 +32,9 @@ function LocalDrafts({ targets, desktop }: { targets: TransferTargets; desktop: 
     setPreview(undefined);
   }
   return <SettingsRow title={t("transferTitle")} description={t(desktop ? "transferImportHint" : "transferExportHint")}
-    status={<output>{checking ? t("transferChecking") : preview ? t("transferPreview", preview.summary) : status}</output>}
+    status={<output>{checking
+      ? <DelayedFeedback>{t("transferChecking")}</DelayedFeedback>
+      : preview ? t("transferPreview", preview.summary) : status}</output>}
     control={!desktop ? <Button variant="outline" onClick={save}>{t("transferExport")}</Button>
       : preview ? <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => setPreview(undefined)}>{t("quitCancel")}</Button>

@@ -1,8 +1,8 @@
 import { eq, and, inArray, sql } from "drizzle-orm";
-import type { ThreadBinding, SendCommandInput } from "@workloom/contracts";
+import type { SendCommandInput } from "@workloom/contracts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import type { SqliteDb } from "../sqlite.ts";
-import { threads, threadEvents, threadInputs, runs } from "./schema.ts";
+import { conversationDeletions, projects, threads, threadEvents, threadInputs } from "./schema.ts";
 
 export interface AuthorizedReferenceCutoff {
   readonly maxEventRowId: number;
@@ -15,29 +15,24 @@ export interface AuthorizedReferenceCutoff {
   };
 }
 
-// A rebound source can still have native history from another checkout.
-export function referenceSource(db: SqliteDb, sourceId: string, target: ThreadBinding) {
-  const source = db.select({ title: threads.title, archivedAt: threads.archivedAt, settledAt: threads.settledAt,
-    projectId: threads.projectId, worktreeId: threads.worktreeId, readOnly: threads.readOnly, parentThreadId: threads.parentThreadId })
-    .from(threads).where(eq(threads.id, sourceId)).get();
-  if (!source || source.readOnly || source.parentThreadId !== null || source.projectId !== target.projectId || source.worktreeId !== target.worktreeId) return null;
-  const other = db.select({ id: runs.id }).from(runs).where(and(eq(runs.threadId, sourceId),
-    sql`(json_extract(${runs.firstContextJson}, '$.projectId') IS NOT ${target.projectId}
-      OR json_extract(${runs.firstContextJson}, '$.worktreeId') IS NOT ${target.worktreeId})`)).get();
-  return other ? null : { title: source.title, archivedAt: source.archivedAt, settledAt: source.settledAt, projectId: source.projectId, worktreeId: source.worktreeId };
+// A grant connects two thread IDs. Checkout bindings govern execution, not history.
+export function referenceSource(db: SqliteDb, sourceId: string) {
+  if (db.select().from(conversationDeletions).where(eq(conversationDeletions.threadId, sourceId)).get()) return null;
+  return db.select({ projectName: projects.name, title: threads.title, archivedAt: threads.archivedAt, settledAt: threads.settledAt,
+    projectId: threads.projectId, worktreeId: threads.worktreeId })
+    .from(threads).leftJoin(projects, eq(threads.projectId, projects.id)).where(eq(threads.id, sourceId)).get() ?? null;
 }
 
-export function checkReferences(db: SqliteDb, command: Pick<SendCommandInput, "threadId" | "references">, target: ThreadBinding) {
+export function checkReferences(db: SqliteDb, command: Pick<SendCommandInput, "threadId" | "references">) {
   for (const { threadId } of command.references ?? []) {
-    if (threadId === command.threadId || !referenceSource(db, threadId, target)) throw new RuntimeError("Thread:NotFound", threadId);
+    if (threadId === command.threadId || !referenceSource(db, threadId)) throw new RuntimeError("Thread:NotFound", threadId);
   }
 }
 
-export function hasReference(db: SqliteDb, targetId: string, inputId: string, sourceId: string, target: ThreadBinding) {
-  const row = db.select({ refs: threadInputs.referencesJson, binding: threadInputs.expectedBindingJson, status: threadInputs.status })
+export function hasReference(db: SqliteDb, targetId: string, inputId: string, sourceId: string) {
+  const row = db.select({ refs: threadInputs.referencesJson, status: threadInputs.status })
     .from(threadInputs).where(and(eq(threadInputs.threadId, targetId), eq(threadInputs.id, inputId))).get();
-  return row?.status !== "cancelled" && row?.binding?.projectId === target.projectId &&
-    row.binding.worktreeId === target.worktreeId && !!row.refs?.some(ref => ref.threadId === sourceId);
+  return row?.status !== "cancelled" && !!row?.refs?.some(ref => ref.threadId === sourceId);
 }
 
 /**
@@ -49,17 +44,15 @@ export function authorizedReferenceCutoff(
   db: SqliteDb,
   targetId: string,
   sourceId: string,
-  target: ThreadBinding,
   specificInputId?: string,
 ): AuthorizedReferenceCutoff | null {
   if (targetId === sourceId) return null;
-  const source = referenceSource(db, sourceId, target);
+  const source = referenceSource(db, sourceId);
   if (!source) return null;
 
   const rows = db.select({
     id: threadInputs.id,
     refs: threadInputs.referencesJson,
-    binding: threadInputs.expectedBindingJson,
     status: threadInputs.status,
     createdAt: threadInputs.createdAt,
     updatedAt: threadInputs.updatedAt,
@@ -74,8 +67,6 @@ export function authorizedReferenceCutoff(
 
   const matching = rows.filter(row =>
     row.status !== "cancelled" &&
-    row.binding?.projectId === target.projectId &&
-    row.binding.worktreeId === target.worktreeId &&
     !!row.refs?.some(ref => ref.threadId === sourceId),
   );
   if (!matching.length) return null;

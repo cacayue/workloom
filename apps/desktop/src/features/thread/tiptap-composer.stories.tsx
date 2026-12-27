@@ -74,7 +74,6 @@ function ComposerHarness({
   showDemoTrays = false,
   retryRecovers = false,
   layout = "standalone",
-  runningThreads = 0,
   runningMode,
 }: {
   policy?: "default" | "readonly" | "empty" | "previous";
@@ -84,7 +83,6 @@ function ComposerHarness({
   showDemoTrays?: boolean;
   retryRecovers?: boolean;
   layout?: "standalone" | "hero" | "docked";
-  runningThreads?: number;
   runningMode?: ComposerPrimaryActionMode;
 }) {
   const [text, setText] = useState(initialText);
@@ -155,8 +153,8 @@ function ComposerHarness({
         onRetryFiles={retryRecovers ? handleRetry : undefined}
         onSlashCommand={handleCommand}
         onSelectSkill={skill => setLastEvent(`已插入 Skill 胶囊：/${skill.name}（${skill.scope === "project" ? "项目" : "全局"}）`)}
-        onSubmit={submitted => {
-          setLastEvent(`已提交序列化纯文本：${submitted}`);
+        onSubmit={({ prompt }) => {
+          setLastEvent(`已提交序列化纯文本：${prompt}`);
           setText("");
         }}
         queueTray={
@@ -233,7 +231,6 @@ function ComposerHarness({
         <div className="flex h-dvh flex-col bg-canvas text-primary">
           <DraftHeroLayout
             active={layout === "hero"}
-            runningThreads={runningThreads}
             projectName={activeProject?.name}
             fallbackProject={SAMPLE_PROJECTS[0]}
             onSelectProject={selectProject}
@@ -300,7 +297,6 @@ export const DraftHeroCentered: Story = {
   },
 };
 
-export const DraftHeroRunning: Story = { args: { ...DraftHeroCentered.args, runningThreads: 2 } };
 
 export const DraftHeroGeneral: Story = {
   args: {

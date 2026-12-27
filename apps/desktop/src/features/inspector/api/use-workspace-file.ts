@@ -1,34 +1,73 @@
+import { api } from "@/api/orpc-client";
 import { useQuery } from "@tanstack/react-query";
 import { type ThreadBinding, workspaceFileReadResponseSchema, workspaceFileErrorResponseSchema } from "@workloom/contracts";
+import { isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { inferInspectorFileFormat, workspaceAssetUrl } from "@/lib/workspace-links";
 import type { InspectorFileContent } from "../types";
 
-export function useWorkspaceFile(threadId: string, binding: ThreadBinding, path?: string) {
-  const image = !!path && inferInspectorFileFormat(path) === "image";
+export async function readMemberBinding(parentId: string, childId: string, signal: AbortSignal): Promise<ThreadBinding | "denied" | null> {
+  try {
+    const detail = await api.threads.readMemberDetail({
+      params: { threadId: parentId, childThreadId: childId },
+    }, { signal });
+    if (detail.member.parentThreadId !== parentId || detail.member.childThreadId !== childId) return null;
+    if (isMemberDetailDenied(detail)) return "denied";
+    const { thread } = await api.threads.snapshot({
+      params: { threadId: childId },
+      query: { includeHistory: "false", includeInputs: "false" },
+    }, { signal });
+    if (thread.id !== childId || thread.parentThreadId !== parentId) return null;
+    const { projectId, worktreeId } = thread;
+    if (projectId === null) return worktreeId === null ? { projectId: null, worktreeId: null } : null;
+    return { projectId, worktreeId };
+  } catch (error) {
+    if (isMemberReadRejected(error)) return "denied";
+    throw error;
+  }
+}
+
+const loadFailed = { status: "error", errorCode: "LOAD_FAILED" } as const;
+class WorkspaceFileNetworkError extends Error {}
+
+export function useWorkspaceFile(threadId: string, binding: ThreadBinding | undefined, path?: string, runId?: string, memberVisitKey?: string) {
+  const canFetch = !!binding && !!path && threadId !== "__draft__";
+  const image = canFetch && inferInspectorFileFormat(path) === "image";
+  const snapshotQuery = runId ? `&${new URLSearchParams({ runId })}` : "";
   const query = useQuery({
-    queryKey: ["workspace-file", threadId, binding.projectId, binding.worktreeId, path],
-    enabled: !image && !!path && threadId !== "__draft__",
+    queryKey: ["workspace-file", threadId, binding?.projectId, binding?.worktreeId, runId ?? null, path, ...(memberVisitKey ? [memberVisitKey] : [])],
+    enabled: canFetch && !image,
+    networkMode: "always",
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    gcTime: 30 * 60 * 1000,
+    gcTime: memberVisitKey ? 0 : 30 * 60 * 1000,
     queryFn: async ({ signal }): Promise<InspectorFileContent> => {
-      const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/workspace-file?${new URLSearchParams({ path: path! })}`, { signal });
-      const body: unknown = await response.json();
-      if (response.ok) return { status: "ready", ...workspaceFileReadResponseSchema.parse(body) };
-      const error = workspaceFileErrorResponseSchema.parse(body);
-      return { status: "error", errorCode: error.code, errorMessage: error.message };
+      const params = new URLSearchParams({ path: path!, ...(runId && { runId }) });
+      const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/workspace-file?${params}`, { signal }).catch((error: unknown) => {
+        if (!signal.aborted && error instanceof TypeError) throw new WorkspaceFileNetworkError(error.message);
+        throw error;
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (response.ok) {
+        const file = workspaceFileReadResponseSchema.safeParse(body);
+        return file.success ? { status: "ready", ...file.data } : loadFailed;
+      }
+      const error = workspaceFileErrorResponseSchema.safeParse(body);
+      return error.success ? { status: "error", errorCode: error.data.code, errorMessage: error.data.message } : loadFailed;
     },
   });
-  const content: InspectorFileContent = query.isError || threadId === "__draft__"
-    ? { status: "error", errorCode: "LOAD_FAILED" } : query.data ?? { status: "loading" };
-  const payload: InspectorFileContent = path && threadId !== "__draft__"
-    ? image ? { status: "ready", imageUrl: workspaceAssetUrl(threadId, path, "workspace-image") + "&" + new URLSearchParams({ project: binding.projectId ?? "", worktree: binding.worktreeId ?? "" }) }
-      : { ...content, downloadUrl: workspaceAssetUrl(threadId, path, "workspace-file/download") } : content;
+  const content: InspectorFileContent = query.isError
+    ? !memberVisitKey && query.error instanceof WorkspaceFileNetworkError && query.data?.status === "ready"
+      ? { ...query.data, refreshFailed: true }
+      : loadFailed
+    : memberVisitKey && query.isFetching ? { status: "loading" } : query.data ?? { status: "loading" };
+  const payload: InspectorFileContent = canFetch
+    ? image ? { status: "ready", imageUrl: `${workspaceAssetUrl(threadId, path, "workspace-image")}${snapshotQuery}&${new URLSearchParams({ project: binding.projectId ?? "", worktree: binding.worktreeId ?? "" })}` }
+      : { ...content, downloadUrl: `${workspaceAssetUrl(threadId, path, "workspace-file/download")}${snapshotQuery}` } : content;
   return {
     content: payload,
     retry: () => {
-      if (path && threadId !== "__draft__") return query.refetch();
+      if (canFetch && !image) return query.refetch();
       return Promise.resolve(undefined);
     },
   };

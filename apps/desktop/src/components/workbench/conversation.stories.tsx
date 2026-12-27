@@ -41,21 +41,20 @@ export const RestartContinuation: Story = { args: { path: "/?threadId=refund" },
   await canvas.findByText("run-1", { selector: "code" });
 } };
 export const Approval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
-  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
+  await canvas.findByRole("group", { name: `${i18n.t("decisionSourceMain")} ${i18n.t("approvalRequest")}` });
   await canvas.findByRole("button", { name: i18n.t("approveOnce") });
 } };
 export const StopDuringApproval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
-  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
-  await canvas.findByText(i18n.t("approvalRequest"));
+  await canvas.findByRole("group", { name: `${i18n.t("decisionSourceMain")} ${i18n.t("approvalRequest")}` });
   await userEvent.click(await canvas.findByRole("button", { name: i18n.t("stopRun") }));
   await canvas.findByRole("button", { name: i18n.t("stopping") });
 } };
 export const RequiredInput: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => {
-  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
+  await canvas.findByRole("group", { name: `${i18n.t("decisionSourceMain")} ${i18n.t("answerRequest")}` });
   await canvas.findByRole("button", { name: storyOption });
 } };
 export const Responded: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
-  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
+  await canvas.findByRole("group", { name: `${i18n.t("decisionSourceMain")} ${i18n.t("approvalRequest")}` });
   const button = await canvas.findByRole("button", { name: i18n.t("approveOnce") });
   const removed = waitForElementToBeRemoved(button);
   await userEvent.click(button); await removed;
@@ -70,7 +69,7 @@ export const WorktreePicker: Story = { parameters: { scene: "sidebar" }, play: a
   await within(document.body).findByRole("menuitemradio", { name: /wt-1/ });
 } };
 export const AnswerSubmitted: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => {
-  await userEvent.click(await canvas.findByText(i18n.t("decisionParent")));
+  await canvas.findByRole("group", { name: `${i18n.t("decisionSourceMain")} ${i18n.t("answerRequest")}` });
   await userEvent.click(await canvas.findByRole("button", { name: storyOption }));
   await userEvent.type(canvas.getByRole("textbox", { name: storyQuestion }), "以结算凭证为准");
   const button = canvas.getByRole("button", { name: i18n.t("submitAnswers") });
@@ -117,7 +116,7 @@ export const ProjectsUnavailable: Story = { parameters: { fixture: { fault: { pa
 
 export const EditWhileQueued: Story = { args: { path: "/?threadId=refund" }, parameters: { scene: "sidebar", fixture: { queuedRun: true } },
   play: async ({ canvas }) => {
-    await canvas.findByRole("button", { name: i18n.t("queued") });
+    await canvas.findByRole("button", { name: i18n.t("phasePreparing") });
     await userEvent.type(canvas.getByRole("textbox", { name: i18n.t("composer") }), "Next draft");
     window.workbenchFixture!.pushEvent("refund", { type: "live.terminal", threadId: "refund", runId: "run-2", attemptId: "attempt-2" });
     await canvas.findByText(storyRunError);
@@ -130,3 +129,28 @@ export const ReclaimAfterDisconnect: Story = { args: { path: "/?threadId=refund"
 } }, play: async ({ canvas }) => {
   await canvas.findByRole("button", { name: i18n.t("stopRun") }, { timeout: 8000 });
 } };
+
+
+export const LiveTaskProgress: Story = {
+  parameters: { scene: "conversation", fixture: {
+    history: true, providers: providersByState, attempts: [historyAttempts],
+    plan: [
+      { step: "核对退款上限", status: "completed" },
+      { step: "检查导出凭证", status: "inProgress" },
+    ],
+  } },
+};
+
+const statusPreview: Story = {
+  args: { path: "/?threadId=refund" },
+};
+export const StatusRunning: Story = { ...statusPreview, parameters: { scene: "conversation", fixture: { liveClock: true } } };
+export const StatusPlan: Story = { ...statusPreview, parameters: { scene: "conversation", fixture: {
+  liveClock: true, attempts: [historyAttempts],
+  plan: [
+    { step: "核对退款上限", status: "completed" },
+    { step: "检查导出凭证", status: "inProgress" },
+  ],
+} } };
+export const StatusPreparing: Story = { ...statusPreview, parameters: { scene: "sidebar", fixture: { queuedRun: true, liveClock: true } } };
+export const StatusApproval: Story = { ...statusPreview, parameters: { scene: "approval", fixture: { liveClock: true } } };

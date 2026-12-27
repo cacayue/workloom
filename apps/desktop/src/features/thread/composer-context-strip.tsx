@@ -1,3 +1,4 @@
+import { useUnknownProjectLabel } from "./project-read-label";
 import { useThreadSettings } from "./thread-settings";
 import { PermissionMenu } from "./permission-toolbar";
 import { Menu } from "@base-ui/react/menu";
@@ -7,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { ComposerBranchControl } from "./composer-branch-control";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
@@ -28,12 +29,15 @@ interface MinimalBranchControl {
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 export interface ComposerContextStripProps {
   project: Project | undefined;
   projects: readonly Project[];
   projectsRead: boolean;
+  projectsFailed?: boolean | undefined;
+  projectsWaiting?: boolean | undefined;
   selectedProjectId: string | null | undefined;
   slots: readonly WorktreeSlotView[];
   slotsLoading: boolean;
@@ -45,6 +49,7 @@ export interface ComposerContextStripProps {
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
+  providerState?: "pending" | "failed" | undefined;
   onProject: (projectId: string | null) => void;
   onSlot: (worktreeId: string | null) => void;
   onMode: (mode: RuntimeMode) => void;
@@ -59,10 +64,12 @@ export function ComposerContextStrip(props: ComposerContextStripProps) {
 
 export function ContextRow(props: ComposerContextStripProps & { baseline?: RuntimeMode | undefined; projectDefault?: boolean }) {
   const {
-    project, projects, projectsRead, selectedProjectId, slots, selectedSlotId,
+    project, projects, projectsRead, projectsFailed = false, projectsWaiting = false, selectedProjectId, slots, selectedSlotId,
     contextDisabled, sending, onProject, onSlot, branchControl,
   } = props;
   const { t } = useTranslation("workbench");
+  const unknownProjectLabel = useUnknownProjectLabel(projectsRead, projectsFailed, projectsWaiting);
+  const projectLabel = project?.name ?? (selectedProjectId ? unknownProjectLabel : t("chooseProject"));
   const projectLocked = !!project && (branchControl?.locked || contextDisabled);
   const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
 
@@ -78,18 +85,18 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
           <Menu.Root>
             <Menu.Trigger
               title={project?.workspaceRoot}
-              aria-label={t("switchProject") + " · " + (project?.name ?? (selectedProjectId ? t("projectMissing") : t("chooseProject")))}
+              aria-label={projectLabel ? t("switchProject") + " · " + projectLabel : t("switchProject")}
               disabled={contextDisabled}
               render={<ComposerControl size="xs" className="max-w-[200px]" />}
             >
               <Folder className="shrink-0" aria-hidden="true" />
               <span data-i18n-preserve={project ? true : undefined} className="truncate">
-                {project?.name ?? (selectedProjectId ? t("projectMissing") : t("chooseProject"))}
+                {projectLabel}
               </span>
               <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
             </Menu.Trigger>
             <Menu.Portal>
-              <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
+              <ComposerPopupContent>{() => <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
                 <Menu.Popup
                   aria-label={t("switchProject")}
                   className={cn(popupStyle, "w-[min(304px,calc(100vw-24px))] p-1")}
@@ -112,7 +119,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
                     <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>
                   )}
                 </Menu.Popup>
-              </Menu.Positioner>
+              </Menu.Positioner>}</ComposerPopupContent>
             </Menu.Portal>
           </Menu.Root>
         )}
@@ -137,6 +144,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
             onSelectBranch={branchControl.onSelectBranch}
             onCreateBranch={branchControl.onCreateBranch}
             onRetry={branchControl.onRetry}
+            onOpenChange={branchControl.onOpenChange}
           />
         ) : null}
       </div>

@@ -7,6 +7,8 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 ## 职责与非职责
 
 [ProviderDriverRegistry](driver-registry.ts) 按驱动创建实例。[ProviderRegistry](provider-registry.ts) 查找启用实例、校验模型与选项并提供适配器。它不推进 Run/Attempt。空配置按驱动的 hasDefaultInstance 启用；已有实例按原 ID 和开关加载，缺失驱动补一个关闭项。列出关闭项不会触发首次探测。
+Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的不同路径。隔离草稿可预选项目技能；首发时按目标工作树重定位并复验，失败则回滚新工作树。已选标签随 `turn/start` 发送名称和路径；正文中的普通 $ 提及不推断路径。请求不代表模型已采用。
+
 
 ## 拥有的状态与唯一写入入口
 
@@ -15,6 +17,8 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 ## 依赖方向与外部契约
 
 [createCodexAdapter](codex/codex-adapter.ts) 实现 provider-core 的适配器契约。[resolveModel](provider-registry.ts) 按[快照策略](snapshot-policy.ts)取实例声明与适配器实现的交集，返回模型选择和 supportedRuntimeModes。launch 与 send 的权限裁决归 [runtime 的 prepare](../runtime/runtime-host.ts)。
+
+历史阅读按已绑定、启用的实例走只读入口，与执行选型分离。Codex 向原生 App Server 请求 `thread/read` 并核对线程 ID；相同实例、目录和可执行身份的首检与历史可共享正在建立的只读连接，启动执行会话仍走独占路径。Pi 在核对原生会话 ID 与目录后用只读 RPC 取 `get_entries`。两者不等模型、账号、额度或 Skill 首检；缺失和原生 RPC 错误仍由线程读层报告。活动回合优先使用原执行会话的实时历史。
 
 [派发](../runtime/run-dispatch.ts)在打开执行会话前刷新目标实例，按固定模型、档位和交互方式复核；记录投递意图后、启动原生回合前再次核对适配器身份与当前快照，不再启动探测。刷新中、超时、中断或缺少模式声明时不使用旧目录放权。界面刷新结束后重新读取 Host 目录，不直接采用可能迟到的刷新回包。探测成功不代表账号可完成模型请求。
 
@@ -44,6 +48,12 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 [驱动](pi/driver.ts)为每个活动线程启动独立的 [RPC 进程](pi/rpc.ts)，关闭扩展自动发现并显式加载[审批扩展](pi/policy.ts)。只读工具白名单和单次审批是客户端策略，不是系统沙箱。审批超过五分钟默认拒绝。完整访问仍受 Host 上限约束。
 
+[配置助手](configuration.ts)复用已选实例及其模型，在临时空目录执行受限的一轮请求。多轮上下文来自编辑器，不创建工作台 Thread、Run 或委派。完成和中断都释放进程作用域。
+
+- [Codex](codex/_internal/configuration.ts)使用独立 app-server 客户端、临时原生线程、空环境列表和只读策略。按注册名禁用 MCP，核对实际状态，禁用子代理和 Shell 等能力；收到额外授权请求即终止。无隔离能力时不转普通执行。
+- [Pi](pi/configuration.ts)关闭会话保存、工具、MCP、Skill 和上下文自动加载。权限扩展须确认活动工具为空，并拒绝全部工具调用。
+- Antigravity 的 ACP 配置仅声明审批或完全访问，未提供等价的隔离调用；保留手填，不换实例。
+
 [会话](pi/session.ts)按实例与线程隔离，在 Host 状态目录的 pi-sessions 下保存原生文件。读取历史不变更模型；恢复前检查文件头、工作目录和原生 ID，失败时不自动新建。[执行事件](pi/turn.ts)在 agent_settled 后结算同会话用量差值。Pi 的 message_end 可原样回显用户输入，包括形似 Skill 展开的 XML。当前没有独立的原生采用回执，已选 Skill 记为 unknown；命令可见、已请求和正文回显均不能确认采用。
 
 ## Antigravity ACP
@@ -59,3 +69,5 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 ## 上下文压缩观测能力
 
 各驱动通过 `ProviderCapabilities.compactionObservation` 诚实声明压缩观测层级并通过 `compaction.updated` 事件上报，由运行时落盘为 `context_compaction` 系统标记：Codex（`post_notification`，解析 `contextCompaction` 条目与 `thread/compacted`）、Pi（`post_notification`，区分 `auto_compaction_start` 与 `auto_compaction_end` 的完成/失败/取消）、Antigravity ACP（`unknown`，握手声明 `clientCapabilities.session.compaction` 并按实接收 `compaction_update`/`compaction_summary_chunk`，协议无信号时不伪造压缩完成）。
+
+Codex 普通会话的新建、恢复与分叉在请求中启用 `tools.update_plan.enabled`，不修改用户全局配置或配置编辑专用会话。工具是否调用由模型决定。`turn/plan/updated` 通过注册表匹配原生回合；ACP 的 plan、plan_update 和 plan_removed 在本次执行内合并结构化条目。两者以 turn.plan 更新当前尝试的实时快照，重新订阅读回最新计划。文件和 Markdown 提案不用于推算完成数，计划不作为工具执行或最终结果持久化。

@@ -138,6 +138,7 @@ function makeDelegationProvider() {
       await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
         ...turn, type: "message.updated", providerTurnId: turnId,
         providerSessionId: sessionByThread.get(turn.threadId)!.id, at: new Date().toISOString(),
+        lifecycle: { complete: true, stage: "answer" },
         message: { messageId: "msg-" + turnId, providerTurnId: turnId, role: "assistant", text: reportText },
       }));
       reportsByThread.set(turn.threadId, [...(reportsByThread.get(turn.threadId) ?? []), { turnId, text: reportText }]);
@@ -234,12 +235,21 @@ it("pins member steers across Runs and preserves uncertain delivery after parkin
     const path = "/api/threads/" + childThreadId;
     const snapshot = () => httpJson<{ throughSeq: number; inputs: { id: string; prompt: string }[] }>(url, path);
     const send = (body: object) => post("parent/follow-up", { childThreadId, ...body });
-    expect((await send({ commandId: "next", prompt: "Second" })).status).toBe(200);
+    const readParent = () => {
+      const member = provider.mountFor(childThreadId);
+      return mcpCall(member.endpointUrl, member.bearerToken, "agent_read_thread", { threadId: "parent", view: "rounds" });
+    };
+    const follow = { commandId: "next", prompt: "Second", references: [{ kind: "thread", threadId: "parent" }] };
+    expect((await readParent()).data.code).toBe("caller_not_authorized");
+    expect((await call("agent_follow_up", { ...follow, childThreadId })).data.code).toBe("caller_not_authorized");
+    expect((await readParent()).data.code).toBe("caller_not_authorized");
+    expect((await send(follow)).status).toBe(200);
     await provider.completeTurn(a);
     const b = await take();
     expect(b.threadId).toBe(childThreadId);
     expect(b.runId).not.toBe(a.runId);
     await waitFor(() => call("agent_ps", { boundRunId: b.runId }), r => r.data[0]?.status === "running");
+    expect((await readParent()).data).toMatchObject({ threadId: "parent", rounds: [expect.any(Object)] });
     const steer = { commandId: "correction", prompt: "Focus", deliveryMode: "steer", expectedRunId: a.runId };
     const before = (await snapshot()).body.inputs;
     expect(await send(steer)).toMatchObject({ status: 409, body: { error: { code: "Runtime:SteerUnavailable" } } });
@@ -556,7 +566,7 @@ it.each(["retired fields", "visibility and replay"])("checks shared Board %s", a
       if (scope === "root") {
         expect(mount.staticInstructions).not.toContain("handoff_read");
       } else {
-        expect(mount.staticInstructions).toContain("Never read other threads");
+        expect(mount.staticInstructions).toContain("a thread explicitly referenced by the user");
         expect(mount.staticInstructions).not.toContain("handoff_read");
         expect(mount.staticInstructions).not.toContain("handoff_transfer");
       }

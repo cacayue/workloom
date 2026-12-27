@@ -12,7 +12,6 @@ export interface DraftHeroLayoutProps {
   conversation: ReactNode;
   composerLead?: ReactNode;
   composer: ReactNode;
-  runningThreads?: number;
   projectName?: string | undefined;
   fallbackProject?: { id: string; name: string } | undefined;
   contextDisabled?: boolean;
@@ -26,7 +25,7 @@ export function DraftHeroLayout({
   conversation,
   composerLead,
   composer,
-  runningThreads = 0, projectName,
+  projectName,
   fallbackProject,
   contextDisabled = false,
   onSelectProject,
@@ -39,8 +38,14 @@ export function DraftHeroLayout({
   useLayoutEffect(() => {
     const el = anchorRef.current;
     if (!el) return;
-    const nextTop = el.getBoundingClientRect().top;
     const prev = prevRef.current;
+    // A normal conversation remount has no draft taking off. Its editor
+    // geometry is irrelevant to the promotion animation.
+    if (!active && (!prev?.active || !continuityId || prev.continuityId !== continuityId)) {
+      prevRef.current = null;
+      return;
+    }
+    const nextTop = el.getBoundingClientRect().top;
     prevRef.current = { active, continuityId, top: nextTop };
     if (active && el.parentElement) {
       const viewport = el.parentElement.parentElement!;
@@ -93,7 +98,7 @@ export function DraftHeroLayout({
       >
         <div className={cn("relative mx-auto w-full max-w-[760px]", active && "my-auto shrink-0")}>
           {active ? (
-            <div ref={briefRef}><LiveWorkspaceBrief {...{projectName, runningThreads, fallbackProject, contextDisabled, onSelectProject}} /></div>
+            <div ref={briefRef}><LiveWorkspaceBrief {...{projectName, fallbackProject, contextDisabled, onSelectProject}} /></div>
           ) : null}
 
           {!active ? composerLead : null}
@@ -108,14 +113,13 @@ export function DraftHeroLayout({
 }
 
 
-function LiveWorkspaceBrief({ projectName, runningThreads, fallbackProject, contextDisabled, onSelectProject }: Pick<DraftHeroLayoutProps, "runningThreads" | "projectName" | "fallbackProject" | "contextDisabled" | "onSelectProject">) {
+function LiveWorkspaceBrief({ projectName, fallbackProject, contextDisabled, onSelectProject }: Pick<DraftHeroLayoutProps, "projectName" | "fallbackProject" | "contextDisabled" | "onSelectProject">) {
   const { t } = useTranslation("workbench");
   return (<header className="min-w-0 pb-5 text-center [overflow-wrap:anywhere]">
               {!projectName && <span className="mx-auto mb-2 flex w-fit items-center gap-1.5 text-sm font-semibold tracking-[-0.025em] text-secondary"><Weave size={16} />Workloom</span>}
               <h1 className="text-balance text-heading tracking-tight text-primary sm:text-display">
                 {projectName ? t("draftHeadingInProject", { project: projectName }) : t("draftHeading")}
               </h1>
-              {projectName && !!runningThreads && <p className="mt-1 text-xs text-signal">{t("runningThreads", { count: runningThreads })}</p>}
               {projectName ? (
                 onSelectProject ? (
                   <button

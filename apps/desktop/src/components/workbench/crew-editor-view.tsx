@@ -1,3 +1,4 @@
+import type { AssistantRenderer } from "./configuration-assistant";
 import {
   saveCrewBodySchema,
   type AgentPresetSummary,
@@ -37,6 +38,9 @@ export interface CrewEditorDraftSnapshot {
 }
 
 export interface CrewEditorViewProps {
+  readonly catalogConfirmed?: boolean;
+  readonly onRetryCatalog?: (() => void) | undefined;
+  readonly renderAssistant?: AssistantRenderer;
   readonly mode: "create" | "edit";
   readonly editingCrew?: CrewSummary | undefined;
   readonly crewDetail?: CrewDetail | undefined;
@@ -59,9 +63,11 @@ export interface CrewEditorViewProps {
 }
 
 export function CrewEditorView({
+  catalogConfirmed = true, onRetryCatalog,
   mode,
   editingCrew,
   crewDetail,
+  renderAssistant,
   restoredDraft,
   onLoadCrew,
   presets,
@@ -132,10 +138,11 @@ export function CrewEditorView({
   }, [crewDetail, editingCrewId, loadError, onLoadCrew, tErr]);
 
   const presetById = useMemo(() => new Map(presets.map(p => [p.id, p])), [presets]);
-  const missingIds = useMemo(
+  const unresolvedIds = useMemo(
     () => selectedIds.filter(id => !presetById.has(id)),
     [presetById, selectedIds],
   );
+  const missingIds = catalogConfirmed ? unresolvedIds : [];
   const validPresets = useMemo(
     () => selectedIds.map(id => presetById.get(id)).filter((p): p is AgentPresetSummary => Boolean(p)),
     [presetById, selectedIds],
@@ -210,7 +217,7 @@ export function CrewEditorView({
   }
 
   async function submitSave() {
-    if (validPresets.length === 0 || missingIds.length > 0) return;
+    if (!catalogConfirmed || validPresets.length === 0 || unresolvedIds.length > 0) return;
     setSaveError(undefined);
     const body: SaveCrewBody = {
       ...(mode === "edit" && editingCrewId ? { id: editingCrewId } : {}),
@@ -308,9 +315,9 @@ export function CrewEditorView({
     );
   }
 
-  const canSubmit = !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
+  const canSubmit = catalogConfirmed && !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
 
-  return (
+  const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-xs">
         {needsDetail && (
@@ -335,6 +342,15 @@ export function CrewEditorView({
         {saveError && (
           <Banner tone="danger" role="alert">
             <span className="text-xs break-words">{saveError}</span>
+          </Banner>
+        )}
+
+        {!catalogConfirmed && (
+          <Banner tone="amber" role="alert">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>{t("crewEditorUnconfirmedPresets")}</span>
+              {onRetryCatalog && <Button size="xs" variant="outline" onClick={onRetryCatalog}>{t("crewCatalogRetry")}</Button>}
+            </div>
           </Banner>
         )}
 
@@ -497,6 +513,7 @@ export function CrewEditorView({
                   </label>
                 );
               })}
+              {renderAssistant && onCreatePresetForMissing && <p className="py-2 text-xs text-secondary">{t("assistSeparate")}</p>}
               {onCreatePresetForMissing && <Button disabled={saving} variant="outline"
                 onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
                 <Plus className="size-3.5" aria-hidden="true" />{t("inputNewPreset")}
@@ -542,4 +559,9 @@ export function CrewEditorView({
       </footer>
     </div>
   );
+  return renderAssistant ? renderAssistant(editor, { name, description, selectedIds }, patch => {
+    if (patch.name !== undefined) setName(patch.name);
+    if (patch.description !== undefined) setDescription(patch.description);
+    if (patch.selectedIds) setEditedIds(patch.selectedIds);
+  }) : editor;
 }

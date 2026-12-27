@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, lte, max } from "drizzle-orm";
-import type { BoardBlock, BoardRead, BoardView, BoardWrite } from "@workloom/contracts";
-import { BoardError, type WorkingBoardStore } from "../../shared/ports/working-board.ts";
+import { and, asc, eq, lte, max } from "drizzle-orm";
+import type { BoardBlock, BoardRead, BoardView, BoardWrite, ProposalResponseBody, ProposalResponseRecord, ProposalRevisionDelivery } from "@workloom/contracts";
+import { BoardError, type ProposalTargetCheck, type WorkingBoardStore } from "../../shared/ports/working-board.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { authorizeBoard, boardScope, latestUserInput, locate, mayReadSource, visible, type BoardScope } from "./board-access.ts";
 import { boardRevisions as ledger } from "./schema.ts";
 import { boardCursor } from "./board-cursor.ts";
-import { appendThreadEvent } from "./thread-events.ts";
+import { appendThreadEvent, proposalResponseProjection } from "./thread-events.ts";
 
 // Read only the latest body of each block, including for the caller's previous cursor.
 function heads(db: SqliteDb, rootId: string, through?: number) {
@@ -86,11 +86,71 @@ function audience(scope: BoardScope, input: BoardWrite, previous?: BoardBlock) {
   return { visibility, memberThreadIds: members };
 }
 
+function buildProposalHistory(db: SqliteDb, scope: BoardScope, all: Heads): Record<string, BoardBlock[]> {
+  const history: Record<string, BoardBlock[]> = {};
+  const proposalHeads = [...all.values()].filter(({ block }) => block.kind === "proposal" && visible(scope, block));
+  if (!proposalHeads.length) return history;
+  for (const { block: head } of proposalHeads) {
+    const rows = db.select({ block: ledger.block }).from(ledger)
+      .where(and(eq(ledger.rootId, scope.rootId), eq(ledger.blockId, head.blockId)))
+      .orderBy(asc(ledger.revision)).all();
+    const revisions: BoardBlock[] = [];
+    for (const row of rows) {
+      if (row.block.kind !== "proposal" || !visible(scope, row.block)) continue;
+      const isHead = row.block.revision === head.revision;
+      const projected = project(scope, { ...row.block, superseded: isHead ? head.superseded : true }, all);
+      revisions.push(projected);
+    }
+    if (revisions.length > 0) history[head.blockId] = revisions;
+  }
+  return history;
+}
+
+function checkProposalTarget(
+  db: SqliteDb,
+  threadId: string,
+  blockId: string,
+  input: ProposalResponseBody,
+): (ProposalTargetCheck & { scope: BoardScope }) {
+  const scope = boardScope(db, threadId);
+  if (!scope || scope.viewer !== scope.rootId) throw new BoardError("caller_not_authorized");
+  const existing = proposalResponseProjection(db, scope.rootId);
+  const replay = existing.find(item => item.blockId === blockId && item.requestKey === input.requestKey);
+  if (replay) {
+    if (replay.revision !== input.revision || replay.action !== input.action || replay.note !== input.note) {
+      throw new BoardError("request_key_conflict");
+    }
+    return { kind: "replay", record: replay, scope };
+  }
+  const all = heads(db, scope.rootId);
+  const current = requireBlock(scope, all, blockId);
+  if (current.kind !== "proposal") throw new BoardError("invalid_arguments");
+  if (current.superseded || current.revision !== input.revision) throw new BoardError("revision_conflict");
+  // Once a proposal revision is confirmed, reject any new confirm or revision request on that revision.
+  if (existing.some(item => item.blockId === blockId && item.revision === input.revision && item.action === "confirmed")) {
+    throw new BoardError("already_confirmed");
+  }
+  return { kind: "ready", block: current, scope };
+}
+
 export function createBoardStore(db: SqliteDb): WorkingBoardStore {
   return {
     view: threadId => withReadTx(db.$client, () => {
       const scope = boardScope(db, threadId);
-      return scope && view(db, scope, {});
+      if (!scope) return null;
+      const base = view(db, scope, {});
+      const all = heads(db, scope.rootId);
+      const proposalHistory = buildProposalHistory(db, scope, all);
+      const hasHistory = Object.keys(proposalHistory).length > 0;
+      const visibleProposals = new Set(Object.keys(proposalHistory));
+      const proposalResponses = scope.viewer === scope.rootId
+        ? proposalResponseProjection(db, scope.rootId).filter(item => visibleProposals.has(item.blockId))
+        : [];
+      return {
+        ...base,
+        ...(hasHistory && { proposalHistory }),
+        ...(proposalResponses.length > 0 && { proposalResponses }),
+      };
     }),
     read: (caller, query) => withReadTx(db.$client, () => {
       const scope = authorizeBoard(db, caller);
@@ -138,6 +198,28 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
           appendThreadEvent(tx, member, { kind: "boardChanged" }, at);
       }
       return { status: "written", blockId, revision, cursor };
+    }),
+    proposalTarget: (threadId, blockId, input) => withReadTx(db.$client, () => {
+      const checked = checkProposalTarget(db, threadId, blockId, input);
+      return checked.kind === "replay"
+        ? { kind: "replay", record: checked.record }
+        : { kind: "ready", block: checked.block };
+    }),
+    respondProposal: (threadId, blockId, input, at, delivery?: ProposalRevisionDelivery) => withWriteTx(db, tx => {
+      const checked = checkProposalTarget(tx, threadId, blockId, input);
+      if (checked.kind === "replay") return checked.record;
+      const record: ProposalResponseRecord = {
+        blockId,
+        revision: input.revision,
+        action: input.action,
+        requestKey: input.requestKey,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+        decidedAt: at,
+        ...(input.action === "revision_requested" && delivery ? { delivery } : {}),
+      };
+      appendThreadEvent(tx, checked.scope.rootId, { kind: "proposalResponded", response: record }, at);
+      appendThreadEvent(tx, checked.scope.rootId, { kind: "boardChanged" }, at);
+      return record;
     }),
   };
 }

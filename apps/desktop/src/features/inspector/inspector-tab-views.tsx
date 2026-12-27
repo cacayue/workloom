@@ -3,16 +3,13 @@ import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   Copy,
-  FolderTree,
   GitCompareArrows,
-  Globe,
   RefreshCw,
   ShieldAlert,
-  Terminal,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { cn } from "@/lib/cn";
 import type {
   InspectorBrowserTab,
@@ -148,22 +145,9 @@ function FileErrorState({
 export function EmptyLauncher({
   onQuickLaunch,
 }: {
-  readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
+  readonly onQuickLaunch?: (() => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const items: readonly {
-    key: "files" | "diff" | "browser" | "terminal";
-    kbd: string;
-    title: string;
-    desc: string;
-    icon: typeof FolderTree;
-    badge?: string;
-  }[] = [
-    { key: "files", kbd: "F", title: t("inspectorLauncherFilesTitle"), desc: t("inspectorLauncherFilesDesc"), icon: FolderTree },
-    { key: "diff", kbd: "D", title: t("inspectorLauncherDiffTitle"), desc: t("inspectorLauncherDiffDesc"), icon: GitCompareArrows },
-    { key: "browser", kbd: "B", title: t("inspectorLauncherBrowserTitle"), desc: t("inspectorLauncherBrowserDesc"), icon: Globe, badge: t("inspectorLauncherSoon") },
-    { key: "terminal", kbd: "T", title: t("inspectorLauncherTerminalTitle"), desc: t("inspectorLauncherTerminalDesc"), icon: Terminal, badge: t("inspectorLauncherSoon") },
-  ];
 
   return (
     <div className="flex h-full flex-col justify-center p-5">
@@ -172,29 +156,19 @@ export function EmptyLauncher({
           <h3 className="text-sm font-semibold text-primary">{t("inspectorLauncherTitle")}</h3>
           <p className="text-xs text-secondary">{t("inspectorLauncherHint")}</p>
         </div>
-        <div className="space-y-1.5">
-          {items.map(item => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => onQuickLaunch?.(item.key)}
-                className="motion-interactive flex w-full cursor-pointer items-center gap-3 rounded-md border border-hairline bg-surface px-3 py-2.5 text-left hover:border-strong hover:bg-hover"
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-medium text-primary">{item.title}</span>
-                    {item.badge && <Badge tone="neutral">{item.badge}</Badge>}
-                  </div>
-                  <p className="truncate text-[11px] text-muted">{item.desc}</p>
-                </div>
-                <Kbd>{item.kbd}</Kbd>
-              </button>
-            );
-          })}
-        </div>
+        {onQuickLaunch && (
+          <button
+            type="button"
+            onClick={onQuickLaunch}
+            className="motion-interactive flex w-full cursor-pointer items-center gap-3 rounded-md border border-hairline bg-surface px-3 py-2.5 text-left hover:border-strong hover:bg-hover"
+          >
+            <GitCompareArrows aria-hidden="true" className="size-4 shrink-0 text-secondary" />
+            <span className="min-w-0">
+              <span className="block text-xs font-medium text-primary">{t("inspectorLauncherDiffTitle")}</span>
+              <span className="block text-[11px] text-muted">{t("inspectorLauncherDiffDesc")}</span>
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -237,15 +211,17 @@ export function FileTabBody({
   onRetry,
   onCopy,
   renderMarkdown,
+  renderStaticHtml,
 }: {
   readonly tab: InspectorFileTab;
   readonly payload: InspectorFileContent | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onCopy?: (() => void) | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
+  readonly renderStaticHtml?: ((source: string) => ReactNode) | undefined;
 }) {
   if (!payload || payload.status === "loading") {
-    return <FileLoadingSkeleton />;
+    return <DelayedFeedback><FileLoadingSkeleton /></DelayedFeedback>;
   }
   if (payload.status === "error") {
     return (
@@ -263,6 +239,19 @@ export function FileTabBody({
   const content = payload.content ?? "";
 
   if (tab.format === "html" && tab.viewMode === "preview") {
+    const forceStatic = Boolean(tab.staticPreview || tab.originRunId || tab.sourceThreadId || payload.snapshotRunId);
+    if (forceStatic) {
+      if (renderStaticHtml) return <>{renderStaticHtml(content)}</>;
+      return (
+        <iframe
+          title={tab.title}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;"><pre>${content.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</pre>`}
+          className="block h-full w-full border-0 bg-white"
+        />
+      );
+    }
     if (payload.previewUrl) {
       return (
         <iframe

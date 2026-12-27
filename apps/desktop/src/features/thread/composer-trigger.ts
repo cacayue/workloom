@@ -74,7 +74,8 @@ export interface ComposerFileCandidate {
 
 export type ComposerFileSearchState =
   | { readonly status: "unbound" }
-  | { readonly status: "loading" }
+  | { readonly status: "loading"; readonly message?: string }
+  | { readonly status: "projects-pending"; readonly visible: boolean }
   | { readonly status: "ready"; readonly items: readonly ComposerFileCandidate[] }
   | { readonly status: "empty" }
   | { readonly status: "error"; readonly message: string };
@@ -98,53 +99,28 @@ export const defaultSlashCommands = (t: TFunction<"workbench">): readonly Compos
   { id: "model", name: "/model", description: t("modelDescription"), routing: "local" },
 ];
 
-/**
- * Detects an active `@` file mention, leading `/` command+skill menu, or `$` skill mention.
- * - `/` only triggers at the start of the entire document (optional leading spaces).
- * - `@` triggers at line start or after whitespace.
- * - `$` triggers at line start or after whitespace when not followed by a digit (avoids `$100`).
- */
+/** Only a leading slash can run commands. Inline slashes use the skill picker. */
 export function detectComposerTrigger(
   textBeforeCursor: string,
   cursorPos: number,
   isAtDocumentStartLine: boolean,
 ): ComposerTriggerMatch | null {
-  if (isAtDocumentStartLine) {
-    const commandMatch = /^\s*(\/[^\s]*)$/.exec(textBeforeCursor);
-    if (commandMatch?.[1]) {
-      const token = commandMatch[1];
-      return {
-        kind: "command",
-        query: token.slice(1),
-        from: cursorPos - token.length,
-        to: cursorPos,
-      };
-    }
-  }
+  const match = /(?:^|[\s\p{Script=Han}，。！？：；、（“])([@/$])([^\s]*)$/u.exec(textBeforeCursor);
+  if (!match) return null;
 
-  const skillMatch = /(?:^|\s)(\$(?!\d)[^\s]*)$/.exec(textBeforeCursor);
-  if (skillMatch?.[1]) {
-    const token = skillMatch[1];
-    return {
-      kind: "skill",
-      query: token.slice(1),
-      from: cursorPos - token.length,
-      to: cursorPos,
-    };
-  }
+  const [, prefix, query] = match;
+  if (prefix === "$" && /^\d/.test(query)) return null;
+  if (prefix === "/" && query.includes("/")) return null;
 
-  const fileMatch = /(?:^|\s)(@[^\s]*)$/.exec(textBeforeCursor);
-  if (fileMatch?.[1]) {
-    const token = fileMatch[1];
-    return {
-      kind: "file",
-      query: token.slice(1),
-      from: cursorPos - token.length,
-      to: cursorPos,
-    };
-  }
-
-  return null;
+  const length = query.length + 1;
+  const leadingSlash = prefix === "/" && isAtDocumentStartLine &&
+    /^[ \t]*$/.test(textBeforeCursor.slice(0, -length));
+  return {
+    kind: prefix === "@" ? "file" : leadingSlash ? "command" : "skill",
+    query,
+    from: cursorPos - length,
+    to: cursorPos,
+  };
 }
 
 /* formatFileMentionToken re-exported from @workloom/contracts */

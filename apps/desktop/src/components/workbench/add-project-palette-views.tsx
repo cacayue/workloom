@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CommandPaletteGroup, CommandPaletteItem } from "@/components/ui/command-palette";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import {
   ensureTrailingSeparator,
   type DirectoryBrowseEntry,
@@ -120,7 +121,11 @@ export function BrowsePanel({
 }) {
   const { t } = useTranslation("workbench");
   if (isStale) {
-    return <output className="block px-3 py-4 text-xs text-muted">{t("paletteLoadingDirs")}</output>;
+    return (
+      <DelayedFeedback>
+        <output className="block px-3 py-4 text-xs text-muted">{t("paletteLoadingDirs")}</output>
+      </DelayedFeedback>
+    );
   }
   if (failed) {
     return (

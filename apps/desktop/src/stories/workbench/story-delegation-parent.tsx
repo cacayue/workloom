@@ -2,10 +2,9 @@ import type { DelegationResultView, DelegationSummary, ModelSelection, Project, 
 import { useState } from "react";
 import type { ComposerAgentCandidate, ComposerFileSearchState } from "@/features/thread/composer-trigger";
 import { DelegationConversation, type DelegationEvent } from "@/features/thread/delegation-inline-card";
-import { extractPromptFragments } from "@/features/thread/composer-ergonomics";
 import { UnifiedComposer, type UnifiedComposerTeamTrigger } from "@/features/thread/composer";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
-import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
+import type { ComposerSubmission, TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import type { DelegationRequests } from "@/lib/delegation-format";
 
 export interface StoryDelegationParentProps {
@@ -51,9 +50,8 @@ export function StoryDelegationParent({
   const [selection, setSelection] = useState(model);
   const [modelOpen, setModelOpen] = useState(false);
 
-  function submit(_invert: boolean, prompt = draft.text) {
+  function submit({ prompt, promptFragments }: ComposerSubmission) {
     if (!prompt.trim() || !selection || !onSend) return;
-    const promptFragments = draft.doc ? extractPromptFragments(draft.doc) : undefined;
     onSend(prompt, promptFragments, selection);
     setDraft({ text: "" });
   }
@@ -91,7 +89,7 @@ export function StoryDelegationParent({
             fileState,
             agents,
             onChange: (text, doc) => setDraft({ text, doc }),
-            onSubmit: (_, invert) => submit(!!invert),
+            onSubmit: submit,
           }}
           picker={{
             providers,
@@ -103,7 +101,7 @@ export function StoryDelegationParent({
             loading: false,
             capabilities: { preference: "queue", changePreference: () => {}, restore: value => value },
           }}
-          primary={{ mode: !onSend || !draft.text.trim() ? "blocked" : "send", canSteer: false, onAction: submit }}
+          primary={{ mode: !onSend || !draft.text.trim() ? "blocked" : "send", canSteer: false }}
           context={{
             project,
             projects: project ? [project] : [],

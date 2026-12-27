@@ -11,13 +11,15 @@ const rowActionStyle = "motion-crossfade absolute pointer-events-none group-hove
 
 export function SidebarTime({ value }: { value: string }) {
   const { t, i18n } = useTranslation("workbench");
-  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-[10.5px] text-muted group-hover:invisible group-focus-within:invisible">
+  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-[10.5px] text-muted group-hover:invisible group-has-[:focus-visible]:invisible">
     {formatTime(value, i18n.language, t("now"))}
   </time>;
 }
 
+let formatter: { locale: string; relative: Intl.RelativeTimeFormat } | undefined;
 function formatTime(value: string, locale: string, now: string) {
-  const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" });
+  if (formatter?.locale !== locale) formatter = { locale, relative: new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" }) };
+  const relativeTime = formatter.relative;
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
   if (minutes < 1) return now;
   if (minutes < 60) return relativeTime.format(-minutes, "minute");
@@ -76,18 +78,17 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   );
 }
 
-export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle, intentProps }: {
+export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle }: {
   thread: ThreadSummary;
   project: string | undefined;
   active: boolean;
   settling?: boolean;
   onOpen: () => void;
   onUnsettle?: () => void;
-  intentProps?: React.HTMLAttributes<HTMLButtonElement>;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const title = thread.title;
-  const button = <button {...intentProps}
+  const button = <button
     type="button"
     aria-current={active ? "true" : undefined}
     title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}

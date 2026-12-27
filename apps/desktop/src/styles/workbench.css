@@ -163,14 +163,16 @@
   }
 
   /* 4. Presence */
-  .motion-enter {
-    transition-property: opacity, translate;
-    transition-duration: var(--motion-normal);
-    transition-timing-function: var(--ease-out);
+  @media (prefers-reduced-motion: no-preference) {
+    .motion-enter {
+      transition-property: opacity, translate;
+      transition-duration: 240ms;
+      transition-timing-function: var(--ease-out);
 
-    @starting-style {
-      opacity: 0;
-      translate: 0 4px;
+      @starting-style {
+        opacity: 0;
+        translate: 0 6px;
+      }
     }
   }
 
@@ -235,16 +237,6 @@
   .motion-width,
   .motion-chevron {
     transition: none;
-  }
-
-  .motion-enter {
-    transition-property: opacity;
-    transition-duration: var(--motion-instant);
-
-    @starting-style {
-      opacity: 0;
-      translate: 0 0;
-    }
   }
 
   .motion-pop {
@@ -342,11 +334,26 @@ details[open] > .settings-fold::after {
   rotate: 225deg;
 }
 
+.review-fold > summary {
+  list-style: none;
+}
+
+.review-fold > summary::before {
+  content: "›";
+  @apply mr-2 inline-block;
+}
+
+.review-fold[open] > summary::before {
+  rotate: 90deg;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .review-fold:not([data-motion-suppressed="true"] *),
   details:has(> .settings-fold):not([data-motion-suppressed="true"] *) {
     interpolate-size: allow-keywords;
 
-    & > .settings-fold::after {
+    & > .settings-fold::after,
+    & > summary::before {
       transition: rotate var(--motion-normal) var(--ease-out);
     }
 
@@ -361,6 +368,41 @@ details[open] > .settings-fold::after {
     &[open]::details-content {
       height: auto;
       opacity: 1;
+    }
+  }
+}
+
+@keyframes review-sweep {
+  to {
+    background-position: 0 0;
+  }
+}
+@supports (background-clip: text) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .review-action {
+      background: linear-gradient(
+          105deg,
+          var(--color-secondary) 38%,
+          var(--color-primary) 50%,
+          var(--color-secondary) 62%
+        )
+        100% 0 / 300% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: review-sweep 1.8s linear infinite;
+    }
+  }
+}
+
+/* The browser interpolates opacity between packets without another Markdown render. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-stream-growth] [data-stream-glyph],
+  [data-stream-growth] :is(h2, h3, h4, h5, h6) {
+    transition-property: opacity;
+    transition-duration: 300ms;
+    transition-timing-function: ease-out;
+    @starting-style {
+      opacity: 0;
     }
   }
 }

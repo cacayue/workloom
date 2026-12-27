@@ -9,7 +9,7 @@ import { clock, elapsed, stageName, type Observation } from "./run-evidence";
 const primary = new Set(["admission", "preflight", "session_resume", "session_open", "session_reuse", "context",
   "dispatch", "dispatch_failed", "tool", "approval", "member_wait", "user_input", "settlement", "compaction"]);
 const wait = new Set(["approval", "user_input", "member_wait"]);
-const tracks = "grid grid-cols-[6.25rem_minmax(0,1fr)_4.5rem] items-center gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_6rem]";
+const tracks = "grid grid-cols-[6.25rem_minmax(0,1fr)_5.25rem] items-center gap-2 @min-[28rem]:grid-cols-[9rem_minmax(0,1fr)_6rem]";
 
 function Rail({ item, min, max }: { item: Observation; min: number; max: number }) {
   const { t } = useTranslation("workbench");
@@ -83,7 +83,7 @@ export function RunTimeline({ page, observations }: { page: RunDetailsPage; obse
   const tools = page.timings.filter(row => row.stage === "tool");
   const missing = t(page.hasMore ? "inspectNotLoaded" : "inspectNotMeasured");
   const visible = page.clickToVisible;
-  return <div className="space-y-4">
+  return <div className="@container space-y-4">
     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-hairline pb-3 text-meta text-secondary">
       <div><dt>{t("inspectWait")}</dt>
         <dd className="mt-1 text-heading text-primary">
@@ -113,7 +113,7 @@ export function RunTimeline({ page, observations }: { page: RunDetailsPage; obse
     {observations.some(e => primary.has(e.point.stage) && e.point.source !== "desktop")
       ? [...clocks].map(([generation, events], i) => <ClockTracks key={generation} events={events} index={clocks.size > 1 ? i + 1 : 0} />)
       : <p className="text-body text-secondary">{t(page.hasMore ? "inspectContinueReading" : "inspectNoTiming")}</p>}
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-hairline pt-4 text-meta text-secondary sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-hairline pt-4 text-meta text-secondary @min-[28rem]:grid-cols-4">
       {["activity", "first_token", "first_text", "visible"].map(stage => {
         const matches = observations.filter(e => e.point.stage === stage);
         return <div key={stage}>

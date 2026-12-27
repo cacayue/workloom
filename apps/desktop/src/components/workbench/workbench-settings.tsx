@@ -1,3 +1,4 @@
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/dialog";
@@ -9,7 +10,7 @@ import {
   type ThreadSummary,
   type SettingsSnapshot,
 } from "@workloom/contracts";
-import { apiQuery } from "@/api/orpc-client";
+import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { SettingsModal } from "@/components/workbench/settings-shell";
 import { savedModelPreferences } from "./saved-model-preferences";
 import type {
@@ -17,16 +18,21 @@ import type {
   SettingsPageCallbacks,
   SettingsSectionId,
 } from "@/components/workbench/settings-types";
-import { useHostStatus } from "@/features/host/api";
+import { healthQueryOptions, useHostStatus } from "@/features/host/api";
 import type { InstanceControls } from "./provider-instance-controls";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
 import { providersQueryOptions } from "@/features/providers/api/queries";
 import { projectCommands, projectsQuery } from "@/features/thread/api";
 import { useWorkspaceBranches } from "@/features/thread/use-workspace-branches";
 import { useUiStore } from "@/stores/ui-store";
+import type { useThreadIndex } from "@/features/thread/thread-index";
 import type { useSettings } from "@/features/settings/use-settings";
 
-type Props = { projects: readonly Project[]; rows: readonly ThreadSummary[] };
+type Props = {
+  projectList: Pick<ReturnType<typeof useThreadIndex>["projectList"], "data" | "isError" | "refetch">;
+  projectsWaiting: boolean;
+  rows: readonly ThreadSummary[];
+};
 function general(
   s: Pick<
     SettingsSnapshot["settings"],
@@ -50,7 +56,7 @@ export function WorkbenchSettings({
   settings,
   ...props
 }: Props & { settings: ReturnType<typeof useSettings> }) {
-  const { t } = useTranslation(["settings", "workbench"]);
+  const { t } = useTranslation("settings");
   const open = useUiStore((s) => s.settingsOpen);
   const { snapshot, change } = settings;
   if (!open) return null;
@@ -62,9 +68,9 @@ export function WorkbenchSettings({
         title={t("title")}
         closeLabel={t("close")}
       >
-        <output>
-          {snapshot.error?.message ?? t("workbench:loadingInstances")}
-        </output>
+        {snapshot.error ? <p role="alert">{snapshot.error.message}</p> : (
+          <DelayedFeedback><output>{t("loadingSettings")}</output></DelayedFeedback>
+        )}
         {snapshot.error && (
           <button onClick={() => void snapshot.refetch()}>
             {t("diagnosticReload")}
@@ -75,18 +81,22 @@ export function WorkbenchSettings({
   return (
     <OpenSettings
       {...props}
+      snapshot={snapshot}
       data={snapshot.data}
       change={change}
     />
   );
 }
 function OpenSettings({
-  projects,
+  projectList,
+  projectsWaiting,
   rows,
   data,
+  snapshot,
   change,
 }: Props & {
   data: SettingsSnapshot;
+  snapshot: ReturnType<typeof useSettings>["snapshot"];
   change: ReturnType<typeof useSettings>["change"];
 }) {
   const { t } = useTranslation("workbench");
@@ -98,7 +108,9 @@ function OpenSettings({
   const [selectedId, setSelectedId] = useState(
     ui.settingsTarget?.projectId,
   );
-  const id = selectedId ?? projects.find(p => p.status === "active")?.id ?? projects[0]?.id ?? "";
+  const projects = projectList.data ?? [];
+  const defaultProjectId = projects.find(p => p.status === "active")?.id ?? projects[0]?.id ?? "";
+  const id = selectedId ?? defaultProjectId;
   const branches = useWorkspaceBranches(projects.find((p) => p.id === id));
   function select(next: string) {
     branches.remove.reset();
@@ -130,12 +142,13 @@ function OpenSettings({
     action.mutate(async () => {
       const updated = await f();
       const previous = projects.find((p) => p.id === updated.id);
-      if (previous && previous.status !== updated.status)
-        select(
-          projects.find(
-            (p) => p.id !== updated.id && p.status === previous.status,
-          )?.id ?? updated.id,
-        );
+      if (previous && previous.status !== updated.status) {
+        const next = projects.find(
+          (p) => p.id !== updated.id && p.status === previous.status,
+        )?.id ?? updated.id;
+        // A completed project action must not take over a newer selection.
+        setSelectedId(current => (current ?? defaultProjectId) === updated.id ? next : current);
+      }
       await client.invalidateQueries({ queryKey: projectsQuery().queryKey });
     });
   const s = data.settings;
@@ -173,7 +186,7 @@ function OpenSettings({
     drivers,
     refresh: id => refresh.mutate(id),
     feedback: Object.fromEntries(instances
-      .filter(i => !refresh.isIdle && i.enabled && (!refresh.variables || refresh.variables === i.instanceId))
+      .filter(i => !refresh.isIdle && i.enabled && refresh.variables === i.instanceId)
       .map(i => [i.instanceId, refresh.isPending ? "pending" : refresh.isError ? "failed" : "success"])),
   };
   const saved = savedModelPreferences(s, update);
@@ -200,12 +213,24 @@ function OpenSettings({
     scratch: "storageScratchDesc",
     worktrees: "storageWorktreesDesc",
   } as const;
-  const message = error ?? action.error ?? branches.remove.error ?? (section === "providers" ? refresh.error ?? catalog.error
+  const removal = branches.remove.variables?.projectId === id ? branches.remove : undefined;
+  const offline = hostStatus === "offline";
+  const reloadFailed = change.isError && change.variables === "reload";
+  const message = (reloadFailed ? null : error) ?? action.error ?? (section === "providers" ? catalog.error
     : section === "system" ? storage.error : null);
+  const offlineDuplicate = (cause: unknown) => offline && cause instanceof ApiClientError && cause.errorInfo.code === "Client:NetworkError";
   return (
     <SettingsModal
-      pending={busy || refresh.isPending || action.isPending || branches.remove.isPending}
-      feedback={message?.message}
+      pending={busy || action.isPending || !!removal?.isPending}
+      feedback={offlineDuplicate(message) ? undefined : message?.message}
+      refreshIssue={offline || snapshot.isError || reloadFailed ? {
+        kind: offline ? "offline" : "stale",
+        retry: () => {
+          if (offline) void client.refetchQueries({ queryKey: healthQueryOptions().queryKey });
+          if (reloadFailed) update("reload");
+          else void snapshot.refetch();
+        },
+      } : undefined}
       open
       onOpenChange={ui.setSettingsOpen}
       activeSection={section}
@@ -244,6 +269,10 @@ function OpenSettings({
       }}
       workspacePolicy={s}
       selectedProjectId={id}
+      initialProjectScope={selectedId !== undefined}
+      projectRead={projectList.data ? undefined : projectList.isError
+        ? { state: "failed", retry: () => void projectList.refetch() }
+        : { state: "pending", visible: projectsWaiting }}
       projects={projects.map((project) => {
         const running = rows.filter(
           (r) => r.projectId === project.id && r.activeRun,
@@ -256,15 +285,17 @@ function OpenSettings({
           busySlots: new Set(running.flatMap((r) => r.worktreeId ?? [])),
           ...(project.id === id && { dirtySlots: new Set(
             branches.slots.data?.filter((sl) => sl.dirty).map((sl) => sl.id),
-          ),
+          ), }),
           projectGit: branches.overview.data,
-          slotsStatus: branches.slots.isPending
-            ? t("worktreesLoading")
-            : (branches.slots.error?.message ??
-              (branches.remove.data?.branchPreservedReason === "unmerged"
-                ? t("workspaceKeptBranch")
-                : "")),
-          actionError: message?.message }),
+          ...(project.id === id && {
+            slotsStatus: removal?.isSuccess
+              ? t(removal.data.branchPreservedReason === "unmerged" ? "workspaceKeptBranch" : "workspaceCleanSucceeded")
+              : branches.slots.isFetching && !branches.slots.isError && !branches.slots.data ? t("worktreesLoading") : undefined,
+            slotsPending: branches.slots.isError || !!removal?.isPending || (!!removal?.isSuccess && branches.slots.isFetching),
+            slotsReadFailure: branches.slots.isError && !offline
+              ? { hasPrevious: !!branches.slots.data, retry: () => void branches.slots.refetch() } : undefined,
+            actionError: offlineDuplicate(removal?.error) ? undefined : removal?.error?.message,
+          }),
         };
       })}
       system={{
@@ -326,7 +357,7 @@ function OpenSettings({
         onArchiveProject: (id) =>
           projectAction(() => projectCommands.archive(id)),
         onCleanWorktree: (projectId, request) => {
-          if (projectId === id) branches.remove.mutate(request);
+          if (projectId === id) branches.remove.mutate({ ...request, projectId });
         },
         onCopyPath: (path) => navigator.clipboard.writeText(path),
       }}

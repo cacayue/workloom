@@ -1,4 +1,5 @@
 import { oc } from "@orpc/contract";
+import { conversationInsightsPageSchema, conversationInsightsQuerySchema } from "./conversation-insights.ts";
 import { z } from "zod";
 
 export const runDetailsQuerySchema = z.strictObject({
@@ -41,6 +42,8 @@ export type RunDetailsPage = z.infer<typeof runDetailsPageSchema>;
 export type RunDetailsQuery = z.infer<typeof runDetailsQuerySchema>;
 
 export const runDetailsContract = {
+  insights: oc.route({ method: "POST", path: "/api/run-details/insights", inputStructure: "detailed" })
+    .input(z.object({ body: conversationInsightsQuerySchema })).output(conversationInsightsPageSchema),
   query: oc.route({ method: "POST", path: "/api/run-details/query", inputStructure: "detailed" })
     .input(z.object({ body: runDetailsQuerySchema })).output(runDetailsPageSchema),
 };

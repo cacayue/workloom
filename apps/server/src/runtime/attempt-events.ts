@@ -1,3 +1,5 @@
+import { storeOperation } from "./retry-store.ts";
+import { recordMessage } from "./message-recording.ts";
 import type { ProviderSessionEvent, ProviderTurnRef, ProviderSessionError } from "@workloom/provider-core";
 import { type ExecutorState, type ActiveAttempt, promoteToRunningLocked, projectItem, syncAwaitingRequest, settleAttemptLocked } from "./attempt-state.ts";
 import type { ThreadId, ProviderSessionId, ProviderThreadId, CompactionObservationCapability } from "@workloom/contracts";
@@ -10,7 +12,7 @@ import type * as Cause from "effect/Cause";
 type TurnScopedSessionEvent = ProviderSessionEvent & ProviderTurnRef;
 
 function isTurnScopedEvent(event: ProviderSessionEvent): event is TurnScopedSessionEvent {
-  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated" || event.type === "compaction.updated") {
+  if (event.type === "insight.observed" || event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated" || event.type === "compaction.updated") {
     return false;
   }
   if (event.type === "runtime_request.updated") {
@@ -79,8 +81,9 @@ function projectTurnItem(state: ExecutorState, active: ActiveAttempt, event: Tur
     case "message.updated":
       if (event.message.role === "assistant" && event.message.providerTurnId === event.providerTurnId) {
         active.observation?.assistant(event.at, event.message.text);
-        active.lastAnswer = event.message.text;
-        projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
+        if (event.message.stage !== "plan" && event.message.stage !== "process" && event.message.complete !== false)
+          active.lastAnswer = event.message.text;
+        projectItem(state, active, "assistant_message", event.message.messageId, event.at, !!event.message.complete);
       }
   }
 }
@@ -96,17 +99,66 @@ function finishTurn(state: ExecutorState, active: ActiveAttempt, event: Extract<
 function applyTurn(state: ExecutorState, active: ActiveAttempt, event: TurnScopedSessionEvent) {
   return Semaphore.withPermit(active.lock, Effect.gen(function* () {
     if (active.status === "terminal" || (active.providerTurnId !== undefined && active.providerTurnId !== event.providerTurnId)) return;
-    if (event.type === "turn.usage") {
-      try { state.options.store.recordAttemptUsage?.({ runId: active.runId, attemptId: active.attemptId, usage: event.usage }); }
-      catch { /* non-fatal: usage telemetry must not interrupt turn execution */ }
-      return;
+    if ((event.type === "turn.usage" || event.type === "turn.terminal") && (event.usage || event.observation)) {
+      if (event.providerSessionId !== active.providerSessionId) return;
+      const { usage, observation, at, providerSessionId, providerTurnId } = event;
+      yield* storeOperation(() => state.options.store.recordAttemptUsage?.({
+        runId: active.runId, attemptId: active.attemptId,
+        usage: usage ?? { status: "unknown", inputTokens: null, cachedReadTokens: null, outputTokens: null,
+          cacheIncludedInInput: "unknown", costUsd: null, costSource: "unknown", updatedAt: at },
+        observation: {
+          ...(observation ?? {
+            source: "unknown", kind: "unknown", scope: "unknown", actualModel: null, counters: null,
+            eventId: [at, usage?.inputTokens, usage?.cachedReadTokens, usage?.outputTokens, usage?.costUsd].join(":"),
+          }),
+          session: providerSessionId, turn: providerTurnId, at,
+        },
+      })).pipe(Effect.catchDefect(() => Effect.logError("计量观测写入失败", { attemptId: active.attemptId })));
+      if (event.type === "turn.usage") return;
     }
     if (event.type !== "turn.terminal" && (event.type !== "message.updated" ||
         (event.message.role === "assistant" && event.message.providerTurnId === event.providerTurnId))) {
       active.observation?.activity(event.at);
     }
+    if (event.type === "message.updated" && state.options.store.records) {
+      const update = event;
+      const records = state.options.store.records;
+      const recorded = yield* storeOperation(() => recordMessage(records, active, update));
+      if (!recorded) return;
+      event = recorded;
+    }
+    if (event.type === "tool_call.updated") {
+      const call = event.toolCall;
+      yield* storeOperation(() => state.options.store.records?.tool(active.threadId, active.attemptId, call));
+    }
     projectTurnItem(state, active, event);
-    state.options.liveHub?.onSessionEvent({ threadId: active.threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
+    let planRevision: number | undefined;
+    if (event.type === "turn.plan") {
+      try {
+        planRevision = state.options.store.recordPlanSnapshot?.({
+          threadId: active.threadId,
+          runId: active.runId,
+          attemptId: active.attemptId,
+          plan: event.plan,
+          at: event.at,
+        })?.revision;
+      } catch (error) {
+        yield* Effect.logWarning("记录任务计划快照失败", {
+          threadId: active.threadId,
+          runId: active.runId,
+          attemptId: active.attemptId,
+          error,
+        });
+      }
+    }
+    state.options.liveHub?.onSessionEvent({
+      threadId: active.threadId,
+      runId: active.runId,
+      attemptId: active.attemptId,
+      event,
+      pendingRequests: [],
+      ...(planRevision !== undefined && { planRevision }),
+    });
     if (event.type === "turn.terminal") return yield* finishTurn(state, active, event);
     if (event.type === "turn.started" || active.status === "dispatching") {
       yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.type === "turn.started" ? event.startedAt : null);
@@ -128,6 +180,15 @@ function handleRequest(state: ExecutorState, input: EventInput, active: ActiveAt
 export function handleSessionEvent(state: ExecutorState, input: EventInput): Effect.Effect<void> {
   const { threadId, event } = input;
   const active = ownedAttempt(state, input);
+  if (event.type === "insight.observed") {
+    const { sample } = event;
+    if (input.instanceId && input.providerThreadId === event.providerThreadId &&
+        sample.generation === input.providerSessionId && (sample.scope === "session" ||
+          (active && sample.runId === active.runId && sample.attemptId === active.attemptId))) {
+      state.options.observeInsight?.({ threadId, instanceId: input.instanceId, providerThreadId: event.providerThreadId, sample });
+    }
+    return Effect.void;
+  }
   if (event.type === "runtime_request.updated") {
     return handleRequest(state, input, active, event);
   }
@@ -202,7 +263,18 @@ export function handleSessionEvent(state: ExecutorState, input: EventInput): Eff
   }
   if (!isTurnScopedEvent(event)) return notifyStore(state, input);
   const turn = { runId: event.runId, attemptId: event.attemptId };
-  if (!active || !matchesTurn(active, event)) return notifyStore(state, input, turn);
+  if (!active || !matchesTurn(active, event)) {
+    // A final message can follow its terminal receipt on the same subscription.
+    // Never reopen execution or accept a detached generation.
+    const records = state.options.store.records;
+    if (!input.owner && records && event.type === "message.updated" && event.threadId === threadId &&
+        input.providerThreadId === event.providerThreadId && input.providerSessionId === event.providerSessionId &&
+        (event.lifecycle?.complete ?? event.message.complete)) {
+      return storeOperation(() => recordMessage(records, { threadId, attemptId: event.attemptId,
+        providerSessionId: input.providerSessionId }, event, true)).pipe(Effect.andThen(notifyStore(state, input, turn)));
+    }
+    return notifyStore(state, input, turn);
+  }
   return Effect.gen(function* () {
     yield* notifyStore(state, input, turn);
     yield* applyTurn(state, active, event);

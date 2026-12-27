@@ -147,6 +147,7 @@ export function buildRunAdoptionAndReceipt(
     selectionJson: threadInputs.selectionJson,
     policyJson: threadInputs.policyJson,
     mainPresetJson: threadInputs.mainPresetJson,
+    promptFragments: threadInputs.promptFragmentsJson,
   }).from(threadInputs).where(eq(threadInputs.id, row.inputId)).get();
   const prompt = inputRow?.prompt ?? "";
 
@@ -156,6 +157,9 @@ export function buildRunAdoptionAndReceipt(
   let requestedRuntimeMode: RuntimeMode | undefined;
   let reselectionReason: string | undefined;
   const selectedSkills: SelectedSkillInput[] = [];
+  for (const fragment of inputRow?.promptFragments ?? []) {
+    if (fragment.kind === "skill") selectedSkills.push({ name: fragment.name, source: "explicit" });
+  }
   let hasPresetOrDelegation = false;
 
   const mainPreset = inputRow?.mainPresetJson;

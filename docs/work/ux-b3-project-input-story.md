@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ---
@@ -7,6 +7,8 @@ status: verifying
 # B3 项目与输入体验同构评审
 
 ## 验收标准
+
+- [ ] [A2 真人体验](../milestones/A2.md#后续构建期的人工验收)：输入、选区、草稿恢复与项目切换。按 [M1.10 复盘](../plans/2026-12-17-conversation-observability/09-closeout.md)移交，待用户记录体验版本与结论。
 
 - [x] 自由草稿、绑定会话与隔离目标可辨；未就绪仍可起草，设置往返不丢内容；权限、队列、未知送达与实际记录不混淆。
 

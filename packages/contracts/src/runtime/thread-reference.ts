@@ -16,6 +16,8 @@ export const threadReferenceResultSchema = z.discriminatedUnion("status", [
     status: z.enum(["active", "settled", "archived"]),
     threadId: z.string().min(1),
     title: z.string(),
+    projectName: z.string().nullable().exactOptional(),
+    grantedAt: z.string().exactOptional(),
     messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string() })).exactOptional(),
   }),
 ]);

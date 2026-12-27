@@ -5,9 +5,8 @@ import {
   type ProviderSessionEvent,
   SESSION_ERROR_CODES,
   type ProviderSessionError,
-  type ProviderThreadSnapshot,
 } from "@workloom/provider-core";
-import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, ThreadProviderBinding, CompactionObservationCapability } from "@workloom/contracts";
+import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, CompactionObservationCapability } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import type * as Cause from "effect/Cause";
 import type { CancelTarget } from "../shared/ports/runtime-stores.ts";
@@ -61,10 +60,6 @@ export interface ProviderSessionManagerShape {
     attemptId: AttemptId,
     target?: Pick<CancelTarget, "runId" | "providerSessionId" | "providerThreadId">,
   ) => Effect.Effect<ProviderSessionRuntime, ProviderSessionError>;
-
-  readonly readLiveHistory: (
-    threadId: ThreadId, binding: ThreadProviderBinding,
-  ) => Effect.Effect<ProviderThreadSnapshot | null, ProviderSessionError>;
 
   // 主动回收与 Host 停机。
   readonly closeSession: (
@@ -193,28 +188,6 @@ export function makeProviderSessionManager(
     acquireForAttempt: (input) => acquireForAttempt(state, input),
     getActiveForControl: (threadId, attemptId, target) =>
       getActiveForControl(state, threadId, attemptId, target),
-    readLiveHistory: (threadId, binding) =>
-      Effect.suspend(() => {
-        const candidate = state.entries.get(threadId);
-        if (
-          !candidate ||
-          candidate.runtime.instanceId !== binding.instanceId ||
-          candidate.providerThreadId !== binding.providerThreadId
-        ) {
-          return Effect.succeed(null);
-        }
-
-        return withThreadLock(
-          state,
-          threadId,
-          Effect.suspend(() => {
-            const entry = state.entries.get(threadId);
-            return entry?.runtime.instanceId === binding.instanceId && entry.providerThreadId === binding.providerThreadId
-              ? entry.runtime.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })
-              : Effect.succeed(null);
-          }),
-        );
-      }),
     closeSession: (threadId) => closeSession(state, threadId),
     closeIdleSession: (threadId) => closeSession(state, threadId, true),
     closeAll: closeAll(state),

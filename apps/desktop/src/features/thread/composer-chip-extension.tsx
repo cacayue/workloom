@@ -168,10 +168,11 @@ function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
 type ChipProps = { label: string; value: string; meta: string | undefined; status: string };
 
 function CheckedChip({ target, ...props }: ChipProps & { target: string }) {
+  const { t } = useTranslation("workbench");
   const query = useReference(target, props.value);
   const ref = query.data;
   return <ThreadChip {...props} target={target} status={ref?.status ?? props.status}
-    label={ref && ref.status !== "unavailable" ? ref.title : props.label} />;
+    label={ref && ref.status !== "unavailable" ? [ref.projectName ?? t("freeReference"), ref.title].join(" · ") : props.label} />;
 }
 
 function LivePreview({ target, value }: { target: string; value: string }) {

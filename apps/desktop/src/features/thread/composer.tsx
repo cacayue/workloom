@@ -19,6 +19,7 @@ import {
   type WorktreeSlotView,
 } from "@workloom/contracts";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import { Check, ChevronDown, Users } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
@@ -39,11 +40,11 @@ import type {
 } from "./composer-trigger";
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
-import { TiptapComposer, type ComposerFocusHandle, type TiptapComposerProps } from "./tiptap-composer";
+import { TiptapComposer, type ComposerFocusHandle, type ComposerSubmission, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
@@ -100,7 +101,6 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const selectedModel = selectedProvider && readyModels(selectedProvider).find(model => model.slug === selection?.model);
   const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? available[0];
   const descriptor = findReasoningDescriptor(selectedModel);
-  const unsupported = unsupportedOptions(selection, selectedModel);
   const steerDisabled = selectedProvider?.supportsSteer === false;
   const effort = selection?.options?.find(option => option.id === descriptor?.id)?.value;
   const reasoning = descriptor?.options.find(choice => choice.id === effort)
@@ -124,11 +124,6 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
     setOpen(false);
   }
   const settings = useThreadSettings();
-  const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
-  const favorite = (slug: string) => prefs?.favoriteModels.includes(slug) ?? false;
-  const models = viewed ? readyModels(viewed).filter(model =>
-    (!prefs?.hiddenModels.includes(model.slug) || (selectedProvider === viewed && selectedModel?.slug === model.slug)) &&
-    `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => Number(favorite(b.slug)) - Number(favorite(a.slug))) : [];
 
   function changeOption(id: string, value: string | boolean) {
     if (selection && !disabled) select({
@@ -203,7 +198,14 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
         <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
+        <ComposerPopupContent>{() => {
+          const unsupported = unsupportedOptions(selection, selectedModel);
+          const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
+          const favorite = (slug: string) => prefs?.favoriteModels.includes(slug) ?? false;
+          const models = viewed ? readyModels(viewed).filter(model =>
+            (!prefs?.hiddenModels.includes(model.slug) || (selectedProvider === viewed && selectedModel?.slug === model.slug)) &&
+            `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => Number(favorite(b.slug)) - Number(favorite(a.slug))) : [];
+          return <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
           <Popover.Popup
             initialFocus={input}
             finalFocus={() => {
@@ -313,7 +315,8 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
               </div>
             </div>
           </Popover.Popup>
-        </Popover.Positioner>
+        </Popover.Positioner>;
+        }}</ComposerPopupContent>
       </Popover.Portal>
     </Popover.Root>
   );
@@ -334,8 +337,8 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
-  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
+  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, onStop, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   draftSession?: TiptapComposerProps["draftSession"];
   previousMode?: RuntimeMode | undefined;
   frozenAttachments?: readonly AttachmentRef[] | undefined;
@@ -346,6 +349,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
   projectsRead: boolean;
+  projectsFailed: boolean;
+  projectsWaiting: boolean;
+  retryProjects: () => void;
   projects: readonly Project[];
   project: Project | undefined;
   slots: readonly WorktreeSlotView[];
@@ -364,16 +370,19 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   onPrompt: NonNullable<TiptapComposerProps["onChange"]>;
   chipDoc?: TiptapComposerProps["chipDoc"];
   rejectedId?: string | undefined;
-  action: (invert: boolean) => ComposerPrimaryActionProps;
-  motionSuppressed: boolean;
+  action: (invert: boolean, submission?: Pick<ComposerSubmission, "prompt" | "chipDoc">, inputBlocked?: boolean) => ComposerPrimaryActionProps;
   tray: ReactNode;
   contextDisabled: boolean;
   sending: boolean;
   inputLocked: boolean;
   onEscape: () => void;
-  onSubmit: (invert: boolean, text?: string) => void;
+  onSubmit: (invert: boolean, submission?: ComposerSubmission) => void;
+  onStop: () => void;
   message: ReactNode;
   worktreeIssue: string;
+  workspaceInvalid?: boolean;
+  keepWorkspaceRecovery?: boolean;
+  recovery?: ReactNode;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
@@ -390,6 +399,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const files = useQuery({
     ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""),
     enabled: !!project && query !== null,
+    retry: false,
   });
   const [presetQuery, setPresetQuery] = useState<string | null>(null);
   const presetFiles = useQuery({
@@ -420,7 +430,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const provider = providers.find(item => item.instanceId === selection?.instanceId);
   const git = chosen?.git ?? branchControl?.projectGit;
   const target = useComposerTarget({
-    selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, prompt, doc: chipDoc,
+    selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, doc: chipDoc,
     cwd: thread?.worktreeId ? chosen?.checkoutPath : thread?.projectId ? project?.workspaceRoot : "",
     checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
@@ -449,15 +459,28 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     upload.clear();
   }, () => setup ? configure() : setModelOpen(true));
   const uncertain = !!unconfirmed;
-  const blocked = uncertain || upload.busy || commands.pending || target.reasons.length > 0 || !!execution?.blocked;
-  function submit(inverted: boolean, text?: string) {
-    if (action(inverted).mode === "stop") return onSubmit(inverted);
+  const checkingReason = target.checking ? t("checkingInputs") : undefined;
+  const blockedReason = target.reasons[0] ?? checkingReason;
+  const blocked = uncertain || upload.busy || commands.pending || !!blockedReason || !!execution?.blocked;
+  const [blockedAttempt, setBlockedAttempt] = useState<"checking" | "changed">();
+  function submit(inverted: boolean, submission?: ComposerSubmission) {
+    if (submission && (target.checking || !target.coversSubmission(submission.chipDoc))) {
+      setBlockedAttempt(target.checking ? "checking" : "changed");
+      return;
+    }
+    setBlockedAttempt(undefined);
+    if (action(inverted, submission, !!blockedReason).mode === "stop") {
+      if (!submission) onStop();
+      return;
+    }
     if (blocked || sending) return;
-    // A pending launch locks edits. The explicit send button replays its frozen request.
-    if (inputLocked) return onSubmit(inverted);
-    if (!target.command) return onSubmit(inverted, text);
+    // Only a complete plain-text command uses the command API.
+    const command = submission && !submission.promptFragments
+      ? target.commands.find(item => item.name === submission.prompt.trim())
+      : undefined;
+    if (!command) return onSubmit(inverted, submission);
     onPrompt("");
-    commands.dispatch(target.command);
+    commands.dispatch(command);
   }
 
   useEffect(() => {
@@ -473,19 +496,28 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     };
   }, []);
 
-  const primary = action(invert);
+  const recoveryShown = !!recovery && (workspaceInvalid || keepWorkspaceRecovery || target.workspaceFailed);
+  const sameWorkspaceFailure = (workspaceInvalid && !target.failed) || target.workspaceFailed;
+  const visibleReasons = sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed) ? target.referenceReasons : target.reasons;
+  const visibleReadFailure = target.failed && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));
+  const primary = action(invert, undefined, !!blockedReason);
+  const keepPrimary = primary.mode === "stop" || (!!blockedReason &&
+    (primary.mode === "stop_cooldown" || primary.mode === "queued"));
   return (
     <div ref={composerAnchor} {...upload.drag} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
-      {(target.reasons.length > 0 || target.failed) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
-        {target.reasons.join(" · ") || t("targetUnavailable")}
-        {target.unavailable && project && !thread?.worktreeId &&
-          <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />}
-        {target.failed && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
+      {(visibleReasons.length > 0 || visibleReadFailure) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
+        {visibleReasons.join(" · ") || t("targetUnavailable")}
+        {visibleReadFailure && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
       </p>}
-      {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
+      {recoveryShown && <div id={issueId} className="mb-2">{recovery}</div>}
+      {/* Focus refetch clears the error while the native picker returns. Keep its owner mounted. */}
+      {project && project.status !== "archived" && !thread?.worktreeId && !unconfirmed && <ProjectDirectoryAction key={project.id + project.workspaceRoot}
+        project={project} recovery visible={target.unavailable || !!branchControl?.rootUnavailable}
+        collapsed={recoveryShown} />}
+      {!recoveryShown && worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : allowed.length ? t("permissionConflict", {
           requested: t(permissionCopy[mode][0]),
@@ -496,18 +528,27 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       <UnifiedComposer
         configure={configure}
         team={execution?.team}
+        inputFeedback={<output className="text-xs text-secondary empty:sr-only">
+          {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :
+            <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>) :
+            blockedAttempt === "changed" && !blockedReason && t("inputChangedNotSent")}
+        </output>}
         editor={{
           ...(agents && { agents }),
           ...(execution?.presetMentions && { presetMentions: execution.presetMentions }),
           ...(execution?.crewMentions && { crewMentions: execution.crewMentions }),
           ...(execution?.memberMentions && { memberMentions: execution.memberMentions }),
           ...(execution?.invalidExecutionRefs && { invalidExecutionRefs: execution.invalidExecutionRefs }),
-          ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt, onNativeEdit,
-          placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
+          ...upload.props, value: prompt, chipDoc, rejectedId, onChange: (text, doc) => { setBlockedAttempt(undefined); onPrompt(text, doc); }, onNativeEdit,
+          placeholder: thread?.projectId ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
           queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
-          onSubmit: (text, inverted) => { if (action(!!inverted).mode !== "stop") submit(!!inverted, text); },
-          onQueryFiles: setQuery, onRetryFiles: () => void files.refetch(),
-          fileState: !project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
+          onSubmit: (submission, inverted) => submit(inverted, submission),
+          onQueryFiles: setQuery, onCloseFiles: () => setQuery(null),
+          onRetryFiles: project ? () => void files.refetch() : !projectsRead && projectsFailed ? retryProjects : undefined,
+          fileState: !project ? !thread?.projectId ? { status: "unbound" }
+            : projectsRead ? { status: "error", message: t("projectMissing") }
+            : projectsFailed ? { status: "error", message: t("projectsReadError") }
+            : { status: "projects-pending", visible: projectsWaiting } : files.isPending ? { status: "loading" } :
             files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
           skills: target.skills, commands: setup ? target.commands.map(item => item.id === "model" ? { ...item, description: t("inputProvider") } : item) : target.commands, onSlashCommand: commands.dispatch,
           draftSession, historyKey, promptHistory, olderPrompts,
@@ -516,11 +557,13 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           capabilities, anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
           onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
         }}
-        primary={{ motionSuppressed, ...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary), onAction: submit }}
+        primary={{ ...(blocked && !keepPrimary ? { mode: "blocked" as const, blockedReason } : primary),
+          ...((inputLocked || primary.mode === "stop" || primary.mode === "resume") && { onAction: submit }) }}
         context={{
-          project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
-          slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
-          describedBy: worktreeIssue ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
+          project, projects, projectsRead, projectsFailed, projectsWaiting, selectedProjectId: thread?.projectId, slots, branchControl,
+          slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled: contextDisabled || recoveryShown, sending,
+          describedBy: worktreeIssue || recoveryShown ? issueId : undefined, mode, previousMode, supported, allowed, onProject, onSlot, onMode,
+          providerState: providersLoading ? "pending" : retryProviders ? "failed" : undefined,
         }}
       />
       {execution?.renderPortal?.({
@@ -542,7 +585,7 @@ export interface UnifiedComposerTeamTrigger {
   readonly buttonId?: string | undefined;
 }
 
-export function UnifiedComposer({ editor, picker, primary, context, delivery, team, configure }: {
+export function UnifiedComposer({ editor, picker, primary, context, delivery, team, configure, inputFeedback }: {
   configure?: () => void;
   editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft">;
   picker: ComponentProps<typeof ModelPicker>;
@@ -550,6 +593,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   context: ComposerContextStripProps;
   delivery?: ReactNode;
   team?: UnifiedComposerTeamTrigger | undefined;
+  inputFeedback?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
@@ -591,12 +635,12 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   return <>
     <TiptapComposer {...editor}
       editorRef={resolvedEditorRef}
-      footerLeft={teamButton}
+      footerLeft={<>{teamButton}{inputFeedback}</>}
       footerRight={<>{delivery}{setup ? <ProviderSetup
         instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
         onConfigure={configure} /> :
         <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
-      primaryAction={<ComposerPrimaryAction {...primary} type="button" />}
+      primaryAction={submit => <ComposerPrimaryAction {...primary} type="button" onAction={primary.onAction ?? submit} />}
     />
     <ComposerContextStrip {...context} />
   </>;

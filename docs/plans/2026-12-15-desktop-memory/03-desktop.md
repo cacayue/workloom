@@ -6,7 +6,7 @@
 
 ## 切换时先保证下一次能回来
 
-[thread-store](../../../apps/desktop/src/features/thread/thread-store.ts) 目前在视图超过 12 个时尝试移除一个未被观察的旧视图，数量不是内存上限。先测正文、工具详情、Diff、图片和[预取](../../../apps/desktop/src/features/thread/use-thread-intent-prefetch.ts)分别持有多少内存。
+[thread-store](../../../apps/desktop/src/features/thread/thread-store.ts) 原基线只按视图数驱逐。统一记录后移除了意图预取，按数量和正文体积约束非活动视图。仍需分别测正文、工具详情、Diff 和图片持有的内存。
 
 | 用户在做什么 | 可以释放 | 必须保留或恢复 |
 |---|---|---|

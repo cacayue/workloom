@@ -1,4 +1,13 @@
-import { boardQuoteSchema, boardSourceQuerySchema, type BoardQuote, boardViewSchema, type BoardView } from "./working-board.ts";
+import {
+  boardQuoteSchema,
+  boardSourceQuerySchema,
+  boardViewSchema,
+  proposalResponseBodySchema,
+  proposalResponseRecordSchema,
+  type BoardQuote,
+  type BoardView,
+  type ProposalResponseRecord,
+} from "./working-board.ts";
 import {
   cancelDelegationResultSchema,
   delegationListResponseSchema,
@@ -7,11 +16,14 @@ import {
   interruptDelegationBodySchema,
   interruptDelegationResultSchema,
   recordDelegationDispositionBodySchema,
+  registerDelegationDeliverablesBodySchema,
+  registerDelegationDeliverablesResultSchema,
   type CancelDelegationResult,
   type DelegationListResponse,
   type DelegationResultDispositionRecord,
   type DelegationResultView,
   type InterruptDelegationResult,
+  type RegisterDelegationDeliverablesResult,
 } from "./delegation.ts";
 import {
   memberDetailResponseSchema,
@@ -25,7 +37,7 @@ import { targetResolutionInputSchema, targetResolutionResultSchema, type TargetR
 import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
 import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
 import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
-import { respondRuntimeRequestBodySchema } from "./runtime-request.ts";
+import { respondRuntimeRequestBodySchema, runtimeRequestDecisionRecordSchema } from "./runtime-request.ts";
 import { oc, type ContractProcedure } from "@orpc/contract";
 import { z } from "zod";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "../shared/error.ts";
@@ -63,8 +75,10 @@ const decimal = (min: number, max: number) => z.string().regex(/^\d+$/)
 const limit = decimal(1, 500).exactOptional();
 const threadId = z.string().min(1);
 const params = z.object({ threadId });
+const nonBlank = z.string().regex(/\S/);
 const boardInput = z.object({ params });
 const boardSourceInput = z.object({ params, body: boardSourceQuerySchema });
+const respondProposalInput = z.object({ params: params.extend({ blockId: nonBlank }), body: proposalResponseBodySchema });
 
 const diffInput = z.object({ params, query: diffQuerySchema });
 const listInput = z.object({ query: z.object({
@@ -77,7 +91,6 @@ const threadBindingBodySchema = z.union([
   z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable() }),
   z.object({ projectId: z.null(), worktreeId: z.null() }),
 ]);
-const nonBlank = z.string().regex(/\S/);
 const launchThreadBodySchema = z.strictObject({
   commandId: nonBlank,
   threadId: nonBlank,
@@ -139,7 +152,10 @@ const sendInput = z.object({
 });
 
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
-const respondResult = z.object({ status: z.literal("resolved") });
+const respondResult = z.object({
+  status: z.literal("resolved"),
+  decision: runtimeRequestDecisionRecordSchema.exactOptional(),
+});
 
 const bindingInput = z.object({ params, body: threadBindingBodySchema });
 const renameInput = z.object({ params, body: z.object({
@@ -149,6 +165,17 @@ const renameInput = z.object({ params, body: z.object({
   }),
 }) });
 // oRPC's detailed decoder represents an absent HTTP body as undefined.
+const importInput = z.object({ params, body: z.strictObject({
+  action: z.enum(["start", "external", "pause", "resume", "rollback", "status"]),
+  instanceId: z.string().min(1), providerThreadId: z.string().min(1),
+  batchId: z.string().min(1).exactOptional(),
+}) });
+export type HistoryImportCommand = z.infer<typeof importInput>["body"];
+const importStatus = z.object({
+  id: z.string(), state: z.enum(["pending", "reading", "paused", "completed", "failed", "rolled_back"]),
+  issue: z.string().nullable(), imported: z.number().int(), conflicts: z.number().int(), external: z.boolean(),
+});
+export type HistoryImportStatus = z.infer<typeof importStatus>;
 const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() });
 export const queueActionSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -197,6 +224,7 @@ const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", 
 export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
 export const followUpBodySchema = z.strictObject({
   childThreadId: nonBlank, commandId: nonBlank, prompt: nonBlank,
+  references: threadReferencesSchema.exactOptional(),
   deliveryMode: z.enum(["queue", "steer"]).exactOptional(),
   expectedRunId: nonBlank.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
@@ -227,6 +255,7 @@ const readDelegationResultInput = z.object({ params: delegationParams, query: z.
 const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
 const interruptDelegationInput = z.object({ params: delegationParams, body: interruptDelegationBodySchema });
 const recordDelegationDispositionInput = z.object({ params: delegationParams, body: recordDelegationDispositionBodySchema });
+const registerDelegationDeliverablesInput = z.object({ params: delegationParams, body: registerDelegationDeliverablesBodySchema });
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 
@@ -238,6 +267,7 @@ export const threadsContract: {
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
   readonly forkFromRun: ThreadProcedure<z.infer<typeof forkInput>, DeepReadonly<z.infer<typeof forkResult>>, ConflictErrors>;
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
+  readonly historyImport: ThreadProcedure<z.infer<typeof importInput>, HistoryImportStatus, ConflictErrors>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
   readonly reference: ThreadProcedure<z.infer<typeof referenceInput>, z.infer<typeof threadReferenceResultSchema>>;
@@ -257,6 +287,7 @@ export const threadsContract: {
   readonly readThreadSegment: ThreadProcedure<z.infer<typeof segmentInput>, ThreadSegment>;
   readonly boardSource: ThreadProcedure<z.infer<typeof boardSourceInput>, BoardQuote>;
   readonly board: ThreadProcedure<z.infer<typeof boardInput>, BoardView>;
+  readonly respondProposal: ThreadProcedure<z.infer<typeof respondProposalInput>, ProposalResponseRecord, ConflictErrors>;
   readonly listDelegations: ThreadProcedure<z.infer<typeof listDelegationsInput>, DelegationListResponse>;
   readonly listMembers: ThreadProcedure<z.infer<typeof listMembersInput>, MemberDirectoryResponse>;
   readonly readMemberDetail: ThreadProcedure<z.infer<typeof readMemberDetailInput>, MemberDetailResponse>;
@@ -264,6 +295,7 @@ export const threadsContract: {
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
   readonly interruptDelegation: ThreadProcedure<z.infer<typeof interruptDelegationInput>, InterruptDelegationResult, ConflictErrors>;
   readonly recordDelegationDisposition: ThreadProcedure<z.infer<typeof recordDelegationDispositionInput>, DelegationResultDispositionRecord, ConflictErrors>;
+  readonly registerDelegationDeliverables: ThreadProcedure<z.infer<typeof registerDelegationDeliverablesInput>, RegisterDelegationDeliverablesResult, ConflictErrors>;
   readonly resolveTarget: ThreadProcedure<z.infer<typeof resolveTargetInput>, TargetResolutionResult, ConflictErrors>;
 } = {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
@@ -271,6 +303,7 @@ export const threadsContract: {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
   forkFromRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/fork" }).input(forkInput).output(forkResult),
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
+  historyImport: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/history-import" }).input(importInput).output(importStatus),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),
   reference: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/reference" }).input(referenceInput).output(threadReferenceResultSchema),
@@ -291,6 +324,7 @@ export const threadsContract: {
   readThreadSegment: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/segment" }).input(segmentInput).output(threadSegmentSchema),
   boardSource: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/board/source" }).input(boardSourceInput).output(boardQuoteSchema),
   board: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/board" }).input(boardInput).output(boardViewSchema),
+  respondProposal: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/board/proposals/{blockId}/respond" }).input(respondProposalInput).output(proposalResponseRecordSchema),
   listDelegations: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations" }).input(listDelegationsInput).output(delegationListResponseSchema),
   listMembers: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members" }).input(listMembersInput).output(memberDirectoryResponseSchema),
   readMemberDetail: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}" }).input(readMemberDetailInput).output(memberDetailResponseSchema),
@@ -298,5 +332,6 @@ export const threadsContract: {
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
   interruptDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/interrupt" }).input(interruptDelegationInput).output(interruptDelegationResultSchema),
   recordDelegationDisposition: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/disposition" }).input(recordDelegationDispositionInput).output(delegationResultDispositionRecordSchema),
+  registerDelegationDeliverables: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/deliverables" }).input(registerDelegationDeliverablesInput).output(registerDelegationDeliverablesResultSchema),
   resolveTarget: conflictProcedure.route({ method: "POST", path: "/api/presets/resolve-target" }).input(resolveTargetInput).output(targetResolutionResultSchema),
 };

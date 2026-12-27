@@ -3,6 +3,15 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [M1.10 · 工作区失效后的阅读与恢复](2026-12-26-feedback-recovery/PLAN.md) · [工作项 #601](../work/feedback-recovery.md)
+- [统一会话记录与实时流（v1.0 方案冻结）](2026-12-25-conversation-records/PLAN.md) · [三项独立验收](2026-12-25-conversation-records/features.md) · [规划工作项](../work/conversation-records-plan.md)
+- [M1.10 · 中间栏与消息尾部](2026-12-24-stream-diff/06-footer.md) · [工作项](../work/reply-footer.md)
+- [M1.10 · 对话洞察重构：窗口和运行](2026-12-25-conversation-insights/redesign.md) · [Story 工作项](../work/conversation-insights-redesign.md)
+- [对话洞察 · 真实采集与接入](2026-12-25-conversation-insights/PLAN.md) · [A 正式入口](../work/conversation-insights-a.md) · [B 数据能力](../work/conversation-insights-b.md) · [D1 设计工作项](../work/run-details-tab.md)
+- [M1.11 · 定时任务、事件监控与询问用户](2026-12-25-schedule-watch/PLAN.md) · [规划工作项](../work/m1.11-schedule-watch-plan.md)
+- [M1.11 · 桌面构建留存与委派工作树回收](2026-12-25-storage/PLAN.md) · [规划工作项](../work/m1.11-storage-plan.md)
+- [M1.10 · 对话流、右侧 Diff 与 120 Hz 呈现](2026-12-24-stream-diff/PLAN.md) · [工作台 UI 整理](2026-12-24-stream-diff/04-reading.md) · [回复展示 P0–P2](2026-12-24-stream-diff/05-reply.md) · [文档工作项](../work/m1.10-stream-diff-plan.md)
+- [预设与 Crew · 对话填表设计](2026-12-24-configuration-assistant/PLAN.md) · [工作项](../work/configuration-assistant-design.md)
 - [验收能力复用与测试减半 V2（P0–P5）](2026-12-24-acceptance-reuse/PLAN.md) · [文档工作项](../work/m1.10-acceptance-reuse-plan.md)
 - [D8 P5 · 能力装配与项目记忆（M1.11）](2026-12-23-d8-p5/PLAN.md) · [技术方案](2026-12-23-d8-p5/01-design.md) · [验收](2026-12-23-d8-p5/02-acceptance.md)
 - [测试架构纠偏：业务反例、BDD 前移与持续验证](2026-12-23-test-system-refactor/correction/PLAN.md) · [文档工作项](../work/m1.10-test-architecture-correction.md)

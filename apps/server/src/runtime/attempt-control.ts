@@ -1,9 +1,9 @@
 import { attemptLinks, measureRun } from "./run-measurement.ts";
-import { SESSION_ERROR_CODES, type ResolvedProviderAttachment } from "@workloom/provider-core";
+import { SESSION_ERROR_CODES, type ProviderTurnInput, type ResolvedProviderAttachment } from "@workloom/provider-core";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { type ExecutorState, type ActiveAttempt, mapSessionError, projectItem, syncAwaitingRequest } from "./attempt-state.ts";
-import { executionTargetKey, type ThreadId, type AttemptId, type RunId, type CancelRunResult, type ModelSelection, type PendingRequest, type RuntimeRequestAnswer } from "@workloom/contracts";
+import { executionTargetKey, type ThreadId, type AttemptId, type RunId, type CancelRunResult, type ModelSelection, type PendingRequest, type RuntimeRequestAnswer, type RuntimeRequestDecisionRecord } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import { RUN_EXECUTOR_ERROR_CODES, RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import * as Semaphore from "effect/Semaphore";
@@ -114,7 +114,7 @@ export function steerTarget(
       a.status === "running" && !a.cancelRequested && a.supportsSteer)?.runId;
 }
 
-export async function steer(state: ExecutorState, runId: RunId, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) {
+export async function steer(state: ExecutorState, runId: RunId, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[], skills?: ProviderTurnInput["skills"]) {
   const active = [...state.activeAttempts.values()].find(a => a.runId === runId);
   const turn = active?.providerTurnId;
   if (!active || !turn || !active.supportsSteer) {
@@ -127,7 +127,7 @@ export async function steer(state: ExecutorState, runId: RunId, prompt: string, 
     throw new RuntimeError("Runtime:SteerUnavailable");
   const exit = await Effect.runPromiseExit(
     control.value.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
-      runId, attemptId: active.attemptId, providerTurnId: turn, prompt, ...(attachments?.length && { attachments }) }).pipe(Effect.timeout("15 seconds")),
+      runId, attemptId: active.attemptId, providerTurnId: turn, prompt, ...(skills?.length && { skills }), ...(attachments?.length && { attachments }) }).pipe(Effect.timeout("15 seconds")),
     signal ? { signal } : undefined,
   );
   if (Exit.isFailure(exit)) {
@@ -148,7 +148,41 @@ function validResponse(request: PendingRequest, body: RuntimeRequestAnswer) {
       });
 }
 
-export async function respondToPendingRequest(state: ExecutorState, threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) {
+function buildRequestDecisionRecord(
+  request: PendingRequest,
+  answer: RuntimeRequestAnswer,
+  active: Pick<ActiveAttempt, "runId" | "attemptId">,
+  decidedBy: "user" | "agent",
+  decidedAt: string,
+): RuntimeRequestDecisionRecord {
+  const outcome = answer.kind === "user_input"
+    ? "answered"
+    : answer.decision === "decline"
+      ? "declined"
+      : answer.decision === "cancel"
+        ? "cancelled"
+        : "allowed";
+  const hasSecretQuestion = request.kind === "user_input" && request.questions.some(q => q.isSecret);
+  const rawSummary = request.kind === "approval"
+    ? request.prompt
+    : hasSecretQuestion
+      ? undefined
+      : (request.questions[0]?.header || request.questions[0]?.prompt);
+  const promptSummary = rawSummary?.replace(/\s+/g, " ").trim().slice(0, 240) || undefined;
+  return {
+    requestId: request.id,
+    runId: active.runId,
+    attemptId: active.attemptId,
+    kind: request.kind,
+    outcome,
+    ...(answer.kind === "approval" && { approvalDecision: answer.decision }),
+    ...(promptSummary && { promptSummary }),
+    decidedBy,
+    decidedAt,
+  };
+}
+
+export async function respondToPendingRequest(state: ExecutorState, threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void): Promise<RuntimeRequestDecisionRecord | undefined> {
   const { attemptId, ...answer } = body;
   const active = attemptId === undefined
     ? [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId))
@@ -187,11 +221,32 @@ export async function respondToPendingRequest(state: ExecutorState, threadId: Th
       removeRequest();
       return yield* Effect.fail(new RuntimeError("Runtime:RequestNotFound"));
     }
+    let recorded: RuntimeRequestDecisionRecord | undefined;
+    try {
+      const decision = buildRequestDecisionRecord(
+        request,
+        answer,
+        active,
+        validateAgent ? "agent" : "user",
+        state.now(),
+      );
+      recorded = state.options.store.recordRequestDecision?.({ threadId, decision }) ?? undefined;
+    } catch (error) {
+      yield* Effect.logWarning("记录请求决策回执失败", {
+        threadId,
+        runId: active.runId,
+        attemptId: active.attemptId,
+        requestId,
+        error,
+      });
+    }
     removeRequest();
+    return recorded;
   }));
   const exit = await Effect.runPromiseExit(response, { signal });
   if (Exit.isFailure(exit)) {
     if (Cause.hasInterruptsOnly(exit.cause)) throw new RuntimeError("Runtime:ResponseRejected");
     throw Cause.squash(exit.cause);
   }
+  return exit.value;
 }

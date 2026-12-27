@@ -50,7 +50,9 @@ export interface ProviderResumeThreadInput extends ProviderEnsureThreadInput {
   readonly providerThreadId: ProviderThreadId;
 }
 
-export type ProviderReadThreadSnapshotInput = ProviderResumeThreadInput;
+export interface ProviderReadThreadSnapshotInput extends ProviderResumeThreadInput {
+  readonly purpose?: "import";
+}
 
 export interface ProviderTurnRef extends ProviderResumeThreadInput {
   readonly runId: RunId;
@@ -71,12 +73,13 @@ export interface ResolvedProviderAttachment {
 export interface ProviderTurnInput extends Omit<ProviderTurnRef, "providerTurnId"> {
   readonly prompt: string;
   readonly attachments?: readonly ResolvedProviderAttachment[];
+  readonly skills?: readonly { name: string; path: string }[];
   readonly hostInstructions?: readonly HostInstructionBlock[];
 }
 
 export type ProviderInterruptInput = ProviderTurnRef;
 
-export interface ProviderSteerInput extends ProviderTurnRef {
+export interface ProviderSteerInput extends ProviderTurnRef, Pick<ProviderTurnInput, "skills"> {
   readonly prompt: string;
   readonly attachments?: readonly ResolvedProviderAttachment[];
 }
@@ -91,6 +94,10 @@ export type ProviderSessionReasoning = ThreadHistoryReasoning;
 export type ProviderSessionNotice = SessionNotice;
 
 export interface ProviderSessionMessage {
+  readonly stage?: "plan" | "process" | "answer" | "unknown";
+  readonly complete?: boolean;
+  readonly revision?: number;
+  readonly weakId?: boolean;
   readonly messageId: string;
   readonly providerTurnId: ProviderTurnId;
   readonly role: "user" | "assistant";

@@ -1,3 +1,4 @@
+import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { recordFollowUp } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
@@ -55,9 +56,11 @@ function queueRun(
 }
 
 export function createSendCommandStore(db: SqliteDb): SendCommandStore {
+  const { blocked } = createConversationStore(db);
   const lookup: SendCommandStore["lookup"] = ({ scope, commandId }) => {
     const row = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
     if (!row) return null;
+    if (blocked(row.threadId)) throw new RuntimeError("Thread:NotFound");
     const input = row.runId !== null ? db.select().from(threadInputs).where(eq(threadInputs.id, row.inputId)).get() : undefined;
     const steerFailed = input?.deliveryMode === "steer" && input.status === "cancelled";
     const steerUnconfirmed = input?.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown" && input.targetRunId === row.runId;
@@ -65,6 +68,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   };
   const findThread = (id: string) => db.select().from(threads).where(eq(threads.id, id)).get();
   const readLaunch: SendCommandStore["replayLaunch"] = (key, fingerprint) => {
+    if (blocked(key.threadId)) throw new RuntimeError("Thread:NotFound");
     const stored = lookup(key);
     if (!stored) return null;
     const result = matchReceipt(stored, key.threadId, fingerprint);
@@ -86,7 +90,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (findThread(threadId)) throw new RuntimeError("Thread:AlreadyExists");
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
-      checkReferences(db, command, binding);
+      checkReferences(db, command);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
         collaborationEnabled: command.collaborationEnabled ?? true, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
@@ -99,6 +103,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
     }),
     accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => observedWrite(db, (db, decided) => {
       const { threadId } = command;
+      if (blocked(threadId)) throw new RuntimeError("Thread:NotFound");
       const stored = lookup(command);
       if (stored) {
         const existing = matchReceipt(stored, threadId, payloadFingerprint);
@@ -127,7 +132,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.id, command.retryOfInputId))).get())) {
         throw new RuntimeError("Runtime:PolicyNotAllowed", "重试来源必须是本线程的输入。");
       }
-      checkReferences(db, command, normalizeThreadBinding(thread));
+      checkReferences(db, command);
       const collaborationEnabled = command.collaborationEnabled ?? (command.executionMentions?.length ? true : undefined);
       const changed = collaborationEnabled !== undefined && collaborationEnabled !== thread.collaborationEnabled;
       if (changed) invalidateBoard(db, threadId, at);

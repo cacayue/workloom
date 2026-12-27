@@ -43,10 +43,10 @@ export function ContextHistory({ page, locate }: Props) {
           <dt>{t("inspectSession")}</dt>
           <dd>{row.session_reused === 1 ? t("inspectReuse") : row.session_reused === 0 ? t("inspectNew") : unknown}</dd>
           <dt>{t("inspectPrevious")}</dt>
-          <dd className="flex flex-wrap items-center gap-1"><code className="break-all">{id ?? unknown}</code>
-            {typeof id === "string" && locate && <Button size="xs" onClick={() => locate({ kind: "run", id })}>
+          <dd className="flex flex-wrap items-center gap-1">
+            {typeof id === "string" && locate ? <Button size="xs" onClick={event => locate({ kind: "run", id }, event.currentTarget)}>
               {t("inspectLink")} <ArrowUpRight aria-hidden="true" />
-            </Button>}
+            </Button> : <code className="break-all">{id ?? unknown}</code>}
           </dd>
           <dt>{t("inspectCoverage")}</dt><dd className="break-all"><code>{row.covered_through_input_id ?? unknown}</code></dd>
           <dt>{t("inspectExtra")}</dt><dd><code>{row.non_contiguous_count ?? unknown}</code></dd>
@@ -113,13 +113,13 @@ export function MemberHistory({ page, locate, reading, setReading }: Props & {
         item.bound_run_id === link.bound_run_id && item.bound_attempt_id === link.bound_attempt_id);
       return <div key={String(link.id)} className="py-3 first:pt-0">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="break-all font-mono-code text-section">{id}</h3>
+          <h3 className="min-w-0 break-words text-section">{typeof link.title === "string" && link.title || t("inspectMember")}</h3>
           {locate && typeof id === "string" && typeof parentId === "string" && typeof delegationId === "string" &&
-            <Button size="xs" ref={reading.selected === delegationId ? previous : undefined} onClick={() => {
+            <Button size="xs" ref={reading.selected === delegationId ? previous : undefined} onClick={event => {
               setReading({ ...reading, selected: delegationId });
               locate({ kind: "member", id, parentId, delegationId,
                 attemptId: typeof link.bound_attempt_id === "string" ? link.bound_attempt_id : null,
-                runId: typeof link.bound_run_id === "string" ? link.bound_run_id : null });
+                runId: typeof link.bound_run_id === "string" ? link.bound_run_id : null }, event.currentTarget);
             }}>
             {t("inspectMember")} <ArrowUpRight aria-hidden="true" />
           </Button>}

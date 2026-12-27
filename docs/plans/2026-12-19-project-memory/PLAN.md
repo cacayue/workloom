@@ -8,7 +8,7 @@
 
 [修订决定](../../decisions/0035-knowledge-workbench.md) · [工作台与交互](../../product/knowledge-workbench.md) · [40 场景与分组对照](04-evaluation.md) · [规划工作项](../../work/memory-workbench-design.md)
 
-按[独立验收结果](../../decisions/0036-feature-boundaries.md)保留九个 Feature、四批验收。自动参数、版本保留数量、回收策略及交互稿待校准或签字。后续领域知识库与代码图谱不提前实现。
+按[独立验收结果](../../decisions/0037-feature-boundaries.md)保留九个 Feature、四批验收。自动参数、版本保留数量、回收策略及交互稿待校准或签字。后续领域知识库与代码图谱不提前实现。
 
 ## 首版要改变什么
 

@@ -43,9 +43,46 @@ const block = z.object({
   sources: z.array(source), supersedes: reference.exactOptional(),
   superseded: z.boolean(),
 });
+export const PROPOSAL_RESPONSE_KINDS = ["confirmed", "revision_requested"] as const;
+export type ProposalResponseKind = (typeof PROPOSAL_RESPONSE_KINDS)[number];
+
+export const proposalResponseBodySchema = z.strictObject({
+  requestKey: id,
+  revision,
+  action: z.enum(PROPOSAL_RESPONSE_KINDS),
+  note: z.string().trim().min(1).max(2000).exactOptional(),
+}).refine(v => v.action === "confirmed" || v.note !== undefined, {
+  path: ["note"],
+  message: "Revision request requires feedback note",
+});
+
+export const proposalRevisionDeliverySchema = z.object({
+  status: z.literal("queued"),
+  commandId: id,
+  inputId: id,
+  runId: id.nullable(),
+  queuedAt: z.string(),
+});
+
+export const proposalResponseRecordSchema = z.object({
+  blockId: id,
+  revision,
+  action: z.enum(PROPOSAL_RESPONSE_KINDS),
+  requestKey: id,
+  note: z.string().max(2000).exactOptional(),
+  decidedAt: z.string(),
+  delivery: proposalRevisionDeliverySchema.exactOptional(),
+});
+
+export type ProposalRevisionDelivery = DeepReadonly<z.infer<typeof proposalRevisionDeliverySchema>>;
+export type ProposalResponseBody = DeepReadonly<z.infer<typeof proposalResponseBodySchema>>;
+export type ProposalResponseRecord = DeepReadonly<z.infer<typeof proposalResponseRecordSchema>>;
+
 export const boardViewSchema = z.object({
   cursor: z.int().nonnegative(), blocks: z.array(block),
   removedBlockIds: z.array(id),
+  proposalHistory: z.record(id, z.array(block)).exactOptional(),
+  proposalResponses: z.array(proposalResponseRecordSchema).exactOptional(),
 });
 export type BoardRead = DeepReadonly<z.infer<typeof boardReadSchema>>;
 export type BoardWrite = DeepReadonly<z.infer<typeof boardWriteSchema>>;

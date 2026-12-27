@@ -191,8 +191,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
       if (managed && row.sourceKind !== "user") throw new RuntimeError("Thread:ReadOnly");
       if (managed && action.kind === "edit" && (
-        action.policy || action.references || action.executionMentions ||
-        action.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target")
+        action.policy || action.executionMentions ||
+        action.promptFragments?.some(f => f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target")
       ))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       if (row.sourceKind === "delegation_result" && (action.kind === "promote_to_steer" || action.kind === "edit"))
@@ -236,7 +236,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
         const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
-        if (expectedBindingJson) checkReferences(db, { threadId, references: nextReferences }, expectedBindingJson);
+        checkReferences(db, { threadId, references: nextReferences });
         db.update(inputs).set({
           referencesJson: action.promptFragments !== undefined ? (nextReferences.length ? [...nextReferences] : null) : action.references,
           prompt: action.prompt,

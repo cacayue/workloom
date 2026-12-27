@@ -30,13 +30,20 @@ export function ProjectContextMenu({ children, pinned, onAction }: {
 }
 
 export type ThreadAction = "sameBranch" | "pin" | "settle" | "rename" | "unread" | "filter" | "copyReference" | "copyTitle" | "copyId" | "copyBranch" | "copyPath" | "archive";
-export function ThreadContextMenu({ children, pinned, busy, completed, branch, path, settled, filtered, hasProject, pending, onAction }: {
-  children: ReactNode; pinned: boolean; busy: boolean; completed: boolean; branch: string | null; path: string | null;
+type ThreadMenuProps = {
+  pinned: boolean; busy: boolean; completed: boolean; branch: string | null; path: string | null;
   settled: boolean; filtered: boolean; hasProject: boolean; pending: boolean;
   onAction: (action: ThreadAction) => void;
-}) {
+};
+
+export function ThreadContextMenu({ children, ...props }: ThreadMenuProps & { children: ReactNode }) {
   const { t } = useTranslation("workbench");
-  return <ContextActions label={t("threadActions")} items={<>
+  return <ContextActions label={t("threadActions")} items={<ThreadMenuItems {...props} />}>{children}</ContextActions>;
+}
+
+function ThreadMenuItems({ pinned, busy, completed, branch, path, settled, filtered, hasProject, pending, onAction }: ThreadMenuProps) {
+  const { t } = useTranslation("workbench");
+  return <>
     <Action disabled={!hasProject} onClick={() => onAction("sameBranch")}><GitBranch />{t("newSameBranch")}</Action>
     <Action disabled={settled} onClick={() => onAction("pin")}><Pin />{t(pinned ? "unpin" : "pin")}</Action>
     <Action disabled={busy || pending} onClick={() => onAction("settle")}><Check />{t(settled ? "unsettle" : "settle")}</Action>
@@ -52,5 +59,5 @@ export function ThreadContextMenu({ children, pinned, busy, completed, branch, p
     </Menu.SubmenuRoot>
     <Menu.Separator className="my-1 border-t border-hairline" />
     <Action danger disabled={busy || pending} onClick={() => onAction("archive")}><Archive />{t("archiveThread")}</Action>
-  </>}>{children}</ContextActions>;
+  </>;
 }

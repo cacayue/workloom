@@ -1,5 +1,7 @@
 import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { posix, resolve } from "node:path";
+import { openWorkspaceFile } from "./workspace-file-guard.ts";
+import { readCheckpointFile } from "./git-diff-summary.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import type { workspaceGit } from "./workspace-git.ts";
 import { withChildRequests } from "./child-decisions.ts";
@@ -13,6 +15,7 @@ import {
   type AcceptSendResult, type FollowUpBody, type ThreadSegment, type ThreadSegmentQuery,
   type CancelDelegationResult,
   type CancelRunResult,
+  type DelegationDeliverable,
   type DelegationListResponse,
   type DelegationResultDispositionRecord,
   type DelegationResultView,
@@ -30,6 +33,9 @@ import {
   type ProviderCapabilities,
   type RecordDelegationDispositionBody,
   type RefVerification,
+  type RegisterDelegationDeliverablesBody,
+  type RegisterDelegationDeliverablesResult,
+  type RunDiffSummary,
   type SkillVerification,
   type TargetResolutionIssue,
   type TargetResolutionIssueCode,
@@ -227,7 +233,12 @@ interface MemberStorePort {
 
 interface OrchestrationFacadeDeps {
   readonly isolate?: ReturnType<typeof workspaceGit>["isolateDelegation"];
-  readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
+  readonly decisions?: {
+    readonly listPendingRequests: RunExecutorShape["listPendingRequests"];
+    readonly respondToRuntimeRequest: (
+      ...args: Parameters<RunExecutorShape["respondToRuntimeRequest"]>
+    ) => Promise<unknown>;
+  };
   readonly authorize?: (id: string) => Promise<void>;
   readonly isCurrent?: (id: string) => boolean;
   readonly authorizeReferenceCutoff?: (targetThreadId: string, sourceThreadId: string) => { readonly maxEventRowId: number } | null;
@@ -235,13 +246,65 @@ interface OrchestrationFacadeDeps {
   readonly interruptRun?: (childThreadId: string, runId: string) => Promise<CancelRunResult>;
   readonly isWriterBlockedForCwd?: (cwd: string) => boolean;
   readonly segment?: (query: ThreadSegmentQuery, options?: SegmentReadOptions) => Promise<ThreadSegment>;
-  readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition"> & MemberStorePort;
+  readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition" | "listRegisteredDeliverables" | "registerDeliverables"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout" | "activeDelegationWriterRoots">;
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
   readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
+  readonly readTurnCheckpointSummary?: (row: DelegationRecord, cwd: string | undefined) => Promise<RunDiffSummary | null>;
   readonly now: () => string;
+}
+
+const PR_URL_PATH_RE = /^\/[^/\s]+\/[^/\s]+\/(?:pull|merge_requests)\/\d+(?:\/.*)?$/i;
+
+function normalizeDeliverableFilePath(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes("\0") || /^[a-z][a-z\d+.-]*:/i.test(trimmed) || trimmed.startsWith("//") || trimmed.startsWith("/")) {
+    return null;
+  }
+  const slashPath = trimmed.replaceAll("\\", "/");
+  if (/^[a-z]:/i.test(slashPath)) return null;
+  const normalized = posix.normalize(slashPath).replace(/^(?:\.\/)+/, "");
+  if (!normalized || normalized === "." || normalized === ".." || normalized.startsWith("../")) return null;
+  if (normalized.split("/").some(seg => !seg || seg === "." || seg === ".." || seg.toLowerCase() === ".git")) return null;
+  return normalized;
+}
+
+function normalizePlainPrUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) return null;
+    if (!PR_URL_PATH_RE.test(parsed.pathname)) return null;
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+function extractVerifiedTurnId(row: DelegationRecord): string | undefined {
+  if (!row.resultRefJson || !row.boundRunId) return undefined;
+  try {
+    const parsed = JSON.parse(row.resultRefJson) as {
+      delegationId?: unknown;
+      boundRunId?: unknown;
+      boundAttemptId?: unknown;
+      turnId?: unknown;
+    };
+    if (
+      parsed.delegationId === row.id &&
+      parsed.boundRunId === row.boundRunId &&
+      parsed.boundAttemptId === row.boundAttemptId &&
+      typeof parsed.turnId === "string" &&
+      parsed.turnId.length > 0
+    ) {
+      return parsed.turnId;
+    }
+  } catch {
+    // Ignore malformed legacy ref payloads.
+  }
+  return undefined;
 }
 
 function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
@@ -253,7 +316,7 @@ function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
   }
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -399,8 +462,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
     }
     function snapshotGrant(): Grant | undefined {
       if (id === target) return { kind: "self" };
-      if (scope === "board") return undefined;
-      if (scope !== "root" && kernel.listByParent(id).some(row => row.childThreadId === target)) {
+      if (scope !== "board" && scope !== "root" && kernel.listByParent(id).some(row => row.childThreadId === target)) {
         return { kind: "member" };
       }
       const cutoff = authorizeReferenceCutoff?.(id, target);
@@ -924,9 +986,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
           status: row.status,
           resultReady: false,
           refs: [],
+          deliverables: [],
         };
       }
-      const body = row.resultBody ?? (row.resultRefJson ? await readBody(row) : undefined);
+      const body = await readBody(row);
       await authorizeTarget(targetParent, row.childThreadId, false);
       const canFollowUp = await canFollowUpFor(row);
       await authorizeTarget(targetParent, row.childThreadId, false);
@@ -937,6 +1000,36 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
           boundAttemptId: row.boundAttemptId,
         }, now(), mode.parentRunId, mode.parentAttemptId, mode.readKey) ?? reject("not_found")
         : row;
+      const effectiveBoundRunId = effective.boundRunId!;
+      const turnId = extractVerifiedTurnId(effective);
+      const deliverables: DelegationDeliverable[] = [];
+      if (readTurnCheckpointSummary) {
+        const cwd = checkout(effective.childThreadId, effectiveBoundRunId)?.root ?? effective.adoption?.cwd;
+        const summary = await readTurnCheckpointSummary(effective, cwd).catch(() => null);
+        await authorizeTarget(targetParent, effective.childThreadId, false);
+        if (summary && summary.source === "checkpoint" && summary.runId === effectiveBoundRunId) {
+          for (const file of summary.files) {
+            if (file.status === "deleted") continue;
+            const normalized = normalizeDeliverableFilePath(file.path);
+            if (!normalized) continue;
+            deliverables.push({
+              kind: "file",
+              ref: normalized,
+              source: "checkpoint",
+              delegationId: effective.id,
+              childThreadId: effective.childThreadId,
+              boundRunId: effectiveBoundRunId,
+              boundAttemptId: effective.boundAttemptId,
+              ...(turnId ? { turnId } : {}),
+              status: file.status,
+            });
+          }
+        }
+      }
+      const registered = store?.listRegisteredDeliverables?.(effective.id, effectiveBoundRunId) ?? [];
+      for (const entry of registered) {
+        deliverables.push(entry);
+      }
       const error = effective.errorCode ?? effective.errorMessage ?? (effective.status === "completed" && !body ? "artifact_unreadable" : undefined);
       return {
         delegationId: effective.id,
@@ -946,6 +1039,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
         resultReady: true,
         ...(body !== undefined && { body }),
         refs: effective.resultRefJson ? [JSON.parse(effective.resultRefJson)] : [],
+        deliverables,
         ...(effective.presetSource && { presetSource: effective.presetSource }),
         ...(effective.adoption && { adoption: effective.adoption }),
         ...(effective.resultDisposition && { resultDisposition: effective.resultDisposition }),
@@ -1091,6 +1185,67 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
             }
             return finalize("rejected", false, refreshed?.boundRunId ?? row.boundRunId, "Run is not currently cancellable.");
           }
+        }
+        throw error;
+      }
+    },
+
+    async registerDeliverables(
+      parent: string | ParentCaller,
+      key: CancelDelegationKey,
+      body: RegisterDelegationDeliverablesBody,
+    ): Promise<RegisterDelegationDeliverablesResult> {
+      const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+      const row = resolveOwned(parentThreadId, key);
+      if (!row) reject("not_found");
+      await authorizeTarget(parent, row.childThreadId, false);
+      if (!row.boundRunId || row.boundRunId !== body.boundRunId) {
+        throw new RuntimeError("Runtime:QueueConflict", "boundRunId 与当前委派运行不匹配");
+      }
+      if (row.status === "cancelled") {
+        throw new RuntimeError("Runtime:PolicyNotAllowed", "已取消的委派不可登记产出");
+      }
+      const root = checkout(row.childThreadId, row.boundRunId)?.root ?? row.adoption?.cwd;
+      const normalized: { kind: "file" | "pr_link"; ref: string }[] = [];
+      for (const item of body.items) {
+        if (item.kind === "pr_link") {
+          const url = normalizePlainPrUrl(item.ref);
+          if (!url) reject("invalid_arguments", `Invalid PR URL: ${item.ref}`);
+          normalized.push({ kind: "pr_link", ref: url });
+          continue;
+        }
+        const relPath = normalizeDeliverableFilePath(item.ref);
+        if (!relPath) reject("invalid_arguments", `Invalid deliverable file path: ${item.ref}`);
+        if (!root) reject("artifact_unreadable", `Missing workspace root for deliverable: ${relPath}`);
+        const snap = await readCheckpointFile(root, row.childThreadId, row.boundRunId, relPath, 50 * 1024 * 1024, "after")
+          .catch(() => ({ kind: "not_found" as const }));
+        if (snap.kind === "forbidden") reject("invalid_arguments", `Deliverable path outside workspace: ${relPath}`);
+        if (snap.kind !== "ready" && snap.kind !== "too_large") {
+          try {
+            const opened = await openWorkspaceFile(root, relPath);
+            await opened.handle.close();
+          } catch (error) {
+            const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+            if (code === "FORBIDDEN" || code === "ELOOP") {
+              reject("invalid_arguments", `Deliverable path outside workspace: ${relPath}`);
+            }
+            reject("artifact_unreadable", `Deliverable file not found: ${relPath}`);
+          }
+        }
+        normalized.push({ kind: "file", ref: relPath });
+      }
+      await authorizeTarget(parent, row.childThreadId, false);
+      try {
+        const deliverables = store?.registerDeliverables?.(row.id, {
+          requestKey: body.requestKey,
+          boundRunId: body.boundRunId,
+          items: normalized,
+        }, now());
+        if (!deliverables) reject("not_found");
+        return { delegationId: row.id, boundRunId: body.boundRunId, deliverables };
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "request_key_conflict") {
+          reject("request_key_conflict", error.message);
         }
         throw error;
       }

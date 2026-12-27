@@ -1,3 +1,4 @@
+import { isAbsolute, posix } from "node:path";
 import { baseGitEnv } from "./git-env.ts";
 import { runDiffSummarySchema } from "@workloom/contracts";
 import { execFile } from "node:child_process";
@@ -12,6 +13,56 @@ const diffGitEnv = { ...baseGitEnv(process.env), GIT_LITERAL_PATHSPECS: "1" };
 
 export async function git(root: string, args: string[], maxBuffer = 32 * MiB, signal?: AbortSignal) {
   return (await exec("git", ["-c", "core.fsmonitor=false", "-C", root, ...args], { env: diffGitEnv, signal, timeout: 10000, maxBuffer })).stdout;
+}
+
+export type CheckpointFileResult =
+  | { readonly kind: "ready"; readonly path: string; readonly data: Buffer; readonly sizeBytes: number }
+  | { readonly kind: "not_found" | "not_git" | "too_large" | "forbidden" };
+
+function normalizeSnapshotPath(rawPath: string): string | null {
+  if (!rawPath || rawPath.includes("\0") || isAbsolute(rawPath)) return null;
+  const slashPath = rawPath.replaceAll("\\", "/");
+  if (/^[a-z]:/i.test(slashPath) || slashPath.startsWith("/")) return null;
+  const normalized = posix.normalize(slashPath).replace(/^(?:\.\/)+/, "");
+  if (!normalized || normalized === "." || normalized === ".." || normalized.startsWith("../")) return null;
+  if (normalized.split("/").some(seg => !seg || seg === "." || seg === ".." || seg.toLowerCase() === ".git")) return null;
+  return normalized;
+}
+
+export async function readCheckpointFile(
+  root: string | undefined,
+  threadId: string,
+  runId: string,
+  rawPath: string,
+  maxBytes: number,
+  phase: "before" | "after" = "after",
+  signal?: AbortSignal,
+): Promise<CheckpointFileResult> {
+  const prefix = checkpointPrefix(threadId, runId);
+  if (!prefix) return { kind: "not_found" };
+  const relPath = normalizeSnapshotPath(rawPath);
+  if (!relPath) return { kind: "forbidden" };
+  if (!root || !await isRepo(root)) return { kind: "not_git" };
+  const commit = await git(root, ["rev-parse", "--verify", `${prefix}/${phase}^{commit}`], MiB, signal)
+    .then(s => s.trim(), () => "");
+  if (!commit) return { kind: "not_found" };
+  const objectSpec = `${commit}:${relPath}`;
+  const kind = await git(root, ["cat-file", "-t", objectSpec], MiB, signal)
+    .then(s => s.trim(), () => "");
+  if (kind !== "blob") return { kind: "not_found" };
+  const sizeText = await git(root, ["cat-file", "-s", objectSpec], MiB, signal)
+    .then(s => s.trim(), () => "");
+  const sizeBytes = Number(sizeText);
+  if (!Number.isFinite(sizeBytes) || sizeBytes < 0) return { kind: "not_found" };
+  if (sizeBytes > maxBytes) return { kind: "too_large" };
+  const { stdout } = await exec("git", ["-c", "core.fsmonitor=false", "-C", root, "cat-file", "blob", objectSpec], {
+    env: diffGitEnv,
+    encoding: "buffer",
+    signal,
+    timeout: 10000,
+    maxBuffer: Math.max(maxBytes + 1024, MiB),
+  });
+  return { kind: "ready", path: relPath, data: stdout, sizeBytes: stdout.byteLength };
 }
 
 export function checkpointPrefix(threadId?: string, runId?: string) {

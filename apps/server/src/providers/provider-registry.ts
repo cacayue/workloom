@@ -143,6 +143,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (!readyForExecution(snapshot)) throw new RuntimeError("Runtime:ModelUnavailable");
         return { instance, snapshot };
       },
+      cachedSnapshots: Effect.forEach(instances, i => i.snapshot.getSnapshot),
       listSnapshots: Effect.forEach(instances, snapshotWithCapabilities, { concurrency: "unbounded" }),
       refreshAll: Effect.forEach(instances, i => !i.enabled ? i.snapshot.getSnapshot : i.snapshot.refresh.pipe(Effect.flatMap(snapshot => withCapabilities(i, snapshot))), { concurrency: "unbounded" }),
       refreshOne(id: ProviderInstanceId, model?: string) {
@@ -195,12 +196,14 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (signal?.aborted) return null;
         const instance = findEnabled(binding.instanceId);
         if (!instance) return null;
-        const thread = { threadId, providerThreadId: binding.providerThreadId };
+        const thread = { threadId, providerThreadId: binding.providerThreadId, purpose: "import" as const };
+        // Codex thread/read addresses a session by ID, even after its original worktree was removed.
+        const importCwd = instance.driverKind === "codex" ? defaultCwd : cwd ?? defaultCwd;
         if (instance.adapter.readLocalHistory) {
-          const read = instance.adapter.readLocalHistory(cwd ?? defaultCwd);
+          const read = instance.adapter.readLocalHistory(importCwd);
           return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });
         }
-        const historyPolicy = { cwd: cwd ?? defaultCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
+        const historyPolicy = { cwd: importCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
         const read = Effect.scoped(Effect.gen(function* () {
           const selection = yield* selectionFor(instance, "history").pipe(Effect.timeout(instanceProbeTimeoutMs()));
           return yield* instance.adapter.openSession({ selection, policy: historyPolicy }).pipe(
@@ -261,6 +264,7 @@ function liveRegistry(options: Options) {
     return {
       login: async (input:ProviderLogin) => (await Effect.runPromise(current)).login(input),
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
+      cachedSnapshots: Effect.suspend(() => view.cachedSnapshots),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
       refreshOne: (id: ProviderInstanceId, model?: string) => current.pipe(Effect.flatMap(registry => registry.refreshOne(id, model))),
@@ -280,7 +284,7 @@ function liveRegistry(options: Options) {
 }
 
 type Registry = Effect.Success<ReturnType<typeof liveRegistry>>;
-type RegistryService = Omit<Registry,"login"> & Partial<Pick<Registry,"login">>;
+type RegistryService = Omit<Registry, "login" | "cachedSnapshots"> & Partial<Pick<Registry, "login" | "cachedSnapshots">>;
 export class ProviderRegistry extends Context.Service<ProviderRegistry, RegistryService>()("ProviderRegistry") {}
 
 export function makeProviderRegistryLayer(options: Options) {

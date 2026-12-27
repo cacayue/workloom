@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { PanelLeft, PanelRight } from "lucide-react";
+import { ChartNoAxesColumn, PanelLeft, PanelRight } from "lucide-react";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 
-export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, toggleSurface, onFocusTarget }: {
   threadTitle?: boolean;
   threadKey: string;
   onLifecycleTarget: (node: HTMLDivElement | null) => void;
@@ -14,12 +14,12 @@ export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, tit
   projectName: string;
   sidebarOpen: boolean;
   toggleSidebar: () => void;
+  toggleSurface: () => void;
   onFocusTarget: (node: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation("workbench");
   const Title = threadTitle ? "h1" : "span";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
-  const toggleSurface = useRightPanelStore(s => s.togglePanel);
   return (
     <header className="flex h-10 min-w-0 shrink-0 items-center border-b border-hairline bg-surface">
       {!sidebarOpen && <div className="flex h-full shrink-0 items-center border-r border-hairline px-2">
@@ -41,12 +41,17 @@ export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, tit
           <Title className="min-w-0 truncate font-medium leading-tight text-primary @[240px]:leading-normal" data-i18n-preserve title={title}>{title}</Title>
         </div>}
       </div>
+      {threadTitle && <Tooltip content={t("reviewTitle")} side="bottom">
+        <Button data-insights="" size="iconSm" aria-label={t("reviewTitle")} onClick={() => useRightPanelStore.getState().openRunReview(threadKey, "thread")}>
+          <ChartNoAxesColumn aria-hidden="true" />
+        </Button>
+      </Tooltip>}
       <div ref={onLifecycleTarget} className="flex h-full shrink-0 items-center gap-1.5 px-2 empty:hidden" />
       <div className="flex h-full shrink-0 items-center border-l border-hairline px-2">
         <Tooltip content={t("surface")} side="bottom" shortcut="⌘\">
           <Button id="right-surface-toggle" size="iconSm" className="size-7 aria-expanded:bg-active aria-expanded:text-primary"
             aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "thread-inspector-panel" : undefined}
-            aria-label={t("surface")} aria-keyshortcuts="Meta+\ Control+\" onClick={() => toggleSurface(threadKey)}>
+            aria-label={t("surface")} aria-keyshortcuts="Meta+\ Control+\" onClick={toggleSurface}>
             <PanelRight aria-hidden="true" />
           </Button>
         </Tooltip>

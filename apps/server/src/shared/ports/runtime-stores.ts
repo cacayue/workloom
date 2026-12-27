@@ -1,12 +1,19 @@
+import type { HistoryImports } from "./history-import.ts";
+import type { HandoffStore } from "./handoff.ts";
+import type { ConversationStore } from "./conversation.ts";
+import type { ConversationInsightsStore } from "./conversation-insights.ts";
 import type { HistoryRound } from "@workloom/contracts";
 import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
+import type { ProviderUsageObservation } from "@workloom/provider-core";
+
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
   AttemptDispatch,
+  AttemptTrace, TraceQuery,
   AttemptId,
   AttemptUsage,
   CompactionEventPhase,
@@ -22,7 +29,7 @@ import type {
   Run,
   RunUsageItem,
   UsageAggregate,
-  UsageRange,
+  UsageRange, UsageSummaryResponse,
   LaunchThreadBody,
   LaunchThreadResult,
   ThreadBinding,
@@ -41,7 +48,7 @@ import type {
   SendCommandInput,
   ThreadChangesPage,
   ThreadId,
-  ThreadSnapshot,
+  ThreadSnapshotWithHistory,
   ThreadSummary,
 } from "@workloom/contracts";
 
@@ -96,16 +103,18 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
+  readonly imports?: HistoryImports;
+  readonly trace: (query: TraceQuery) => AttemptTrace;
+  readonly records?: ConversationStore;
   readonly history: ThreadHistory;
   readonly referencePreview: (sourceId: string) => string | null;
-  readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
-  readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
+  readonly referenceSource: (sourceId: string) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> & { projectName: string | null } | null;
+  readonly hasReference: (targetId: string, inputId: string, sourceId: string) => boolean;
   readonly authorizedReferenceCutoff?: (
     targetId: string,
     sourceId: string,
-    target: ThreadBinding,
     specificInputId?: string,
-  ) => { readonly maxEventRowId: number } | null;
+  ) => { readonly maxEventRowId: number; readonly grantedAt: string } | null;
   readonly threadIds: () => readonly string[];
   /** Undefined for a missing thread, null when the thread is idle. */
   readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;
@@ -118,7 +127,7 @@ export interface ThreadReadStore {
     readonly limit: number;
     readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
   }) => readonly ThreadSummary[];
-  readonly snapshot: (threadId: ThreadId) => Omit<ThreadSnapshot, "pendingRequests"> | null;
+  readonly snapshot: (threadId: ThreadId, window?: { limit: number; offset?: number }) => Omit<ThreadSnapshotWithHistory, "pendingRequests" | "history"> | null;
   /** Read after the cursor, or require resync outside [first retained seq - 1, last seq]. */
   readonly changes: (input: {
     readonly threadId: ThreadId;
@@ -126,11 +135,18 @@ export interface ThreadReadStore {
     readonly limit: number;
   }) => ThreadChangesPage;
   readonly usageSummary: (input: {
+    readonly allowedThreads?: readonly string[];
+    readonly projectId?: string;
+    readonly model?: string;
     readonly instanceId?: string;
     readonly range?: UsageRange;
     readonly threadId?: string;
     readonly limit?: number;
   }) => {
+    readonly coverage: readonly string[];
+    readonly attempts: NonNullable<UsageSummaryResponse["attempts"]>;
+    readonly byProject: NonNullable<UsageSummaryResponse["byProject"]>;
+    readonly byThread: NonNullable<UsageSummaryResponse["byThread"]>;
     readonly totals: UsageAggregate;
     readonly byInstance: ReadonlyMap<string, UsageAggregate>;
     readonly byRun: readonly RunUsageItem[];
@@ -149,11 +165,30 @@ export type ExecutionFact =
   | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
   | (Exclude<AttemptNative, { kind: "unobserved" }> & { readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage });
 
-import type { RunTimelineEntry } from "@workloom/contracts";
+import type { AttemptPlanSnapshot, LivePlan, RunTimelineEntry, RuntimeRequestDecisionRecord } from "@workloom/contracts";
+
+export interface UsageObservation extends ProviderUsageObservation {
+  readonly session: ProviderSessionId;
+  readonly turn: ProviderTurnId;
+  readonly at: IsoDateTime;
+}
 
 export interface RuntimeExecutionStore {
+  readonly records?: ConversationStore;
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
-  recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
+  recordPlanSnapshot?: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly attemptId: AttemptId;
+    readonly plan: LivePlan;
+    readonly at: IsoDateTime;
+  }) => AttemptPlanSnapshot | null;
+  recordRequestDecision?: (input: {
+    readonly threadId: ThreadId;
+    readonly decision: RuntimeRequestDecisionRecord;
+  }) => RuntimeRequestDecisionRecord | null;
+  recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage;
+    readonly observation?: UsageObservation }) => void;
   recordCompaction?: (input: {
     readonly threadId: ThreadId;
     readonly instanceId: string;
@@ -266,10 +301,12 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 }
 
 export interface RuntimeStores {
+  readonly handoffs: HandoffStore;
   authorizeAgent(caller: BoardCaller): {
     rootId: string; runId: string; attemptId: string; members: ReadonlySet<string>;
   };
   board: WorkingBoardStore;
+  insights: ConversationInsightsStore;
   delegations: DelegationStore;
   presets: ExecutionPresetsStore;
   commands: SendCommandStore;
@@ -304,6 +341,7 @@ export interface WorkspaceStore {
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
   readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly pendingDeletions: () => readonly string[];
   readonly prepareDelete: (threadId: ThreadId, at: IsoDateTime) => string[];
   readonly deleteThread: (threadId: ThreadId) => void;
   readonly archive: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;

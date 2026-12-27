@@ -1,10 +1,11 @@
+import { configure } from "../../runtime/configuration-assistant.ts";
 import type { TransportMeasurement } from "../../shared/measurement.ts";
 import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, traceContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -13,6 +14,7 @@ import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { booleanQuery, integerQuery } from "./query.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
+import { BoardError } from "../../shared/ports/working-board.ts";
 import { runtimeResponse } from "./error-mapper.ts";
 
 function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
@@ -55,10 +57,13 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   const projects = implement(projectsContract).$context<RequestContext>();
   const presets = implement(presetsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
+  const trace = implement(traceContract).$context<RequestContext>();
   const usage = implement(usageContract).$context<RequestContext>();
   const runDetails = implement(runDetailsContract).$context<RequestContext>();
   return {
     runDetails: {
+      insights: runDetails.insights.handler(({ input: { body } }) =>
+        runtimeResponse(() => host.readConversationInsights(body))),
       query: runDetails.query.handler(({ input: { body } }) =>
         runtimeResponse(() => queryRunDetails(body, body.cursor, body.limit))),
     },
@@ -105,10 +110,11 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         providerResponse(registry.refreshOne(body.instanceId, body.model), drivers.listDrivers(), context.signal)),
     },
     usage: {
+      trace: trace.handler(({ input: { body } }) => runtimeResponse(() => host.trace(body))),
       summary: usage.summary.handler(({ input: { query }, context }) => runtimeResponse(async () => {
-        const snapshots = await Effect.runPromise(registry.listSnapshots, { signal: context.signal });
+        const snapshots = registry.cachedSnapshots ? await Effect.runPromise(registry.cachedSnapshots, { signal: context.signal }) : [];
         const snapById = new Map(snapshots.map(item => [item.instanceId, item]));
-        const summary = host.usageSummary({
+        const summary = await host.usageSummary({
           ...query,
           limit: integerQuery(query.limit, 50),
         });
@@ -130,6 +136,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
           ...(snap.usageLimits ? { usageLimits: snap.usageLimits } : {}),
         }));
         return usageSummaryResponseSchema.parse({
+          coverage: summary.coverage, attempts: summary.attempts, byProject: summary.byProject, byThread: summary.byThread,
           totals: summary.totals, byProvider: providersFor(summary.byInstance), byRun: summary.byRun, providerLimits,
           byModel: summary.byModel.map(row => ({ ...row, driver: snapById.get(row.instanceId)?.driver ?? row.instanceId })),
           byDay: summary.byDay.map(({ date, totals, byInstance }) => ({ date, totals, byProvider: providersFor(byInstance) })),
@@ -157,6 +164,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     presets: {
+      configure: presets.configure.handler(({ input, context }) => runtimeResponse(() => configure(host, registry, input.body, context.signal))),
       getCatalog: presets.getCatalog.handler(({ input }) =>
         runtimeResponse(() => host.presets.getCatalog(input.query?.projectId))),
       listPresets: presets.listPresets.handler(({ input }) =>
@@ -191,6 +199,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         context.validated?.();
         return runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }));
       }),
+      historyImport: threads.historyImport.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.historyImport(params.threadId, body))),
       reference: threads.reference.handler(({ input: { params, query }, context }) =>
         runtimeResponse(() => host.readReference(params.threadId, query.sourceId, query.inputId, context.signal, query.preview === "true"))),
       snapshot: threads.snapshot.handler(({ input: { params, query }, context }) => runtimeResponse(async () => {
@@ -240,10 +250,30 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
       boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),
       board: threads.board.handler(({ input: { params } }) => runtimeResponse(() => host.readBoard(params.threadId))),
+      respondProposal: threads.respondProposal.handler(({ input: { params, body } }) => runtimeResponse(async () => {
+        try {
+          return await host.respondProposal(params.threadId, params.blockId, body);
+        } catch (error) {
+          if (error instanceof BoardError) {
+            const status = error.code === "caller_not_authorized" ? "FORBIDDEN"
+              : error.code === "not_found" ? "NOT_FOUND"
+              : error.code === "invalid_arguments" ? "BAD_REQUEST"
+              : "CONFLICT";
+            throw new ORPCError(status, { data: { error: { code: `Board:${error.code}`, message: error.code } } });
+          }
+          throw error;
+        }
+      })),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
-        runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
-          ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
-        }))),
+        runtimeResponse(async () => {
+          await host.threadRead.authorizeLocalRead(params.threadId);
+          const list = host.orchestration.facade.list(params.threadId, {
+            ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
+          });
+          const allowed = await host.threadRead.readableIds(list.items.map(item => item.childThreadId));
+          await host.threadRead.authorizeLocalRead(params.threadId);
+          return { ...list, items: list.items.filter(item => allowed.has(item.childThreadId)) };
+        })),
       listMembers: threads.listMembers.handler(({ input: { params, query } }) =>
         facadeResponse(() => host.orchestration.facade.listMembers(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
@@ -281,6 +311,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.interrupt(params.threadId, { delegationId: params.delegationId }, body))),
       recordDelegationDisposition: threads.recordDelegationDisposition.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.recordDisposition(params.threadId, { delegationId: params.delegationId }, body))),
+      registerDelegationDeliverables: threads.registerDelegationDeliverables.handler(({ input: { params, body } }) =>
+        facadeResponse(() => host.orchestration.facade.registerDeliverables(params.threadId, { delegationId: params.delegationId }, body))),
       resolveTarget: threads.resolveTarget.handler(({ input: { body } }) =>
         runtimeResponse(() => host.resolvePresetTarget(body))),
     },

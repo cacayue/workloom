@@ -1,23 +1,25 @@
+import { usageReport } from "./usage-report.ts";
+import { attemptTrace } from "./attempt-trace.ts";
+import { createHistoryImports } from "./import-store.ts";
+import { createConversationStore } from "./conversation-store.ts";
 import { createThreadHistory } from "./thread-history.ts";
 import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
-import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
-  groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
   delegationPermissions, threadChangeSchema,
   type Run,
-  type RunUsageItem,
   type ThreadChange,
   type ThreadSummary,
 } from "@workloom/contracts";
-import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import { and, or, desc, eq, getColumns, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { conversationMessages, conversationTools, conversationDeletions, attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -58,9 +60,9 @@ export function toRun(row: typeof runs.$inferSelect): Run {
   }
 }
 
-function readAttempts(db: SqliteDb, threadId: string) {
+function readAttempts(db: SqliteDb, threadId: string, ids?: string[]) {
   return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
-    .where(and(eq(runs.threadId, threadId)))
+    .where(and(eq(runs.threadId, threadId), ids && inArray(runs.id, ids)))
     .orderBy(sql`${attempts}.rowid`).all().map(({ attempt }) => rowToAttempt(attempt));
 }
 
@@ -143,8 +145,13 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 }
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
+  const records = createConversationStore(db);
+  const visible = sql`NOT EXISTS (SELECT 1 FROM ${conversationDeletions} WHERE ${conversationDeletions.threadId} = ${threads.id})`;
   return {
+    records,
+    imports: createHistoryImports(db),
     history: createThreadHistory(db),
+    trace: query => withReadTx(db.$client, () => attemptTrace(db, records, query)),
     activeRun: threadId => withReadTx(db.$client, () =>
       db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
         ? readActiveRun(db, threadId) : undefined),
@@ -160,20 +167,25 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     // Assistant timeline entries contain IDs only; never open native sessions for a preview.
-    referencePreview: id => db.select({ text: sql<string>`substr(${threadInputs.prompt}, 1, 160)` })
+    referencePreview: id => records.blocked(id) ? null : db.select({ text: sql<string>`substr(${threadInputs.prompt}, 1, 160)` })
       .from(threadInputs).where(and(eq(threadInputs.threadId, id), eq(threadInputs.sourceKind, "user"),
         eq(threadInputs.status, "dispatched"), isNull(threadInputs.delegationId)))
       .orderBy(desc(sql`rowid`)).limit(1).get()?.text ?? null,
-    referenceSource: (id, target) => referenceSource(db, id, target),
-    hasReference: (...args) => hasReference(db, ...args),
+    referenceSource: id => records.blocked(id) ? null : referenceSource(db, id),
+    hasReference: (...args) => !records.blocked(args[2]) && hasReference(db, ...args),
     authorizedReferenceCutoff: (...args) => {
+      if (records.blocked(args[1])) return null;
       const cut = authorizedReferenceCutoff(db, ...args);
-      return cut ? { maxEventRowId: cut.maxEventRowId } : null;
+      if (!cut) return null;
+      const event = db.select({ grantedAt: threadEvents.createdAt }).from(threadEvents)
+        .where(eq(sql`${threadEvents}.rowid`, cut.maxEventRowId)).get();
+      return event ? { maxEventRowId: cut.maxEventRowId, grantedAt: event.grantedAt } : null;
     },
-    threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
+    threadIds: () => db.select({ id: threads.id }).from(threads).where(visible).all().map(row => row.id),
     list: ({ settled, includeArchived, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
       const page = db.select().from(threads)
         .where(and(
+          visible,
           includeArchived ? undefined : isNull(threads.archivedAt),
           isNull(threads.parentThreadId),
           eq(threads.readOnly, false),
@@ -184,11 +196,30 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (!page.length) return [];
       return projectSummaries(db, page);
     }),
-    snapshot: threadId => withReadTx(db.$client, () => {
+    snapshot: (threadId, window) => withReadTx(db.$client, () => {
+      if (records.blocked(threadId)) return null;
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
-      const evidence = readAttempts(db, threadId);
-      const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
+      const outline = window && db.select({
+        runId: runs.id, createdAt: runs.createdAt,
+        status: sql<"running" | "completed">`case when ${runs.finishedAt} is null then 'running' else 'completed' end`,
+        promptSummary: sql<string>`coalesce(substr(ltrim(${threadInputs.prompt}), 1, 50), '')`,
+        answerSnippet: sql<string>`coalesce((select substr(ltrim(m.body), 1, 90) from ${conversationMessages} m
+          join ${attempts} a on a.id = m.attempt_id where a.run_id = ${runs.id} and m.kind = 'answer'
+          and m.integrity = 'confirmed' order by m.order_seq desc limit 1), '')`,
+        steps: sql<number>`(select count(*) from ${conversationTools} t join ${attempts} a on a.id = t.attempt_id
+          where a.run_id = ${runs.id})`.mapWith(Number),
+      }).from(runs).leftJoin(threadInputs, eq(threadInputs.id, runs.inputId))
+        .where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, sql`${runs}.rowid`).all();
+      const limit = Math.min(window?.limit ?? 100, 100);
+      const offset = outline ? Math.min(outline.length, window?.offset ?? Math.max(0, outline.length - limit)) : 0;
+      const ids = outline?.slice(offset, offset + limit).map(item => item.runId);
+      const threadRuns = db.select().from(runs).where(and(eq(runs.threadId, threadId), ids && inArray(runs.id, ids)))
+        .orderBy(runs.createdAt, sql`${runs}.rowid`).all().map(toRun);
+      const evidence = readAttempts(db, threadId, ids);
+      const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId, ids)).map(([id, items]) => [id, [...items.values()]]));
+      const plansByAttempt = planProjection(db, threadId, ids);
+      const requestDecisions = requestDecisionProjection(db, threadId, ids);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all()
         .map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }))
@@ -202,10 +233,11 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         systemMarkers.push({ seq: fact.seq, marker });
       }
       systemMarkers.sort((a, b) => a.seq - b.seq);
-      const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
+      const inputs = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId),
+        ids && or(eq(threadInputs.status, "queued"), inArray(threadInputs.id, threadRuns.map(run => run.inputId)),
+          inArray(threadInputs.targetRunId, ids))))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
-      const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
-      const delegationSummary = !row.readOnly && row.parentThreadId === null
+      const rawDelegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(
           enrichDelegationRecords(
             db,
@@ -218,19 +250,45 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           true,
         )
         : undefined;
+      const childDecisionsByThread = new Map<string, ReturnType<typeof requestDecisionProjection>>();
+      if (rawDelegationSummary) {
+        for (const childId of new Set(rawDelegationSummary.items.map(item => item.childThreadId))) {
+          const list = requestDecisionProjection(db, childId);
+          if (list.length) childDecisionsByThread.set(childId, list);
+        }
+      }
+      const delegationSummary = rawDelegationSummary
+        ? {
+          ...rawDelegationSummary,
+          items: rawDelegationSummary.items.map(item => {
+            const list = childDecisionsByThread.get(item.childThreadId);
+            if (!list?.length) return item;
+            const matched = list.filter(decision =>
+              item.boundAttemptId
+                ? decision.attemptId === item.boundAttemptId
+                : item.boundRunId !== null && decision.runId === item.boundRunId,
+            );
+            return matched.length ? { ...item, requestDecisions: matched } : item;
+          }),
+        }
+        : undefined;
       return {
         inputs,
         systemMarkers,
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
+        ...(Object.keys(plansByAttempt).length && { plansByAttempt }),
+        ...(requestDecisions.length && { requestDecisions }),
         thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
         runs: threadRuns,
+        ...(outline && { outline, totalRuns: outline.length, runsOffset: offset, deferredProcess: [] }),
         ...(delegationSummary && { delegations: delegationSummary }),
         throughSeq: db.select().from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.highWater ?? 0,
       };
     }),
     changes: ({ threadId, afterSeq, limit }) => withReadTx(db.$client, () => {
+      if (records.blocked(threadId)) return { resyncRequired: true };
       const scope = eq(threadEvents.threadId, threadId);
       const { lo, hi } = db.select({ lo: min(threadEvents.seq), hi: max(threadEvents.seq) }).from(threadEvents).where(scope).get() ?? { lo: null, hi: null };
       if (hi === null) {
@@ -245,41 +303,6 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         }));
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),
-    usageSummary: ({ threadId, instanceId, range = "all", limit = 50 }) => withReadTx(db.$client, () => {
-      const days = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
-      const filter = and(
-        threadId ? eq(runs.threadId, threadId) : undefined,
-        instanceId ? eq(sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`, instanceId) : undefined,
-        range === "all" ? undefined : gte(runs.createdAt, new Date(Date.now() - days[range] * 86400000).toISOString()),
-      );
-      const runRows = db.select({ id: runs.id, threadId: runs.threadId, createdAt: runs.createdAt, firstContextJson: runs.firstContextJson })
-        .from(runs).where(filter).orderBy(desc(runs.createdAt), desc(runs.id)).limit(limit).all();
-      const entries = db.select({
-        attemptId: attempts.id, runId: attempts.runId, instanceId: attempts.instanceId, usage: attempts.usageJson,
-        model: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.model')`,
-        date: sql<string>`date(${runs.createdAt})`,
-      }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id)).where(filter).all();
-      const byRunMap = groupUsageEntries(entries, row => row.runId);
-      const byInstance = (rows: typeof entries) => new Map(
-        [...groupUsageEntries(rows, row => row.instanceId)].map(([id, group]) => [id, aggregateAttemptUsages(group)] as const),
-      );
-      const byModel = [...groupUsageEntries(entries, row => row.instanceId)].flatMap(([id, rows]) =>
-        [...groupUsageEntries(rows, row => row.model)].map(([model, group]) => ({
-          instanceId: id, model, usage: aggregateAttemptUsages(group),
-        })),
-      ).sort((a, b) => (b.usage.totalTokens ?? -1) - (a.usage.totalTokens ?? -1)
-        || (b.usage.costUsd ?? -1) - (a.usage.costUsd ?? -1));
-      const byDay = [...groupUsageEntries(entries, row => row.date)].sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, rows]) => ({ date, totals: aggregateAttemptUsages(rows), byInstance: byInstance(rows) }));
-      const byRun: RunUsageItem[] = runRows.map(run => ({
-        runId: run.id,
-        threadId: run.threadId,
-        instanceId: run.firstContextJson.selection.instanceId,
-        model: run.firstContextJson.selection.model,
-        createdAt: run.createdAt,
-        usage: aggregateAttemptUsages(byRunMap.get(run.id) ?? []),
-      }));
-      return { totals: aggregateAttemptUsages(entries), byInstance: byInstance(entries), byRun, byModel, byDay };
-    }),
+    usageSummary: input => withReadTx(db.$client, () => usageReport(db, input)),
   };
 }

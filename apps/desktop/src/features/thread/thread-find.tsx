@@ -1,3 +1,4 @@
+import { historyOwner } from "./history-owner";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -9,8 +10,7 @@ import { threads } from "./api";
 export type FindHit = { runId: string; item: string; occurrence: number; query: string; excerpt: string };
 
 function matches(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot | null, query: string) {
-  const turns = new Map(snapshot.attempts.flatMap(a => a.native.kind === "unobserved" ? [] :
-    [[JSON.stringify([a.instanceId, a.providerThreadId, a.native.turnId]), a.runId] as const]));
+  const resolve = historyOwner(snapshot.attempts);
   const items = new Map<string, { runId: string; item: string; text: string }>();
   const add = (runId: string, item: string, text: string) => {
     if (runId || !branched) items.set(JSON.stringify([runId, item]), { runId, item, text });
@@ -19,14 +19,13 @@ function matches(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot |
   const branched = snapshot.systemMarkers?.some(e => e.marker.markerKind === "branchOrigin");
   for (const h of snapshot.history ?? []) {
     if (h.status !== "available") continue;
-    const run = (turn: string) => turns.get(JSON.stringify([h.binding.instanceId, h.binding.providerThreadId, turn])) ?? "";
     for (const m of h.value.messages) {
-      const id = run(m.providerTurnId);
+      const id = resolve(h.binding, m)?.runId ?? "";
       if (m.role === "user") echoed.add(id);
       add(id, m.role + "_message:" + m.messageId, m.text);
     }
-    for (const r of h.value.reasonings ?? []) add(run(r.providerTurnId), "reasoning:" + r.reasoningId, r.text);
-    for (const c of h.value.toolCalls) add(run(c.providerTurnId), "tool_call:" + c.toolCallId,
+    for (const r of h.value.reasonings ?? []) add(resolve(h.binding, r)?.runId ?? "", "reasoning:" + r.reasoningId, r.text);
+    for (const c of h.value.toolCalls) add(resolve(h.binding, c)?.runId ?? "", "tool_call:" + c.toolCallId,
       [c.title ?? c.name, c.target, c.detail?.command, c.detail?.inputSummary, c.detail?.output, c.detail?.diff].filter(Boolean).join("\n"));
   }
   const inputs = new Map(snapshot.inputs?.map(i => [i.id, i]));
@@ -110,16 +109,17 @@ export function ThreadFind({ threadId, live, tail, view, onHit }: {
   </search>;
 }
 
-export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: FindHit | undefined, snapshot: ThreadSnapshotWithHistory | undefined) {
+export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: FindHit | undefined, snapshot: ThreadSnapshotWithHistory | undefined, recordFind: () => void) {
   const { runId, item: itemId, query, occurrence: wanted } = hit ?? {};
   const threadId = snapshot?.thread.id;
   useLayoutEffect(() => {
     const el = view.current;
     if (!el || !query || itemId === undefined || !threadId) return;
+    const bar = el.parentElement?.querySelector<HTMLElement>(":scope > search");
     const locate = () => {
       const run = runId ? el.querySelector('[data-run-id="' + CSS.escape(runId) + '"]') : el;
       const item = run?.querySelector<HTMLElement>('[data-find-item="' + CSS.escape(itemId) + '"]');
-      if (!item) return;
+      if (!item || !item.getClientRects().length) return;
       const walker = document.createTreeWalker(item.querySelector("[data-find-body]") ?? item, NodeFilter.SHOW_TEXT);
       const needle = query.toLowerCase();
       let occurrence = 0;
@@ -134,16 +134,42 @@ export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: Fi
           if (!rect.height) continue;
           CSS.highlights.set("thread-find", new Highlight(range));
           observer.disconnect();
-          el.scrollBy(0, rect.top - el.getBoundingClientRect().top - el.clientHeight / 3);
+          const output = item.querySelector("pre");
+          if (output?.contains(node)) {
+            const box = output.getBoundingClientRect();
+            output.scrollBy({ top: rect.top - box.top - box.height / 2, left: rect.left - box.left - box.width / 2, behavior: "instant" });
+          }
+          el.scrollBy({ top: range.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3, behavior: "instant" });
+          // At the top of history the viewport cannot scroll the first match below the search bar.
+          if (bar && range.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) {
+            bar.style.top = "auto";
+            bar.style.bottom = "0.5rem";
+          }
+          recordFind();
           return;
         }
       }
       observer.disconnect();
-      item.scrollIntoView({ block: "center" });
+      item.scrollIntoView({ block: "center", behavior: "instant" });
+      recordFind();
     };
-    const observer = new MutationObserver(locate);
+    // Measure after the process and its nested panel have committed their open state.
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(locate);
+    };
+    const observer = new MutationObserver(schedule);
     observer.observe(el, { subtree: true, childList: true, characterData: true });
-    locate();
-    return () => { observer.disconnect(); CSS.highlights.delete("thread-find"); };
-  }, [view, threadId, runId, itemId, query, wanted]);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      CSS.highlights.delete("thread-find");
+      if (bar) {
+        bar.style.top = "";
+        bar.style.bottom = "";
+      }
+    };
+  }, [view, threadId, runId, itemId, query, wanted, recordFind]);
 }

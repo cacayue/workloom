@@ -25,6 +25,6 @@ ref: https://github.com/cacayue/workloom/issues/554
 
 基线 `fe466c83`。本项只记录规划与文档核对，产品实测另行验收。
 
-- [ADR 0036](../decisions/0036-feature-boundaries.md) 修订 [ADR 0021](../decisions/0021-arch-driven-local-pm.md#一个项目事实只写一处) 的开期数量条款；[交付流程](../handbook/workflows/issue-driven-development.md#按复杂度实施)按独立结果划分能力。
+- [ADR 0037](../decisions/0037-feature-boundaries.md) 修订 [ADR 0021](../decisions/0021-arch-driven-local-pm.md#一个项目事实只写一处) 的开期数量条款；[交付流程](../handbook/workflows/issue-driven-development.md#按复杂度实施)按独立结果划分能力。
 - [M1.11](../milestones/M1.11.md) 与[工程映射](../plans/2026-12-19-project-memory/PLAN.md#交付顺序)保留 F1–F9。[效果评价](../plans/2026-12-19-project-memory/04-evaluation.md#同一场景内分开判断)区分查读与控制、保存与复用、整理与调度、提案与真实采用。
 - 从[规划概览](../plans/2026-12-19-project-memory/review.html)和[架构图](../architecture/diagrams/context-and-knowledge.svg)核对直接提案、整理提案及反例回流。前台路径无需 Dream 批次。

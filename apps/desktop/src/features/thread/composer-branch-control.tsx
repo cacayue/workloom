@@ -9,7 +9,7 @@ import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { slotLabel, usableSlot } from "./composer-options";
 import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
@@ -34,6 +34,7 @@ export interface ComposerBranchControlProps {
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 function validBranchName(value: string) {
@@ -60,6 +61,7 @@ export function ComposerBranchControl({
   onSelectBranch,
   onCreateBranch,
   onRetry,
+  onOpenChange,
 }: ComposerBranchControlProps) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
@@ -89,17 +91,6 @@ export function ComposerBranchControl({
     );
   }
 
-  const needle = query.trim().toLowerCase();
-  const matchingSlots = slots.filter(slot => {
-    const label = slotLabel(slot, t).toLowerCase();
-    return !needle || label.includes(needle) || slot.checkoutPath.toLowerCase().includes(needle);
-  });
-  const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
-  const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
-  const exactExists = branches.some(item => item.name.toLowerCase() === needle);
-  const canCreate = (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
-  const dirtyInMain = !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
-
   const triggerText = isolateInWorktree
     ? t("workspaceIsolatedTrigger", { branch: baseBranch })
     : currentBranch;
@@ -110,6 +101,7 @@ export function ComposerBranchControl({
       onOpenChange={next => {
         if (next) setQuery("");
         setOpen(next);
+        onOpenChange?.(next);
       }}
     >
       <Popover.Trigger
@@ -133,7 +125,18 @@ export function ComposerBranchControl({
       </Popover.Trigger>
 
       <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
+        <ComposerPopupContent>{() => {
+          const needle = query.trim().toLowerCase();
+          const matchingSlots = slots.filter(slot => {
+            const label = slotLabel(slot, t).toLowerCase();
+            return !needle || label.includes(needle) || slot.checkoutPath.toLowerCase().includes(needle);
+          });
+          const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
+          const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
+          const exactExists = branches.some(item => item.name.toLowerCase() === needle);
+          const canCreate = (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
+          const dirtyInMain = !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
+          return <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
           <Popover.Popup initialFocus={searchRef} className={popupStyle}>
             <Popover.Title className="sr-only">{t("workingDirectory")}</Popover.Title>
 
@@ -339,7 +342,8 @@ export function ComposerBranchControl({
               {t("worktreeManagementHint")}
             </p>
           </Popover.Popup>
-        </Popover.Positioner>
+          </Popover.Positioner>;
+        }}</ComposerPopupContent>
       </Popover.Portal>
     </Popover.Root>
   );
