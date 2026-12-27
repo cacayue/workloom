@@ -147,6 +147,11 @@ export function useConversationController({ model, actions, stream }: {
   const threadMode = draft.runtimeMode ?? (presetBaseline !== undefined ? baselineMode : previousMode ?? rememberedMode);
   const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only"
     : localDraft ? localDraft.runtimeMode ?? defaultBaseMode : threadMode;
+  // A promoted summary admits this thread, but carries no execution policy yet.
+  const awaitingThread = !localDraft && (!snapshot || stream.seeded);
+  const policyFailed = (!localDraft && error) || (binding?.worktreeId && slotsRead.isError);
+  const policyPending = awaitingThread || (binding?.worktreeId && !slotsRead.isSuccess);
+  const policyState = policyFailed ? "failed" as const : policyPending ? "pending" as const : undefined;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && resolveOptions(rawSelection, currentModel);
@@ -233,7 +238,7 @@ export function useConversationController({ model, actions, stream }: {
   const stopping = !!runId && (runId === stoppingRun || runId === requestedStop || !!running && isStopping(running));
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const unsaved = useDraftSaveError(state => state === "unsaved");
-  const sendBlocked = !!(unsaved || awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
+  const sendBlocked = !!(unsaved || awaitingDefaults || sending || pending || settling || staleEdit || requests.length || policyState ||
       slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (!modeAllowed || !currentModel || staleOptions)));
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping) {
@@ -505,7 +510,7 @@ export function useConversationController({ model, actions, stream }: {
     refresh(true);
   }
 
-  const contextDisabled = localDraft ? !!localDraft.pending : !!recoveryId || !!requests.length || !thread || !!error || !!runState || !!pending || settling;
+  const contextDisabled = localDraft ? !!localDraft.pending : !!recoveryId || !!requests.length || !thread || awaitingThread || !!error || !!runState || !!pending || settling;
   const onNativeEdit = !edit && (localDraft?.pending || draft.pendingCommand) ? () => {
     const state = useDraftStore.getState();
     if (localDraft?.pending && state.drafts[localDraft.id]?.pending === localDraft.pending) {
@@ -596,7 +601,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

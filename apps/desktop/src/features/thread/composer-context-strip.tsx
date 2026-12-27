@@ -49,6 +49,7 @@ export interface ComposerContextStripProps {
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
+  policyState?: "pending" | "failed" | undefined;
   providerState?: "pending" | "failed" | undefined;
   onProject: (projectId: string | null) => void;
   onSlot: (worktreeId: string | null) => void;

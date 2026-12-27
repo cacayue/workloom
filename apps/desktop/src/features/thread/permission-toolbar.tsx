@@ -13,6 +13,12 @@ type Props = ComposerContextStripProps & { baseline?: RuntimeMode | undefined; p
 export function PermissionMenu(props: Props) {
   const { t } = useTranslation("workbench");
   const { baseline, projectDefault, previousMode, mode, supported, allowed, onMode, providerState } = props;
+  if (props.policyState) return (
+    <ComposerControl disabled>
+      <Shield aria-hidden />
+      {t(props.policyState === "failed" ? "policyReadFailed" : "policyChecking")}
+    </ComposerControl>
+  );
   const readonly = props.slots.find(slot => slot.id === props.selectedSlotId)?.readonly;
   const full = mode === "full-access" && allowed.includes(mode);
   const Icon = full ? ShieldAlert : Shield;

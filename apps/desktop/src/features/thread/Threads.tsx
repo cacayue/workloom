@@ -89,7 +89,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       isDraft: Boolean(localDraft),
       isEditing: Boolean(edit),
       isPending: Boolean(localDraft?.pending),
-      hasPresetBaseline,
+      hasPresetBaseline: hasPresetBaseline && !composer.policyState,
       targetCwdReady,
       project,
       projects,
@@ -361,7 +361,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 requestAnimationFrame(() => { if (editor?.isConnected) editor.focus(); });
                 return true;
               }} /> : undefined}
-            mode={mode} supported={supported} allowed={allowed} onMode={setMode} />
+            mode={mode} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
     </ConversationPane>

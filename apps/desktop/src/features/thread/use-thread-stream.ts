@@ -477,7 +477,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     retryBoard: useCallback(() => retryBoard.current(), []),
     delegationError: active && view && delegationFailure?.session === activeSession ? delegationFailure.cause : undefined,
     retryDelegations: useCallback(() => retryDelegations.current(), []),
-    snapshot: view?.snapshot, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
+    snapshot: view?.snapshot, seeded: !!view?.seeded, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
   };
