@@ -14,12 +14,12 @@ import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
 type ItemProps = {
-  position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string;
+  position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string; projectHint?: string | undefined;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction, row: SidebarThread) => void;
   pending?: boolean; filtered?: boolean; quickActions?: boolean;
 };
 
-export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction: perform, pending = false, filtered = false, quickActions = false }: ItemProps) {
+export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row, project, projectLabel, projectHint, active, pinned, showProject = pinned, onOpen, onAction: perform, pending = false, filtered = false, quickActions = false }: ItemProps) {
   const onAction = (action: ThreadAction) => perform(action, row);
   const { t } = useTranslation("workbench");
   const { thread, state } = row;
@@ -38,7 +38,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row
   const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
-    {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
+    {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project ? projectLabel : undefined} active={active} settling={pending}
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative"
       onMouseEnter={showActions}
       onMouseLeave={event => { if (!event.currentTarget.matches(":has(:focus-visible)")) setActionLines(null); }}
@@ -56,7 +56,8 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row
         )}>
         {showProject && <ProjectBadge compact projectId={thread.projectId} name={project?.name ?? ""} />}
         <span ref={titleRef} data-i18n-preserve className={cn("min-w-0 flex-1 text-[13px]/[18px] [overflow-wrap:anywhere]",
-          actionLines === 1 ? "truncate" : "line-clamp-2", active && "font-semibold")}>{thread.title}</span>
+          actionLines === 1 ? "truncate" : "line-clamp-2", active && "font-semibold")}>{showProject && projectHint &&
+            <span className="text-secondary">{projectHint} · </span>}{thread.title}</span>
         {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>↳{running}</span>}
         {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
         <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>

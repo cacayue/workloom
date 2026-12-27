@@ -1,3 +1,4 @@
+import { useProjectLabels } from "./project-read-label";
 import { MessageEntries } from "./message-entry";
 import { ThreadStreamDisconnected } from "./use-thread-stream";
 import { isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
@@ -113,16 +114,17 @@ export function Conversation(props: Parameters<typeof useConversationController>
     (!contextDisabled || pending === "bind");
   const [chooserThread, setChooserThread] = useState<string>();
   const chooserOpen = !!id && chooserThread === id;
+  const { labels } = useProjectLabels(projects);
   const availableProjects = projects.filter(item => item.status === "active");
   const roots = useQueries({ queries: chooserOpen && recoverable ? availableProjects.map(item =>
     apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId: item.id } }, retry: false })) : [] });
   const targets = recoverable ? availableProjects.flatMap((item, index) => {
     const root = roots[index];
     return [
-      ...(root?.isSuccess ? [{ id: JSON.stringify([item.id, null]), project: item.name, path: item.workspaceRoot,
+      ...(root?.isSuccess ? [{ id: JSON.stringify([item.id, null]), project: labels.get(item.id)!, path: item.workspaceRoot,
         branch: root.data.branch, binding: { projectId: item.id, worktreeId: null } }] : []),
       ...(item.id === project?.id && slotsRead.isSuccess ? slots.filter(slot => usableSlot(slot, item)).map(slot => ({
-        id: JSON.stringify([item.id, slot.id]), project: item.name, path: slot.checkoutPath, branch: slot.git?.branch ?? null,
+        id: JSON.stringify([item.id, slot.id]), project: labels.get(item.id)!, path: slot.checkoutPath, branch: slot.git?.branch ?? null,
         binding: { projectId: item.id, worktreeId: slot.id },
       })) : []),
     ];
@@ -151,7 +153,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         </>}
         {composer.recoveryId && <p data-i18n-preserve>{t("inputOriginalTarget")} · {draft.pendingBinding
           ? draft.pendingBinding.projectId === null ? t("noProject")
-            : [projects.find(item => item.id === draft.pendingBinding?.projectId)?.name ?? draft.pendingBinding.projectId,
+            : [labels.get(draft.pendingBinding.projectId) ?? draft.pendingBinding.projectId,
               slots.find(item => item.id === draft.pendingBinding?.worktreeId)?.checkoutPath ?? draft.pendingBinding.worktreeId ?? t("mainDirectory")].join(" / ")
           : t("inputMissingBinding")}</p>}
         {composer.bindingBlocked || composer.unverified === recoveryId
@@ -235,8 +237,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
         active={Boolean(localDraft)}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
-        projectName={project?.name}
-        fallbackProject={binding?.projectId ? undefined : fallbackProject}
+        projectName={project && labels.get(project.id)}
+        fallbackProject={!binding?.projectId && fallbackProject ? { id: fallbackProject.id, name: labels.get(fallbackProject.id)! } : undefined}
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={

@@ -5,7 +5,7 @@ import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
-import { useUnknownProjectLabel } from "./project-read-label";
+import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
 import { FEEDBACK_DELAY_MS } from "@/components/ui/use-delayed-feedback";
 import { useTranslation } from "react-i18next";
 import { discardThreadInput, reconcilePromotedDrafts, useDraftStore } from "./draft-store";
@@ -279,9 +279,10 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const rows = useMemo(() => allRows.filter(row => !row.archivedAt), [allRows]);
   const projectsById = useMemo(() => new Map(projects.map(project => [project.id, project])), [projects]);
   const unknownProjectLabel = useUnknownProjectLabel(projectList.isSuccess, projectList.isError, projectsWaiting);
+  const { labels, hints: projectHints } = useProjectLabels(projects);
   const noProject = t("noProject");
   const projectLabel = (id: string | null | undefined) =>
-    id ? projectsById.get(id)?.name ?? unknownProjectLabel : noProject;
+    id ? labels.get(id) ?? unknownProjectLabel : noProject;
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
   const byProject = useQueries({ queries: projectIds.map(slotsQuery),
     combine: reads => Object.fromEntries(projectIds.map((id, i) => [id, reads[i]?.data])),
@@ -309,7 +310,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     archivedRows: allRows.filter(row => row.archivedAt),
     byId: new Map(allRows.map(row => [row.id, row])),
     contexts,
-    projectList, projectsById, projectLabel, projectsWaiting,
+    projectList, projectsById, projectLabel, projectHints, projectsWaiting,
     recordPromotion,
     seedThreadIfAbsent, mergeCommandThread,
     archive: (id: string) => changeLifecycle(id, "archive"),

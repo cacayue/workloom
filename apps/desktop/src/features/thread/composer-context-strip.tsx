@@ -1,4 +1,4 @@
-import { useUnknownProjectLabel } from "./project-read-label";
+import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
 import { useThreadSettings } from "./thread-settings";
 import { PermissionMenu } from "./permission-toolbar";
 import { Menu } from "@base-ui/react/menu";
@@ -69,7 +69,12 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
   } = props;
   const { t } = useTranslation("workbench");
   const unknownProjectLabel = useUnknownProjectLabel(projectsRead, projectsFailed, projectsWaiting);
-  const projectLabel = project?.name ?? (selectedProjectId ? unknownProjectLabel : t("chooseProject"));
+  const { labels, hints } = useProjectLabels(projects);
+  const projectLabel = project ? labels.get(project.id) ?? project.name : selectedProjectId ? unknownProjectLabel : t("chooseProject");
+  const projectText = project && hints.has(project.id) ? <>
+    <span className="truncate">{project.name}</span>
+    <span className="max-w-[70%] shrink-0 truncate">· {hints.get(project.id)}</span>
+  </> : projectLabel;
   const projectLocked = !!project && (branchControl?.locked || contextDisabled);
   const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
 
@@ -79,7 +84,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
         {projectLocked ? (
           <span title={project.workspaceRoot} className="inline-flex h-6 max-w-[180px] min-w-0 items-center gap-1.5 px-1.5 text-[12px] text-secondary">
             <Folder className="size-3.5 shrink-0" aria-hidden="true" />
-            <span data-i18n-preserve className="truncate">{project.name}</span>
+            <span data-i18n-preserve className="flex min-w-0 gap-1 truncate">{projectText}</span>
           </span>
         ) : (
           <Menu.Root>
@@ -90,8 +95,8 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
               render={<ComposerControl size="xs" className="max-w-[200px]" />}
             >
               <Folder className="shrink-0" aria-hidden="true" />
-              <span data-i18n-preserve={project ? true : undefined} className="truncate">
-                {projectLabel}
+              <span data-i18n-preserve={project ? true : undefined} className="flex min-w-0 gap-1 truncate">
+                {projectText}
               </span>
               <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
             </Menu.Trigger>
@@ -110,7 +115,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
                       .filter(item => item.status === "active")
                       .map(option => (
                         <Menu.RadioItem key={option.id} closeOnClick className={itemStyle} value={option.id}>
-                          <span data-i18n-preserve className="truncate">{option.name}</span>
+                          <span data-i18n-preserve className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{labels.get(option.id)}</span>
                           {selectedProjectId === option.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
                         </Menu.RadioItem>
                       ))}

@@ -119,7 +119,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const settled: ThreadSummary[] = [];
   const archived = onlyArchived || (scope === "all" && query) ? index.archivedRows.filter(row => {
     if (filter !== undefined && row.projectId !== filter) return false;
-    const name = row.projectId ? index.projectsById.get(row.projectId)?.name : t("noProject");
+    const name = index.projectLabel(row.projectId);
     return [row.title, name, row.sidebarMeta?.branch, row.latestProvider].some(value => value?.toLowerCase().includes(query));
   }) : [];
   for (const row of onlyArchived ? [] : index.rows) {
@@ -129,7 +129,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const key = row.projectId ?? "";
     if (row.updatedAt > (latest.get(key) ?? "")) latest.set(key, row.updatedAt);
     const context = index.contexts[row.id];
-    const matches = !query || [row.title, row.projectId ? index.projectsById.get(row.projectId)?.name : t("noProject"), context?.branch, row.latestProvider]
+    const matches = !query || [row.title, index.projectLabel(row.projectId), context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
     if (row.settledAt !== null && !row.activeRun) {
@@ -183,7 +183,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const row: SidebarThread = { thread, state: kind === "running" || kind === "queued" ? "working" : kind,
       branch: context?.branch ?? null, path: context?.path ?? null, model: context?.model ?? null,
       completed: !!context?.completedAt, ...(context?.warning && { warning: context.warning }) };
-    return <SidebarThreadItem position={position} key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
+    return <SidebarThreadItem position={position} key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} projectHint={thread.projectId ? index.projectHints.get(thread.projectId) : undefined} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
       active={activeThreadId === thread.id} pinned={pinned} showProject={showProject} quickActions
       pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} {...rowActions} />;
   }
@@ -192,7 +192,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   if (groupByProject && !onlyArchived) {
     const activeProjects = (index.projectList.data ?? []).filter(project => project.status === "active" && (filter === undefined || project.id === filter));
     for (const project of activeProjects) {
-      if (!onlyRunning && project.name.toLowerCase().includes(query)) groups.set(project.id, []);
+      if (!onlyRunning && index.projectLabel(project.id).toLowerCase().includes(query)) groups.set(project.id, []);
     }
     for (const row of [...pinnedRows, ...unpinnedRows]) {
       const key = row.projectId ?? "";
@@ -214,7 +214,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const { projectId } = draft.binding;
     if (filter !== undefined && projectId !== filter) return [];
     const project = index.projectLabel(projectId);
-    return [title, projectId ? index.projectsById.get(projectId)?.name : project].some(value => value?.toLowerCase().includes(query))
+    return [title, project].some(value => value?.toLowerCase().includes(query))
       ? [{ draft, title, project, projectId }]
       : [];
   });
@@ -308,12 +308,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           <div className="space-y-1.5">
             {orderedGroups.map(([projectKey, rows]) => {
               const project = index.projectsById.get(projectKey);
-              const name = index.projectLabel(projectKey);
+              const name = project?.name ?? index.projectLabel(projectKey);
               const isOpen = !!query || !collapsedProjects.includes(projectKey);
               const kinds = isOpen ? null : new Set(rows.map(kindOf));
               const dot = kinds && groupPriority.find(k => k === "working" ? kinds.has("running") || kinds.has("queued") : kinds.has(k));
               const unpinned = rows.filter(row => !pins.has(row.id));
-              return <SidebarProjectGroup key={projectKey} projectId={projectKey || null} name={name} open={isOpen}
+              return <SidebarProjectGroup key={projectKey} projectId={projectKey || null} name={name} hint={index.projectHints.get(projectKey)} open={isOpen}
                 currentDraft={activeId?.startsWith("draft:") && drafts[activeId.slice(6)]?.binding.projectId === projectKey}
                 count={rows.length} pinned={pinnedProjects.includes(projectKey)} onToggle={() => setCollapsed(projectKey, isOpen)}
                 onNew={() => openForProject(projectKey || null)} onAction={project ? action => projectAction(project, action) : undefined}
