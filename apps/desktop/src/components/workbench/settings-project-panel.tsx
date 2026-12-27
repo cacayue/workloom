@@ -1,3 +1,4 @@
+import { useProjectLabels } from "@/features/thread/project-read-label";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { useModelPreferences } from "./model-preferences-context";
@@ -50,6 +51,7 @@ export function SelectedProjectPanel({
   readonly onCleanWorktree: (request: CleanWorktreeRequest) => void;
 }) {
   const { t } = useTranslation(["workbench", "settings"]);
+  const { labels, hints } = useProjectLabels(projects.map(item => item.project));
   const [name, setName] = useState(asset.project.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const { modes, mode, values, instances } = useModelPreferences();
@@ -80,7 +82,14 @@ export function SelectedProjectPanel({
             onValueChange={onSelectProject}
             options={projects.map(({ project }) => ({
               value: project.id,
-              label: project.name,
+              textValue: labels.get(project.id) ?? project.name,
+              preserveI18n: true,
+              label: hints.has(project.id) ? (
+                <span className="flex min-w-0 gap-1">
+                  <span className="truncate">{project.name}</span>
+                  <span className="max-w-[70%] shrink-0 truncate">· {hints.get(project.id)}</span>
+                </span>
+              ) : project.name,
             }))}
           />
           {asset.busy && (
