@@ -1,6 +1,6 @@
 import { Input } from "@base-ui/react/input";
 import type { CleanWorktreeRequest, ThreadEnvMode } from "@workloom/contracts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,9 +83,15 @@ export function SettingsWorkspaceSection({
     policy.worktreesDirectory,
   );
   const [syncedDir, setSyncedDir] = useState(policy.worktreesDirectory);
+  const worktreeSettingsRef = useRef<HTMLDetailsElement>(null);
   const directoryError = policy.worktreesDirectoryError?.value === worktreesDirDraft.trim() ? policy.worktreesDirectoryError.message : undefined;
   const [copyFailed, setCopyFailed] = useState(false);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Clearing the error must not collapse the input and commit a partial path on blur.
+    if (directoryError && worktreeSettingsRef.current) worktreeSettingsRef.current.open = true;
+  }, [directoryError]);
 
   if (syncedDir !== policy.worktreesDirectory) {
     setSyncedDir(policy.worktreesDirectory);
@@ -150,10 +156,7 @@ export function SettingsWorkspaceSection({
           envLocked={policy.envLocks?.defaultThreadEnvMode}
         />
 
-        <details
-          className="py-1"
-          open={!!directoryError || undefined}
-        >
+        <details ref={worktreeSettingsRef} className="py-1">
           <summary className="settings-fold px-0!">{t("worktreeSettings")}</summary>
           <SettingsRow
             id="settings-row-worktrees-dir"
