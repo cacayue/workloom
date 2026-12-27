@@ -20,7 +20,9 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [会话顶栏](components/workbench/workbench-top-bar.tsx)按实际栏宽排版。空间不足时，英文[收尾和恢复按钮](features/thread/thread-lifecycle-action.tsx)简写为 Settle 和 Reopen；悬停或用 Tab 聚焦可操作的按钮可查看完整动作和会话名。快捷键提示与设置页共用[按键名称](components/workbench/workbench-shortcuts.ts)。窄窗里再次按切换工作面的快捷键可收起工作面；Tab 在溢出的标签栏内移动时，标签与关闭按钮一起滚入视野。
 
-[历史导航](components/workbench/use-thread-tabs.ts)只记录已到过的历史位置与线程编号，不保存正文或授权。点击前进、后退才核对目标；仅当实际路由与核准快照都匹配，才把同一次读取交给[线程订阅](features/thread/use-thread-stream.ts)。前台输入框就绪才还焦，失窗、另选、Tab、Esc 和审批入口优先。侧栏行保留时间节点，沿用双行标题和原位快捷动作。
+[历史导航](components/workbench/use-thread-tabs.ts)只记录已到过的历史位置与线程编号，不保存正文或授权。点击前进、后退才核对目标；[准入](features/thread/thread-admission.ts)仅在实际路由与核准快照都匹配时把同一次读取交给[线程订阅](features/thread/use-thread-stream.ts)，包括直接进入和重新查询。侧栏行保留时间节点，沿用双行标题和原位快捷动作。
+
+[侧栏导航](components/workbench/use-sidebar-navigation.ts)在前台输入框就绪后还焦。窄窗点行或在两个已有会话间前进、后退，会收起抽屉；经过新建草稿时仍可连续翻找，关闭抽屉才回到已恢复的草稿选区。核权期间失窗、另选、转去搜索、Tab、Esc 或出现审批时，迟到的编辑器不能夺走焦点。
 
 ## 拥有的状态与唯一写入入口
 

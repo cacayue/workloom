@@ -45,19 +45,11 @@ export function useThreadAdmission(id: string | undefined) {
     if (!id) return;
     // A committed route can outlive the frame that started its read. Keep its
     // exact grant until the stream takes ownership or this route leaves.
-    // Back/forward commits without a sidebar click. Check the exact cached
-    // snapshot once and hand that same grant to the mounted stream.
-    const cached = getView(id);
-    if (!opening && cached && !cached.seeded && !cached.settling) {
-      const controller = new AbortController();
-      opening = { id, controller, result: checkedHistory(id, controller.signal, cached.snapshot) };
-    }
-    const request = opening?.id === id ? opening : undefined;
-    if (request) request.claimed = true;
+    if (opening?.id === id) opening.claimed = true;
     const abandon = () => {
-      if (request && opening === request) {
+      if (opening?.id === id && opening.claimed) {
+        opening.controller.abort();
         opening = undefined;
-        request.controller.abort();
       }
     };
     const stop = onViewCleared(id, () => {
@@ -70,11 +62,17 @@ export function useThreadAdmission(id: string | undefined) {
     if (!id || !pending) return;
     const controller = new AbortController();
     const stop = onViewCleared(id, () => controller.abort());
-    // A sidebar cold read already checks access after the full response arrives.
-    // Admit its snapshot and editor together instead of laying out an empty thread first.
+    const view = getView(id);
+    const cached = view?.snapshot;
+    const read = (signal: AbortSignal) => cached ? checkedHistory(id, signal, cached) : threads.snapshot(id, signal);
+    // A direct link or explicit retry has no sidebar request. Hand the stream
+    // this exact checked snapshot too, not a second check after the editor opens.
+    if (!opening && !view?.settling && !view?.seeded) {
+      const owner = new AbortController();
+      opening = { id, controller: owner, result: read(owner.signal), claimed: true };
+    }
     const initial = opening?.id === id ? opening : undefined;
-    const cached = getView(id)?.snapshot;
-    const admission = initial?.result ?? (cached ? checkedHistory(id, controller.signal, cached) : threads.snapshot(id, controller.signal));
+    const admission = initial?.result ?? read(controller.signal);
     void admission.then(value => {
       if (controller.signal.aborted) return;
       if (!cached || initial) {

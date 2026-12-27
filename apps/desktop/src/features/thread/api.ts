@@ -7,7 +7,7 @@ import type {
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
   InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
 } from "@workloom/contracts";
-import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
+import { api, apiQuery, ApiClientError, recheckThreadAccess } from "@/api/orpc-client.ts";
 import { measureSend, type SendClick } from "@/api/send-measurement";
 
 export function wireSelection({ instanceId, model, options }: ModelSelection) {
@@ -49,7 +49,7 @@ export async function checkedHistory<T extends { throughSeq: number }>(threadId:
     const page = result instanceof Promise ? await result : result;
     signal.throwIfAborted();
     checkingAccess = true;
-    await api.threads.changes({ params: { threadId }, query: { afterSeq: String(page.throughSeq), limit: "1" } }, { signal });
+    await recheckThreadAccess(threadId, page.throughSeq, signal);
     signal.throwIfAborted();
     return page;
   } catch (error) {

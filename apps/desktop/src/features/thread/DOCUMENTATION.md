@@ -64,7 +64,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 普通线程收到 `Runtime:OutcomeUnknown` 时，冻结命令留在原线程。原 Run 结束、继续失败、取消暂存都不清原稿。[草稿仓储](draft-store.ts)从快照或实时流读到 [Host 的恢复记录](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)后，仅当本线程的 `pendingCommand.commandId` 仍与记录一致，才按发送已受理清理原稿。恢复记录可能指向非队首输入，不能按队首、正文、运行状态或 HTTP 回包顺序判断。
 
-同窗切回未发送草稿或已有会话时，[编辑器](tiptap-composer.tsx)按原输入对象恢复选区，不把光标写入持久化数据。已有会话切换不主动抢焦，选定模型或档位后可在原选区继续输入。[附件](use-attachment-input.tsx)按选择、拖入或粘贴顺序排列，重试沿用原位置，只有成功上传的引用进入草稿。
+同窗切回未发送草稿或已有会话时，[编辑器](tiptap-composer.tsx)按原输入对象恢复选区，不把光标写入持久化数据。从侧栏和历史按钮返回时由[导航](../../components/workbench/use-sidebar-navigation.ts)交接焦点，编辑器不会自行抢焦。选定模型或档位后可在原选区继续输入。[查找栏](thread-find.tsx)内按 Esc 回原位置；组词中的 Enter 和 Esc 交给输入法。[附件](use-attachment-input.tsx)按选择、拖入或粘贴顺序排列，重试沿用原位置，只有成功上传的引用进入草稿。
 
 发送时，[草稿交接](send-draft.ts)把原命令与后写的内容分开。已有 v1 记录仍可读；本地附带原文排版、点名和另存稿，不写入命令。首发只用预留编号保持组件和选区，不提前订阅线程。仅在受理对象匹配后把新稿交给正式线程；迟到时若目标已有另一稿，两份分别保留。确认拒绝时，无新稿就恢复原件，否则在原处切换未发送草稿。切换本身不发送。重试被拒不等于早先的请求没有送达；明确放弃首发重试时，保留当前稿，另取预留编号，避免把新稿发给可能已受理的旧线程。
 
