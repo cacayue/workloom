@@ -1,6 +1,6 @@
 import { ContextMenu as Menu } from "@base-ui/react/context-menu";
 import { Archive, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pin, Settings, SquarePen } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import { popoverSurfaceClass } from "../ui/popover-surface";
@@ -10,10 +10,10 @@ const item = "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs da
 function Action({ children, onClick, disabled, danger }: { children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return <Menu.Item className={cn(item, danger && "text-danger")} disabled={!!disabled} onClick={onClick}>{children}</Menu.Item>;
 }
-function ContextActions({ children, items, label, finalFocus }: {
-  children: ReactNode; items: ReactNode; label: string; finalFocus?: () => boolean;
+function ContextActions({ children, items, label, finalFocus, onOpen }: {
+  children: ReactNode; items: ReactNode; label: string; finalFocus?: boolean; onOpen?: () => void;
 }) {
-  return <Menu.Root><Menu.Trigger>{children}</Menu.Trigger>
+  return <Menu.Root onOpenChange={open => { if (open) onOpen?.(); }}><Menu.Trigger>{children}</Menu.Trigger>
     <Menu.Portal><Menu.Positioner className="z-40"><Menu.Popup aria-label={label} finalFocus={finalFocus} className={popup}>{items}</Menu.Popup></Menu.Positioner></Menu.Portal>
   </Menu.Root>;
 }
@@ -40,16 +40,14 @@ type ThreadMenuProps = {
 
 export function ThreadContextMenu({ children, ...props }: ThreadMenuProps & { children: ReactNode }) {
   const { t } = useTranslation("workbench");
-  const chosen = useRef<ThreadAction | null>(null);
-  return <ContextActions label={t("threadActions")} finalFocus={() => {
-    // Let the new surface or moved row take focus instead of the old trigger.
-    const action = chosen.current;
-    chosen.current = null;
-    return !action || action === "unread" || action === "filter" || action.startsWith("copy");
-  }} items={<ThreadMenuItems {...props} onAction={action => {
-    chosen.current = action;
-    props.onAction(action);
-  }} />}>{children}</ContextActions>;
+  // A finalFocus callback forces focus back even if the user has already moved on.
+  // Keep the menu's normal focus handling unless another surface owns the handoff.
+  const [restore, setRestore] = useState(true);
+  return <ContextActions label={t("threadActions")} finalFocus={restore} onOpen={() => setRestore(true)}
+    items={<ThreadMenuItems {...props} onAction={action => {
+      setRestore(action === "unread" || action === "filter" || action.startsWith("copy"));
+      props.onAction(action);
+    }} />}>{children}</ContextActions>;
 }
 
 function ThreadMenuItems({ pinned, busy, completed, branch, path, settled, filtered, hasProject, pending, onAction }: ThreadMenuProps) {
