@@ -41,7 +41,7 @@ function Comparison() {
               const id = group + "-" + i;
               const thread = { ...row, id, title, projectId: group === 1 ? null : row.projectId,
                 worktreeId: null, updatedAt: new Date(now - (group === 0 ? 2 : i + 1) * 3600000).toISOString() };
-              return <SidebarThreadItem key={id} row={{ thread, state: "idle", branch: null, path: null, model: null, completed: true }}
+              return <SidebarThreadItem key={id} thread={thread} state="idle" branch={null} path={null} model={null} completed
                 projectLabel={name} project={undefined} active={selected === id} pinned={false} quickActions
                 onOpen={() => { select(id); setNotice(title); }}
                 onAction={() => setNotice("仅预览排版，不更改会话。")} />;

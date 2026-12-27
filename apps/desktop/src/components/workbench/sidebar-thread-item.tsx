@@ -1,5 +1,4 @@
 import { memo, useRef, useState } from "react";
-import { shallow } from "zustand/shallow";
 import { m } from "motion/react";
 import { Check, Pause, Pin } from "lucide-react";
 import { heldRunId } from "@/lib/thread-status";
@@ -14,13 +13,13 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-type ItemProps = {
-  position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string; projectHint?: string | undefined;
+type ItemProps = SidebarThread & {
+  position?: number; project: Project | undefined; projectLabel: string; projectHint?: string | undefined;
   active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction, row: SidebarThread) => void;
   pending?: boolean; filtered?: boolean; quickActions?: boolean;
 };
 
-export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row, project, projectLabel, projectHint, active, pinned, showProject = pinned, onOpen, onAction: perform, pending = false, filtered = false, quickActions = false }: ItemProps) {
+export const SidebarThreadItem = memo(function SidebarThreadItem({ position, project, projectLabel, projectHint, active, pinned, showProject = pinned, onOpen, onAction: perform, pending = false, filtered = false, quickActions = false, ...row }: ItemProps) {
   const onAction = (action: ThreadAction) => perform(action, row);
   const { t } = useTranslation("workbench");
   const { thread, state } = row;
@@ -79,4 +78,4 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, row
       </div>}
     </m.div>}
   </ThreadContextMenu>;
-}, ({ row: a, ...left }, { row: b, ...right }) => shallow(a, b) && shallow(left, right));
+});

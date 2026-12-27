@@ -197,7 +197,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const row: SidebarThread = { thread, state: kind === "running" || kind === "queued" ? "working" : kind,
       branch: context?.branch ?? null, path: context?.path ?? null, model: context?.model ?? null,
       completed: !!context?.completedAt, ...(context?.warning && { warning: context.warning }) };
-    return <SidebarThreadItem position={position} key={thread.id} row={row} projectLabel={index.projectLabel(thread.projectId)} projectHint={thread.projectId ? index.projectHints.get(thread.projectId) : undefined} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
+    return <SidebarThreadItem position={position} key={thread.id} {...row} projectLabel={index.projectLabel(thread.projectId)} projectHint={thread.projectId ? index.projectHints.get(thread.projectId) : undefined} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
       active={activeThreadId === thread.id} pinned={pinned} showProject={showProject} quickActions
       pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} {...rowActions} />;
   }
