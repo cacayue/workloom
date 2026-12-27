@@ -14,6 +14,7 @@ import { RememberModel, ThreadSettings } from "@/features/thread/thread-settings
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
+import { UsageDialog } from "@/features/usage/usage-dialog";
 
 import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
@@ -47,7 +48,6 @@ import { WorkbenchTopBar } from "./workbench-top-bar";
 
 const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
 const WorkbenchSettings = lazy(() => import("./workbench-settings").then(module => ({ default: module.WorkbenchSettings })));
-const UsageDialog = lazy(() => import("@/features/usage/usage-dialog").then(module => ({ default: module.UsageDialog })));
 
 function useProviderSignal() {
   const { t } = useTranslation("workbench");
