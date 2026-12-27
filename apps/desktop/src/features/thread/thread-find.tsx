@@ -90,20 +90,22 @@ export function ThreadFind({ threadId, live, tail, view, onHit }: {
   useLayoutEffect(() => { if (open) input.current?.focus(); }, [open]);
   const advance = (delta: number) => setIndex(i => count ? (Math.min(i, count - 1) + delta + count) % count : 0);
   if (!open) return null;
+  function onKeyDown(e: React.KeyboardEvent<HTMLElement>) {
+    if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if (e.key === "Enter" && e.target === input.current) { e.preventDefault(); advance(e.shiftKey ? -1 : 1); }
+  }
   return <search aria-label={t("findThread")} className="field-frame absolute right-3 top-2 z-20 w-fit max-w-[calc(100%-1.5rem)] rounded-lg border border-hairline bg-elevated p-1.5 shadow-popover">
     <div className="flex items-center gap-1">
       <Search className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-      <input onKeyDown={e => {
-        if (e.key === "Escape") { e.preventDefault(); close(); }
-        if (e.key === "Enter") { e.preventDefault(); advance(e.shiftKey ? -1 : 1); }
-      }} ref={input} aria-label={t("findThread")} placeholder={t("findThread")} value={query}
+      <input onKeyDown={onKeyDown} ref={input} aria-label={t("findThread")} placeholder={t("findThread")} value={query}
         className="field-editor w-36 min-w-0 bg-transparent text-ui text-primary" onChange={e => { setQuery(e.target.value); setIndex(0); }} />
       <output className="text-meta tabular-nums text-muted">{full.isFetching ? "…" : count ? (Math.min(index + 1, count) + "/" + count) : "0"}</output>
-      <Button size="iconSm" disabled={!count} aria-label={t("previousMatch")} onClick={() => advance(-1)}><ChevronUp /></Button>
-      <Button size="iconSm" disabled={!count} aria-label={t("nextMatch")} onClick={() => advance(1)}><ChevronDown /></Button>
-      <Button size="iconSm" aria-label={t("closePanel")} onClick={close}><X /></Button>
+      <Button onKeyDown={onKeyDown} size="iconSm" disabled={!count} aria-label={t("previousMatch")} onClick={() => advance(-1)}><ChevronUp /></Button>
+      <Button onKeyDown={onKeyDown} size="iconSm" disabled={!count} aria-label={t("nextMatch")} onClick={() => advance(1)}><ChevronDown /></Button>
+      <Button onKeyDown={onKeyDown} size="iconSm" aria-label={t("closePanel")} onClick={close}><X /></Button>
     </div>
-    {full.isError && <Button size="xs" onClick={() => void full.refetch()}>{t("retryHistory")}</Button>}
+    {full.isError && <Button onKeyDown={onKeyDown} size="xs" onClick={() => void full.refetch()}>{t("retryHistory")}</Button>}
     {full.data?.history?.some(h => h.status === "unavailable") && <p className="text-meta text-amber">{t("partialFind")}</p>}
     {selected && <p data-i18n-preserve className="max-w-72 truncate text-meta text-secondary">{selected.excerpt}</p>}
   </search>;
