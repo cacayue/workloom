@@ -276,7 +276,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     };
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
-    if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
+    yield* Effect.addFinalizer(() => Effect.sync(() => {
+      // The desktop may have changed the policy since startup. Leave eligible
+      // runs intact for the next Host's recovery pass only while it is enabled.
+      const continueOnRestart = settings?.().continueThreadsAfterRestart ?? continueThreadsAfterRestart;
+      if (!continueOnRestart) store.shutdownActiveRuns(now());
+    }));
     // The session event pump cannot close its own scope while processing the terminal event.
     const idle = yield* Queue.unbounded<ThreadId>();
     const executor = yield* Effect.acquireRelease(
