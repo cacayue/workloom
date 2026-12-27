@@ -1,0 +1,10 @@
+[data-title-sample="优化前"] .group > button[title] {
+  height: 36px;
+  padding-block: 0;
+
+  & > [data-i18n-preserve] {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

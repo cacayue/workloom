@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { shallow } from "zustand/shallow";
 import { m } from "motion/react";
 import { Check, Pin } from "lucide-react";
@@ -33,6 +33,14 @@ export function SidebarThreadItem({ onOpen, onAction, ...props }: ItemProps) {
 const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: ItemProps) {
   const { t } = useTranslation("workbench");
   const { thread, state } = row;
+  // Measure before the action strip replaces the narrower timestamp. A title
+  // that fit on one line must not push the next row away from the pointer.
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const [actionLines, setActionLines] = useState<1 | 2 | null>(null);
+  function showActions() {
+    if (!quickActions || actionLines || !titleRef.current) return;
+    setActionLines(titleRef.current.offsetHeight > 18 ? 2 : 1);
+  }
   const running = thread.activeDelegationCount ?? 0;
   const decisions = thread.pendingRequestCount ?? 0;
   const { icon: Icon, ink, text } = indicators[state];
@@ -41,22 +49,28 @@ const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
-      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative">
+      onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative"
+      onMouseEnter={showActions}
+      onMouseLeave={event => { if (!event.currentTarget.matches(":has(:focus-visible)")) setActionLines(null); }}
+      onFocus={event => { if (event.target.matches(":focus-visible")) showActions(); }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setActionLines(null);
+      }}>
       <button type="button" aria-current={active || undefined}
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
-          "motion-interactive flex h-9 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
-          quickActions && (thread.activeRun
-            ? "group-hover:pr-14 group-has-[:focus-visible]:pr-14 [@media(hover:none)]:pr-14"
-            : "group-hover:pr-20 group-has-[:focus-visible]:pr-20 [@media(hover:none)]:pr-20"),
+          "motion-interactive flex min-h-9 py-1.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
+          quickActions && (thread.activeRun ? "[@media(hover:none)]:pr-14" : "[@media(hover:none)]:pr-20"),
+          actionLines && (thread.activeRun ? "pr-14" : "pr-20"),
           active ? "bg-active text-primary" : "text-secondary hover:bg-hover hover:text-primary",
         )}>
         {showProject && <ProjectBadge compact projectId={thread.projectId} name={project?.name ?? ""} />}
-        <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[13px]">{thread.title}</span>
+        <span ref={titleRef} data-i18n-preserve className={cn("min-w-0 flex-1 text-[13px]/[18px] [overflow-wrap:anywhere]",
+          actionLines === 1 ? "truncate" : "line-clamp-2", active && "font-semibold")}>{thread.title}</span>
         {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>↳{running}</span>}
         {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
         <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
-        {quickActions && <span className="shrink-0 group-hover:hidden group-has-[:focus-visible]:hidden [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
+        {quickActions && !actionLines && <span className="shrink-0 [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
       </button>
       {quickActions && <div className={cn(
         "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",

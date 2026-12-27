@@ -1,0 +1,14 @@
+/* Mirror paper-scale's sidebar selectors without duplicating the shell's unique ID. */
+[data-type-sample] aside .truncate:first-child { font-size: 13px; line-height: 18px; }
+[data-type-sample] aside [aria-current=true] .truncate:first-child { font-weight: 600; }
+
+/* Retain pre-adoption values only in the reference column. */
+[data-type-sample="当前"] {
+  & aside time { font-size: 10.5px; line-height: inherit; }
+  & aside h3 { font-size: 11px; line-height: 14px; }
+  & aside .truncate.text-muted { font-size: 11px; }
+  & [data-draft-return] > span:first-child { font-size: 11.5px; }
+  & article p.font-mono-code { font-size: 11px; line-height: inherit; }
+  & .settings-center .text-page-title { font-size: 16px; line-height: 24px; }
+  & .settings-center [data-slot="settings-row"] label { font-weight: 400; }
+}

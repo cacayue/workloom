@@ -248,7 +248,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
         {(onlyArchived || archived.length > 0) && (
           <section className="space-y-0.5" aria-label={t("archivedThreads")}>
-            <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("archivedThreads")}</h3>
+            <h3 className="px-2 pb-0.5 text-meta font-medium text-muted">{t("archivedThreads")}</h3>
             {archived.map(thread => <CompactThreadRow key={thread.id} thread={thread}
               project={index.projectLabel(thread.projectId)}
               active={activeId === `thread:${thread.id}`} onOpen={() => open(`thread:${thread.id}`)} />)}
@@ -256,7 +256,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         )}
         {working.length > 0 && (
           <section className={cn("space-y-0.5", (visibleDrafts.length > 0 || pinnedRows.length > 0 || unpinnedRows.length > 0) && "border-b border-hairline pb-2")}>
-            <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("workingThreads")}</h3>
+            <h3 className="px-2 pb-0.5 text-meta font-medium text-muted">{t("workingThreads")}</h3>
             {working.map((row, i) => renderThreadRow(row, i, true, pins.has(row.id)))}
           </section>
         )}
@@ -328,10 +328,10 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           {settled.length > 0
             ? settled.map((thread, i) => renderThreadRow(thread, i, true))
             : index.loading
-              ? <ConversationLoading className="block px-2 py-1.5 text-[11.5px] text-muted" />
+              ? <ConversationLoading className="block px-2 py-1.5 text-meta text-muted" />
               : query && projectsPending
-                ? (index.projectsWaiting && <output className="block px-2 py-1.5 text-[11.5px] text-muted">{t("projectsLoading")}</output>)
-              : !index.error && !(query && projectsFailed) && <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
+                ? (index.projectsWaiting && <output className="block px-2 py-1.5 text-meta text-muted">{t("projectsLoading")}</output>)
+              : !index.error && !(query && projectsFailed) && <p className="px-2 py-1.5 text-meta text-muted">{t("noSettled")}</p>}
         </CollapsiblePanel>}
       </Collapsible.Root>}
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}

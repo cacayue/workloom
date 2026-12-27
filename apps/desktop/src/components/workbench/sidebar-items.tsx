@@ -11,7 +11,7 @@ const rowActionStyle = "motion-crossfade absolute pointer-events-none group-hove
 
 export function SidebarTime({ value }: { value: string }) {
   const { t, i18n } = useTranslation("workbench");
-  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-[10.5px] text-muted group-hover:invisible group-has-[:focus-visible]:invisible">
+  return <time dateTime={value} title={new Date(value).toLocaleString(i18n.language)} className="shrink-0 font-mono-code text-micro font-normal text-muted group-hover:invisible group-has-[:focus-visible]:invisible">
     {formatTime(value, i18n.language, t("now"))}
   </time>;
 }
@@ -51,14 +51,14 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
           "aria-[current=true]:border-draft-border-active aria-[current=true]:bg-draft-active",
         )}
       >
-        <span className={cn("flex w-full items-center gap-1.5 text-[11.5px]/4 text-secondary", canDiscardDraft(draft) && "pr-5")}>
+        <span className={cn("flex w-full items-center gap-1.5 text-meta text-secondary", canDiscardDraft(draft) && "pr-5")}>
           <span className="sr-only">{t("drafts")}</span>
           <SquarePen className="size-3 shrink-0 text-amber" strokeWidth={1.8} aria-hidden="true" />
           {projectId && <ProjectBadge projectId={projectId} name={project} compact />}
           <span data-i18n-preserve className="min-w-0 truncate text-secondary">{project}</span>
-          {draft.pending && <span className="shrink-0 text-[10.5px] text-amber">{t("pending")}</span>}
+          {draft.pending && <span className="shrink-0 text-action-notice text-amber">{t("pending")}</span>}
         </span>
-        <span data-i18n-preserve className="truncate text-[12.5px] font-medium text-primary">
+        <span data-i18n-preserve className="truncate text-ui leading-5 text-primary">
           {title}
         </span>
       </button>
@@ -96,8 +96,8 @@ export function CompactThreadRow({ thread, project, active, settling, onOpen, on
     className={cn("motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 text-left text-xs text-secondary hover:bg-hover hover:text-primary aria-[current=true]:border-hairline aria-[current=true]:bg-active aria-[current=true]:text-primary",
       onUnsettle && "pr-7")}
   >
-    <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[12px] text-primary">{title}</span>
-    {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}
+    <span data-i18n-preserve className="min-w-0 flex-1 truncate text-ui font-normal text-primary">{title}</span>
+    {project && <span title={project} className="max-w-[28%] truncate text-meta text-muted">{project}</span>}
     <SidebarTime value={thread.archivedAt ?? thread.updatedAt} />
   </button>;
   if (!onUnsettle) return button;
