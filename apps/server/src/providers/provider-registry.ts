@@ -1,4 +1,4 @@
-import { acceptsBinding, restrictBindings } from "../shared/native-bindings.ts";
+import { acceptsBinding, attachBindings, compatibleConfig } from "../shared/native-bindings.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
@@ -260,11 +260,9 @@ function liveRegistry(options: Options) {
           const scope = yield* Scope.fork(owner);
           staged.push(scope);
           const item = yield* createEntry(options.providerDrivers, id, config).pipe(Scope.provide(scope));
-          if (seen.has(id)) {
-            const compatible = old && isDeepStrictEqual(old.instance.continuationIdentity, item.instance.continuationIdentity) &&
-              isDeepStrictEqual(old.config.config, config.config) && isDeepStrictEqual(old.config.environment ?? [], config.environment ?? []);
-            restrictBindings(item.instance.adapter, compatible ? old.instance.adapter : undefined);
-          }
+          const compatible = old && isDeepStrictEqual(old.instance.continuationIdentity, item.instance.continuationIdentity) &&
+            compatibleConfig(old.config, config);
+          item.instance.adapter = attachBindings(options.providerDrivers.stateDir, item.instance.adapter, seen.has(id) && !compatible, old?.instance.adapter);
           next.set(id, { ...item, config, scope });
         }
       }).pipe(Effect.onExit(exit => Exit.isFailure(exit)

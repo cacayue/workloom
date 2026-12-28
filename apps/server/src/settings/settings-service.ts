@@ -1,5 +1,7 @@
+import { renameSync } from "node:fs";
+import { compatibleConfig, replaceBindings } from "../shared/native-bindings.ts";
 import { isDeepStrictEqual } from "node:util";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { Context, Effect, Layer, SubscriptionRef } from "effect";
@@ -18,7 +20,7 @@ function publicProviders(providers: DiskSettings["secretProviders"]) {
   return Object.fromEntries(Object.entries(providers).map(([id, { config: _config, ...provider }]) => [id, provider]));
 }
 
-export type EditableConfigResolver = Pick<ProviderDriverRegistry, "supportsEditableConfig" | "parseEditableConfig">;
+export type EditableConfigResolver = Pick<ProviderDriverRegistry, "supportsEditableConfig" | "parseEditableConfig"> & Partial<Pick<ProviderDriverRegistry, "listDrivers">>;
 
 function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, unknown> }, input: SettingsPatch, resolver: EditableConfigResolver) {
     const patch = structuredClone(input);
@@ -93,10 +95,23 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     for (const [key, env] of Object.entries({ settingsPath: "WORKLOOM_SETTINGS_PATH", baseDir: "WORKLOOM_HOME", stateDir: "WORKLOOM_STATE_DIR" })) if (process.env[env] !== undefined) envLocks[key] = env;
     return { settings: { ...settings, providerInstances, textGenerators }, diagnostics, storage, meta: { settingsPath: path, schemaVersion: 1, envLocks } };
   }
-  async function persist(settings: DiskSettings, rawDocument: Record<string, unknown> = settings) {
+  function replacements(settings: DiskSettings, resolver: EditableConfigResolver) {
+    const before = state().settings.providerInstances;
+    const after = settings.providerInstances;
+    const ids = new Set(Object.keys(before));
+    if (!ids.size && Object.keys(after).length && resolver.listDrivers) {
+      for (const { driverKind } of resolver.listDrivers()) ids.add(driverKind);
+    }
+    return [...ids].filter(id => !after[id] || !compatibleConfig(before[id] ?? { driver: id }, after[id]!));
+  }
+  async function persist(settings: DiskSettings, rawDocument: Record<string, unknown>, resolver: EditableConfigResolver) {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     const temp = path + "." + randomUUID() + ".tmp";
-    try { await writeFile(temp, JSON.stringify(rawDocument,null,2)+"\n", { mode: 0o600, flag: "wx" }); await rename(temp,path); }
+    const replaced = replacements(settings, resolver);
+    try {
+      await writeFile(temp, JSON.stringify(rawDocument,null,2)+"\n", { mode: 0o600, flag: "wx" });
+      replaceBindings(paths.stateDir, replaced, () => renameSync(temp, path));
+    }
     finally { await rm(temp,{force:true}); }
     await publish({ rawDocument, settings, diagnostics: [], corrupt: false });
   }
@@ -106,16 +121,21 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     const { candidate, raw } = applyPatch(disk, input, resolver);
     try { validate(candidate, disk.settings); }
     catch (error) { throw new ORPCError("BAD_REQUEST", { message: error instanceof Error ? error.message : "Provider 配置无效。" }); }
-    await persist(candidate, raw);
+    await persist(candidate, raw, resolver);
     return get(resolver);
   });
   return { snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
-    reload: (resolver = defaultResolver) => serial(async () => { await publish(await loadServerSettings(path, true)); return get(resolver, true); }),
+    reload: (resolver = defaultResolver) => serial(async () => {
+      const disk = await loadServerSettings(path, true);
+      if (!disk.corrupt) replaceBindings(paths.stateDir, replacements(disk.settings, resolver));
+      await publish(disk);
+      return get(resolver, true);
+    }),
     overwriteDefaults: (resolver = defaultResolver) => serial(async () => {
       const disk = await loadServerSettings(path, true);
       if (!disk.corrupt || disk.originalText === undefined) throw new ORPCError("CONFLICT",{message:"仅可覆盖损坏的设置文件。"});
       await writeFile(path + ".corrupt-" + Date.now() + ".bak", disk.originalText, { mode: 0o600, flag: "wx" });
-      await persist(structuredClone(defaultServerSettings)); return get(resolver);
+      await persist(structuredClone(defaultServerSettings), defaultServerSettings, resolver); return get(resolver);
     }) };
 }
 export class SettingsService extends Context.Service<SettingsService, Awaited<ReturnType<typeof createSettings>>>()("SettingsService") {}
