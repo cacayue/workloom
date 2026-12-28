@@ -147,21 +147,26 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
       return action === toggleSurface && (dialog.id === "thread-inspector-panel" ||
         (dialog.id === "member-inspector" && !!target.closest("#thread-inspector-panel")));
     }
-    if (window.workloomDesktop) return window.workloomDesktop.onMenu(command => {
+    const desktop = window.workloomDesktop;
+    const unsubscribe = desktop?.onMenu(command => {
       if (typeof command === "object") {
         useUiStore.getState().setSettingsOpen(false);
         openThread(command.threadId);
       } else if (allowed(commands[command], document.activeElement)) commands[command]();
     });
     function onKey(event: KeyboardEvent) {
-      if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
+      const modifier = desktop ? event.ctrlKey && !event.metaKey : event.metaKey || event.ctrlKey;
+      if (!modifier || event.altKey || event.shiftKey) return;
       const command = menuCommandForKey(event.key, event.code);
-      if (!command || !allowed(commands[command], event.target)) return;
+      if (!command || event.isComposing || !allowed(commands[command], event.target)) return;
       event.preventDefault();
       if (!event.repeat) commands[command]();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      unsubscribe?.();
+      window.removeEventListener("keydown", onKey);
+    };
   }, [openNew, toggleSidebar, toggleSurface, openThread]);
 }
 

@@ -8,10 +8,11 @@ export function nativeMenus(window: BrowserWindow, icon: string, restore: () => 
   let disposed = false;
   let probe = 0;
   const messages = new Set<Notification>();
-  // Native accelerators run before renderer keydown and repeat while held.
-  window.webContents.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown" || !input.control || input.alt || input.shift || input.meta) return;
-    if ((input.isAutoRepeat || input.isComposing) && menuCommandForKey(input.key, input.code)) event.preventDefault();
+  // Let the renderer arbitrate these keys with the editor and IME. Other
+  // accelerators (including quit and close) remain native.
+  window.webContents.on("before-input-event", (_, input) => {
+    window.webContents.setIgnoreMenuShortcuts(input.control && !input.alt && !input.shift && !input.meta &&
+      !!menuCommandForKey(input.key, input.code));
   });
   function send(command: DesktopCommand) {
     restore();
