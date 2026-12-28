@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
+import { cn } from "@/lib/cn";
 import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
 import { ServerConversation } from "./conversation-stream";
 import { LiveRunInspection } from "./live-run-inspection";
@@ -180,18 +181,18 @@ export function DelegationMember({ historical, task, member, view, result, onRes
     )}
     {disposition && <MemberDisposition disposition={disposition} />}
     {checkout && <details className="text-xs text-secondary">
-      <summary className="flex cursor-pointer items-center gap-2">
+      <summary className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2">
         <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
         <span data-i18n-preserve className="min-w-0 truncate font-mono-code">{checkout.branch ?? checkout.root}</span>
-        <span data-i18n-preserve className="ml-auto shrink-0 font-mono-code">{checkout.head?.slice(0, 8)}</span>
+        <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">{checkout.head?.slice(0, 8)}</span>
       </summary>
       <p data-i18n-preserve className="mt-2 break-all font-mono-code">{checkout.root}</p>
     </details>}
     {adoption && <details className="text-xs text-secondary">
-      <summary className="flex cursor-pointer items-center gap-2">
+      <summary className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2">
         <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 truncate">{t("delegationAdoptionHeading")}</span>
-        <span data-i18n-preserve className="ml-auto shrink-0 font-mono-code">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t("delegationAdoptionHeading")}</span>
+        <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">
           {adoption.presetSource ? `${adoption.presetSource.presetName} · ` : ""}
           {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : formatDelegationTarget(adoption.requestedTarget)}
         </span>
@@ -235,14 +236,24 @@ export function DelegationMember({ historical, task, member, view, result, onRes
         return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
       })}
     </details>}
-    {!historical && queue.map(input => <p key={input.id} className="break-words text-xs text-secondary">
-      {input.lastPreflightError?.code === "Runtime:OutcomeUnknown"
-        ? t(input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown", { text: input.prompt })
-        : t("delegationQueuedMessage", { text: input.prompt })}
-      <InspectionAction target={{ by: "input", id: input.id }} />
-    </p>)}
+    {!historical && queue.map(input => {
+      const unknown = input.lastPreflightError?.code === "Runtime:OutcomeUnknown";
+      const steering = input.deliveryMode === "steer" && input.targetRunId != null;
+      const key = unknown ? (input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown")
+        : steering ? "delegationSteerPending" : "delegationQueuedMessage";
+      // Keep this follow-up's receipt in reach without scrolling past the member's live output.
+      const current = task.followUpInputId === input.id && (steering || unknown);
+      return <div key={input.id} className={cn("flex items-center gap-2 text-xs",
+        current && "sticky bottom-0 z-10 border-t border-hairline bg-canvas py-1.5")}>
+        <p role={current ? "status" : undefined} className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]",
+          current && "max-h-16 overflow-y-auto", unknown ? "text-amber" : "text-secondary")}>
+          {t(key, { text: input.prompt })}
+        </p>
+        <InspectionAction target={{ by: "input", id: input.id }} />
+      </div>;
+    })}
     {!historical && view.sendFailure && <Banner tone="danger" role="alert"><div className="flex items-center justify-between gap-2">
-      <div className="min-w-0">{view.sendFailure.message}</div>
+      <div className="min-w-0 [overflow-wrap:anywhere]">{view.sendFailure.message}</div>
       <InspectionAction target={{ by: "command", id: view.sendFailure.commandId }} />
     </div></Banner>}
   </LiveRunInspection>;

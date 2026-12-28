@@ -50,7 +50,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
 
-[成员面板](../../components/workbench/delegation-workbench.tsx)按子线程保存草稿、原位替代选型和选中插话的 Run：成员进入 `target_unavailable` 时保留输入框与草稿，按成员既有权限上限严格筛选合规 Provider（不回退到越权或无法强制只读的 Provider）供原位换模型续发；比较活跃 Run 目标前规范化默认选项，同实例换模型或换档位时禁用插话并切回排队。切换运行后旧选择失效，明确改选排队或重新选择插话再发送。提交时携带 expectedRunId，失败不清草稿；重试仅在正文、模式、目标一致时复用命令。未知送达的暂存取消后仍提示可能已送达。已确认的插话在原运行下显示一次；结算生成的结果 Run 与原运行同时可见时不另绘重复消息。
+[成员面板](../../components/workbench/delegation-workbench.tsx)按子线程保存草稿、原位替代选型和选中插话的 Run：成员进入 `target_unavailable` 时保留输入框与草稿，按成员既有权限上限严格筛选合规 Provider（不回退到越权或无法强制只读的 Provider）供原位换模型续发；比较活跃 Run 目标前规范化默认选项，同实例换模型或换档位时禁用插话并切回排队。切换运行后旧选择失效，明确改选排队或重新选择插话再发送。提交时携带 expectedRunId，失败不清草稿；重试仅在正文、模式、目标一致时复用命令。选中追问的插话待确认时，用该任务的 `followUpInputId` 在成员滚动区保留回执和发送详情，不因长输出滚出视野。追问方式标示本轮是否还可插话，不代替送达结果。未知送达的暂存取消后仍提示可能已送达。已确认的插话在原运行下显示一次；结算生成的结果 Run 与原运行同时可见时不另绘重复消息。
 
 [成员页](delegation-member.tsx)读取失败后的重试只恢复视图，并在存在 `resultDisposition` 时读回成果采用/否决/待核结论，同时提供针对当前活跃 `boundRunId` 的精确中断入口（调用 [threads.interruptDelegation](api.ts) 并按 `writerExitConfirmed` 诚实提示结果，不取消成员身份）。若是发送失败，先[区分重新执行与确认回执](../../../../../docs/product/glossary.md#重试重放与重连)。[双流实页记录](../../../../../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)只证明当时版本。
 

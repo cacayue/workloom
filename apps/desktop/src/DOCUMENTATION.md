@@ -16,7 +16,7 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [工作台外壳](components/workbench/workbench-shell.tsx)统一使用[阅读样式](components/workbench/paper-scale.css)和[交织标志](components/ui/weave.tsx)。悬停截断标题可看全名；在会话行按 Tab 打开详情按钮，Enter 查看，Esc 返回原位。引用选区与返回底部共用阅读区外的固定操作行。
 
-[窗口较矮时](components/workbench/short-window-reading.css)，已有会话先给正文和操作行保留高度。长草稿在编辑器内滚动。若工具栏和权限仍放不下，可在输入区下滚或按 Tab 到达，不必滚走正文。新对话沿用原有布局。
+[窗口较矮时](components/workbench/short-window-reading.css)，已有会话和成员追问先给正文、回执和操作行保留高度。长草稿在编辑器内滚动。若工具栏和权限仍放不下，可在输入区下滚或按 Tab 到达，不必滚走正文。新对话沿用原有布局。
 
 [会话顶栏](components/workbench/workbench-top-bar.tsx)按实际栏宽排版。空间不足时，英文[收尾和恢复按钮](features/thread/thread-lifecycle-action.tsx)简写为 Settle 和 Reopen；悬停或用 Tab 聚焦可操作的按钮可查看完整动作和会话名。快捷键提示与设置页共用[按键名称](components/workbench/workbench-shortcuts.ts)。窄窗里再次按切换工作面的快捷键可收起工作面；Tab 在溢出的标签栏内移动时，标签与关闭按钮一起滚入视野。
 

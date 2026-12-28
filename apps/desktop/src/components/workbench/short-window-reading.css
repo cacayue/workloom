@@ -1,8 +1,10 @@
 /* Keep up to three 24px lines plus the existing 36px action row. */
+.paper-scale [data-member-conversation] [data-conversation-frame],
 .paper-scale [data-conversation-frame]:has([data-reading-actions]) {
   min-height: min(108px, 50%);
 }
 
+.paper-scale [data-member-conversation] [data-conversation-frame] + div,
 .paper-scale [data-conversation-frame]:has([data-reading-actions]) + div {
   flex-shrink: 1;
   min-height: 0;
@@ -11,5 +13,5 @@
   scroll-padding-block: 4px;
 
   /* Scroll long drafts in the editor first, leaving room for the toolbar and permissions. */
-  & #message-input { max-height: clamp(3.5rem, 100dvh - 20rem, 13rem); }
+  & :is(#message-input, #member-message-input) { max-height: clamp(3.5rem, 100dvh - 20rem, 13rem); }
 }
