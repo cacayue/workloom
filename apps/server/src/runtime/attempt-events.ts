@@ -45,6 +45,7 @@ function matchesTurn(active: ActiveAttempt, event: ProviderTurnRef) {
 
 function projectRequest(state: ExecutorState, active: ActiveAttempt, event: RequestEvent) {
   const request = event.request;
+  if (request.status === "pending" && state.options.store.answers.claimed(active.attemptId, request.id)) return;
   projectItem(state, active, "request", request.id, event.at, request.status !== "pending", request.kind);
   const before = active.requests.size;
   if (request.status === "pending") {

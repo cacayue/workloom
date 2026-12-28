@@ -110,14 +110,14 @@ export function projectItem(state: ExecutorState, active: ActiveAttempt, kind: R
   state.options.liveHub?.updateTimeline(active, [...active.timeline.values()]);
 }
 
-export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt) {
+export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt, refresh = false) {
   const awaiting = active.requests.size > 0;
   const ids = new Set([...active.requests.values()].filter(request =>
     request.kind === "user_input" && !request.questions.some(question => question.isSecret)).map(request => request.id));
   const added = [...ids].some(id => !active.answerableIds?.has(id));
   const cleared = !ids.size && active.answerableIds?.size;
-  if (active.awaitingRequest === awaiting && !added && !cleared) return;
-  state.options.store.setAwaitingRequest?.({ runId: active.runId, at: state.now(), awaiting, answerable: ids.size > 0 });
+  if (!refresh && active.awaitingRequest === awaiting && !added && !cleared) return;
+  state.options.store.setAwaitingRequest?.({ runId: active.runId, at: state.now(), awaiting, answerable: ids.size > 0, refresh });
   active.awaitingRequest = awaiting;
   active.answerableIds = ids;
 }

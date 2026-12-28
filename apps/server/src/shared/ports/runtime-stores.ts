@@ -166,12 +166,25 @@ export type ExecutionFact =
   | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
   | (Exclude<AttemptNative, { kind: "unobserved" }> & { readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage });
 
-import type { AttemptPlanSnapshot, LivePlan, RunTimelineEntry, RuntimeRequestDecisionRecord } from "@workloom/contracts";
+import type { AttemptPlanSnapshot, LivePlan, RunTimelineEntry, RuntimeRequestDecisionRecord, RuntimeRequestReview } from "@workloom/contracts";
 
 export interface UsageObservation extends ProviderUsageObservation {
   readonly session: ProviderSessionId;
   readonly turn: ProviderTurnId;
   readonly at: IsoDateTime;
+}
+
+export interface RequestAnswerStore {
+  readonly reserve: (intent: Omit<RuntimeRequestReview, "state"> & {
+    threadId: ThreadId;
+    providerThreadId: ProviderThreadId;
+    providerSessionId: ProviderSessionId;
+    providerTurnId: ProviderTurnId | null;
+    parentRunId: RunId | null;
+  }) => number;
+  readonly claimed: (attemptId: AttemptId, requestId: string) => boolean;
+  readonly reject: (id: number, reason: "notSent" | "rejected") => void;
+  readonly record: (id: number, decision: RuntimeRequestDecisionRecord) => void;
 }
 
 export interface RuntimeExecutionStore {
@@ -184,10 +197,7 @@ export interface RuntimeExecutionStore {
     readonly plan: LivePlan;
     readonly at: IsoDateTime;
   }) => AttemptPlanSnapshot | null;
-  recordRequestDecision?: (input: {
-    readonly threadId: ThreadId;
-    readonly decision: RuntimeRequestDecisionRecord;
-  }) => RuntimeRequestDecisionRecord | null;
+  readonly answers: RequestAnswerStore;
   recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage;
     readonly observation?: UsageObservation }) => void;
   recordCompaction?: (input: {
@@ -204,8 +214,8 @@ export interface RuntimeExecutionStore {
     readonly errorMessage?: string;
     readonly at: IsoDateTime;
   }) => boolean;
-  /** Persist whether an active Run is currently awaiting a live runtime request. */
-  setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean }) => void;
+  /** An unanswered request or an unresolved submission prevents automatic continuation of its Run. */
+  setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean; readonly refresh?: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
   readonly claimNext: (
     at: IsoDateTime,

@@ -3,7 +3,7 @@ import { delegationListResponseSchema, delegationSummarySchema } from "./delegat
 import { threadReferencesSchema } from "./thread-reference.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import { attachmentRefSchema, continuationMetaSchema, delegationResultMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
-import { pendingRequestSchema, runtimeRequestDecisionRecordSchema } from "./runtime-request.ts";
+import { pendingRequestSchema, runtimeRequestDecisionRecordSchema, runtimeRequestReviewSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -284,6 +284,7 @@ const threadSnapshotSchema = z.object({
   timelineByRun: z.record(z.string(), z.array(runTimelineEntrySchema)).exactOptional(),
   plansByAttempt: z.record(z.string(), attemptPlanSnapshotSchema).exactOptional(),
   requestDecisions: z.array(runtimeRequestDecisionRecordSchema).exactOptional(),
+  requestReviews: z.array(runtimeRequestReviewSchema).exactOptional(),
   attempts: z.array(attemptSchema),
   delegations: delegationListResponseSchema.exactOptional(),
 });

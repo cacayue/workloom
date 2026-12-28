@@ -588,6 +588,8 @@ export function useConversationController({ model, actions, stream }: {
 
 export function currentRequests({ snapshot, live }: ReturnType<typeof useThreadStream>, thread: ThreadSummary | undefined) {
   // HTTP requests block sending until the first live snapshot; explicit null retires them.
-  return live === undefined ? snapshot?.pendingRequests ?? []
+  const requests = live === undefined ? snapshot?.pendingRequests ?? []
     : live && live.runId === thread?.activeRun?.runId ? live.pendingRequests : [];
+  return requests.filter(request => !snapshot?.requestReviews?.some(review =>
+    review.attemptId === request.attemptId && review.requestId === request.id));
 }

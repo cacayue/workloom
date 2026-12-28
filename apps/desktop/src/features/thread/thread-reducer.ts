@@ -38,16 +38,20 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, se
       if (existing.some(item => item.attemptId === change.decision.attemptId && item.requestId === change.decision.requestId)) {
         return next;
       }
-      return { ...next, requestDecisions: [...existing, change.decision] };
+      const reviews = next.requestReviews?.filter(item =>
+        item.attemptId !== change.decision.attemptId || item.requestId !== change.decision.requestId);
+      return { ...next, ...(reviews && { requestReviews: reviews }), requestDecisions: [...existing, change.decision] };
     }
     case "delegationUpdated": {
       const items = next.delegations?.items ?? [];
       const incoming = change.delegation;
       // Status events can omit the decision projection supplied by the snapshot.
-      const saved = incoming.requestDecisions === undefined
-        ? items.find(item => sameDelegationBinding(item, incoming))?.requestDecisions
-        : undefined;
-      const delegation = saved ? { ...incoming, requestDecisions: saved } : incoming;
+      const previous = items.find(item => sameDelegationBinding(item, incoming));
+      const delegation = {
+        ...(previous?.requestDecisions && { requestDecisions: previous.requestDecisions }),
+        ...(previous?.requestReviews && { requestReviews: previous.requestReviews }),
+        ...incoming,
+      };
       return { ...next, delegations: {
         items: upsert(items, delegation, d => d.id),
         notDispatched: next.delegations?.notDispatched.filter(item => item.parentRunId !== incoming.parentRunId) ?? [],

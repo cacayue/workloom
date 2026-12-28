@@ -258,8 +258,12 @@ export function Conversation(props: Parameters<typeof useConversationController>
         composerLead={
           <>
             {delegation?.dock}
-            {!delegation?.managesDecisions && (requests.length > 0 || (snapshot?.requestDecisions?.length ?? 0) > 0) && (
+            {!delegation?.managesDecisions && (requests.length > 0 || !!snapshot?.requestReviews?.length || (snapshot?.requestDecisions?.length ?? 0) > 0) && (
               <RuntimeRequestDock pendingApproval={requests.some(request => request.kind === "approval")}>
+                {snapshot?.requestReviews?.map(review => (
+                  <DecisionReceiptRow key={JSON.stringify([review.attemptId, review.requestId])}
+                    requestId={review.requestId} sourceLabel={t("decisionSourceMain")} outcome={review.state} />
+                ))}
                 {requests.length > 1 && (
                   <p className="px-1 text-xs font-medium text-secondary">
                     {t("decisionPendingTotal", { count: requests.length })}

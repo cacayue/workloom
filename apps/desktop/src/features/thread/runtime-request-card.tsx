@@ -8,6 +8,7 @@ import type {
   RespondRuntimeRequestBody,
   RuntimeRequestAnswer,
   RuntimeRequestDecisionOutcome,
+  RuntimeRequestReview,
 } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ThreadFailureMessage } from "./thread-failure-message";
@@ -26,9 +27,11 @@ type Draft = { selected: string[]; text: string; custom: boolean };
 export type AnswerDrafts = Map<string, Draft>;
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
-export type DecisionReceiptDisplayOutcome = RuntimeRequestDecisionOutcome | "invalidated" | "resolved";
+export type DecisionReceiptDisplayOutcome = RuntimeRequestDecisionOutcome | RuntimeRequestReview["state"] | "invalidated" | "resolved";
 
 const RECEIPT_META = {
+  unconfirmed: { labelKey: "decisionUnconfirmed", toneClass: "text-amber", icon: "stopped" },
+  auditPending: { labelKey: "decisionAuditPending", toneClass: "text-secondary", icon: "answered" },
   allowed: { labelKey: "decisionReceiptAllowed", toneClass: "text-sage", icon: "allowed" },
   declined: { labelKey: "decisionReceiptDeclined", toneClass: "text-danger", icon: "declined" },
   cancelled: { labelKey: "decisionReceiptCancelled", toneClass: "text-muted", icon: "stopped" },
@@ -75,7 +78,7 @@ export function DecisionReceiptRow({
         <Square className={cn("size-3 shrink-0", meta.toneClass)} aria-hidden />
       )}
       <span data-i18n-preserve className="shrink-0 font-medium text-primary">{sourceLabel}</span>
-      <span className={cn("shrink-0 font-medium", meta.toneClass)}>{t(meta.labelKey)}</span>
+      <span className={cn("min-w-0 font-medium", meta.toneClass)}>{t(meta.labelKey)}</span>
       {promptSummary && (
         <span data-i18n-preserve className="min-w-0 flex-1 truncate text-muted" title={promptSummary}>
           {promptSummary}
@@ -135,6 +138,7 @@ export function RuntimeRequestCard({
             refresh(true);
           } catch (cause) {
             const failure = toThreadFailure("respondUnconfirmed", cause);
+            if (failure.code === RUNTIME_ERROR_CODES.OutcomeUnknown) refresh(true);
             if (failure.code !== RUNTIME_ERROR_CODES.RequestExpired && failure.code !== RUNTIME_ERROR_CODES.RequestNotFound) {
               setUnconfirmed(true);
             }
