@@ -36,3 +36,7 @@ ref: https://github.com/cacayue/workloom/issues/711
 绝对预算通过，四组两项相对预算全部失败。写入缩短后同步扇出占比反升。独立归因 summary.log：500 线程、无详情、一个空索引回调，同样两次 append，包裹 source.summary 计时，5+30 样本逐对占比中位 83.69%（摘要 0.411 ms、事务 0.484 ms）。这是实测，不是下界。需 #708 读取方优化 thread-read-store 的 threadSummary 单行投影，再在组合候选复跑；不能直接复用 threadUpdated 载荷，因为同批后续 runUpdated 可改变摘要。
 
 order.log 与 candidate-observe.log：两路及重放均 201–204，晚订阅 1，回滚 0，删除后无推送。three.log：原基准 1 父 3 run，插入三子及 running 委派，逐子交替追加父、子更新，首个父回调订阅摘要并嵌套追加父更新。嵌套及外层返回时两路均 4–7，与重放相同，子各 1，摘要仅父每批 1。仅 SQLite + 总线，不含真实 Provider 同时启动。pnpm run check 六项通过，pnpm test 43 文件 436 项通过，待主线程独验。
+
+### 拆分交付：仅采用事件顺序修复
+
+本次产品代码与 fa0036fb 一致。独立复验确认重入事件与重放顺序一致，回调中新订阅收到本批摘要，回滚与删除隔离通过。上述 21625f85 写入优化仅为实验记录，未采用。与 3ecd528d 组合时，500 线程 4+4 事务倍数 7.06、扇出占比 63.60%，均未达标；1+1 首轮 COMMIT p95 391.97 ms，事务 p95 392.25 ms，保留首败。组合后单行摘要仅 15–16 µs，后续改查读取、解析和多订阅编码。证据：Workloom/708/combined-independent/。#711 保持开放。
