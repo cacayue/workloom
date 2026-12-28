@@ -3,17 +3,19 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { presetsApi } from "@/features/thread/api";
 import { ConfigurationAssistant, useAssistantDraft, type AssistantRenderer, type Turn } from "./configuration-assistant";
 import type { ExecutionTeamDialogProps } from "./execution-team-dialog";
+import { ConfigurationSource, ConversationSource } from "./configuration-source";
 import { presetSkillRef, sameSkill } from "./preset-selection";
 
 export type Configure = typeof presetsApi.configure;
 
 export function useConfigurationAssistant({
   configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
-  title, expanded, exit, nested, listing,
-}: Pick<ExecutionTeamDialogProps, "configure" | "activeProjectId" | "presetSummaries" | "crews" | "availableSkills" | "currentSelection" | "skillCwd"> & {
+  title, expanded, exit, nested, listing, sourceThreads,
+}: Pick<ExecutionTeamDialogProps, "sourceThreads" | "configure" | "activeProjectId" | "presetSummaries" | "crews" | "availableSkills" | "currentSelection" | "skillCwd"> & {
   title: string; expanded: boolean; exit: () => void; nested: boolean; listing: boolean;
 }) {
   const { t } = useTranslation("workbench");
+  const [reading, read] = useState(false);
   const [history, record] = useState<Turn[]>([]);
   const [child, reply] = useState<Turn[]>([]);
   const [role, suggest] = useState("");
@@ -38,7 +40,7 @@ export function useConfigurationAssistant({
     const cwd = catalog?.cwd ?? skillCwd ?? "";
     const selection = model ?? currentSelection;
     const requestScope = JSON.stringify([activeProjectId, cwd, selection, catalog?.source, catalog?.skills.map(s => [s.name, s.path, s.scope])]);
-    return <ConfigurationAssistant requestScope={requestScope} session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
+    return <ConfigurationAssistant suspended={reading} requestScope={requestScope} session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
       initial={nested ? role : ""} draft={draft} write={write} history={turns}
       record={turn => (nested ? reply : record)(prev => [...prev, turn])}
       presets={presets} crews={teams} skills={skillsForTarget}
@@ -75,7 +77,12 @@ export function useConfigurationAssistant({
           if (!skills.some(s => sameSkill(s, ref))) skills.push(ref);
         }
         return { patch: { ...patch, ...(result.prompt && { prompt: result.prompt }), ...(result.addSkills?.length && { skills }) } };
-      }}>{editor}</ConfigurationAssistant>;
+      }}>
+      {(reading || !!sourceThreads?.length) && <ConfigurationSource nested={nested} reading={reading} read={read}>
+        <ConversationSource sources={sourceThreads ?? []} />
+      </ConfigurationSource>}
+      {editor}
+    </ConfigurationAssistant>;
   };
   return { renderAssistant, completed };
 }

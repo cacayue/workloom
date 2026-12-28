@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfigurationSource } from "./configuration-source";
 import { SourceText } from "./message-lookup";
 import { sourceRound } from "./message-lookup-fixtures";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -27,7 +28,6 @@ function DraftObserver({ fields, selection, report }: {
 type History = { request: string; answer: string }[];
 function Review({ crew = false, failure = false, empty = false, copy = false, clarify = false, libraryEmpty = false, protect = false, uncertain = false, consult = false }) {
   const [reading, read] = useState(false);
-  const returnTo = useRef<HTMLButtonElement>(null);
   const [confirm, askDiscard] = useState("");
   const [unknown, markUnknown] = useState<typeof INITIAL_PRESETS[number]>();
   const [checked, showCatalog] = useState(false);
@@ -94,18 +94,12 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
       if (create && !copy) return { patch: { name: "问题复现", description: "复现缺陷并记录证据", prompt: "记录环境、操作步骤、预期与实际结果。" + (message === "同时给出方案" ? "给出修复建议。" : "") } };
       return { patch: { prompt: "先列出契约差异，再给出复现步骤、影响范围和证据。不要改动代码。" } };
     }}>
-      {consult && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-2">
-        <span className="text-xs text-secondary">{nested ? "小组和新成员均未保存" : "小组未保存"}</span>
-        <Button ref={returnTo} size="sm" variant="outline" onClick={() => read(true)}>查看原对话</Button>
-      </div>}
+      {consult && <ConfigurationSource nested={nested} reading={reading} read={read}>
+        <SourceText source={sourceRound(STORY_PROJECTS[0]!.name)} term="" />
+      </ConfigurationSource>}
       {nested && protect && <p className="px-5 pt-3 text-xs text-secondary">即使不保存小组，单独保存的预设也会保留。</p>}
       {editor}
     </ConfigurationAssistant>
-    {consult && <Dialog size="md" open={reading} onOpenChange={read}
-      title="原对话" description="只读查看，编辑中的内容仍留在本窗口。" closeLabel={nested ? "返回编辑成员" : "返回编辑小组"}
-      finalFocus={() => returnTo.current}>
-      <SourceText source={sourceRound(STORY_PROJECTS[0]!.name)} term="" />
-    </Dialog>}
   </>;
   if (done) return <p className="p-6">{done}</p>;
   return <TooltipProvider>

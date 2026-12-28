@@ -29,6 +29,7 @@ export type TeamModalTab = "presets" | "crew";
 export type TeamModalSubview = "list" | "preset-editor" | "crew-save-as" | "crew-editor";
 
 export interface ExecutionTeamDialogProps {
+  readonly sourceThreads?: readonly import("./message-sources").MessageSource[] | undefined;
   readonly configure?: Configure | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -114,6 +115,7 @@ export function ExecutionTeamDialog(props: ExecutionTeamDialogProps) {
 
 function ExecutionTeamDialogBody({
   registry,
+  sourceThreads,
   configure,
   onOpenChange,
   initialTab = "presets",
@@ -334,6 +336,7 @@ function ExecutionTeamDialogBody({
 
   const { renderAssistant, completed } = useConfigurationAssistant({
     configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
+    sourceThreads: nested || subview === "crew-editor" || subview === "crew-save-as" ? sourceThreads : undefined,
     title: subviewTitle, exit: () => leave(), listing: subview === "list",
     nested,
     expanded: subview === "preset-editor" ? Boolean(editorTarget.create) : subview === "crew-save-as" || crewEditorTarget.mode === "create",
