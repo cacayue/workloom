@@ -38,7 +38,7 @@ export function ConversationSource({ sources }: { sources: readonly MessageSourc
 function OriginalConversation({ source }: { source: MessageSource }) {
   const { t } = useTranslation("workbench");
   const query = useMessageSources([source], "");
-  if (query.isPending) return <p role="status">{t("loading")}</p>;
+  if (query.isPending) return <output>{t("loading")}</output>;
   if (!query.data?.results.length) return <p role="alert">{t("consultEmpty")}</p>;
   return <>
     {query.data.incomplete && <p role="alert">{t("lookupPartial")}</p>}

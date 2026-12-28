@@ -47,7 +47,7 @@ function LookupDialog({ sources, term, dismiss, close }: LookupProps & { close: 
     queueMicrotask(() => document.getElementById("message-input")?.focus());
   }} title={t(current ? "lookupRound" : "lookupAction")} closeLabel={t("lookupReturn")} finalFocus={false}
     description={t(current ? "lookupReadonly" : "lookupScope")}>
-    {query.isPending && <p role="status">{t("loading")}</p>}
+    {query.isPending && <output>{t("loading")}</output>}
     {(query.isError || query.data?.incomplete) && <p role="alert" className="text-xs text-secondary">{t("lookupPartial")}</p>}
     {current ? <>
       <SourceText source={current} term={term} />

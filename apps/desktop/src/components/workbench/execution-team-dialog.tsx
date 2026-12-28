@@ -1,3 +1,4 @@
+import type { MessageSource } from "./message-sources";
 import { useConfigurationAssistant, type Configure } from "./live-configuration-assistant";
 import type {
   AgentPreset,
@@ -29,7 +30,7 @@ export type TeamModalTab = "presets" | "crew";
 export type TeamModalSubview = "list" | "preset-editor" | "crew-save-as" | "crew-editor";
 
 export interface ExecutionTeamDialogProps {
-  readonly sourceThreads?: readonly import("./message-sources").MessageSource[] | undefined;
+  readonly sourceThreads?: readonly MessageSource[] | undefined;
   readonly configure?: Configure | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;

@@ -50,8 +50,8 @@ export function useMessageSources(sources: readonly MessageSource[], term: strin
         const batch = sources.slice(i, i + 3);
         const pages = await Promise.allSettled(batch.map(source => readRounds(source, signal)));
         signal.throwIfAborted();
-        pages.forEach((page, index) => {
-          if (page.status === "rejected") { incomplete = true; return; }
+        for (const [index, page] of pages.entries()) {
+          if (page.status === "rejected") { incomplete = true; continue; }
           incomplete ||= page.value.incomplete;
           const source = batch[index]!;
           for (const [id, messages] of page.value.rounds) {
@@ -59,7 +59,7 @@ export function useMessageSources(sources: readonly MessageSource[], term: strin
               results.push({ key: JSON.stringify([source.id, id]), title: source.title, project: source.project, messages });
             }
           }
-        });
+        }
       }
       return { results, incomplete };
     },
