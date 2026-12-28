@@ -5,7 +5,7 @@ status: verifying
 ref: https://github.com/cacayue/workloom/issues/685
 ---
 
-# 分叉中断后核对原分支 · 本地编号 2026122805
+# 分叉中断后核对原分支 · 本地编号 2026122806
 
 [P3.2a · A02](../plans/2026-12-27-architecture/state-and-recovery.md#两种外部动作各自对账) · [C13、C25](../plans/2026-12-27-architecture/acceptance.md)，基线 34ce9c2f。
 
@@ -26,4 +26,5 @@ ref: https://github.com/cacayue/workloom/issues/685
 - 主库 `20261228074915_fork_intents` 接续 request_answers。迁移回放 27 项，外键零违规，重启一致。首次 Knip 报 ForkIdentity 多余导出，收回模块内后全检 6 项通过，私有非 Git TMPDIR 下既有测试 43 文件、436 项通过。
 - 真实 Host + 受控驱动：意图插入失败外发 0 次；本地登记失败后保留原生 ID，重启两次核对同一目标。驱动收到请求未返回时强停 Host，重开核对为未知；明确拒绝按原结果返回。并发同键两次只外发一次。归档后新建及重放均 409。
 - 实际桌面 Web 客户端重开，核对原键后累计仍 4 次，明确另建后 5 次。修正前文已读却提示缺失、核对一项遮住另一项；复验两项同时可见。来源第 2 轮不进分支，分支 0 Attempt，显示第 1 轮前文。
-- Codex 原生驱动未实测；会话记录 F1–F3 全套、旧分支升级读回、独立验真及人工签认不以本次定向自验代替。
+- 原生适配器补验（0ed3e869，Codex CLI 0.180.0）：隔离合成会话经 thread/fork 创建独立分支，新进程恢复同一 ID。原生 thread/read 确认父线程正确，来源两轮、分支仅首轮。未调用模型，Host 中断与桌面路径另验。
+- 会话记录 F1–F3 全套、旧分支升级读回、独立验真及人工签认不以本次定向自验代替。
