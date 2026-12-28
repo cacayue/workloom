@@ -101,6 +101,8 @@ export function DiffTabView({
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [collapsedAt, setCollapsedAt] = useState<ReadonlyMap<string, number>>(() => new Map());
   const handledRevealRef = useRef<number>(0);
+  const patchViewport = useRef<HTMLDivElement>(null);
+  const pendingReveal = useRef<string | null>(null);
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const files = summary?.files ?? EMPTY_FILES;
@@ -120,13 +122,38 @@ export function DiffTabView({
   }, [files, collapsedAt, onRequestPatch, revealRequestId, focusPath, single, activePath]);
   const effectiveViewMode: DiffViewMode = narrow ? "unified" : viewMode;
 
+  // A collapsed file at the end cannot scroll past the old bottom. Follow only
+  // this selection until its patch has laid out, never a later manual scroll.
+  useLayoutEffect(() => {
+    if (!selectedPath || summaryStatus !== "ready") return;
+    const section = sectionRefs.current.get(selectedPath);
+    if (!section) return;
+    pendingReveal.current = selectedPath;
+    const cancel = () => { pendingReveal.current = null; };
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"];
+    for (const event of events) window.addEventListener(event, cancel, true);
+    return () => {
+      cancel();
+      for (const event of events) window.removeEventListener(event, cancel, true);
+    };
+  }, [selectedPath, picked, revealRequestId, summaryStatus, threadId, scope, runId]);
+
+  useLayoutEffect(() => {
+    const path = pendingReveal.current;
+    if (!path) return;
+    const section = sectionRefs.current.get(path);
+    const viewport = patchViewport.current;
+    if (!section || !viewport || !section.dataset.patchPath) return;
+    viewport.scrollTop += section.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    const status = patches[path]?.status;
+    if (status === "ready" || status === "error") pendingReveal.current = null;
+  }, [patches, picked, selectedPath, revealRequestId, summaryStatus, threadId, scope, runId]);
+
   useEffect(() => {
     if (!focusPath || revealRequestId <= handledRevealRef.current) return;
-    if (summaryStatus !== "ready" || !files.some(f => f.path === focusPath)) return;
-
+    if (summaryStatus !== "ready" || !files.some(file => file.path === focusPath)) return;
     handledRevealRef.current = revealRequestId;
     onRequestPatch?.(focusPath);
-    sectionRefs.current.get(focusPath)?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, [focusPath, revealRequestId, summaryStatus, files, onRequestPatch]);
 
   const isSectionCollapsed = (path: string) => {
@@ -172,7 +199,6 @@ export function DiffTabView({
       return next;
     });
     onRequestPatch?.(path);
-    sectionRefs.current.get(path)?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
 
   return (
@@ -329,7 +355,7 @@ export function DiffTabView({
           <div className="flex max-w-xs flex-col items-center gap-2 rounded-md border border-hairline bg-subtle/40 p-5">
             <GitCompareArrows aria-hidden="true" className="size-5 text-muted" />
             <p className="text-sm font-medium text-primary">{t("diffEmpty")}</p>
-            <p className="text-xs text-secondary">{t("diffSame")}</p>
+            {scope === "working" && <p className="text-xs text-secondary">{t("diffSame")}</p>}
           </div>
         </div>
       ) : (
@@ -350,7 +376,7 @@ export function DiffTabView({
             </aside>
           )}
 
-          <div className="min-w-0 flex-1 overflow-y-auto p-2.5">
+          <div ref={patchViewport} className="min-w-0 flex-1 overflow-y-auto p-2.5">
             <div className={cn("space-y-2.5", wrap && "[&_td.whitespace-pre]:whitespace-pre-wrap [&_td.whitespace-pre]:break-all",
               !numbers && "[&_td.tabular-nums]:hidden")}>
               {files.map(file => {
