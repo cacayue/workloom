@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ServerConversation } from "@/features/thread/conversation-stream";
+import { RuntimeRequestView } from "@/features/thread/runtime-request-card";
+import { QueueTray, type QueueTrayItem } from "@/features/thread/queue-tray";
 import { UnifiedComposer } from "@/features/thread/composer";
 import type {
   ComposerFocusHandle,
   ComposerSubmission,
   TiptapComposerProps,
 } from "@/features/thread/tiptap-composer";
-import { executionTargetKey } from "@workloom/contracts";
+import { canSteerPrompt, executionTargetKey } from "@workloom/contracts";
 import type {
+  ThreadSnapshotWithHistory,
+  RespondRuntimeRequestBody,
   ModelSelection,
   Project,
   RuntimeMode,
@@ -31,7 +36,8 @@ type Member = {
   delivery: Delivery;
   task: DelegationSummary;
   reply: string;
-  approval?: { id: string; question: string; command: string } | undefined;
+  stoppedSnapshot: ThreadSnapshotWithHistory;
+  snapshot: ThreadSnapshotWithHistory;
   request: PendingRequest | undefined;
   file: string;
   diff: string;
@@ -39,13 +45,14 @@ type Member = {
 type InputData = { providers: readonly ServerProvider[]; project: Project; selection: ModelSelection };
 type Props = {
   input: InputData;
+  parentSnapshot: ThreadSnapshotWithHistory;
   members: Member[];
   followUpBehavior: "steer" | "queue";
   roles: readonly AgentPreset[];
   teams: readonly Crew[];
   providers: { instanceId: string; displayName: string }[];
   usage: (filter: UsageFilter) => UsageSummaryResponse;
-  decide: (id: string, request: string, answer: string) => boolean;
+  decide: (id: string, request: string, answer: RespondRuntimeRequestBody) => boolean;
   state: string;
   canReadRun: (id: string) => boolean;
   latest: (id: string) => PendingRequest | undefined;
@@ -54,6 +61,9 @@ type Props = {
 function ConversationPane({
   title,
   children,
+  snapshot,
+  request,
+  respond,
   mode = "send",
   delivery,
   followUpBehavior,
@@ -70,6 +80,9 @@ function ConversationPane({
 }: {
   title: string;
   children: ReactNode;
+  snapshot: ThreadSnapshotWithHistory;
+  request?: PendingRequest | undefined;
+  respond: (request: PendingRequest, answer: RespondRuntimeRequestBody) => void;
   mode?: "send" | "blocked" | "readonly" | "cancelled";
   delivery?: Delivery | undefined;
   followUpBehavior: Props["followUpBehavior"];
@@ -91,7 +104,28 @@ function ConversationPane({
   const [modelOpen, setModelOpen] = useState(false);
   const [receipt, report] = useState("");
   const [messages, append] = useState<{ body: string; target?: string | undefined }[]>([]);
-  const [queue, enqueue] = useState<string[]>([]);
+  const [queue, enqueue] = useState<QueueTrayItem[]>([]);
+  const [editing, edit] = useState<{ id: string; previous: typeof draft }>();
+  function endEdit() {
+    if (editing) write(editing.previous);
+    edit(undefined);
+    editorRef.current?.focus();
+  }
+  function remove(id: string) {
+    enqueue((items) => items.filter((item) => item.id !== id));
+  }
+  const compatible =
+    !!delivery?.steerCompatible &&
+    !target &&
+    executionTargetKey(selection) === executionTargetKey(input.selection);
+  const stream = {
+    providers: input.providers,
+    notices: [],
+    live: null,
+    error: null,
+    isStopping: () => false,
+    allowHistoryImport: false,
+  };
 
   const readOnly = mode === "readonly" || mode === "cancelled";
   function submit({ prompt: text }: ComposerSubmission) {
@@ -101,12 +135,9 @@ function ConversationPane({
         prompt: text,
         runState: delivery?.runState,
         preference: followUpBehavior,
-        steerCompatible:
-          !!delivery?.steerCompatible &&
-          !target &&
-          executionTargetKey(selection) === executionTargetKey(input.selection),
+        steerCompatible: compatible,
         blocked: false,
-        editing: false,
+        editing: !!editing,
         stopping: false,
         cooldown: false,
         pausedQueue: false,
@@ -115,8 +146,14 @@ function ConversationPane({
       },
       false,
     );
+    if (action.mode === "edit_save" && editing) {
+      enqueue((items) => items.map((item) => (item.id === editing.id ? { ...item, prompt: text } : item)));
+      endEdit();
+      return;
+    }
     if (action.mode === "queue") {
-      enqueue((previous) => [...previous, text]);
+      const item: QueueTrayItem = { id: crypto.randomUUID(), prompt: text, sourceKind: "user" };
+      enqueue((previous) => [...previous, item]);
       report("");
     } else if (action.mode === "send" || action.mode === "steer") {
       append((previous) => [...previous, { body: text, target: target?.name }]);
@@ -136,34 +173,33 @@ function ConversationPane({
       </header>
       <div hidden={!!inspection} className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-3xl space-y-5 p-4 leading-6 sm:p-6">
+          <ServerConversation {...stream} snapshot={snapshot} pendingMessage={undefined} />
           {children}
+          {request && (
+            <RuntimeRequestView
+              key={JSON.stringify([snapshot.thread.id, request.attemptId, request.id])}
+              request={request}
+              sourceKind={owner === "parent" ? "main" : "member"}
+              disabled={readOnly}
+              onRespond={async (answer) => respond(request, answer)}
+            />
+          )}
           {messages.map((message, i) => (
-            <p
+            <ServerConversation
               key={i}
-              className="ml-auto w-fit max-w-full whitespace-pre-wrap rounded-xl bg-active px-4 py-2 [overflow-wrap:anywhere]"
-            >
-              {message.target && <span className="block text-xs text-secondary">{message.target}</span>}
-              {message.body}
-            </p>
+              {...stream}
+              snapshot={undefined}
+              pendingMessage={{
+                threadId: snapshot.thread.id,
+                runId: owner + "-input-" + i,
+                text: message.body,
+                mainPresetName: message.target,
+              }}
+            />
           ))}
         </div>
       </div>
       {inspection}
-      {queue.length > 0 && (
-        <section
-          aria-label="待发送队列"
-          className="mx-auto max-h-32 w-full max-w-3xl overflow-auto border-t border-hairline px-5 py-2 text-sm"
-        >
-          <h3 className="text-xs text-secondary">待发送 · {queue.length}</h3>
-          <ol>
-            {queue.map((item, index) => (
-              <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                {item}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
       {readOnly ? (
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline p-4 text-xs text-secondary">
           <span className="min-w-0 break-words">
@@ -184,6 +220,46 @@ function ConversationPane({
           <UnifiedComposer
             editor={{
               editorRef,
+              queueTray:
+                queue.length > 0 ? (
+                  <QueueTray
+                    items={queue.map((item) =>
+                      canSteerPrompt(item.prompt) ? item : { ...item, steerDisabledReason: "此命令只能排队" },
+                    )}
+                    queueState="active"
+                    queuePauseReason={null}
+                    editingInputId={editing?.id}
+                    busy={mode === "blocked"}
+                    canSteer={compatible}
+                    onEdit={(id) => {
+                      const item = queue.find((x) => x.id === id);
+                      if (item) {
+                        edit({ id, previous: draft });
+                        write({ text: item.prompt });
+                        editorRef.current?.focus();
+                      }
+                    }}
+                    onCancelEdit={endEdit}
+                    onCancel={remove}
+                    onPromoteToSteer={(id) => {
+                      const item = queue.find((x) => x.id === id);
+                      if (item && compatible && canSteerPrompt(item.prompt)) {
+                        append((prev) => [...prev, { body: item.prompt }]);
+                        remove(id);
+                        report("已插话");
+                      }
+                    }}
+                    onReorder={(id, index) =>
+                      enqueue((items) => {
+                        const item = items.find((x) => x.id === id);
+                        if (!item) return items;
+                        const next = items.filter((x) => x.id !== id);
+                        next.splice(index, 0, item);
+                        return next;
+                      })
+                    }
+                  />
+                ) : null,
               inputId: "review-input-" + owner,
               placeholder: "发给" + title + "…",
               value: draft.text,
@@ -217,7 +293,11 @@ function ConversationPane({
                 {receipt && (inspection || receipt === "已插话") && (
                   <output className="text-xs text-secondary">{receipt}</output>
                 )}
-                {mode === "blocked" && <span className="text-xs text-secondary">审批后可发送</span>}
+                {mode === "blocked" && (
+                  <span className="text-xs text-secondary">
+                    {request?.kind === "user_input" ? "回答后可发送" : "审批后可发送"}
+                  </span>
+                )}
               </>
             }
             context={{
@@ -246,6 +326,8 @@ function ConversationPane({
 
 export function ConversationReview(props: Props) {
   const { members } = props;
+  const [parentAnswer, answerParent] = useState("");
+  const parentRequest = parentAnswer ? undefined : props.parentSnapshot.pendingRequests[0];
   const [state, setState] = useState(props.state);
   const [active, pin] = useState<Member>();
   const [expanded, toggle] = useState(false);
@@ -266,7 +348,8 @@ export function ConversationReview(props: Props) {
   const back = useRef<HTMLButtonElement>(null);
   const ready = state !== "loading" && state !== "error";
   const [closed, close] = useState(false);
-  const current = detail ?? active ?? (closed || !ready ? undefined : members[1]);
+  const current =
+    detail ?? active ?? (closed || !ready ? undefined : (members.find((m) => m.request) ?? members[1]));
   const reviewOrigin = useRef<HTMLElement | null>(null);
   const reviewBack = useRef<HTMLButtonElement>(null);
   const drafts = useRef(new Map<string, ComposerFocusHandle>());
@@ -299,7 +382,11 @@ export function ConversationReview(props: Props) {
     pin(member);
     requestAnimationFrame(() => {
       const draft = drafts.current.get(member.task.id);
-      if (request) back.current?.closest("section")?.querySelector<HTMLElement>("[data-request]")?.focus();
+      if (request)
+        back.current
+          ?.closest("section")
+          ?.querySelector<HTMLElement>("[data-request], [data-runtime-request] button")
+          ?.focus();
       else if (!draft?.focus()) back.current?.focus({ preventScroll: true });
     });
   }
@@ -313,13 +400,19 @@ export function ConversationReview(props: Props) {
         if (!narrow || !drafts.current.get("parent")?.focus()) restore(origin.current);
       });
   }
-  function label({ task, delivery }: Member) {
+  function label({ task, delivery, request }: Member) {
     return (
       status[task.id] ??
       (
         {
           running: "运行中",
-          blocked: answers[task.id] ? (delivery.runState ? "运行中" : "空闲") : "待审批",
+          blocked: answers[task.id]
+            ? delivery.runState
+              ? "运行中"
+              : "空闲"
+            : request?.kind === "user_input"
+              ? "待回答"
+              : "待审批",
           completed: "已完成",
           failed: "异常",
           cancelled: "已取消",
@@ -329,7 +422,7 @@ export function ConversationReview(props: Props) {
     );
   }
   function mark(m: Member, value: string) {
-    if (value === "已允许" || value === "已拒绝") {
+    if (value === "已允许" || value === "已拒绝" || value === "已回答") {
       answerRequest((previous) => ({ ...previous, [m.task.id]: value }));
       update((previous) => {
         const next = { ...previous };
@@ -340,7 +433,7 @@ export function ConversationReview(props: Props) {
     if (value !== "已取消" && value !== "已中断")
       requestAnimationFrame(() => {
         const panel = back.current?.closest("section");
-        const next = panel?.querySelector<HTMLElement>("[data-request]");
+        const next = panel?.querySelector<HTMLElement>("[data-request], [data-runtime-request] button");
         (next ?? back.current)?.focus({ preventScroll: true });
       });
   }
@@ -440,24 +533,34 @@ export function ConversationReview(props: Props) {
       <header className="flex flex-wrap items-center gap-1 border-b border-hairline bg-surface px-2 py-2 text-xs">
         <span className="mr-auto hidden px-2 font-semibold sm:block">Orders / 订单导出</span>
         {ready &&
-          ["运行中", "待审批", "异常"].map((name) => {
-            const items = members.filter(
-              (m) => label(m) === name || (name === "待审批" && label(m) === "请求已更换"),
-            );
-            return (
-              <Button
-                key={name}
-                size="xs"
-                className={name === "待审批" && items.length ? "text-amber" : ""}
-                disabled={!items.length}
-                onClick={() => {
-                  if (items[0]) enter(items[0], name === "待审批");
-                }}
-              >
-                {name} {items.length}
-              </Button>
-            );
-          })}
+          ["运行中", "待审批", ...(members.some((m) => label(m) === "待回答") ? ["待回答"] : []), "异常"].map(
+            (name) => {
+              const items = members.filter(
+                (m) => label(m) === name || (name === "待审批" && label(m) === "请求已更换"),
+              );
+              const parentPending = name === "待审批" && !!parentRequest;
+              const count = items.length + Number(parentPending);
+              return (
+                <Button
+                  key={name}
+                  size="xs"
+                  className={name === "待审批" && count ? "text-amber" : ""}
+                  disabled={!count}
+                  onClick={() => {
+                    if (parentPending) {
+                      inspect(undefined);
+                      pin(undefined);
+                      requestAnimationFrame(() =>
+                        parent.current?.querySelector<HTMLElement>("[data-runtime-request] button")?.focus(),
+                      );
+                    } else if (items[0]) enter(items[0], name === "待审批" || name === "待回答");
+                  }}
+                >
+                  {name} {count}
+                </Button>
+              );
+            },
+          )}
         <Button size="xs" className="ml-auto" onClick={() => show(true)}>
           <ChartColumn />
           用量
@@ -489,15 +592,26 @@ export function ConversationReview(props: Props) {
           <ConversationPane
             {...shared}
             owner="parent"
+            delivery={
+              props.parentSnapshot.thread.activeRun
+                ? { runState: props.parentSnapshot.thread.activeRun.status, steerCompatible: false }
+                : undefined
+            }
+            snapshot={props.parentSnapshot}
+            request={parentRequest}
+            mode={parentRequest ? "blocked" : "send"}
+            respond={(req, answer) => {
+              if (props.decide("parent", req.id, answer))
+                answerParent(
+                  answer.kind === "approval" ? (answer.decision === "decline" ? "已拒绝" : "已允许") : "已回答",
+                );
+            }}
             input={props.input}
             permission="approval-required"
             title="导出文件名修复"
             composer={(pick) => <TargetPicker onPick={pick} roles={props.roles} teams={props.teams} />}
           >
-            <p className="ml-auto max-w-[90%] rounded-xl bg-active px-4 py-3">
-              修复订单导出的文件名。超长店名不能丢扩展名，日期按门店时区计算。
-            </p>
-            <p>我把文件名和日期拆开处理，再用跨日样本检查两项改动。</p>
+            {parentAnswer && <output>{parentAnswer}</output>}
             {!ready ? (
               <output>
                 {state === "loading" ? (
@@ -543,8 +657,8 @@ export function ConversationReview(props: Props) {
         {members.map((m) => {
           const req = fresh[m.task.id] ?? m.request;
           const phase = label(m);
-          const approval = m.approval?.id === req?.id ? m.approval : undefined;
-          const blocked = phase === "待审批" || phase === "请求已更换";
+
+          const blocked = phase === "待回答" || phase === "待审批" || phase === "请求已更换";
           const running = !!m.delivery.runState && phase !== "已中断" && phase !== "已取消";
           const mode =
             phase === "已取消" ? "cancelled" : !m.task.canFollowUp ? "readonly" : blocked ? "blocked" : "send";
@@ -618,47 +732,26 @@ export function ConversationReview(props: Props) {
                 mode={mode}
                 {...shared}
                 owner={m.task.id}
+                snapshot={phase === "已中断" || phase === "已取消" ? m.stoppedSnapshot : m.snapshot}
+                request={phase === "待审批" || phase === "待回答" ? req : undefined}
+                respond={(original, answer) =>
+                  mark(
+                    m,
+                    !props.decide(m.task.id, original.id, answer)
+                      ? "请求已更换"
+                      : answer.kind === "user_input"
+                        ? "已回答"
+                        : answer.decision === "accept"
+                          ? "已允许"
+                          : "已拒绝",
+                  )
+                }
                 input={{ ...props.input, selection: m.task.actualTarget ?? m.task.requestedTarget }}
                 permission={m.task.runtimeMode ?? "read-only"}
                 delivery={running ? m.delivery : undefined}
               >
-                {!blocked && (
-                  <p>{phase === "已中断" || phase === "已取消" ? phase : (answers[m.task.id] ?? m.reply)}</p>
-                )}
-                {req?.kind === "approval" && phase === "待审批" && (
-                  <div className="space-y-3 border-l-2 border-amber/70 pl-4">
-                    {approval ? (
-                      <>
-                        <p>{approval.question}</p>
-                        <code className="block whitespace-pre-wrap text-amber [overflow-wrap:anywhere]">
-                          {approval.command}
-                        </code>
-                      </>
-                    ) : (
-                      <p className="[overflow-wrap:anywhere]">{req.prompt}</p>
-                    )}
-                    <div className="flex gap-2">
-                      {req.allowedDecisions.map((answer) => (
-                        <Button
-                          data-request=""
-                          key={answer}
-                          variant={answer === "accept" ? "ink" : "ghost"}
-                          onClick={() =>
-                            mark(
-                              m,
-                              props.decide(m.task.id, req.id, answer)
-                                ? answer === "accept"
-                                  ? "已允许"
-                                  : "已拒绝"
-                                : "请求已更换",
-                            )
-                          }
-                        >
-                          {answer === "accept" ? "允许一次" : "拒绝"}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
+                {!blocked && (answers[m.task.id] || phase === "已中断" || phase === "已取消") && (
+                  <output>{phase === "已中断" || phase === "已取消" ? phase : answers[m.task.id]}</output>
                 )}
                 {label(m) === "请求已更换" && (
                   <p role="alert">
@@ -670,7 +763,7 @@ export function ConversationReview(props: Props) {
                         const next = props.latest(m.task.id);
                         if (next) {
                           refresh({ ...fresh, [m.task.id]: next });
-                          mark(m, "待审批");
+                          mark(m, next.kind === "user_input" ? "待回答" : "待审批");
                         }
                       }}
                     >

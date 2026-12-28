@@ -52,10 +52,19 @@ ref: https://github.com/cacayue/workloom/issues/704
 - 优先排队时空闲父子仍普通发送；优先插话时 /compact 入队。换代保持草稿并锁定发送；无追问权限时仅显示只读栏。
 - Token、快检与 Storybook 构建通过。1440×900、400×900 双主题默认页无横向溢出或页面错误。真实接受、派发、队列推进待签认接线后验证。
 
-### 第五版 · 等待人工签认
+### 第五版 · 输入组件复用基线
 
 父子由同一 ConversationPane 渲染正式 [UnifiedComposer](../../apps/desktop/src/features/thread/composer.tsx)，复用 Tiptap 编辑、模型选择、发送箭头、上下文栏及焦点接口。传入不同的对象、权限、草稿与工具栏内容。角色团队通过输入插槽打开，项目与权限限定为示例值。侧边聊后续可沿用此接口。审批展示、队列和提交回执仍为隔离候选。
 
 - 6007 拒绝后提交 safd：Parallel 插话正文一次，Prefer Queue 和 No Steer 仅待发送列表各一条。待审批按 Enter 不发送；主对话空闲 Enter 正常发送，换代保稿、只读栏和团队选择可用。
 - 窄屏切换父子各自回焦。540 字父稿恢复选区「89」和滚动 201 px，成员稿恢复选区「稿」。宽屏检视差异时父稿可继续输入。
 - 1440×900、400×900 双主题默认页无横向溢出或控制台、页面错误；宽屏深色主区 axe 无违规。Token、快检和静态构建通过。当前屏幕人工签认待用户决定。
+
+### 第六版 · 等待人工签认
+
+[ConversationPane](../../apps/desktop/src/components/workbench/conversation-review.tsx) 统一父子展示。两个正式入口 [TranscriptReader](../../apps/desktop/src/features/thread/transcript-reader.tsx) 和 [DelegationMember](../../apps/desktop/src/features/thread/delegation-member.tsx) 都用 [ServerConversation](../../apps/desktop/src/features/thread/conversation-stream.tsx)，候选直接使用这一层的快照与 pendingMessage 渲染。仅候选禁用历史导入，正式默认行为不变。审批和问答使用 [RuntimeRequestView](../../apps/desktop/src/features/thread/runtime-request-card.tsx)，[QueueTray](../../apps/desktop/src/features/thread/queue-tray.tsx) 传入 [UnifiedComposer](../../apps/desktop/src/features/thread/composer.tsx) 的编辑器队列插槽。未接正式路由；提交、请求响应和队列变更均为隔离回调。
+
+- 首次读取旧时间显示异常时长；修订终态快照时契约先后拦下缺失的 observedAt、endedAt，补齐两项后重新构建并从 6007 验证。
+- Questions：主对话允许本次、成员选择计入上限并提交，分别回显已允许和已回答。换代拒绝不误批，旧稿仍在。主对话 Enter 一次显示一条消息；只读成员保留返回栏。
+- 拒绝后 safd：Parallel 正文一次；Prefer Queue 和 No Steer 各进入待发队列一条。两条队列调序、拉回编辑、保存后恢复原稿、取消排队、立即插话均操作读回。
+- 窄屏父稿 540 字恢复选区 89、滚动 201 px，成员恢复选区「稿」。宽屏检视中继续编辑主稿。1440×900、400×900 双主题默认页无横向溢出或页面错误，宽屏深色主区 axe 无违规。Token、快检与构建通过。

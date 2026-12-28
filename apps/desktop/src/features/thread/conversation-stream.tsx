@@ -106,6 +106,7 @@ function PendingConversationMessage({ threadId, runId, inputId, entryRunId = run
 }
 
 type ConversationProps = {
+  allowHistoryImport?: boolean;
 
   onOpenReview?: ((runId: string) => void) | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
@@ -196,7 +197,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ allowHistoryImport = true, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t, i18n } = useTranslation("workbench");
   // A formatter captures the system time zone. Recreate it when reopening a thread.
   const times = useMemo(() => ({
@@ -234,7 +235,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
         {t("recordConflict", { instance: entry.binding.instanceId, count: entry.value.conflicts.length })}
       </Banner>
     ) : null)}
-    {history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
+    {allowHistoryImport && history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
       threadId={snapshot.thread.id} history={history} providers={providers} />}
     {history?.map(entry => !snapshot.branchHistory && entry.status === "unavailable" && (
       <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
