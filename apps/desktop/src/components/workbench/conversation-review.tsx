@@ -1,0 +1,457 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type {
+  AgentPreset,
+  Crew,
+  DelegationSummary,
+  PendingRequest,
+  UsageSummaryResponse,
+} from "@workloom/contracts";
+import { ArrowUp, ChartColumn, ChevronLeft, FileDiff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { UsagePanel, type UsageFilter } from "@/features/usage/usage-panel";
+import { TargetPicker } from "./conversation-review-picker";
+
+type Member = {
+  task: DelegationSummary;
+  reply: string;
+  request: PendingRequest | undefined;
+  file: string;
+  diff: string;
+};
+type Props = {
+  members: Member[];
+  roles: readonly AgentPreset[];
+  teams: readonly Crew[];
+  providers: { instanceId: string; displayName: string }[];
+  usage: (filter: UsageFilter) => UsageSummaryResponse;
+  decide: (id: string, request: string, answer: string) => boolean;
+  state: string;
+  canReadRun: (id: string) => boolean;
+  latest: (id: string) => PendingRequest | undefined;
+};
+
+function ConversationPane({
+  title,
+  children,
+  send,
+  header,
+  composer,
+}: {
+  title: string;
+  children: ReactNode;
+  send: boolean;
+  header?: ReactNode;
+  composer?: (pick: (target: AgentPreset | Crew) => void) => ReactNode;
+}) {
+  const [target, pick] = useState<AgentPreset | Crew>();
+  const [text, write] = useState("");
+  const [messages, append] = useState<string[]>([]);
+  const input = useRef<HTMLTextAreaElement>(null);
+  return (
+    <section aria-label={title} className="flex h-full flex-col bg-surface">
+      <header className="flex min-h-12 items-center gap-2 border-b border-hairline px-4">
+        {header}
+        <h2 className="truncate font-semibold" title={title}>
+          {title}
+        </h2>
+      </header>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-3xl space-y-5 p-4 leading-6 sm:p-6">
+          {children}
+          {messages.map((message, i) => (
+            <p
+              key={i}
+              className="ml-auto w-fit max-w-full whitespace-pre-wrap rounded-xl bg-active px-4 py-2 [overflow-wrap:anywhere]"
+            >
+              {message}
+            </p>
+          ))}
+        </div>
+      </div>
+      {send && (
+        <div className="mx-auto w-full max-w-3xl p-3 sm:p-5">
+          <div className="rounded-xl border border-strong bg-elevated p-2">
+            <textarea
+              ref={input}
+              aria-label={title + "草稿"}
+              placeholder={"发给" + title + "…"}
+              className="block w-full resize-none bg-transparent p-2"
+              value={text}
+              onChange={(e) => write(e.target.value)}
+            />
+            <div className="flex items-center gap-2">
+              {composer?.(pick)}
+              <Button
+                variant="ink"
+                size="icon"
+                className="ml-auto"
+                disabled={!text.trim()}
+                aria-label={"发送给" + title}
+                onClick={() => {
+                  append([...messages, target ? target.name + " · " + text : text]);
+                  write("");
+                  input.current?.focus();
+                }}
+              >
+                <ArrowUp />
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ConversationReview(props: Props) {
+  const { members } = props;
+  const [state, setState] = useState(props.state);
+  const [active, pin] = useState<Member>();
+  const [expanded, toggle] = useState(false);
+  const [detail, inspect] = useState<Member>();
+  const [group, tab] = useState(0);
+  const [revoked, revoke] = useState<string[]>([]);
+  const [source, openSource] = useState(false);
+  const [used, adopt] = useState<string[]>([]);
+  const [status, update] = useState<Record<string, string>>({});
+  const [cancel, confirm] = useState<Member>();
+  const [usage, show] = useState(false);
+  const [filter, change] = useState<UsageFilter>({ scope: "global", instanceId: "", range: "7d" });
+  const fallback = useRef<HTMLButtonElement>(null);
+  const [fresh, refresh] = useState<Record<string, PendingRequest>>({});
+  const origin = useRef<HTMLElement | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const ready = state !== "loading" && state !== "error";
+  const [closed, close] = useState(false);
+  const current = active ?? (closed || !ready ? undefined : members[1]);
+  function enter(member: Member) {
+    origin.current = document.activeElement as HTMLElement;
+    pin(member);
+    requestAnimationFrame(() => back.current?.focus());
+  }
+  function leave() {
+    close(true);
+    pin(undefined);
+    requestAnimationFrame(() =>
+      (origin.current?.offsetParent && !origin.current.matches(":disabled")
+        ? origin.current
+        : fallback.current
+      )?.focus(),
+    );
+  }
+  function label({ task }: Member) {
+    return (
+      status[task.id] ??
+      (
+        {
+          running: "运行中",
+          blocked: "待审批",
+          completed: "已完成",
+          failed: "异常",
+          cancelled: "已取消",
+        } as Record<string, string>
+      )[task.status] ??
+      task.status
+    );
+  }
+  function mark(m: Member, value: string) {
+    update((prev) => ({ ...prev, [m.task.id]: value }));
+  }
+  function review(m: Member, index = 0) {
+    if (!props.canReadRun(m.task.id)) revoke((previous) => [...previous, m.task.id]);
+    inspect(m);
+    tab(index);
+    openSource(false);
+  }
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"]') && current)
+        leave();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [current]);
+  return (
+    <main className="paper-scale flex h-dvh flex-col bg-canvas text-sm text-primary">
+      <header className="flex flex-wrap items-center gap-1 border-b border-hairline bg-surface px-2 py-2 text-xs">
+        <span className="mr-auto hidden px-2 font-semibold sm:block">Orders / 订单导出</span>
+        {ready &&
+          ["运行中", "待审批", "异常"].map((name) => {
+            const items = members.filter((m) => label(m) === name);
+            return (
+              <Button
+                key={name}
+                size="xs"
+                className={name === "待审批" && items.length ? "text-amber" : ""}
+                disabled={!items.length}
+                onClick={() => {
+                  if (items[0]) enter(items[0]);
+                }}
+              >
+                {name} {items.length}
+              </Button>
+            );
+          })}
+        <Button size="xs" className="ml-auto" onClick={() => show(true)}>
+          <ChartColumn />
+          用量
+        </Button>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-56 shrink-0 space-y-2 border-r border-hairline p-3 xl:block">
+          <p className="px-2 py-3 text-xs text-secondary">项目线程</p>
+          <Button
+            className="w-full justify-start bg-active"
+            aria-expanded={expanded}
+            onClick={() => toggle(!expanded)}
+          >
+            {expanded ? "⌄" : "›"} 导出文件名修复
+          </Button>
+          {expanded &&
+            ready &&
+            members.map((m) => (
+              <Button key={m.task.id} className="w-full justify-start pl-5" onClick={() => enter(m)}>
+                <span className="truncate">{m.task.title}</span>
+              </Button>
+            ))}
+        </aside>
+        <div className={(active ? "hidden lg:block " : "") + "min-w-0 flex-1"}>
+          <ConversationPane
+            title="导出文件名修复"
+            send
+            composer={(pick) => <TargetPicker onPick={pick} roles={props.roles} teams={props.teams} />}
+          >
+            <p className="ml-auto max-w-[90%] rounded-xl bg-active px-4 py-3">
+              修复订单导出的文件名。超长店名不能丢扩展名，日期按门店时区计算。
+            </p>
+            <p>我把文件名和日期拆开处理，再用跨日样本检查两项改动。</p>
+            {!ready ? (
+              <output>
+                {state === "loading" ? (
+                  "正在读取成员…"
+                ) : (
+                  <>
+                    成员列表读取失败。<Button onClick={() => setState("ready")}>重试</Button>
+                  </>
+                )}
+              </output>
+            ) : !members.length ? (
+              <p>暂无成员</p>
+            ) : (
+              <div className="divide-y divide-hairline rounded-xl border border-hairline">
+                {members.map((m) => (
+                  <div
+                    key={m.task.id}
+                    className={"flex items-center gap-1 p-2 " + (current === m ? "lg:bg-active" : "")}
+                  >
+                    <Button
+                      ref={m === members[1] ? fallback : null}
+                      className="h-auto min-w-0 flex-1 justify-start whitespace-normal py-2 text-left text-sm"
+                      onClick={() => enter(m)}
+                    >
+                      {m.task.title}
+                    </Button>
+                    <span className={"text-xs " + (label(m) === "待审批" ? "text-amber" : "text-secondary")}>
+                      {label(m)}
+                    </span>
+                    <Button
+                      aria-label={"检视" + m.task.title}
+                      onClick={() => review(m, m.diff ? 0 : 1)}
+                      size="icon"
+                    >
+                      <FileDiff />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </ConversationPane>
+        </div>
+        {members.map((m) => {
+          const req = fresh[m.task.id] ?? m.request;
+          return (
+            <div
+              key={m.task.id}
+              className={
+                current === m
+                  ? (active ? "" : "hidden lg:block ") + "min-w-0 flex-1 border-l border-hairline lg:max-w-[45%]"
+                  : "hidden"
+              }
+            >
+              <ConversationPane
+                title={m.task.title ?? m.task.handle}
+                header={
+                  <Button ref={current === m ? back : null} onClick={leave} size="icon" aria-label="返回主对话">
+                    <ChevronLeft />
+                  </Button>
+                }
+                send={!!m.task.canFollowUp && !["已取消", "待审批", "运行中", "请求已更换"].includes(label(m))}
+              >
+                <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
+                  {m.task.handle} · {m.task.runtimeMode === "read-only" ? "只读" : "自动执行"} · {label(m)}
+                  <Button variant="outline" className="ml-auto" onClick={() => review(m)}>
+                    检视
+                  </Button>
+                </div>
+                <p>{m.reply}</p>
+                {req?.kind === "approval" && label(m) === "待审批" && (
+                  <div className="space-y-3 rounded-xl border border-amber/35 bg-amber-soft/35 p-4">
+                    <h3 className="font-medium text-amber">需要你审批 · {m.task.handle}</h3>
+                    <p className="break-words">{req.prompt}</p>
+                    <div className="flex gap-2">
+                      {req.allowedDecisions.map((answer) => (
+                        <Button
+                          key={answer}
+                          variant={answer === "accept" ? "ink" : "outline"}
+                          onClick={() =>
+                            mark(
+                              m,
+                              props.decide(m.task.id, req.id, answer)
+                                ? answer === "accept"
+                                  ? "已允许"
+                                  : "已拒绝"
+                                : "请求已更换",
+                            )
+                          }
+                        >
+                          {answer === "accept" ? "允许一次" : "拒绝"}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {label(m) === "请求已更换" && (
+                  <p role="alert">
+                    未提交。
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        const next = props.latest(m.task.id);
+                        if (next) {
+                          refresh({ ...fresh, [m.task.id]: next });
+                          mark(m, "待审批");
+                        }
+                      }}
+                    >
+                      核对最新请求
+                    </Button>
+                  </p>
+                )}
+                {!m.task.canFollowUp && <p>仅可查看历史，无法追问。</p>}
+                {label(m) === "运行中" && <Button onClick={() => mark(m, "已中断")}>中断本轮</Button>}
+                {["运行中", "已中断", "待审批"].includes(label(m)) && (
+                  <Button variant="danger" onClick={() => confirm(m)}>
+                    取消成员
+                  </Button>
+                )}
+              </ConversationPane>
+            </div>
+          );
+        })}
+      </div>
+      <Dialog open={!!cancel} title={"取消成员 · " + cancel?.task.title} onOpenChange={() => confirm(undefined)}>
+        <p>停止此成员并保留历史，之后不能再追问。</p>
+        <Button
+          variant="danger"
+          onClick={() => {
+            if (cancel) mark(cancel, "已取消");
+            confirm(undefined);
+          }}
+        >
+          确认取消
+        </Button>
+      </Dialog>
+      <Dialog
+        open={!!detail}
+        title={detail?.task.title ?? "检视"}
+        size="lg"
+        closeLabel="返回"
+        onOpenChange={() => {
+          if (source) openSource(false);
+          else inspect(undefined);
+        }}
+      >
+        {detail && (
+          <>
+            <div className="flex flex-wrap gap-1">
+              {["差异与文件", "运行与洞察", "底稿与成果"].map((name, i) => (
+                <Button
+                  key={name}
+                  aria-pressed={group === i}
+                  variant={group === i ? "ink" : "ghost"}
+                  onClick={() => {
+                    tab(i);
+                    openSource(false);
+                  }}
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-secondary">
+              {detail.task.handle} · {detail.task.boundRunId}
+            </p>
+            {revoked.includes(detail.task.id) ? (
+              <p role="alert">此轮读取权限已撤销。请返回成员对话，其他运行仍可查看。</p>
+            ) : group === 0 ? (
+              detail.diff ? (
+                <>
+                  <p>src/export/filename.ts · 第 41 行 · {source ? "工作区" : "本轮"}</p>
+                  <textarea
+                    key={detail.task.boundRunId}
+                    hidden={source}
+                    aria-label="本轮差异"
+                    readOnly
+                    rows={5}
+                    className="w-full resize-none rounded-lg bg-canvas p-3 font-mono text-sm"
+                    value={detail.diff}
+                  />
+                  {source && (
+                    <pre className="whitespace-pre-wrap rounded-lg bg-canvas p-3 text-sm [overflow-wrap:anywhere]">
+                      {detail.file}
+                    </pre>
+                  )}
+                  <Button variant="outline" onClick={() => openSource(!source)}>
+                    {source ? "返回差异" : "查看源码"}
+                  </Button>
+                </>
+              ) : (
+                <p>本轮没有文件变更。</p>
+              )
+            ) : group === 1 ? (
+              <p>
+                {detail.task.requestedTarget.model} · {Number(detail.task.elapsedMs) / 1000} 秒 · {label(detail)}
+              </p>
+            ) : (
+              <>
+                <p>{detail.reply}</p>
+                {detail.task.resultReady && (
+                  <Button
+                    variant="outline"
+                    disabled={used.includes(detail.task.id)}
+                    onClick={() => adopt([...used, detail.task.id])}
+                  >
+                    {used.includes(detail.task.id) ? "已记录采用" : "记录采用"}
+                  </Button>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </Dialog>
+      <UsagePanel
+        open={usage}
+        onOpenChange={show}
+        providers={props.providers}
+        hasThread
+        filter={filter}
+        onFilter={change}
+        failed={state === "offline"}
+        refreshing={false}
+        refresh={() => setState("ready")}
+        data={usage ? props.usage(filter) : undefined}
+      />
+    </main>
+  );
+}
