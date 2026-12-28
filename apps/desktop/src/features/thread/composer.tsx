@@ -432,9 +432,11 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const preference = useDraftStore(state => state.followUpBehavior);
   const provider = providers.find(item => item.instanceId === selection?.instanceId);
   const git = chosen?.git ?? branchControl?.projectGit;
+  const cwd = thread?.worktreeId ? chosen?.checkoutPath : thread?.projectId ? project?.workspaceRoot : "";
   const target = useComposerTarget({
     selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, doc: chipDoc,
-    cwd: thread?.worktreeId ? chosen?.checkoutPath : thread?.projectId ? project?.workspaceRoot : "",
+    // A repaired checkout may have the same path, branch and HEAD. Suspend the probe until it returns.
+    cwd: workspaceInvalid ? undefined : cwd,
     checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
   });
