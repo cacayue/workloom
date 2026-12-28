@@ -135,7 +135,7 @@ export function ProgressiveOutlineRail({
   return (
     <div className={cn("pointer-events-auto absolute top-1/2 z-20 -translate-y-1/2 select-none", compact ? "left-0" : "left-4")}>
       {autoMode === "blog" && collapsed && <Button size="iconSm" title={t("turnOutline")} aria-label={t("turnOutline")} onClick={() => setCollapsed(false)}><ListTree /></Button>}
-      <div className={cn("relative", compact ? "w-4 sm:w-6" : "w-8")} style={{ height: railHeightPx }}>
+      <div className={cn("relative", compact ? "w-6" : "w-8")} style={{ height: railHeightPx }}>
         <button
           type="button"
           aria-label={activeItem ? t("jumpToTurn", { index: activeItem.index, prompt: activeItem.promptSummary }) : t("streamTurns")}

@@ -324,7 +324,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
               <div className="inline-flex flex-wrap items-center gap-1">
                 {(["steer", "queue"] as const).map(option => (
                   <Button key={option} size="xs" disabled={option === "steer" && steerDisabled} aria-pressed={preference === option}
-                    className="h-5 px-1.5 text-[11px] aria-pressed:bg-active aria-pressed:text-primary"
+                    className="px-1.5 text-[11px] aria-pressed:bg-active aria-pressed:text-primary"
                     onClick={() => {
                       if (preference !== option) {
                         selectionCommittedRef.current = true;

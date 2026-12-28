@@ -98,7 +98,7 @@ function ExecutionMentionChip({
             event.stopPropagation();
             onDelete();
           }}
-          className="inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded-sm text-secondary hover:bg-hover hover:text-primary"
+          className="inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-secondary hover:bg-hover hover:text-primary"
         >
           <X className="size-2.5" aria-hidden="true" />
         </button>

@@ -129,7 +129,7 @@ function FileErrorState({
               {t("inspectorRetry")}
             </Button>
           )}
-          {(code === "BINARY" || code === "TOO_LARGE") && downloadUrl && <a className="underline" download href={downloadUrl}>{t("inspectorDownload")}</a>}
+          {(code === "BINARY" || code === "TOO_LARGE") && downloadUrl && <a className="inline-flex min-h-6 items-center underline" download href={downloadUrl}>{t("inspectorDownload")}</a>}
           {onCopy && (
             <Button size="sm" variant="outline" onClick={onCopy}>
               <Copy aria-hidden="true" className="size-3.5" />
@@ -302,7 +302,7 @@ function ImagePreview({ src, path, downloadUrl }: { src: string; path: string; d
       <figcaption className="flex items-baseline justify-between gap-3 text-xs text-secondary">
         <span className="break-all">{path}</span>
         {status === "ready" && downloadUrl && (
-          <a className="shrink-0 text-primary underline" download href={downloadUrl} aria-label={`${t("inspectorDownload")} · ${path}`}>
+          <a className="inline-flex min-h-6 shrink-0 items-center text-primary underline" download href={downloadUrl} aria-label={`${t("inspectorDownload")} · ${path}`}>
             {t("inspectorDownload")}
           </a>
         )}

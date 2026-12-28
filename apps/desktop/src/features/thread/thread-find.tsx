@@ -95,15 +95,19 @@ export function ThreadFind({ threadId, live, tail, view, onHit }: {
     if (e.key === "Escape") { e.preventDefault(); close(); }
     if (e.key === "Enter" && e.target === input.current) { e.preventDefault(); advance(e.shiftKey ? -1 : 1); }
   }
-  return <search aria-label={t("findThread")} className="field-frame absolute right-3 top-2 z-20 w-fit max-w-[calc(100%-1.5rem)] rounded-lg border border-hairline bg-elevated p-1.5 shadow-popover">
-    <div className="flex items-center gap-1">
-      <Search className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-      <input onKeyDown={onKeyDown} ref={input} aria-label={t("findThread")} placeholder={t("findThread")} value={query}
-        className="field-editor w-36 min-w-0 bg-transparent text-ui text-primary" onChange={e => { setQuery(e.target.value); setIndex(0); }} />
-      <output className="text-meta tabular-nums text-muted">{full.isFetching ? "…" : count ? (Math.min(index + 1, count) + "/" + count) : "0"}</output>
-      <Button onKeyDown={onKeyDown} size="iconSm" disabled={!count} aria-label={t("previousMatch")} onClick={() => advance(-1)}><ChevronUp /></Button>
-      <Button onKeyDown={onKeyDown} size="iconSm" disabled={!count} aria-label={t("nextMatch")} onClick={() => advance(1)}><ChevronDown /></Button>
-      <Button onKeyDown={onKeyDown} size="iconSm" aria-label={t("closePanel")} onClick={close}><X /></Button>
+  return <search aria-label={t("findThread")} className="field-frame absolute right-3 top-2 z-20 w-fit max-w-[calc(100%-2.25rem)] rounded-lg border border-hairline bg-elevated p-1.5 shadow-popover">
+    <div className="flex flex-wrap items-center gap-1">
+      <div className="flex min-w-0 flex-[1_1_9rem] items-center gap-1">
+        <Search className="size-4 shrink-0 text-secondary" aria-hidden="true" />
+        <input onKeyDown={onKeyDown} ref={input} aria-label={t("findThread")} placeholder={t("findThread")} value={query}
+          className="field-editor h-6 w-36 min-w-0 grow bg-transparent text-ui text-primary" onChange={e => { setQuery(e.target.value); setIndex(0); }} />
+        <output className="shrink-0 text-meta tabular-nums text-muted">{full.isFetching ? "…" : count ? (Math.min(index + 1, count) + "/" + count) : "0"}</output>
+      </div>
+      <div className="ml-auto flex gap-1">
+        <Button onKeyDown={onKeyDown} size="iconSm" disabled={!count} aria-label={t("previousMatch")} onClick={() => advance(-1)}><ChevronUp /></Button>
+        <Button onKeyDown={onKeyDown} size="iconSm" disabled={!count} aria-label={t("nextMatch")} onClick={() => advance(1)}><ChevronDown /></Button>
+        <Button onKeyDown={onKeyDown} size="iconSm" aria-label={t("closePanel")} onClick={close}><X /></Button>
+      </div>
     </div>
     {full.isError && <Button onKeyDown={onKeyDown} size="xs" onClick={() => void full.refetch()}>{t("retryHistory")}</Button>}
     {full.data?.history?.some(h => h.status === "unavailable") && <p className="text-meta text-amber">{t("partialFind")}</p>}
