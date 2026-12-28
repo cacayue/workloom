@@ -1,7 +1,7 @@
 import { toExecutionMentionRef, type ExecutionMentionMarkerEntry, type ModelSelection, type RuntimeMode, type ThreadInput } from "@workloom/contracts";
 import { threads, type FollowUpCommand } from "./api";
 import { withSendClick } from "@/api/send-measurement";
-import { updateThreadInput, useDraftStore } from "./draft-store";
+import { saveBeforeSend, updateThreadInput, useDraftStore } from "./draft-store";
 import { isSendRejected, toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export type RetryInput = ThreadInput & {
@@ -39,9 +39,9 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
         return;
       }
       const command = frozen ?? newRetry(input, commandId, selection, runtimeMode);
-      if (!frozen) updateThreadInput(input.threadId, draft => ({
+      if (!frozen && !saveBeforeSend(() => updateThreadInput(input.threadId, draft => ({
         ...draft, pendingRetries: { ...draft.pendingRetries, [input.id]: command },
-      }));
+      })))) return;
       function forget() {
         updateThreadInput(input.threadId, draft => {
           if (draft.pendingRetries?.[input.id]?.commandId !== command.commandId) return draft;
@@ -57,7 +57,7 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
         forget();
         if (result.kind !== "accepted") setFailure({ kind: "sendCommandConflict" });
       } catch (error) {
-        const rejected = isSendRejected(error);
+        const rejected = !frozen && isSendRejected(error);
         if (rejected) forget();
         setFailure({ ...toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error), commandId });
       } finally {

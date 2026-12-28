@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
+import { useTabLabels } from "./tab-labels";
 import { BrowserTabBody, EmptyLauncher, FileTabBody } from "./inspector-tab-views";
 import {
   formatByteSize,
@@ -108,6 +109,7 @@ export function InspectorPanel({
   const activeTabRef = useRef<HTMLDivElement | null>(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
   const focusAfterTabChange = useRef(false);
+  const labels = useTabLabels(tabs);
   const activeTab = tabs.find(t => t.id === activeTabId) ?? tabs[0] ?? null;
   const activeFile = activeTab?.kind === "file" ? activeTab : null;
   const activeFilePayload = activeFile ? fileContents[activeFile.path] : undefined;
@@ -163,6 +165,7 @@ export function InspectorPanel({
             ) : (
               tabs.map(tab => {
                 const selected = activeTab?.id === tab.id;
+                const label = labels.get(tab.id) ?? tab.title;
                 return (
                   <div
                     key={tab.id}
@@ -188,11 +191,11 @@ export function InspectorPanel({
                       className="flex h-6 min-w-6 flex-1 cursor-pointer items-center gap-1.5 text-left"
                     >
                       <TabIcon tab={tab} />
-                      <span className="truncate font-medium">{tab.title}</span>
+                      <span className="truncate font-medium">{label}</span>
                     </button>
                     <button
                       type="button"
-                      aria-label={t("inspectorCloseTab", { title: tab.title })}
+                      aria-label={t("inspectorCloseTab", { title: label })}
                       onClick={e => {
                         e.stopPropagation();
                         focusAfterTabChange.current = e.currentTarget === document.activeElement;

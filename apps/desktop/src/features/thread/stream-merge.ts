@@ -56,7 +56,9 @@ export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
     }
     for (const message of entry.value.messages) {
       const runId = resolve(entry.binding, message)?.runId;
-      const item = { ...message, streaming: false, threadId: snapshot.thread.id, instance };
+      // Host-recorded user messages use the accepting input ID, including steers.
+      const item = { ...message, streaming: false, threadId: snapshot.thread.id, instance,
+        ...(runId && message.role === "user" && { referenceInputId: message.messageId }) };
       if (!runId) withoutRun.push(item);
       else {
         const group = messagesByRun.get(runId);

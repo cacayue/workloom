@@ -1,5 +1,8 @@
+import { saveUnconfirmed, useExitPart } from "./configuration-exit";
+import { UnconfirmedSave } from "./unconfirmed-save";
 import { useWorkspaceTarget } from "@/features/thread/composer-target-validation";
 import type { AssistantRenderer } from "./configuration-assistant";
+import { instanceHint, instanceLabel } from "@/lib/provider-label";
 import { ProviderSetup } from "@/features/thread/project-input";
 import { findReasoningDescriptor } from "@/features/thread/composer-options";
 import { optionEffort, presetSkillRef, sameSkill } from "./preset-selection";
@@ -34,7 +37,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -172,6 +175,7 @@ export function PresetListView({
             {filteredPresets.map(preset => {
               const summary = presetSummaries.find(item => item.id === preset.id);
               const provider = providers.find(item => item.instanceId === preset.selection.instanceId);
+              const hint = provider && instanceHint(providers, provider);
               const effort = optionEffort(preset.selection, providers);
               const available = summary?.available ?? true;
               const checked = picked.some(item => item.id === preset.id);
@@ -204,6 +208,7 @@ export function PresetListView({
                         <Badge tone="neutral">
                           <span className="inline-flex items-center gap-1 font-mono-code">
                             <ProviderGlyph driver={provider?.driver} className="size-3 shrink-0" aria-hidden="true" />
+                            {hint && <span data-i18n-preserve>{hint} ·</span>}
                             <span>{preset.selection.model}</span>
                             {typeof effort === "string" && <span>· {effort}</span>}
                           </span>
@@ -353,6 +358,9 @@ export interface PresetEditorViewProps {
   readonly errorMessage?: string | undefined;
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset | void> | void;
   readonly onDeletePreset: (presetId: string) => Promise<void> | void;
+  readonly unconfirmedSave?: ReactElement | undefined;
+  readonly onDeleted?: () => void;
+  readonly nested?: boolean;
   readonly onBack: () => void;
   readonly onSaved?: ((saved: AgentPreset) => void) | undefined;
   readonly autoFocusName?: boolean | undefined;
@@ -594,6 +602,9 @@ function PresetForm({
   errorMessage,
   onSavePreset,
   onDeletePreset,
+  unconfirmedSave: preview,
+  nested,
+  onDeleted,
   onBack,
   onSaved,
   autoFocusName = false,
@@ -606,6 +617,13 @@ function PresetForm({
   const [localError, setLocalError] = useState<string | undefined>();
   const formStartRef = useRef<HTMLDivElement>(null);
   const busy = pending || saving;
+  const [original] = useState(draft);
+  const [unknown, setUnknown] = useState<SaveAgentPresetBody>();
+  const unconfirmedSave = unknown ? <UnconfirmedSave body={unknown} scope={activeProjectId} projects={projects} /> : preview;
+  useExitPart("form", {
+    name: draft.name, saving: busy, unknown: !!unknown,
+    dirty: duplicateFromId !== "__none__" || JSON.stringify(original) !== JSON.stringify(draft),
+  });
 
   useEffect(() => {
     if (autoFocusName) {
@@ -639,7 +657,7 @@ function PresetForm({
 
   const instanceOptions: SelectOption[] = providers.map(provider => ({
     value: provider.instanceId,
-    label: provider.displayName ?? provider.instanceId,
+    label: instanceLabel(providers, provider),
     description: provider.status === "ready" ? provider.driver : `${provider.driver} · ${t("executionMentionUnavailable")}`,
     icon: <ProviderGlyph driver={provider.driver} className="size-3.5" aria-hidden="true" />,
     preserveI18n: true,
@@ -715,6 +733,7 @@ function PresetForm({
   }
 
   async function handleSave() {
+    if (unconfirmedSave || busy) return;
     setLocalError(undefined);
     const candidate: SaveAgentPresetBody = {
       ...(draft.id ? { id: draft.id } : {}),
@@ -742,7 +761,10 @@ function PresetForm({
         onSaved?.(saved);
       }
     } catch (error) {
-      setLocalError(error instanceof Error ? error.message : t("presetFieldName"));
+      if (saveUnconfirmed(error)) {
+        setUnknown(parsed.data);
+        formStartRef.current?.scrollTo(0, 0);
+      } else setLocalError(error instanceof Error ? error.message : t("presetFieldName"));
     } finally {
       setSaving(false);
     }
@@ -844,6 +866,7 @@ function PresetForm({
   const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={formStartRef} className={cn("min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4", "[@media(max-height:420px)]:py-2")}>
+        {nested && <p className="text-xs text-secondary">{t("assistSeparate")}</p>}
         {repairText && (
           <Banner tone="amber" role="alert">
             <div className="flex items-start gap-2 text-xs">
@@ -852,11 +875,11 @@ function PresetForm({
             </div>
           </Banner>
         )}
-        {(localError || errorMessage) && (
+        {unconfirmedSave ?? ((localError || errorMessage) && (
           <Banner tone="danger" role="alert">
             <span className="text-xs">{localError ?? errorMessage}</span>
           </Banner>
-        )}
+        ))}
 
         {!editingPreset && presets.length > 0 && (
           <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
@@ -898,7 +921,7 @@ function PresetForm({
         {renderAssistant ? <>
           {frequentFields}
           <details className="space-y-3 border-t border-hairline pt-3">
-            <summary className="cursor-pointer text-xs text-secondary">{t("assistExecution")} · {activeProvider?.displayName ?? draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? t("assistDefault")}</summary>
+            <summary className="cursor-pointer text-xs text-secondary">{t("assistExecution")} · {activeProvider ? instanceLabel(providers, activeProvider) : draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? t("assistDefault")}</summary>
             {executionFields}
           </details>
         </> : executionFields}
@@ -939,7 +962,7 @@ function PresetForm({
 
       <footer className={cn("flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3", "[@media(max-height:420px)]:py-1")}>
         <div className="flex flex-wrap items-center gap-2">
-          {editingPreset &&
+          {editingPreset && !unknown &&
             (confirmDelete ? (
               <>
                 <Button
@@ -952,7 +975,7 @@ function PresetForm({
                     try {
                       await onDeletePreset(editingPreset.id);
                       setConfirmDelete(false);
-                      onBack();
+                      (onDeleted ?? onBack)();
                     } catch (error) {
                       setLocalError(error instanceof Error ? error.message : t("presetDeleteButton"));
                     } finally {
@@ -978,7 +1001,7 @@ function PresetForm({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onBack}>
             {t("teamModalCancel")}
           </Button>
-          <Button size="sm" variant="ink" disabled={busy || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
+          <Button size="sm" variant="ink" disabled={busy || !!unconfirmedSave || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
             {editingPreset ? t("presetSaveButton") : t("presetSaveCreateButton")}
           </Button>
         </div>

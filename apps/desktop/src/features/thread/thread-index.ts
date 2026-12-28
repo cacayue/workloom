@@ -3,9 +3,9 @@ import { clearReading } from "./viewport-scroll-store";
 import { clearView, currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
-import { useUnknownProjectLabel } from "./project-read-label";
+import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
 import { FEEDBACK_DELAY_MS } from "@/components/ui/use-delayed-feedback";
 import { useTranslation } from "react-i18next";
 import { discardThreadInput, reconcilePromotedDrafts, useDraftStore } from "./draft-store";
@@ -80,7 +80,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
   const projectList = useQuery(projectsQuery(projectListStarted));
   const projectsWaiting = projectList.isPending && slowProjectRequest !== null;
-  const projects = projectList.data ?? [];
+  const projects = useMemo(() => projectList.data ?? [], [projectList.data]);
   useEffect(() => subscribeThreadTargets(id => {
     setThreads(rows => {
       const row = rows?.find(item => item.id === id);
@@ -275,38 +275,43 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }
   }
 
-  const allRows = listedThreads ?? [];
-  const rows = allRows.filter(row => !row.archivedAt);
-  const projectsById = new Map(projects.map(project => [project.id, project]));
+  const allRows = useMemo(() => listedThreads ?? [], [listedThreads]);
+  const rows = useMemo(() => allRows.filter(row => !row.archivedAt), [allRows]);
+  const projectsById = useMemo(() => new Map(projects.map(project => [project.id, project])), [projects]);
   const unknownProjectLabel = useUnknownProjectLabel(projectList.isSuccess, projectList.isError, projectsWaiting);
+  const { labels, hints: projectHints } = useProjectLabels(projects);
+  const noProject = t("noProject");
   const projectLabel = (id: string | null | undefined) =>
-    id ? projectsById.get(id)?.name ?? unknownProjectLabel : t("noProject");
+    id ? labels.get(id) ?? unknownProjectLabel : noProject;
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
-  const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
-  const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
+  const byProject = useQueries({ queries: projectIds.map(slotsQuery),
+    combine: reads => Object.fromEntries(projectIds.map((id, i) => [id, reads[i]?.data])),
+  });
   const mainIds = [...new Set(rows.flatMap(row => row.projectId && !row.worktreeId ? [row.projectId] : []))];
-  const mainReads = useQueries({ queries: mainIds.map(projectId => apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } })) });
-  const mainByProject = new Map(mainIds.map((id, i) => [id, mainReads[i]?.data]));
-  const contexts = Object.fromEntries(rows.map(row => {
+  const mainByProject = useQueries({ queries: mainIds.map(projectId => apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } })),
+    combine: reads => Object.fromEntries(mainIds.map((id, i) => [id, reads[i]?.data])),
+  });
+  const contexts = useMemo(() => Object.fromEntries(rows.map(row => {
     const meta = row.sidebarMeta;
     const project = row.projectId ? projectsById.get(row.projectId) : undefined;
-    const slots = row.projectId ? byProject.get(row.projectId) : undefined;
+    const slots = row.projectId ? byProject[row.projectId] : undefined;
     const slot = slots?.find(slot => slot.id === row.worktreeId);
     return [row.id, {
       ...meta, attention: (row.pendingRequestCount ?? 0) > 0, branch: row.worktreeId ? (slot?.git ? slot.git.branch : meta?.branch ?? null)
-        : (project && mainByProject.get(project.id) ? mainByProject.get(project.id)!.branch : meta?.branch ?? null),
+        : (project && mainByProject[project.id] ? mainByProject[project.id]!.branch : meta?.branch ?? null),
       path: row.worktreeId ? slot?.checkoutPath ?? meta?.path ?? null : project?.workspaceRoot ?? meta?.path ?? null,
       warning: meta?.failure?.message || (row.worktreeId && slots && (!slot || project && !usableSlot(slot, project)) ? t("slotStale") : undefined),
       projectName: project?.name,
+      projectHint: project && projectHints.get(project.id),
     }] as const;
-  }));
+  })), [rows, projectsById, projectHints, byProject, mainByProject, t]);
   return {
     allRows,
     rows,
     archivedRows: allRows.filter(row => row.archivedAt),
     byId: new Map(allRows.map(row => [row.id, row])),
     contexts,
-    projectList, projectsById, projectLabel, projectsWaiting,
+    projectList, projectsById, projectLabel, projectHints, projectsWaiting,
     recordPromotion,
     seedThreadIfAbsent, mergeCommandThread,
     archive: (id: string) => changeLifecycle(id, "archive"),

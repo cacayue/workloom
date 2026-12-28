@@ -526,7 +526,9 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       return json(threadsContract.resumeThread["~orpc"].outputSchema, head ? { kind: "resumed_queue", inputId: head.id }
         : { kind: "manual_resume", inputId: "input-2" });
     }
-    if (method === "POST" && path.endsWith("/send") && (((options.pagedReview || options.replyFooter) && body.retryOfInputId) || (body.deliveryMode && body.deliveryMode !== "auto"))) {
+    const sending = method === "POST" && path.endsWith("/send");
+    const outcome = sending ? sendOutcomes.shift() : undefined;
+    if (sending && (outcome === "queuedInput" || ((options.pagedReview || options.replyFooter) && body.retryOfInputId) || (body.deliveryMode && body.deliveryMode !== "auto"))) {
       if (lost && lost.commandId === body.commandId && lost.threadId === threadId) {
         return json(threadsContract.send["~orpc"].outputSchema, { kind: "accepted", receipt: { ...lost, scope: "local", runId: null } });
       }
@@ -551,21 +553,18 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const schema = threadsContract[launch ? "launch" : "send"]["~orpc"].outputSchema;
       if (fault === "commandConflict") return json(schema, { kind: "commandConflict" });
       const threadId = launch ? body.threadId : decodeURIComponent(path.split("/")[3]!);
-      const outcome = launch ? undefined : sendOutcomes.shift();
       const thread = { ...(options.projectInput ? rows.find(item => item.id === threadId) ?? row : row), ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), activeRun: busy };
-      const receipt = { scope: LOCAL_COMMAND_SCOPE, commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: outcome === "queuedInput" ? null : "run-2", acceptedAt: at };
+      const receipt = { scope: LOCAL_COMMAND_SCOPE, commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         throughSeq++;
-        if (outcome !== "queuedInput") {
-          failed = outcome === "failedRun"; activeId = failed ? undefined : threadId;
-          const seq = (cursors.get(threadId) ?? 2) + 1;
-          cursors.set(threadId, seq);
-          sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "runUpdated",
-            run: failed
-              ? { id: receipt.runId!, inputId: receipt.inputId, threadId, status: "failed", createdAt: at, startedAt: at, finishedAt: at, error: { code: "Provider:Unavailable", message: storyRunError } }
-              : { id: receipt.runId!, inputId: receipt.inputId, threadId, status: "running", createdAt: at, startedAt: at } } } });
-          sources.get(threadId)?.send({ type: "live.snapshot", snapshot: failed ? null : live(threadId) });
-        }
+        failed = outcome === "failedRun"; activeId = failed ? undefined : threadId;
+        const seq = (cursors.get(threadId) ?? 2) + 1;
+        cursors.set(threadId, seq);
+        sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "runUpdated",
+          run: failed
+            ? { id: receipt.runId, inputId: receipt.inputId, threadId, status: "failed", createdAt: at, startedAt: at, finishedAt: at, error: { code: "Provider:Unavailable", message: storyRunError } }
+            : { id: receipt.runId, inputId: receipt.inputId, threadId, status: "running", createdAt: at, startedAt: at } } } });
+        sources.get(threadId)?.send({ type: "live.snapshot", snapshot: failed ? null : live(threadId) });
       }
       if (fault !== "wrongReceipt") upsert(indexRow(thread, outcome === "failedRun" ? null : busy, outcome === "failedRun"));
       return json(schema, { kind: "accepted", ...(launch && { thread }), receipt });

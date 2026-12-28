@@ -33,8 +33,8 @@ import { formatApiFailure } from "@/features/thread/thread-failure";
 import { isAccessDenied, isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { clearView, currentThread, getView, useThreadView } from "@/features/thread/thread-store";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
+import { requestResume } from "@/features/thread/resume-command";
 import type { WorkingBoardWorkbench } from "./working-board";
-import { DelegationWorkbench } from "./delegation-workbench";
 import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "./execution-preset-bars";
 import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
 import {
@@ -58,7 +58,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const current = currentThread(parent, props.model.initialThread);
   const canManage = active && !parentDenied && !!parent && !!current && !current.readOnly && !current.parentThreadId && !current.archivedAt &&
     !props.model.initialThread?.readOnly && !props.model.initialThread?.archivedAt && !parent?.thread.archivedAt && !parent?.thread.readOnly;
-  const readSource = useCallback<ComponentProps<typeof WorkingBoardWorkbench>["board"]["readSource"]>(
+  const readSource = useCallback<NonNullable<ComponentProps<typeof WorkingBoardWorkbench>["board"]>["readSource"]>(
     (source, signal) => threads.boardSource(threadId!, source, signal), [threadId],
   );
   const { retryBoard } = stream;
@@ -73,7 +73,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     [threadId, canManage, retryBoard],
   );
   const localDraft = useDraftStore(state => (draftId ? state.drafts[draftId] : undefined));
-  // The tab survives promotion, but MemberDecisions remounts its Conversation.
+  // Only the accepted reservation can continue this local editor.
   const [reservation] = useState(localDraft?.reservedThreadId);
   const threadInput = useDraftStore(state => (threadId ? state.threadInputs[threadId] : undefined));
   const [taskId, setTaskId] = useState<string>();
@@ -235,6 +235,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     if (isMemberReadRejected(memberDetail.error) && member) clearView(member, client);
   }, [memberDetail.error, member, client]);
   const child = useThreadStream(canStreamChild ? member : undefined, canStreamChild);
+  const childSnapshot = child.snapshot;
   const result = useQuery({
     queryKey: ["delegation-result", threadId, selected?.id, selected?.boundRunId, selected?.updatedAt],
     enabled: !!(canStreamChild && selected?.resultReady && selected.boundRunId), gcTime: 0, retry: false,
@@ -538,15 +539,13 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     }
   }
   if (!threadId) {
-    return (
-      <DelegationWorkbench
-        title={tWorkbench("untitled")}
-        providers={providers}
-        project={activeProject}
-        selectedCrew={selectedCrewProps}
-        renderParent={() => <Conversation {...props} stream={stream} useExecution={useExecution} />}
-      />
-    );
+    if (!localDraft) return null;
+    return <MemberDecisions state="draft" parentId={localDraft.reservedThreadId} draft={{
+      title: tWorkbench("untitled"), providers, project: activeProject, selectedCrew: selectedCrewProps,
+      renderParent: () => <DelegationContext.Provider value={null}>
+        <Conversation {...props} stream={stream} useExecution={useExecution} />
+      </DelegationContext.Provider>,
+    }} />;
   }
   async function retryAccess(parentId: string) {
     const signal = new AbortController().signal;
@@ -635,16 +634,10 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         if (id === member) child.refresh(true);
       }
     } : undefined,
-    onResumeQueue: canManage && canStreamChild && member ? async () => {
+    onResumeQueue: canManage && canStreamChild && childSnapshot && childSnapshot.thread.id === member ? async target => {
       setFailure("");
-      try {
-        const result = await threads.resumeThread(member, crypto.randomUUID());
-        if (result.kind === "blocked" || result.kind === "commandConflict") setFailure(tWorkbench("resumeUnavailable"));
-      } catch (error) {
-        setFailure(message(error));
-      } finally {
-        child.refresh(true);
-      }
+      await requestResume(childSnapshot, target, []);
+      child.refresh(true);
     } : undefined,
     onInterrupt: canManage ? async (delegationId, expectedRunId) => {
       setFailure("");

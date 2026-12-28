@@ -106,7 +106,7 @@ export function SettingsSystemSection({
         </Button>
       } />}
       </SettingsSection>
-      <details><summary className="settings-fold text-page-title">{t("systemStorageGroup")}</summary>
+      <details className="settings-disclosure"><summary className="settings-fold text-page-title">{t("systemStorageGroup")}</summary>
       <div id="settings-system-storage" className="divide-y divide-hairline">
         {state.storageEntries.map((entry) => {
           const expanded = expandedPath === entry.id;
@@ -149,7 +149,7 @@ export function SettingsSystemSection({
         })}
       </div>
       </details>
-      <details><summary className="settings-fold text-page-title">{t("diagnosticDetails")}</summary>
+      <details className="settings-disclosure"><summary className="settings-fold text-page-title">{t("diagnosticDetails")}</summary>
       <SettingsSection
         id="settings-system-host"
         title={t("systemHostGroup")}

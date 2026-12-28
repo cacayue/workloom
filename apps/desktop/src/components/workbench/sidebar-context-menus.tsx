@@ -1,6 +1,6 @@
 import { ContextMenu as Menu } from "@base-ui/react/context-menu";
 import { Archive, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pin, Settings, SquarePen } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import { popoverSurfaceClass } from "../ui/popover-surface";
@@ -10,9 +10,17 @@ const item = "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs da
 function Action({ children, onClick, disabled, danger }: { children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return <Menu.Item className={cn(item, danger && "text-danger")} disabled={!!disabled} onClick={onClick}>{children}</Menu.Item>;
 }
-function ContextActions({ children, items, label }: { children: ReactNode; items: ReactNode; label: string }) {
-  return <Menu.Root><Menu.Trigger>{children}</Menu.Trigger>
-    <Menu.Portal><Menu.Positioner className="z-40"><Menu.Popup aria-label={label} className={popup}>{items}</Menu.Popup></Menu.Positioner></Menu.Portal>
+function ContextActions({ children, items, label, finalFocus, onOpen }: {
+  children: ReactNode; items: ReactNode; label: string; finalFocus?: () => HTMLElement | null; onOpen?: () => void;
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+  function restoreFocus() {
+    // A closing menu must not take focus back from the editor or a new popup.
+    if (document.activeElement !== document.body && !menu.current?.contains(document.activeElement)) return false;
+    return finalFocus?.() ?? false;
+  }
+  return <Menu.Root onOpenChange={open => { if (open) onOpen?.(); }}><Menu.Trigger>{children}</Menu.Trigger>
+    <Menu.Portal><Menu.Positioner className="z-40"><Menu.Popup ref={menu} aria-label={label} finalFocus={finalFocus ? restoreFocus : undefined} className={popup}>{items}</Menu.Popup></Menu.Positioner></Menu.Portal>
   </Menu.Root>;
 }
 export type ProjectAction = "newThread" | "copyPath" | "pin" | "settings";
@@ -36,9 +44,16 @@ type ThreadMenuProps = {
   onAction: (action: ThreadAction) => void;
 };
 
-export function ThreadContextMenu({ children, ...props }: ThreadMenuProps & { children: ReactNode }) {
+export function ThreadContextMenu({ children, threadId, ...props }: ThreadMenuProps & { children: ReactNode; threadId: string }) {
   const { t } = useTranslation("workbench");
-  return <ContextActions label={t("threadActions")} items={<ThreadMenuItems {...props} />}>{children}</ContextActions>;
+  // Pinning can unmount the menu in this same click, before a state update could commit.
+  const restore = useRef(true);
+  return <ContextActions label={t("threadActions")} onOpen={() => { restore.current = true; }}
+    finalFocus={() => restore.current ? document.getElementById(`sidebar-thread-${threadId}`) : null}
+    items={<ThreadMenuItems {...props} onAction={action => {
+      restore.current = action === "unread" || action === "filter" || action.startsWith("copy");
+      props.onAction(action);
+    }} />}>{children}</ContextActions>;
 }
 
 function ThreadMenuItems({ pinned, busy, completed, branch, path, settled, filtered, hasProject, pending, onAction }: ThreadMenuProps) {

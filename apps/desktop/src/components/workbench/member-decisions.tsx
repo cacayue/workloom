@@ -66,7 +66,15 @@ export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderPar
   respond?: ((thread: string, id: string, body: RespondRuntimeRequestBody) => Promise<{ status: "resolved"; decision?: RuntimeRequestDecisionRecord | undefined }>) | undefined;
 }
 
-export function MemberDecisions(props: DecisionProps) {
+// A reservation gives the local composer a stable key, not permission to
+// inspect the future thread. No request or board callbacks exist in this state.
+type WorkspaceProps = DecisionProps | {
+  state: "draft";
+  parentId: string;
+  draft: Pick<DelegationWorkbenchProps, "title" | "providers" | "project" | "selectedCrew" | "renderParent">;
+};
+
+export function MemberDecisions(props: WorkspaceProps) {
   const { t } = useTranslation("workbench");
   if (props.state === "revoked" || props.state === "loading") return <output className="block p-6 text-sm">
     {props.state === "loading" ? t("loading") : t("decisionRevoked")}
@@ -79,30 +87,14 @@ function decisionKey(threadId: string, attemptId: string, requestId: string) {
   return JSON.stringify([threadId, attemptId, requestId]);
 }
 
-function Workspace({
-  workingBoard,
-  parentReady = true,
-  parentId,
-  parentRequests,
-  parentDecisions,
-  parentReviews,
-  tasks,
-  respond,
-  state,
-  offline,
-  retry,
-  onDenied,
-  readCurrent,
-  renderParent,
-  ...shell
-}: DecisionProps) {
+function Workspace(props: WorkspaceProps) {
   const { t } = useTranslation("workbench");
   const reviewOutlet = useContext(ReviewOutlet);
   const [receipts, update] = useState(() => new Map<string, Receipt>());
   const [answers, save] = useState(() => new Map<string, AnswerDrafts>());
   const retryFrom = useRef<HTMLElement | null>(null);
   const locks = useRef(new Set<string>());
-  const isOffline = !!offline || state === "error";
+  const isOffline = props.state !== "draft" && (!!props.offline || props.state === "error");
 
   useLayoutEffect(() => {
     const inbox = retryFrom.current;
@@ -113,6 +105,9 @@ function Workspace({
     target.scrollIntoView({ block: "nearest" });
   }, [isOffline]);
 
+  if (props.state === "draft") return <WorkingBoardWorkbench {...props.draft} />;
+  const { workingBoard, parentReady = true, parentId, parentRequests, parentDecisions, parentReviews,
+    tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 

@@ -7,6 +7,7 @@ import {
   type PendingRequest,
   type ThreadId,
   type RunId,
+  type RuntimeMode,
   type AttemptId,
   type CompactionObservationCapability,
   type ModelSelection,
@@ -32,6 +33,7 @@ export interface ActiveAttempt {
   lastAnswer?: string;
   messages?: Map<string, PendingMessage>;
   checkpointRoot?: string;
+  readonly managedMode?: RuntimeMode;
   readonly supportsSteer: boolean;
   readonly compactionObservation?: CompactionObservationCapability;
   timeline: Map<string, RunTimelineEntry>;

@@ -13,7 +13,8 @@ import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { slotLabel, usableSlot } from "./composer-options";
 import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
-const popupStyle = popoverSurfaceClass("w-[min(328px,calc(100vw-24px))] overflow-hidden p-0");
+const branchLabel = "truncate font-mono-code text-primary @max-[218px]/context:text-left @max-[218px]/context:whitespace-normal @max-[218px]/context:[overflow-wrap:anywhere]";
+const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] w-[min(328px,calc(100vw-24px))] overflow-y-auto p-0");
 
 export interface ComposerBranchControlProps {
   readonly project: Project;
@@ -84,7 +85,7 @@ export function ComposerBranchControl({
         ) : (
           <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
         )}
-        <span data-i18n-preserve className="truncate font-mono-code text-primary">
+        <span data-i18n-preserve className={branchLabel}>
           {currentBranch}
         </span>
       </span>
@@ -107,7 +108,7 @@ export function ComposerBranchControl({
       <Popover.Trigger
         disabled={disabled}
         title={triggerPath}
-        aria-label={t("workingDirectory")}
+        aria-label={t("workingDirectory") + " · " + triggerText}
         render={<ComposerControl size="xs" className="max-w-[240px]" />}
       >
         {isolateInWorktree ? (
@@ -117,7 +118,7 @@ export function ComposerBranchControl({
         ) : (
           <GitBranch className="shrink-0" aria-hidden="true" />
         )}
-        <span data-i18n-preserve className="truncate font-mono-code text-primary">
+        <span data-i18n-preserve className={branchLabel}>
           {triggerText}
         </span>
         {!isolateInWorktree && !chosenSlot && projectGit.dirty && <StatusDot tone="amber" />}
@@ -140,11 +141,11 @@ export function ComposerBranchControl({
           <Popover.Popup initialFocus={searchRef} className={popupStyle}>
             <Popover.Title className="sr-only">{t("workingDirectory")}</Popover.Title>
 
-            <div className="grid grid-cols-2 gap-1 border-b border-hairline bg-subtle p-1.5">
+            <div className="grid grid-cols-2 gap-1 border-b border-hairline bg-subtle p-1.5 max-[260px]:grid-cols-1">
               <Button
                 size="xs"
                 aria-pressed={!isolateInWorktree}
-                className="justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
+                className="h-auto min-h-6 justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
                 onClick={() => onSetIsolate(false)}
               >
                 <GitBranch className="size-3.5" aria-hidden="true" />
@@ -154,7 +155,7 @@ export function ComposerBranchControl({
                 size="xs"
                 disabled={bindOnly || !branches.length}
                 aria-pressed={isolateInWorktree}
-                className="justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
+                className="h-auto min-h-6 justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
                 onClick={() => onSetIsolate(true, baseBranch)}
               >
                 <FolderGit2 className="size-3.5" aria-hidden="true" />

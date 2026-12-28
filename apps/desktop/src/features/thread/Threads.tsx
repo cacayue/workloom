@@ -1,3 +1,4 @@
+import { useProjectLabels } from "./project-read-label";
 import { MessageEntries } from "./message-entry";
 import { ThreadStreamDisconnected } from "./use-thread-stream";
 import { isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
@@ -22,7 +23,7 @@ import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
-import { LeaveRecovery } from "./recovery-exit";
+import { DraftSaveWarning, LeaveRecovery, OtherDrafts } from "./recovery-exit";
 import { FrozenTarget } from "./project-input";
 import { InspectionAction } from "./run-inspection";
 import { LiveRunInspection } from "./live-run-inspection";
@@ -88,7 +89,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       isDraft: Boolean(localDraft),
       isEditing: Boolean(edit),
       isPending: Boolean(localDraft?.pending),
-      hasPresetBaseline,
+      hasPresetBaseline: hasPresetBaseline && !composer.policyState,
       targetCwdReady,
       project,
       projects,
@@ -113,16 +114,17 @@ export function Conversation(props: Parameters<typeof useConversationController>
     (!contextDisabled || pending === "bind");
   const [chooserThread, setChooserThread] = useState<string>();
   const chooserOpen = !!id && chooserThread === id;
+  const { labels } = useProjectLabels(projects);
   const availableProjects = projects.filter(item => item.status === "active");
   const roots = useQueries({ queries: chooserOpen && recoverable ? availableProjects.map(item =>
     apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId: item.id } }, retry: false })) : [] });
   const targets = recoverable ? availableProjects.flatMap((item, index) => {
     const root = roots[index];
     return [
-      ...(root?.isSuccess ? [{ id: JSON.stringify([item.id, null]), project: item.name, path: item.workspaceRoot,
+      ...(root?.isSuccess ? [{ id: JSON.stringify([item.id, null]), project: labels.get(item.id)!, path: item.workspaceRoot,
         branch: root.data.branch, binding: { projectId: item.id, worktreeId: null } }] : []),
       ...(item.id === project?.id && slotsRead.isSuccess ? slots.filter(slot => usableSlot(slot, item)).map(slot => ({
-        id: JSON.stringify([item.id, slot.id]), project: item.name, path: slot.checkoutPath, branch: slot.git?.branch ?? null,
+        id: JSON.stringify([item.id, slot.id]), project: labels.get(item.id)!, path: slot.checkoutPath, branch: slot.git?.branch ?? null,
         binding: { projectId: item.id, worktreeId: slot.id },
       })) : []),
     ];
@@ -136,9 +138,10 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const sameWorkspaceSendFailure = slotInvalid && failure?.kind === "sendRejected" && failure.code === "Runtime:WorktreeUnavailable";
   const message = resolved || bindingFailure || sameWorkspaceSendFailure ? composerHint : rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const commandId = resolved || sameWorkspaceSendFailure || failure?.params?.inspection === "unavailable" ? undefined : failure?.commandId ?? (!sending && (localDraft?.pending?.commandId ?? (!failure && draft.pendingCommand?.commandId)));
+  const otherDrafts = (localDraft ?? draft).savedDrafts;
   const original = localDraft?.pending ?? draft.pendingCommand;
   const recoveryId = original?.commandId ?? composer.recoveryId;
-  const composerMessage = recoveryId && !sending ? <>
+  const composerMessage = recoveryId && (localDraft ? sending : pending === "send") ? <output>{t("inputSending")}</output> : recoveryId ? <>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
       <output>{t("inputUnknown")}</output>
       <InspectionAction target={{ by: "command", id: recoveryId }} caption={t("inputCheck")} />
@@ -150,13 +153,13 @@ export function Conversation(props: Parameters<typeof useConversationController>
         </>}
         {composer.recoveryId && <p data-i18n-preserve>{t("inputOriginalTarget")} · {draft.pendingBinding
           ? draft.pendingBinding.projectId === null ? t("noProject")
-            : [projects.find(item => item.id === draft.pendingBinding?.projectId)?.name ?? draft.pendingBinding.projectId,
+            : [labels.get(draft.pendingBinding.projectId) ?? draft.pendingBinding.projectId,
               slots.find(item => item.id === draft.pendingBinding?.worktreeId)?.checkoutPath ?? draft.pendingBinding.worktreeId ?? t("mainDirectory")].join(" / ")
           : t("inputMissingBinding")}</p>}
         {composer.bindingBlocked || composer.unverified === recoveryId
           ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
         {original && !composer.bindingBlocked && <Button size="sm" disabled={composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
-        {id && composer.recoveryId && <LeaveRecovery key={composer.recoveryId} threadId={id} commandId={composer.recoveryId} disabled={!!pending || !!edit} />}
+        <LeaveRecovery key={recoveryId} threadId={id} draftId={localDraft?.id} commandId={recoveryId} disabled={!!pending || !!edit} />
       </details>
     </div>
   </> : commandId && (failure?.kind === "sendRejected" || failure?.kind === "promoteRejected") ? <>
@@ -188,29 +191,34 @@ export function Conversation(props: Parameters<typeof useConversationController>
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   const queueInTranscript = !!snapshot?.runs.length;
-  const tray = thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+  const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
               heldRun={activeRun?.status === "queued"}
-              onResumeQueue={(!activeRun || (activeRun.status === "queued" && thread.queuePauseReason === "user_stop")) && !isSettled ? () => void mutate() : undefined}
+              onResumeQueue={(!activeRun || (activeRun.status === "queued" && thread.queuePauseReason === "user_stop")) && !isSettled ? queue.continueThread : undefined}
               onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
               onEdit={editQueued}
               onCancelEdit={cancelEdit}
               onReorder={(key, position) => void mutate(key, { kind: "reorder", position })}
               onCancel={key => void mutate(key, { kind: "cancel" })} />;
   return (
-    <LiveRunInspection onReviewed={(target, page) => {
-      if (!id || error || snapshot?.thread.id !== id || target.by !== "command" ||
-          draft.pendingCommand?.commandId !== target.id || sending) return;
+    <LiveRunInspection review={(target, page) => {
+      if (!id || target.by !== "command" || draft.pendingCommand?.commandId !== target.id || sending) return;
+      const unresolved = { message: t("inputReviewUnknown") };
+      if (!page || error || snapshot?.thread.id !== id) return unresolved;
       const command = facts(page, "command").find(row => row.command_id === target.id);
-      if (!command?.input_id || facts(page, "rejection").length) return;
+      if (!command?.input_id || facts(page, "rejection").length) return unresolved;
       // Command facts omit the owner. Join the input to this thread's authorized snapshot.
       const input = snapshot.inputs?.find(item => item.threadId === id && item.id === command.input_id);
       const fact = facts(page, "input").find(row => row.id === command.input_id);
-      if (!input || !fact || fact.status !== input.status || fact.delivery_mode !== input.deliveryMode) return;
+      if (!input || !fact || fact.status !== input.status || fact.delivery_mode !== input.deliveryMode) return unresolved;
       const queued = input.status === "queued" && fact.delivery === "queued" && !input.targetRunId;
       const delivered = input.status === "dispatched" && fact.delivery === "delivered";
-      if (queued || delivered) settleReviewedCommand(id, target.id);
+      if (!queued && !delivered) return unresolved;
+      return {
+        message: t(queued ? "inputReviewQueued" : "inputReviewReceived"),
+        onReturn: () => settleReviewedCommand(id, target.id),
+      };
     }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
     <ConversationPane navigationKey={navigationKey} promoted={!!props.promoted}>
@@ -234,8 +242,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
         active={Boolean(localDraft)}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
-        projectName={project?.name}
-        fallbackProject={binding?.projectId ? undefined : fallbackProject}
+        projectName={project && labels.get(project.id)}
+        fallbackProject={!binding?.projectId && fallbackProject ? { id: fallbackProject.id, name: labels.get(fallbackProject.id)! } : undefined}
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
@@ -331,8 +339,17 @@ export function Conversation(props: Parameters<typeof useConversationController>
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
-            sending={sending} onEscape={cancelEdit} onSubmit={send} onStop={() => void transcript.stop()}
-            message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
+            sending={sending} onEscape={cancelEdit} onSubmit={send} runControl={composer.runControl}
+            message={<>
+              <DraftSaveWarning />
+              {composerMessage}
+              {recoveryId && failure && (failure.kind === "resumeUnconfirmed" || failure.kind === "queueActionFailed" || failure.kind === "stopUnconfirmed") &&
+                <ThreadFailureMessage failure={failure} />}
+              {staleEdit && (draft.prompt || draft.attachments?.length) ? <output className="block">{t("editOccupied")}</output> : null}
+              {notice && notice.id === id && <output className="block text-amber">{notice.text}</output>}
+              {!!otherDrafts?.length && !edit && <OtherDrafts drafts={otherDrafts} draftId={localDraft?.id}
+                threadId={id} disabled={!!recoveryId || !!pending || sending} />}
+            </>} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
             keepWorkspaceRecovery={workspaceProbeFailed || chooserOpen}
             recovery={recoverable && !recoveryId ? <WorkspaceRecovery targets={targets} probeFailed={workspaceProbeFailed}
               pending={pending === "bind"} onChooserChange={open => setChooserThread(open ? id : undefined)}
@@ -348,7 +365,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 requestAnimationFrame(() => { if (editor?.isConnected) editor.focus(); });
                 return true;
               }} /> : undefined}
-            mode={mode} supported={supported} allowed={allowed} onMode={setMode} />
+            mode={mode} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
     </ConversationPane>

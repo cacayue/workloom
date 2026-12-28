@@ -9,11 +9,11 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
 import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notInArray, notExists } from "drizzle-orm";
-import type { ExecutionMentionMarkerEntry, PromptFragment, Run, ThreadInput } from "@workloom/contracts";
+import type { ExecutionMentionMarkerEntry, PromptFragment, ResumeTarget, Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { agentPresets, attempts, commandReceipts, crews, delegations, runs, threadEvents, threadInputs as inputs, threads } from "./schema.ts";
+import { agentPresets, attempts, commandReceipts, continuityAnchors, crews, delegations, runs, threadEvents, threadInputs as inputs, threads } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
@@ -35,6 +35,31 @@ export function canClaimCheckout(db: WriteTxDb) {
 export function pendingQueuedInput(db: SqliteDb) {
   return and(eq(inputs.status, "queued"), ne(inputs.deliveryMode, "steer"),
     notExists(db.select().from(runs).where(eq(runs.inputId, inputs.id))));
+}
+
+// Check the scope the user saw inside the same transaction that releases it.
+// A tail edit need not change the head, its position or even the wall-clock time.
+export function matchesResumeTarget(db: WriteTxDb, expected: ResumeTarget, current: {
+  thread: typeof threads.$inferSelect;
+  latest: Pick<typeof runs.$inferSelect, "id" | "inputId"> | undefined;
+  held: boolean;
+  hasHead: boolean;
+}) {
+  const { thread, latest, held, hasHead } = current;
+  if (thread.projectId !== expected.binding.projectId || thread.worktreeId !== expected.binding.worktreeId) return false;
+  if (expected.kind === "manual_resume") return !held && !hasHead && latest?.id === expected.sourceRunId;
+  if ((!held && !hasHead) || thread.queueState !== "paused" || thread.queuePauseReason !== expected.pauseReason
+    || (held ? latest?.id : null) !== expected.heldRunId) return false;
+
+  const pending = pendingQueuedInput(db);
+  const scope = db.select({ id: inputs.id, lastSeq: continuityAnchors.lastSeq }).from(inputs)
+    .leftJoin(continuityAnchors, and(eq(continuityAnchors.threadId, inputs.threadId),
+      eq(continuityAnchors.kind, "inputUpdated"), eq(continuityAnchors.subjectId, inputs.id)))
+    .where(and(eq(inputs.threadId, thread.id), held && latest ? or(eq(inputs.id, latest.inputId), pending) : pending))
+    .orderBy(inputs.position, inputs.createdAt, inputs.id).all();
+  if (scope.some(item => item.lastSeq === null || item.lastSeq > expected.throughSeq)) return false;
+  const ids = scope.filter(item => !held || item.id !== latest?.inputId).map(item => item.id);
+  return isDeepStrictEqual(ids, expected.pendingInputIds);
 }
 
 export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, at: string) {

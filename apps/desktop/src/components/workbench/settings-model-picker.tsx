@@ -1,3 +1,4 @@
+import { instanceLabel } from "@/lib/provider-label";
 import { SettingsRow, type SettingsEnvLock } from "@/components/ui/settings-primitives";
 import type { ReactNode } from "react";
 import {
@@ -54,7 +55,7 @@ export function ModelPicker({
     const provider = instances.find(
       (instance) => instance.instanceId === item.instanceId,
     );
-    return (provider?.displayName ?? item.instanceId) + " · " + item.label;
+    return (provider ? instanceLabel(instances, provider) : item.instanceId) + " · " + item.label;
   };
   const model = models.find(
     (m) => m.instanceId === value?.instanceId && m.model === value.model,

@@ -2,12 +2,12 @@ import { isAccessDenied } from "@/api/member-access";
 import { isThreadNotFound } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import type {
-  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy,
+  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
   InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
 } from "@workloom/contracts";
-import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
+import { api, apiQuery, ApiClientError, recheckThreadAccess } from "@/api/orpc-client.ts";
 import { measureSend, type SendClick } from "@/api/send-measurement";
 
 export function wireSelection({ instanceId, model, options }: ModelSelection) {
@@ -49,7 +49,7 @@ export async function checkedHistory<T extends { throughSeq: number }>(threadId:
     const page = result instanceof Promise ? await result : result;
     signal.throwIfAborted();
     checkingAccess = true;
-    await api.threads.changes({ params: { threadId }, query: { afterSeq: String(page.throughSeq), limit: "1" } }, { signal });
+    await recheckThreadAccess(threadId, page.throughSeq, signal);
     signal.throwIfAborted();
     return page;
   } catch (error) {
@@ -105,8 +105,8 @@ export const threads = {
     measureSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
   referencePreview: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId, preview: "true" } }, { signal }),
-  reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
-    api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
+  reference: (threadId: string, sourceId: string, signal: AbortSignal, inputId?: string) =>
+    api.threads.reference({ params: { threadId }, query: { sourceId, ...(inputId && { inputId }) } }, { signal }),
   launch: ({ selection, ...body }: LaunchThreadBody, click?: SendClick) =>
     measureSend(body.threadId, body.commandId, click, options => api.threads.launch({
       body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
@@ -125,7 +125,8 @@ export const threads = {
       selection: wireSelection(selection),
     } }, options)),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
-  resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
+  resumeThread: (threadId: string, commandId: string, expectedTarget: ResumeTarget) =>
+    api.threads.resumeThread({ params: { threadId }, body: { commandId, expectedTarget } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
   bind: (id: string, body: ThreadBinding) =>
     api.threads.setBinding({ params: { threadId: id }, body }),

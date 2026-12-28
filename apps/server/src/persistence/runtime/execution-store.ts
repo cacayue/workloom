@@ -5,7 +5,7 @@ import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent,
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { canClaimCheckout, createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
+import { canClaimCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -125,9 +125,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     return candidates;
   }, { source: "runtime", stage: "settle_active_tx" });
   const latestRun = (threadId: string) => db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
-  function blocked(threadId: string, pending: boolean, held = false) {
-    const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
-    if (!thread) throw new RuntimeError("Thread:NotFound");
+  function blocked(thread: typeof threads.$inferSelect, pending: boolean, held = false) {
+    const threadId = thread.id;
     if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
     if (thread.readOnly && !(thread.queueState === "paused" && db.select().from(delegations)
       .where(eq(delegations.childThreadId, threadId)).get())) throw new RuntimeError("Thread:ReadOnly");
@@ -158,20 +157,25 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         }
         return { kind: "commandConflict" };
       }
+      const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
+      if (!thread) throw new RuntimeError("Thread:NotFound");
       const latest = latestRun(threadId);
-      const held = latest && undelivered(db, latest) && db.select().from(threads)
-        .where(and(eq(threads.id, threadId), eq(threads.queueState, "paused"), eq(threads.queuePauseReason, "user_stop"))).get();
-      const reason = blocked(threadId, pending, !!held);
+      const held = latest && thread.queueState === "paused" && thread.queuePauseReason === "user_stop" && undelivered(db, latest);
+      const reason = blocked(thread, pending, !!held);
       if (reason) return { kind: "blocked", reason };
-      const head = held ? null : db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
+      const head = held ? null : db.select({ id: threadInputs.id }).from(threadInputs)
+        .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).get();
+      if (options?.expectedTarget && !matchesResumeTarget(db, options.expectedTarget, { thread, latest, held: !!held, hasHead: !!head })) {
+        return { kind: "blocked", reason: "target_changed" };
+      }
+      if (options?.writerBlocked) return { kind: "blocked", reason: "busy" };
       const kind = held || head ? "resumed_queue" : "manual_resume";
       let inputId;
       if (held) {
         inputId = latest.inputId;
       } else if (head) {
-        const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
-        if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
+        if (thread.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
         inputId = head.id;
         // The resume receipt names only the head. Record each released send in the same transaction.
         const released = db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
@@ -558,7 +562,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       const child = db.select().from(delegations).where(and(eq(delegations.childThreadId, threadId),
         eq(delegations.boundRunId, runId), inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]))).get();
       if (thread.readOnly && (!child || child.boundAttemptId !== attempt?.id || child.settledAt || child.cancelRequestedAt || thread.settledAt !== null || !latest || latest.firstContextJson.policy.runtimeMode !== child.runtimeMode)) return "skipped";
-      if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
+      if (source.awaitingRequest || (!thread.readOnly && blocked(thread, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";
       let ancestor = latest;

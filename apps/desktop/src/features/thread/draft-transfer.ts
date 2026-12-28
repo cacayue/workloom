@@ -5,6 +5,7 @@ import {
 import { api } from "@/api/orpc-client";
 import { mergeSidebarPreferences, useUiStore } from "@/stores/ui-store";
 import { usableSlot } from "./composer-options";
+import { useDraftSaveError } from "./draft-persistence";
 import { useDraftStore, type DraftSession, type ThreadInput } from "./draft-store";
 import { chipReferences, queuedDocument } from "./reference-clipboard";
 
@@ -143,8 +144,10 @@ export async function previewDrafts(file: File, { projects, rows }: TransferTarg
     const current = useDraftStore.getState();
     if (current.drafts !== before.drafts || current.threadInputs !== before.threadInputs) throw new Error("Drafts changed");
     if (summary.added) {
-      try { useDraftStore.setState({ drafts, threadInputs }); }
-      catch (error) {
+      try {
+        useDraftStore.setState({ drafts, threadInputs });
+        if (useDraftSaveError.getState()) throw new Error("Drafts could not be saved");
+      } catch (error) {
         // Zustand updates memory before persisting; keep both views aligned on quota failure.
         useDraftStore.setState({ drafts: before.drafts, threadInputs: before.threadInputs });
         throw error;

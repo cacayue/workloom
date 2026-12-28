@@ -36,7 +36,7 @@ function start() {
   const icon = join(app.getAppPath(), "workloom.png");
   const placement = windowPlacement(profile);
   const window = new BrowserWindow({
-    ...placement.bounds, show: false, frame: false, autoHideMenuBar: true, icon, minWidth: 400, minHeight: 480, title: "Workloom",
+    ...placement.size, show: false, frame: false, autoHideMenuBar: true, icon, title: "Workloom",
     webPreferences: { additionalArguments: measure ? ["--a2-measurements"] : [], sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(app.getAppPath(), "preload.cjs") },
   });
   placement.track(window);
@@ -73,8 +73,8 @@ function start() {
     if (!connection) return;
     monitor = new AbortController();
     const signal = AbortSignal.any([connection.signal, monitor.signal]);
-    void observeTasks(connection, signal, (running, finished) => {
-      sync({ running });
+    void observeTasks(connection, signal, (counts, finished) => {
+      sync(counts);
       if (finished) menus.notify(finished);
     }).catch(() => {
       if (signal.aborted) return;

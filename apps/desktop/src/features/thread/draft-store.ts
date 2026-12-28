@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
-import { extractExecutionMentionRefs } from "./composer-ergonomics";
+import { draftStorage, useDraftSaveError } from "./draft-persistence";
+import { originalDoc, promotedInput, recoverSubmission, startNextDraft, type SendDraft } from "./send-draft";
+import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -19,7 +21,7 @@ interface PresetBaseline {
   runtimeMode?: RuntimeMode;
 }
 
-export interface DraftSession {
+export interface DraftSession extends SendDraft {
   presetBaseline?: PresetBaseline | undefined;
   id: string;
   reservedThreadId: string;
@@ -40,7 +42,7 @@ export interface DraftSession {
   failure?: ThreadFailure;
 }
 
-export interface ThreadInput {
+export interface ThreadInput extends SendDraft {
   // null: a legacy launch was accepted, but its preset version could not be verified.
   presetBaseline?: PresetBaseline | null | undefined;
   pendingRetries?: Record<string, FollowUpCommand>;
@@ -54,9 +56,9 @@ export interface ThreadInput {
   pendingCommand?: FollowUpCommand;
   // Local only. Absence on pre-upgrade drafts is not an unbound thread.
   pendingBinding?: Pick<ThreadSummary, "projectId" | "worktreeId">;
-  editedSinceSend?: boolean;
   acceptedRun?: string;
   pendingMessage?: {
+    inputId?: string;
     runId: string;
     text: string;
     chipDoc?: JSONContent | undefined;
@@ -91,7 +93,7 @@ export const useDraftStore = create<DraftState>()(persist(
   (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, memberDrafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
-    storage: createJSONStorage(() => localStorage),
+    storage: createJSONStorage(() => draftStorage),
     version: 1,
     migrate(stored, version) {
       if (version !== 0) throw new Error("Unsupported draft storage version");
@@ -109,6 +111,7 @@ export const useDraftStore = create<DraftState>()(persist(
       if (state) state.optionsByModel ??= {};
       if (state && !state.lastRuntimeMode) state.lastRuntimeMode = DEFAULT_DRAFT_RUNTIME_MODE;
       for (const input of Object.values(state?.threadInputs ?? {})) {
+        if (input.pendingCommand) Object.assign(input, recoverSubmission(input, input.pendingCommand, false));
         if (input.acceptedRun && input.pendingMessage?.runId !== input.acceptedRun) {
           input.pendingMessage = { runId: input.acceptedRun, text: input.prompt, attachments: input.attachments ?? [] };
           delete input.attachments;
@@ -121,12 +124,24 @@ export const useDraftStore = create<DraftState>()(persist(
       for (const draft of Object.values(state?.drafts ?? {})) {
         draft.isolateInWorktree ??= false;
         draft.isolateBaseBranch ??= null;
+        if (draft.pending) Object.assign(draft, recoverSubmission(draft, draft.pending, false));
         if (draft.phase === "promoting") draft.phase = "editing";
       }
     },
   },
 ));
 const { getState, setState } = useDraftStore;
+
+// Zustand publishes in memory before writing localStorage. Never start a new
+// command without its recovery ID. Restore the editor if saving that ID fails.
+export function saveBeforeSend(write: () => void): boolean {
+  const before = getState();
+  write();
+  if (!useDraftSaveError.getState()) return true;
+  setState(before, true);
+  if (!useDraftSaveError.getState()) useDraftSaveError.setState("notSent");
+  return false;
+}
 
 export function updateMemberDraft(key: string, prompt: string, chipDoc?: JSONContent) {
   const memberDrafts = { ...getState().memberDrafts };
@@ -147,9 +162,11 @@ export function rememberModelOptions(selection: ModelSelection) {
 export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ lastRuntimeMode });
 
 export const draftHasUserContent = (draft: DraftSession) =>
-  /\S/.test(draft.prompt) || !!draft.attachments?.length || extractExecutionMentionRefs(draft.chipDoc).length > 0;
+  !!draft.pending || !!draft.savedDrafts?.length || /\S/.test(draft.prompt) || !!draft.attachments?.length || extractExecutionMentionRefs(draft.chipDoc).length > 0;
 export function draftTitle(draft: DraftSession | undefined) {
-  return draft ? deriveThreadTitle(draft.prompt) : DEFAULT_THREAD_TITLE;
+  if (!draft) return DEFAULT_THREAD_TITLE;
+  if (draft.pending) return deriveThreadTitle(draft.pending.prompt, draft.pending.promptFragments);
+  return deriveThreadTitle(draft.prompt, draft.chipDoc && extractPromptFragments(draft.chipDoc));
 }
 
 function editable(draft: DraftSession) {
@@ -202,6 +219,14 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "mainPre
   const next = { ...drafts, [id]: draft };
   for (const other of removed) delete next[other];
   setState({ drafts: next });
+}
+
+// The launch target stays frozen. Only the visible, local editor may change.
+export function editDraftInput(id: string, patch: Partial<Pick<DraftSession, "prompt" | "chipDoc" | "attachments" | "crewMix" | "selection" | "runtimeMode">>) {
+  const { drafts } = getState();
+  const current = drafts[id];
+  if (!current?.pending) return editDraft(id, patch);
+  setState({ drafts: { ...drafts, [id]: { ...current, ...patch, editedSinceSend: true } } });
 }
 
 export function canDiscardDraft(draft: DraftSession) {
@@ -309,6 +334,7 @@ export function withoutCommand(input: ThreadInput) {
   delete next.commandId;
   delete next.pendingCommand;
   delete next.pendingBinding;
+  delete next.submitted;
   delete next.editedSinceSend;
   return next;
 }
@@ -345,6 +371,7 @@ export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapsh
 
 export function commitAcceptedSend(id: string, receipt: {
   readonly commandId: string;
+  readonly inputId: string;
   readonly deliveryMode?: DeliveryMode | undefined;
   readonly runId: string | null;
   readonly snapshot?: ThreadSnapshotWithHistory | undefined;
@@ -358,9 +385,10 @@ export function commitAcceptedSend(id: string, receipt: {
     const next = clearAcceptedDraft(input);
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = {
+        inputId: receipt.inputId,
         runId: receipt.runId,
         text: command.prompt,
-        chipDoc: input.editedSinceSend ? undefined : input.chipDoc,
+        chipDoc: originalDoc(input),
         attachments: command.attachments,
         ...(receipt.executionMentions?.length && { executionMentions: receipt.executionMentions }),
       };
@@ -406,11 +434,10 @@ function beginPromotion(id: string, commandId: string, submission: ComposerSubmi
     ...(selection && { selection }),
   });
   if (!pending) return;
-  const nextDraft: DraftSession = { ...draft, ...(!draft.pending && submission && { chipDoc: submission.chipDoc }), pending, phase: "promoting" };
+  const nextDraft: DraftSession = { ...draft, ...(!draft.pending && startNextDraft(draft, pending)), pending, phase: "promoting" };
   delete nextDraft.error;
   delete nextDraft.failure;
-  setState({ drafts: { ...drafts, [id]: nextDraft } });
-  return pending;
+  if (saveBeforeSend(() => setState({ drafts: { ...drafts, [id]: nextDraft } }))) return pending;
 }
 
 function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure, recovery: ReturnType<typeof launchRecovery>) {
@@ -418,7 +445,7 @@ function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure
   const draft = drafts[id];
   if (draft?.pending?.commandId !== commandId) return;
   // A rejected launch loses its retry payload, but the original command is still inspectable.
-  const next: DraftSession = { ...draft, phase: "editing",
+  const next: DraftSession = { ...recoverSubmission(draft, draft.pending, recovery !== "retryOriginal"), phase: "editing",
     failure: failure.kind === "promoteRejected" ? { ...failure, commandId } : failure };
   delete next.error;
   if (recovery !== "retryOriginal") delete next.pending;
@@ -462,12 +489,13 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
   if (getState().drafts[id]?.pending?.commandId !== pending.commandId) return;
   const snapshot = readSnapshot?.(thread.id);
   setState(({ drafts, threadInputs }) => {
-    const input = threadInputs[thread.id] ?? emptyThreadInput;
+    const current = drafts[id]!;
+    const input = promotedInput(current, threadInputs[thread.id]);
     // A delayed receipt must not replace the user's next selection.
     const presetBaseline = input.presetBaseline ?? baseline;
     const selection = input.selection ?? (pending.mainPresetId ? undefined : pending.selection);
     const chipLabels = new Map(
-      (promotedDraft.chipDoc?.content ?? [])
+      (originalDoc(current)?.content ?? [])
         .flatMap(b => b.content ?? [])
         .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
         .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
@@ -488,8 +516,9 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
       ...(selection && { selection }),
       ...(receipt.runId && {
         pendingMessage: {
+          inputId: receipt.inputId,
           runId: receipt.runId,
-          chipDoc: promotedDraft.chipDoc,
+          chipDoc: originalDoc(current),
           attachments: [...(pending.attachments ?? [])],
           text: pending.prompt,
           ...(optimisticMentions?.length && { executionMentions: optimisticMentions }),
@@ -505,6 +534,7 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
 export async function promoteDraft(id: string, onPromoted: OnPromoted, submission: ComposerSubmission | undefined, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot, source: "user" | "reconcile" = "user") {
   const draft = getState().drafts[id];
   if (!draft) return;
+  const replay = !!draft.pending;
   const commandId = draft.pending?.commandId ?? crypto.randomUUID();
   async function launch(click?: SendClick) {
     const payload = beginPromotion(id, commandId, submission, selection, runtimeMode);
@@ -514,7 +544,8 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, submissio
       result = await threads.launch(payload, click);
     } catch (error) {
       const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
-      const recovery = error instanceof ApiClientError && error.errorInfo.params?.referenceId ? "edit" : launchRecovery({ kind: "error", code });
+      const resolution = error instanceof ApiClientError && error.errorInfo.params?.referenceId ? "edit" : launchRecovery({ kind: "error", code });
+      const recovery = replay && resolution === "edit" ? "retryOriginal" : resolution;
       rollbackPromotion(id, payload.commandId, toThreadFailure(recovery === "retryOriginal" ? "promoteUnconfirmed" : "promoteRejected", error), recovery);
       return;
     }
@@ -524,7 +555,7 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, submissio
     }
     await finalizePromotion(id, payload, result, onPromoted, readSnapshot);
   }
-  return source === "reconcile" ? launch() : withSendClick(draft.reservedThreadId, commandId, !!draft.pending, launch);
+  return source === "reconcile" ? launch() : withSendClick(draft.reservedThreadId, commandId, replay, launch);
 }
 
 export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {

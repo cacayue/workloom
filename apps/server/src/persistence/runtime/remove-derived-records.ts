@@ -25,13 +25,15 @@ export function removeDerivedRecords(tx: WriteTxDb, ids: string[]) {
         : deleted.has(part.threadId) ? removed : threadMarkdown(part)).join("");
     if (prompt === input.prompt && mentions?.length === input.executionMentionsJson?.length) continue;
     changed.add(input.threadId);
-    const oldTitle = deriveThreadTitle(input.prompt);
-    const title = deriveThreadTitle(prompt);
-    if (title !== oldTitle) {
-      tx.update(threads).set({ title }).where(and(eq(threads.id, input.threadId), eq(threads.title, oldTitle))).run();
+    // Older excerpts include the Markdown link. Scrub either exact derivative.
+    const title = deriveThreadTitle(prompt, fragments);
+    const oldTitles = [deriveThreadTitle(input.prompt), deriveThreadTitle(input.prompt, input.promptFragmentsJson ?? undefined)]
+      .filter(old => old !== title);
+    if (oldTitles.length) {
+      tx.update(threads).set({ title }).where(and(eq(threads.id, input.threadId), inArray(threads.title, oldTitles))).run();
       tx.update(threadEvents).set({ payloadJson: sql`json_set(${threadEvents.payloadJson}, '$.thread.title', ${title})` })
         .where(and(eq(threadEvents.threadId, input.threadId), eq(threadEvents.eventType, "threadUpdated"),
-          eq(sql`json_extract(${threadEvents.payloadJson}, '$.thread.title')`, oldTitle))).run();
+          inArray(sql`json_extract(${threadEvents.payloadJson}, '$.thread.title')`, oldTitles))).run();
     }
     tx.update(threadInputs).set({ prompt,
       promptFragmentsJson: fragments ?? null, executionMentionsJson: mentions?.length ? mentions : null })

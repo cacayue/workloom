@@ -61,9 +61,17 @@ export function useWorkspaceFile(threadId: string, binding: ThreadBinding | unde
       ? { ...query.data, refreshFailed: true }
       : loadFailed
     : memberVisitKey && query.isFetching ? { status: "loading" } : query.data ?? { status: "loading" };
-  const payload: InspectorFileContent = canFetch
-    ? image ? { status: "ready", imageUrl: `${workspaceAssetUrl(threadId, path, "workspace-image")}${snapshotQuery}&${new URLSearchParams({ project: binding.projectId ?? "", worktree: binding.worktreeId ?? "" })}` }
-      : { ...content, downloadUrl: `${workspaceAssetUrl(threadId, path, "workspace-file/download")}${snapshotQuery}` } : content;
+  let payload = content;
+  if (canFetch) {
+    const downloadUrl = workspaceAssetUrl(threadId, path, "workspace-file/download") + snapshotQuery;
+    if (image) {
+      const source = new URLSearchParams({ project: binding.projectId ?? "", worktree: binding.worktreeId ?? "" });
+      const imageUrl = `${workspaceAssetUrl(threadId, path, "workspace-image")}${snapshotQuery}&${source}`;
+      payload = { status: "ready", imageUrl, downloadUrl };
+    } else {
+      payload = { ...content, downloadUrl };
+    }
+  }
   return {
     content: payload,
     retry: () => {

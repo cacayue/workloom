@@ -16,9 +16,13 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [工作台外壳](components/workbench/workbench-shell.tsx)统一使用[阅读样式](components/workbench/paper-scale.css)和[交织标志](components/ui/weave.tsx)。悬停截断标题可看全名；在会话行按 Tab 打开详情按钮，Enter 查看，Esc 返回原位。引用选区与返回底部共用阅读区外的固定操作行。
 
-[窗口较矮时](components/workbench/short-window-reading.css)，已有会话先给正文和操作行保留高度。长草稿在编辑器内滚动。若工具栏和权限仍放不下，可在输入区下滚或按 Tab 到达，不必滚走正文。新对话沿用原有布局。
+[窗口较矮时](components/workbench/short-window-reading.css)，已有会话和成员追问先给正文、回执和操作行保留高度。长草稿在编辑器内滚动。若工具栏和权限仍放不下，可在输入区下滚或按 Tab 到达，不必滚走正文。新对话沿用原有布局。
 
 [会话顶栏](components/workbench/workbench-top-bar.tsx)按实际栏宽排版。空间不足时，英文[收尾和恢复按钮](features/thread/thread-lifecycle-action.tsx)简写为 Settle 和 Reopen；悬停或用 Tab 聚焦可操作的按钮可查看完整动作和会话名。快捷键提示与设置页共用[按键名称](components/workbench/workbench-shortcuts.ts)。窄窗里再次按切换工作面的快捷键可收起工作面；Tab 在溢出的标签栏内移动时，标签与关闭按钮一起滚入视野。
+
+[历史导航](components/workbench/use-thread-tabs.ts)只记录已到过的历史位置与线程编号，不保存正文或授权。点击前进、后退才核对目标；[准入](features/thread/thread-admission.ts)仅在实际路由与核准快照都匹配时把同一次读取交给[线程订阅](features/thread/use-thread-stream.ts)，包括直接进入和重新查询。侧栏行保留时间节点，沿用双行标题和原位快捷动作。
+
+[侧栏导航](components/workbench/use-sidebar-navigation.ts)在前台输入框就绪后还焦。窄窗点行或在两个已有会话间前进、后退，会收起抽屉；经过新建草稿时仍可连续翻找，关闭抽屉才回到已恢复的草稿选区。核权期间失窗、另选、转去搜索、Tab、Esc 或出现审批时，迟到的编辑器不能夺走焦点。
 
 ## 拥有的状态与唯一写入入口
 
@@ -48,7 +52,7 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [右栏 Store](stores/right-panel-store.ts)按线程持久化标签和选中项，不保存文件正文或实时拖动宽度，并在删除线程时清理对应标签状态。[检查器](features/inspector/thread-inspector-surface.tsx)每次进入成员文件标签先向 Host 核对父线程的读取权限和成员身份，再用成员自己的项目与工作树读取文件。显示期间复查授权；明确拒绝会关闭该成员的详情与文件标签，复查失败则隐藏文件并提供重试。
 
-[文件查询](features/inspector/api/use-workspace-file.ts)按线程、项目、工作树、路径和可选历史 `runId` 隔离，成员文件再按访问会话隔离。历史文件只从对应回合的 Git checkpoint 读取。主线程实时 HTML 使用 Host 签发的 `/api/workspace-preview/<token>/...`，通过 `sandbox="allow-scripts"` 与独立 CSP 允许工作区相对资源运行。成员和历史 HTML 使用 [StaticHtmlPreview](features/thread/static-html-preview.tsx) 清理后在空 `sandbox` 中静态渲染，不执行脚本。
+[文件查询](features/inspector/api/use-workspace-file.ts)按线程、项目、工作树、路径和可选历史 `runId` 隔离，成员文件再按访问会话隔离。历史文件只从对应回合的 Git checkpoint 读取。图片预览成功后，图注的“下载文件”沿用当前来源线程、相对路径和回合标识，由 Host 重新核对访问范围；工作区实时文件按下载时的内容读取。主线程实时 HTML 使用 Host 签发的 `/api/workspace-preview/<token>/...`，通过 `sandbox="allow-scripts"` 与独立 CSP 允许工作区相对资源运行。成员和历史 HTML 使用 [StaticHtmlPreview](features/thread/static-html-preview.tsx) 清理后在空 `sandbox` 中静态渲染，不执行脚本。
 
 关闭来源文件时优先选择仍打开的来源标签；回到成员时先还焦报告按钮，再回退到成员标签。实时 HTML iframe 保活数量有上限；切线程、切标签、切换源码或收起面板时以 `hidden` 与 `inert` 原位保留，显式关闭、解绑、换绑或读取错误时卸载，主动刷新或文件版本变更时重载。
 

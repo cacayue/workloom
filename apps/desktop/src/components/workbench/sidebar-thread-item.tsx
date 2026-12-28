@@ -1,7 +1,7 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { shallow } from "zustand/shallow";
+import { memo, useRef, useState } from "react";
 import { m } from "motion/react";
-import { Check, Pin } from "lucide-react";
+import { Check, Pause, Pin } from "lucide-react";
+import { heldRunId } from "@/lib/thread-status";
 import { useTranslation } from "react-i18next";
 import type { Project } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
@@ -13,24 +13,14 @@ import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
 import { indicators } from "./sidebar-status";
 
-type ItemProps = {
-  position?: number; row: SidebarThread; project: Project | undefined; projectLabel: string;
-  active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction) => void;
+type ItemProps = SidebarThread & {
+  position?: number; project: Project | undefined; projectLabel: string; projectHint?: string | undefined;
+  active: boolean; pinned: boolean; showProject?: boolean; onOpen: (id: string) => void; onAction: (action: ThreadAction, row: SidebarThread) => void;
   pending?: boolean; filtered?: boolean; quickActions?: boolean;
 };
 
-// The sidebar owns the callbacks, but selection changes need only repaint the affected rows.
-export function SidebarThreadItem({ onOpen, onAction, ...props }: ItemProps) {
-  const current = useRef({ onOpen, onAction });
-  useLayoutEffect(() => { current.current = { onOpen, onAction }; }, [onOpen, onAction]);
-  const actions = useMemo(() => ({
-    onOpen: (id: string) => current.current.onOpen(id),
-    onAction: (action: ThreadAction) => current.current.onAction(action),
-  }), []);
-  return <ThreadRow {...props} {...actions} />;
-}
-
-const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel, active, pinned, showProject = pinned, onOpen, onAction, pending = false, filtered = false, quickActions = false }: ItemProps) {
+export const SidebarThreadItem = memo(function SidebarThreadItem({ position, project, projectLabel, projectHint, active, pinned, showProject = pinned, onOpen, onAction: perform, pending = false, filtered = false, quickActions = false, ...row }: ItemProps) {
+  const onAction = (action: ThreadAction) => perform(action, row);
   const { t } = useTranslation("workbench");
   const { thread, state } = row;
   // Measure before the action strip replaces the narrower timestamp. A title
@@ -44,11 +34,13 @@ const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel
   const running = thread.activeDelegationCount ?? 0;
   const decisions = thread.pendingRequestCount ?? 0;
   const { icon: Icon, ink, text } = indicators[state];
-  const status = state === "working" && thread.activeRun?.status === "queued" ? t("phasePreparing") : t(text);
-  const context = (showProject && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
-  return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
+  const held = state === "working" && !!heldRunId(thread);
+  const status = held ? t("phaseHeld") : state === "working" && thread.activeRun?.status === "queued" ? t("phasePreparing") : t(text);
+  const context = ((showProject || projectHint) && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
+  return <ThreadContextMenu threadId={thread.id} pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
-    {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
+    {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project ? projectLabel : undefined} active={active} settling={pending}
+      compactProject={projectHint && project ? `${project.name} · ${projectHint}` : undefined}
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative"
       onMouseEnter={showActions}
       onMouseLeave={event => { if (!event.currentTarget.matches(":has(:focus-visible)")) setActionLines(null); }}
@@ -56,7 +48,7 @@ const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) setActionLines(null);
       }}>
-      <button type="button" aria-current={active || undefined}
+      <button id={`sidebar-thread-${thread.id}`} type="button" aria-current={active || undefined}
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
           "motion-interactive flex min-h-9 py-1.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
@@ -66,14 +58,16 @@ const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel
         )}>
         {showProject && <ProjectBadge compact projectId={thread.projectId} name={project?.name ?? ""} />}
         <span ref={titleRef} data-i18n-preserve className={cn("min-w-0 flex-1 text-[13px]/[18px] [overflow-wrap:anywhere]",
-          actionLines === 1 ? "truncate" : "line-clamp-2", active && "font-semibold")}>{thread.title}</span>
+          actionLines === 1 ? "truncate" : "line-clamp-2", active && "font-semibold")}>{showProject && projectHint &&
+            <span className="text-secondary">{projectHint} · </span>}{thread.title}</span>
         {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>↳{running}</span>}
         {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
-        <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
-        {quickActions && !actionLines && <span className="shrink-0 [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
+        <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{held ? <Pause className="size-3.5 text-amber" aria-hidden /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
+        {quickActions && <span hidden={!!actionLines} className="shrink-0 [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
       </button>
       {quickActions && <div className={cn(
-        "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+        "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+        actionLines && "pointer-events-auto opacity-100",
         "top-1/2 -translate-y-1/2",
         "[&_button]:size-6 [&_svg]:size-3.5",
         active ? "bg-active" : "bg-hover",
@@ -84,4 +78,4 @@ const ThreadRow = memo(function ThreadRow({ position, row, project, projectLabel
       </div>}
     </m.div>}
   </ThreadContextMenu>;
-}, ({ row: a, ...left }, { row: b, ...right }) => shallow(a, b) && shallow(left, right));
+});

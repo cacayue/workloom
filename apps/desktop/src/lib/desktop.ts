@@ -1,7 +1,10 @@
 export type WindowState = {
   maximized: boolean;
   tray: boolean;
+  /** All active slots count towards quit confirmation, including retained queue heads. */
   running: number | "connecting" | "offline";
+  held?: number;
+  preparing?: number;
   confirming: boolean;
 };
 export const windowActions = {

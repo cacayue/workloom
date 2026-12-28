@@ -1,9 +1,15 @@
-import { parseThreadPaste } from "@workloom/contracts";
+import { deriveThreadTitle, parseThreadPaste } from "@workloom/contracts";
 import { z } from "zod";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { SendCommandStore } from "../shared/ports/runtime-stores.ts";
 
 const reply = z.strictObject({ title: z.string().trim().min(1).max(80).regex(/^[^\r\n\u2028\u2029]+$/u) });
+
+// Keep the searchable excerpt when the one-shot summary drops an explicit
+// issue number. Compare whole identifiers: e.g. #470 does not preserve #47.
+function issueNumbers(line: string) {
+  return line.toLowerCase().match(/(?<![a-z0-9_-])(?:#|[a-z][a-z0-9]*-)\d+(?![a-z0-9_-])/g) ?? [];
+}
 
 export function createThreadTitles(store: SendCommandStore, composer: (typeof ProviderRegistry.Service)["composer"], now: () => string) {
   const pending = new Map<string, AbortController>();
@@ -22,7 +28,11 @@ export function createThreadTitles(store: SendCommandStore, composer: (typeof Pr
       if (!instance.generateThreadTitle || signal.aborted) return;
       const output = await instance.generateThreadTitle(selection, text.slice(0, 4096), signal);
       const { title } = reply.parse(JSON.parse(output));
-      if (!signal.aborted) store.applyGeneratedTitle(inputId, prompt, title, now());
+      const generated = new Set(issueNumbers(title));
+      const excerpt = deriveThreadTitle(prompt, promptFragments);
+      if (!signal.aborted && issueNumbers(excerpt).every(number => generated.has(number))) {
+        store.applyGeneratedTitle(inputId, prompt, title, now());
+      }
     } finally {
       pending.delete(threadId);
     }

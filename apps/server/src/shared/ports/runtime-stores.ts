@@ -11,7 +11,7 @@ import type { ProviderUsageObservation } from "@workloom/provider-core";
 
 import { Context } from "effect";
 import type {
-  AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
+  AcceptSendResult, ResumeResult, ResumeTarget, QueueAction, ThreadInput,
   AttemptDispatch,
   AttemptTrace, TraceQuery,
   AttemptId,
@@ -297,6 +297,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   readonly recoverPreviousProcess: (at: IsoDateTime, continueQueue?: boolean) => RestartCandidate[];
   /**
    * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).
+   * Compare expectedTarget only on first admission, after any original receipt has been read.
    * Receipts in `command_receipts` (`scope = 'resume'`) store the resumed kind in `payload_hash`; cross-thread `commandId` reuse returns `commandConflict`.
    */
   readonly resumeThread: (
@@ -305,7 +306,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
     prompt: string,
     at: string,
     pending: boolean,
-    options?: { readonly writerExitUnconfirmed?: boolean },
+    options?: { readonly writerExitUnconfirmed?: boolean; readonly writerBlocked?: boolean; readonly expectedTarget?: ResumeTarget | undefined },
   ) => ResumeResult;
   /** Enqueue a circuit-broken `restart_auto` continuation (`scope = 'system'`, `payload_hash = 'restart_auto'`). */
   readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number, enabled: boolean) => "queued" | "skipped" | "limited";

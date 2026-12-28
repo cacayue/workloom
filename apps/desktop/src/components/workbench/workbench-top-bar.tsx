@@ -22,7 +22,7 @@ export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, tit
   const Title = threadTitle ? "h1" : "span";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
   return (
-    <header className="@container/thread-header flex min-h-10 min-w-0 shrink-0 items-center border-b border-hairline bg-surface">
+    <header className="@container/thread-header flex min-h-10 min-w-0 shrink-0 items-center border-b border-hairline bg-surface max-[300px]:flex-wrap max-[300px]:justify-end">
       {!sidebarOpen && <div className="flex self-stretch shrink-0 items-center border-r border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut={workbenchShortcuts.sidebar.join("+")}>
           <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
@@ -32,7 +32,7 @@ export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, tit
         </Tooltip>
       </div>}
       <section ref={onFocusTarget} tabIndex={-1} aria-label={title ? `${projectName} / ${title}` : t("workspace")}
-        className="@container flex self-stretch min-w-0 flex-1 items-center text-meta outline-none">
+        className="@container flex self-stretch min-w-0 flex-1 items-center text-meta outline-none max-[300px]:basis-[calc(100%-3rem)]">
         {title && <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 py-0.5 @[240px]:flex-row @[240px]:items-center @[240px]:justify-start @[240px]:gap-2 @[240px]:px-3">
           <span className="flex min-w-0 shrink-0 items-center gap-1 text-secondary @max-[240px]:text-[11px]/[14px] [&>span[aria-hidden]]:min-w-max [&>span[aria-hidden]]:whitespace-nowrap [&>span[aria-hidden]]:px-0.5 @[240px]:max-w-[45%] @[240px]:gap-1.5 @[240px]:text-meta">
             {projectId && <ProjectBadge projectId={projectId} name={projectName} compact />}

@@ -105,7 +105,7 @@ export function ComposerTriggerMenu({
             initialFocus={false}
             finalFocus={false}
             aria-label={isCommand ? t("slashAndSkills") : isSkillOnly ? t("availableSkills") : t(referenceOnly ? "assistReference" : "workspaceFiles")}
-            className={popoverSurfaceClass("w-[var(--anchor-width)] max-w-[var(--available-width)] p-1")}
+            className={popoverSurfaceClass("w-[var(--anchor-width)] max-w-[var(--available-width)] p-1 max-[320px]:w-[var(--available-width)]")}
           >
             {isCommand || isSkillOnly ? (
               <section aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} data-option-scroll="" className="max-h-[min(16rem,calc(var(--available-height)-10px))] space-y-1 overflow-y-auto overscroll-contain">
@@ -213,6 +213,7 @@ export function ComposerTriggerMenu({
                     <ul className="space-y-0.5">
                       {agents.map(agent => {
                         const ready = agent.availability === "ready";
+                        const label = agent.instanceHint ? `${agent.instanceLabel} · ${agent.instanceHint}` : agent.instanceLabel;
                         const localIdx = ready ? selectableAgents.findIndex(item => item.id === agent.id) : -1;
                         const readyIdx = localIdx >= 0 ? agentOffset + localIdx : -1;
                         const selected = ready && readyIdx >= 0 && activeIndex === readyIdx;
@@ -227,21 +228,21 @@ export function ComposerTriggerMenu({
                               disabled={!ready}
                               ref={selected ? revealActiveRow : undefined}
                               aria-pressed={selected}
-                              title={`${agent.instanceLabel} / ${agent.modelLabel} · ${ready ? t("delegationAgentReady") : reasonText}`}
+                              title={`${label} / ${agent.modelLabel} · ${ready ? t("delegationAgentReady") : reasonText}`}
                               onMouseDown={event => event.preventDefault()}
                               onMouseMove={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
                               onClick={() => { if (ready) onSelectAgent?.(agent); }}
-                              className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
+                              className="relative flex min-h-7 w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                             >
                               {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                              <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                              <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden max-[320px]:flex-wrap max-[320px]:basis-full max-[320px]:gap-y-0.5">
                                 <ProviderGlyph driver={agent.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                                <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{agent.instanceLabel}</span>
-                                <span data-i18n-preserve className="min-w-0 flex-1 truncate font-mono-code text-[11px] text-secondary">
+                                <span data-i18n-preserve className="min-w-0 font-medium text-primary [overflow-wrap:anywhere]">{label}</span>
+                                <span data-i18n-preserve className="min-w-0 flex-1 truncate font-mono-code text-[11px] text-secondary max-[320px]:basis-full max-[320px]:whitespace-normal max-[320px]:[overflow-wrap:anywhere]">
                                   {agent.modelLabel}{agent.optionLabel ? ` · ${agent.optionLabel}` : ""}
                                 </span>
                               </span>
-                              <span className={`relative z-10 max-w-[50%] shrink-0 truncate text-right text-[11px] ${ready ? "text-muted" : "text-danger"}`}>
+                              <span className={`relative z-10 max-w-[50%] shrink-0 truncate text-right text-[11px] max-[320px]:max-w-full max-[320px]:whitespace-normal ${ready ? "text-muted" : "text-danger"}`}>
                                 {reasonText}
                               </span>
                             </button>

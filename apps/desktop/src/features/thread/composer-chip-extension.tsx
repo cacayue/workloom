@@ -7,12 +7,12 @@ import { useReference } from "./verified-thread-link";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { threadMarkdown, type ThreadReferenceResult } from "@workloom/contracts";
+import { executionTargetKey, threadMarkdown, type ThreadReferenceResult } from "@workloom/contracts";
 import { Archive, CircleAlert, CornerDownRight, Cpu, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
-import { formatFileMentionToken } from "./composer-trigger";
+import { formatFileMentionToken, type ComposerAgentCandidate } from "./composer-trigger";
 
 type ExecutionChipKind = "preset" | "crew" | "child_thread" | "target";
 const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
@@ -20,6 +20,9 @@ const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", 
 function isExecutionChipKind(kind: unknown): kind is ExecutionChipKind {
   return typeof kind === "string" && EXECUTION_CHIP_KINDS.has(kind);
 }
+
+// Display hints belong to the current catalog, not the draft or the sent prompt.
+export const ComposerAgents = createContext<readonly ComposerAgentCandidate[]>([]);
 
 function ExecutionMentionChip({
   kind,
@@ -39,6 +42,9 @@ function ExecutionMentionChip({
   onDelete: () => void;
 }) {
   const { t } = useTranslation("workbench");
+  const agents = useContext(ComposerAgents);
+  const hint = kind === "target" && agents.find(agent => executionTargetKey(agent.selection) === value)?.instanceHint;
+  if (hint) label = `${hint} · ${label}`;
   const invalid = status !== "active";
   const tag =
     status === "missing"
@@ -65,21 +71,21 @@ function ExecutionMentionChip({
           : CornerDownRight;
 
   return (
-    <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
+    <NodeViewWrapper as="span" className="mx-0.5 inline-flex max-w-[calc(100%-4px)] align-baseline">
       <m.span
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={MOTION_FAST}
         title={reason ? `${label} (${value}) · ${reason}` : meta ? `${label} · ${meta}` : label}
         className={cn(
-          "inline-flex max-w-[260px] items-center gap-1 rounded border px-1.5 py-px text-[12px]/5 font-medium select-none",
+          "inline-flex min-w-0 max-w-[260px] items-center gap-1 rounded border px-1.5 py-px max-[320px]:flex-wrap text-[12px]/5 font-medium select-none",
           invalid
             ? "border-danger/35 bg-danger-soft text-danger"
             : "border-hairline bg-elevated text-primary",
         )}
       >
         <Icon className={cn("size-3 shrink-0", invalid ? "text-danger" : "text-secondary")} aria-hidden="true" />
-        <span className={cn("truncate", status === "missing" && "line-through")}>@{label}</span>
+        <span className={cn("truncate max-[320px]:whitespace-normal max-[320px]:[overflow-wrap:anywhere]", status === "missing" && "line-through")}>@{label}</span>
         <span className={cn("shrink-0 text-[10px] font-normal", invalid ? "text-danger" : "text-secondary")}>
           {tag}
         </span>
@@ -92,7 +98,7 @@ function ExecutionMentionChip({
             event.stopPropagation();
             onDelete();
           }}
-          className="inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded-sm text-secondary hover:bg-hover hover:text-primary"
+          className="inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-secondary hover:bg-hover hover:text-primary"
         >
           <X className="size-2.5" aria-hidden="true" />
         </button>
@@ -103,7 +109,7 @@ function ExecutionMentionChip({
 
 export const ThreadPreviewContext = createContext<ReadonlyMap<string, ThreadReferenceResult> | null>(null);
 
-function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
+function ComposerChipNodeView({ node, deleteNode, editor }: NodeViewProps) {
   const { threadKey } = useContext(MarkdownLinks);
   const previews = useContext(ThreadPreviewContext);
   const rawKind = node.attrs.kind;
@@ -137,7 +143,11 @@ function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
           : "file";
 
   if (kind === "thread") {
-    const props = { label, value, meta, status };
+    const props = { label, value, meta, status, remove() {
+      if (!editor.isEditable) return;
+      deleteNode();
+      editor.view.focus();
+    } };
     if (previews) {
       const preview = previews.get(value);
       return <ThreadChip {...props} preview={preview} status={status === "unavailable" ? status : preview?.status ?? "unavailable"} />;
@@ -165,13 +175,13 @@ function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
   );
 }
 
-type ChipProps = { label: string; value: string; meta: string | undefined; status: string };
+type ChipProps = { label: string; value: string; meta: string | undefined; status: string; remove: () => void };
 
 function CheckedChip({ target, ...props }: ChipProps & { target: string }) {
   const { t } = useTranslation("workbench");
   const query = useReference(target, props.value);
-  const ref = query.data;
-  return <ThreadChip {...props} target={target} status={ref?.status ?? props.status}
+  const ref = query.isSuccess ? query.data : undefined;
+  return <ThreadChip {...props} {...(ref && { target })} status={ref?.status ?? props.status}
     label={ref && ref.status !== "unavailable" ? [ref.projectName ?? t("freeReference"), ref.title].join(" · ") : props.label} />;
 }
 
@@ -230,27 +240,30 @@ function LivePreview({ target, value }: { target: string; value: string }) {
 function PreviewContent({ preview }: { preview: ThreadReferenceResult }) {
   const { t } = useTranslation("workbench");
   const unavailable = preview.status === "unavailable";
+  const { projectHint } = useContext(MarkdownLinks);
   const excerpt = unavailable ? undefined : preview.messages?.findLast(item => item.role === "user" && item.text.trim())?.text.trim();
   return (
     <span className="min-w-0 [overflow-wrap:anywhere]">
-      <span className="block font-medium">{unavailable ? t("referenceUnavailable") : preview.title}</span>
+      <span className="block font-medium">{unavailable ? t("referenceUnavailable") : [projectHint?.(preview.threadId), preview.title].filter(Boolean).join(" · ")}</span>
       <span className="mt-1 block text-secondary">
-        {unavailable ? t("referenceWarning") : excerpt || t("referencePreviewEmpty")}
+        {unavailable ? t("referencePreviewUnavailable") : excerpt || t("referencePreviewEmpty")}
       </span>
     </span>
   );
 }
 
-function ThreadChip({ label, value, status, meta, preview, target }: ChipProps & {
+function ThreadChip({ label, value, status, meta, preview, target, remove }: ChipProps & {
   preview?: ThreadReferenceResult | undefined;
   target?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const interactive = !!preview || !!target || status === "unavailable";
+  const draft = !preview && !target && status !== "unavailable";
   const { t } = useTranslation("workbench");
   const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
-  if (source) label = source.title;
-  if (status === "unavailable") label = t("referenceUnavailable");
+  const { projectHint } = useContext(MarkdownLinks);
+  const hint = status !== "unavailable" ? projectHint?.(value) : undefined;
+  const title = status === "unavailable" ? t("referenceUnavailable") : source?.title ?? label;
+  label = hint ? `${hint} · ${title}` : title;
   if (status === "archived") meta = t("referenceArchived");
   const unavailable = status === "unavailable";
   const archived = status === "archived";
@@ -260,29 +273,41 @@ function ThreadChip({ label, value, status, meta, preview, target }: ChipProps &
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={MOTION_FAST}
-        tabIndex={interactive ? 0 : undefined}
-        title={interactive ? undefined : unavailable ? label : value ? `${label} (${value})` : label}
+        tabIndex={0}
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing || (event.key !== "Backspace" && event.key !== "Delete")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          remove();
+        }}
         className={cn(
           "inline-flex max-w-[260px] items-center gap-1 rounded px-1 py-px text-[13px]/5 font-medium select-none focus-visible:outline-2 focus-visible:outline-accent",
           unavailable ? "bg-danger/10 text-danger line-through" : "bg-accent/10 text-accent",
         )}
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{label}</span>
-        {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">· {meta}</span>}
+        <span className={hint ? "min-w-0" : "contents"}>
+          {hint ? <span className="block whitespace-normal [overflow-wrap:anywhere]">
+            {hint} · <span className="inline-block max-w-full truncate align-bottom">{title}</span>
+          </span> : <span className="truncate">{title}</span>}
+          {draft && <span className="shrink-0 text-xs font-normal text-secondary">{!hint && "· "}{t("referenceCheckAtSend")}</span>}
+          {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">{!hint && "· "}{meta}</span>}
+        </span>
       </m.span>
   );
   return (
-    <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
-      {interactive ? (
-        <Tooltip side="top" className="max-w-[min(22rem,90vw)] px-3 py-2" onOpenChange={setOpen} content={
-          unavailable ? <PreviewContent preview={{ status: "unavailable" }} />
-            : preview ? <PreviewContent preview={preview} />
-            : open && target ? <LivePreview target={target} value={value} /> : null
-        }>
-          {chip}
-        </Tooltip>
-      ) : chip}
+    <NodeViewWrapper as="span" className="mx-0.5 inline-flex max-w-[calc(100%-4px)] align-baseline">
+      <Tooltip side="top" className="max-w-[min(22rem,90vw)] px-3 py-2" onOpenChange={setOpen} content={
+        unavailable ? <PreviewContent preview={{ status: "unavailable" }} />
+          : draft ? <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="block font-medium">{label}</span>
+            <span className="mt-1 block text-secondary">{t("referenceCheckAtSend")}</span>
+          </span>
+          : preview ? <PreviewContent preview={preview} />
+          : open && target ? <LivePreview target={target} value={value} /> : null
+      }>
+        {chip}
+      </Tooltip>
     </NodeViewWrapper>
   );
 }
