@@ -44,7 +44,7 @@ export function OriginalRun({ source, onDenied, children }: {
   const { t } = useTranslation("workbench");
   const session = useId();
   const query = useQuery({
-    queryKey: ["original-member", session, source],
+    queryKey: ["original-member", source.parentId, session, source],
     queryFn: ({ signal }) => readVisit(source, signal),
     enabled: query => query.state.data !== null && query.state.data !== "denied",
     gcTime: 0, retry: false, refetchInterval: 3000,

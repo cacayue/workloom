@@ -110,6 +110,10 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       const panels = useRightPanelStore.getState();
       const invalidated = new Set(event.invalidated);
       for (const id of invalidated) {
+        // The index reports the readable parent, never the denied child. Drop stale data before rechecking access.
+        for (const kind of ["delegation-members", "delegation-member-detail", "delegation-result", "original-member"]) {
+          void client.resetQueries({ queryKey: [kind, id] });
+        }
         client.removeQueries({ queryKey: ["workspace-file", id] });
         client.removeQueries({ queryKey: ["inspector-member-binding", id] });
       }
