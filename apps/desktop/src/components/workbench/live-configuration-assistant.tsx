@@ -70,13 +70,23 @@ export function useConfigurationAssistant({
             note: result.note + (result.missingRole ? t("assistMissing") + result.missingRole : "") };
         }
         const skills = [...snapshot.skills ?? []];
-        for (const name of result.addSkills ?? []) {
+        const ambiguous: string[] = [];
+        for (const name of new Set(result.addSkills)) {
           const matches = skillsForTarget.filter(s => s.name === name);
-          if (matches.length !== 1) throw new Error(stale);
+          if (!matches.length) throw new Error(stale);
+          // The assistant returns names only. Never guess between different skill sources.
+          if (matches.length > 1) {
+            ambiguous.push(name);
+            continue;
+          }
           const ref = presetSkillRef(matches[0]!, cwd);
           if (!skills.some(s => sameSkill(s, ref))) skills.push(ref);
         }
-        return { patch: { ...patch, ...(result.prompt && { prompt: result.prompt }), ...(result.addSkills?.length && { skills }) } };
+        const added = skills.length > (snapshot.skills?.length ?? 0);
+        return {
+          patch: { ...patch, ...(result.prompt && { prompt: result.prompt }), ...(added && { skills }) },
+          ...(ambiguous.length && { note: t("assistAmbiguousSkills", { names: ambiguous.join(", ") }) }),
+        };
       }}>
       {(reading || !!sourceThreads?.length) && <ConfigurationSource nested={nested} reading={reading} read={read}>
         <ConversationSource sources={sourceThreads ?? []} />
