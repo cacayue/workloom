@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/704
 ---
 
@@ -11,15 +11,15 @@ ref: https://github.com/cacayue/workloom/issues/704
 
 ## 验收标准
 
-- [ ] 宽屏父子并排，窄屏逐层回焦；请求换代不误批，切换不串稿。
-- [ ] 检视三组按需打开，输入区直选角色和团队，全局用量按线程筛选。
+- [x] 宽屏父子并排，窄屏逐层回焦；请求换代不误批，切换不串稿。
+- [x] 检视三组按需打开，输入区直选角色和团队，全局用量按线程筛选。
 - [x] 用户签认 31f87f95：「可以，按照这个方案接入正式业务，继续推进。」
 
 ## 执行步骤（Tasks）
 
 - [x] 实现隔离候选并自验，交用户签认。
 - [x] 接入正式桌面，连接隔离 Host 自验。
-- [ ] 主线程独立复验后交付。
+- [x] 主线程独立复验后交付。
 
 ## 验收证据
 
@@ -71,7 +71,7 @@ ref: https://github.com/cacayue/workloom/issues/704
 - 拒绝后 safd：Parallel 正文一次；Prefer Queue 和 No Steer 各进入待发队列一条。两条队列调序、拉回编辑、保存后恢复原稿、取消排队、立即插话均操作读回。
 - 窄屏父稿 540 字恢复选区 89、滚动 201 px，成员恢复选区「稿」。宽屏检视中继续编辑主稿。1440×900、400×900 双主题默认页无横向溢出或页面错误，宽屏深色主区 axe 无违规。Token、快检与构建通过。
 
-### 正式桌面 · 待独立复验
+### 正式桌面 · 实施自验
 
 用户签认第六版后接线。里程碑较 e373916f 新增 #703 文档调整，无代码交叉。原草稿布局及直接调用方迁至 [ConversationPane](../../apps/desktop/src/features/thread/conversation/ConversationPane.tsx)，位于 thread 内避免反向依赖。正式父子和 Story 共用视口、消息流、请求、队列、输入；正式成员由 [MemberFollowUpPane](../../apps/desktop/src/components/workbench/member-follow-up-pane.tsx) 读取线程、能力与权限，复用 Host 追问、队列、响应、中断和取消命令。未引入演示回执。
 
@@ -87,4 +87,10 @@ ref: https://github.com/cacayue/workloom/issues/704
 
 父子均改用 UnifiedComposer 的 editor.queueTray。成员通过 Portal 保留运行检视上下文，移除入队后强制滚底；无编辑权的成员只展示原有只读信息，历史任务不显示当前队列。移除父区旧 ReviewQueue 出口。
 
-生产桌面连接隔离 Host 355597c7-3a37-4e53-b99f-a3fbcf344c27，本地协议回放。上翻后中断，1440×900 和 400×900 分别只有一个成员继续按钮，y=636.5 / 638.5，编辑器均 y=727.5。点击继续，成员收到对应排队文本，保留 B-draft；暂停至恢复 scrollTop 分别保持 31627 / 18671。父对话上翻后继续 y=666.5，恢复请求命中父线程，P-draft 保留。快检与 desktop 生产构建通过。截图及日志：Workloom/704/tray/index.html，待主线程独验。
+生产桌面连接隔离 Host 355597c7-3a37-4e53-b99f-a3fbcf344c27，本地协议回放。上翻后中断，1440×900 和 400×900 分别只有一个成员继续按钮，y=636.5 / 638.5，编辑器均 y=727.5。点击继续，成员收到对应排队文本，保留 B-draft；暂停至恢复 scrollTop 分别保持 31627 / 18671。父对话上翻后继续 y=666.5，恢复请求命中父线程，P-draft 保留。快检与 desktop 生产构建通过。截图及日志：Workloom/704/tray/index.html。
+
+### 正式桌面独立复验 · 通过
+
+13a3ca84 的父子并发、停止目标、审批换代及草稿隔离通过。修正后的 c29b3c90 在打包 Electron 宽窄屏上翻后，父子队列均可见；继续派发保留草稿和阅读位置。真实隔离 Host 撤权后拒绝恢复请求（404），界面刷新前约 1.8 秒时仍显示旧内容，刷新后隐藏历史、队列与操作。重新授权并重试后，原队列仅派发一次。未调用付费模型。
+
+六项全检、43 文件 436 项测试通过。原树早期测试受独验目录依赖链接及 Vitest 模块缓存影响，恢复本地链接、隔离旧缓存后通过。证据：本机 Workloom/704/ind-c29b3c90/index.html、tray/full-c29.log 和 tray/tests-c29.log。
