@@ -1,3 +1,4 @@
+import { useReadingSelection } from "./reading-selection";
 import { OutputScope } from "./latest-process";
 import { readingFontFamily } from "./reading-fonts";
 import { RunReviewOutlet } from "@/lib/review-slots";
@@ -93,6 +94,7 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
   const pendingMessage = !denied && offset === undefined ? props.pendingMessage : undefined;
   const turns = useTurnSummaries(denied ? undefined : tail, denied ? null : props.live);
   const ready = !!snapshot;
+  useReadingSelection(view, threadId, ready);
   const { reading, record, holdReadingPosition, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, pendingMessage?.runId, offset === undefined);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const target = useRef<string | null>(null);

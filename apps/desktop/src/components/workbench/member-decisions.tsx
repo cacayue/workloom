@@ -1,3 +1,4 @@
+import { taskSourceLabel } from "@/features/thread/member-projection";
 import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { memberTabId, useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
@@ -34,7 +35,6 @@ type Task = DelegationSummary;
 type Entry = { thread: string; request: PendingRequest; task?: Task };
 const identity = ({ thread, request }: Entry) => JSON.stringify([thread, request.attemptId, request.id]);
 const version = (entry: Entry) => JSON.stringify([identity(entry), entry.task?.id, entry.task?.boundRunId, entry.request]);
-const name = (task: Task) => task.title || task.role || task.handle;
 type Outcome =
   | "checking" | "pending" | "gone" | "replaced" | "unverified"
   | "sending" | "expired" | "missing" | "unknown"
@@ -110,6 +110,8 @@ function Workspace(props: WorkspaceProps) {
     tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+  const name = (task: Task) => taskSourceLabel(task, ordered);
 
   // Index authoritative Host durable decision records strictly by (threadId, attemptId, requestId).
   const durableByIdentity = new Map<string, { decision: RuntimeRequestDecisionRecord; task?: Task }>();
@@ -437,7 +439,7 @@ function Workspace(props: WorkspaceProps) {
             shell.results?.[task.id]?.delegationId === task.id && shell.results[task.id]?.body &&
             <details key={JSON.stringify([task.id, peer.id])}>
               <summary className="cursor-pointer">{t("decisionCompare")}</summary>
-              <MemberTaskLink task={peer} name={name(peer)} inspect={inspect} />
+              <MemberTaskLink task={peer} name={peer.title || peer.role || peer.handle} inspect={inspect} />
               <p data-i18n-preserve className="whitespace-pre-wrap break-words">{comparison.body}</p>
             </details>}
           {ordered.filter(other => other.childThreadId === task.childThreadId && other.id !== task.id).map(other =>

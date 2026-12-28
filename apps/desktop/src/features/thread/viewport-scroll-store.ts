@@ -1,3 +1,4 @@
+import { clearReadingSelection } from "./reading-selection";
 import { historyOwner } from "./history-owner";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -25,6 +26,7 @@ const initial: Reading = {
 const useReadings = create(() => new Map<string, Reading>());
 
 export function clearReading(id: string) {
+  clearReadingSelection(id);
   const states = new Map(useReadings.getState());
   if (states.delete(id)) useReadings.setState(states, true);
 }

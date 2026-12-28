@@ -26,7 +26,9 @@ export function ProviderSetup({ instance, onConfigure }: { instance?: ServerProv
     if (onConfigure) return onConfigure();
     origin.current = event.currentTarget;
     useUiStore.getState().openSettings({ section: "providers" });
-  }}>{instance?.enabled && !instance.installed ? t("inputLocate", { name: instance.displayName ?? instance.instanceId }) : t("inputProvider")}</Button>;
+  }}>{instance?.enabled && !instance.installed
+    ? t(instance.status === "error" ? "inputCliFailed" : "inputLocate", { name: instance.displayName ?? instance.instanceId })
+    : t("inputProvider")}</Button>;
 }
 
 const labels = { "read-only": "runtimeRead", "approval-required": "runtimeAsk", "auto-accept-edits": "runtimeEdit", auto: "runtimeAuto", "full-access": "runtimeFull" } as const;

@@ -79,6 +79,7 @@ function TaskRow({
   const identity = identityByChild?.get(task.childThreadId);
   const title = identity?.displayName ?? task.title ?? task.role ?? task.handle;
   const disambiguator = identity?.disambiguator;
+  const stopTitle = identity?.duplicated ? `${task.handle} · ${title}` : title;
   const unread = unreadByChild?.[task.childThreadId] ?? 0;
   const isOpen = activeMemberChildId === task.childThreadId;
   const busy = cancellingIds.has(task.id);
@@ -122,7 +123,7 @@ function TaskRow({
           <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
         </button>
         {onCancel && isDelegationActive(task.status) && (
-          <Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title })} title={t("delegationCancel")}
+          <Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title: stopTitle })} title={identity?.duplicated ? t("delegationStop", { title: stopTitle }) : t("delegationCancel")}
             onClick={() => onCancel(task.id)}><CircleStop aria-hidden="true" /></Button>
         )}
       </div>
