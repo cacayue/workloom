@@ -278,6 +278,11 @@ const threadSnapshotSchema = z.object({
   // Last per-Thread sequence in this read view; zero before any changes.
   throughSeq: sequence,
   inputs: z.array(threadInputSchema).exactOptional(),
+  pendingForks: z.array(z.object({ runId: segmentId, targetId: z.uuid(), failed: z.boolean() })).exactOptional(),
+  branchHistory: z.object({
+    messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string() })),
+    incomplete: z.boolean(),
+  }).exactOptional(),
   systemMarkers: z.array(z.object({ seq: sequence, marker })).exactOptional(),
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),

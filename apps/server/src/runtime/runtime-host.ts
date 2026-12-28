@@ -51,7 +51,7 @@ import { createSendMessageUseCase } from "./send-message.ts";
 import { DelegationScopeError, resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
 import { createTargetResolver } from "./target-resolution.ts";
 import { createWorkspace } from "./workspace.ts";
-import { createThreadRead } from "./thread-read.ts";
+import { createThreadRead, readBranchHistory } from "./thread-read.ts";
 
 function normalizeCommandFragments<T extends SendCommandInput>(command: T, operation: "launch" | "send"): T {
   let next = command;
@@ -834,6 +834,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const source = readStore.snapshot(threadId);
       if (!source) throw new RuntimeError("Thread:NotFound");
       if (source.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
+      const binding = workspaceStore.readBinding(threadId, "send");
       const existing = readStore.snapshot(targetThreadId);
       if (existing) {
         if (existing.systemMarkers?.some(({ marker }) => marker.markerKind === "branchOrigin" && marker.threadId === threadId && marker.runId === runId))
@@ -846,7 +847,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!("finishedAt" in run) || attempt?.native.kind !== "terminal" || !attempt.providerThreadId || !run.firstContext)
         return { kind: "blocked", reason: "no_terminal_turn" } as const;
       const context = run.firstContext;
-      const binding = workspaceStore.readBinding(threadId, "send");
       if (binding.binding.projectId !== context.projectId || binding.binding.worktreeId !== context.worktreeId) throw new RuntimeError("Runtime:ThreadBindingChanged");
       if (context.projectId === null) await resolveScratchDirectory(context.policy.runtimeMode, context.policy.cwd);
       else {
@@ -855,13 +855,45 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       const adapter = await Effect.runPromise(resolveAdapter(attempt.instanceId));
       if (!(await Effect.runPromise(adapter.getCapabilities())).supportsFork) return { kind: "blocked", reason: "unsupported" } as const;
+      if (attempt.instanceId !== context.selection.instanceId || !attempt.native.turnId)
+        return { kind: "blocked", reason: "no_terminal_turn" } as const;
       const input = { threadId, targetThreadId, providerThreadId: attempt.providerThreadId, keepThroughTurnId: attempt.native.turnId };
-      const nativeId = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-        const session = yield* adapter.openSession(context);
-        return session.forkThread ? yield* session.forkThread(input) : null;
-      })).pipe(Effect.timeout("30 seconds")));
-      if (!nativeId) return { kind: "blocked", reason: "unsupported" } as const;
-      requireOpen();
+      const checkAccess = async () => {
+        await checkLocalRead(threadId, targetThreadId);
+        const current = workspaceStore.readBinding(threadId, "send");
+        if (current.binding.projectId !== context.projectId || current.binding.worktreeId !== context.worktreeId)
+          throw new RuntimeError("Runtime:ThreadBindingChanged");
+      };
+      await checkAccess();
+      const claim = workspaceStore.claimFork({ sourceId: threadId, runId, targetId: targetThreadId,
+        attemptId: attempt.id, instanceId: attempt.instanceId, driver: adapter.driverKind,
+        providerThreadId: input.providerThreadId, turnId: input.keepThroughTurnId });
+      const unknown = { kind: "blocked", reason: "unknown" } as const;
+      if (!claim.fresh && claim.failure) return { kind: "blocked", reason: claim.failure } as const;
+      let nativeId = claim.fresh ? null : claim.nativeId;
+      if (claim.fresh) {
+        let dispatched = false;
+        const result = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+          const session = yield* adapter.openSession(context);
+          if (!session.forkThread) return { failure: "unsupported" } as const;
+          yield* Effect.promise(checkAccess);
+          dispatched = true;
+          const id = yield* session.forkThread(input).pipe(Effect.catch(error => Effect.succeed(error.dispatchDecision
+            ? { failure: error.dispatchDecision } : undefined)));
+          if (typeof id !== "string") return id;
+          // Save the validated native return before session cleanup or local registration.
+          if (!id || id === input.providerThreadId) return undefined;
+          workspaceStore.confirmFork(targetThreadId, id);
+          return id;
+        })).pipe(Effect.timeout("30 seconds"))).catch(() => dispatched ? undefined : { failure: "notSent" } as const);
+        if (result && typeof result !== "string") {
+          workspaceStore.rejectFork(targetThreadId, result.failure);
+          return { kind: "blocked", reason: result.failure } as const;
+        }
+        nativeId = result ?? null;
+      }
+      if (!nativeId) return unknown;
+      await checkAccess();
       return { kind: "created", thread: workspaceStore.recordFork(threadId, runId, source.runs.indexOf(run) + 1, targetThreadId, nativeId, context, now()) } as const;
     }
     async function validateManagedSelection(
@@ -1158,8 +1190,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         gitOverview: workspace.gitOverview, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
       },
       async forkFromRun(threadId: string, runId: string, targetThreadId: string) {
-        await authorizeMutation(threadId);
-        await authorizeMutation(targetThreadId);
+        await checkLocalRead(threadId, targetThreadId);
         const pending = forks.get(targetThreadId);
         if (pending) {
           if (pending.threadId !== threadId || pending.runId !== runId) throw new RuntimeError("Thread:AlreadyExists");
@@ -1334,10 +1365,21 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         async snapshot(...args: Parameters<typeof threadRead.snapshot>) {
           const [id] = args;
           try { await authorizeLocalRead(id); } catch { return null; }
-          const result = await threadRead.snapshot(...args);
+          let result = await threadRead.snapshot(...args);
           const items = result?.delegations?.items ?? [];
           const allowed = await readableIds(items.map(item => item.childThreadId));
           try { await authorizeLocalRead(id); } catch { return null; }
+          if (result?.history && !result.attempts.length && !result.runs.length && !result.totalRuns) {
+            const origin = result.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
+            if (origin?.markerKind === "branchOrigin") {
+              const { threadId: sourceId, runId } = origin;
+              try { await checkLocalRead(id, sourceId); }
+              catch { return result; }
+              const maxEventRowId = workspaceStore.forkBoundary(id, sourceId, runId);
+              const branchHistory = maxEventRowId && readBranchHistory(readStore, { sourceId, runId, maxEventRowId });
+              if (branchHistory) result = { ...result, branchHistory };
+            }
+          }
           if (result?.delegations && items.some(item => !allowed.has(item.childThreadId))) {
             const visible = items.filter(item => allowed.has(item.childThreadId));
             return { ...result, delegations: { ...result.delegations, items: visible },

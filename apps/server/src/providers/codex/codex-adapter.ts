@@ -276,7 +276,7 @@ const makeSessionRuntime = (options: {
         approvalsReviewer: options.policy.approvalsReviewer,
         approvalPolicy: options.policy.approvalPolicy, sandbox: options.policy.sandbox, model: activeSelection.model,
       }).pipe(Effect.mapError(toProviderSessionError), Effect.flatMap(({ thread }) =>
-        thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
+        thread.id.trim().length > 0 && thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
           ? Effect.succeed(thread.id)
           : Effect.fail(codexSessionError("codex.fork_boundary", { message: "Fork did not confirm the requested last turn" })))),
       applyModelSelection: ({ selection }) => Effect.sync(() => {

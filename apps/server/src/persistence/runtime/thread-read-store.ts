@@ -20,7 +20,7 @@ import { and, or, desc, eq, getColumns, gt, inArray, isNotNull, isNull, max, min
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { conversationMessages, conversationTools, conversationDeletions, attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { forkIntents, conversationMessages, conversationTools, conversationDeletions, attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -220,6 +220,10 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const evidence = readAttempts(db, threadId, ids);
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId, ids)).map(([id, items]) => [id, [...items.values()]]));
       const plansByAttempt = planProjection(db, threadId, ids);
+      const pendingForks = db.select({ runId: forkIntents.runId, targetId: forkIntents.targetId,
+        failed: sql<boolean>`${forkIntents.failure} is not null`.mapWith(Boolean) })
+        .from(forkIntents).where(and(eq(forkIntents.sourceId, threadId), isNull(forkIntents.recordedAt)))
+        .orderBy(sql`rowid`).all();
       const requestDecisions = requestDecisionProjection(db, threadId, ids);
       const requestReviews = requestReviewProjection(db, threadId, ids);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
@@ -283,6 +287,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         systemMarkers,
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
         ...(Object.keys(plansByAttempt).length && { plansByAttempt }),
+        ...(pendingForks.length && { pendingForks }),
         ...(requestDecisions.length && { requestDecisions }),
         ...(requestReviews.length && { requestReviews }),
         thread: threadSummary(db, row), attempts: evidence,
