@@ -1,3 +1,4 @@
+import { isActiveRunStatus } from "./run-activity";
 import { heldRunId } from "@/lib/thread-status";
 import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
@@ -313,7 +314,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const [entryRunId] = useState(() => {
     const draft = useDraftStore.getState().threadInputs[threadId];
     const command = draft?.pendingCommand;
-    return (run.status === "queued" || run.status === "running") && command &&
+    return isActiveRunStatus(run.status) && command &&
       command.commandId === draft?.pendingMessage?.runId && input?.prompt === command.prompt
       ? command.commandId : run.id;
   });

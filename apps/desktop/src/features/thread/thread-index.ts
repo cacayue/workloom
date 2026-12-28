@@ -1,3 +1,4 @@
+import { invalidateUsage } from "@/api/usage-query";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { clearReading } from "./viewport-scroll-store";
 import { clearView, currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
@@ -45,6 +46,10 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
   return [...unique.values()];
 }
 
+function receiveSummary(row: ThreadSummary, previous: ThreadSummary | undefined) {
+  return resolveTarget(previous && previous.updatedAt > row.updatedAt ? previous : row);
+}
+
 export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSummary) => void) {
   const { t } = useTranslation("workbench");
   const [listedThreads, setThreads] = useState<readonly ThreadSummary[]>();
@@ -56,7 +61,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     clearReading(id);
     useRightPanelStore.getState().removeThread(id);
     listed.current.delete(id);
-    void client.invalidateQueries({ queryKey: apiQuery.usage.summary.key() });
+    void invalidateUsage(client);
   }, [client]);
   const pendingLifecycle = useRef(new Set<string>());
   const lifecycleSeq = useRef(new Map<string, number>());
@@ -91,7 +96,10 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }), []);
   const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent, revoked: Set<string>) => {
     if (event.type === "threads.snapshot") {
-      setThreads(mergeThreads(event.threads.map(resolveTarget)));
+      setThreads(rows => {
+        const previous = new Map(rows?.map(row => [row.id, row]));
+        return mergeThreads(event.threads.map(row => receiveSummary(row, previous.get(row.id))));
+      });
       setError(null);
       const byId = new Map(event.threads.map(row => [row.id, row]));
       for (const id of listed.current) if (!byId.has(id)) {
@@ -119,7 +127,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       });
     } else if (event.type === "thread.upserted") {
       listed.current.add(event.thread.id);
-      setThreads(rows => mergeThreads([resolveTarget(event.thread), ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
+      setThreads(rows => mergeThreads([receiveSummary(event.thread, rows?.find(row => row.id === event.thread.id)), ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
       if (!event.thread.archivedAt) {
         setLifecycleErrors(prev => {
           if (prev[event.thread.id]?.action !== "delete") return prev;
@@ -151,6 +159,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         if (stream !== source) return;
         stream.onerror = null;
         stream.close();
+        source = undefined;
         setError(error);
         clearTimeout(timer);
         timer = setTimeout(connect, 1000);

@@ -29,7 +29,7 @@ import {
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
 import { noRestrictedReads, useRightPanelStore } from "@/stores/right-panel-store";
-import { formatApiFailure } from "@/features/thread/thread-failure";
+import { formatApiFailure, isThreadRevoked } from "@/features/thread/thread-failure";
 import { isAccessDenied, isMemberDetailDenied, isMemberReadRejected } from "@/api/member-access";
 import { clearView, currentThread, getView, useThreadView } from "@/features/thread/thread-store";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
@@ -50,7 +50,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const revoke = useCallback((id: string) => {
     if (threadId) useRightPanelStore.getState().revokeThreadRead(threadId, id);
   }, [threadId]);
-  const parentDenied = !!threadId && (restricted.has(threadId) || isAccessDenied(stream.error?.cause));
+  const parentDenied = !!threadId && (restricted.has(threadId) || isThreadRevoked(stream.error?.cause));
   useEffect(() => {
     for (const id of restricted.keys()) clearView(id, client);
   }, [restricted, client]);
@@ -269,7 +269,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   })) });
   useLayoutEffect(() => {
     if (!active) return;
-    if (member && (detailDenied || isAccessDenied(child.error?.cause) || isMemberReadRejected(result.error))) revoke(member);
+    if (member && (detailDenied || isThreadRevoked(child.error?.cause) || isMemberReadRejected(result.error))) revoke(member);
     deliveryQueries.forEach((item, index) => {
       const task = deliveries[index];
       if (task && isMemberReadRejected(item.error)) revoke(task.childThreadId);

@@ -1,8 +1,7 @@
 import { prepareReadingFonts } from "@/features/thread/reading-fonts";
 import { ConversationReadFeedback } from "@/features/thread/conversation-read-feedback";
 import { ThreadAccessRecheckError } from "@/features/thread/api";
-import { isAccessDenied } from "@/api/member-access";
-import { isThreadNotFound } from "@/features/thread/thread-failure";
+import { isThreadRevoked } from "@/features/thread/thread-failure";
 import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
@@ -443,7 +442,7 @@ export function WorkbenchShell() {
               <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
                 {(admission.pending || admission.error) && <div className="mx-auto max-w-[760px] p-4">
                   <ConversationReadFeedback state={!admission.error ? { kind: "reading" }
-                    : isAccessDenied(admission.error.cause) || isThreadNotFound(admission.error.cause) ? { kind: "revoked" }
+                    : isThreadRevoked(admission.error.cause) ? { kind: "revoked" }
                     : { kind: "failed", stage: admission.error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: admission.retry }} />
                 </div>}
                 {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}

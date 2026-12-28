@@ -1,3 +1,4 @@
+import { runningRunId } from "@/features/thread/run-activity";
 import { useConversationEntries } from "./message-entry";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
 import { useThreadSettings } from "./thread-settings";
@@ -198,7 +199,7 @@ export function useConversationController({ model, actions, stream }: {
   }, [id, edit, staleEdit, pending, draft.prompt, draft.attachments, t]);
   const ctx = running?.firstContext;
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
-  const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running" && thread?.queueState !== "paused";
+  const steerReady = !!ctx && !!steerProvider?.supportsSteer && !!runningRunId(thread) && thread?.queueState !== "paused";
   const mainPresetId = localDraft ? (localDraft.mainPresetId ?? null) : null;
   function setMainPresetId(presetId: string | null, presetSelection?: ModelSelection) {
     if (!localDraft) return;

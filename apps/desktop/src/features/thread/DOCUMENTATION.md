@@ -1,6 +1,6 @@
 ---
 owner: apps/desktop/src/features/thread
-last_verified_at: 2026-12-22
+last_verified_at: 2026-12-28
 recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、run-inspection.tsx、live-run-inspection.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
 ---
 
@@ -17,6 +17,10 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 升级前的旧草稿可能只有主预设 ID 和本轮选择。匹配首发回执后，[草稿交接](draft-store.ts)按回执输入 ID 从 `snapshot.inputs[].mainPreset` 读取主预设记录（SQLite v15 结构化列，不再扫描系统事件标记），仅在项目可见的预设 ID 与更新时间均匹配时恢复模型及完整选项。旧记录没有保存默认权限，按当前项目和设置取默认值。无法确认版本时记录 `presetBaseline: null`，不从首轮推断模型，提示重新选择。延迟回执不替换另写的正文和选择。删除 Crew 时通过 `clearDeletedCrewMix(crewId)` 同步清理草稿与线程输入中的临时混搭绑定，同时保留输入区 `@Crew` 红色失效胶囊阻断发送，交由用户移除或替换。
 
 [草稿迁移](draft-transfer.ts) 只在用户确认后合并编辑态内容和侧栏偏好。先按 Host 的项目、工作树、对话和附件核对目标；新草稿重新分配预留 ID。待确认命令、审批、模型权限和原生会话不随文件迁入。冲突另存，不调用发送入口。
+
+[索引](thread-index.ts)按摘要更新时间接受行，完整列表决定哪些线程仍可见。[详情](thread-store.ts)按线程和 throughSeq 接收：相同序号的快照可以补全历史，增量必须前进，缺口重读。详情和列表不互借游标。项目范围内的洞察 404 只关闭当前读取；线程读取确认无权或线程已不存在时撤销线程视图。
+
+主对话和成员由[运行状态](run-activity.ts)区分排队与执行，只有执行中的原 Run 可插话。[恢复命令](resume-command.ts)按线程和请求保留结果。[右栏](../../stores/right-panel-store.ts)只持久化最近 30 个对象的导航信息，旧记录重建引用，不恢复预览正文。
 
 ## 依赖方向与外部契约
 

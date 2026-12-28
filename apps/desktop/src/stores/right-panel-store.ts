@@ -113,6 +113,47 @@ interface Store {
   removeThread(key: string): void;
 }
 
+// Persist navigation, never rendered content. Old windows may have stored whole tabs.
+function tabReference(tab: InspectorTab): InspectorTab | undefined {
+  if (!tab || typeof tab.id !== "string" || typeof tab.title !== "string") return;
+  const { title } = tab;
+  switch (tab.kind) {
+    case "browser": {
+      if (!tab.id.startsWith("browser:") || typeof tab.url !== "string" || !/^https?:\/\//i.test(tab.url)) return;
+      return { kind: tab.kind, id: tab.id, title, url: tab.url };
+    }
+    case "file": {
+      if (!tab.id.startsWith("file:") || typeof tab.path !== "string" || !tab.path) return;
+      const { path, sourceThreadId, originRunId, originTabId, staticPreview, revealLine, viewMode } = tab;
+      return { kind: tab.kind, id: tab.id, title, path, sourceThreadId, originRunId, originTabId,
+        staticPreview, revealLine, viewMode, format: inferInspectorFileFormat(path) };
+    }
+    case "member": {
+      if (!tab.childThreadId || !tab.id.startsWith("member:")) return;
+      const { childThreadId, delegationId, subtitle } = tab;
+      return { kind: tab.kind, id: tab.id, title, childThreadId, delegationId, subtitle };
+    }
+    case "diff": {
+      if (!tab.id.startsWith("diff:") || !["working", "branch", "turn"].includes(tab.scope) ||
+          (tab.scope === "turn" && !tab.runId)) return;
+      const { scope, runId, turnNumber, focusPath, viewMode } = tab;
+      return { kind: tab.kind, id: tab.id, title, scope, runId, turnNumber, focusPath, viewMode, revealRequestId: 0 };
+    }
+    case "run-review":
+      if (tab.id !== "run-review" || (tab.scope !== "thread" && !(tab.scope === "run" && tab.runId))) return;
+      return { kind: tab.kind, id: tab.id, title, scope: tab.scope, runId: tab.runId };
+  }
+}
+
+function panelReferences(byThreadId: Store["byThreadId"]) {
+  const entries = Object.entries(byThreadId).filter(([, panel]) => Array.isArray(panel?.tabs)).slice(-30);
+  return { byThreadId: Object.fromEntries(entries.map(([key, panel]) => {
+    const tabs = panel.tabs.map(tabReference).filter(tab => tab !== undefined);
+    const activeTabId = tabs.find(tab => tab.id === panel.activeTabId)?.id ?? tabs[0]?.id ?? null;
+    return [key, { open: panel.open === true, tabs, activeTabId }];
+  })) };
+}
+
 export const useRightPanelStore = create<Store>()(persist((set) => {
   const update = (key: string, change: (panel: Panel) => Panel) => set(state => {
     const entries = Object.entries(state.byThreadId).filter(([id]) => id !== key).slice(-29);
@@ -270,4 +311,12 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
       return { byThreadId: rest, restrictedReads };
     }),
   };
-}, { name: "workloom:right-panel:v1", partialize: state => ({ byThreadId: state.byThreadId }) }));
+}, {
+  name: "workloom:right-panel:v1",
+  version: 1,
+  migrate(stored, version) {
+    if (version !== 0) throw new Error("Unsupported right panel version");
+    return panelReferences((stored as Partial<Store>)?.byThreadId ?? {});
+  },
+  partialize: state => panelReferences(state.byThreadId),
+}));

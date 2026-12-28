@@ -1,3 +1,4 @@
+import { isActiveRunStatus } from "./run-activity";
 import { clearReadingSelection } from "./reading-selection";
 import { historyOwner } from "./history-owner";
 import { create } from "zustand";
@@ -347,7 +348,7 @@ export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined
       }
     }
     const loaded = snapshot.runs.map((run, index) => ({
-      runId: run.id, index: (snapshot.runsOffset ?? 0) + index + 1, status: run.status === "running" || run.status === "queued" ? "running" as const : "completed" as const,
+      runId: run.id, index: (snapshot.runsOffset ?? 0) + index + 1, status: isActiveRunStatus(run.status) ? "running" as const : "completed" as const,
       promptSummary: (prompts.get(run.inputId) ?? echoes.get(run.id))?.trimStart().slice(0, 100).split(/[。！？!?\n]/u, 1)[0] || run.id,
       answerSnippet: answers.get(run.id)?.trimStart().slice(0, 180) ?? "",
     }));

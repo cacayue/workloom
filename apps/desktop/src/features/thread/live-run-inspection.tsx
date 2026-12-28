@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ApiClientError } from "@/api/orpc-client";
+import { isDetailUnavailable } from "./thread-failure";
 import { Button } from "@/components/ui/button";
 import { RunReviewOutlet } from "@/lib/review-slots";
 import { useRightPanelStore } from "@/stores/right-panel-store";
@@ -95,7 +95,7 @@ async function readLocatedRun(threadId: string, source: Exclude<InspectionSource
     return { run, attempts, requests: snapshot.pendingRequests.filter(request =>
       request.kind === "approval" && request.attemptId === source.attemptId) };
   } catch (error) {
-    if (error instanceof ApiClientError && (error.status === 401 || error.status === 403 || error.status === 404)) return null;
+    if (isDetailUnavailable(error)) return null;
     throw error;
   }
 }
