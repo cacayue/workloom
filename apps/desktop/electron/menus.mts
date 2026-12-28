@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { Menu, nativeImage, Notification, Tray, type BrowserWindow } from "electron";
-import { menuCommandForKey, menuKeys, type DesktopCommand, type MenuCommand, type WindowState } from "../src/lib/desktop.ts";
+import { Menu, nativeImage, Notification, Tray, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
+import { menuKeys, type DesktopCommand, type MenuCommand, type WindowState } from "../src/lib/desktop.ts";
 
 export function nativeMenus(window: BrowserWindow, icon: string, restore: () => void, quit: () => void) {
   let zh = true;
@@ -8,18 +8,19 @@ export function nativeMenus(window: BrowserWindow, icon: string, restore: () => 
   let disposed = false;
   let probe = 0;
   const messages = new Set<Notification>();
-  // Let the renderer arbitrate these keys with the editor and IME. Other
-  // accelerators (including quit and close) remain native.
-  window.webContents.on("before-input-event", (_, input) => {
-    window.webContents.setIgnoreMenuShortcuts(input.control && !input.alt && !input.shift && !input.meta &&
-      !!menuCommandForKey(input.key, input.code));
-  });
   function send(command: DesktopCommand) {
     restore();
     window.webContents.send("desktop:menu", command);
   }
-  function item(command: MenuCommand, label: string) {
-    return { label, accelerator: "Ctrl+" + menuKeys[command], click: () => send(command) };
+  function item(command: MenuCommand, label: string): MenuItemConstructorOptions {
+    // Only the renderer can determine composition and focus at keydown.
+    // macOS does not support registerAccelerator, so reject accelerator clicks too.
+    return {
+      label, accelerator: "Ctrl+" + menuKeys[command], registerAccelerator: false,
+      click: (_item, _window, event) => {
+        if (!event.triggeredByAccelerator) send(command);
+      },
+    };
   }
   function language(chinese: boolean) {
     zh = chinese;
