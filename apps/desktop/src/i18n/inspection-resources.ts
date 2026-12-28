@@ -2,6 +2,7 @@ export const inspectionResources = {
   "zh-Hans": {
     policyThis: "本次",
     policyTitle: "本次请求权限",
+    policyNext: "下一条消息请求的权限",
     policyAsk: "需要时询问",
     policyWrite: "工作区可写 · 额外权限",
     policyUser: "由你审批",
@@ -213,6 +214,7 @@ export const inspectionResources = {
   en: {
     policyThis: "Request",
     policyTitle: "Requested access",
+    policyNext: "Requested access for the next message",
     policyAsk: "Ask when needed",
     policyWrite: "Workspace edits · Extra access",
     policyUser: "You approve",

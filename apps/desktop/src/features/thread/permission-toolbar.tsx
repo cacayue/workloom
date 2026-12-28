@@ -22,6 +22,7 @@ export function PermissionMenu(props: Props) {
     </ComposerControl>
   );
   const readonly = props.slots.find(slot => slot.id === props.selectedSlotId)?.readonly;
+  const title = t(previousMode && !props.contextDisabled ? "policyNext" : "policyTitle");
   const full = mode === "full-access" && allowed.includes(mode);
   const Icon = full ? ShieldAlert : Shield;
   const label = (value: RuntimeMode, short = false) => t(inputPermissionLabel(value, short));
@@ -56,8 +57,8 @@ export function PermissionMenu(props: Props) {
       </Menu.Trigger>
       <Menu.Portal>
         <ComposerPopupContent>{() => <Menu.Positioner side="top" align="end" sideOffset={6} className="z-20">
-          <Menu.Popup aria-label={t("policyTitle")} className={popoverSurfaceClass("max-h-[var(--available-height)] w-[min(292px,calc(100vw-24px))] overflow-auto p-1.5 text-[13px]")}>
-            <p className={caption}>{t("policyTitle")}</p>
+          <Menu.Popup aria-label={title} className={popoverSurfaceClass("max-h-[var(--available-height)] w-[min(292px,calc(100vw-24px))] overflow-auto p-1.5 text-[13px]")}>
+            <p className={caption}>{title}</p>
             {readonly && <p className={caption}>{t("readOnlySlot")}</p>}
             {!allowed.length && <p className={caption}>{unavailable ?? t("inputNoModes")}</p>}
             {baseline && (!supported.includes(baseline) || (readonly && baseline !== mode)) && <p className={caption}>{source} · {label(baseline)}</p>}
