@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: bugfix
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/683
 ---
 
 # 阅读、退出与返回后接着做
