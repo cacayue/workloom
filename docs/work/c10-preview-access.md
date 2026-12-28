@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/715
 ---
 
@@ -23,4 +23,8 @@ ref: https://github.com/cacayue/workloom/issues/715
 - 普通读取与交互预览对指向 Git 元数据的合成链接均返回 403；直接读取元数据 403，正常 HTML 和 .gitignore 200。
 - 隔离 Chrome 加载 desktop 构建，连接真实 Host，预置双项目文件标签。归档通知仅含目标会话；目标标签从 1 到 0，预览 iframe 移除，另一项目仍为 1。线程流重连后提示消失。
 - C07：已有受控 Provider 同一模型，归档启动返回 409 Runtime:WorktreeUnavailable，启动队列为空；恢复后返回 200，驱动收到对应任务。
-- 首次门禁 C12 提示可选键规范，改用 exactOptional 后 pnpm run check 六项通过，pnpm test 43 文件、436 项通过。下一步由主线程独立验收。
+- 首次门禁 C12 提示可选键规范，改用 exactOptional 后 pnpm run check 六项通过，pnpm test 43 文件、436 项通过。
+
+### 独立验收 · dac5a39b
+
+真实隔离 Host 22/22 通过。归档时受控模型收到零任务，恢复后同一模型可执行。归档、撤权和根变化后旧预览失效，新预览与无关项目正常。打包 Electron 44.10.1 确认只清目标标签和 iframe。桌面探针 7/8：渲染代理不转发定位专用头，返回 404 而非预期 403；核对正式 desktop:reveal 经 bridge 直连 Host，对应请求按策略返回 403。可变权限通过注入授权方验证。证据：Workloom/architecture-46/ind-715/report.md。
