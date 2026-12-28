@@ -7,6 +7,15 @@ import type {
 } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 
+// A receipt must keep the original task handle even after the member takes a follow-up.
+export function taskSourceLabel(task: DelegationSummary, siblings: readonly DelegationSummary[]) {
+  const title = task.title?.trim() || task.role?.trim();
+  if (!title || title === task.handle) return task.handle;
+  const shared = siblings.some(other => other.id !== task.id &&
+    (other.title?.trim() || other.role?.trim() || other.handle) === title);
+  return shared ? `${task.handle} · ${title}` : title;
+}
+
 export function resolveSelectedMember(
   members: readonly DelegationMemberSummary[],
   selectedId: string | undefined,

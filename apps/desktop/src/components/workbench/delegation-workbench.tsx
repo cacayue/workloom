@@ -18,6 +18,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
 import {
   computeMemberIdentityMeta,
+  taskSourceLabel,
   memberReuseStatusMessage,
   representativeTaskForMember,
   resolveSelectedMember,
@@ -134,7 +135,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       const key = requestKey(item);
       return <RuntimeRequestView key={key} saved={answers.get(key)}
         onDraft={value => setAnswers(previous => new Map(previous).set(key, value))}
-        source={task.title ?? task.role ?? task.handle} request={request}
+        source={taskSourceLabel(task, tasks)} request={request}
         onRespond={async answer => { await props.onRespond?.(task.childThreadId, request.id, answer); }} />;
     })}
   </RuntimeRequestDock>;
