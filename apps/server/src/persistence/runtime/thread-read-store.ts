@@ -110,20 +110,8 @@ const readStoreStmts = new WeakMap<DatabaseSync, {
   runsDescByThread: StatementSync;
   latestBindingByThread: StatementSync;
   childDelegationMode: StatementSync;
-  threadIndexSingle: StatementSync;
   listQueries: Map<string, StatementSync>;
 }>();
-
-type RawThreadIndexSingleRow = RawThreadRow & {
-  active_run_id: string | null;
-  active_run_status: string | null;
-  latest_run_id: string | null;
-  latest_run_status: Run["status"] | null;
-  latest_finished_at: string | null;
-  latest_error_code: string | null;
-  latest_error_message: string | null;
-  latest_context_json: string | null;
-};
 
 function getReadStoreStmts(client: DatabaseSync) {
   let cached = readStoreStmts.get(client);
@@ -140,16 +128,6 @@ function getReadStoreStmts(client: DatabaseSync) {
     ),
     childDelegationMode: client.prepare(
       `SELECT runtime_mode AS runtimeMode FROM delegations WHERE child_thread_id = ? AND parent_thread_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
-    ),
-    threadIndexSingle: client.prepare(
-      `SELECT t.id, t.project_id, t.worktree_id, t.parent_thread_id, t.collaboration_enabled, t.read_only, t.title, t.queue_state, t.queue_pause_reason, t.archived_at, t.settled_at, t.created_at, t.updated_at,
-        ar.id AS active_run_id, ar.status AS active_run_status,
-        lr.id AS latest_run_id, lr.status AS latest_run_status, lr.finished_at AS latest_finished_at,
-        lr.error_code AS latest_error_code, lr.error_message AS latest_error_message, lr.first_context_json AS latest_context_json
-       FROM threads t
-       LEFT JOIN runs ar ON ar.thread_id = t.id AND ar.status IN ('queued', 'running')
-       LEFT JOIN runs lr ON lr.id = (SELECT id FROM runs WHERE thread_id = t.id ORDER BY created_at DESC, id DESC LIMIT 1)
-       WHERE t.id = ? AND NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id = t.id)`,
     ),
     listQueries: new Map(),
   };
@@ -270,48 +248,6 @@ export function threadSummary(db: SqliteDb, row: ThreadRow): ThreadSummary {
   if (!row.readOnly || !row.parentThreadId) return thread;
   const child = stmts.childDelegationMode.get(row.id, row.parentThreadId) as RawDelegationModeRow | undefined;
   return { ...thread, canFollowUp: !!child, runtimeMode: child?.runtimeMode ?? "read-only" };
-}
-
-export function threadIndexSummary(db: SqliteDb, threadId: string): ThreadSummary | undefined {
-  const stmts = getReadStoreStmts(db.$client);
-  const raw = stmts.threadIndexSingle.get(threadId) as RawThreadIndexSingleRow | undefined;
-  if (!raw || raw.read_only === 1 || raw.parent_thread_id !== null) return undefined;
-  const row = mapThreadRow(raw);
-  const activeRun = raw.active_run_id && raw.active_run_status
-    ? { runId: raw.active_run_id, status: raw.active_run_status as typeof ACTIVE_RUN_STATUSES[number] }
-    : null;
-  if (!raw.latest_run_id || !raw.latest_run_status) {
-    return buildSummary(row, activeRun, undefined, undefined, undefined, stmts);
-  }
-  const latestRun: RawRunSummaryRow = {
-    id: raw.latest_run_id,
-    status: raw.latest_run_status,
-    finished_at: raw.latest_finished_at,
-    error_code: raw.latest_error_code,
-    error_message: raw.latest_error_message,
-    first_context_json: raw.latest_context_json,
-  };
-  let { latestCtx, matchedLocation } = extractContextAndLocation(
-    raw.latest_context_json,
-    row.projectId,
-    row.worktreeId,
-    undefined,
-    undefined,
-  );
-  if (!latestCtx || !matchedLocation) {
-    for (const run of stmts.runsDescByThread.iterate(row.id) as unknown as Iterable<RawRunSummaryRow>) {
-      if (run.id === latestRun.id) continue;
-      ({ latestCtx, matchedLocation } = extractContextAndLocation(
-        run.first_context_json,
-        row.projectId,
-        row.worktreeId,
-        latestCtx,
-        matchedLocation,
-      ));
-      if (latestCtx && matchedLocation) break;
-    }
-  }
-  return buildSummary(row, activeRun, latestRun, latestCtx, matchedLocation, stmts);
 }
 
 function isJsonRecord(value: unknown): value is Record<string, unknown> {

@@ -1019,23 +1019,19 @@ export function createDelegationStore(db: SqliteDb) {
       if (!rows.length) return result;
       const grouped = new Map<string, {
         activeChildIds: Set<string>;
-        seenBlocked: Set<string>;
         blockedAttempts: { childThreadId: string; boundAttemptId: string }[];
       }>();
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i]!;
         let bucket = grouped.get(row.parentThreadId);
         if (!bucket) {
-          bucket = { activeChildIds: new Set(), seenBlocked: new Set(), blockedAttempts: [] };
+          bucket = { activeChildIds: new Set(), blockedAttempts: [] };
           grouped.set(row.parentThreadId, bucket);
         }
         bucket.activeChildIds.add(row.childThreadId);
         if (row.status === "blocked" && row.boundAttemptId !== null) {
-          const blockedKey = `${row.childThreadId}\0${row.boundAttemptId}`;
-          if (!bucket.seenBlocked.has(blockedKey)) {
-            bucket.seenBlocked.add(blockedKey);
-            bucket.blockedAttempts.push({ childThreadId: row.childThreadId, boundAttemptId: row.boundAttemptId });
-          }
+          // Match baseline/detail pending request summation per delegation row (exclude only stale attempts and deletions).
+          bucket.blockedAttempts.push({ childThreadId: row.childThreadId, boundAttemptId: row.boundAttemptId });
         }
       }
       for (const [parentId, bucket] of grouped) {

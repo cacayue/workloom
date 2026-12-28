@@ -1,86 +1,56 @@
-import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { HistoryRound } from "@workloom/contracts";
 import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type AttemptPlanSnapshot, type ProposalResponseRecord, type RunTimelineEntry, type RuntimeRequestDecisionRecord, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, ne, eq, inArray, sql } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
 import { boardCursor } from "./board-cursor.ts";
-import { boardAccessCursors, delegations, threadEvents } from "./schema.ts";
-
-const threadEventStmts = new WeakMap<DatabaseSync, {
-  getClock: StatementSync;
-  getPreviousRun: StatementSync;
-  insertContinuityFact: StatementSync;
-  insertEvent: StatementSync;
-  insertEventAutoSeq: StatementSync;
-}>();
-
-function getThreadEventStmts(client: DatabaseSync) {
-  let cached = threadEventStmts.get(client);
-  if (cached) return cached;
-  cached = {
-    getClock: client.prepare("SELECT high_water AS value FROM thread_clocks WHERE thread_id = ?"),
-    getPreviousRun: client.prepare(
-      "SELECT id, first_context_json AS firstContextJson FROM runs WHERE thread_id = ? AND id <> ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
-    ),
-    insertContinuityFact: client.prepare(
-      "INSERT INTO continuity_facts(thread_id, seq, version, created_at, basis_json) VALUES(?, ?, ?, ?, ?)",
-    ),
-    insertEvent: client.prepare(
-      "INSERT INTO thread_events(thread_id, seq, event_type, run_id, attempt_id, payload_json, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
-    ),
-    insertEventAutoSeq: client.prepare(
-      "INSERT INTO thread_events(thread_id, seq, event_type, run_id, attempt_id, payload_json, created_at) VALUES(?, COALESCE((SELECT high_water FROM thread_clocks WHERE thread_id = ?), 0) + 1, ?, ?, ?, ?, ?)",
-    ),
-  };
-  threadEventStmts.set(client, cached);
-  return cached;
-}
+import { boardAccessCursors, delegations, runs, threadClocks, threadEvents, continuityFacts } from "./schema.ts";
 
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
 export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime, basis?: NonNullable<HistoryRound["continuity"]>["basis"]) {
-  const stmts = getThreadEventStmts(db.$client);
   if (change.kind === "runUpdated" && change.run.status === "queued" && change.run.firstContext) {
-    const previous = stmts.getPreviousRun.get(threadId, change.run.id) as { id: string; firstContextJson: string } | undefined;
-    if (previous) {
-      const previousContext = JSON.parse(previous.firstContextJson) as { selection: unknown; policy: unknown };
-      if (!isDeepStrictEqual(previousContext.selection, change.run.firstContext.selection)
-        || !isDeepStrictEqual(previousContext.policy, change.run.firstContext.policy)) {
-        appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "selection_changed",
-          previousRunId: previous.id, runId: change.run.id } }, at);
-      }
+    const previous = db.select().from(runs).where(and(eq(runs.threadId, threadId), ne(runs.id, change.run.id)))
+      .orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
+    if (previous && (!isDeepStrictEqual(previous.firstContextJson.selection, change.run.firstContext.selection)
+      || !isDeepStrictEqual(previous.firstContextJson.policy, change.run.firstContext.policy))) {
+      appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "selection_changed",
+        previousRunId: previous.id, runId: change.run.id } }, at);
     }
   }
-  const runId = change.kind === "timelineItemRecorded" || change.kind === "planUpdated"
-    ? change.runId
-    : change.kind === "requestDecided"
-      ? change.decision.runId
-      : change.kind === "runUpdated"
-        ? change.run.id
-        : change.kind === "attemptUpdated"
-          ? change.attempt.runId
-          : null;
-  const attemptId = change.kind === "attemptUpdated"
-    ? change.attempt.id
-    : change.kind === "planUpdated"
-      ? change.attemptId
-      : change.kind === "requestDecided"
-        ? change.decision.attemptId
-        : null;
-  const payloadJson = JSON.stringify(change);
+  const seq = (db.select({ value: threadClocks.highWater })
+    .from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.value ?? 0) + 1;
   if (change.kind === "systemMarkerRecorded" &&
-    (change.marker.markerKind === "context_handoff" || change.marker.markerKind === "context_compaction")) {
-    const seq = ((stmts.getClock.get(threadId) as { value: number } | undefined)?.value ?? 0) + 1;
+    ["context_handoff", "context_compaction"].includes(change.marker.markerKind)) {
     const marker = { ...change.marker };
     if (marker.markerKind === "context_compaction") {
       delete marker.summary;
       delete marker.errorMessage;
     }
-    stmts.insertContinuityFact.run(threadId, seq, 1, at, JSON.stringify({ marker, basis }));
-    stmts.insertEvent.run(threadId, seq, change.kind, runId, attemptId, payloadJson, at);
-    return;
+    db.insert(continuityFacts).values({ threadId, seq, version: 1, createdAt: at,
+      basisJson: JSON.stringify({
+        marker,
+        basis,
+      }) }).run();
   }
-  stmts.insertEventAutoSeq.run(threadId, threadId, change.kind, runId, attemptId, payloadJson, at);
+  db.insert(threadEvents).values({ threadId, seq, eventType: change.kind, createdAt: at,
+    runId: change.kind === "timelineItemRecorded" || change.kind === "planUpdated"
+      ? change.runId
+      : change.kind === "requestDecided"
+        ? change.decision.runId
+        : change.kind === "runUpdated"
+          ? change.run.id
+          : change.kind === "attemptUpdated"
+            ? change.attempt.runId
+            : null,
+    attemptId: change.kind === "attemptUpdated"
+      ? change.attempt.id
+      : change.kind === "planUpdated"
+        ? change.attemptId
+        : change.kind === "requestDecided"
+          ? change.decision.attemptId
+          : null,
+    payloadJson: JSON.stringify(change),
+  }).run();
 }
 
 function runFilter(id?: string | string[]) {

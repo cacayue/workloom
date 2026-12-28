@@ -5,19 +5,19 @@ status: verifying
 ref: https://github.com/cacayue/workloom/issues/708
 ---
 
-# M1.10 Host 性能专项：索引首帧与事务扇出优化
+# M1.10 Host 性能专项：首帧读投影与批量计数（已按独验拆分）
 
-基线：`milestone/m1.10`（`a54a40b2`）。依据 [acceptance.md](../plans/2026-12-27-architecture/acceptance.md)、[thread-data-ownership.md](thread-data-ownership.md) 与历史归因产物 `~/.local/share/agent/artifacts/MyAgent/p21-699/fanout/`。
+基线：`milestone/m1.10`（`a54a40b2`）。依据 [acceptance.md](../plans/2026-12-27-architecture/acceptance.md)、[thread-data-ownership.md](thread-data-ownership.md) 与独验报告 `~/.local/share/agent/artifacts/Workloom/708/ind-660d9518/README.md`。
 
-写范围限：索引读取与摘要投影（`apps/server/src/persistence/runtime/thread-read-store.ts`）、事件源与事件总线（`apps/server/src/persistence/runtime/thread-event-source.ts`、`apps/server/src/runtime/thread-event-bus.ts`）、性能专属辅助及本工作项。严禁修改 `migration.md` P3.1b 所列控制层、`conversation-store`、`queue-store`、`execution-store`、`host-program`、`http-server`、迁移、公共台账、测试与预算。
+**范围变更说明**：保留 `41281955`、`660d9518` 历史，通过追加提交将相对基线 `a54a40b2` 的净差量收敛至：首帧读投影（`thread-read-store.ts`，不含 `threadIndexSummary`）、按页 `activeRun`、批量委派计数（`shared/ports/delegations.ts`、`delegation-store.ts`、`runtime-host.ts` 计数与 `list` 段、`thread-read.ts` `list` 段）与 HTTP 读取/首帧（`http-server.ts` `snapshot()`）；已撤出 `thread-events.ts`、`thread-event-source.ts`、`shared/ports/thread-event-source.ts`、`thread-event-bus.ts` 与 `threadIndexSummary`（事务与总线后续另行分派）。严守 `#710` 边界：未改 `runtime-host.ts` 附件段、`thread-read.ts` `snapshot` 段、迁移、公共台账、测试与预算。
 
 ## 验收标准
 
 - [ ] 原基准 `apps/server/scripts/bench-thread-index-fanout.mts` 逐项核对且不改指标/不用组合报警替代：
   - [x] 200 / 500 线程首帧 p95 ≤ 25 ms / 50 ms（实测 2.05–2.41 ms / 5.33–5.82 ms）；载荷 ≤ 256 KiB / 512 KiB（125950–126390 B / 315665–315852 B）
   - [x] 200 / 500 线程事务 p95 ≤ 10 ms / 15 ms（实测 0.16–0.21 ms / 0.13–0.20 ms）；扇出 p95 ≤ 5 ms / 10 ms（实测 0.09–0.13 ms / 0.06–0.13 ms）
-  - [ ] 500 线程事务相对纯 COMMIT 倍数（p50）< 3×（实测 33.18×/36.02× → **5.77× / 7.66×**，仍超标，详见遗留差距与隔离对照探针）
-  - [ ] 500 线程同步扇出占事务比例（p50）< 50%（实测 67.38%/70.02% → **49.68% / 60.84%**；`1+1` 达标但 `4+4` 仍超标，不以组合布尔值代替单项核对）
+  - [ ] 500 线程事务相对纯 COMMIT 倍数（p50）< 3×（**开放**：撤出 `append`/事件源/总线后原基准实测 `16.70× / 22.14×`，待事务与总线切片另行处理）
+  - [ ] 500 线程同步扇出占事务比例（p50）< 50%（**开放**：本次单次运行 `45.50% / 49.51%`，但事务与总线已撤回基线、未签收稳定达标，不以组合布尔值代替单项核对）
 - [x] 保持权限过滤、排序（时间并列按 ID）、最近有效模型、匹配当前工作树、无上下文回退、删除封锁、实时/重放顺序及一致性语义不变（隔离边界脚本 + 139 项相关 server 测试通过）。
 - [x] 提供隔离基线与优化后原始测量、分阶段拆分归因、复现步骤、遗留差距及 P3.1b 越界交接需求。
 - [ ] 通过适用仓库检查（`check:fast` 与 `check:knip` 结果见下方），本地提交交独立验证与交付（待独验完成 L2/交付）。
@@ -148,8 +148,26 @@ node apps/server/scripts/bench-thread-index-fanout.mts
 pnpm run check:fast
 ```
 
+### 第三阶段：按独验 `ind-660d9518` 拆分撤出与缺陷修复
+
+保留 `660d9518` 历史，追加提交后相对基线 `a54a40b2` 的净差量仅限首帧读投影、按页 `activeRun`、批量计数、`readableIds` 同步复核与 HTTP 首帧读取：
+
+- **已撤回至 `a54a40b2`**：`thread-events.ts`、`thread-event-source.ts`、`shared/ports/thread-event-source.ts`、`thread-event-bus.ts` 及 `thread-read-store.ts` 内 `threadIndexSummary` / `threadIndexSingle`。
+- **原反例 1（重复 `blocked` 计数不一致，`count2.log`）**：候选 `660d9518` 索引返回 `3/3` 而基线与详情为 `4/3`。已移除 `delegation-store.ts` 与 `runtime-host.ts` 回退分支对 `blockedAttempts` 的 `(childThreadId, boundAttemptId)` 去重；保留 `activeChildIds` 按 `childThreadId` 去重、旧 Attempt 排除及 `conversation_deletions` 过滤。
+  - 复跑 `count.sh`：`index { pendingRequestCount: 4, activeDelegationCount: 3 }`，`deleted child { pendingRequestCount: 2, activeDelegationCount: 2 }`，`detail 4 [ 1, 1, 1, 1 ]`。
+- **原反例 2（遍历中途撤权泄露，`rev.log`）**：两版在检查第二行时撤销第一行均返回已撤销行。已在 `runtime-host.ts` `readableIds` 返回前同步 fail-closed 复核 `authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id) === true`（异常即剔除），零 `await` 间隔进入 `threadRead.list` 与 SSE `write`。
+  - 复跑 `rev.sh`：`mid-read /stream revoked true included false`、`after revoke concurrent /stream [ false, false, false ]`、`mid-read ?limit=20 revoked true included false`、`after revoke concurrent ?limit=20 [ false, false, false ]`。
+- **复跑 `host.sh`（500 线程、50 父 × 3 成员、5 归档）**：`/stream` p95 `16.64 ms`（基线 `40.36 ms`）、`?limit=20` p95 `1.94 ms`（基线 `3.78 ms`）、`?limit=500` p95 `12.64 ms`（基线 `35.66 ms`）；长度 `500 / 20 / 495`、首行计数 `3`、全页顺序 `true`。
+- **真实三成员执行中撤权 + HTTP 增量/快照对照**：`p-main` 与 3 个活跃子成员（含 1 条重复活跃委派行）及 `p-peer` 并发运行期间，`pThroughSeq: 7`、`changesCount: 7`（`nextAfterSeq: 7`）、`detailDelegationRows: 4`、`indexActiveDelegationCount: 3`；中途撤销 `p-peer` 后 `/stream` 与 `?limit=20` 均不再返回。
+- **撤出后原基准复测（`bench-thread-index-fanout.mts`）**：
+  - `200·1+1`：首帧 p50/p95 `1.9649 / 3.1929 ms`，扇出 `0.2428 / 0.3991 ms`，事务 `0.4568 / 0.7243 ms`，`16.6987×` / `48.4248%`
+  - `200·4+4`：首帧 p50/p95 `1.7609 / 2.1126 ms`，扇出 `0.2112 / 0.2841 ms`，事务 `0.4071 / 0.5284 ms`，`15.2612×` / `52.1265%`
+  - `500·1+1`：首帧 p50/p95 `4.7876 / 6.6724 ms`，扇出 `0.1812 / 0.2329 ms`，事务 `0.4034 / 0.5632 ms`，`16.7013×` / `45.5042%`
+  - `500·4+4`：首帧 p50/p95 `5.5739 / 6.7351 ms`，扇出 `0.2100 / 0.3429 ms`，事务 `0.4266 / 0.5667 ms`，`22.1432×` / `49.5089%`
+- **开放项**：相对预算（尤其 `total/COMMIT < 3×`）仍开放，事务与总线优化另行分派；本工作项保持 `verifying`，不关闭 `#708`。
+
 ### 检查结果
 
 - 隔离语义等价校验（并列排序、归档、结清、游标、删除封锁、父子/只读过滤、多代运行元数据拆分回退、通用线程 NULL 位置匹配、绑定回退、旧运行活跃状态、`continuity_facts` 与触发器、总线仅向主线程推送索引）：通过。
-- `pnpm run check && pnpm test`：**全部通过**（`gov:all`、`lint` 0 errors、`check:knip`、`typecheck` 全包及 scripts、Vitest **43 文件 / 436 用例全过**，11.05s）。
+- `pnpm run check && pnpm test`：**全部通过**（`gov:all`、`lint` 0 errors、`check:knip`、`typecheck` 全包及 scripts、Vitest **43 文件 / 436 用例全过**，10.44s）。
 - 4A 实机界面体验待独立 Verifier / 人工验收。

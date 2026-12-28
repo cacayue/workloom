@@ -391,13 +391,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       for (const id of uniqueIds) {
         let pendingRequestCount = executor.listPendingRequests(id).length;
         const active = new Set<string>();
-        const seenBlocked = new Set<string>();
         for (const row of delegations.listByParent(id)) {
           if (activeStatuses.has(row.status)) active.add(row.childThreadId);
           if (row.status === "blocked" && row.boundAttemptId) {
-            const key = `${row.childThreadId}\0${row.boundAttemptId}`;
-            if (seenBlocked.has(key)) continue;
-            seenBlocked.add(key);
             pendingRequestCount += executor.listPendingRequests(row.childThreadId).filter(r => r.attemptId === row.boundAttemptId).length;
           }
         }
@@ -844,6 +840,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       for (const id of new Set(ids)) {
         try { await checkLocalRead(id); allowed.add(id); }
         catch { /* Omit inaccessible objects from mixed projections. */ }
+      }
+      if (authorizeThreadAccess.isCurrent) {
+        for (const id of allowed) {
+          try {
+            if (authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, id) !== true) allowed.delete(id);
+          } catch { allowed.delete(id); }
+        }
       }
       return allowed;
     }
