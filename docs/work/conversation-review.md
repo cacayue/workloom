@@ -7,17 +7,19 @@ ref: https://github.com/cacayue/workloom/issues/704
 
 # P2.2 父子对话与检视签认 · 本地编号 2026122813
 
-基线 e373916f，按[用户旅程](../plans/2026-12-27-architecture/user-journeys.md)评审桌面同构 Story。仅展示组件与隔离数据，不接正式路由或 Host。
+基线 e373916f，按[用户旅程](../plans/2026-12-27-architecture/user-journeys.md)评审桌面同构 Story。第六版签认后接入正式业务，以隔离 Host 和生产桌面复核。
 
 ## 验收标准
 
 - [ ] 宽屏父子并排，窄屏逐层回焦；请求换代不误批，切换不串稿。
 - [ ] 检视三组按需打开，输入区直选角色和团队，全局用量按线程筛选。
-- [ ] 用户在当前屏幕确认候选版本或退回。
+- [x] 用户签认 31f87f95：「可以，按照这个方案接入正式业务，继续推进。」
 
 ## 执行步骤（Tasks）
 
 - [x] 实现隔离候选并自验，交用户签认。
+- [x] 接入正式桌面，连接隔离 Host 自验。
+- [ ] 主线程独立复验后交付。
 
 ## 验收证据
 
@@ -60,7 +62,7 @@ ref: https://github.com/cacayue/workloom/issues/704
 - 窄屏切换父子各自回焦。540 字父稿恢复选区「89」和滚动 201 px，成员稿恢复选区「稿」。宽屏检视差异时父稿可继续输入。
 - 1440×900、400×900 双主题默认页无横向溢出或控制台、页面错误；宽屏深色主区 axe 无违规。Token、快检和静态构建通过。当前屏幕人工签认待用户决定。
 
-### 第六版 · 等待人工签认
+### 第六版 · 31f87f95 已签认
 
 [ConversationPane](../../apps/desktop/src/components/workbench/conversation-review.tsx) 统一父子展示。两个正式入口 [TranscriptReader](../../apps/desktop/src/features/thread/transcript-reader.tsx) 和 [DelegationMember](../../apps/desktop/src/features/thread/delegation-member.tsx) 都用 [ServerConversation](../../apps/desktop/src/features/thread/conversation-stream.tsx)，候选直接使用这一层的快照与 pendingMessage 渲染。仅候选禁用历史导入，正式默认行为不变。审批和问答使用 [RuntimeRequestView](../../apps/desktop/src/features/thread/runtime-request-card.tsx)，[QueueTray](../../apps/desktop/src/features/thread/queue-tray.tsx) 传入 [UnifiedComposer](../../apps/desktop/src/features/thread/composer.tsx) 的编辑器队列插槽。未接正式路由；提交、请求响应和队列变更均为隔离回调。
 
@@ -68,3 +70,13 @@ ref: https://github.com/cacayue/workloom/issues/704
 - Questions：主对话允许本次、成员选择计入上限并提交，分别回显已允许和已回答。换代拒绝不误批，旧稿仍在。主对话 Enter 一次显示一条消息；只读成员保留返回栏。
 - 拒绝后 safd：Parallel 正文一次；Prefer Queue 和 No Steer 各进入待发队列一条。两条队列调序、拉回编辑、保存后恢复原稿、取消排队、立即插话均操作读回。
 - 窄屏父稿 540 字恢复选区 89、滚动 201 px，成员恢复选区「稿」。宽屏检视中继续编辑主稿。1440×900、400×900 双主题默认页无横向溢出或页面错误，宽屏深色主区 axe 无违规。Token、快检与构建通过。
+
+### 正式桌面 · 待独立复验
+
+用户签认第六版后接线。里程碑较 e373916f 新增 #703 文档调整，无代码交叉。原草稿布局及直接调用方迁至 [ConversationPane](../../apps/desktop/src/features/thread/conversation/ConversationPane.tsx)，位于 thread 内避免反向依赖。正式父子和 Story 共用视口、消息流、请求、队列、输入；正式成员由 [MemberFollowUpPane](../../apps/desktop/src/components/workbench/member-follow-up-pane.tsx) 读取线程、能力与权限，复用 Host 追问、队列、响应、中断和取消命令。未引入演示回执。
+
+- 隔离 WORKLOOM_HOME，生产 Vite 产物连接真实 Host，独立项目和本地 Codex 协议回放。1440×900、400×900 深浅色。审批前 Enter 未代答，拒绝后 safd 原稿保留，追问后收到实际回执；成员问答与其他成员审批分开。插话、两次反向快捷键入队、调序、拉回编辑、恢复原稿、取消一项、中断运行、继续余项均读回。
+- 日期示例从 28 日改到 29 日，成员差异打开 date.ts:1 本轮快照；Esc 返回差异、成员、父区，恢复父稿及成员选区。输入区保存并插入角色与团队，保留原文。全局用量切到当前线程，断网重开显示缓存和刷新失败，缺采样为未知。
+- 首败：首轮类型检查拦下草稿字段类型；窄屏计时挤掉成员名；已绑定 Run 的输入重复列入队列；取消末项后运行中的中断入口消失；暂停余项缺继续；编辑器初始化覆盖选区。已分别修正并重走相关路径。pnpm tokens:check、pnpm run check:fast、生产构建、Storybook 构建、6007 双主题宽窄 ui:inspect 通过。
+- UI 偏离：正式页保留原工作台导航、成员页签、历史导入与决策凭据；角色与团队使用已有完整配置编辑器。检视位于成员区内，源码进入有版本与权限校验的正式文件页签。没有用模拟数据遮盖历史缺失。
+- 证据目录：~/.local/share/agent/artifacts/Workloom/704/production/。本轮未实测真实帐号、原生 Electron、动态撤权与请求换代；后两项由主线程在隔离环境独验。

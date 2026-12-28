@@ -1,3 +1,5 @@
+import { Popover } from "@base-ui/react/popover";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { matchTask } from "./delegation-match";
 import type { DelegationNotDispatched, DelegationSummary, DelegationResultView, ThreadToolCall } from "@workloom/contracts";
 import { ChevronDown, ChevronRight, CircleStop, TriangleAlert } from "lucide-react";
@@ -62,7 +64,7 @@ function TaskElapsed({ task }: { task: DelegationSummary }) {
     return () => window.clearInterval(id);
   }, [ticking]);
   const elapsed = ticking ? Math.max(task.elapsedMs, now - Date.parse(task.createdAt)) : task.elapsedMs;
-  return <span className="shrink-0 text-xs text-muted tabular-nums">{formatDelegationElapsed(elapsed, t)}</span>;
+  return <span className="hidden shrink-0 text-xs text-muted tabular-nums @[400px]:inline">{formatDelegationElapsed(elapsed, t)}</span>;
 }
 
 function TaskRow({
@@ -87,7 +89,7 @@ function TaskRow({
   return (
     <div
       className={cn(
-        "rounded-lg border px-2.5 py-2 transition-colors hover:bg-hover",
+        "@container rounded-lg border px-2.5 py-2 transition-colors hover:bg-hover",
         isOpen
           ? "border-strong bg-active/70"
           : isDelegationActive(task.status)
@@ -101,11 +103,11 @@ function TaskRow({
           data-member-row={task.childThreadId}
           aria-current={isOpen ? "true" : undefined}
           title={t("delegationOpen", { title: identity?.tabTitle ?? title })}
-          className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:outline-1 focus-visible:outline-offset-1"
+          className="flex min-h-7 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-sm text-left focus-visible:outline-1 focus-visible:outline-offset-1"
           onClick={() => onInspect(task.id)}
         >
           <StatusDot tone={display.dotTone} pulse={display.pulse} />
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="flex min-w-0 flex-1 basis-24 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span data-i18n-preserve className="truncate text-sm font-medium text-primary" title={title}>{title}</span>
             {disambiguator && (
               <Badge tone={isDelegationActive(task.status) ? "sage" : "neutral"}>
@@ -123,8 +125,21 @@ function TaskRow({
           <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
         </button>
         {onCancel && isDelegationActive(task.status) && (
-          <Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title: stopTitle })} title={identity?.duplicated ? t("delegationStop", { title: stopTitle }) : t("delegationCancel")}
-            onClick={() => onCancel(task.id)}><CircleStop aria-hidden="true" /></Button>
+          <Popover.Root>
+            <Popover.Trigger render={<Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title: stopTitle })} />}>
+              <CircleStop aria-hidden="true" />
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-40">
+                <Popover.Popup className={popoverSurfaceClass("max-w-[min(280px,90vw)] space-y-2 p-3 text-sm")}>
+                  <p className="break-words">{t("memberConfirmCancel", { name: stopTitle })}</p>
+                  <Popover.Close render={<Button size="sm" disabled={busy} className="text-danger" />} onClick={() => onCancel(task.id)}>
+                    {t("delegationCancel")}
+                  </Popover.Close>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
         )}
       </div>
       {task.status === "failed" && task.errorMessage && (
@@ -137,15 +152,18 @@ function TaskRow({
 
 export function TaskRows({ tasks, ...controls }: TaskControls & { tasks: readonly DelegationSummary[] }) {
   const { t } = useTranslation("workbench");
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  if (!tasks.length) return null;
+  const pending = tasks.filter(task => controls.requests?.some(item => item.task.id === task.id));
+  const rows = expanded || tasks.length === 1 ? tasks : pending.length ? pending : tasks.slice(0, 1);
   return <div className="space-y-1">
     {tasks.length > 1 && <Button size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
       <ChevronDown className={cn("size-3.5 motion-chevron", !expanded && "-rotate-90")} aria-hidden="true" />
       {t("delegationGroup", { count: tasks.length })}
     </Button>}
-    {(expanded || tasks.length === 1) && <div className="space-y-1 border-l border-tree-guide pl-2">
-      {tasks.map(task => <TaskRow key={task.id} task={task} {...controls} />)}
-    </div>}
+    <div className="space-y-1 border-l border-tree-guide pl-2">
+      {rows.map(task => <TaskRow key={task.id} task={task} {...controls} />)}
+    </div>
   </div>;
 }
 

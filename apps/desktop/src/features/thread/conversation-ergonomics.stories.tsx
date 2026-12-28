@@ -88,7 +88,7 @@ const LONG_USER_PROMPT = `下面是完整的报错堆栈与复现步骤，请帮
 
 1. 在 1440x900 窗口下打开一条包含 3000 字表格的长回复。
 2. 点击「展开」按钮后，向上滚动查看前文。
-3. 此时底部输入区（DraftHeroLayout 的 absolute 浮层）没有任何背景遮罩。
+3. 此时底部输入区（ConversationPane 的 absolute 浮层）没有任何背景遮罩。
 4. 导致底栏的「MyAgent / 项目主目录 / 权限·完全访问」直接叠在正文文字上面。
 5. 同时「回到底部」按钮直接盖住了输入框上方两行正文。
 
@@ -187,8 +187,8 @@ export const LongUserPromptAndStreaming: Story = {
           checkoutRoot: "/home/cacayue/Workspaces/MyAgent/.worktrees/thread-stream-nav-branch",
         },
         processSteps: [
-          { id: "s1", kind: "thinking", summary: "分析 DraftHeroLayout 的绝对定位层叠上下文" },
-          { id: "s2", kind: "read", summary: "读取 apps/desktop/src/features/thread/draft-hero-layout.tsx" },
+          { id: "s1", kind: "thinking", summary: "分析 ConversationPane 的绝对定位层叠上下文" },
+          { id: "s2", kind: "read", summary: "读取 apps/desktop/src/features/thread/conversation/ConversationPane.tsx" },
         ],
         assistantMarkdown: "正在整理修改方案：首先将对话态输入区从 `absolute` 改为常规 Flex 下栏，并移除活跃会话下方的冗余上下文栏……",
         answerSnippet: "正在整理修改方案：首先将对话态输入区从 absolute 改为常规 Flex 下栏，并移除活跃会话下方的冗余上下文栏。",

@@ -14,7 +14,7 @@ import type {
   ComposerSkillCandidate,
   ComposerSlashCommand,
 } from "./composer-trigger";
-import { DraftHeroLayout } from "./draft-hero-layout";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { TiptapComposer } from "./tiptap-composer";
 
 const SAMPLE_SKILLS: readonly ComposerSkillCandidate[] = [
@@ -229,7 +229,7 @@ function ComposerHarness({
     return (
       <TooltipProvider>
         <div className="flex h-dvh flex-col bg-canvas text-primary">
-          <DraftHeroLayout
+          <ConversationPane
             active={layout === "hero"}
             projectName={activeProject?.name}
             fallbackProject={SAMPLE_PROJECTS[0]}

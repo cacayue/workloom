@@ -51,7 +51,7 @@ import type {
   ComposerSkillCandidate,
 } from "@/features/thread/composer-trigger";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
-import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedMember } from "@/features/thread/member-projection";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
@@ -429,7 +429,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
               presetSummaries={props.presetSummaries}
             />
           )}
-          <DraftHeroLayout
+          <ConversationPane
             active={isDraft}
             continuityId="presets-main"
             projectName={props.project?.name}

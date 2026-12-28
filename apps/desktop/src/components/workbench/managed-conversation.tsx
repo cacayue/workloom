@@ -3,6 +3,7 @@ import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { describeSelectionOverride } from "./preset-selection";
 import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { MemberDecisions, type DecisionProps } from "./member-decisions";
+import { queuedInputs } from "@/features/thread/queue-actions";
 import { currentRequests } from "@/features/thread/use-conversation-controller";
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -639,8 +640,23 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     } : undefined,
     onResumeQueue: canManage && canStreamChild && childSnapshot && childSnapshot.thread.id === member ? async target => {
       setFailure("");
-      await requestResume(childSnapshot, target, []);
+      await requestResume(childSnapshot, target, queuedInputs(childSnapshot));
       child.refresh(true);
+    } : undefined,
+    onCancelMember: canManage ? cancel : undefined,
+    onQueueAction: canManage && canStreamChild && childSnapshot?.thread.id === member ? async (id, inputId, action) => {
+      if (id !== member) return false;
+      setFailure("");
+      try {
+        await threads.queueAction(id, inputId, action);
+        return true;
+      } catch (error) {
+        setFailure(message(error));
+        return false;
+      } finally {
+        child.refresh(true);
+        setRevision(value => value + 1);
+      }
     } : undefined,
     onInterrupt: canManage ? async (delegationId, expectedRunId) => {
       setFailure("");

@@ -5,7 +5,7 @@ import { ChevronDown, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
-export interface DraftHeroLayoutProps {
+export interface ConversationPaneProps {
   active: boolean;
   continuityId?: string | null | undefined;
   banners?: ReactNode;
@@ -18,7 +18,7 @@ export interface DraftHeroLayoutProps {
   onSelectProject?: ((projectId: string | null) => void) | undefined;
 }
 
-export function DraftHeroLayout({
+export function ConversationPane({
   active,
   continuityId,
   banners,
@@ -29,7 +29,7 @@ export function DraftHeroLayout({
   fallbackProject,
   contextDisabled = false,
   onSelectProject,
-}: DraftHeroLayoutProps) {
+}: ConversationPaneProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const briefRef = useRef<HTMLDivElement>(null);
   const farewell = useRef<{ node: HTMLElement; rect: DOMRect } | null>(null);
@@ -113,7 +113,7 @@ export function DraftHeroLayout({
 }
 
 
-function LiveWorkspaceBrief({ projectName, fallbackProject, contextDisabled, onSelectProject }: Pick<DraftHeroLayoutProps, "projectName" | "fallbackProject" | "contextDisabled" | "onSelectProject">) {
+function LiveWorkspaceBrief({ projectName, fallbackProject, contextDisabled, onSelectProject }: Pick<ConversationPaneProps, "projectName" | "fallbackProject" | "contextDisabled" | "onSelectProject">) {
   const { t } = useTranslation("workbench");
   return (<header className="min-w-0 pb-5 text-center [overflow-wrap:anywhere]">
               {!projectName && <span className="mx-auto mb-2 flex w-fit items-center gap-1.5 text-sm font-semibold tracking-[-0.025em] text-secondary"><Weave size={16} />Workloom</span>}

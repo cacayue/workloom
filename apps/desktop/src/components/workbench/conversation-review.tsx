@@ -1,3 +1,4 @@
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ServerConversation } from "@/features/thread/conversation-stream";
 import { RuntimeRequestView } from "@/features/thread/runtime-request-card";
@@ -58,7 +59,7 @@ type Props = {
   latest: (id: string) => PendingRequest | undefined;
 };
 
-function ConversationPane({
+function ReviewConversation({
   title,
   children,
   snapshot,
@@ -171,7 +172,8 @@ function ConversationPane({
         </h2>
         {actions}
       </header>
-      <div hidden={!!inspection} className="min-h-0 flex-1 overflow-auto">
+      <ConversationPane active={false} conversation={<>
+      <div hidden={!!inspection} className="min-h-0 min-w-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-3xl space-y-5 p-4 leading-6 sm:p-6">
           <ServerConversation {...stream} snapshot={snapshot} pendingMessage={undefined} />
           {children}
@@ -200,7 +202,7 @@ function ConversationPane({
         </div>
       </div>
       {inspection}
-      {readOnly ? (
+      </>} composer={readOnly ? (
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline p-4 text-xs text-secondary">
           <span className="min-w-0 break-words">
             {title} · {mode === "cancelled" ? "已取消，仅可查看历史" : "无追问权限，仅可查看历史"}
@@ -211,7 +213,7 @@ function ConversationPane({
         </footer>
       ) : (
         <div
-          className="mx-auto w-full max-w-3xl px-3 pb-2 sm:px-5"
+          className="w-full"
           onFocusCapture={(event) => {
             const handle = editorRef.current;
             if (handle?.contains(event.target)) remember(owner, handle);
@@ -319,7 +321,7 @@ function ConversationPane({
             }}
           />
         </div>
-      )}
+      )} />
     </section>
   );
 }
@@ -589,7 +591,7 @@ export function ConversationReview(props: Props) {
           ref={parent}
           className={(active || detail ? "hidden lg:block " : "") + "min-w-0 flex-1"}
         >
-          <ConversationPane
+          <ReviewConversation
             {...shared}
             owner="parent"
             delivery={
@@ -652,7 +654,7 @@ export function ConversationReview(props: Props) {
                 ))}
               </div>
             )}
-          </ConversationPane>
+          </ReviewConversation>
         </div>
         {members.map((m) => {
           const req = fresh[m.task.id] ?? m.request;
@@ -673,7 +675,7 @@ export function ConversationReview(props: Props) {
                   : "hidden"
               }
             >
-              <ConversationPane
+              <ReviewConversation
                 title={m.task.title ?? m.task.handle}
                 header={
                   <Button
@@ -771,7 +773,7 @@ export function ConversationReview(props: Props) {
                     </Button>
                   </p>
                 )}
-              </ConversationPane>
+              </ReviewConversation>
             </div>
           );
         })}

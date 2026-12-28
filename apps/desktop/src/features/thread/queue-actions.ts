@@ -2,6 +2,18 @@ import { useEffect, useRef } from "react";
 import type { InputSourceKind, QueueAction, ResumeTarget, ThreadBinding, ThreadInput, ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
+// A retained Run already owns its input in the transcript.
+export function queuedHead(snapshot: ThreadSnapshotWithHistory | undefined) {
+  const activeId = snapshot?.thread.activeRun?.runId;
+  return snapshot?.runs.find(run => run.id === activeId && run.status === "queued")?.inputId;
+}
+
+export function queuedInputs(snapshot: ThreadSnapshotWithHistory | undefined) {
+  const head = queuedHead(snapshot);
+  return (snapshot?.inputs ?? []).filter(item => item.status === "queued" && item.id !== head)
+    .sort((a, b) => a.position - b.position);
+}
+
 // Freeze the displayed scope. Never fetch a newer target to satisfy an old click.
 export function resumeTarget(snapshot: ThreadSnapshotWithHistory, thread: ThreadSummary,
   queued: readonly ThreadInput[], heldRunId: string | null): ResumeTarget | undefined {

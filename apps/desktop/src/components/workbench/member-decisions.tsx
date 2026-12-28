@@ -247,9 +247,16 @@ function Workspace(props: WorkspaceProps) {
     });
   }
 
-  function dock(selected?: Task) {
-    const visible = (entry: Entry) => permitted(entry) && (!selected || entry.task?.id === selected.id);
-    const visibleDurable = [...durableByIdentity.entries()].filter(([, item]) => !selected || item.task?.id === selected.id);
+  function dock(selected?: Task, excluded?: Task) {
+    const owner = selected ?? excluded;
+    const latest = owner && shell.members?.find(member => member.childThreadId === owner.childThreadId)?.latestDelegationId;
+    const matches = (task?: Task) => {
+      if (!owner) return true;
+      const same = latest === owner.id ? task?.childThreadId === owner.childThreadId : task?.id === owner.id;
+      return selected ? same : !same;
+    };
+    const visible = (entry: Entry) => permitted(entry) && matches(entry.task);
+    const visibleDurable = [...durableByIdentity.entries()].filter(([, item]) => matches(item.task));
     const activeRows = new Map(live.filter(visible).filter(entry => !durableFor(entry)).map(entry => [version(entry), entry]));
     for (const { entry, outcome } of receipts.values()) {
       if (visible(entry) && !reviews.has(identity(entry)) && !durableFor(entry) && !DURABLE_OUTCOMES.has(outcome)) {
@@ -258,7 +265,7 @@ function Workspace(props: WorkspaceProps) {
     }
     const readOnlyReceipts = new Map<string, { requestId: string; sourceLabel: string; sourceKind: "main" | "member"; outcome: DecisionReceiptDisplayOutcome; promptSummary?: string | undefined }>();
     for (const [key, { review, task }] of reviews) {
-      if (selected && task?.id !== selected.id) continue;
+      if (!matches(task)) continue;
       readOnlyReceipts.set(key, {
         requestId: review.requestId, sourceLabel: task ? name(task) : t("decisionSourceMain"),
         sourceKind: task ? "member" : "main", outcome: review.state,

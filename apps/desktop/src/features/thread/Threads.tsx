@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { TranscriptReader } from "./transcript-reader";
-import { DraftHeroLayout } from "./draft-hero-layout";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
@@ -37,7 +37,7 @@ import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
 // Releasing entrance suppression after paint should only update the article and primary action.
-function ConversationPane({ navigationKey, promoted, children }: { navigationKey: string; promoted: boolean; children: ReactNode }) {
+function ConversationMotion({ navigationKey, promoted, children }: { navigationKey: string; promoted: boolean; children: ReactNode }) {
   const suppressed = usePanelNavigationSuppression(navigationKey) && !promoted;
   return <article data-motion-suppressed={suppressed ? "true" : undefined} className="group/conversation flex h-full min-h-0 min-w-0 flex-col">
     <ConversationMotionSuppressed.Provider value={suppressed}>{children}</ConversationMotionSuppressed.Provider>
@@ -221,7 +221,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       };
     }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
-    <ConversationPane navigationKey={navigationKey} promoted={!!props.promoted}>
+    <ConversationMotion navigationKey={navigationKey} promoted={!!props.promoted}>
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && (!isRootThread || thread.archivedAt) && (
         <CopyThreadReference thread={thread} projectName={project?.name} />
@@ -238,7 +238,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           </div>
         </div>
       )}
-      <DraftHeroLayout
+      <ConversationPane
         active={Boolean(localDraft)}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
@@ -368,7 +368,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             mode={mode} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
-    </ConversationPane>
+    </ConversationMotion>
     </LiveRunInspection>
   );
 }
