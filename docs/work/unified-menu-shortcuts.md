@@ -29,6 +29,14 @@ ref: https://github.com/cacayue/workloom/issues/692
 - C04：中英及明暗切换保留设置入口节点，Web stream 请求数 6 → 6，Electron 未新增 stream，原生菜单同步中文。见 zh4、switch4 与 electron-zh.png。
 - 首次脏树打包、解包沙箱与 Knip 失败见 build.log、native.log、check.log；提交后打包、使用隔离副本和恢复类型复用。默认并发 P15 缓存属性测试两次超过 5 秒（test2.log、test3.log）。最终 pnpm run check 六项通过，pnpm test --maxWorkers=2 原时限 43 文件 436 项通过（check4.log、test4.log）。
 
+### C03 独验退回与复验（7f67bd12）
+
+独验 `verify692-independent/record.jsonl` 132–134 行：Chrome 抢走 Ctrl+N 并另开窗口，先前页面注入不足以证明系统可达。另复现筛选菜单点击后立即按 Ctrl+, 叠开设置，焦点尚在触发器，甚至还没有 aria-expanded。改为从主键按下至菜单状态回调标识打开过程，并检查展开中的触发器与菜单本身。
+
+新增证据在上述目录的 `recheck/`。Linux X11 系统实键从搜索框进入输入框，Chrome Ctrl+Alt+N 保持一个页面，Electron Ctrl+N 保持一个窗口。两端调用点均为 new、sidebar 两次、surface 两次、settings；无键盘重复 IPC。点击筛选立即按 Ctrl+, 各 3 次均只留菜单，Esc 后设置可用。AltGraph、组合、重复标志事件不新增调用。见 before、after-web、paired。MacIntel 模拟 ⌘⌥N，见 after-mac；不代替 macOS 实机。
+
+#690 回归：单独主库缺独立删除证据被拒（ehost），配套复制 verify-return-dfc199fb 的主库和删除证据后，Host 70b2cb5c-15e4-450f-bf08-96206d1122b1 读到 North-718 原问原答，答复与原证据逐字一致。返回直接输入得到 D31x，保留搜索词。全检 6/6，两个 worker 原时限 436/436。C04 复用原独验；C03 待新独验。
+
 stage: verify
 done: 四命令实现与隔离自验完成。
 gate: 待独立验真。
