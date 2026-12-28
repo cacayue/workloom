@@ -8,11 +8,12 @@ import { withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
 import { threads, threadClocks, attempts, runs, threadEvents, conversationTools as tools, conversationMessages as messages, conversationDeletions as deletions } from "./schema.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 
+// Group before applying the cutoff: a later confirmation invalidates the earlier version.
 export function messageCutoff(threadId: string, maxEventRowId?: number) {
   return maxEventRowId === undefined ? undefined : and(eq(messages.integrity, "confirmed"),
-    sql`(select max(e.rowid) from ${threadEvents} e where e.thread_id = ${threadId}
+    sql`${messages.id} in (select json_extract(e.payload_json, '$.item.refId') from ${threadEvents} e where e.thread_id = ${threadId}
       and e.event_type = 'timelineItemRecorded' and json_extract(e.payload_json, '$.item.kind') = 'assistant_message'
-      and json_extract(e.payload_json, '$.item.refId') = ${messages.id}) < ${maxEventRowId}`);
+      group by json_extract(e.payload_json, '$.item.refId') having max(e.rowid) < ${maxEventRowId})`);
 }
 
 function deletion(db: SqliteDb, id: string | typeof threads.id) {
