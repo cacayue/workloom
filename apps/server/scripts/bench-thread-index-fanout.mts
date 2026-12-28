@@ -76,11 +76,25 @@ function measure(db: SqliteDb, count: number) {
       if (delivered !== 3*n) throw new Error("Missing SSE frames");
       if (i>=5) samples.push([bytes,query,commit,fanout,total,total/commit,100*fanout/total]);
     }
-    const stats = samples[0]!.map((_,j) => {
+    const raw = samples[0]!.map((_,j) => {
       const sorted = samples.map(row=>row[j]!).sort((a,b)=>a-b);
-      return [sorted[14]!,sorted[28]!,sorted[29]!].map(v=>Number(v.toFixed(4)));
+      return [sorted[14]!,sorted[28]!,sorted[29]!];
     });
-    console.log(JSON.stringify({threads:count, subscribers:n+"+"+n,stats,aboveRelativeBudget:stats[5]![0]!>3 && stats[6]![0]!>50}));
+    const stats = raw.map(column => column.map(value => Number(value.toFixed(4))));
+    const limits = count === 200
+      ? { bytes: 256 * 1024, queryMs: 25, totalMs: 10, fanoutMs: 5 }
+      : { bytes: 512 * 1024, queryMs: 50, totalMs: 15, fanoutMs: 10 };
+    const aboveAbsoluteBudget = raw[0]![2]! > limits.bytes || raw[1]![1]! > limits.queryMs
+      || raw[4]![1]! > limits.totalMs || raw[3]![1]! > limits.fanoutMs;
+    const diagnostics = {
+      totalOverCommit: { p50: raw[5]![0]!, reference: 3, flagged: raw[5]![0]! >= 3 },
+      fanoutPercent: { p50: raw[6]![0]!, reference: 50, flagged: raw[6]![0]! >= 50 },
+    };
+    // Legacy aggregate is informational only; either diagnostic can fire independently.
+    const aboveRelativeBudget = diagnostics.totalOverCommit.flagged || diagnostics.fanoutPercent.flagged;
+    console.log(JSON.stringify({ threads: count, subscribers: n+"+"+n, stats, aboveRelativeBudget,
+      diagnostics, limits, aboveAbsoluteBudget }));
+    if (aboveAbsoluteBudget) process.exitCode = 1;
     before(); bus.close(); after();
     if (count === 500 && n === 4) {
       const slow = new Writable({write() { /* stalled reader */ }});
