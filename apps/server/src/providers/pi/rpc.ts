@@ -1,6 +1,6 @@
 import { writeExtension } from "./extensions.ts";
 import insights from "./insights-extension.ts";
-import { mountExtension } from "./orchestration-extension.ts";
+import { mountExtension, type ResolveTools } from "./orchestration-extension.ts";
 import policy from "./policy.ts";
 import { Effect, Queue, Stream } from "effect";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -40,12 +40,13 @@ export function connect(
   mode: string,
   file?: string,
   mount?: ProviderOrchestrationMcpMount,
+  definitions?: ReturnType<ResolveTools>,
 ) {
   return Effect.gen(function* () {
     const extensions = yield* Effect.all([
       writeExtension("policy", `export default ${policy}`),
       ...(file ? [writeExtension("insights", `export default ${insights}`)] : []),
-      ...(mount ? [mountExtension(mount)] : []),
+      ...(mount ? [mountExtension(mount, definitions)] : []),
     ]).pipe(
       Effect.mapError(() => failure("无法准备 Pi 扩展")),
     );

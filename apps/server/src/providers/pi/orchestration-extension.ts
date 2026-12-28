@@ -1,14 +1,18 @@
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
-import { orchestrationTools } from "../../mcp/orchestration-tools.ts";
+import { mountedDefinitions } from "../../mcp/mcp-session-registry.ts";
+import { Effect } from "effect";
 import { writeExtension } from "./extensions.ts";
 
-export function mountExtension(mount: ProviderOrchestrationMcpMount) {
+export type ResolveTools = typeof mountedDefinitions;
+
+export function mountExtension(mount: ProviderOrchestrationMcpMount, definitions = mountedDefinitions(mount)) {
+  if (!definitions) return Effect.fail(new Error("Pi 协作挂载已失效"));
   return writeExtension("orchestration", `
 export default function register(pi) {
   const token = process.env.WORKLOOM_MCP_TOKEN;
   delete process.env.WORKLOOM_MCP_TOKEN;
   if (!token) throw new Error("Missing Workloom credential");
-  for (const { name, description, inputSchema, ...metadata } of ${JSON.stringify(orchestrationTools.filter(tool => mount.tools.includes(tool.name)))}) {
+  for (const { name, description, inputSchema, ...metadata } of ${JSON.stringify(definitions)}) {
     pi.registerTool({
       name, label: name, description, parameters: inputSchema, ...metadata,
       async execute(id, args, signal) {

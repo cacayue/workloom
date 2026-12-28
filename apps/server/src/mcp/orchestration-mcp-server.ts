@@ -3,7 +3,6 @@ import { z } from "zod";
 import { DelegationScopeError } from "../runtime/policy-resolver.ts";
 import { ToolError, type createOrchestrationHandler } from "./orchestration-handlers.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
-import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
 
 const rpcSchema = z.object({
   jsonrpc: z.literal("2.0"),
@@ -32,7 +31,8 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
       if (size > 1024 * 1024) return res.writeHead(413).end();
       chunks.push(chunk);
     }
-    if (!sessions.lookup(token)) return res.writeHead(401).end();
+    const session = sessions.lookup(token);
+    if (!session) return res.writeHead(401).end();
     let raw: unknown;
     try { raw = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
     catch { return error(-32700, "Parse error"); }
@@ -47,9 +47,7 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
       return send({ result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "workloom", version: "1" } } });
     }
     if (method === "tools/list") {
-      const scope = sessions.lookup(token)?.scope;
-      const tools = scope === "parent" ? orchestrationTools : scope === "root" ? rootTools : boardTools;
-      return send({ result: { tools } });
+      return send({ result: { tools: sessions.definitions(session.scope) } });
     }
     if (method !== "tools/call") return error(-32601, "Method not found");
     if (typeof params?.name !== "string") return error(-32602, "Invalid params");

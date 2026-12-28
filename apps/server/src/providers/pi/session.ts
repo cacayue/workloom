@@ -1,3 +1,4 @@
+import type { ResolveTools } from "./orchestration-extension.ts";
 import { executableIdentity } from "../executable-identity.ts";
 import { configureModel } from "./models.ts";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
@@ -169,7 +170,7 @@ export function readLocalHistory(config: Launch, cwd: string) {
 
 export const executionModes: readonly RuntimeMode[] = ["read-only", "approval-required", "full-access"];
 
-export function openSession(config: Launch, input: ProviderOpenSessionInput) {
+export function openSession(config: Launch, input: ProviderOpenSessionInput, resolveTools: ResolveTools) {
   return Effect.gen(function* () {
     const { selection, policy } = input;
     const { runtimeMode, cwd } = policy;
@@ -207,7 +208,10 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         if (native) yield* task(() => verify(file, native, cwd));
         else yield* task(() => mkdir(dir, { recursive: true, mode: 0o700 }));
         identity = yield* Effect.promise(readIdentity);
-        const client = yield* connect(config, cwd, runtimeMode, file, input.orchestrationMcp).pipe(
+        const mount = input.orchestrationMcp;
+        const definitions = mount && resolveTools(mount);
+        if (mount && !definitions) return yield* Effect.fail(failure("Pi 协作挂载已失效"));
+        const client = yield* connect(config, cwd, runtimeMode, file, mount, definitions).pipe(
           Scope.provide(scope),
         );
         const id = yield* task(async () => restoredId(client, file, native));
