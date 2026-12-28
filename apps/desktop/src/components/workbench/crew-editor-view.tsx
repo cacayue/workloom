@@ -1,3 +1,5 @@
+import { saveUnconfirmed, useExitPart } from "./configuration-exit";
+import { UnconfirmedSave } from "./unconfirmed-save";
 import type { AssistantRenderer } from "./configuration-assistant";
 import {
   saveCrewBodySchema,
@@ -161,6 +163,14 @@ export function CrewEditorView({
     [validPresets],
   );
   const effectiveProjectId = forcedProjectId ?? projectId;
+  const [unknown, setUnknown] = useState<SaveCrewBody>();
+  const initialProject = mode === "edit" ? editingCrew?.projectId :
+    presets.find(p => initialPresetIds.includes(p.id) && p.projectId != null)?.projectId;
+  useExitPart("form", {
+    name, saving, unknown: !!unknown,
+    dirty: name !== (editingCrew?.name ?? "") || description !== (editingCrew?.description ?? "") ||
+      effectiveProjectId !== (initialProject ?? null) || JSON.stringify(selectedIds) !== JSON.stringify(initialPresetIds),
+  });
 
   const activeProjectName = useMemo(
     () => projects.find(p => p.id === (effectiveProjectId ?? activeProjectId))?.name ?? effectiveProjectId ?? activeProjectId ?? "",
@@ -217,7 +227,7 @@ export function CrewEditorView({
   }
 
   async function submitSave() {
-    if (!catalogConfirmed || validPresets.length === 0 || unresolvedIds.length > 0) return;
+    if (unknown || saving || !catalogConfirmed || validPresets.length === 0 || unresolvedIds.length > 0) return;
     setSaveError(undefined);
     const body: SaveCrewBody = {
       ...(mode === "edit" && editingCrewId ? { id: editingCrewId } : {}),
@@ -236,6 +246,11 @@ export function CrewEditorView({
       const saved = await onSaveCrew(parsed.data);
       onSaved(saved);
     } catch (error) {
+      if (saveUnconfirmed(error)) {
+        setUnknown(parsed.data);
+        bodyRef.current?.scrollTo(0, 0);
+        return;
+      }
       setSaveError(error instanceof Error ? formatApiFailure(error, tErr) : tErr("reconnect"));
     } finally {
       setSaving(false);
@@ -315,11 +330,12 @@ export function CrewEditorView({
     );
   }
 
-  const canSubmit = catalogConfirmed && !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
+  const canSubmit = !unknown && catalogConfirmed && !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
 
   const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-xs">
+        {unknown && <UnconfirmedSave body={unknown} scope={activeProjectId} projects={projects} />}
         {needsDetail && (
           <output className="flex items-center gap-2 rounded-md border border-hairline bg-canvas px-3 py-3 text-secondary">
             <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
@@ -477,7 +493,7 @@ export function CrewEditorView({
                             ))}
                           </div>
                         )}
-                        {onCreatePresetForMissing && (
+                        {!unknown && onCreatePresetForMissing && (
                           <div className="pt-0.5">
                             <Button
                               size="xs"
@@ -514,7 +530,7 @@ export function CrewEditorView({
                 );
               })}
               {renderAssistant && onCreatePresetForMissing && <p className="py-2 text-xs text-secondary">{t("assistSeparate")}</p>}
-              {onCreatePresetForMissing && <Button disabled={saving} variant="outline"
+              {!unknown && onCreatePresetForMissing && <Button disabled={saving} variant="outline"
                 onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
                 <Plus className="size-3.5" aria-hidden="true" />{t("inputNewPreset")}
               </Button>}
@@ -528,7 +544,7 @@ export function CrewEditorView({
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          {mode === "edit" && editingCrewId && onDeleteCrew && (
+          {!unknown && mode === "edit" && editingCrewId && onDeleteCrew && (
             <Button
               id="crew-delete-btn"
               size="sm"

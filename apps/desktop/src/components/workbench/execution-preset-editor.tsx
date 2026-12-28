@@ -1,3 +1,5 @@
+import { saveUnconfirmed, useExitPart } from "./configuration-exit";
+import { UnconfirmedSave } from "./unconfirmed-save";
 import { useWorkspaceTarget } from "@/features/thread/composer-target-validation";
 import type { AssistantRenderer } from "./configuration-assistant";
 import { instanceHint, instanceLabel } from "@/lib/provider-label";
@@ -357,6 +359,8 @@ export interface PresetEditorViewProps {
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset | void> | void;
   readonly onDeletePreset: (presetId: string) => Promise<void> | void;
   readonly unconfirmedSave?: ReactElement | undefined;
+  readonly onDeleted?: () => void;
+  readonly nested?: boolean;
   readonly onBack: () => void;
   readonly onSaved?: ((saved: AgentPreset) => void) | undefined;
   readonly autoFocusName?: boolean | undefined;
@@ -598,7 +602,9 @@ function PresetForm({
   errorMessage,
   onSavePreset,
   onDeletePreset,
-  unconfirmedSave,
+  unconfirmedSave: preview,
+  nested,
+  onDeleted,
   onBack,
   onSaved,
   autoFocusName = false,
@@ -611,6 +617,13 @@ function PresetForm({
   const [localError, setLocalError] = useState<string | undefined>();
   const formStartRef = useRef<HTMLDivElement>(null);
   const busy = pending || saving;
+  const [original] = useState(draft);
+  const [unknown, setUnknown] = useState<SaveAgentPresetBody>();
+  const unconfirmedSave = unknown ? <UnconfirmedSave body={unknown} scope={activeProjectId} projects={projects} /> : preview;
+  useExitPart("form", {
+    name: draft.name, saving: busy, unknown: !!unknown,
+    dirty: duplicateFromId !== "__none__" || JSON.stringify(original) !== JSON.stringify(draft),
+  });
 
   useEffect(() => {
     if (autoFocusName) {
@@ -720,6 +733,7 @@ function PresetForm({
   }
 
   async function handleSave() {
+    if (unconfirmedSave || busy) return;
     setLocalError(undefined);
     const candidate: SaveAgentPresetBody = {
       ...(draft.id ? { id: draft.id } : {}),
@@ -747,7 +761,10 @@ function PresetForm({
         onSaved?.(saved);
       }
     } catch (error) {
-      setLocalError(error instanceof Error ? error.message : t("presetFieldName"));
+      if (saveUnconfirmed(error)) {
+        setUnknown(parsed.data);
+        formStartRef.current?.scrollTo(0, 0);
+      } else setLocalError(error instanceof Error ? error.message : t("presetFieldName"));
     } finally {
       setSaving(false);
     }
@@ -849,6 +866,7 @@ function PresetForm({
   const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={formStartRef} className={cn("min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4", "[@media(max-height:420px)]:py-2")}>
+        {nested && <p className="text-xs text-secondary">{t("assistSeparate")}</p>}
         {repairText && (
           <Banner tone="amber" role="alert">
             <div className="flex items-start gap-2 text-xs">
@@ -944,7 +962,7 @@ function PresetForm({
 
       <footer className={cn("flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3", "[@media(max-height:420px)]:py-1")}>
         <div className="flex flex-wrap items-center gap-2">
-          {editingPreset &&
+          {editingPreset && !unknown &&
             (confirmDelete ? (
               <>
                 <Button
@@ -957,7 +975,7 @@ function PresetForm({
                     try {
                       await onDeletePreset(editingPreset.id);
                       setConfirmDelete(false);
-                      onBack();
+                      (onDeleted ?? onBack)();
                     } catch (error) {
                       setLocalError(error instanceof Error ? error.message : t("presetDeleteButton"));
                     } finally {

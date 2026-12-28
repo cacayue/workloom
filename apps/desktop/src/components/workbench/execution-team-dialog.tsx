@@ -13,7 +13,8 @@ import type {
   ServerProvider,
 } from "@workloom/contracts";
 import { ArrowLeft, Layers, Users, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ConfigurationExit, createExitRegistry, useExitPart } from "./configuration-exit";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
@@ -90,22 +91,29 @@ export function ExecutionTeamDialog(props: ExecutionTeamDialogProps) {
     props.repairContext?.presetId ?? "",
   ].join(":");
 
+  const [registry] = useState(createExitRegistry);
   return (
     <Dialog
       open={props.open}
-      onOpenChange={props.onOpenChange}
+      onOpenChange={open => {
+        if (!open && registry.parts.back) registry.parts.back();
+        else props.onOpenChange(open);
+      }}
       size={props.configure ? "adaptive" : "md"}
       chrome="centered"
       title={t("teamModalTitle")}
       description={t("teamModalDesc")}
       closeLabel={t("closePanel")}
     >
-      <ExecutionTeamDialogBody key={sessionKey} {...props} />
+      <ConfigurationExit.Provider value={registry}>
+        <ExecutionTeamDialogBody key={sessionKey} {...props} registry={registry} />
+      </ConfigurationExit.Provider>
     </Dialog>
   );
 }
 
 function ExecutionTeamDialogBody({
+  registry,
   configure,
   onOpenChange,
   initialTab = "presets",
@@ -145,7 +153,7 @@ function ExecutionTeamDialogBody({
   onDeleteCrew,
   onApplyToMainThread,
   onApplyToMessage,
-}: ExecutionTeamDialogProps) {
+}: ExecutionTeamDialogProps & { registry: ReturnType<typeof createExitRegistry> }) {
   const { t } = useTranslation("workbench");
   const [tab, setTab] = useState<TeamModalTab>(initialTab);
   const [subview, setSubview] = useState<TeamModalSubview>(initialSubview);
@@ -305,15 +313,41 @@ function ExecutionTeamDialogBody({
             ? t("presetCreateButton")
             : t("pickerEdit");
 
+  const nested = subview === "preset-editor" && returnSubview !== "list";
+  const [discard, setDiscard] = useState<{ name: string; reason: string }>();
+  const resume = useRef<HTMLButtonElement>(null);
+  function leave(closeWindow = false) {
+    const { form, assistant } = registry.parts;
+    if (discard || form?.saving) return;
+    if (subview === "list") return onOpenChange(false);
+    if (subview === "crew-editor" && crewEditorTarget.confirmDelete) return handleBackFromSubview();
+    if (!form?.dirty && !assistant?.dirty && !form?.unknown) {
+      if (closeWindow && !nested) return onOpenChange(false);
+      return handleBackFromSubview();
+    }
+    const reason = form?.unknown ? t("discardUnknown") : nested ? t("discardChild")
+      : subview === "preset-editor" ? t("discardPreset") : t("discardCrew");
+    setDiscard({ name: form?.name.trim() || subviewTitle, reason: assistant?.pending ? reason + t("discardPending") : reason });
+  }
+  useExitPart("back", () => leave(true));
+
   const { renderAssistant, completed } = useConfigurationAssistant({
     configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
-    title: subviewTitle, exit: handleBackFromSubview, listing: subview === "list",
-    nested: subview === "preset-editor" && returnSubview !== "list",
+    title: subviewTitle, exit: () => leave(), listing: subview === "list",
+    nested,
     expanded: subview === "preset-editor" ? Boolean(editorTarget.create) : subview === "crew-save-as" || crewEditorTarget.mode === "create",
   });
   const assistantHeader = renderAssistant && subview !== "list" && !(subview === "crew-editor" && crewEditorTarget.confirmDelete);
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-surface text-primary">
+      {discard && <Dialog open initialFocus={resume} onOpenChange={open => { if (!open) setDiscard(undefined); }}
+        title={t("discardTitle", { name: discard.name })} description={discard.reason} closeLabel={t("closePanel")}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="danger" onKeyDown={event => { if (event.repeat) event.preventDefault(); }}
+            onClick={() => { setDiscard(undefined); handleBackFromSubview(); }}>{t("discardChanges")}</Button>
+          <Button variant="ink" ref={resume} onClick={() => setDiscard(undefined)}>{t("continueEditing")}</Button>
+        </div>
+      </Dialog>}
       {!assistantHeader && <header className={subview !== "list" ? "shrink-0 border-b border-hairline px-4 py-2 [@media(max-height:420px)]:py-1" : "shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3"}>
         <div className="flex items-center justify-between gap-2">
           {subview === "list" ? (
@@ -322,7 +356,7 @@ function ExecutionTeamDialogBody({
             </div>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <Button id="team-modal-back-btn" aria-label={t("teamModalBack")} title={t("teamModalBack")} size="iconSm" variant="ghost" onClick={handleBackFromSubview}>
+              <Button id="team-modal-back-btn" aria-label={t("teamModalBack")} title={t("teamModalBack")} size="iconSm" variant="ghost" onClick={() => leave()}>
                 <ArrowLeft className="size-3.5" aria-hidden="true" />
               </Button>
               <h2 className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{subviewTitle}</h2>
@@ -474,7 +508,9 @@ function ExecutionTeamDialogBody({
           repairContext={editorTarget.repair}
           onSavePreset={onSavePreset}
           onDeletePreset={onDeletePreset}
-          onBack={handleBackFromSubview}
+          onDeleted={handleBackFromSubview}
+          nested={nested}
+          onBack={() => leave()}
           onSaved={saved => {
             if (savedCrewDraft && returnSubview !== "list") {
               completed();
@@ -563,7 +599,7 @@ function ExecutionTeamDialogBody({
               setTab("crew");
               setFocusReturnHint("crew-first");
             }}
-            onCancel={handleBackFromSubview}
+            onCancel={() => leave()}
           />
         );
       })()}
