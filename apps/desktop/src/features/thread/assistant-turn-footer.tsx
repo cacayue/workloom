@@ -45,16 +45,17 @@ export function CollapsibleUserBubble({
 
   useLayoutEffect(() => {
     const el = contentRef.current;
-    if (!el) return;
+    // The plain multiline preview has a single line height. CSS clips it to
+    // whole lines without measuring every fragment of the original message.
+    if (!el || multiline) return;
     // The inner flow-root is never clipped. Read its measured size instead of
     // forcing layout once per message while the transcript is mounting.
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const tall = Math.round(entry.contentRect.height) > USER_COLLAPSE_THRESHOLD_PX;
-      if ((tall || multiline) && !expanded && !reveal) {
+      if (tall && !expanded && !reveal) {
         el.parentElement?.style.setProperty("--prompt-limit", promptPreviewHeight(el) + "px");
       }
-      if (multiline) return;
       if (history && messageId) {
         const ids = overflowingInputs.get(history);
         if (!tall) ids?.delete(messageId);
@@ -75,7 +76,7 @@ export function CollapsibleUserBubble({
       <div ref={useMessageEntry(entryId)} className="motion-enter ml-auto flex w-fit max-w-[82%] @max-[480px]/prompt:max-w-[88%] flex-col items-end gap-1.5">
         {attachments}
         <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
-          <div className={clipped ? "max-h-[var(--prompt-limit,176px)] overflow-hidden" : ""}>
+          <div className={cn(clipped && "overflow-hidden", clipped && (multiline ? "max-h-[8lh]" : "max-h-[var(--prompt-limit,176px)]"))}>
             <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">
               {clipped && multiline ? <p data-i18n-preserve>{source}</p> : children}
             </div>
