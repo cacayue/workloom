@@ -17,7 +17,7 @@ import { HISTORY_PAGE, threads } from "./api";
 import { ServerConversation } from "./conversation-stream";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
 import { ProgressiveOutlineRail, useOutlineGutter } from "./progressive-outline-rail";
-import { ReturnToBottom } from "./draft-hero-layout";
+import { ReturnToBottom } from "@/features/thread/conversation/ConversationPane";
 import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
 
 const ThreadRunReview = lazy(() => import("./thread-run-review").then(module => ({ default: module.ThreadRunReview })));

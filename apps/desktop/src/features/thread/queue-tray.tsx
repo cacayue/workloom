@@ -342,6 +342,7 @@ export function QueueTray({
 
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
                   {renderDetails?.(item.id)}
+                  {(onEdit || onReorder || onCancel || onPromoteToSteer) && <>
                   {canRevise && <>
                     <ActionIconButton
                       label={t("queueSendNow")}
@@ -385,6 +386,7 @@ export function QueueTray({
                   >
                     <X aria-hidden="true" />
                   </ActionIconButton>
+                  </>}
                 </div>
               </li>
             );

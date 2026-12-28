@@ -651,7 +651,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
     <Tooltip content={teamLabel} side="top">
       <Button
         id={team.buttonId ?? "composer-team-trigger"}
-        size="iconSm"
+        size="sm"
         variant="ghost"
         aria-label={teamLabel}
         aria-haspopup="dialog"
@@ -659,11 +659,12 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
         disabled={team.disabled}
         onClick={team.onOpen}
         className={cn(
-          "relative size-8 rounded-full",
+          "relative h-8 rounded-full",
           (team.active || team.open) && "bg-active text-primary",
         )}
       >
         <Users className="size-[15px]" aria-hidden="true" />
+        <span className="hidden text-xs sm:inline">{t("teamTriggerLabel")}</span>
         {(team.active || (team.badgeCount && team.badgeCount > 0)) ? (
           <span
             aria-hidden="true"
@@ -688,7 +689,9 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
         instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
         onConfigure={configure} /> :
         <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
-      primaryAction={submit => <ComposerPrimaryAction {...primary} type="button" onAction={primary.onAction ?? (invert => {
+      primaryAction={submit => <ComposerPrimaryAction {...primary}
+        mode={primary.mode === "steer" || primary.mode === "queue" ? "send" : primary.mode}
+        pausedQueueAppend={false} type="button" onAction={primary.onAction ?? (invert => {
         if (editor.draftSession) resolvedEditorRef.current?.focus();
         submit(invert);
       })} />}

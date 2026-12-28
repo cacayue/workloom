@@ -11,7 +11,7 @@ import { aggregateChanges } from "@/features/thread/aggregate-changes";
 import { MarkdownTable } from "@/features/thread/markdown-table";
 import { HighlightedCode, MermaidCodeBlock, StaticHtmlCodeBlock } from "@/features/thread/rich-code-previews";
 import { TurnChangedFilesCard } from "@/features/thread/turn-changed-files-card";
-import { ReturnToBottom } from "@/features/thread/draft-hero-layout";
+import { ReturnToBottom } from "@/features/thread/conversation/ConversationPane";
 import { ProgressiveOutlineRail } from "@/features/thread/progressive-outline-rail";
 import { RuntimeRequestCard } from "@/features/thread/runtime-request-card";
 import { approval, question, row } from "./story-data";

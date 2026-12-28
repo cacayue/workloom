@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ComposerAgentCandidate, ComposerFileSearchState } from "@/features/thread/composer-trigger";
 import { DelegationConversation, type DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { UnifiedComposer, type UnifiedComposerTeamTrigger } from "@/features/thread/composer";
-import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import type { ComposerSubmission, TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import type { DelegationRequests } from "@/lib/delegation-format";
 
@@ -57,7 +57,7 @@ export function StoryDelegationParent({
   }
 
   return (
-    <DraftHeroLayout
+    <ConversationPane
       active={false}
       conversation={
         <div data-reading-viewport="" className="min-h-0 min-w-0 flex-1 overflow-y-auto">

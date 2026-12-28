@@ -3,7 +3,6 @@ import { heldRunId } from "@/lib/thread-status";
 import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
-import { ReviewQueue } from "@/lib/review-slots";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
 import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
@@ -106,6 +105,7 @@ function PendingConversationMessage({ threadId, runId, inputId, entryRunId = run
 }
 
 type ConversationProps = {
+  allowHistoryImport?: boolean;
 
   onOpenReview?: ((runId: string) => void) | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
@@ -196,7 +196,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ allowHistoryImport = true, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t, i18n } = useTranslation("workbench");
   // A formatter captures the system time zone. Recreate it when reopening a thread.
   const times = useMemo(() => ({
@@ -234,7 +234,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
         {t("recordConflict", { instance: entry.binding.instanceId, count: entry.value.conflicts.length })}
       </Banner>
     ) : null)}
-    {history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
+    {allowHistoryImport && history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
       threadId={snapshot.thread.id} history={history} providers={providers} />}
     {history?.map(entry => !snapshot.branchHistory && entry.status === "unavailable" && (
       <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
@@ -248,12 +248,10 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
-    <QueueEnd />
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </MessageTimes.Provider>;
 }
 
-function QueueEnd() { return useContext(ReviewQueue); }
 
 type TurnProps = {
   team: TurnDelegation | undefined;
@@ -641,8 +639,9 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
           onConflictRefresh={delegation?.board?.onConflictRefresh}
         />
       ))}
-      {delegation && [...unmatched].filter(task => !delegation.managesDecisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-        .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
+      {delegation && <TaskRows {...delegation} tasks={[...unmatched]
+        .filter(task => !delegation.managesDecisions || !task.resultReady)
+        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))} />}
       {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} attachments={item.attachments} />)}
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       {historicalTasks}

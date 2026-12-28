@@ -37,7 +37,7 @@ import { ComposerTriggerMenu } from "./composer-trigger-menu";
 
 // Window-local and tied to this exact draft revision, never serialized or shared.
 type ComposerDraft = DraftSession | ThreadInput;
-const draftSelections = new WeakMap<ComposerDraft, ReturnType<Editor["state"]["selection"]["getBookmark"]>>();
+const draftSelections = new WeakMap<object, { bookmark: ReturnType<Editor["state"]["selection"]["getBookmark"]>; scrollTop: number }>();
 
 export interface ComposerFocusHandle {
   readonly dismissTrigger?: () => boolean;
@@ -88,6 +88,8 @@ export interface TiptapComposerProps {
   onSelectSkill?: (skill: ComposerSkillCandidate) => void;
   onPasteFiles?: (files: readonly File[]) => void;
   onLongTextPaste?: (text: string) => boolean;
+  selectionOwner?: Pick<ThreadInput, "prompt" | "chipDoc"> | undefined;
+  inputLabel?: string | undefined;
   draftSession?: ComposerDraft | undefined;
   historyKey?: string | undefined;
   promptHistory?: readonly string[] | undefined;
@@ -125,11 +127,11 @@ export function TiptapComposer({
   onSelectSkill,
   onPasteFiles,
   onLongTextPaste,
-  draftSession, historyKey,
+  draftSession, selectionOwner, inputLabel, historyKey,
   promptHistory = [], olderPrompts,
 }: TiptapComposerProps) {
   const { t } = useTranslation("workbench");
-  const inputAriaLabel = t(referenceOnly ? "assistInput" : "composer");
+  const inputAriaLabel = inputLabel ?? t(referenceOnly ? "assistInput" : "composer");
   const [serialized, setSerialized] = useState(value ?? initialText);
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
   const suppressedFrom = useRef<number | null>(null);
@@ -273,7 +275,8 @@ export function TiptapComposer({
       handleKeyDown: (view, event) => handleComposerKeyDown(view, event, bridgeRef.current),
     },
     onCreate: ({ editor: instance }) => {
-      if (initialText) {
+      const owner = draftSession ?? selectionOwner;
+      if (initialText && !(owner && draftSelections.has(owner))) {
         instance.commands.setTextSelection(instance.state.doc.content.size);
         syncTrigger(instance);
       }
@@ -325,20 +328,20 @@ export function TiptapComposer({
 
   useEditorContent(editor, value, chipDoc, draftSession);
 
-  const currentDraft = useEffectEvent(() => draftSession);
+  const currentDraft = useEffectEvent(() => draftSession ?? selectionOwner);
   useLayoutEffect(() => {
     if (!editor) return;
     const draft = currentDraft();
-    if (!draft) return;
-    const saved = draftSelections.get(draft);
+    const saved = draft && draftSelections.get(draft);
     const dom = editor.view.dom;
     let visited = editor.isFocused;
     const rememberFocus = () => { visited = true; };
     dom.addEventListener("focus", rememberFocus);
-    if (saved && editor.isEditable && dom.isConnected) {
-      editor.view.dispatch(editor.state.tr.setSelection(saved.resolve(editor.state.doc)));
+    if (draft && saved && editor.isEditable && dom.isConnected) {
+      editor.view.dispatch(editor.state.tr.setSelection(saved.bookmark.resolve(editor.state.doc)));
+      dom.scrollTo({ top: saved.scrollTop });
       // Existing threads restore the selection, but navigation still owns focus.
-      if ("id" in draft) {
+      if ("id" in draft && typeof draft.id === "string") {
         dom.setAttribute("data-restored-draft", draft.id);
         const active = document.activeElement;
         const source = active?.getAttribute("data-draft-return");
@@ -351,7 +354,7 @@ export function TiptapComposer({
       dom.removeEventListener("focus", rememberFocus);
       const latest = currentDraft();
       if (visited && latest && ("id" in latest || latest.prompt || latest.chipDoc) && !editor.isDestroyed && editor.isEditable) {
-        draftSelections.set(latest, editor.state.selection.getBookmark());
+        draftSelections.set(latest, { bookmark: editor.state.selection.getBookmark(), scrollTop: dom.scrollTop });
       }
     };
   }, [editor]);

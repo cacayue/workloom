@@ -2,8 +2,11 @@ import type {
   DelegationMemberSummary, DelegationResultView, DelegationSummary, FollowUpBody,
   InterruptDelegationResult, RespondRuntimeRequestBody, ResumeTarget, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
 } from "@workloom/contracts";
-import { CircleStop, GitBranch, SlidersHorizontal, X } from "lucide-react";
-import { useState } from "react";
+import { Popover } from "@base-ui/react/popover";
+import { createPortal } from "react-dom";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { CircleStop, Ellipsis, GitBranch, SlidersHorizontal, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -17,8 +20,9 @@ import { InspectionAction } from "./run-inspection";
 import { api } from "@/api/orpc-client";
 import type { SendClick } from "@/api/send-measurement";
 import { useQuery } from "@tanstack/react-query";
-import { QueueTray } from "./queue-tray";
-import { resumeTarget } from "./queue-actions";
+import { toQueueTrayItems } from "./composer-options";
+import { QueueTray, type QueueTrayProps } from "./queue-tray";
+import { queuedInputs, resumeTarget } from "./queue-actions";
 import { useResumeCommand } from "./resume-command";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { groupRuns } from "./stream-merge";
@@ -37,14 +41,22 @@ export interface MemberActions {
   onRetry: (id: string) => void;
 }
 
-function MemberPatch({ threadId, runId, path }: { threadId: string; runId: string; path: string }) {
+type OpenMemberSource = (runId: string, path: string, line?: number) => void;
+
+function MemberPatch({ threadId, runId, path, onSource }: {
+  threadId: string; runId: string; path: string; onSource?: OpenMemberSource | undefined;
+}) {
   const { t } = useTranslation("workbench");
   const patch = useQuery({
     queryKey: ["member-patch", threadId, runId, path],
     queryFn: ({ signal }) => api.threads.gitDiffPatch({ params: { threadId }, query: { scope: "turn", runId, path } }, { signal }),
   });
   return <div className="space-y-1">
-    <p data-i18n-preserve className="break-all font-mono-code text-xs">{path}</p>
+    {onSource ? <Button size="sm" title={t("diffOpenSource")} className="h-auto break-all font-mono-code"
+      onClick={() => {
+        const line = patch.data?.patch?.match(/^@@ -[0-9,]+ \+(\d+)/m)?.[1];
+        onSource(runId, path, line && Number(line) > 0 ? Number(line) : undefined);
+      }}>{path}</Button> : <p data-i18n-preserve className="break-all font-mono-code text-xs">{path}</p>}
     {patch.isPending ? (
       <DelayedFeedback>
         <output className="text-xs leading-5 text-secondary">{t("loading")}</output>
@@ -58,7 +70,8 @@ function MemberPatch({ threadId, runId, path }: { threadId: string; runId: strin
   </div>;
 }
 
-function MemberDiff({ snapshot, runId, path, onClose }: {
+function MemberDiff({ snapshot, runId, path, onSource, onClose }: {
+  onSource?: OpenMemberSource | undefined;
   snapshot: ThreadSnapshotWithHistory;
   runId: string;
   path?: string | undefined;
@@ -79,7 +92,7 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
       <Button size="iconSm" onClick={onClose} aria-label={t("delegationCloseDiff")}><X aria-hidden="true" /></Button>
     </header>
     {summary.isPending ? <DelayedFeedback><output>{t("loading")}</output></DelayedFeedback> : files.length ? files.map(file =>
-      <MemberPatch key={file.path} threadId={threadId} runId={runId} path={file.path} />)
+      <MemberPatch onSource={onSource} key={file.path} threadId={threadId} runId={runId} path={file.path} />)
       : !calls.length ? <p>{t("diffUnavailable")}</p> : calls.map(call => {
       return <div key={call.toolCallId} className="space-y-1">
         <p data-i18n-preserve className="break-all font-mono-code text-xs">{call.target}</p>
@@ -89,7 +102,15 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
+export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, onCancelMember, historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
+  returnFile?: { runId: string; path: string } | undefined;
+  onSource?: OpenMemberSource | undefined;
+  onReturnFile?: () => void;
+  queueSlot?: HTMLElement | null;
+  queueControls?: Partial<QueueTrayProps>;
+  headerSlot?: HTMLElement | null;
+  evidence?: React.ReactNode;
+  onCancelMember?: ((id: string) => Promise<void>) | undefined;
   historical?: boolean;
   task: DelegationSummary;
   member?: DelegationMemberSummary | undefined;
@@ -100,7 +121,32 @@ export function DelegationMember({ historical, task, member, view, result, onRes
   onRetry: MemberActions["onRetry"];
 }) {
   const { t } = useTranslation("workbench");
-  const [diff, setDiff] = useState<{ runId: string; path?: string | undefined }>();
+  const [menuTarget, setMenuTarget] = useState<string>();
+  const [confirmedTarget, setConfirmedTarget] = useState<string>();
+  const inspectButton = useRef<HTMLButtonElement>(null);
+  const [inspecting, setInspecting] = useState(!!returnFile);
+  const inspectionBody = useRef<HTMLElement>(null);
+  const [diff, setDiff] = useState<{ runId: string; path?: string | undefined } | undefined>(returnFile);
+  useLayoutEffect(() => {
+    if (returnFile && view.status === "ready") onReturnFile?.();
+  }, [returnFile, view.status, onReturnFile]);
+  function closeInspection() {
+    setInspecting(false);
+    setDiff(undefined);
+    inspectButton.current?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    const body = inspectionBody.current;
+    if (!inspecting || !body) return;
+    body.focus({ preventScroll: true });
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      closeInspection();
+    }
+    body.addEventListener("keydown", dismiss);
+    return () => body.removeEventListener("keydown", dismiss);
+  }, [inspecting, view.status]);
   const [submitting, setBusy] = useState(false);
   const resume = useResumeCommand(!historical && view.status === "ready" ? view.snapshot.thread.id : undefined);
   const busy = submitting || resume?.status === "pending";
@@ -121,27 +167,33 @@ export function DelegationMember({ historical, task, member, view, result, onRes
   const checkout = run?.firstContext?.checkout;
   const adoption = result?.adoption ?? task.adoption;
   const disposition = result?.resultDisposition ?? task.resultDisposition;
-  const canInterruptActiveRun = Boolean(!historical && onInterrupt && isDelegationActive(task.status) && task.boundRunId);
-  const held = !historical && task.status === "queued" && task.boundRunId === run?.id && run?.status === "queued" &&
-    snapshot.thread.id === task.childThreadId && snapshot.thread.queueState === "paused" &&
-    snapshot.thread.queuePauseReason === "user_stop";
+  const activeId = snapshot.thread.activeRun?.runId;
+  const runningTask = activeId && (member?.tasks.find(item => item.boundRunId === activeId && isDelegationActive(item.status))
+    ?? (task.boundRunId === activeId ? task : undefined));
+  const runningId = runningTask && ("id" in runningTask ? runningTask.id : runningTask.delegationId);
+  const cancelId = runningId || (isDelegationActive(task.status) ? task.id : undefined);
+  const confirm = !!cancelId && confirmedTarget === cancelId;
+  const canInterruptActiveRun = Boolean(!historical && onInterrupt && runningTask && isDelegationActive(runningTask.status));
+  const queue = queuedInputs(snapshot);
+  const held = snapshot.thread.activeRun?.status === "queued" && snapshot.thread.queuePauseReason === "user_stop";
+  const resumeQueueTarget = !historical && snapshot.thread.queueState === "paused" && (!activeId || held) &&
+    snapshot.thread.id === task.childThreadId && onResumeQueue
+    ? resumeTarget(snapshot, snapshot.thread, queue, held ? activeId ?? null : null) : undefined;
   async function resumeQueue() {
-    if (!held || !onResumeQueue || busy) return;
-    const target = resumeTarget(snapshot, snapshot.thread, [], run.id);
-    if (!target) return;
+    if (!resumeQueueTarget || !onResumeQueue || busy) return;
     setBusy(true);
     try {
-      await onResumeQueue(target);
+      await onResumeQueue(resumeQueueTarget);
     } finally {
       setBusy(false);
     }
   }
   async function handleInterrupt() {
-    if (!onInterrupt || !task.boundRunId || busy) return;
+    if (!onInterrupt || !runningId || !activeId || busy) return;
     setBusy(true);
     setInterruptNote(undefined);
     try {
-      const outcome = await onInterrupt(task.id, task.boundRunId);
+      const outcome = await onInterrupt(runningId, activeId);
       if (!outcome) return;
       if (outcome.outcome === "accepted") {
         setInterruptNote(t(outcome.writerExitConfirmed ? "delegationInterruptExitConfirmed" : "delegationInterruptAccepted"));
@@ -158,103 +210,150 @@ export function DelegationMember({ historical, task, member, view, result, onRes
       setBusy(false);
     }
   }
-  const queue = snapshot.inputs?.filter(input => input.status === "queued" ||
-    input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
+  const receipts = snapshot.inputs?.filter(input => input.lastPreflightError?.code === "Runtime:OutcomeUnknown" ||
+    (input.deliveryMode === "steer" && input.status === "queued")) ?? [];
+  // Keep inspection actions under this member’s provider even when the tray lives above the editor.
+  const tray = !historical && (held || queue.length > 0) && <QueueTray heldRun={held} {...queueControls}
+        busy={busy || queueControls?.busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
+        resumeKey={JSON.stringify(resumeQueueTarget)} onResumeQueue={resumeQueueTarget ? () => void resumeQueue() : undefined}
+        items={toQueueTrayItems(queue.filter(input => input.deliveryMode !== "steer" &&
+          input.lastPreflightError?.code !== "Runtime:OutcomeUnknown"), run?.firstContext, t("queueSteerUnavailable"))}
+        queueState={snapshot.thread.queueState} queuePauseReason={snapshot.thread.queuePauseReason}
+        canSteer={!!queueControls?.canSteer} renderDetails={id => <InspectionAction target={{ by: "input", id }} />} />;
   return <LiveRunInspection key={snapshot.thread.id} requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}
     revision={JSON.stringify([snapshot.throughSeq, view.live?.phase, view.live?.pendingRequests.length])}>
+    {queueSlot && createPortal(tray, queueSlot)}
     {resume?.status === "blocked" && <Banner role="alert" tone="amber">{t(resume.reason)}</Banner>}
     {resume?.status === "failed" && <Banner role="alert" tone="amber"><ThreadFailureMessage failure={resume.failure} /></Banner>}
-    {held && <QueueTray items={[]} heldRun queueState="paused" queuePauseReason="user_stop" canSteer={false}
-      busy={busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
-      onResumeQueue={onResumeQueue ? () => void resumeQueue() : undefined} />}
-    {canInterruptActiveRun && (
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-secondary">
-        {interruptNote ? <output>{interruptNote}</output> : <span />}
-        <Button size="xs" variant="outline" disabled={busy} onClick={() => void handleInterrupt()}>
-          <CircleStop className="size-3.5" aria-hidden="true" />
-          {t("delegationInterruptRun")}
-        </Button>
-      </div>
-    )}
-    {!canInterruptActiveRun && interruptNote && (
-      <output className="block text-xs text-secondary">{interruptNote}</output>
-    )}
-    {disposition && <MemberDisposition disposition={disposition} />}
-    {checkout && <details className="text-xs text-secondary">
-      <summary className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2">
-        <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
-        <span data-i18n-preserve className="min-w-0 truncate font-mono-code">{checkout.branch ?? checkout.root}</span>
-        <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">{checkout.head?.slice(0, 8)}</span>
-      </summary>
-      <p data-i18n-preserve className="mt-2 break-all font-mono-code">{checkout.root}</p>
-    </details>}
-    {adoption && <details className="text-xs text-secondary">
-      <summary className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2">
-        <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 [overflow-wrap:anywhere]">{t("delegationAdoptionHeading")}</span>
-        <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">
-          {adoption.presetSource ? `${adoption.presetSource.presetName} · ` : ""}
-          {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : formatDelegationTarget(adoption.requestedTarget)}
-        </span>
-      </summary>
-      <div className="mt-2 space-y-1 font-mono-code">
-        {adoption.presetSource && (
-          <p data-i18n-preserve className="break-all">
-            {t("delegationPresetLabel")}: {adoption.presetSource.presetName} ({adoption.presetSource.presetId} @ {adoption.presetSource.presetUpdatedAt})
-          </p>
-        )}
-        <p data-i18n-preserve className="break-all">
-          {t("delegationRequestedTarget")}: {formatDelegationTarget(adoption.requestedTarget)} · {adoption.requestedRuntimeMode}
-        </p>
-        <p data-i18n-preserve className="break-all">
-          {t("delegationActualTarget")}: {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : t("delegationActualUnknown")}
-          {adoption.actualRuntimeMode ? ` · ${adoption.actualRuntimeMode}` : ""}
-        </p>
-        {adoption.skills.length > 0 && (
-          <div className="space-y-0.5">
-            <p>{t("delegationSkillsHeading")}:</p>
-            {adoption.skills.map(skill => (
-              <p key={`${skill.source ?? "unknown"}:${skill.name}`} data-i18n-preserve className="pl-2 break-all">
-                ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
-                {skill.source ? ` (${skill.source})` : ""}
+    {headerSlot && createPortal(<>
+      <Button ref={inspectButton} size="sm" aria-expanded={inspecting}
+        onKeyDown={event => {
+          if (inspecting && event.key === "Escape") { event.preventDefault(); closeInspection(); }
+        }}
+        onClick={() => inspecting ? closeInspection() : setInspecting(true)}>{t("memberInspect")}</Button>
+      {!historical && cancelId && (canInterruptActiveRun || onCancelMember) && (
+        <Popover.Root open={menuTarget === cancelId} onOpenChange={open => { setMenuTarget(open ? cancelId : undefined); setConfirmedTarget(undefined); }}>
+          <Popover.Trigger render={<Button size="iconSm" aria-label={t("memberMore")} />}><Ellipsis /></Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-40">
+              <Popover.Popup className={popoverSurfaceClass("flex max-w-[min(280px,90vw)] flex-col gap-1 p-2")}>
+                {canInterruptActiveRun && !confirm && <Button size="sm" disabled={busy} onClick={() => {
+                  setMenuTarget(undefined);
+                  void handleInterrupt();
+                }}><CircleStop aria-hidden />{t("delegationInterruptRun")}</Button>}
+                {confirm && <p className="break-words p-2 text-sm">{t("memberConfirmCancel", { name: task.title ?? task.handle })}</p>}
+                {onCancelMember && <Button size="sm" className="text-danger" disabled={busy} onClick={() => {
+                  if (!confirm) return setConfirmedTarget(cancelId);
+                  setMenuTarget(undefined);
+                  void onCancelMember(cancelId);
+                }}>{t("delegationCancel")}</Button>}
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
+    </>, headerSlot)}
+    {!headerSlot && canInterruptActiveRun && <Button size="xs" disabled={busy} onClick={() => void handleInterrupt()}>
+      {t("delegationInterruptRun")}
+    </Button>}
+    {interruptNote && <output className="block text-xs text-secondary">{interruptNote}</output>}
+    {!headerSlot && evidence}
+    {inspecting && <section aria-label={t("memberInspect")} tabIndex={-1} data-member-inspection=""
+      className="absolute inset-0 z-10 space-y-3 overflow-y-auto bg-canvas p-4 text-sm"
+      ref={inspectionBody}>
+      <details open>
+        <summary className="cursor-pointer py-1 font-medium">{t("memberChanges")}</summary>
+        {diff || boundRunId ? <MemberDiff onSource={onSource} snapshot={snapshot} runId={diff?.runId ?? boundRunId!} path={diff?.path}
+          onClose={closeInspection} /> : t("diffUnavailable")}
+      </details>
+      <details className="space-y-2">
+        <summary className="cursor-pointer py-1 font-medium">{t("memberRuns")}</summary>
+        {boundRunId && <InspectionAction target={{ by: "run", id: boundRunId }} caption={t("runDetails")} />}
+        {disposition && <MemberDisposition disposition={disposition} />}
+        {checkout && <details className="text-xs text-secondary">
+          <summary className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2">
+            <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
+            <span data-i18n-preserve className="min-w-0 truncate font-mono-code">{checkout.branch ?? checkout.root}</span>
+            <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">{checkout.head?.slice(0, 8)}</span>
+          </summary>
+          <p data-i18n-preserve className="mt-2 break-all font-mono-code">{checkout.root}</p>
+        </details>}
+        {adoption && <details className="text-xs text-secondary">
+          <summary className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2">
+            <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{t("delegationAdoptionHeading")}</span>
+            <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">
+              {adoption.presetSource ? `${adoption.presetSource.presetName} · ` : ""}
+              {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : formatDelegationTarget(adoption.requestedTarget)}
+            </span>
+          </summary>
+          <div className="mt-2 space-y-1 font-mono-code">
+            {adoption.presetSource && (
+              <p data-i18n-preserve className="break-all">
+                {t("delegationPresetLabel")}: {adoption.presetSource.presetName} ({adoption.presetSource.presetId} @ {adoption.presetSource.presetUpdatedAt})
               </p>
-            ))}
+            )}
+            <p data-i18n-preserve className="break-all">
+              {t("delegationRequestedTarget")}: {formatDelegationTarget(adoption.requestedTarget)} · {adoption.requestedRuntimeMode}
+            </p>
+            <p data-i18n-preserve className="break-all">
+              {t("delegationActualTarget")}: {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : t("delegationActualUnknown")}
+              {adoption.actualRuntimeMode ? ` · ${adoption.actualRuntimeMode}` : ""}
+            </p>
+            {adoption.skills.length > 0 && (
+              <div className="space-y-0.5">
+                <p>{t("delegationSkillsHeading")}:</p>
+                {adoption.skills.map(skill => (
+                  <p key={`${skill.source ?? "unknown"}:${skill.name}`} data-i18n-preserve className="pl-2 break-all">
+                    ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
+                    {skill.source ? ` (${skill.source})` : ""}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-    </details>}
-    {historical ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
-      <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
-        isStopping={() => false} pendingMessage={undefined}
-        onOpenDiff={(runId, path) => setDiff({ runId, path })} />
-    : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
-    {diff && <MemberDiff snapshot={snapshot} {...diff} onClose={() => setDiff(undefined)} />}
-    {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
-      <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
-      {result.refs.map(ref => {
-        const label = typeof ref === "string" ? ref : JSON.stringify(ref);
-        return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
+        </details>}
+      </details>
+      <details>
+        <summary className="cursor-pointer py-1 font-medium">{t("memberOutputs")}</summary>
+        {evidence}
+      </details>
+    </section>}
+    <div hidden={inspecting} className="space-y-4">
+      {historical ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
+        <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
+          isStopping={() => false} pendingMessage={undefined}
+          onOpenDiff={(runId, path) => { setDiff({ runId, path }); setInspecting(true); }} />
+      : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
+
+      {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
+        <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
+        {result.refs.map(ref => {
+          const label = typeof ref === "string" ? ref : JSON.stringify(ref);
+          return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
+        })}
+      </details>}
+      {queueSlot === undefined && tray}
+      {!historical && receipts.map(input => {
+        const unknown = input.lastPreflightError?.code === "Runtime:OutcomeUnknown";
+
+        const key = unknown ? (input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown")
+          : "delegationSteerPending";
+        // Keep this follow-up's receipt in reach without scrolling past the member's live output.
+        const current = task.followUpInputId === input.id;
+        return <div key={input.id} className={cn("flex items-center gap-2 text-xs",
+          current && "sticky bottom-0 z-10 border-t border-hairline bg-canvas py-1.5")}>
+          <p role={current ? "status" : undefined} className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]",
+            current && "max-h-16 overflow-y-auto", unknown ? "text-amber" : "text-secondary")}>
+            {t(key, { text: input.prompt })}
+          </p>
+          <InspectionAction target={{ by: "input", id: input.id }} />
+        </div>;
       })}
-    </details>}
-    {!historical && queue.map(input => {
-      const unknown = input.lastPreflightError?.code === "Runtime:OutcomeUnknown";
-      const steering = input.deliveryMode === "steer" && input.targetRunId != null;
-      const key = unknown ? (input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown")
-        : steering ? "delegationSteerPending" : "delegationQueuedMessage";
-      // Keep this follow-up's receipt in reach without scrolling past the member's live output.
-      const current = task.followUpInputId === input.id && (steering || unknown);
-      return <div key={input.id} className={cn("flex items-center gap-2 text-xs",
-        current && "sticky bottom-0 z-10 border-t border-hairline bg-canvas py-1.5")}>
-        <p role={current ? "status" : undefined} className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]",
-          current && "max-h-16 overflow-y-auto", unknown ? "text-amber" : "text-secondary")}>
-          {t(key, { text: input.prompt })}
-        </p>
-        <InspectionAction target={{ by: "input", id: input.id }} />
-      </div>;
-    })}
-    {!historical && view.sendFailure && <Banner tone="danger" role="alert"><div className="flex items-center justify-between gap-2">
-      <div className="min-w-0 [overflow-wrap:anywhere]">{view.sendFailure.message}</div>
-      <InspectionAction target={{ by: "command", id: view.sendFailure.commandId }} />
-    </div></Banner>}
+      {!historical && view.sendFailure && <Banner tone="danger" role="alert"><div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 [overflow-wrap:anywhere]">{view.sendFailure.message}</div>
+        <InspectionAction target={{ by: "command", id: view.sendFailure.commandId }} />
+      </div></Banner>}
+    </div>
   </LiveRunInspection>;
 }

@@ -1,40 +1,23 @@
-import { runningRunId } from "@/features/thread/run-activity";
 import { useBreakpoint } from "./use-overlay-focus";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
 import { useContext } from "react";
-import { delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
-import { useQuery } from "@tanstack/react-query";
+import type { DelegationMemberSummary, DelegationResultView, DelegationSummary, ModelSelection, Project, QueueAction, ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { withSendClick } from "@/api/send-measurement";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
-import {
-  computeMemberIdentityMeta,
-  taskSourceLabel,
-  memberReuseStatusMessage,
-  representativeTaskForMember,
-  resolveSelectedMember,
-} from "@/features/thread/member-projection";
-import { chipReferences } from "@/features/thread/reference-clipboard";
-import { CopyThreadReference } from "@/features/thread/thread-reference";
-import { MemberTaskHeading, memberTaskIdentity } from "./member-task-reading";
-import { filesQuery } from "@/features/thread/api";
-import { UnifiedComposer } from "@/features/thread/composer";
-import { readyModels, resolveOptions, unsupportedOptions } from "@/features/thread/composer-options";
-import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
-import { updateMemberDraft, useDraftStore } from "@/features/thread/draft-store";
-import type { ComposerSubmission, TiptapComposerProps } from "@/features/thread/tiptap-composer";
+import type { MemberActions, MemberView } from "@/features/thread/delegation-member";
+import { computeMemberIdentityMeta, taskSourceLabel, representativeTaskForMember, resolveSelectedMember } from "@/features/thread/member-projection";
+import { memberTaskIdentity } from "./member-task-reading";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { SelectedCrewCard, type SelectedCrewCardProps } from "./selected-crew-card";
+import { MemberFollowUpPane, useMemberSubmissions } from "./member-follow-up-pane";
 
 const EMPTY_TASKS: readonly DelegationSummary[] = [];
 const EMPTY_MEMBERS: readonly DelegationMemberSummary[] = [];
@@ -57,7 +40,7 @@ export interface DelegationWorkbenchProps {
   actionError?: React.ReactNode;
   memberSelectionUnresolved?: boolean;
   decisionSurface?: {
-    dock: (task?: DelegationSummary) => React.ReactNode;
+    dock: (task?: DelegationSummary, excluded?: DelegationSummary) => React.ReactNode;
     state: (task: DelegationSummary) => string | undefined;
     detail: (task: DelegationSummary, inspect: (id: string) => void, sourceLabel: string) => React.ReactNode;
   };
@@ -68,6 +51,8 @@ export interface DelegationWorkbenchProps {
   onMemberChange?: (id: string | undefined) => void;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
   onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
+  onQueueAction?: ((thread: string, inputId: string, action: QueueAction) => Promise<boolean>) | undefined;
+  onCancelMember?: ((id: string) => Promise<void>) | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRespond?: MemberActions["onRespond"] | undefined;
   onRetry?: MemberActions["onRetry"] | undefined;
@@ -87,6 +72,10 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+  const submissions = useMemberSubmissions();
+  const [selectionDrafts, setSelectionDrafts] = useState<Record<string, ModelSelection | undefined>>({});
+  const offsets = useRef(new Map<string, number>());
+  const [returnFile, setReturnFile] = useState<{ task: string; runId: string; path: string }>();
   const [selectedId, setSelectedId] = useState(props.initialTask);
   const [expanded, setExpanded] = useState(false);
   const inbox = useRef<HTMLDivElement>(null);
@@ -121,8 +110,10 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const [overlayQuery] = useState(() => window.matchMedia("(width < 1024px)"));
   const overlay = useBreakpoint(overlayQuery);
   const narrow = outlet ? overlay : compact;
-  const active = list.filter(member => isDelegationActive(member.latestStatus));
-  const history = list.filter(member => !isDelegationActive(member.latestStatus));
+  const active = list.filter(member => isDelegationActive(member.latestStatus) ||
+    member.tasks.some(task => isDelegationActive(task.status)));
+  const activeIds = new Set(active.map(member => member.childThreadId));
+  const history = list.filter(member => !activeIds.has(member.childThreadId));
   const pending = selected && narrow ? requests.filter(item => item.task.childThreadId === selected.childThreadId) : requests;
   const [answers, setAnswers] = useState(() => new Map<string, AnswerDrafts>());
   const requestKey = ({ task, request }: DelegationRequests[number]) =>
@@ -130,7 +121,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   if (answers.size && [...answers.keys()].some(key => !requests.some(item => requestKey(item) === key))) {
     setAnswers(new Map([...answers].filter(([key]) => requests.some(item => requestKey(item) === key))));
   }
-  const dock = props.decisionSurface ? props.decisionSurface.dock(narrow ? selected : undefined) : pending.length > 0 && <RuntimeRequestDock ref={inbox}>
+  const dock = props.decisionSurface ? props.decisionSurface.dock(undefined, showingMember ? selected : undefined) : pending.length > 0 && <RuntimeRequestDock ref={inbox}>
     {pending.map(item => {
       const { task, request } = item;
       const key = requestKey(item);
@@ -261,9 +252,15 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       {history.map(memberRow)}
     </details>}
   </nav>;
+  const waiting = new Set(requests.map(item => item.task.childThreadId));
+  const runningCount = active.filter(member => !waiting.has(member.childThreadId)).length;
+  const failedCount = history.filter(member => member.latestStatus === "failed").length;
   const picker = !floating && list.length > 0 && <Popover.Root open={expanded} onOpenChange={setExpanded}>
     <Popover.Trigger data-member-picker="" render={<Button size="sm" />}>
       <Users aria-hidden="true" />{t("delegationListHeading")} · {list.length}
+      {runningCount > 0 && <span className="hidden text-secondary sm:inline">{t("memberRunning", { count: runningCount })}</span>}
+      {waiting.size > 0 && <span className="text-amber">{t("delegationPending", { count: waiting.size })}</span>}
+      {failedCount > 0 && <span className="hidden text-danger sm:inline">{t("memberFailures", { count: failedCount })}</span>}
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-30">
@@ -282,8 +279,9 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     return () => setMemberThread(null);
   }, [memberThread, setMemberThread]);
   useLayoutEffect(() => {
-    if (outlet && activeMemberTab) heading.current?.focus({ preventScroll: true });
+    if (outlet && activeMemberTab?.id) heading.current?.focus({ preventScroll: true });
   }, [outlet, activeMemberTab?.id]);
+  const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const memberPane = (
     <section hidden={!showingMember} data-member-conversation="" aria-label={selectedIdentity?.title ?? t("delegationListHeading")}
       className={outlet ? "flex min-h-0 min-w-0 flex-1 flex-col" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
@@ -296,10 +294,16 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
         {picker}
         {!narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
-      {outlet && selectedIdentity && <MemberTaskHeading ref={heading} identity={selectedIdentity} />}
+      {outlet && selectedIdentity && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
+        <Button size="iconSm" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>
+        <h2 data-member-return="" data-overlay-initial-focus="" ref={heading} tabIndex={-1} data-i18n-preserve
+          className="min-w-0 flex-1 truncate text-sm font-medium" title={selectedIdentity.title}>{selectedIdentity.title}</h2>
+        <div ref={setHeaderSlot} className="flex items-center gap-1" />
+      </header>}
       {selected && props.actionError}
       {selected && selectedIdentity && (
         <MemberFollowUpPane
+          submissions={submissions}
           evidence={props.decisionSurface?.detail(selected, switchTo, selectedIdentity.title)}
           project={props.project}
           providers={props.providers}
@@ -308,7 +312,21 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           requests={requests}
           selected={selected}
           selectedMember={selectedMember}
-          dock={narrow && dock}
+          dock={props.decisionSurface ? props.decisionSurface.dock(selected) : narrow && dock}
+          onQueueAction={props.onQueueAction}
+          onCancelMember={props.onCancelMember}
+          onBack={() => switchTo()}
+          returnFile={returnFile?.task === selected.id ? returnFile : undefined}
+          onSource={activeMemberTab && target ? (runId, path, line) => {
+            setReturnFile({ task: selected.id, runId, path });
+            useRightPanelStore.getState().openFileTab(target.threadKey, path, line, selected.childThreadId,
+              { originRunId: runId, originTabId: activeMemberTab.id, staticPreview: true });
+          } : undefined}
+          onReturnFile={() => setReturnFile(undefined)}
+          offsets={offsets}
+          switchedSelection={selectionDrafts[selected.childThreadId]}
+          onSelection={value => setSelectionDrafts(previous => ({ ...previous, [selected.childThreadId]: value }))}
+          headerSlot={headerSlot}
           onFollowUp={props.onFollowUp}
           onResumeQueue={props.onResumeQueue}
           onInterrupt={props.onInterrupt}
@@ -322,14 +340,14 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     <section ref={parent} onClickCapture={props.decisionSurface ? event => {
       if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
     } : undefined} tabIndex={-1} aria-label={title} className={((showingMember && !outlet) || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !!outlet) || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
         {(!showingMember || !narrow) && pendingButton}
         {(narrow || !floating) && board && board.entry(true)}
         {props.decisionSurface && !narrow && !showingMember && !!list.length && !board && !hasConfirmedCrew ?
           <Button size="sm" data-member-picker="" aria-expanded={!rosterHidden} onClick={() => hideRoster(!rosterHidden)}>
             <Users aria-hidden />{t("delegationListHeading")} · {list.length}
-          </Button> : !showingMember && !floating && picker}
+          </Button> : (!showingMember || outlet) && !floating && picker}
       </header>}
       <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
         {!showingMember && props.actionError}
@@ -347,246 +365,4 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
     {outlet ? createPortal(memberPane, outlet) : memberPane}
   </div>;
-}
-
-
-function MemberFollowUpPane({
-  evidence,
-  project,
-  providers,
-  results,
-  conversations,
-  requests,
-  selected,
-  selectedMember,
-  dock,
-  onFollowUp,
-  onResumeQueue,
-  onInterrupt,
-  onRetry,
-}: {
-  project: Project | undefined;
-  providers: readonly ServerProvider[];
-  results: Readonly<Record<string, DelegationResultView>>;
-  conversations: Readonly<Record<string, MemberView>>;
-  requests: DelegationRequests;
-  evidence: React.ReactNode;
-  selected: DelegationSummary;
-  selectedMember?: DelegationMemberSummary | undefined;
-  dock: React.ReactNode;
-  onFollowUp?: MemberActions["onFollowUp"] | undefined;
-  onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
-  onInterrupt?: MemberActions["onInterrupt"] | undefined;
-  onRetry?: MemberActions["onRetry"] | undefined;
-}) {
-  const { t } = useTranslation("workbench");
-  const [selectionDrafts, setSelectionDrafts] = useState<Record<string, ModelSelection | undefined>>({});
-  const [steerTargets, setSteerTargets] = useState<Record<string, string | undefined>>({});
-  const scroll = useRef<HTMLDivElement>(null);
-  const offsets = useRef(new Map<string, number>());
-  const thread = selected.childThreadId;
-  const historical = !!evidence && !!selectedMember && selectedMember.latestDelegationId !== selected.id;
-  const view = conversations[thread];
-  const baseSelection = selected.actualTarget ?? selectedMember?.actualTarget ?? selected.requestedTarget;
-  const currentSelection = selectionDrafts[thread] ?? baseSelection;
-  const visible = requests.filter(({ task }) => task.childThreadId === thread);
-  const normalizeSelection = (selection: ModelSelection | null | undefined) => {
-    if (!selection) return undefined;
-    const provider = providers.find(item => item.instanceId === selection.instanceId);
-    const model = provider && readyModels(provider).find(item => item.slug === selection.model);
-    return resolveOptions(selection, model);
-  };
-  const activeRunSelection = view?.status === "ready"
-    ? view.snapshot.runs.find(run => run.id === selected.boundRunId)?.firstContext?.selection
-    : undefined;
-  const activeTarget = normalizeSelection(activeRunSelection ?? selected.actualTarget);
-  const normalizedCurrent = normalizeSelection(currentSelection);
-  const sameSteerTarget = !normalizedCurrent || (
-    !!activeTarget && executionTargetKey(normalizedCurrent) === executionTargetKey(activeTarget)
-  );
-  const steerRunId = selected.status === "running" && view?.status === "ready" &&
-    sameSteerTarget &&
-    !!selected.boundRunId && runningRunId(view.snapshot.thread) === selected.boundRunId &&
-    providers.some(provider => provider.instanceId === activeTarget?.instanceId && provider.supportsSteer)
-      ? selected.boundRunId : null;
-  const pinned = steerTargets[thread];
-  const mode = pinned ? "steer" : "queue";
-  const stale = !!pinned && pinned !== steerRunId;
-  function setMode(value: "queue" | "steer") {
-    setSteerTargets(previous => ({ ...previous, [thread]: value === "steer" ? steerRunId ?? undefined : undefined }));
-  }
-  const [modelOpen, setModelOpen] = useState(false);
-  const [sending, setSending] = useState(false);
-  const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; selectionKey: string; commandId: string }>());
-  const locked = sending || view?.status !== "ready" || view.snapshot.thread.id !== thread || visible.length > 0;
-  const permission = delegationPermissions(selected).runtimeMode;
-  const effectiveProviders = providers.filter(provider => {
-    const modes = provider.supportedRuntimeModes;
-    if (!modes?.includes(permission)) return false;
-    if (permission === "read-only" && provider.canEnforceReadOnly !== true) return false;
-    return true;
-  });
-  const targetUnavailable = selectedMember?.reuse.canFollowUp === false && selectedMember.reuse.reasonCode === "target_unavailable";
-  const canShowComposer = (selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) || targetUnavailable;
-  const child = view?.status === "ready" ? view.snapshot.thread : undefined;
-  const draftKey = child && child.id === thread && canShowComposer && onFollowUp && !historical
-    ? JSON.stringify([child.projectId, child.worktreeId, selected.parentThreadId, thread])
-    : undefined;
-  const fileScope = !locked && child?.projectId ? draftKey : undefined;
-  const [search, setSearch] = useState<{ scope: string; query: string } | null>(null);
-  if (search && search.scope !== fileScope) setSearch(null);
-  const queryFiles = useCallback((query: string) => {
-    if (fileScope) setSearch({ scope: fileScope, query });
-  }, [fileScope, setSearch]);
-  const query = search && search.scope === fileScope ? search.query : null;
-  const files = useQuery({
-    ...filesQuery(child?.projectId ?? "", child?.worktreeId ?? null, query ?? ""),
-    enabled: query !== null,
-    retry: false,
-  });
-  const draft = useDraftStore(state => draftKey ? state.memberDrafts[draftKey] : undefined);
-  const draftText = draft?.prompt ?? "";
-  const references = chipReferences(draft?.chipDoc);
-  const switchedSelection = selectionDrafts[thread];
-  const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider => {
-    if (provider.instanceId !== switchedSelection.instanceId || provider.availability === "unavailable") return false;
-    const model = readyModels(provider).find(item => item.slug === switchedSelection.model);
-    return !!model && unsupportedOptions(switchedSelection, model).length === 0;
-  });
-  const needsTargetReselection = targetUnavailable && !hasValidReplacement;
-  const invalidSwitchedSelection = !!switchedSelection && !hasValidReplacement;
-  const unavailableReason = targetUnavailable && selectedMember
-    ? memberReuseStatusMessage(selectedMember.reuse, t)
-    : invalidSwitchedSelection
-      ? t("modelUnavailable")
-      : undefined;
-
-  useLayoutEffect(() => {
-    const node = scroll.current;
-    if (!node) return;
-    const positions = offsets.current;
-    node.scrollTop = positions.get(selected.id) ?? 0;
-    return () => { positions.set(selected.id, node.scrollTop); };
-  }, [thread, selected.id]);
-
-  const [queuedInput, setQueuedInput] = useState<string>();
-  const receipt = view?.status === "ready" && view.snapshot.inputs?.some(input =>
-    input.id === queuedInput && input.status === "queued");
-  useLayoutEffect(() => {
-    if (!receipt || !scroll.current) return;
-    scroll.current.scrollTop = scroll.current.scrollHeight;
-    setQueuedInput(undefined);
-  }, [receipt]);
-
-  function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
-    if (pinned && chipReferences(doc).length) setMode("queue");
-    if (draftKey) updateMemberDraft(draftKey, text, doc);
-  }
-
-  async function submit({ prompt, chipDoc }: ComposerSubmission, invert: boolean) {
-    if (!draftKey || !prompt.trim() || locked || needsTargetReselection || invalidSwitchedSelection || !onFollowUp) return;
-    if (stale || (invert && !steerRunId)) return;
-    const references = chipReferences(chipDoc);
-    if (references.length && (invert || pinned)) return;
-    const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
-    const selectionKey = JSON.stringify([switchedSelection && executionTargetKey(switchedSelection), references]);
-    setSending(true);
-    try {
-      const last = attempts.current.get(thread);
-      const commandId = last?.prompt === prompt && last.expectedRunId === expectedRunId && last.selectionKey === selectionKey ? last.commandId : crypto.randomUUID();
-      attempts.current.set(thread, { prompt, expectedRunId, selectionKey, commandId });
-      const accepted = await withSendClick(thread, commandId, last?.commandId === commandId, async click => onFollowUp({
-        commandId,
-        childThreadId: thread,
-        prompt,
-        ...(references.length && { references }),
-        ...(switchedSelection && { selection: switchedSelection }),
-        ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
-      }, click));
-      if (accepted === false) {
-        if (invert && expectedRunId) setMode("steer");
-        return;
-      }
-      if (!expectedRunId) setQueuedInput(accepted.inputId);
-      attempts.current.delete(thread);
-      setMode("queue");
-    } finally {
-      setSending(false);
-    }
-    if (useDraftStore.getState().memberDrafts[draftKey] === draft) updateMemberDraft(draftKey, "");
-  }
-
-  return (
-    <DraftHeroLayout active={false}
-      conversation={
-        <div ref={scroll} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
-            {evidence}
-            {child && child.id === thread && <CopyThreadReference thread={child} projectName={project?.name} />}
-            <DelegationMember historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
-              result={results[selected.id]} onResumeQueue={onResumeQueue} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
-          </div>
-        </div>
-      }
-      composerLead={<>
-        {dock}
-        {!historical && (needsTargetReselection || invalidSwitchedSelection) && unavailableReason && (
-          <output className="mx-auto block max-w-[792px] px-4 pb-1 text-center text-xs text-amber">
-            {unavailableReason}
-          </output>
-        )}
-      </>}
-      composer={historical || !onFollowUp ? null : !canShowComposer ?
-        <p className="text-center text-sm text-muted">
-          {selectedMember ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
-        </p> :
-        <>
-        <p className="px-4 pb-1 text-xs text-secondary [overflow-wrap:anywhere]">{t("delegationRecipient", { name: selectedMember?.displayName ?? selected.title ?? selected.handle })}</p>
-        <UnifiedComposer key={draftKey ?? thread}
-          editor={{
-            inputId: "member-message-input",
-            value: draftText, initialText: draftText, chipDoc: draft?.chipDoc, projectName: project?.name,
-            disabled: locked, onChange: updateDraft, onSubmit: submit,
-            ...(fileScope && {
-              onQueryFiles: queryFiles,
-              onCloseFiles: () => setSearch(null),
-              onRetryFiles: () => void files.refetch(),
-            }),
-            fileState: !fileScope ? { status: "unbound" } : query === null || files.isPending ? { status: "loading" } :
-              files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
-          }}
-          picker={{
-            providers: effectiveProviders, emptyLabel: t("delegationActualUnknown"),
-            selection: currentSelection ?? undefined,
-            open: modelOpen, setOpen: setModelOpen,
-            onChange: next => {
-              setSelectionDrafts(previous => ({ ...previous, [thread]: next }));
-              const normalizedNext = normalizeSelection(next);
-              if (!activeTarget || !normalizedNext || executionTargetKey(normalizedNext) !== executionTargetKey(activeTarget)) {
-                setMode("queue");
-              }
-            },
-            disabled: locked, loading: false,
-            capabilities: { preference: mode, changePreference: setMode, restore: value => value },
-          }}
-          delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
-            className="h-auto max-w-full flex-wrap [&_[role=radio]]:min-h-6 [&_.truncate]:whitespace-normal"
-            options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale || !!references.length,
-              label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
-          primary={{ mode: locked || stale || needsTargetReselection || invalidSwitchedSelection || !draftText.trim() ? "blocked" : mode,
-            ...(stale
-              ? { blockedReason: t("delegationSteerExpired") }
-              : (needsTargetReselection || invalidSwitchedSelection) && unavailableReason
-                ? { blockedReason: unavailableReason }
-                : {}),
-            canSteer: !!steerRunId && !references.length }}
-          context={{
-            project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
-            slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,
-            mode: permission, supported: [permission], allowed: [permission],
-            onProject: () => {}, onSlot: () => {}, onMode: () => {},
-          }}
-        /></>}
-    />
-  );
 }

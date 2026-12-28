@@ -1,5 +1,4 @@
-import { createContext, type ReactNode } from "react";
-export const ReviewQueue = createContext<ReactNode>(null);
+import { createContext } from "react";
 
 export interface MemberOutlet {
   threadKey: string;

@@ -29,7 +29,7 @@ import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, us
 import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
 import { heldRunId } from "@/lib/thread-status";
 import { dismissResume, requestResume, useResumeCommand } from "./resume-command";
-import { cancelledBeforeStart, canReviseQueued, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
+import { cancelledBeforeStart, canReviseQueued, queuedHead, queuedInputs, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -182,9 +182,8 @@ export function useConversationController({ model, actions, stream }: {
       return () => clearTimeout(timer);
     }
   }, [id, runId]);
-  const inputs = snapshot?.inputs;
-  const queuedRunInput = snapshot?.runs.find(run => run.id === runId && run.status === "queued")?.inputId;
-  const queued = (inputs ?? []).filter(item => item.status === "queued" && item.id !== queuedRunInput).sort((a,b) => a.position - b.position);
+  const queuedRunInput = queuedHead(snapshot);
+  const queued = queuedInputs(snapshot);
   const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId && canReviseQueued(item));
   const failedEdit = !!edit && actionFailure?.target === id && actionFailure?.failure.editInputId === edit.inputId;
   useQueueEditFocus(id, edit?.inputId, !pending && (staleEdit || failedEdit));

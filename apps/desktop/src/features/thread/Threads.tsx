@@ -4,7 +4,6 @@ import { ThreadStreamDisconnected } from "./use-thread-stream";
 import { isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
 import { ThreadAccessRecheckError } from "./api";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
-import { ReviewQueue } from "@/lib/review-slots";
 import { CopyThreadReference } from "./thread-reference";
 import { ThreadLifecycleAction } from "./thread-lifecycle-action";
 import { ConversationMotionSuppressed } from "./composer-primary-action";
@@ -19,7 +18,7 @@ import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { TranscriptReader } from "./transcript-reader";
-import { DraftHeroLayout } from "./draft-hero-layout";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
@@ -37,7 +36,7 @@ import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
 // Releasing entrance suppression after paint should only update the article and primary action.
-function ConversationPane({ navigationKey, promoted, children }: { navigationKey: string; promoted: boolean; children: ReactNode }) {
+function ConversationMotion({ navigationKey, promoted, children }: { navigationKey: string; promoted: boolean; children: ReactNode }) {
   const suppressed = usePanelNavigationSuppression(navigationKey) && !promoted;
   return <article data-motion-suppressed={suppressed ? "true" : undefined} className="group/conversation flex h-full min-h-0 min-w-0 flex-col">
     <ConversationMotionSuppressed.Provider value={suppressed}>{children}</ConversationMotionSuppressed.Provider>
@@ -190,7 +189,6 @@ export function Conversation(props: Parameters<typeof useConversationController>
   ) : null;
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
-  const queueInTranscript = !!snapshot?.runs.length;
   const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
@@ -221,7 +219,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       };
     }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
-    <ConversationPane navigationKey={navigationKey} promoted={!!props.promoted}>
+    <ConversationMotion navigationKey={navigationKey} promoted={!!props.promoted}>
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && (!isRootThread || thread.archivedAt) && (
         <CopyThreadReference thread={thread} projectName={project?.name} />
@@ -238,7 +236,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           </div>
         </div>
       )}
-      <DraftHeroLayout
+      <ConversationPane
         active={Boolean(localDraft)}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
@@ -248,7 +246,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         onSelectProject={projectId => void selectProject(projectId)}
         conversation={
           <MessageEntries.Provider value={layout.entries}>
-            <ReviewQueue.Provider value={queueInTranscript ? tray : null}><TranscriptReader
+            <TranscriptReader
               outputScope={props.model.active && !denied && !offline && targetCwdReady && !thread?.archivedAt && !thread?.readOnly
                 ? JSON.stringify([id, binding?.projectId, binding?.worktreeId, targetCwd, snapshot?.bindings]) : undefined}
               stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
@@ -260,7 +258,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} /></ReviewQueue.Provider>
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} />
           </MessageEntries.Provider>
         }
         composerLead={
@@ -338,7 +336,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
-            action={action} tray={queueInTranscript ? null : tray} contextDisabled={contextDisabled}
+            action={action} tray={tray} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={send} runControl={composer.runControl}
             message={<>
               <DraftSaveWarning />
@@ -368,7 +366,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             mode={mode} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
-    </ConversationPane>
+    </ConversationMotion>
     </LiveRunInspection>
   );
 }
