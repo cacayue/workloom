@@ -7,6 +7,8 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 ## 职责与非职责
 
 [ProviderDriverRegistry](driver-registry.ts) 按驱动创建实例。[ProviderRegistry](provider-registry.ts) 查找启用实例、校验模型与选项并提供适配器。它不推进 Run/Attempt。空配置按驱动的 hasDefaultInstance 启用；已有实例按原 ID 和开关加载，缺失驱动补一个关闭项。列出关闭项不会触发首次探测。
+
+驱动用 `historyScope` 声明导入范围：Codex 在实例内按原生线程 ID 查找，不要求原工作树存在；Pi、Antigravity 按项目目录核对绑定。Host 在首次探测前核对实例与适配器身份。运行中同名实例更换驱动、配置、环境或续接身份后，只接纳新实例建立的绑定；旧库没有持久化驱动身份，离线替换不能靠实例名证明原账号。原生请求已失效由驱动错误的 `requestGone` 标记表达，是否允许作答仍由 Host 核验。
 Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的不同路径。隔离草稿可预选项目技能；首发时按目标工作树重定位并复验，失败则回滚新工作树。已选标签随 `turn/start` 发送名称和路径；正文中的普通 $ 提及不推断路径。请求不代表模型已采用。
 
 

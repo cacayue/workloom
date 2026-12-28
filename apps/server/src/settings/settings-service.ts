@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { Context, Effect, Layer, SubscriptionRef } from "effect";
 import { ORPCError } from "@orpc/server";
 import { defaultServerSettings, serverSettingsSchema, type DiskSettings, type SettingsPatch, type SettingsSnapshot } from "@workloom/contracts";
-import { defaultEditableConfigResolver } from "../providers/codex/_internal/editable-config.ts";
+import { defaultEditableConfigResolver } from "../providers/default-editable-config.ts";
 import type { ProviderDriverRegistry } from "../providers/driver-registry.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
 import { loadServerSettings } from "./server-settings.ts";

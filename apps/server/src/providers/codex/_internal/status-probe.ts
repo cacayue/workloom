@@ -4,7 +4,6 @@ import { readLimits } from "./usage-limits.ts";
 import type { AcquireReadClient, ReadClient } from "./client-lease.ts";
 import { resolveProbeBudgetMs, runLayeredProbe, type ProbeStageError } from "@workloom/provider-core";
 import type {
-  ProviderDriverKind,
   ProviderInstanceId,
   CodexSettings,
   ServerProviderState,
@@ -22,7 +21,7 @@ import type {
 import { buildCodexClientOptions } from "./launch.ts";
 import { resolveRuntimePaths } from "./settings.ts";
 
-export const CODEX_DRIVER_KIND: ProviderDriverKind = "codex";
+export { CODEX_DRIVER_KIND } from "../editable-config.ts";
 
 const VERSION_PROBE_TIMEOUT = "5 seconds";
 

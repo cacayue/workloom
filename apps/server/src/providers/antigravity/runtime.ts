@@ -1,4 +1,4 @@
-import { STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
+import { STATIC_ORCHESTRATION_PREFIXES } from "../../shared/orchestration-instructions.ts";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { outlivesPrompt, projectUsage } from "./policy.ts";
 import { realpath } from "node:fs/promises";

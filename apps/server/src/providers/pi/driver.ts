@@ -63,9 +63,9 @@ const configSchema = editableProviderConfigSchema.pick({
   homePath: true,
 });
 export function piDriver(spawner: Launch["spawner"], resolveTools: ResolveTools): ProviderDriver<unknown> {
-  const catalogs = new Map<string, ServerProvider["models"]>();
   return {
     driverKind: "pi",
+    historyScope: "project",
     metadata: {
       displayName: "Pi",
       hasDefaultInstance: false,
@@ -126,7 +126,7 @@ export function piDriver(spawner: Launch["spawner"], resolveTools: ResolveTools)
           setup: { canAuthenticate: true, canInstall: false },
           auth: { status: "unknown" },
           checkedAt: new Date().toISOString(),
-          models: enabled ? (catalogs.get(instanceId) ?? []) : [],
+          models: [],
           skills: [],
           slashCommands: [],
         };
@@ -136,7 +136,6 @@ export function piDriver(spawner: Launch["spawner"], resolveTools: ResolveTools)
             const executable = yield* Effect.promise(() => resolveExecutable(launch.binary, launch.env.PATH ?? process.env.PATH ?? "", host.paths.cwd));
             const rpc = yield* connect(launch, host.paths.cwd, "read-only");
             const models = yield* task(() => discover(rpc));
-            catalogs.set(instanceId, models);
             last = {
               ...initial,
               ...(executable && { executablePath: executable.file }),

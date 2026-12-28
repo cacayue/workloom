@@ -142,8 +142,8 @@ function readEntries(rpc: Rpc, thread: ProviderReadThreadSnapshotInput,
 
 function sessionFile(config: Launch, threadId: string, previous?: string) {
   const dir = join(config.root, Buffer.from(threadId).toString("base64url"));
-  const [key, native] = previous?.split(":") ?? [crypto.randomUUID()];
-  if (!key || !/^[a-f0-9-]{36}$/u.test(key) || (previous !== undefined && !native)) {
+  const [key, native, extra] = previous?.split(":") ?? [crypto.randomUUID()];
+  if (extra !== undefined || !key || !/^[a-f0-9-]{36}$/u.test(key) || (previous !== undefined && !native)) {
     throw failure("无效 Pi 会话标识");
   }
   return { dir, key, native, file: join(dir, key + ".jsonl") };
@@ -193,6 +193,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput, res
     let identity: string | undefined;
     const unchanged = async () => identity !== undefined && identity === await readIdentity();
     let rpc: Connection;
+    let owner: string;
     let binding: string;
     let insights: ReturnType<typeof makePiInsights>;
     let active: ReturnType<typeof startEvents> | undefined;
@@ -200,7 +201,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput, res
     function attach(threadId: string, previous?: string, historyOnly = false) {
       return Effect.gen(function* () {
         if (binding) {
-          if (previous && previous !== binding)
+          if (owner !== threadId || (previous && previous !== binding))
             return yield* Effect.fail(failure("Pi 会话不匹配"));
           return binding;
         }
@@ -228,6 +229,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput, res
           });
         });
         rpc = client;
+        owner = threadId;
         binding = key + ":" + id;
         if (!historyOnly) {
           insights = makePiInsights(client.version, providerSessionId, binding, selection.model, publish);

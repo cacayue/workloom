@@ -1,3 +1,4 @@
+import { acceptsBinding, restrictBindings } from "../shared/native-bindings.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
@@ -64,6 +65,13 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
         enabled: config.enabled ?? true,
         config: config.config,
       });
+      if (instance.instanceId !== instanceId || instance.driverKind !== config.driver ||
+          instance.adapter.instanceId !== instanceId || instance.adapter.driverKind !== config.driver ||
+          instance.continuationIdentity.driverKind !== config.driver) {
+        return yield* Effect.fail(new ProviderDriverError({
+          driver: config.driver, instanceId, detail: "Provider instance identity mismatch.",
+        }));
+      }
       const firstCheck = instance.enabled
         ? yield* Effect.forkScoped((instance.snapshot.ensureFirstCheck ?? instance.snapshot.refresh).pipe(Effect.asVoid))
         : undefined;
@@ -72,7 +80,7 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
   });
 }
 
-function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
+function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
     const instances = entries.map(entry => entry.instance);
     // Only concurrent dispatches share work. A manual refresh must start a new check.
     const dispatchChecks = new Map<string, Promise<ServerProvider>>();
@@ -195,10 +203,10 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) {
         if (signal?.aborted) return null;
         const instance = findEnabled(binding.instanceId);
-        if (!instance) return null;
+        if (!instance || !acceptsBinding(instance.adapter, threadId, binding.providerThreadId)) return null;
         const thread = { threadId, providerThreadId: binding.providerThreadId, purpose: "import" as const };
-        // Codex thread/read addresses a session by ID, even after its original worktree was removed.
-        const importCwd = instance.driverKind === "codex" ? defaultCwd : cwd ?? defaultCwd;
+        const scope = providerDrivers.get(instance.driverKind)?.historyScope;
+        const importCwd = scope === "instance" ? defaultCwd : cwd ?? defaultCwd;
         if (instance.adapter.readLocalHistory) {
           const read = instance.adapter.readLocalHistory(importCwd);
           return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });
@@ -234,6 +242,7 @@ function liveRegistry(options: Options) {
     };
     const owner = yield* Effect.scope;
     type Entry = Effect.Success<ReturnType<typeof createEntry>> & { config: ProviderInstanceConfig; scope: Scope.Closeable };
+    const seen = new Set<ProviderInstanceId>();
     let active = new Map<ProviderInstanceId, Entry>();
     let previous: Options["instanceEntries"] | undefined;
     let view = registryView(options, []);
@@ -251,11 +260,17 @@ function liveRegistry(options: Options) {
           const scope = yield* Scope.fork(owner);
           staged.push(scope);
           const item = yield* createEntry(options.providerDrivers, id, config).pipe(Scope.provide(scope));
+          if (seen.has(id)) {
+            const compatible = old && isDeepStrictEqual(old.instance.continuationIdentity, item.instance.continuationIdentity) &&
+              isDeepStrictEqual(old.config.config, config.config) && isDeepStrictEqual(old.config.environment ?? [], config.environment ?? []);
+            restrictBindings(item.instance.adapter, compatible ? old.instance.adapter : undefined);
+          }
           next.set(id, { ...item, config, scope });
         }
       }).pipe(Effect.onExit(exit => Exit.isFailure(exit)
         ? Effect.forEach(staged, scope => Scope.close(scope, exit), { discard: true }) : Effect.void));
       const retired = [...active].filter(([id, entry]) => entry !== next.get(id));
+      for (const [id] of entries) seen.add(id);
       active = next; previous = entries; view = registryView(options, [...next.values()]);
       yield* Effect.forEach(retired, ([, entry]) => Scope.close(entry.scope, Exit.void), { discard: true });
       return view;
@@ -277,8 +292,11 @@ function liveRegistry(options: Options) {
         if (registry !== await Effect.runPromise(current)) throw new RuntimeError("Runtime:ModelUnavailable");
         return resolved;
       },
-      readHistory: async (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) =>
-        (await Effect.runPromise(current, { signal })).readHistory(binding, threadId, signal, cwd),
+      async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) {
+        const registry = await Effect.runPromise(current, { signal });
+        const snapshot = await registry.readHistory(binding, threadId, signal, cwd);
+        return registry === await Effect.runPromise(current, { signal }) ? snapshot : null;
+      },
     };
   });
 }
