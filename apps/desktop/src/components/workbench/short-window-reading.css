@@ -4,6 +4,12 @@
   min-height: min(108px, 50%);
 }
 
+/* A floating find bar can be taller than the visible transcript at high zoom. */
+.paper-scale [data-conversation-frame]:has(> search.field-frame) {
+  flex-direction: column;
+  min-height: min(204px, 75%);
+}
+
 .paper-scale [data-member-conversation] [data-conversation-frame] + div,
 .paper-scale [data-conversation-frame]:has([data-reading-actions]) + div {
   flex-shrink: 1;
