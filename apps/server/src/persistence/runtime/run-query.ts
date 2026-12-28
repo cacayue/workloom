@@ -14,6 +14,8 @@ export type Authorize = {
   (scope: string, threadId: ThreadId): void | Promise<void>;
   // Mutable policies must supply a synchronous view valid through the current JS turn.
   isCurrent?: (scope: string, threadId: ThreadId) => boolean;
+  // Mutable policies publish revocations even when no read is in flight.
+  subscribeRevocations?: (notify: (ids: readonly ThreadId[]) => void) => () => void;
 };
 type Row = Record<string, SQLOutputValue>;
 type Entry = { key: string; fact: Row } | ReturnType<typeof projectMeasurements>["events"][number];

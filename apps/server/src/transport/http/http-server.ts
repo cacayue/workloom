@@ -62,6 +62,8 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
     existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
   const launch = process.env.WORKLOOM_DEV_LAUNCH;
   const previews = new WorkspacePreviewRegistry();
+  const stopPreviews = host.subscribeReadInvalidations(ids => previews.invalidate(ids));
+  yield* Effect.addFinalizer(() => Effect.sync(stopPreviews));
   const streams = new Set<ServerResponse>();
   let closing: Promise<void> | undefined;
   const server = yield* Effect.acquireRelease(
@@ -144,7 +146,9 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                   if (res.destroyed || res.writableEnded) return;
                   if (event.type === "threads.snapshot") {
                     const allowed = await host.threadRead.readableIds(event.threads.map(thread => thread.id));
-                    return write({ ...event, threads: event.threads.filter(thread => allowed.has(thread.id)) });
+                    const threads = event.threads.filter(thread => allowed.has(thread.id));
+                    const invalidated = event.invalidated?.filter(id => allowed.has(id));
+                    return write({ type: event.type, threads, ...(invalidated?.length && { invalidated }) });
                   }
                   if (event.type === "thread.upserted") {
                     if ((await host.threadRead.readableIds([event.thread.id])).size) write(event);
@@ -183,14 +187,14 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               } else {
                 const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                const snapshot = () => {
+                const snapshot = (invalidated?: readonly string[]) => {
                   const rows = reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true });
                   const counts = host.threadCountsBatch ? host.threadCountsBatch(rows.map(thread => thread.id)) : null;
                   const threads = rows.map(thread => ({ ...thread, ...(counts ? counts.get(thread.id) : host.threadCounts(thread.id)) }));
-                  send({ type: "threads.snapshot", threads });
+                  send({ type: "threads.snapshot", threads, ...(invalidated && { invalidated }) });
                 };
                 snapshot();
-                const onInvalidation = host.subscribeReadInvalidations(snapshot);
+                const onInvalidation = host.subscribeReadInvalidations(ids => snapshot(host.readPanelOwners(ids)));
                 unsubscribe = () => { bus.index.delete(upsert); onInvalidation(); };
               }
               if (res.destroyed) { unsubscribe(); return; }

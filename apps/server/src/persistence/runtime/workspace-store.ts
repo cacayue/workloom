@@ -154,6 +154,8 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       if (status === "archived") requireProjectIdle(id);
       return db.update(projects).set({ status }).where(eq(projects.id, id)).returning().get()!;
     }),
+    projectThreadIds: id => db.select({ id: threads.id }).from(threads)
+      .where(eq(threads.projectId, id)).all().map(row => row.id),
     listProjects: () => db.select().from(projects).orderBy(projects.name, projects.id).all(),
     registerProject: input => withWriteTx(db, db => {
       const project = { ...input, id: randomUUID(), status: "active" as const };

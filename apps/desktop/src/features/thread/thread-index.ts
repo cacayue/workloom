@@ -108,7 +108,17 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       }
       // The full index includes archived threads. A previous window may have closed during cleanup.
       const panels = useRightPanelStore.getState();
-      for (const key of Object.keys(panels.byThreadId)) {
+      const invalidated = new Set(event.invalidated);
+      for (const id of invalidated) {
+        client.removeQueries({ queryKey: ["workspace-file", id] });
+        client.removeQueries({ queryKey: ["inspector-member-binding", id] });
+      }
+      for (const [key, panel] of Object.entries(panels.byThreadId)) {
+        for (const tab of panel?.tabs ?? []) {
+          if (tab.kind !== "file" || !invalidated.has(key)) continue;
+          if (tab.sourceThreadId) client.removeQueries({ queryKey: ["workspace-file", tab.sourceThreadId] });
+          panels.closeTab(key, tab.id);
+        }
         if (key !== "__draft__" && !byId.has(key)) panels.removeThread(key);
       }
       listed.current = new Set(byId.keys());
@@ -136,7 +146,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         });
       }
     }
-  }, [forget]);
+  }, [client, forget]);
   const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
     setThreads(rows => rows && mergeThreads(rows.map(row => {
       if (row.id !== thread.id) return row;

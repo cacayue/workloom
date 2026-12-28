@@ -53,7 +53,7 @@ export const threadStreamEventSchema = z.discriminatedUnion("type", [
 ]);
 export type ThreadStreamEvent = DeepReadonly<z.infer<typeof threadStreamEventSchema>>;
 export const threadIndexStreamEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("threads.snapshot"), threads: z.array(threadSummarySchema) }),
+  z.object({ type: z.literal("threads.snapshot"), threads: z.array(threadSummarySchema), invalidated: z.array(z.string()).exactOptional() }),
   z.object({ type: z.literal("thread.upserted"), thread: threadSummarySchema }),
   z.object({ type: z.literal("threads.heartbeat"), at: startedAt }),
 ]);
