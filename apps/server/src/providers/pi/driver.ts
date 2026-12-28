@@ -16,6 +16,7 @@ import {
   ProviderDriverError,
   type ProviderDriver,
 } from "@workloom/provider-core";
+import type { ResolveTools } from "./orchestration-extension.ts";
 import { connect, list, record, task, type Launch, type Rpc } from "./rpc.ts";
 import { executionModes, openSession, readLocalHistory } from "./session.ts";
 
@@ -61,7 +62,7 @@ const configSchema = editableProviderConfigSchema.pick({
   binaryPath: true,
   homePath: true,
 });
-export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
+export function piDriver(spawner: Launch["spawner"], resolveTools: ResolveTools): ProviderDriver<unknown> {
   const catalogs = new Map<string, ServerProvider["models"]>();
   return {
     driverKind: "pi",
@@ -211,7 +212,7 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
               return yield* openSession({
                 ...launch,
                 env: { ...launch.env, WORKLOOM_PI_READ_ONLY_HISTORY: evidence },
-              }, open);
+              }, open, resolveTools);
             }),
           },
         };

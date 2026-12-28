@@ -78,8 +78,9 @@ export const createHostProgram = (
       const settings = service.snapshot();
       const providerHost = createProviderHost(service.snapshot, service.changes.pipe(Stream.map(state => state.settings)), paths);
       const providerDrivers = new ProviderDriverRegistry(providerHost);
+      const sessions = new McpSessionRegistry();
       const registered: readonly ProviderDriver<unknown>[] = drivers === undefined
-        ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>, piDriver(spawner), antigravityDriver(spawner)]
+        ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>, piDriver(spawner, mount => sessions.resolveTools(mount)), antigravityDriver(spawner)]
         : Array.isArray(drivers) ? drivers : [drivers];
       for (const entry of registered) providerDrivers.register(entry);
 
@@ -97,7 +98,6 @@ export const createHostProgram = (
         return authorizeObject?.(scope, threadId);
       };
       if (authorizeObject?.isCurrent) authorize.isCurrent = authorizeObject.isCurrent.bind(authorizeObject);
-      const sessions = new McpSessionRegistry();
       const mountSelector = yield* Deferred.make<SelectMount>();
       const runtimeHostLayer = makeRuntimeHostLayer(authorize, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,
         kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths, processMonitor, measurement, Deferred.await(mountSelector)).pipe(Layer.provideMerge(sqliteRuntimeStoresLayer));

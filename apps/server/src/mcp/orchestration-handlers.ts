@@ -153,6 +153,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
   const { sessions, store, facade } = deps;
   return async (token: string, name: string, args: unknown, rpcId?: string | number) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
+    if (sessions.excludes(session.scope, name)) reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
     if (name === "agent_query_run_details") {
       const access = deps.runDetails;

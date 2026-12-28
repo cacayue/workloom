@@ -34,6 +34,7 @@ const instructions = [
 ].join("\n");
 function profile(prefix: string, definitions: typeof orchestrationTools | typeof rootTools | typeof boardTools) {
   return {
+    definitions,
     instructions: prefix,
     fingerprint: createHash("sha256").update(JSON.stringify([prefix, definitions])).digest("hex"),
     tools: Object.freeze(definitions.map(tool => tool.name)),
@@ -51,6 +52,13 @@ export const STATIC_ORCHESTRATION_PREFIXES: readonly string[] = [
   boardInstructions,
 ];
 export type McpScope = keyof typeof profiles;
+const knownTools = new Set<string>(Object.values(profiles).flatMap(profile => profile.tools));
+const issuers = new WeakMap<ProviderOrchestrationMcpMount, McpSessionRegistry>();
+
+export function mountedDefinitions(mount: ProviderOrchestrationMcpMount) {
+  return issuers.get(mount)?.resolveTools(mount);
+}
+
 export const MCP_PATH = "/mcp/orchestration";
 
 export interface McpIdentity {
@@ -88,6 +96,18 @@ export class McpSessionRegistry {
     return prepare;
   }
 
+  definitions(scope: McpScope) { return profiles[scope].definitions; }
+
+  resolveTools(mount: ProviderOrchestrationMcpMount) {
+    const session = this.lookup(mount.bearerToken);
+    if (session && issuers.get(mount) === this) return this.definitions(session.scope);
+  }
+
+  // Unknown names retain the protocol's role-specific error handling.
+  excludes(scope: McpScope, name: string) {
+    return knownTools.has(name) && !profiles[scope].tools.some(tool => tool === name);
+  }
+
   lookup(token: string) { return this.sessions.get(token); }
   revoke(token: string) { this.sessions.delete(token); }
 
@@ -102,6 +122,7 @@ export class McpSessionRegistry {
       instructionFingerprint: fingerprint,
       staticInstructions: resumeId && this.prefixes.get(key(resumeId)) === fingerprint ? "" : prefix,
     };
+    issuers.set(mount, this);
     return {
       mount,
       bind: (providerSessionId: string) => {
