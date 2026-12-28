@@ -2,6 +2,7 @@ import { supportsInteraction } from "../shared/interaction-mode.ts";
 import { registryEntries } from "../shared/provider-instances.ts";
 import { acceptsBinding, attachBindings, compatibleConfig, currentBindingOwners } from "../shared/native-bindings.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
+import { instanceProbeTimeoutMs } from "./probe-timeout.ts";
 import { probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
 import {
@@ -9,13 +10,13 @@ import {
   type ProviderLogin, type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
   type ServerProvider, type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
-import { resolveProbeBudgetMs, ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
+import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
 import { isDeepStrictEqual } from "node:util";
 import { Context, Deferred, Effect, Fiber, Layer, Scope, Exit, Semaphore } from "effect";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
 
-export const instanceProbeTimeoutMs = (raw = process.env.WORKLOOM_PROBE_TIMEOUT_MS) => resolveProbeBudgetMs(raw) + 5_000;
+export { instanceProbeTimeoutMs };
 export const providersRouteTimeoutMs = (raw = process.env.WORKLOOM_PROBE_TIMEOUT_MS) => instanceProbeTimeoutMs(raw) + 5_000;
 
 // Keep a timeout visible to every reader, including dispatch, until a newer probe finishes.
