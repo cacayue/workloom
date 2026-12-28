@@ -6,6 +6,7 @@ import type {
   PendingRequest,
   UsageSummaryResponse,
 } from "@workloom/contracts";
+import { composerAction } from "@/features/thread/composer-action";
 import { Menu } from "@base-ui/react/menu";
 import { popoverSurfaceClass } from "../ui/popover-surface";
 import { Ellipsis, ArrowUp, ChartColumn, ChevronLeft, FileDiff } from "lucide-react";
@@ -14,7 +15,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { UsagePanel, type UsageFilter } from "@/features/usage/usage-panel";
 import { TargetPicker } from "./conversation-review-picker";
 
+type Delivery = { runState: "running" | "queued" | undefined; steerCompatible: boolean };
 type Member = {
+  delivery: Delivery;
   task: DelegationSummary;
   reply: string;
   approval?: { id: string; question: string; command: string } | undefined;
@@ -24,6 +27,7 @@ type Member = {
 };
 type Props = {
   members: Member[];
+  followUpBehavior: "steer" | "queue";
   roles: readonly AgentPreset[];
   teams: readonly Crew[];
   providers: { instanceId: string; displayName: string }[];
@@ -38,6 +42,8 @@ function ConversationPane({
   title,
   children,
   mode = "send",
+  delivery,
+  followUpBehavior,
   inspection,
   leave,
   actions,
@@ -46,7 +52,9 @@ function ConversationPane({
 }: {
   title: string;
   children: ReactNode;
-  mode?: "send" | "blocked" | "queue" | "readonly" | "cancelled";
+  mode?: "send" | "blocked" | "readonly" | "cancelled";
+  delivery?: Delivery | undefined;
+  followUpBehavior: Props["followUpBehavior"];
   inspection?: ReactNode;
   leave?: () => void;
   actions?: ReactNode;
@@ -56,10 +64,39 @@ function ConversationPane({
   const [target, pick] = useState<AgentPreset | Crew>();
   const [text, write] = useState("");
   const [receipt, report] = useState("");
-  const [messages, append] = useState<string[]>([]);
+  const [messages, append] = useState<{ body: string; target?: string | undefined }[]>([]);
+  const [queue, enqueue] = useState<string[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
-  const queued = mode === "queue";
+
   const readOnly = mode === "readonly" || mode === "cancelled";
+  function submit() {
+    if (readOnly || mode === "blocked" || !text.trim()) return;
+    const action = composerAction(
+      {
+        prompt: text,
+        runState: delivery?.runState,
+        preference: followUpBehavior,
+        steerCompatible: !!delivery?.steerCompatible && !target,
+        blocked: false,
+        editing: false,
+        stopping: false,
+        cooldown: false,
+        pausedQueue: false,
+        interrupted: false,
+        settled: false,
+      },
+      false,
+    );
+    if (action.mode === "queue") {
+      enqueue((previous) => [...previous, text]);
+      report("");
+    } else if (action.mode === "send" || action.mode === "steer") {
+      append((previous) => [...previous, { body: text, target: target?.name }]);
+      report(action.mode === "steer" ? "已插话" : "已发送");
+    } else return;
+    write("");
+    input.current?.focus();
+  }
   return (
     <section aria-label={title} className="flex h-full flex-col bg-surface">
       <header className="flex min-h-12 items-center gap-2 border-b border-hairline px-4">
@@ -77,12 +114,28 @@ function ConversationPane({
               key={i}
               className="ml-auto w-fit max-w-full whitespace-pre-wrap rounded-xl bg-active px-4 py-2 [overflow-wrap:anywhere]"
             >
-              {message}
+              {message.target && <span className="block text-xs text-secondary">{message.target}</span>}
+              {message.body}
             </p>
           ))}
         </div>
       </div>
       {inspection}
+      {queue.length > 0 && (
+        <section
+          aria-label="待发送队列"
+          className="mx-auto max-h-32 w-full max-w-3xl overflow-auto border-t border-hairline px-5 py-2 text-sm"
+        >
+          <h3 className="text-xs text-secondary">待发送 · {queue.length}</h3>
+          <ol>
+            {queue.map((item, index) => (
+              <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {item}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {readOnly ? (
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline p-4 text-xs text-secondary">
           <span className="min-w-0 break-words">
@@ -109,23 +162,19 @@ function ConversationPane({
             />
             <div className="flex items-center gap-2">
               {composer?.(pick)}
-              {queued && !receipt && <span className="px-2 text-xs text-secondary">本轮结束后发送</span>}
-              {inspection && receipt && <output className="text-xs text-secondary">{receipt}</output>}
+              {receipt && (inspection || receipt === "已插话") && (
+                <output className="px-2 text-xs text-secondary">{receipt}</output>
+              )}
               {mode === "blocked" && <span className="px-2 text-xs text-secondary">审批后可发送</span>}
               <Button
                 variant="ink"
-                size={queued ? "md" : "icon"}
+                size="icon"
                 className="ml-auto"
                 disabled={mode === "blocked" || !text.trim()}
-                aria-label={(queued ? "排队给" : "发送给") + title}
-                onClick={() => {
-                  append([...messages, queued ? "已排队 · " + text : target ? target.name + " · " + text : text]);
-                  report(queued ? "已排队" : "已发送");
-                  write("");
-                  input.current?.focus();
-                }}
+                aria-label={"发送给" + title}
+                onClick={submit}
               >
-                {queued ? "排队" : <ArrowUp />}
+                <ArrowUp />
               </Button>
             </div>
           </div>
@@ -145,6 +194,7 @@ export function ConversationReview(props: Props) {
   const [revoked, revoke] = useState<string[]>([]);
   const [source, openSource] = useState(false);
   const [used, adopt] = useState<string[]>([]);
+  const [answers, answerRequest] = useState<Record<string, string>>({});
   const [status, update] = useState<Record<string, string>>({});
   const [cancel, confirm] = useState<Member>();
   const [usage, show] = useState(false);
@@ -197,13 +247,13 @@ export function ConversationReview(props: Props) {
     if (!parent.current?.contains(document.activeElement))
       restore((narrow ? drafts.current.get("parent") : null) ?? origin.current);
   }
-  function label({ task }: Member) {
+  function label({ task, delivery }: Member) {
     return (
       status[task.id] ??
       (
         {
           running: "运行中",
-          blocked: "待审批",
+          blocked: answers[task.id] ? (delivery.runState ? "运行中" : "空闲") : "待审批",
           completed: "已完成",
           failed: "异常",
           cancelled: "已取消",
@@ -213,7 +263,14 @@ export function ConversationReview(props: Props) {
     );
   }
   function mark(m: Member, value: string) {
-    update((prev) => ({ ...prev, [m.task.id]: value }));
+    if (value === "已允许" || value === "已拒绝") {
+      answerRequest((previous) => ({ ...previous, [m.task.id]: value }));
+      update((previous) => {
+        const next = { ...previous };
+        delete next[m.task.id];
+        return next;
+      });
+    } else update((prev) => ({ ...prev, [m.task.id]: value }));
     if (value !== "已取消" && value !== "已中断")
       requestAnimationFrame(() => {
         const panel = back.current?.closest("section");
@@ -328,10 +385,7 @@ export function ConversationReview(props: Props) {
         {ready &&
           ["运行中", "待审批", "异常"].map((name) => {
             const items = members.filter(
-              (m) =>
-                label(m) === name ||
-                (name === "待审批" && label(m) === "请求已更换") ||
-                (name === "运行中" && ["已允许", "已拒绝"].includes(label(m))),
+              (m) => label(m) === name || (name === "待审批" && label(m) === "请求已更换"),
             );
             return (
               <Button
@@ -376,6 +430,7 @@ export function ConversationReview(props: Props) {
           className={(active || detail ? "hidden lg:block " : "") + "min-w-0 flex-1"}
         >
           <ConversationPane
+            followUpBehavior={props.followUpBehavior}
             title="导出文件名修复"
             composer={(pick) => <TargetPicker onPick={pick} roles={props.roles} teams={props.teams} />}
           >
@@ -430,17 +485,9 @@ export function ConversationReview(props: Props) {
           const phase = label(m);
           const approval = m.approval?.id === req?.id ? m.approval : undefined;
           const blocked = phase === "待审批" || phase === "请求已更换";
-          const running = blocked || ["运行中", "已允许", "已拒绝"].includes(phase);
+          const running = !!m.delivery.runState && phase !== "已中断" && phase !== "已取消";
           const mode =
-            phase === "已取消"
-              ? "cancelled"
-              : !m.task.canFollowUp
-                ? "readonly"
-                : blocked
-                  ? "blocked"
-                  : running
-                    ? "queue"
-                    : "send";
+            phase === "已取消" ? "cancelled" : !m.task.canFollowUp ? "readonly" : blocked ? "blocked" : "send";
           return (
             <div
               key={m.task.id}
@@ -509,13 +556,11 @@ export function ConversationReview(props: Props) {
                 inspection={detail === m ? inspection : null}
                 leave={leave}
                 mode={mode}
+                followUpBehavior={props.followUpBehavior}
+                delivery={running ? m.delivery : undefined}
               >
                 {!blocked && (
-                  <p>
-                    {phase === "已允许" || phase === "已拒绝" || phase === "已中断" || phase === "已取消"
-                      ? phase
-                      : m.reply}
-                  </p>
+                  <p>{phase === "已中断" || phase === "已取消" ? phase : (answers[m.task.id] ?? m.reply)}</p>
                 )}
                 {req?.kind === "approval" && phase === "待审批" && (
                   <div className="space-y-3 border-l-2 border-amber/70 pl-4">

@@ -1,17 +1,20 @@
-import { threadsContract } from "@workloom/contracts";
+import { executionTargetKey, threadsContract } from "@workloom/contracts";
 import type { Meta } from "@storybook/react-vite";
 import { delegationScenario } from "@/stories/workbench/delegation-story-fixtures";
 import { accounts, summary } from "@/features/usage/usage-fixtures";
 import { INITIAL_PRESETS, INITIAL_CREWS } from "./execution-presets-fixtures";
 import { ConversationReview } from "./conversation-review";
 
-function scene(state: string) {
+function scene(state: string, followUpBehavior: "steer" | "queue" = "steer", supportsSteer = true) {
   const base = delegationScenario(state === "empty" ? "empty" : state === "long" ? "issues" : "default");
   const decisions = delegationScenario("decisions");
   const members = base.tasks.map((original, index) => {
     const data = index === 1 && state !== "long" ? decisions : base;
     const task = data.tasks[index] ?? original;
     const snapshot = data.snapshots[task.childThreadId]!;
+    const active = snapshot.thread.activeRun;
+    const context = snapshot.runs.find((run) => run.id === active?.runId)?.firstContext;
+    const selection = task.actualTarget ?? task.requestedTarget;
     const history = snapshot.history?.[0];
     const edit =
       history?.status === "available"
@@ -24,6 +27,18 @@ function scene(state: string) {
         : undefined;
     return {
       task,
+      delivery: {
+        runState: active?.status,
+        steerCompatible:
+          supportsSteer &&
+          active?.status === "running" &&
+          active.runId === task.boundRunId &&
+          snapshot.thread.queueState !== "paused" &&
+          !!context &&
+          executionTargetKey(context.selection) === executionTargetKey(selection) &&
+          context.policy.runtimeMode === task.runtimeMode &&
+          context.policy.interactionMode === "default",
+      },
       approval:
         command && request
           ? { id: request.id, question: "为检查跨日订单，允许执行以下命令吗？", command }
@@ -53,6 +68,7 @@ function scene(state: string) {
     render: () => (
       <ConversationReview
         members={members}
+        followUpBehavior={followUpBehavior}
         roles={INITIAL_PRESETS.slice(0, 3)}
         teams={INITIAL_CREWS}
         state={state}
@@ -82,3 +98,6 @@ export const Loading = scene("loading");
 export const Retry = scene("error");
 
 export const Revoked = scene("revoked");
+
+export const PreferQueue = scene("ready", "queue");
+export const NoSteer = scene("ready", "steer", false);
