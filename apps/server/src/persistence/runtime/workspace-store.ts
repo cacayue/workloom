@@ -8,7 +8,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { attempts, conversationDeletions, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
+import { forkIntents, attempts, conversationDeletions, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
@@ -44,6 +44,10 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     if (!row) throw new RuntimeError("Thread:NotFound");
     return row;
   };
+  const terminalBoundary = (sourceId: string, runId: string) => db.select({ id: sql<number>`rowid` })
+    .from(threadEvents).where(and(eq(threadEvents.threadId, sourceId), eq(threadEvents.runId, runId),
+      eq(threadEvents.eventType, "runUpdated"), sql`json_extract(${threadEvents.payloadJson}, '$.run.finishedAt') is not null`,
+    )).orderBy(threadEvents.seq).get()?.id;
   const requireWritableThread = (id: string) => {
     const row = getThread(id);
     if (row.readOnly) throw new RuntimeError("Thread:ReadOnly");
@@ -71,12 +75,48 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     if (active) throw new RuntimeError("Workspace:Busy");
   }
   return {
+    forkBoundary: (targetId, sourceId, runId) => {
+      const intent = db.select().from(forkIntents).where(eq(forkIntents.targetId, targetId)).get();
+      // Branches created before fork intents only have the committed origin marker.
+      if (!intent) return terminalBoundary(sourceId, runId);
+      if (intent.recordedAt && intent.sourceId === sourceId && intent.runId === runId) return intent.maxEventRowId;
+    },
+    claimFork: identity => withWriteTx(db, tx => {
+      const source = requireWritableThread(identity.sourceId);
+      if (source.archivedAt) throw new RuntimeError("Thread:Archived");
+      if (blocked(identity.targetId)) throw new RuntimeError("Thread:NotFound");
+      const prior = tx.select().from(forkIntents).where(eq(forkIntents.targetId, identity.targetId)).get();
+      if (prior) {
+        if (prior.recordedAt || Object.keys(identity).some(key => {
+          const field = key as keyof typeof identity;
+          return prior[field] !== identity[field];
+        })) throw new RuntimeError("Thread:AlreadyExists");
+        return { fresh: false, nativeId: prior.nativeId, failure: prior.failure } as const;
+      }
+      if (tx.select().from(threads).where(eq(threads.id, identity.targetId)).get()) throw new RuntimeError("Thread:AlreadyExists");
+      const maxEventRowId = terminalBoundary(identity.sourceId, identity.runId);
+      if (!maxEventRowId) throw new RuntimeError("Run:NotFound");
+      tx.insert(forkIntents).values({ ...identity, maxEventRowId }).run();
+      return { fresh: true } as const;
+    }),
+    rejectFork: (targetId, failure) => withWriteTx(db, tx => {
+      tx.update(forkIntents).set({ failure }).where(and(eq(forkIntents.targetId, targetId),
+        sql`${forkIntents.nativeId} is null`)).run();
+    }),
+    confirmFork: (targetId, nativeId) => withWriteTx(db, tx => {
+      if (!tx.update(forkIntents).set({ nativeId }).where(and(eq(forkIntents.targetId, targetId),
+        sql`${forkIntents.nativeId} is null and ${forkIntents.failure} is null`)).returning().get()) throw new RuntimeError("Thread:NotFound");
+    }),
     recordFork: (sourceId, runId, turnNumber, childId, providerThreadId, context, at) => withWriteTx(db, db => {
       if (blocked(childId)) throw new RuntimeError("Thread:NotFound");
       const source = getThread(sourceId);
       if (source.archivedAt) throw new RuntimeError("Thread:Archived");
       if (source.readOnly) throw new RuntimeError("Thread:ReadOnly");
       if (source.projectId !== context.projectId || source.worktreeId !== context.worktreeId) throw new RuntimeError("Runtime:ThreadBindingChanged");
+      if (!db.update(forkIntents).set({ recordedAt: at }).where(and(eq(forkIntents.targetId, childId),
+        eq(forkIntents.sourceId, sourceId), eq(forkIntents.runId, runId), eq(forkIntents.nativeId, providerThreadId),
+        eq(forkIntents.instanceId, context.selection.instanceId), sql`${forkIntents.recordedAt} is null`))
+        .returning().get()) throw new RuntimeError("Thread:AlreadyExists");
       const row = db.insert(threads).values({ ...normalizeThreadBinding(context), id: childId, title: source.title,
         createdAt: at, updatedAt: at }).returning().get()!;
       const binding = { instanceId: context.selection.instanceId, providerThreadId };

@@ -266,6 +266,21 @@ export const attempts = sqliteTable("attempts", {
 ]);
 
 // Attempt owns the immutable Run, thread and Provider session. Only a definite refusal releases the key.
+export const forkIntents = sqliteTable("fork_intents", {
+  targetId: text("target_id").primaryKey().notNull(),
+  sourceId: text("source_id").notNull(),
+  runId: text("run_id").notNull(),
+  attemptId: text("attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
+  instanceId: text("instance_id").notNull(),
+  driver: text("driver").notNull(),
+  providerThreadId: text("provider_thread_id").notNull(),
+  turnId: text("turn_id").notNull(),
+  maxEventRowId: integer("max_event_row_id").notNull(),
+  failure: text("failure", { enum: ["notSent", "rejected", "unsupported"] }),
+  nativeId: text("native_id"),
+  recordedAt: text("recorded_at"),
+}, t => [index("fork_source").on(t.sourceId, t.runId)]);
+
 export const requestAnswers = sqliteTable("request_answers", {
   id: integer("id").primaryKey(),
   attemptId: text("attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),

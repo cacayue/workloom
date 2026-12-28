@@ -336,7 +336,24 @@ export interface WorkspaceBinding {
   readonly slot: WorktreeSlot | null;
 }
 
+type ForkFailure = "notSent" | "rejected" | "unsupported";
+
+interface ForkIdentity {
+  readonly sourceId: string;
+  readonly runId: string;
+  readonly targetId: string;
+  readonly attemptId: string;
+  readonly instanceId: string;
+  readonly driver: string;
+  readonly providerThreadId: string;
+  readonly turnId: string;
+}
+
 export interface WorkspaceStore {
+  readonly claimFork: (identity: ForkIdentity) => { fresh: true } | { fresh: false; nativeId: string | null; failure: ForkFailure | null };
+  readonly rejectFork: (targetId: string, failure: ForkFailure) => void;
+  readonly confirmFork: (targetId: string, nativeId: string) => void;
+  readonly forkBoundary: (targetId: string, sourceId: string, runId: string) => number | undefined;
   readonly recordFork: (sourceId: string, runId: string, turnNumber: number, childId: string, providerThreadId: string, context: FirstExecutionContext, at: string) => ThreadSummary;
   readonly listProjects: () => Project[];
   readonly getProject: (id: ProjectId) => Project;

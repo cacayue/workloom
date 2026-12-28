@@ -62,22 +62,29 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
   const [quote, setQuote] = useState("");
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState<{ runId: string; targetId: string; failed?: boolean }>();
+  const pendingForks = [...(tail?.pendingForks ?? []).filter(item => item.targetId !== unconfirmed?.targetId),
+    ...(unconfirmed ? [unconfirmed] : [])];
   const forkIds = useRef(new Map<string, string>());
   const actions = useRef({ onRetry: props.onRetry, onForked });
   useLayoutEffect(() => { actions.current = { onRetry: props.onRetry, onForked }; }, [props.onRetry, onForked]);
   const retry = useCallback((input: ThreadInput) => actions.current.onRetry?.(input), []);
-  const fork = useCallback(async (run: Run) => {
+  const submitFork = useCallback(async (runId: string, target: string) => {
     if (!threadId) return;
-    const target = forkIds.current.get(run.id) ?? crypto.randomUUID();
-    forkIds.current.set(run.id, target);
+    forkIds.current.set(runId, target);
+    setUnconfirmed(undefined);
     setForking(true); setForkError("");
     try {
-      const result = await threads.fork(threadId, run.id, target);
-      if (result.kind === "created") { forkIds.current.delete(run.id); actions.current.onForked?.(result.thread); }
+      const result = await threads.fork(threadId, runId, target);
+      if (result.kind === "created") { forkIds.current.delete(runId); actions.current.onForked?.(result.thread); }
+      else if (result.reason === "unknown") setUnconfirmed({ runId, targetId: target });
+      else if (result.reason === "notSent" || result.reason === "rejected") setUnconfirmed({ runId, targetId: target, failed: true });
       else setForkError(t(result.reason === "unsupported" ? "forkUnavailable" : "forkIncomplete"));
-    } catch { setForkError(t("forkFailed")); }
+    } catch { setForkError(t("forkFailed")); setUnconfirmed({ runId, targetId: target }); }
     finally { setForking(false); }
   }, [threadId, t]);
+  const fork = useCallback((run: Run) => submitFork(run.id, forkIds.current.get(run.id) ??
+    tail?.pendingForks?.findLast(item => item.runId === run.id)?.targetId ?? crypto.randomUUID()), [submitFork, tail?.pendingForks]);
   const page = useQuery({ queryKey: ["transcript-page", threadId, destination], gcTime: 0, enabled: !!threadId && !!tail && !accessDenied && destination !== undefined,
     queryFn: ({ signal }) => threads.snapshot(threadId!, signal, true, { offset: destination!, limit: HISTORY_PAGE }), retry: false });
   // Keep the displayed page and its live state together until the destination succeeds.
@@ -261,7 +268,14 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
     <div ref={view} data-reading-viewport style={{ contain: "size layout", containerType: "size" }} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
       <div style={{ fontFamily: readingFontFamily }} className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
         {banners}
-        {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
+        {snapshot && onForked && !snapshot.thread.archivedAt && !snapshot.thread.readOnly &&
+          pendingForks.map(({ runId, targetId, failed }) =>
+            <Banner key={targetId} tone="amber" role="alert">
+              {(unconfirmed?.targetId === targetId && forkError) || t(failed ? "forkRejected" : "forkUnknown", { id: targetId.slice(0, 8) })}
+              {!failed && <Button size="xs" disabled={forking} onClick={() => void submitFork(runId, targetId)}>{t("checkFork")}</Button>}
+              <Button size="xs" variant="outline" disabled={forking} onClick={() => void submitFork(runId, crypto.randomUUID())}>{t("anotherFork")}</Button>
+            </Banner>)}
+        {!!forkError && !unconfirmed && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" disabled={page.isFetching} onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
         <OutputScope.Provider value={!inspection && offset === undefined && !denied ? outputScope : undefined}>

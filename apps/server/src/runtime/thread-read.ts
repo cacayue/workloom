@@ -5,6 +5,32 @@ import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 
 type HistoryWindow = { limit: number; offset?: number; details?: boolean };
 
+// Project the source on demand. A branch never owns copies of its parent's records.
+export function readBranchHistory(store: ThreadReadStore, boundary: { sourceId: string; runId: string; maxEventRowId: number }) {
+  const { sourceId, runId, maxEventRowId } = boundary;
+  const source = store.snapshot(sourceId);
+  const end = source?.runs.findIndex(run => run.id === runId) ?? -1;
+  const allowed = store.history.authorizedInputIdsThrough?.(sourceId, { maxEventRowId, excludeDelegationResults: true })?.allowedInputIds;
+  if (!source || end < 0 || !allowed || !store.records) return;
+  const runs = source.runs.slice(0, end + 1);
+  const byRun = new Map(runs.map(run => [run.id, { inputs: [] as string[], answers: [] as string[] }]));
+  const rootRuns = new Map(runs.map(run => [run.inputId, run.id]));
+  for (const input of source.inputs ?? []) {
+    if (!allowed.has(input.id) || input.status !== "dispatched") continue;
+    const runId = rootRuns.get(input.id) ?? (input.deliveryMode === "steer" && input.targetRunId);
+    if (runId) byRun.get(runId)?.inputs.push(input.prompt);
+  }
+  const turns = new Map(source.attempts.filter(a => byRun.has(a.runId)).map(a => [a.id, a.runId]));
+  for (const row of store.records.read(sourceId, [...turns.keys()], maxEventRowId)) {
+    if (row.kind === "answer" || row.kind === "unknown") byRun.get(turns.get(row.attemptId)!)?.answers.push(row.body);
+  }
+  const messages = [...byRun.values()].flatMap(({ inputs, answers }) => [
+    ...inputs.map(text => ({ role: "user" as const, text })),
+    ...answers.map(text => ({ role: "assistant" as const, text })),
+  ]);
+  return { messages, incomplete: [...byRun.values()].some(row => !row.inputs.length || !row.answers.length) };
+}
+
 export function createThreadRead(
   store: ThreadReadStore,
   listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],

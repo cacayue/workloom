@@ -141,7 +141,7 @@ const changesInput = z.object({ params, query: z.object({
 const forkInput = z.object({ params: params.extend({ runId: nonBlank }), body: z.object({ targetThreadId: z.uuid() }) });
 const forkResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("created"), thread: threadSummarySchema }),
-  z.object({ kind: z.literal("blocked"), reason: z.enum(["unsupported", "no_terminal_turn"]) }),
+  z.object({ kind: z.literal("blocked"), reason: z.enum(["unsupported", "no_terminal_turn", "unknown", "notSent", "rejected"]) }),
 ]);
 const referenceInput = z.object({ params, query: z.object({ sourceId: threadId, inputId: nonBlank.exactOptional(), preview: z.literal("true").exactOptional() }) });
 const sendInput = z.object({
