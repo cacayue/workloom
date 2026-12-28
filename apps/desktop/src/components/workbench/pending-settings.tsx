@@ -13,9 +13,17 @@ function captureReadingSelection() {
   const range = selection.getRangeAt(0).cloneRange();
   const text = range.toString();
   return () => {
-    if (document.activeElement !== origin || !document.hasFocus() || !selection.isCollapsed ||
-        !view.isConnected || !view.contains(anchorNode) || !view.contains(focusNode) ||
-        range.toString() !== text) return;
+    if (!document.hasFocus() || !view.isConnected || !view.contains(anchorNode) ||
+        !view.contains(focusNode) || range.toString() !== text) return;
+    // Dialog focus management substitutes the first tabbable child of a
+    // non-tabbable markdown body. Return to the body, not an unrelated link.
+    const active = document.activeElement;
+    if (active !== origin) {
+      if (!(origin instanceof HTMLElement) || origin.tabIndex !== -1 || !view.contains(origin) ||
+          !origin.contains(anchorNode) || !origin.contains(active) || !active?.matches("[data-file-link]")) return;
+      origin.focus({ preventScroll: true });
+    }
+    if (!selection.isCollapsed) return;
     const backwards = range.startContainer !== anchorNode || range.startOffset !== anchorOffset;
     const { startContainer, startOffset, endContainer, endOffset } = range;
     if (backwards) selection.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);

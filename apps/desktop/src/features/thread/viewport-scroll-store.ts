@@ -234,6 +234,23 @@ export function useReadingViewport(
     const start = (event: TouchEvent) => { unlock(); touchY.current = event.touches[0]?.clientY ?? 0; };
     const move = (event: TouchEvent) => { if ((event.touches[0]?.clientY ?? 0) > touchY.current) release(); start(event); };
     const key = (event: KeyboardEvent) => {
+      // A selected passage in a programmatically focused reply is the Tab
+      // starting point. Once a link has focus, leave native tab order alone.
+      if (event.key === "Tab" && !event.defaultPrevented && !event.shiftKey && !event.altKey &&
+          !event.ctrlKey && !event.metaKey && event.target instanceof HTMLElement && event.target.tabIndex === -1) {
+        const selected = window.getSelection();
+        if (selected && !selected.isCollapsed && event.target.contains(selected.anchorNode) &&
+            event.target.contains(selected.focusNode)) {
+          const range = selected.getRangeAt(0);
+          for (const link of event.target.querySelectorAll<HTMLElement>("[data-file-link]:enabled")) {
+            if (!range.intersectsNode(link) || !link.getClientRects().length) continue;
+            event.preventDefault();
+            link.focus({ preventScroll: true });
+            link.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+            break;
+          }
+        }
+      }
       if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) unlock();
       if (["ArrowUp", "PageUp", "Home"].includes(event.key)) release();
     };
