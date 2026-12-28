@@ -171,3 +171,7 @@ pnpm run check:fast
 - 隔离语义等价校验（并列排序、归档、结清、游标、删除封锁、父子/只读过滤、多代运行元数据拆分回退、通用线程 NULL 位置匹配、绑定回退、旧运行活跃状态、`continuity_facts` 与触发器、总线仅向主线程推送索引）：通过。
 - `pnpm run check && pnpm test`：**全部通过**（`gov:all`、`lint` 0 errors、`check:knip`、`typecheck` 全包及 scripts、Vitest **43 文件 / 436 用例全过**，10.44s）。
 - 4A 实机界面体验待独立 Verifier / 人工验收。
+
+### 首帧读取独立验收 · 3ecd528d
+
+采用读取净差量：分页、遍历期间撤权、重复 blocked 计数、真实 Host 三成员并发与 HTTP 增量复验通过。事件源、写入及总线不在本次交付内。与 #711 实验性优化组合的相对预算仍失败，保留 #708 跟踪，不以首帧达标替代。证据：Workloom/708/combined-independent/。
