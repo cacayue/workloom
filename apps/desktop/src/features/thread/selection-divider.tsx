@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { findReasoningDescriptor, formatOptionValue } from "./composer-options";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
+import { instanceHint, instanceLabel } from "@/lib/provider-label";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { ChevronRight } from "lucide-react";
 import { isReasoningOptionId, normalizeModelSelection, type ModelSelection, type ProviderDriverKind, type ProviderOptionDescriptor, type ProviderOptionSelectionValue, type ServerProvider, type ServerProviderModel } from "@workloom/contracts";
@@ -57,8 +58,8 @@ function resolveEndpoint(providers: readonly ServerProvider[], selection: ModelS
   const sameDriverCount = driver ? providers.filter(item => item.driver === driver).length : 0;
   return {
     driver,
-    providerLabel: provider?.displayName ?? selection.instanceId,
-    showInstanceName: sameDriverCount > 1,
+    providerLabel: provider ? instanceLabel(providers, provider) : selection.instanceId,
+    showInstanceName: sameDriverCount > 1 || !!(provider && instanceHint(providers, provider)),
     model,
     modelName: model?.shortName ?? model?.name ?? selection.model,
     reasoning: resolveReasoning(selection, model, t),
@@ -157,7 +158,7 @@ function EndpointLabel({ endpoint, showReasoning }: { endpoint: ResolvedEndpoint
     <span className="inline-flex flex-wrap items-center justify-center gap-1 text-primary">
       <DriverIcon driver={endpoint.driver} />
       {(!endpoint.driver || endpoint.showInstanceName) && (
-        <span className="text-secondary">{endpoint.providerLabel}</span>
+        <span data-i18n-preserve className="text-secondary [overflow-wrap:anywhere]">{endpoint.providerLabel}</span>
       )}
       <span>{endpoint.modelName}</span>
       {showReasoning && endpoint.reasoning && <span className="text-secondary">{endpoint.reasoning.label}</span>}

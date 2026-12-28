@@ -10,7 +10,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
-import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
+import { COMPOSER_EDITOR_EXTENSIONS, ComposerAgents } from "./composer-chip-extension";
 import { useRunClickGuard } from "./composer-action";
 import { useEditorContent } from "./use-editor-content";
 import { composerChips, extractPromptFragments, insertComposerChip, handleComposerKeyDown, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
@@ -536,7 +536,9 @@ export function TiptapComposer({
               </span>
             )}
             {/* A native same-text replacement can leave ProseMirror with no document transaction. */}
-            <EditorContent editor={editor} onInput={onNativeEdit} />
+            <ComposerAgents value={agents}>
+              <EditorContent editor={editor} onInput={onNativeEdit} />
+            </ComposerAgents>
           </div>
         </div>
 

@@ -1,3 +1,4 @@
+import { instanceLabel } from "@/lib/provider-label";
 import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { LoginGuide, type InstanceControls } from "./provider-instance-controls";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
@@ -286,16 +287,16 @@ export function SettingsProvidersSection({
           <fieldset aria-label={t("providersInstancesGroup")} className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-hairline">
             {instances.map(i => (
               <button key={i.instanceId} type="button" aria-pressed={active === i}
-                onClick={() => select(i.instanceId)} title={i.displayName}
+                onClick={() => select(i.instanceId)} title={instanceLabel(instances, i)}
                 className="flex min-h-10 min-w-0 max-w-full cursor-pointer items-center gap-2 border-b-2 border-transparent text-secondary hover:text-primary aria-pressed:border-primary aria-pressed:font-medium aria-pressed:text-primary">
                 <ProviderGlyph driver={i.driver} className="size-4 shrink-0" />
-                <span className="line-clamp-2 text-left [overflow-wrap:anywhere]">{i.displayName}</span>
+                <span data-i18n-preserve className="text-left [overflow-wrap:anywhere]">{instanceLabel(instances, i)}</span>
               </button>
             ))}
             <label className="ml-auto flex min-h-10 items-center gap-2">
               {t("providersEnabledLabel")}
               {active.envLocks?.enabled && <code className="text-xs text-secondary">{active.envLocks.enabled.varName}</code>}
-              <SettingsSwitch aria-label={t("providersEnabledLabel") + " " + active.displayName}
+              <SettingsSwitch aria-label={t("providersEnabledLabel") + " " + instanceLabel(instances, active)}
                 checked={active.enabled} disabled={!!active.envLocks?.enabled}
                 onCheckedChange={enabled => onToggleProviderEnabled(active.instanceId, enabled)} />
             </label>

@@ -18,6 +18,7 @@ import {
   type ThreadBinding,
   type WorktreeSlotView,
 } from "@workloom/contracts";
+import { instanceHint } from "@/lib/provider-label";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { MotionMenuHighlight } from "@/components/ui/motion";
@@ -100,6 +101,9 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const showPickerLabel = !selection && !loading && !emptyLabel && available.length > 0;
   const selectedProvider = available.find(provider => provider.instanceId === selection?.instanceId);
   const selectedModel = selectedProvider && readyModels(selectedProvider).find(model => model.slug === selection?.model);
+  const hint = selectedProvider && instanceHint(providers, selectedProvider);
+  const sharedModel = selectedModel && available.some(other => other !== selectedProvider &&
+    other.models.some(model => modelDisplay(model) === modelDisplay(selectedModel)));
   const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? available[0];
   const descriptor = findReasoningDescriptor(selectedModel);
   const steerDisabled = selectedProvider?.supportsSteer === false;
@@ -181,13 +185,15 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
         onKeyDown={() => {
           if (!open) openedFromEditorRef.current = false;
         }}
-        render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}
+        render={<ComposerControl size="sm" className="max-w-full gap-1.5 max-[320px]:h-auto max-[320px]:min-h-7 max-[320px]:flex-wrap max-[320px]:gap-1 max-[320px]:px-1" />}
       >
         {!showPickerLabel && <span className="sr-only">{t("modelPicker")}</span>}
         <ProviderGlyph driver={selectedProvider?.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="truncate font-medium text-primary">
+        <span className="truncate font-medium text-primary max-[320px]:whitespace-normal max-[320px]:[overflow-wrap:anywhere]">
           {selectedModel && selectedProvider
-            ? modelDisplay(selectedModel)
+            ? <>{hint && <span className="sr-only">{selectedProvider.displayName} </span>}
+              {(hint || sharedModel) && <span data-i18n-preserve>{hint ?? selectedProvider.displayName ?? selectedProvider.instanceId} · </span>}
+              {modelDisplay(selectedModel)}</>
             : showPickerLabel ? t("modelPicker")
             : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : emptyLabel ?? t("noReadyModel")}
         </span>
@@ -221,12 +227,13 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
               {t(retryMessage)}<Button variant="outline" onClick={retry}>{t("usageRetry")}</Button>
             </div>}
             {viewed ? (
-              <div className="grid grid-cols-[100px_minmax(0,1fr)] divide-hairline sm:grid-cols-[100px_minmax(0,1fr)_122px]">
+              <div className="grid grid-cols-[100px_minmax(0,1fr)] divide-hairline max-[300px]:grid-cols-1 sm:grid-cols-[100px_minmax(0,1fr)_122px]">
                 <div className="space-y-0.5 p-1.5">
                   <p className="px-2 py-1 text-[11px] text-secondary">Provider</p>
-                  {available.map(provider => (
-                    <Button key={provider.instanceId} size="xs" aria-pressed={provider === viewed}
-                      className="relative isolate w-full justify-start aria-pressed:text-primary"
+                  {available.map(provider => {
+                    const detail = instanceHint(providers, provider);
+                    return <Button key={provider.instanceId} size="xs" aria-pressed={provider === viewed}
+                      className={cn("relative isolate w-full justify-start aria-pressed:text-primary", detail && "h-auto py-1 text-left")}
                       onClick={() => {
                         setProviderId(provider.instanceId); setSearch("");
                         if (disabled || provider === selectedProvider) return;
@@ -235,11 +242,15 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                         if (model && preferred && !settings?.providerModelPreferences[provider.instanceId]?.hiddenModels.includes(model.slug)) select(restore(preferred), model);
                       }}>
                       {provider === viewed && <MotionMenuHighlight layoutId="picker-provider" className="-z-10 bg-active" />}
-                      <ProviderGlyph driver={provider.driver} className="size-4" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
-                    </Button>
-                  ))}
+                      <ProviderGlyph driver={provider.driver} className="size-4 shrink-0" />
+                      <span data-i18n-preserve className="min-w-0">
+                        <span className="block truncate">{provider.displayName ?? provider.instanceId}</span>
+                        {detail && <span className="block whitespace-normal text-secondary [overflow-wrap:anywhere]">{detail}</span>}
+                      </span>
+                    </Button>;
+                  })}
                 </div>
-                <div className="min-w-0 space-y-1.5 border-l border-hairline p-2">
+                <div className="min-w-0 space-y-1.5 border-l border-hairline p-2 max-[300px]:border-t max-[300px]:border-l-0">
                   <Input ref={input} aria-label={t("searchModels")} placeholder={t("searchModels")} value={search} onValueChange={setSearch}
                     className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs placeholder:text-secondary" />
                   <div className="max-h-52 overflow-y-auto" aria-label={t("availableModels")}>
@@ -261,7 +272,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                     {!models.length && <p className="px-2 py-1 text-xs text-secondary">{t("noModelMatch")}</p>}
                   </div>
                 </div>
-                <div className="col-span-2 border-t border-hairline p-2 sm:col-span-1 sm:border-t-0 sm:border-l">
+                <div className="col-span-2 border-t border-hairline p-2 max-[300px]:col-span-1 sm:col-span-1 sm:border-t-0 sm:border-l">
                   {selectedProvider === viewed && unsupported.map(entry =>
                     <Button key={entry.id} size="xs" disabled className="h-auto w-full flex-wrap justify-start break-all py-1">
                       {entry.id === descriptor?.id ? "" : entry.id + " · "}{String(entry.value)} · {t("pickerUnsupported")}
@@ -298,9 +309,9 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
               </div>
             ) : !retry && <p className="px-3 py-2 text-[12px] text-secondary">{t(loading ? "modelsLoading" : "noChatProvider")}</p>}
             {steerDisabled && <p className="px-3 py-1 text-xs text-amber">{t("pickerSteer")}</p>}
-            <div className="flex items-center justify-between gap-2 border-t border-hairline px-3 py-1.5 text-[11px] text-secondary">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-3 py-1.5 text-[11px] text-secondary">
               <span>{t("followUpMode")}</span>
-              <div className="inline-flex items-center gap-1">
+              <div className="inline-flex flex-wrap items-center gap-1">
                 {(["steer", "queue"] as const).map(option => (
                   <Button key={option} size="xs" disabled={option === "steer" && steerDisabled} aria-pressed={preference === option}
                     className="h-5 px-1.5 text-[11px] aria-pressed:bg-active aria-pressed:text-primary"
@@ -416,10 +427,12 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       : !providerReady ? "provider_unready"
       : delegationModes(instance, mode).length === 0 ? "scope_not_enforceable"
       : undefined;
+    const hint = instanceHint(providers, instance);
     return instance.models.map(({ slug }): ComposerAgentCandidate => ({
       id: JSON.stringify([instance.instanceId, slug]),
       driver: instance.driver,
       instanceLabel: instance.displayName ?? instance.instanceId,
+      instanceHint: hint,
       modelLabel: slug,
       selection: { instanceId: instance.instanceId, model: slug },
       availability: reason ? "unavailable" : "ready",

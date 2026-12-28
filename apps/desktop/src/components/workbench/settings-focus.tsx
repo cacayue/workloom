@@ -1,3 +1,4 @@
+import { instanceLabel } from "@/lib/provider-label";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import {ModelPreferences, type SavedPreferences} from "./settings-model-picker";
 import { Input } from "@base-ui/react/input";
@@ -168,7 +169,7 @@ export function SettingsFocus({
         const label = t(section.labelKey).toLowerCase();
         if (section.id === "keybindings" && shortcuts.some(matches)) return true;
         if (section.id === "system" && Object.values(system.envLocks ?? {}).some(matches)) return true;
-        if (section.id === "providers" && providers.instances.some(i => matches(i.displayName))) return true;
+        if (section.id === "providers" && providers.instances.some(i => matches(instanceLabel(providers.instances, i)))) return true;
         if (section.id === "workspace" && (globalScopeMatch || matches(t("projectScope")) || projects.some(i => matches(i.project.name)))) return true;
         return matches(label) || section.labels.some(key => matches(t(key))) || section.keywords.some((kw) => kw.includes(normalizedQuery));
       })
@@ -199,7 +200,7 @@ export function SettingsFocus({
       if (match) callbacks.onSelectProject(match.project.id);
     }
     if (normalizedQuery && section === "providers") {
-      const match = providers.instances.find(i => matches(i.displayName));
+      const match = providers.instances.find(i => matches(instanceLabel(providers.instances, i)));
       if (match) selectProvider(match.instanceId);
     }
     setSelection({ target: normalizedQuery });

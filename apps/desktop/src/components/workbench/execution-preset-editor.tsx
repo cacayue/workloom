@@ -1,5 +1,6 @@
 import { useWorkspaceTarget } from "@/features/thread/composer-target-validation";
 import type { AssistantRenderer } from "./configuration-assistant";
+import { instanceHint, instanceLabel } from "@/lib/provider-label";
 import { ProviderSetup } from "@/features/thread/project-input";
 import { findReasoningDescriptor } from "@/features/thread/composer-options";
 import { optionEffort, presetSkillRef, sameSkill } from "./preset-selection";
@@ -172,6 +173,7 @@ export function PresetListView({
             {filteredPresets.map(preset => {
               const summary = presetSummaries.find(item => item.id === preset.id);
               const provider = providers.find(item => item.instanceId === preset.selection.instanceId);
+              const hint = provider && instanceHint(providers, provider);
               const effort = optionEffort(preset.selection, providers);
               const available = summary?.available ?? true;
               const checked = picked.some(item => item.id === preset.id);
@@ -204,6 +206,7 @@ export function PresetListView({
                         <Badge tone="neutral">
                           <span className="inline-flex items-center gap-1 font-mono-code">
                             <ProviderGlyph driver={provider?.driver} className="size-3 shrink-0" aria-hidden="true" />
+                            {hint && <span data-i18n-preserve>{hint} ·</span>}
                             <span>{preset.selection.model}</span>
                             {typeof effort === "string" && <span>· {effort}</span>}
                           </span>
@@ -639,7 +642,7 @@ function PresetForm({
 
   const instanceOptions: SelectOption[] = providers.map(provider => ({
     value: provider.instanceId,
-    label: provider.displayName ?? provider.instanceId,
+    label: instanceLabel(providers, provider),
     description: provider.status === "ready" ? provider.driver : `${provider.driver} · ${t("executionMentionUnavailable")}`,
     icon: <ProviderGlyph driver={provider.driver} className="size-3.5" aria-hidden="true" />,
     preserveI18n: true,
@@ -898,7 +901,7 @@ function PresetForm({
         {renderAssistant ? <>
           {frequentFields}
           <details className="space-y-3 border-t border-hairline pt-3">
-            <summary className="cursor-pointer text-xs text-secondary">{t("assistExecution")} · {activeProvider?.displayName ?? draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? t("assistDefault")}</summary>
+            <summary className="cursor-pointer text-xs text-secondary">{t("assistExecution")} · {activeProvider ? instanceLabel(providers, activeProvider) : draft.instanceId} · {activeModelObj?.name ?? draft.model} · {effortOptions.find(item => item.value === effort)?.label ?? t("assistDefault")}</summary>
             {executionFields}
           </details>
         </> : executionFields}

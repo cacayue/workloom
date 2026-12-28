@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { HistoryImportCommand, HistoryImportStatus, ServerProvider, ThreadHistoryEntry } from "@workloom/contracts";
+import { instanceLabel } from "@/lib/provider-label";
 import { api } from "@/api/orpc-client";
 
 const labels = {
@@ -54,7 +55,7 @@ export function HistoryImport({ threadId, history, providers }: {
         if (providerThreadId) void submit({ action: "external", instanceId: String(fields.get("provider")), providerThreadId });
       }}>
         <select required name="provider" className="max-w-40 bg-transparent" aria-label={t("archiveProvider")}>
-          {providers.filter(p => p.enabled).map(p => <option key={p.instanceId} value={p.instanceId}>{p.displayName ?? p.instanceId}</option>)}
+          {providers.filter(p => p.enabled).map(p => <option key={p.instanceId} value={p.instanceId}>{instanceLabel(providers, p)}</option>)}
         </select>
         <input name="native" required aria-label={t("archiveNative")} placeholder={t("archiveNative")} className="min-w-0 grow border-b border-hairline p-1" />
         <button disabled={!providers.some(p => p.enabled)} className="underline">{t("archiveExternal")}</button>

@@ -7,12 +7,12 @@ import { useReference } from "./verified-thread-link";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { threadMarkdown, type ThreadReferenceResult } from "@workloom/contracts";
+import { executionTargetKey, threadMarkdown, type ThreadReferenceResult } from "@workloom/contracts";
 import { Archive, CircleAlert, CornerDownRight, Cpu, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
-import { formatFileMentionToken } from "./composer-trigger";
+import { formatFileMentionToken, type ComposerAgentCandidate } from "./composer-trigger";
 
 type ExecutionChipKind = "preset" | "crew" | "child_thread" | "target";
 const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
@@ -20,6 +20,9 @@ const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", 
 function isExecutionChipKind(kind: unknown): kind is ExecutionChipKind {
   return typeof kind === "string" && EXECUTION_CHIP_KINDS.has(kind);
 }
+
+// Display hints belong to the current catalog, not the draft or the sent prompt.
+export const ComposerAgents = createContext<readonly ComposerAgentCandidate[]>([]);
 
 function ExecutionMentionChip({
   kind,
@@ -39,6 +42,9 @@ function ExecutionMentionChip({
   onDelete: () => void;
 }) {
   const { t } = useTranslation("workbench");
+  const agents = useContext(ComposerAgents);
+  const hint = kind === "target" && agents.find(agent => executionTargetKey(agent.selection) === value)?.instanceHint;
+  if (hint) label = `${hint} · ${label}`;
   const invalid = status !== "active";
   const tag =
     status === "missing"
@@ -65,21 +71,21 @@ function ExecutionMentionChip({
           : CornerDownRight;
 
   return (
-    <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
+    <NodeViewWrapper as="span" className="mx-0.5 inline-flex max-w-[calc(100%-4px)] align-baseline">
       <m.span
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={MOTION_FAST}
         title={reason ? `${label} (${value}) · ${reason}` : meta ? `${label} · ${meta}` : label}
         className={cn(
-          "inline-flex max-w-[260px] items-center gap-1 rounded border px-1.5 py-px text-[12px]/5 font-medium select-none",
+          "inline-flex min-w-0 max-w-[260px] items-center gap-1 rounded border px-1.5 py-px max-[320px]:flex-wrap text-[12px]/5 font-medium select-none",
           invalid
             ? "border-danger/35 bg-danger-soft text-danger"
             : "border-hairline bg-elevated text-primary",
         )}
       >
         <Icon className={cn("size-3 shrink-0", invalid ? "text-danger" : "text-secondary")} aria-hidden="true" />
-        <span className={cn("truncate", status === "missing" && "line-through")}>@{label}</span>
+        <span className={cn("truncate max-[320px]:whitespace-normal max-[320px]:[overflow-wrap:anywhere]", status === "missing" && "line-through")}>@{label}</span>
         <span className={cn("shrink-0 text-[10px] font-normal", invalid ? "text-danger" : "text-secondary")}>
           {tag}
         </span>
