@@ -9,8 +9,8 @@ import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet
 import { Weave } from "../ui/weave";
 import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
-import { menuAria, workbenchShortcuts } from "./workbench-shortcuts";
-import { menuCommandForKey, type DesktopCommand } from "@/lib/desktop";
+import { matchMenuShortcut, menuAria, workbenchShortcuts } from "./workbench-shortcuts";
+import type { DesktopCommand } from "@/lib/desktop";
 import { RememberModel, ThreadSettings } from "@/features/thread/thread-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
@@ -140,7 +140,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
     const commands = { settings: () => useUiStore.getState().setSettingsOpen(true), sidebar: toggleSidebar, new: openNew, surface: toggleSurface } satisfies Record<Extract<DesktopCommand, string>, () => void>;
     function allowed(action: () => void, target: EventTarget | null) {
       if (!(target instanceof Element)) return true;
-      if (target.closest('[role="menu"]')) return false;
+      if (target.closest('[role="menu"], [aria-haspopup="menu"][aria-expanded="true"], [data-menu-opening]')) return false;
       const dialog = target.closest('[role="dialog"]');
       if (!dialog) return true;
       if (dialog.id === "thread-sidebar") return action === toggleSidebar;
@@ -155,10 +155,8 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
       } else if (allowed(commands[command], document.activeElement)) commands[command]();
     });
     function onKey(event: KeyboardEvent) {
-      const modifier = desktop ? event.ctrlKey && !event.metaKey : event.metaKey || event.ctrlKey;
-      if (!modifier || event.altKey || event.shiftKey) return;
-      const command = menuCommandForKey(event.key, event.code);
-      if (!command || event.isComposing || !allowed(commands[command], event.target)) return;
+      const command = matchMenuShortcut(event);
+      if (!command || !allowed(commands[command], event.target)) return;
       event.preventDefault();
       if (!event.repeat) commands[command]();
     }

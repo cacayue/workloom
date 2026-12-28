@@ -40,10 +40,17 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
       {search && <Button size="iconSm" aria-label={t("clearSearch")} className="absolute right-0.5 top-0.5 size-6" onClick={() => setSearch("")}><X className="size-3" /></Button>}
     </div>
     <Menu.Root onOpenChange={(open, details) => {
+      details.trigger?.removeAttribute("data-menu-opening");
       // Mouse opening is deferred by a frame. Escape may already have closed the drawer.
       if (open && details.trigger?.closest("[inert]")) details.cancel();
     }}>
       <Menu.Trigger
+        onMouseDownCapture={event => {
+          // Cover the gap before Base UI publishes aria-expanded and moves focus.
+          if (event.button === 0 && event.currentTarget.getAttribute("aria-expanded") !== "true") {
+            event.currentTarget.setAttribute("data-menu-opening", "");
+          }
+        }}
         aria-label={t("menu")}
         title={t("menu")}
         render={
