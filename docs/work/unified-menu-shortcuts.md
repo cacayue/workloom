@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/692
 ---
 
@@ -11,13 +11,13 @@ ref: https://github.com/cacayue/workloom/issues/692
 
 ## 验收标准
 
-- [ ] C03：四命令菜单、键盘、提示和设置一致；禁用、组合输入、长按与项目面板回焦无回退。
-- [ ] C04：热切换语言和主题保留工作台状态与连接。
+- [x] C03：四命令菜单、键盘、提示和设置一致；禁用、组合输入、长按与项目面板回焦无回退。
+- [x] C04：热切换语言和主题保留工作台状态与连接。
 
 ## 执行步骤（Tasks）
 
 - [x] 统一命令定义并隔离自验。
-- [ ] 独立验真后决定合入。
+- [x] 独立验真后决定合入。
 
 ## 验收证据
 
@@ -35,7 +35,7 @@ ref: https://github.com/cacayue/workloom/issues/692
 
 新增证据在上述目录的 `recheck/`。Linux X11 系统实键从搜索框进入输入框，Chrome Ctrl+Alt+N 保持一个页面，Electron Ctrl+N 保持一个窗口。两端调用点均为 new、sidebar 两次、surface 两次、settings；无键盘重复 IPC。点击筛选立即按 Ctrl+, 各 3 次均只留菜单，Esc 后设置可用。AltGraph、组合、重复标志事件不新增调用。见 before、after-web、paired。MacIntel 模拟 ⌘⌥N，见 after-mac；不代替 macOS 实机。
 
-#690 回归：单独主库缺独立删除证据被拒（ehost），配套复制 verify-return-dfc199fb 的主库和删除证据后，Host 70b2cb5c-15e4-450f-bf08-96206d1122b1 读到 North-718 原问原答，答复与原证据逐字一致。返回直接输入得到 D31x，保留搜索词。全检 6/6，两个 worker 原时限 436/436。C04 复用原独验；C03 待新独验。
+#690 回归：单独主库缺独立删除证据被拒（ehost），配套复制 verify-return-dfc199fb 的主库和删除证据后，Host 70b2cb5c-15e4-450f-bf08-96206d1122b1 读到 North-718 原问原答，答复与原证据逐字一致。返回直接输入得到 D31x，保留搜索词。全检 6/6，两个 worker 原时限 436/436。C04 复用原独验。
 
 ### C03 第二次退回：Electron 组合输入（5a80a258）
 
@@ -43,7 +43,6 @@ ref: https://github.com/cacayue/workloom/issues/692
 
 5a80a258 解包版 Host cd3a5430-2be8-4fe2-8287-10fb5b7bd0f9。四项菜单保留显示，不注册原生快捷键，并排除加速键回调。两组四档均无命令、无 IPC，组合态保留编辑器焦点，筛选菜单未叠开设置。正常四键每按一次执行一次，长按 Ctrl+B 1.1 秒只切换一次。弹出应用原生子菜单后 X11 鼠标点 Settings，收到一次 settings IPC，设置打开。仅 Linux 实测。见本地 p12-692/ime/ 的 base、final、mouse、popup.png。全检 6/6，两个 worker 43 文件 436/436。Web 与 C04 复用独验。
 
-stage: verify
-done: 四命令实现与隔离自验完成。
-gate: 待独立验真。
-next: 主线程复验 Electron C03，再决定合回；回退基线 b4a1da32。
+### 独立复验通过（c176e029）
+
+Linux Electron 44.10.1 打包版（产品 5a80a258）在组合输入及筛选菜单下各测 80、10、1、0 ms，八次均无渲染命令、无 IPC、无误开。正常四快捷键各执行一次，长按 Ctrl+B 1.1 秒仅切换一次，鼠标点四个原生菜单各收到一次 IPC。复用此前 Chrome 实键、正文返回与 C04 独验证据。MacIntel 为模拟，未验 macOS 实机。证据见本机 `~/.local/share/agent/artifacts/MyAgent/verify692-third/answer.html`。
