@@ -73,6 +73,7 @@ type AcceptSendStoreResult =
     });
 
 export interface SendCommandStore {
+  readonly attachmentIds: (threadId?: string) => ReadonlySet<string>;
   readonly replayLaunch: (key: LaunchKey, fingerprint: string) => LaunchThreadResult | null;
   readonly acceptLaunch: (input: {
     readonly command: LaunchCommand;

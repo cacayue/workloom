@@ -1,3 +1,4 @@
+import { usageSummary } from "../../runtime/usage-summary.ts";
 import { configure } from "../../runtime/configuration-assistant.ts";
 import type { TransportMeasurement } from "../../shared/measurement.ts";
 import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
@@ -5,7 +6,7 @@ import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts"
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, traceContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, traceContract, usageContract, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -113,34 +114,11 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       trace: trace.handler(({ input: { body } }) => runtimeResponse(() => host.trace(body))),
       summary: usage.summary.handler(({ input: { query }, context }) => runtimeResponse(async () => {
         const snapshots = registry.cachedSnapshots ? await Effect.runPromise(registry.cachedSnapshots, { signal: context.signal }) : [];
-        const snapById = new Map(snapshots.map(item => [item.instanceId, item]));
         const summary = await host.usageSummary({
           ...query,
           limit: integerQuery(query.limit, 50),
         });
-        const providersFor = (entries: typeof summary.byInstance) => [...entries].map(([instanceId, agg]) => {
-          const snap = snapById.get(instanceId);
-          return {
-            instanceId,
-            driver: snap?.driver ?? instanceId,
-            displayName: snap?.displayName ?? instanceId,
-            usage: agg,
-          };
-        });
-        const providerLimits = snapshots.filter(snap => !query.instanceId || query.instanceId === snap.instanceId).map(snap => ({
-          instanceId: snap.instanceId,
-          driver: snap.driver,
-          displayName: snap.displayName ?? snap.instanceId,
-          status: snap.status,
-          auth: snap.auth,
-          ...(snap.usageLimits ? { usageLimits: snap.usageLimits } : {}),
-        }));
-        return usageSummaryResponseSchema.parse({
-          coverage: summary.coverage, attempts: summary.attempts, byProject: summary.byProject, byThread: summary.byThread,
-          totals: summary.totals, byProvider: providersFor(summary.byInstance), byRun: summary.byRun, providerLimits,
-          byModel: summary.byModel.map(row => ({ ...row, driver: snapById.get(row.instanceId)?.driver ?? row.instanceId })),
-          byDay: summary.byDay.map(({ date, totals, byInstance }) => ({ date, totals, byProvider: providersFor(byInstance) })),
-        });
+        return usageSummary(summary, snapshots, query.instanceId);
       })),
     },
     projects: {

@@ -7,7 +7,7 @@ import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { deriveThreadTitle, executionTargetKey, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
-import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
+import { and, eq, isNotNull, notExists, max, sql } from "drizzle-orm";
 import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
@@ -78,6 +78,12 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
     return { ...result, thread: threadSummary(db, row) };
   };
   return {
+    attachmentIds: threadId => {
+      const rows = db.select({ refs: threadInputs.attachmentsJson }).from(threadInputs)
+        .where(and(threadId === undefined ? undefined : eq(threadInputs.threadId, threadId),
+          sql`${threadInputs.attachmentsJson} <> '[]'`)).all();
+      return new Set(rows.flatMap(row => row.refs.map(ref => ref.id)));
+    },
     lookup,
     replayLaunch: (key, fingerprint) => withReadTx(db.$client, () => readLaunch(key, fingerprint)),
     acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }, markCreated) => observedWrite(db, (db, decided) => {

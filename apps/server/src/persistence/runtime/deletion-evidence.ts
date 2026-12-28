@@ -54,6 +54,10 @@ export function openDeletionEvidence(db: SqliteDb, baseDir: string) {
     for (const { threadId } of tx.select().from(conversationDeletions).all()) {
       if (!stale.has(threadId)) throw new Error("Conversation archive isolated: stale deletion evidence");
     }
+    const blocks = new Set(trusted.blockedImports);
+    for (const { key } of tx.select().from(conversationImportBlocks).all()) {
+      if (!blocks.has(key)) throw new Error("Conversation archive isolated: stale import refusal evidence");
+    }
     for (const row of trusted.deleted) {
       const restored = tx.select({ id: threads.id }).from(threads).where(eq(threads.id, row.threadId)).get();
       if (restored) tx.update(threads).set({ archivedAt: row.at }).where(eq(threads.id, row.threadId)).run();

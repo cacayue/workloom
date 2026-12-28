@@ -49,6 +49,8 @@ const threadHistoryMessageSchema = z.object({
   attemptId: z.string().exactOptional(),
   stage: z.enum(["plan", "process", "answer", "unknown"]).exactOptional(),
   revision: z.int().positive().exactOptional(),
+  importBatch: z.string().exactOptional(),
+  source: z.enum(["live", "weak-live", "import", "weak-import", "external"]).exactOptional(),
   complete: z.boolean().exactOptional(),
   messageId: z.string(),
   attachments: z.array(attachmentRefSchema).exactOptional(),
@@ -351,8 +353,14 @@ const threadHistoryEntrySchema = z.discriminatedUnion("status", [
   z.object({ binding: threadProviderBindingSchema, status: z.literal("unavailable"), message: z.string() }),
 ]);
 
+export const importStatus = z.object({
+  id: z.string(), state: z.enum(["pending", "reading", "paused", "completed", "failed", "rolled_back"]),
+  issue: z.string().nullable(), imported: z.number().int(), conflicts: z.number().int(), external: z.boolean(),
+});
+
 export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
   history: z.array(threadHistoryEntrySchema).nullable(),
+  importBatches: z.array(importStatus.extend(threadProviderBindingSchema.shape)).exactOptional(),
   deferredProcess: z.array(z.string()).exactOptional(),
   runsOffset: sequence.exactOptional(),
   totalRuns: sequence.exactOptional(),

@@ -22,13 +22,12 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
   return attempt.native.kind === "unobserved" ? "unknown" : "delivered";
 }
 
-function inputReadFilter(options?: ThreadHistoryReadOptions) {
+function inputReadFilter(threadId: string, options?: ThreadHistoryReadOptions) {
   const cutoff = options?.maxEventRowId !== undefined
-    ? sql`exists (
-        select 1 from thread_events te
-        where te.thread_id = ${inputs.threadId}
+    ? sql`${inputs.id} in (
+        select json_extract(te.payload_json, '$.input.id') from thread_events te
+        where te.thread_id = ${threadId}
           and te.event_type = 'inputUpdated'
-          and json_extract(te.payload_json, '$.input.id') = ${inputs.id}
           and te.rowid <= ${options.maxEventRowId}
       )`
     : undefined;
@@ -67,14 +66,14 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
   const rows = db.select({ ...getColumns(inputs), prompt }).from(inputs).where(and(
     eq(inputs.threadId, threadId),
     or(inArray(inputs.id, ids), inArray(inputs.targetRunId, runIds)),
-    inputReadFilter(options),
+    inputReadFilter(threadId, options),
   )).orderBy(sql`rowid`).all().map(toThreadInput);
   const tasks = historyTasks(db, threadId, rows, runIds);
   const byId = new Map(rows.map(input => [input.id, input]));
   const attemptRows = db.select().from(attempts).where(inArray(attempts.runId, runIds))
     .orderBy(sql`rowid`).all().map(rowToAttempt);
 
-  const messages = db.select({ attempt: conversationMessages.attemptId, kind: conversationMessages.kind,
+  const messages = db.select({ messageId: conversationMessages.id, attempt: conversationMessages.attemptId, kind: conversationMessages.kind,
     integrity: conversationMessages.integrity }).from(conversationMessages).where(and(
     inArray(conversationMessages.attemptId, attemptRows.map(a => a.id)),
     ne(conversationMessages.integrity, "conflict"), messageCutoff(threadId, options?.maxEventRowId),
@@ -180,6 +179,7 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
         ({ id, instanceId, providerThreadId, native, dispatch })),
       ...(adoption && { adoption }),
       ...(continuity && { continuity }),
+      visible: view === "expand" && options?.maxEventRowId !== undefined ? new Set(evidence.map(m => m.messageId)) : undefined,
       first: firstEntry, supplements, inputs: [first, ...extra],
     };
   });
@@ -189,7 +189,7 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
   const { blocked } = createConversationStore(db);
   const ordinal = sql<number>`${inputs}.rowid`;
   const locate = (threadId: string, id: string, options?: ThreadHistoryReadOptions) => db.select({ ordinal, id: inputs.id, target: inputs.targetRunId })
-    .from(inputs).where(and(eq(inputs.threadId, threadId), eq(inputs.id, id), inputReadFilter(options))).get();
+    .from(inputs).where(and(eq(inputs.threadId, threadId), eq(inputs.id, id), inputReadFilter(threadId, options))).get();
   return {
     page: (threadId, limit, beforeInputId, options) => withReadTx(db.$client, () => {
       if (blocked(threadId)) return null;
@@ -200,10 +200,10 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       const keys = db.select({ id: inputs.id }).from(inputs)
         .leftJoin(runs, and(eq(runs.threadId, threadId), eq(runs.id, inputs.targetRunId)))
         .where(and(eq(inputs.threadId, threadId), or(isNull(inputs.targetRunId), eq(runs.inputId, inputs.id)),
-          inputReadFilter(options),
+          inputReadFilter(threadId, options),
           cursor && lt(ordinal, cursor.ordinal))).orderBy(desc(ordinal)).limit(limit + 1).all();
       const ids = keys.slice(0, limit).map(key => key.id);
-      const rounds = readRounds(db, threadId, ids, "page", options).map(({ inputs: _, ...round }) => round);
+      const rounds = readRounds(db, threadId, ids, "page", options).map(({ inputs: _, visible: _visible, ...round }) => round);
       return { rounds, nextBeforeInputId: keys.length > limit ? ids.at(-1)! : null };
     }),
     expand: (threadId, inputId, options) => withReadTx(db.$client, () => {
@@ -213,26 +213,27 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       const root = input.target === null ? input : db.select({ id: runs.inputId }).from(runs)
         .where(and(eq(runs.threadId, threadId), eq(runs.id, input.target))).get();
       if (!root || !locate(threadId, root.id, options)) return null;
-      const round = readRounds(db, threadId, [root.id], "expand", options)[0]!;
+      const { visible, ...round } = readRounds(db, threadId, [root.id], "expand", options)[0]!;
       const cwd = round.run && db.select({ cwd: sql<string>`json_extract(${runs.firstContextJson}, '$.policy.cwd')` })
         .from(runs).where(and(eq(runs.threadId, threadId), eq(runs.id, round.run.id))).get()?.cwd;
       const timeline = round.run && timelineProjection(db, threadId, round.run.id)[round.run.id];
       const assistantMessageIds = timeline ? [...timeline.values()]
-        .filter(item => item.kind === "assistant_message").map(item => item.refId) : [];
+        .filter(item => item.kind === "assistant_message").map(item => item.refId)
+        .filter(id => !visible || visible.has(id)) : [];
       return { ...round, assistantMessageIds, cwd: cwd ?? undefined };
     }),
     authorizedInputIdsThrough: (threadId, options) => withReadTx(db.$client, () => {
       if (blocked(threadId)) return null;
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const allAuthorized = db.select({ id: inputs.id }).from(inputs)
-        .where(and(eq(inputs.threadId, threadId), inputReadFilter(options)))
+        .where(and(eq(inputs.threadId, threadId), inputReadFilter(threadId, options)))
         .orderBy(desc(ordinal)).all();
       const rootRows = db.select({ id: inputs.id }).from(inputs)
         .leftJoin(runs, and(eq(runs.threadId, threadId), eq(runs.id, inputs.targetRunId)))
         .where(and(
           eq(inputs.threadId, threadId),
           or(isNull(inputs.targetRunId), eq(runs.inputId, inputs.id)),
-          inputReadFilter(options),
+          inputReadFilter(threadId, options),
         ))
         .orderBy(desc(ordinal)).all();
       return {

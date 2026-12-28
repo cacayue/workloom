@@ -235,7 +235,7 @@ function ConversationStream({ allowHistoryImport = true, providers, notices, liv
       </Banner>
     ) : null)}
     {allowHistoryImport && history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
-      threadId={snapshot.thread.id} history={history} providers={providers} />}
+      threadId={snapshot.thread.id} history={history} providers={providers} batches={snapshot.importBatches} />}
     {history?.map(entry => !snapshot.branchHistory && entry.status === "unavailable" && (
       <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
         {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message === "Local history unavailable" ? t("archiveGap") : entry.message })}

@@ -21,18 +21,23 @@ export function createThreadTitles(store: SendCommandStore, composer: (typeof Pr
     if (!text) return;
     const controller = new AbortController();
     pending.set(threadId, controller);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
+    let failure = "provider_unavailable";
     try {
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
       const { selection } = firstContext;
       const { instance } = await composer(selection.instanceId);
       if (!instance.generateThreadTitle || signal.aborted) return;
       const output = await instance.generateThreadTitle(selection, text.slice(0, 4096), signal);
+      failure = "invalid_response";
       const { title } = reply.parse(JSON.parse(output));
       const generated = new Set(issueNumbers(title));
       const excerpt = deriveThreadTitle(prompt, promptFragments);
       if (!signal.aborted && issueNumbers(excerpt).every(number => generated.has(number))) {
+        failure = "write_failed";
         store.applyGeneratedTitle(inputId, prompt, title, now());
       }
+    } catch {
+      if (!controller.signal.aborted) console.warn("thread_title", signal.aborted ? "timeout" : failure);
     } finally {
       pending.delete(threadId);
     }
@@ -43,9 +48,7 @@ export function createThreadTitles(store: SendCommandStore, composer: (typeof Pr
       let created = false;
       const result = store.acceptLaunch(input, () => { created = true; });
       // Only the winning transaction owns this optional work. Never retry on replay.
-      if (created && result.kind === "accepted") void generate(input, result.receipt.inputId).catch(() => {
-        // Keep the excerpt. Provider errors may include private prompt text.
-      });
+      if (created && result.kind === "accepted") void generate(input, result.receipt.inputId).catch(() => console.warn("thread_title", "preparation_failed"));
       return result;
     },
     cancel(id: string) { pending.get(id)?.abort(); },

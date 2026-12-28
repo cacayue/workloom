@@ -47,6 +47,7 @@ import { requestedPolicySchema, acceptSendResultSchema, commandReceiptSchema, se
 import {
   threadSegmentSchema, threadSegmentQuerySchema, type ThreadSegment,
   threadChangesPageSchema,
+  importStatus,
   threadSnapshotWithHistorySchema,
   threadSummarySchema,
   type ThreadChangesPage,
@@ -171,10 +172,6 @@ const importInput = z.object({ params, body: z.strictObject({
   batchId: z.string().min(1).exactOptional(),
 }) });
 export type HistoryImportCommand = z.infer<typeof importInput>["body"];
-const importStatus = z.object({
-  id: z.string(), state: z.enum(["pending", "reading", "paused", "completed", "failed", "rolled_back"]),
-  issue: z.string().nullable(), imported: z.number().int(), conflicts: z.number().int(), external: z.boolean(),
-});
 export type HistoryImportStatus = z.infer<typeof importStatus>;
 const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() });
 export const queueActionSchema = z.discriminatedUnion("kind", [

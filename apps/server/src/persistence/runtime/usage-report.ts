@@ -71,7 +71,7 @@ export function usageReport(db: SqliteDb, {
       failedAttemptCount: group.filter(row => ["failed", "rejected", "notSent"].includes(row.outcome)).length,
       totalTokens: sum(counted.map(row => row.total)), knownTokensCount, unknownTokensCount: group.length - knownTokensCount,
       hasUnknownTokens: knownTokensCount < group.length, reportedUsd, estimatedUsd,
-      costUsd: reportedUsd !== null && estimatedUsd !== null ? null : reportedUsd ?? estimatedUsd,
+      costUsd: unknownCostCount || counted.length !== group.length || (reportedUsd !== null && estimatedUsd !== null) ? null : reportedUsd ?? estimatedUsd,
       hasEstimatedCost: estimatedUsd !== null, hasUnknownCost: unknownCostCount > 0,
       knownCostCount: group.length - unknownCostCount, unknownCostCount,
       estimateBases: [...new Set(counted.flatMap(row => row.costs?.estimateBases ?? []))] };
