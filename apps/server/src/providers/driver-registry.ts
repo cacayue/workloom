@@ -18,6 +18,8 @@ export class ProviderDriverRegistry {
     this.#host = host;
   }
 
+  get stateDir() { return this.#host.paths.stateDir; }
+
   register<Config>(driver: ProviderDriver<Config>): void {
     if (this.#drivers.has(driver.driverKind)) {
       throw new Error(`Provider driver '${driver.driverKind}' is already registered.`);

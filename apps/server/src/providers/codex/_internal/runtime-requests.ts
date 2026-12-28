@@ -256,6 +256,7 @@ export const makeRuntimeRequests = (options: {
       if (entry === undefined) {
         return yield* Effect.fail(
           codexSessionError("codex.request_not_found", {
+            requestGone: true,
             message: `Pending runtime request '${input.requestId}' was not found`,
           }),
         );

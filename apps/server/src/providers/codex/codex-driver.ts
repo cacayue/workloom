@@ -1,5 +1,5 @@
 import { codexConfiguration } from "./_internal/configuration.ts";
-import { parseCodexEditableConfig } from "./_internal/editable-config.ts";
+import { parseCodexEditableConfig } from "./editable-config.ts";
 import { makeCodexLease } from "./_internal/client-lease.ts";
 import type { ChildProcessSpawner } from "effect/process";
 import { type CreateCodexAdapterOptions, createCodexAdapter } from "./codex-adapter.ts";
@@ -58,6 +58,7 @@ export function createCodexDriver(
 ): ProviderDriver<CodexSettings> {
     return {
         driverKind: CODEX_DRIVER_KIND,
+        historyScope: "instance",
         metadata: {
             displayName: "Codex",
             supportsMultipleInstances: true,

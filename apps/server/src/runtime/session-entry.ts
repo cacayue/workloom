@@ -1,3 +1,4 @@
+import { acceptsBinding, rememberBinding } from "../shared/native-bindings.ts";
 import { attemptLinks, measureRun } from "./run-measurement.ts";
 import type { MeasurementRecorder } from "../shared/measurement-context.ts";
 import type { PrepareMount, SessionMount } from "../shared/ports/session-mount.ts";
@@ -157,6 +158,8 @@ function openEntry(
 ): Effect.Effect<LiveEntry, ProviderSessionError> {
   return Effect.uninterruptibleMask((restore) =>
     Effect.gen(function*() {
+      if (resumeId !== undefined && !acceptsBinding(input.adapter, input.threadId, resumeId))
+        return yield* fail(SESSION_ERROR_CODES.InstanceMismatch, "Provider 实例已替换，无法恢复原生对话");
       const scope = yield* Scope.make();
 
       const mountResource = input.toolMount?.(input.threadId, input.selection.instanceId, resumeId);
@@ -181,6 +184,7 @@ function openEntry(
         let providerThreadId: ProviderThreadId;
         if (resumeId === undefined) {
           providerThreadId = yield* runtime.ensureThread({ threadId });
+          rememberBinding(input.adapter, threadId, providerThreadId);
         } else {
           yield* measureRun(input.measurement, "session_resume", links, runtime.resumeThread({ threadId, providerThreadId: resumeId }));
           providerThreadId = resumeId;

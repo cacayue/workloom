@@ -197,7 +197,7 @@ function retireRequest(state: ExecutorState, active: ActiveAttempt, request: Pen
 
 function requestGone(failure: ProviderSessionError) {
   return failure.code === SESSION_ERROR_CODES.SessionNotFound || failure.code === SESSION_ERROR_CODES.SessionOwnerMismatch ||
-    failure.code === "codex.request_not_found";
+    failure.requestGone === true;
 }
 
 function finishAnswer(state: ExecutorState, active: ActiveAttempt, request: PendingRequest, id: number,

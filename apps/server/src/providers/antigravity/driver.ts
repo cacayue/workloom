@@ -44,9 +44,9 @@ const configSchema = editableProviderConfigSchema.pick({
 export function antigravityDriver(
   spawner: Launch["spawner"],
 ): ProviderDriver<unknown> {
-  const catalogs = new Map<string, ServerProvider["models"]>();
   return {
     driverKind: "antigravity",
+    historyScope: "project",
     metadata: {
       displayName: "Antigravity",
       hasDefaultInstance: false,
@@ -106,10 +106,11 @@ export function antigravityDriver(
           setup: { canAuthenticate: true, canInstall: false },
           auth: { status: "unknown" },
           checkedAt: new Date().toISOString(),
-          models: enabled ? (catalogs.get(instanceId) ?? []) : [],
+          models: [],
           skills: [],
           slashCommands: [],
         };
+        let lastModels: ServerProvider["models"] = [];
         const probe = Effect.suspend(() => {
           // Only the model catalog may outlive a probe, never its login or installation state.
           let detected = initial;
@@ -142,7 +143,7 @@ export function antigravityDriver(
               if (!selected) return yield* Effect.fail(failure("无法确认模型选项"));
               models[index] = { ...selected, isDefault: false };
             }
-            catalogs.set(instanceId, models);
+            lastModels = models;
             return {
               ...detected,
               supportedRuntimeModes: yield* Fiber.join(modes),
@@ -158,7 +159,7 @@ export function antigravityDriver(
               orElse: () => Effect.fail(failure("Antigravity 检测超时")),
             }),
             Effect.catch((error) => {
-              const models = catalogs.get(instanceId) ?? [];
+              const models = lastModels;
               return Effect.succeed<ServerProvider>({
                 ...detected,
                 models,

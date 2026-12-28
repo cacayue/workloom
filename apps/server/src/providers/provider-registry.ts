@@ -1,3 +1,5 @@
+import { registryEntries } from "../shared/provider-instances.ts";
+import { acceptsBinding, attachBindings, compatibleConfig, currentBindingOwners } from "../shared/native-bindings.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
@@ -45,6 +47,7 @@ function refreshInstance(instance: ProviderInstance, owner: Scope.Scope) {
 type Options = {
   readonly providerDrivers: ProviderDriverRegistry;
   readonly instanceEntries: ReadonlyArray<readonly [ProviderInstanceId, ProviderInstanceConfig]>;
+  readonly providersBlocked?: () => boolean;
   readonly settings?: () => ServerSettings;
   readonly preferredDefaultDrivers?: readonly ProviderDriverKind[];
   readonly cwd: string;
@@ -64,6 +67,13 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
         enabled: config.enabled ?? true,
         config: config.config,
       });
+      if (instance.instanceId !== instanceId || instance.driverKind !== config.driver ||
+          instance.adapter.instanceId !== instanceId || instance.adapter.driverKind !== config.driver ||
+          instance.continuationIdentity.driverKind !== config.driver) {
+        return yield* Effect.fail(new ProviderDriverError({
+          driver: config.driver, instanceId, detail: "Provider instance identity mismatch.",
+        }));
+      }
       const firstCheck = instance.enabled
         ? yield* Effect.forkScoped((instance.snapshot.ensureFirstCheck ?? instance.snapshot.refresh).pipe(Effect.asVoid))
         : undefined;
@@ -72,7 +82,7 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
   });
 }
 
-function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
+function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
     const instances = entries.map(entry => entry.instance);
     // Only concurrent dispatches share work. A manual refresh must start a new check.
     const dispatchChecks = new Map<string, Promise<ServerProvider>>();
@@ -195,10 +205,10 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) {
         if (signal?.aborted) return null;
         const instance = findEnabled(binding.instanceId);
-        if (!instance) return null;
+        if (!instance || !acceptsBinding(instance.adapter, threadId, binding.providerThreadId)) return null;
         const thread = { threadId, providerThreadId: binding.providerThreadId, purpose: "import" as const };
-        // Codex thread/read addresses a session by ID, even after its original worktree was removed.
-        const importCwd = instance.driverKind === "codex" ? defaultCwd : cwd ?? defaultCwd;
+        const scope = providerDrivers.get(instance.driverKind)?.historyScope;
+        const importCwd = scope === "instance" ? defaultCwd : cwd ?? defaultCwd;
         if (instance.adapter.readLocalHistory) {
           const read = instance.adapter.readLocalHistory(importCwd);
           return Effect.runPromise(read(thread).pipe(Effect.timeout("15 seconds")), { signal });
@@ -218,44 +228,45 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
 
 function liveRegistry(options: Options) {
   return Effect.gen(function* () {
-    const currentEntries = () => {
-      const entries = Object.entries(options.settings?.().providerInstances ?? {});
-      if (!entries.length) return options.instanceEntries;
-      const drivers = new Set(entries.map(([, config]) => config.driver));
-      const ids = new Set(entries.map(([id]) => id));
-      for (const [base, config] of options.instanceEntries) {
-        if (drivers.has(config.driver)) continue;
-        let id = base;
-        for (let suffix = 2; ids.has(id); suffix++) id = base + "-" + suffix;
-        ids.add(id);
-        entries.push([id, { ...config, enabled: false }]);
-      }
-      return entries;
-    };
+    let previousSettings: ServerSettings | undefined;
     const owner = yield* Effect.scope;
     type Entry = Effect.Success<ReturnType<typeof createEntry>> & { config: ProviderInstanceConfig; scope: Scope.Closeable };
+    const seen = new Set<ProviderInstanceId>();
     let active = new Map<ProviderInstanceId, Entry>();
     let previous: Options["instanceEntries"] | undefined;
-    let view = registryView(options, []);
+    const blocked = registryView(options, []);
+    let view = blocked;
     const lock = Semaphore.makeUnsafe(1);
     const current = lock.withPermit(Effect.gen(function* () {
-      const entries = currentEntries();
-      if (isDeepStrictEqual(entries, previous)) return view;
+      if (options.providersBlocked?.()) return blocked;
+      const settings = options.settings?.();
+      const entries = registryEntries(settings?.providerInstances ?? {}, options.instanceEntries);
+      if (settings === previousSettings && isDeepStrictEqual(entries, previous)) return view;
+      const isCurrent = currentBindingOwners(options.providerDrivers.stateDir);
+      if (isDeepStrictEqual(entries, previous) && [...active.values()].every(entry => isCurrent(entry.instance.adapter))) {
+        previousSettings = settings;
+        return view;
+      }
       const next = new Map<ProviderInstanceId, Entry>();
       const staged: Scope.Closeable[] = [];
       yield* Effect.gen(function* () {
         for (const [id, config] of entries) {
           const old = active.get(id);
-          if (old && isDeepStrictEqual(config, old.config)) { next.set(id, old); continue; }
+          if (old && isCurrent(old.instance.adapter) && isDeepStrictEqual(config, old.config)) { next.set(id, old); continue; }
           if (!options.providerDrivers.get(config.driver)) continue;
           const scope = yield* Scope.fork(owner);
           staged.push(scope);
           const item = yield* createEntry(options.providerDrivers, id, config).pipe(Scope.provide(scope));
+          const compatible = old && isDeepStrictEqual(old.instance.continuationIdentity, item.instance.continuationIdentity) &&
+            compatibleConfig(old.config, config);
+          item.instance.adapter = attachBindings(options.providerDrivers.stateDir, item.instance.adapter, seen.has(id) && !compatible, old?.instance.adapter);
           next.set(id, { ...item, config, scope });
         }
       }).pipe(Effect.onExit(exit => Exit.isFailure(exit)
         ? Effect.forEach(staged, scope => Scope.close(scope, exit), { discard: true }) : Effect.void));
       const retired = [...active].filter(([id, entry]) => entry !== next.get(id));
+      for (const [id] of entries) seen.add(id);
+      previousSettings = settings;
       active = next; previous = entries; view = registryView(options, [...next.values()]);
       yield* Effect.forEach(retired, ([, entry]) => Scope.close(entry.scope, Exit.void), { discard: true });
       return view;
@@ -264,7 +275,7 @@ function liveRegistry(options: Options) {
     return {
       login: async (input:ProviderLogin) => (await Effect.runPromise(current)).login(input),
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
-      cachedSnapshots: Effect.suspend(() => view.cachedSnapshots),
+      cachedSnapshots: Effect.suspend(() => (options.providersBlocked?.() ? blocked : view).cachedSnapshots),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
       refreshOne: (id: ProviderInstanceId, model?: string) => current.pipe(Effect.flatMap(registry => registry.refreshOne(id, model))),
@@ -277,8 +288,11 @@ function liveRegistry(options: Options) {
         if (registry !== await Effect.runPromise(current)) throw new RuntimeError("Runtime:ModelUnavailable");
         return resolved;
       },
-      readHistory: async (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) =>
-        (await Effect.runPromise(current, { signal })).readHistory(binding, threadId, signal, cwd),
+      async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) {
+        const registry = await Effect.runPromise(current, { signal });
+        const snapshot = await registry.readHistory(binding, threadId, signal, cwd);
+        return registry === await Effect.runPromise(current, { signal }) ? snapshot : null;
+      },
     };
   });
 }
