@@ -256,7 +256,7 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
       </div>,
       reviewOutlet.node,
     )}
-    {threadId && tail && !denied && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
+    {threadId && tail && !denied && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} onLand={holdReadingPosition} />}
     <TranscriptOutline turns={turns} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
     <div ref={view} data-reading-viewport style={{ contain: "size layout", containerType: "size" }} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
       <div style={{ fontFamily: readingFontFamily }} className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">

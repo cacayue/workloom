@@ -61,10 +61,11 @@ function matches(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot |
 type FindProps = {
   threadId: string; live: ThreadLiveSnapshot | null; tail: ThreadSnapshotWithHistory | undefined; view: RefObject<HTMLDivElement | null>;
   onHit: (hit: FindHit | undefined) => void;
+  onLand: () => void;
 };
 
 export function ThreadFind(props: FindProps) {
-  const { view, onHit } = props;
+  const { view, onHit, onLand } = props;
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLElement | null>(null);
@@ -88,6 +89,8 @@ export function ThreadFind(props: FindProps) {
   }, [open, view]);
   useLayoutEffect(() => {
     if (open) input.current?.focus();
+  }, [open]);
+  useLayoutEffect(() => {
     const range = landing.current;
     landing.current = undefined;
     const el = view.current;
@@ -96,7 +99,8 @@ export function ThreadFind(props: FindProps) {
     const box = el.getBoundingClientRect();
     if (rect.bottom > box.bottom || rect.top < box.top)
       el.scrollBy({ top: rect.top - box.top - el.clientHeight / 3, behavior: "instant" });
-  }, [open, view]);
+    onLand();
+  }, [open, view, onLand]);
   return open ? <FindBar {...props} input={input} close={close} /> : null;
 }
 
