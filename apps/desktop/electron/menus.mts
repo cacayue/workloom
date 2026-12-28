@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { Menu, nativeImage, Notification, Tray, type BrowserWindow } from "electron";
-import { menuKeys, type DesktopCommand, type MenuCommand, type WindowState } from "../src/lib/desktop.ts";
+import { menuCommandForKey, menuKeys, type DesktopCommand, type MenuCommand, type WindowState } from "../src/lib/desktop.ts";
 
 export function nativeMenus(window: BrowserWindow, icon: string, restore: () => void, quit: () => void) {
   let zh = true;
@@ -8,6 +8,11 @@ export function nativeMenus(window: BrowserWindow, icon: string, restore: () => 
   let disposed = false;
   let probe = 0;
   const messages = new Set<Notification>();
+  // Native accelerators run before renderer keydown and repeat while held.
+  window.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !input.control || input.alt || input.shift || input.meta) return;
+    if ((input.isAutoRepeat || input.isComposing) && menuCommandForKey(input.key, input.code)) event.preventDefault();
+  });
   function send(command: DesktopCommand) {
     restore();
     window.webContents.send("desktop:menu", command);

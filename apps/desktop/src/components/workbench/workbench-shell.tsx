@@ -10,7 +10,7 @@ import { Weave } from "../ui/weave";
 import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
 import { menuAria, workbenchShortcuts } from "./workbench-shortcuts";
-import { menuKeys, type MenuCommand } from "@/lib/desktop";
+import { menuCommandForKey, type DesktopCommand } from "@/lib/desktop";
 import { RememberModel, ThreadSettings } from "@/features/thread/thread-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
@@ -137,7 +137,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
   openThread: (threadId: string) => void;
 }) {
   useEffect(() => {
-    const commands = { settings: () => useUiStore.getState().setSettingsOpen(true), sidebar: toggleSidebar, new: openNew, surface: toggleSurface } satisfies Record<MenuCommand, () => void>;
+    const commands = { settings: () => useUiStore.getState().setSettingsOpen(true), sidebar: toggleSidebar, new: openNew, surface: toggleSurface } satisfies Record<Extract<DesktopCommand, string>, () => void>;
     function allowed(action: () => void, target: EventTarget | null) {
       if (!(target instanceof Element)) return true;
       const dialog = target.closest('[role="dialog"]');
@@ -152,13 +152,12 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
         openThread(command.threadId);
       } else if (allowed(commands[command], document.activeElement)) commands[command]();
     });
-    const actions = new Map(Object.entries(menuKeys).map(([command, key]) => [key.toLowerCase(), commands[command as MenuCommand]]));
     function onKey(event: KeyboardEvent) {
       if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
-      const action = actions.get(event.code === "Backslash" ? "\\" : event.key.toLowerCase());
-      if (!action || !allowed(action, event.target)) return;
+      const command = menuCommandForKey(event.key, event.code);
+      if (!command || !allowed(commands[command], event.target)) return;
       event.preventDefault();
-      if (!event.repeat) action();
+      if (!event.repeat) commands[command]();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
