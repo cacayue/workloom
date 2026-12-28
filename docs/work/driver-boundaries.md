@@ -1,23 +1,23 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/689
 ---
 
 # 驱动声明导入范围与原生请求失效 · 本地编号 2026122808
 
-[P1.3](../plans/2026-12-27-architecture/migration.md)，基线 7901f2bb。保留注册、公开接口与旧历史，不改存储格式、账号或授权模型。
+[P1.3](../plans/2026-12-27-architecture/migration.md)，基线 7901f2bb。保留注册、公开接口与旧历史，新增 Host 状态目录中的身份与绑定记录，不改主库格式、账号或授权模型。
 
 ## 验收标准
 
-- [ ] C14/C34：三驱动登录、探测、历史及绑定各自核验；实例替换不误续接，权限仍由 Host 判断。
-- [ ] A20：显式和缺省配置、无驱动、环境锁与掩码等价；旧前缀只精确去一次。
+- [x] C14/C34：三驱动登录、探测、历史及绑定各自核验；实例替换不误续接，权限仍由 Host 判断。
+- [x] A20：显式和缺省配置、无驱动、环境锁与掩码等价；旧前缀只精确去一次。
 
 ## 执行步骤（Tasks）
 
 - [x] 调整驱动声明、历史解析与配置装配，完成隔离自验。
-- [ ] 独立验真 C14、C34 与 A20，按证据决定是否合回。
+- [x] 独立验真 C14、C34 与 A20，按证据决定是否合回。
 
 ## 验收证据
 
@@ -44,7 +44,7 @@ ref: https://github.com/cacayue/workloom/issues/689
 
 - `http.log`：原探针 PATCH 和三驱动重探均为 200，重启前后三者旧历史导入均为 0，Pi 旧 ID 续接拒绝。原脚本对 null 读取 messages 的提示是探针显示错误，另用判空的 matrix.log 核对。
 - `pi.log`、`matrix.log`：另从未触发替换的原始样本开始，仅通过 HTTP 修改配置。Pi 原 ID 可恢复，替换后重启拒绝；受控 ensureThread 建立新代样本，原生 Pi RPC 重启读回 new-local 并恢复同一 ID。显示名变化保留新绑定，再次替换或删除再加均拒绝前代。未替换 Codex 保持可读，Antigravity 替换前 5 条、替换后拒读。受控模拟设置改名失败后，本代仍可读、旧代仍拒绝。
-- `native.log`、`control.log`：空账号探测、命令超时与重探、零驱动、环境锁和掩码行为与首轮一致。未调用付费模型。等待独立复验。
+- `native.log`、`control.log`：空账号探测、命令超时与重探、零驱动、环境锁和掩码行为与首轮一致。未调用付费模型。
 - `check.log` 六项通过。默认并发两次全套均 435/436，脚本缓存属性 P15 在 5000 ms 超时（test.log、test2.log）。P15 单跑 4/4，原预算下 `pnpm test --maxWorkers=3` 43 文件 436/436（p15.log、test-workers3.log）。默认并发未通过。
 
 ### 448e376a 独验失败与损坏设置恢复
@@ -58,7 +58,7 @@ Host 现在以最后有效的实例启动配置为依据。状态目录的 provi
 - final-reset、final-normal、final-patch、final-restart-reset、final-cold 日志：重置后直接重启均为 0/0/0。PATCH 发现损坏返回 409，损坏期可见实例为 0。
 - final-same、final-different：连续经历非法 JSON 和部分损坏，恢复原配置为 1/5/1，仅更换 Codex 程序路径为 1/5/0。offline-same、offline-change：损坏时关闭 Host，手动修复文件再启动，结果相同。
 - final-new：受控建立新代 Pi 样本，重复损坏后恢复原配置，原生 Pi RPC 读回 new-local 并续接同一 ID。此探针的 Antigravity 已在准备阶段替换，脚本对 null 取 messages；该驱动的正反例以 HTTP 导入记录为准。
-- final-control、final-native：命令拒绝、超时重探、零驱动、环境锁、掩码回填与空账号探测保持原结果。待独立复验。
+- final-control、final-native：命令拒绝、超时重探、零驱动、环境锁、掩码回填与空账号探测保持原结果。
 - check.log 六项通过；test.log（3 workers）和 default-test.log（默认并发）均为 43 文件、436 项通过。
 
 ### 662255db 独验失败与有效身份双向比较
@@ -72,4 +72,8 @@ Host 现在以最后有效的实例启动配置为依据。状态目录的 provi
 - switch-bare、switch-bareback、legacy-bare：显式无覆盖、切回默认、读取 662255db 写出的旧记录后切回默认，Codex 各导入 1 条。live 同进程往返 1 条，连续重载删除再加回为 0；drop-bare 真删除再加回重启也为 0。
 - window-replace、delete-old、compare-reset、repair-same、repair-different 导入数依次为 0/0/1、0/5/1、0/0/0、1/5/1、1/5/0（Pi、Antigravity、Codex）。new-stage-pi 中受控新代样本恢复后 Pi RPC 续接成功。
 - window-fail、compare-fail 分别注入身份记录和设置改名失败，均 500，重启原配置可读 1/5/1。retry-fail 读回原设置和原身份记录，撤除故障再保存 200，切回默认后重启 0/0/0。window-crash、interruption-crash 在两处强制退出 77，重启 0/0/0 和 0/5/1；后一组仅 Pi 发生变更。
-- check.log 首次 knip 发现旧导出已无生产调用，撤除后 check2.log 六项通过。test.log 默认并发 435/436，P15 脚本缓存属性测试 5000 ms 超时。原预算 pnpm test --maxWorkers=3 通过 43 文件 436 项（test3.log）。待独立复验。
+- check.log 首次 knip 发现旧导出已无生产调用，撤除后 check2.log 六项通过。test.log 默认并发 435/436，P15 脚本缓存属性测试 5000 ms 超时。原预算 pnpm test --maxWorkers=3 通过 43 文件 436 项（test3.log）。
+
+### 最终独立复验 · 240715e4
+
+真实 Host、隔离 HOME 与合成历史复验通过。Codex 显式无覆盖切回默认仍导入 1 条，真实删除重加拒绝旧绑定。损坏后恢复原配置时 Pi、Antigravity、Codex 分别导入 1、5、1 条，仅更换 Codex 路径后为 1、5、0。身份记录或设置发布失败均返回 500，磁盘及运行时保留原值，重试 200。两次发布间中断仅使受影响实例的旧绑定失效。Pi 新代受控登记后原生 RPC 续接成功。登录仅核空账号状态，未覆盖真人登录及付费执行。证据：本机 `~/.local/share/agent/artifacts/MyAgent/verify-689-240715e4/`。
