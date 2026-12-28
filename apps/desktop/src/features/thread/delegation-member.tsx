@@ -102,10 +102,11 @@ function MemberDiff({ snapshot, runId, path, onSource, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ returnFile, onSource, onReturnFile, queueControls, headerSlot, evidence, onCancelMember, historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
+export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, onCancelMember, historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
   returnFile?: { runId: string; path: string } | undefined;
   onSource?: OpenMemberSource | undefined;
   onReturnFile?: () => void;
+  queueSlot?: HTMLElement | null;
   queueControls?: Partial<QueueTrayProps>;
   headerSlot?: HTMLElement | null;
   evidence?: React.ReactNode;
@@ -211,8 +212,17 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueCont
   }
   const receipts = snapshot.inputs?.filter(input => input.lastPreflightError?.code === "Runtime:OutcomeUnknown" ||
     (input.deliveryMode === "steer" && input.status === "queued")) ?? [];
+  // Keep inspection actions under this member’s provider even when the tray lives above the editor.
+  const tray = !historical && (held || queue.length > 0) && <QueueTray heldRun={held} {...queueControls}
+        busy={busy || queueControls?.busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
+        resumeKey={JSON.stringify(resumeQueueTarget)} onResumeQueue={resumeQueueTarget ? () => void resumeQueue() : undefined}
+        items={toQueueTrayItems(queue.filter(input => input.deliveryMode !== "steer" &&
+          input.lastPreflightError?.code !== "Runtime:OutcomeUnknown"), run?.firstContext, t("queueSteerUnavailable"))}
+        queueState={snapshot.thread.queueState} queuePauseReason={snapshot.thread.queuePauseReason}
+        canSteer={!!queueControls?.canSteer} renderDetails={id => <InspectionAction target={{ by: "input", id }} />} />;
   return <LiveRunInspection key={snapshot.thread.id} requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}
     revision={JSON.stringify([snapshot.throughSeq, view.live?.phase, view.live?.pendingRequests.length])}>
+    {queueSlot && createPortal(tray, queueSlot)}
     {resume?.status === "blocked" && <Banner role="alert" tone="amber">{t(resume.reason)}</Banner>}
     {resume?.status === "failed" && <Banner role="alert" tone="amber"><ThreadFailureMessage failure={resume.failure} /></Banner>}
     {headerSlot && createPortal(<>
@@ -323,13 +333,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueCont
           return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
         })}
       </details>}
-      {!historical && (held || queue.length > 0) && <QueueTray heldRun={held} {...queueControls}
-        busy={busy || queueControls?.busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
-        resumeKey={JSON.stringify(resumeQueueTarget)} onResumeQueue={resumeQueueTarget ? () => void resumeQueue() : undefined}
-        items={toQueueTrayItems(queue.filter(input => input.deliveryMode !== "steer" &&
-          input.lastPreflightError?.code !== "Runtime:OutcomeUnknown"), run?.firstContext, t("queueSteerUnavailable"))}
-        queueState={snapshot.thread.queueState} queuePauseReason={snapshot.thread.queuePauseReason}
-        canSteer={!!queueControls?.canSteer} renderDetails={id => <InspectionAction target={{ by: "input", id }} />} />}
+      {queueSlot === undefined && tray}
       {!historical && receipts.map(input => {
         const unknown = input.lastPreflightError?.code === "Runtime:OutcomeUnknown";
 

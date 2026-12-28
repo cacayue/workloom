@@ -3,7 +3,6 @@ import { heldRunId } from "@/lib/thread-status";
 import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
-import { ReviewQueue } from "@/lib/review-slots";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
 import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
@@ -249,12 +248,10 @@ function ConversationStream({ allowHistoryImport = true, providers, notices, liv
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
-    <QueueEnd />
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </MessageTimes.Provider>;
 }
 
-function QueueEnd() { return useContext(ReviewQueue); }
 
 type TurnProps = {
   team: TurnDelegation | undefined;

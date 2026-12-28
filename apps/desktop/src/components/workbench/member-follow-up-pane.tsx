@@ -164,14 +164,9 @@ export function MemberFollowUpPane({
     return () => { positions.set(selected.id, node.scrollTop); };
   }, [thread, selected.id, offsets, view?.status]);
 
-  const [queuedInput, setQueuedInput] = useState<string>();
-  const receipt = view?.status === "ready" && view.snapshot.inputs?.some(input =>
-    input.id === queuedInput && input.status === "queued");
-  useLayoutEffect(() => {
-    if (!receipt || !scroll.current) return;
-    scroll.current.scrollTop = scroll.current.scrollHeight;
-    setQueuedInput(undefined);
-  }, [receipt]);
+  const [queueSlot, setQueueSlot] = useState<HTMLDivElement | null>(null);
+  const readOnly = historical || !onFollowUp || !canShowComposer;
+  const queueTray = !historical && <div ref={setQueueSlot} />;
 
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
     if (edit) setQueueEdit(thread, { ...edit, prompt: text, chipDoc: doc });
@@ -237,7 +232,6 @@ export function MemberFollowUpPane({
         ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
       }, click));
       if (accepted === false) return;
-      if (!expectedRunId) setQueuedInput(accepted.inputId);
       attempts.current.delete(thread);
     } finally {
       setInFlight(previous => {
@@ -256,7 +250,7 @@ export function MemberFollowUpPane({
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
 
             <DelegationMember returnFile={returnFile} onSource={onSource} onReturnFile={onReturnFile}
-              queueControls={queueControls} headerSlot={headerSlot} onCancelMember={onCancelMember}
+              queueSlot={queueSlot} queueControls={queueControls} headerSlot={headerSlot} onCancelMember={onCancelMember}
               evidence={<>{evidence}{child && child.id === thread && <CopyThreadReference thread={child} projectName={project?.name} />}</>}
               historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
               result={results[selected.id]} onResumeQueue={draftKey ? onResumeQueue : undefined} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
@@ -265,19 +259,21 @@ export function MemberFollowUpPane({
       }
       composerLead={<>
         {dock}
+        {readOnly && queueTray}
         {!historical && (needsTargetReselection || invalidSwitchedSelection) && unavailableReason && (
           <output className="mx-auto block max-w-[792px] px-4 pb-1 text-center text-xs text-amber">
             {unavailableReason}
           </output>
         )}
       </>}
-      composer={historical || !onFollowUp || !canShowComposer ?
+      composer={readOnly ?
         <p className="text-center text-sm text-muted">
           {!historical && selectedMember && !canShowComposer ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
           <Button size="sm" onClick={onBack}>{t("delegationBack")}</Button>
         </p> :
         <UnifiedComposer key={edit?.inputId ?? draftKey ?? thread}
           editor={{
+            queueTray,
             inputId: "member-message-input",
             value: draftText, initialText: draftText, chipDoc: draft?.chipDoc, projectName: project?.name,
             selectionOwner: draft, inputLabel: t("delegationRecipient", { name: selectedMember?.displayName ?? selected.title ?? selected.handle }),
