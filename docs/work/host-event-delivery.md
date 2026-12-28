@@ -57,3 +57,11 @@ order.log 与 candidate-observe.log：两路及重放均 201–204，晚订阅 1
 证据目录 `~/.local/share/agent/artifacts/Workloom/711/c24-a/`：bench.log、nested.log、live.log、desktop.sh、desktop.log、draft.png、answered.png。沿用 #708 combined-independent 的 nested.sh 与 live.sh。回滚 0、晚订阅 1、嵌套返回与重放均 201–204，删除隔离正常。隔离驱动真实 Host 三成员，父增量 10–21 连续，索引 SSE 计数 3，撤权后移除旁路线程。
 
 1600×950 Chromium 加载桌面生产构建，直连隔离 Host。A 详情打开，B 待审批，C 独立 SSE 收到 12 帧；父稿输入到下一帧回调 0.5–5.1 ms，拒绝 B 后显示 Declined，父稿仍为 parent-draft。首次定位误选 Board，后按成员列表操作；拒绝后请求文字仍作历史展示，改查操作按钮与结果。驱动无原生历史，页面提示记录缺失。Host 重启后数据库保留第 7 版正文且为 partial。既有 HTTP SSE 测试覆盖断流后游标重放。尚未核验桌面断线不重发、重启缺口呈现、组件提交范围、A 差异采用及当前屏幕人工签认，保持 verifying。全检六项、43 文件 436 测试通过。
+
+## 方案 A 独立验收 · 3fe3acb7
+
+四组绝对预算均通过，超限对照退出码为 1。旧 JSON 键 aboveRelativeBudget 改为事务倍数达到 3 或扇出占比达到 50% 即标记，仅诊断，不决定退出码。复用同版六项全检与 436 项测试。
+
+真实 Host 断线补读从游标 9 连续恢复至 12，生产 Web 自动重连后离线回答仅一份，新增派发为零。慢订阅积压至 1,061,203 B 后断开，快端继续收帧。强停后打包桌面保留已存正文并提示尾段缺口，未验后续继续执行。
+
+W5a 绘制记录不能证明 React 提交范围和列表复制成本；当前屏幕人工体验待签认，产品验收保持 verifying。独验报告：~/.local/share/agent/artifacts/Workloom/711/ind-3fe3acb7/index.html。
