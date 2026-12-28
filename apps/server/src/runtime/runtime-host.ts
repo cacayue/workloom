@@ -463,7 +463,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       let selection: FirstExecutionContext["selection"];
       let policy: Omit<FirstExecutionContext["policy"], "cwd">;
       let checkout: Awaited<ReturnType<typeof workspace.prepare>>;
-      let cwd: string | undefined;
+      let cwd: string;
+      async function prepareWorkspace(mode: RuntimeMode) {
+        const checkout = await workspace.prepare(checkedBinding, mode);
+        const cwd = binding.projectId === null ? await resolveScratchDirectory(mode) : checkout?.root;
+        if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
+        return { checkout, cwd };
+      }
       let mainPreset: ResolvedExecutionMetadata["mainPreset"];
 
       if (mainPresetRecord) {
@@ -502,11 +508,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             spec.issues.map(issue => issue.message).join("; ") || "主线程预设在当前工作区不可用。",
           );
         }
-        checkout = await workspace.prepare(checkedBinding, spec.resolvedPolicy.runtimeMode);
-        cwd = binding.projectId === null
-          ? await resolveScratchDirectory(spec.resolvedPolicy.runtimeMode)
-          : checkout?.root;
-        if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
+        ({ checkout, cwd } = await prepareWorkspace(spec.resolvedPolicy.runtimeMode));
         const verified = await mainTargetResolver.verifyWorkspaceContext(spec, cwd);
         if (verified.status === "blocked" || !verified.resolvedSelection || !verified.resolvedPolicy) {
           throw new ExecutionPresetError(
@@ -536,11 +538,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ...(managed && { hostCeiling: managed.context.policy.runtimeMode }),
           supportedModes: resolvedModel.supportedRuntimeModes, slotReadonly: checkedBinding.slot?.readonly === true,
         });
-        checkout = await workspace.prepare(checkedBinding, policy.runtimeMode);
-        cwd = binding.projectId === null
-          ? await resolveScratchDirectory(policy.runtimeMode)
-          : checkout?.root;
-        if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
+        ({ checkout, cwd } = await prepareWorkspace(policy.runtimeMode));
       }
 
       const sourceRoot = isolated ? checkedBinding.project?.workspaceRoot : undefined;

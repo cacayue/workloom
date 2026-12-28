@@ -17,6 +17,10 @@ import { agentPresets, attempts, commandReceipts, continuityAnchors, crews, dele
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
+export function activeQueue() {
+  return and(eq(threads.queueState, "active"), isNull(threads.archivedAt));
+}
+
 // The input transition to dispatched reserves the checkout before provider startup.
 // Both claim paths check this predicate and reserve inside the same BEGIN IMMEDIATE.
 export function canClaimCheckout(db: WriteTxDb) {
@@ -66,6 +70,10 @@ export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, a
   db.update(inputs).set({ deliveryMode: "queue", updatedAt: at, lastPreflightErrorJson: {
     code: "Runtime:OutcomeUnknown", message: "未能确认插话是否送达，请核对后再恢复队列。",
   } }).where(eq(inputs.id, id)).run();
+  pauseForPreflight(db, threadId, at);
+}
+
+function pauseForPreflight(db: WriteTxDb, threadId: string, at: string) {
   db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
   publishThreadState(db, threadId, at);
 }
@@ -136,7 +144,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   });
   const nextInput = (skipThreads?: ReadonlySet<string>): ThreadInput | null => {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
-      .where(and(queued, skipThreads?.size ? notInArray(inputs.threadId, [...skipThreads]) : undefined, isNull(threads.archivedAt), isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
+      .where(and(queued, skipThreads?.size ? notInArray(inputs.threadId, [...skipThreads]) : undefined, activeQueue(), isNull(inputs.targetRunId), notExists(db.select().from(runs)
         .where(and(eq(runs.threadId, threads.id), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))))))
       .orderBy(...order).get()?.input;
     return row ? toThreadInput(row) : null;
@@ -181,8 +189,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       if ("error" in result) {
         db.update(inputs).set({ lastPreflightErrorJson: result.error, updatedAt: at }).where(eq(inputs.id, head.id)).run();
-        db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
-        publishThreadState(db, threadId, at);
+        pauseForPreflight(db, threadId, at);
         decided({ source: "runtime", stage: "preflight_paused" }, { threadId, inputId: head.id, reason: result.error.code ?? "unknown" });
         return null;
       }

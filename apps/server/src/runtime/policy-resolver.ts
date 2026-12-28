@@ -1,3 +1,4 @@
+import { supportsInteraction } from "../shared/interaction-mode.ts";
 import {
   THREAD_RUNTIME_MODE, delegationModes,
   isRuntimeModeAbove,
@@ -53,7 +54,7 @@ export function resolveExecutionPolicy({ requestedMode, requestedInteraction, su
 export function resolveDelegationPolicy(input: DelegationPolicyInput): Policy {
   const { capabilities, parentRuntimeMode } = input;
   const interactionMode = input.requestedInteraction ?? input.parentInteractionMode ?? "default";
-  if (!(capabilities.supportedInteractionModes ?? ["default"]).includes(interactionMode))
+  if (!supportsInteraction(capabilities, interactionMode))
     throw new DelegationScopeError("Unsupported delegation interaction mode");
 
   const modes = delegationModes(capabilities, parentRuntimeMode);

@@ -1,3 +1,4 @@
+import { supportsInteraction } from "../shared/interaction-mode.ts";
 import {
   isRuntimeModeAbove,
   type ModelSelection,
@@ -103,7 +104,7 @@ export function verifyPermissionPolicy(input: {
     };
   }
   if (!capabilities) return { issues: [] };
-  if (!(capabilities.supportedInteractionModes ?? ["default"]).includes(interactionMode)) {
+  if (!supportsInteraction(capabilities, interactionMode)) {
     return {
       issues: [{
         code: "scope_not_enforceable",

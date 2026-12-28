@@ -13,6 +13,7 @@ import { Deferred, Effect, Layer, Stream } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ownHostState, prepareProviderSpawner } from "./process/provider-process-registry.ts";
 import { createThreadEventSource } from "./persistence/runtime/thread-event-source.ts";
+import { createThreadCursor } from "./persistence/runtime/conversation-store.ts";
 import { createThreadReadStore } from "./persistence/runtime/thread-read-store.ts";
 import { ThreadEventBus } from "./runtime/thread-event-bus.ts";
 import { HostStateDb, makeHostStateDbLayer } from "./persistence/host-state-db.ts";
@@ -36,11 +37,10 @@ function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, sessio
   return Effect.gen(function* () {
     const db = yield* HostStateDb;
     const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
-    const cursor = db.$client.prepare("SELECT coalesce(thread_clocks.high_water,0) AS seq FROM threads LEFT JOIN thread_clocks ON thread_clocks.thread_id=threads.id WHERE threads.id=? AND NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id=threads.id)");
-    return yield* createHttpTransportServer({ queryRunDetails, mcp, measurement, drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
-      const row = cursor.get(id);
-      return row && Number(row.seq);
-    } });
+    return yield* createHttpTransportServer({
+      queryRunDetails, mcp, measurement, drivers, bus, reads: createThreadReadStore(db),
+      port, session, host: "127.0.0.1", threadCursor: createThreadCursor(db),
+    });
   });
 }
 
