@@ -44,10 +44,18 @@ ref: https://github.com/cacayue/workloom/issues/704
 - 更多 → 键盘选择取消 → Esc 回更多，选区 1–5 保留；中断后菜单只剩取消，二次确认后进入只读。待审批可写不可发送；旧请求拒绝后核对新目标，返回父稿选区 4–9、滚动 82 px。查看差异时仍可编辑父稿。
 - Story 内父子共用候选 ConversationPane；编辑器为本地 textarea，审批为隔离展示，复用现有 Button、Dialog、UsagePanel。正式父子已共用 UnifiedComposer 和 RuntimeRequestView，分别见 composer.tsx、runtime-request-card.tsx 与 delegation-workbench.tsx。后续侧边聊宜沿用正式输入与请求组件，由容器提供线程、权限和草稿归属。此版只评审布局与交互。
 
-### 第四版 · 等待人工签认
+### 第四版 · 发送行为基线
 
 624c1056 已退回：拒绝审批后按钮变成排队，队列状态写进正文。父子现在共用同一发送箭头和提交函数。审批回执与运行状态分开；仅提交时调用正式 composerAction，使用隔离偏好、运行快照、执行目标与能力。独立待发送列表仅表示本地示例已入队，不表示 Host 送达。
 
 - 6007 复走拒绝后发送 safd。Parallel（默认优先插话）正文只有原文；Prefer Queue 与 No Steer 只出现一个待发送项，正文无该消息。三者提交前都是发送箭头。
 - 优先排队时空闲父子仍普通发送；优先插话时 /compact 入队。换代保持草稿并锁定发送；无追问权限时仅显示只读栏。
 - Token、快检与 Storybook 构建通过。1440×900、400×900 双主题默认页无横向溢出或页面错误。真实接受、派发、队列推进待签认接线后验证。
+
+### 第五版 · 等待人工签认
+
+父子由同一 ConversationPane 渲染正式 [UnifiedComposer](../../apps/desktop/src/features/thread/composer.tsx)，复用 Tiptap 编辑、模型选择、发送箭头、上下文栏及焦点接口。传入不同的对象、权限、草稿与工具栏内容。角色团队通过输入插槽打开，项目与权限限定为示例值。侧边聊后续可沿用此接口。审批展示、队列和提交回执仍为隔离候选。
+
+- 6007 拒绝后提交 safd：Parallel 插话正文一次，Prefer Queue 和 No Steer 仅待发送列表各一条。待审批按 Enter 不发送；主对话空闲 Enter 正常发送，换代保稿、只读栏和团队选择可用。
+- 窄屏切换父子各自回焦。540 字父稿恢复选区「89」和滚动 201 px，成员稿恢复选区「稿」。宽屏检视差异时父稿可继续输入。
+- 1440×900、400×900 双主题默认页无横向溢出或控制台、页面错误；宽屏深色主区 axe 无违规。Token、快检和静态构建通过。当前屏幕人工签认待用户决定。

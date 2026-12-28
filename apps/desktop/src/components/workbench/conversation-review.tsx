@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { UnifiedComposer } from "@/features/thread/composer";
 import type {
+  ComposerFocusHandle,
+  ComposerSubmission,
+  TiptapComposerProps,
+} from "@/features/thread/tiptap-composer";
+import { executionTargetKey } from "@workloom/contracts";
+import type {
+  ModelSelection,
+  Project,
+  RuntimeMode,
+  ServerProvider,
   AgentPreset,
   Crew,
   DelegationSummary,
@@ -9,7 +20,7 @@ import type {
 import { composerAction } from "@/features/thread/composer-action";
 import { Menu } from "@base-ui/react/menu";
 import { popoverSurfaceClass } from "../ui/popover-surface";
-import { Ellipsis, ArrowUp, ChartColumn, ChevronLeft, FileDiff } from "lucide-react";
+import { Ellipsis, ChartColumn, ChevronLeft, FileDiff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { UsagePanel, type UsageFilter } from "@/features/usage/usage-panel";
@@ -25,7 +36,9 @@ type Member = {
   file: string;
   diff: string;
 };
+type InputData = { providers: readonly ServerProvider[]; project: Project; selection: ModelSelection };
 type Props = {
+  input: InputData;
   members: Member[];
   followUpBehavior: "steer" | "queue";
   roles: readonly AgentPreset[];
@@ -44,6 +57,11 @@ function ConversationPane({
   mode = "send",
   delivery,
   followUpBehavior,
+  input,
+  owner,
+  permission,
+  prefer,
+  remember,
   inspection,
   leave,
   actions,
@@ -55,6 +73,11 @@ function ConversationPane({
   mode?: "send" | "blocked" | "readonly" | "cancelled";
   delivery?: Delivery | undefined;
   followUpBehavior: Props["followUpBehavior"];
+  input: InputData;
+  owner: string;
+  permission: RuntimeMode;
+  prefer: (value: Props["followUpBehavior"]) => void;
+  remember: (id: string, handle: ComposerFocusHandle) => void;
   inspection?: ReactNode;
   leave?: () => void;
   actions?: ReactNode;
@@ -62,21 +85,26 @@ function ConversationPane({
   composer?: (pick: (target: AgentPreset | Crew) => void) => ReactNode;
 }) {
   const [target, pick] = useState<AgentPreset | Crew>();
-  const [text, write] = useState("");
+  const [draft, write] = useState<{ text: string; doc?: TiptapComposerProps["chipDoc"] }>({ text: "" });
+  const editorRef = useRef<ComposerFocusHandle | null>(null);
+  const [selection, select] = useState(input.selection);
+  const [modelOpen, setModelOpen] = useState(false);
   const [receipt, report] = useState("");
   const [messages, append] = useState<{ body: string; target?: string | undefined }[]>([]);
   const [queue, enqueue] = useState<string[]>([]);
-  const input = useRef<HTMLTextAreaElement>(null);
 
   const readOnly = mode === "readonly" || mode === "cancelled";
-  function submit() {
+  function submit({ prompt: text }: ComposerSubmission) {
     if (readOnly || mode === "blocked" || !text.trim()) return;
     const action = composerAction(
       {
         prompt: text,
         runState: delivery?.runState,
         preference: followUpBehavior,
-        steerCompatible: !!delivery?.steerCompatible && !target,
+        steerCompatible:
+          !!delivery?.steerCompatible &&
+          !target &&
+          executionTargetKey(selection) === executionTargetKey(input.selection),
         blocked: false,
         editing: false,
         stopping: false,
@@ -94,8 +122,8 @@ function ConversationPane({
       append((previous) => [...previous, { body: text, target: target?.name }]);
       report(action.mode === "steer" ? "已插话" : "已发送");
     } else return;
-    write("");
-    input.current?.focus();
+    write({ text: "" });
+    editorRef.current?.focus();
   }
   return (
     <section aria-label={title} className="flex h-full flex-col bg-surface">
@@ -146,38 +174,70 @@ function ConversationPane({
           </Button>
         </footer>
       ) : (
-        <div className="mx-auto w-full max-w-3xl p-3 sm:p-5">
-          <div className="rounded-xl border border-strong bg-elevated p-2">
-            <textarea
-              data-draft=""
-              ref={input}
-              aria-label={title + "草稿"}
-              placeholder={"发给" + title + "…"}
-              className="block w-full resize-none bg-transparent p-2"
-              value={text}
-              onChange={(e) => {
+        <div
+          className="mx-auto w-full max-w-3xl px-3 pb-2 sm:px-5"
+          onFocusCapture={(event) => {
+            const handle = editorRef.current;
+            if (handle?.contains(event.target)) remember(owner, handle);
+          }}
+        >
+          <UnifiedComposer
+            editor={{
+              editorRef,
+              inputId: "review-input-" + owner,
+              placeholder: "发给" + title + "…",
+              value: draft.text,
+              initialText: draft.text,
+              chipDoc: draft.doc,
+              projectName: input.project.name,
+              fileState: { status: "unbound" },
+              onChange: (text, doc) => {
                 report("");
-                write(e.target.value);
-              }}
-            />
-            <div className="flex items-center gap-2">
-              {composer?.(pick)}
-              {receipt && (inspection || receipt === "已插话") && (
-                <output className="px-2 text-xs text-secondary">{receipt}</output>
-              )}
-              {mode === "blocked" && <span className="px-2 text-xs text-secondary">审批后可发送</span>}
-              <Button
-                variant="ink"
-                size="icon"
-                className="ml-auto"
-                disabled={mode === "blocked" || !text.trim()}
-                aria-label={"发送给" + title}
-                onClick={submit}
-              >
-                <ArrowUp />
-              </Button>
-            </div>
-          </div>
+                write({ text, doc });
+              },
+              onSubmit: submit,
+            }}
+            picker={{
+              providers: input.providers,
+              selection,
+              open: modelOpen,
+              setOpen: setModelOpen,
+              onChange: select,
+              disabled: mode === "blocked",
+              loading: false,
+              capabilities: { preference: followUpBehavior, changePreference: prefer, restore: (value) => value },
+            }}
+            primary={{
+              mode: mode === "blocked" || !draft.text.trim() ? "blocked" : "send",
+              blockedReason: "发送",
+            }}
+            inputFeedback={
+              <>
+                {composer?.(pick)}
+                {receipt && (inspection || receipt === "已插话") && (
+                  <output className="text-xs text-secondary">{receipt}</output>
+                )}
+                {mode === "blocked" && <span className="text-xs text-secondary">审批后可发送</span>}
+              </>
+            }
+            context={{
+              project: input.project,
+              projects: [input.project],
+              projectsRead: true,
+              selectedProjectId: input.project.id,
+              slots: [],
+              slotsLoading: false,
+              selectedSlotId: null,
+              contextDisabled: true,
+              sending: false,
+              mode: permission,
+              supported: [permission],
+              allowed: [permission],
+              onProject: () => {},
+              onSlot: () => {},
+              onMode: () => {},
+            }}
+          />
         </div>
       )}
     </section>
@@ -209,7 +269,15 @@ export function ConversationReview(props: Props) {
   const current = detail ?? active ?? (closed || !ready ? undefined : members[1]);
   const reviewOrigin = useRef<HTMLElement | null>(null);
   const reviewBack = useRef<HTMLButtonElement>(null);
-  const drafts = useRef(new Map<string, HTMLTextAreaElement>());
+  const drafts = useRef(new Map<string, ComposerFocusHandle>());
+  const [followUpBehavior, prefer] = useState(props.followUpBehavior);
+  const shared = {
+    followUpBehavior,
+    prefer,
+    remember: (id: string, handle: ComposerFocusHandle) => {
+      drafts.current.set(id, handle);
+    },
+  };
   const parent = useRef<HTMLDivElement>(null);
   function restore(target: HTMLElement | null) {
     requestAnimationFrame(() => {
@@ -231,12 +299,8 @@ export function ConversationReview(props: Props) {
     pin(member);
     requestAnimationFrame(() => {
       const draft = drafts.current.get(member.task.id);
-      const target = request
-        ? back.current?.closest("section")?.querySelector<HTMLElement>("[data-request]")
-        : draft?.isConnected
-          ? draft
-          : back.current;
-      target?.focus({ preventScroll: !request });
+      if (request) back.current?.closest("section")?.querySelector<HTMLElement>("[data-request]")?.focus();
+      else if (!draft?.focus()) back.current?.focus({ preventScroll: true });
     });
   }
   function leave() {
@@ -245,7 +309,9 @@ export function ConversationReview(props: Props) {
     close(true);
     pin(undefined);
     if (!parent.current?.contains(document.activeElement))
-      restore((narrow ? drafts.current.get("parent") : null) ?? origin.current);
+      requestAnimationFrame(() => {
+        if (!narrow || !drafts.current.get("parent")?.focus()) restore(origin.current);
+      });
   }
   function label({ task, delivery }: Member) {
     return (
@@ -370,16 +436,7 @@ export function ConversationReview(props: Props) {
     </section>
   );
   return (
-    <main
-      onFocusCapture={(e) => {
-        const node = e.target;
-        if (node instanceof HTMLTextAreaElement && node.hasAttribute("data-draft")) {
-          const id = node.closest<HTMLElement>("[data-owner]")?.dataset.owner;
-          if (id) drafts.current.set(id, node);
-        }
-      }}
-      className="paper-scale flex h-dvh flex-col bg-canvas text-sm text-primary"
-    >
+    <main className="paper-scale flex h-dvh flex-col bg-canvas text-sm text-primary">
       <header className="flex flex-wrap items-center gap-1 border-b border-hairline bg-surface px-2 py-2 text-xs">
         <span className="mr-auto hidden px-2 font-semibold sm:block">Orders / 订单导出</span>
         {ready &&
@@ -430,7 +487,10 @@ export function ConversationReview(props: Props) {
           className={(active || detail ? "hidden lg:block " : "") + "min-w-0 flex-1"}
         >
           <ConversationPane
-            followUpBehavior={props.followUpBehavior}
+            {...shared}
+            owner="parent"
+            input={props.input}
+            permission="approval-required"
             title="导出文件名修复"
             composer={(pick) => <TargetPicker onPick={pick} roles={props.roles} teams={props.teams} />}
           >
@@ -556,7 +616,10 @@ export function ConversationReview(props: Props) {
                 inspection={detail === m ? inspection : null}
                 leave={leave}
                 mode={mode}
-                followUpBehavior={props.followUpBehavior}
+                {...shared}
+                owner={m.task.id}
+                input={{ ...props.input, selection: m.task.actualTarget ?? m.task.requestedTarget }}
+                permission={m.task.runtimeMode ?? "read-only"}
                 delivery={running ? m.delivery : undefined}
               >
                 {!blocked && (

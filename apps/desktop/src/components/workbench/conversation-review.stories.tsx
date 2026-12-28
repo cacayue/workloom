@@ -2,7 +2,8 @@ import { executionTargetKey, threadsContract } from "@workloom/contracts";
 import type { Meta } from "@storybook/react-vite";
 import { delegationScenario } from "@/stories/workbench/delegation-story-fixtures";
 import { accounts, summary } from "@/features/usage/usage-fixtures";
-import { INITIAL_PRESETS, INITIAL_CREWS } from "./execution-presets-fixtures";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { STORY_PROVIDERS, STORY_PROJECTS, INITIAL_PRESETS, INITIAL_CREWS } from "./execution-presets-fixtures";
 import { ConversationReview } from "./conversation-review";
 
 function scene(state: string, followUpBehavior: "steer" | "queue" = "steer", supportsSteer = true) {
@@ -66,25 +67,32 @@ function scene(state: string, followUpBehavior: "steer" | "queue" = "steer", sup
   const now = Date.now();
   return {
     render: () => (
-      <ConversationReview
-        members={members}
-        followUpBehavior={followUpBehavior}
-        roles={INITIAL_PRESETS.slice(0, 3)}
-        teams={INITIAL_CREWS}
-        state={state}
-        providers={accounts}
-        usage={(filter) => summary(state === "offline" ? "unknown" : "default", filter, now)}
-        canReadRun={(id) => state !== "revoked" || id !== "suffix"}
-        latest={latest}
-        decide={(id, request, answer) => {
-          const req = latest(id);
-          return (
-            req?.kind === "approval" &&
-            req.id === request &&
-            req.allowedDecisions.some((value) => value === answer)
-          );
-        }}
-      />
+      <TooltipProvider>
+        <ConversationReview
+          input={{
+            providers: STORY_PROVIDERS,
+            project: STORY_PROJECTS[0]!,
+            selection: INITIAL_PRESETS[0]!.selection,
+          }}
+          members={members}
+          followUpBehavior={followUpBehavior}
+          roles={INITIAL_PRESETS.slice(0, 3)}
+          teams={INITIAL_CREWS}
+          state={state}
+          providers={accounts}
+          usage={(filter) => summary(state === "offline" ? "unknown" : "default", filter, now)}
+          canReadRun={(id) => state !== "revoked" || id !== "suffix"}
+          latest={latest}
+          decide={(id, request, answer) => {
+            const req = latest(id);
+            return (
+              req?.kind === "approval" &&
+              req.id === request &&
+              req.allowedDecisions.some((value) => value === answer)
+            );
+          }}
+        />
+      </TooltipProvider>
     ),
   };
 }
