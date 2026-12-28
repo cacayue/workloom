@@ -38,8 +38,15 @@ export function MessageLookup({ sources, term, dismiss }: { sources: readonly So
   return <div className="space-y-2 px-2 py-2 text-xs text-secondary">
     <p>对话信息中没有匹配项。</p>
     <Button size="sm" variant="outline" onClick={() => show(true)}><Search className="size-3.5" />查找消息正文</Button>
-    <Dialog size="md" open={open} onOpenChange={value => { show(value); select(undefined); if (!value) dismiss?.(); }}
-      title={current ? "原轮消息" : "查找消息正文"} closeLabel="返回原稿" finalFocus={() => document.getElementById("message-input")}
+    {open && <Dialog size="md" open onOpenChange={value => {
+      if (value) return;
+      show(false);
+      select(undefined);
+      dismiss?.();
+      // Restore focus after the modal releases the document, before the next keystroke.
+      queueMicrotask(() => document.getElementById("message-input")?.focus());
+    }}
+      title={current ? "原轮消息" : "查找消息正文"} closeLabel="返回原稿" finalFocus={false}
       description={current ? "只读查看，不会切换对话。" : "仅查当前范围内可读取的用户消息和助手回复。"}>
       {current ? <>
         <SourceText source={current.source} term={term} />
@@ -56,6 +63,6 @@ export function MessageLookup({ sources, term, dismiss }: { sources: readonly So
           </span>
         </button>)}
       </>}
-    </Dialog>
+    </Dialog>}
   </div>;
 }
