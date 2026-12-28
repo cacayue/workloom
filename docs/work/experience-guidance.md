@@ -38,3 +38,9 @@ status: verifying
 ### 第三批：保留导航
 
 d6c0539f 首个 Tab 和 Enter 可进入输入框，用量与诊断可打开。此后仅调整暂停队列说明。未见删减导航的依据。真人首试与第七天复访待研究负责人组织，保留 verifying。
+
+### 第二批补验：交互候选 4b27481b，待人工签字
+
+- 丙：Design-Only/Message Lookup → Find Original。对话信息未命中时主动查可读的消息正文，点结果读原轮。首次回焦落在按钮，修正后仍因关闭动画吞掉首字。最终点击后 2.4 ms 回焦，3.8 ms 按 x，原稿接入 x，North-718 保留。
+- 丁：Design-Only/ConfigurationAssistant → Consult Crew。只读查原句，父子编辑器保持挂载。独立操作确认四个编辑节点和值保留，续写后仅创建成员，原组仍未保存。
+- 两题 Story 独立复验通过；tokens:check、check:fast、Storybook 构建通过。资料 phase-3-build/review.html。待确认主动搜索的当前可读范围和同窗只读查阅，再接真实 Host 核对原题；此前实包两项首败仍保留。
