@@ -37,7 +37,13 @@ ref: https://github.com/cacayue/workloom/issues/692
 
 #690 回归：单独主库缺独立删除证据被拒（ehost），配套复制 verify-return-dfc199fb 的主库和删除证据后，Host 70b2cb5c-15e4-450f-bf08-96206d1122b1 读到 North-718 原问原答，答复与原证据逐字一致。返回直接输入得到 D31x，保留搜索词。全检 6/6，两个 worker 原时限 436/436。C04 复用原独验；C03 待新独验。
 
+### C03 第二次退回：Electron 组合输入（5a80a258）
+
+旧包 7f67bd12 的窗口级菜单开关随按键事件切换，快速松键时原生加速键仍可能触发。Linux X11 重载后只订阅一次，CDP 建立组合态，再用 xdotool 发送 Ctrl+,。按 80、10、1、0 ms 顺序，旧包原生 settings IPC 增量为 0、0、1、1，渲染命令均为零，复现独验 verify692-second/ime.log。筛选菜单也有相同 IPC 增量。
+
+5a80a258 解包版 Host cd3a5430-2be8-4fe2-8287-10fb5b7bd0f9。四项菜单保留显示，不注册原生快捷键，并排除加速键回调。两组四档均无命令、无 IPC，组合态保留编辑器焦点，筛选菜单未叠开设置。正常四键每按一次执行一次，长按 Ctrl+B 1.1 秒只切换一次。弹出应用原生子菜单后 X11 鼠标点 Settings，收到一次 settings IPC，设置打开。仅 Linux 实测。见本地 p12-692/ime/ 的 base、final、mouse、popup.png。全检 6/6，两个 worker 43 文件 436/436。Web 与 C04 复用独验。
+
 stage: verify
 done: 四命令实现与隔离自验完成。
 gate: 待独立验真。
-next: 主线程按 C03/C04 核候选，再决定合回；回退基线 b4a1da32。
+next: 主线程复验 Electron C03，再决定合回；回退基线 b4a1da32。
