@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: bugfix
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/684
 ---
 
 # 继续执行时只恢复点击时看见的对象

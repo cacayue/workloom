@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: bugfix
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/682
 ---
 
 # 发完一句就能继续写，切回旧稿能接上
