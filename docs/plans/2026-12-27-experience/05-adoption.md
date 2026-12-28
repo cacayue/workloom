@@ -84,7 +84,7 @@
 
 ### 长期负载
 
-按[原生短场](phase-4/display.md)核逐次加载与 120 Hz 专项，再按[持续运行](phase-4/endurance.md)复算全程和双路活跃。两者与第七天真人复访分别判。
+按[原生短场](phase-4/display.md)核逐次加载与当前屏幕人工签认，再按[持续运行](phase-4/endurance.md)复算全程和双路活跃。两者与第七天真人复访分别判。
 
 按[原测量边界](../2026-12-15-desktop-memory/01-baseline.md)和[联合验收](../2026-12-15-desktop-memory/04-acceptance.md)执行，结论与同版体验绑定。
 
