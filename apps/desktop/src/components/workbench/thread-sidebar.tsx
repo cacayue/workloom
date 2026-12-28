@@ -105,20 +105,25 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const { t: errors } = useTranslation("errors");
   const mutation = useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => threads.rename(id, title),
-    onSuccess: updated => { index.mergeCommandThread(updated, "lifecycle"); setRename(null); },
+    onSuccess: updated => { index.mergeCommandThread(updated, "lifecycle"); closeRename(); },
   });
   const visits = useUiStore(state => state.threadLastVisitedAt);
   const kindOf = (row: ThreadSummary) => rowKind(row, index.contexts[row.id], visits[row.id]);
   const pinnedThreadIds = useUiStore(state => state.pinnedThreadIds);
   const togglePinThread = useUiStore(state => state.togglePinThread);
-  // Moving between groups replaces the menu trigger. Restore just this action,
-  // not focus on every pin change (e.g. store hydration or another window).
-  const focusAfterPin = useRef<string | null>(null);
+  // The row can move between groups or disappear from the current search. Resolve it after commit.
+  const focusAfterAction = useRef<string | null>(null);
+  function closeRename() {
+    focusAfterAction.current = rename?.id ?? null;
+    setRename(null);
+  }
   useLayoutEffect(() => {
-    const id = focusAfterPin.current;
-    focusAfterPin.current = null;
-    if (id) document.getElementById(`sidebar-thread-${id}`)?.focus();
-  }, [pinnedThreadIds]);
+    const id = focusAfterAction.current;
+    focusAfterAction.current = null;
+    if (!id) return;
+    const row = document.getElementById(`sidebar-thread-${id}`);
+    (row ?? document.querySelector<HTMLInputElement>('#thread-sidebar input[type="search"]'))?.focus();
+  }, [pinnedThreadIds, rename]);
   const pins = new Set(pinnedThreadIds);
   const visiblePins = new Map<string, ThreadSummary>();
   const unpinnedRows: ThreadSummary[] = [];
@@ -163,7 +168,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     switch (action) {
       case "sameBranch": openSameBranch(thread); break;
       case "pin":
-        focusAfterPin.current = thread.id;
+        focusAfterAction.current = thread.id;
         if (groupByProject && pins.has(thread.id) && collapsedProjects.includes(thread.projectId ?? "")) {
           setCollapsed(thread.projectId ?? "", false);
         }
@@ -373,7 +378,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         </CollapsiblePanel>}
       </Collapsible.Root>}
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
-        error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={() => setRename(null)}
+        error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={closeRename}
         onRename={title => mutation.mutate({ id: rename.id, title })} />}
       {dialog && <ProjectDialogs
         projects={index.projectList.data ?? []} onSettings={projectId => { setDialog(false); useUiStore.getState().openSettings({ section: "workspace", projectId }); }}

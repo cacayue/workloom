@@ -99,6 +99,7 @@ export function CompactThreadRow({ thread, project, compactProject, active, sett
   const { t, i18n } = useTranslation("workbench");
   const title = thread.title;
   const button = <button
+    id={onUnsettle ? `sidebar-thread-${thread.id}` : undefined}
     type="button"
     aria-current={active ? "true" : undefined}
     title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}

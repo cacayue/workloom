@@ -37,7 +37,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
   const held = state === "working" && !!heldRunId(thread);
   const status = held ? t("phaseHeld") : state === "working" && thread.activeRun?.status === "queued" ? t("phasePreparing") : t(text);
   const context = ((showProject || projectHint) && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
-  return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
+  return <ThreadContextMenu threadId={thread.id} pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
     {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project ? projectLabel : undefined} active={active} settling={pending}
       compactProject={projectHint && project ? `${project.name} · ${projectHint}` : undefined}
