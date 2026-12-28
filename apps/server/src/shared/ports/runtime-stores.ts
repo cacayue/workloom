@@ -356,6 +356,7 @@ export interface WorkspaceStore {
   readonly confirmFork: (targetId: string, nativeId: string) => void;
   readonly forkBoundary: (targetId: string, sourceId: string, runId: string) => number | undefined;
   readonly recordFork: (sourceId: string, runId: string, turnNumber: number, childId: string, providerThreadId: string, context: FirstExecutionContext, at: string) => ThreadSummary;
+  readonly projectThreadIds: (id: ProjectId) => ThreadId[];
   readonly listProjects: () => Project[];
   readonly getProject: (id: ProjectId) => Project;
   readonly relocateProject: (id: ProjectId, expectedRoot: string, next: Pick<Project, "workspaceRoot" | "repositoryIdentity">, verifiedAlias?: string) => Project;

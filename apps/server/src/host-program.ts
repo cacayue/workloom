@@ -100,6 +100,8 @@ export const createHostProgram = (
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
       const db = yield* HostStateDb.pipe(Effect.provide(context));
       const host = yield* RuntimeHost.pipe(Effect.provide(context));
+      const stopRevocations = authorizeObject?.subscribeRevocations?.(host.invalidateReads);
+      if (stopRevocations) yield* Effect.addFinalizer(() => Effect.sync(stopRevocations));
       const queryFacts = createRunQuery(db.$client, authorize, isolatedMeasurementDirectory, host.pendingRequestKinds);
       const { authorizeAgent, delegations, board } = yield* RuntimeStores.pipe(Effect.provide(context));
       const queryRunDetails: QueryRunDetails = ({ by, id }, cursor, limit) =>

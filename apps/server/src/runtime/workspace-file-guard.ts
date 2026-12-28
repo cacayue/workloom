@@ -7,14 +7,19 @@ export function openReadOnly(file: string) {
   return open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
 }
 
+export function hasGitMetadata(path: string) {
+  return path.split(sep).some(segment => segment.toLowerCase() === ".git");
+}
+
 function inside(root: string, file: string) {
   const child = relative(root, file);
   if (child === ".." || child.startsWith(".." + sep) || isAbsolute(child)) throw new ORPCError("FORBIDDEN");
+  if (hasGitMetadata(child)) throw new ORPCError("FORBIDDEN");
   return child;
 }
 
 export async function openWorkspaceFile(bound: string, path: string, image = false) {
-  if (!path || path.includes("\0")) throw new ORPCError("FORBIDDEN");
+  if (!path || path.includes("\0") || hasGitMetadata(path)) throw new ORPCError("FORBIDDEN");
   const root = await realpath(bound);
   const candidate = resolve(bound, path);
   if (!image) inside(resolve(bound), candidate);

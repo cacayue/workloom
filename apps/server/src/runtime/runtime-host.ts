@@ -332,10 +332,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
     }, () => Queue.offerUnsafe(wake, undefined), { targetResolution: targetResolutionDeps });
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
+    function invalidateReads(ids: readonly ThreadId[]) {
+      if (ids.length) for (const notify of invalidationListeners) notify(ids);
+    }
     async function finishDeletion(threadId: ThreadId) {
       const ids = workspaceStore.prepareDelete(threadId, now());
       if (!ids.length) return;
-      for (const notify of invalidationListeners) notify(ids);
+      invalidateReads(ids);
       await delegationKernel.cancelForThread(threadId, true);
       for (const id of ids) {
         if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
@@ -830,7 +833,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       catch (cause) {
         // Invalidate active readers even when an earlier authorization is still in transit.
         // Mixed index projections call checkLocalRead directly to avoid recursive refreshes.
-        if (ids.length === 1) for (const notify of invalidationListeners) notify(ids);
+        if (ids.length === 1) invalidateReads(ids);
         throw cause;
       }
     }
@@ -1218,13 +1221,22 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return composerTarget.resolveTarget(input, { projectId, allowUnboundCwd: projectId === null });
       },
       async workspaceImageRoot(id: string) {
-        await authorizeMutation(id);
+        await authorizeLocalRead(id);
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
       },
       projects: {
         searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject,
-        create: workspace.createProject, update: workspaceStore.renameProject, relocate: workspace.relocateProject,
-        archive: (id: string) => workspaceStore.setProjectStatus(id, "archived"),
+        create: workspace.createProject, update: workspaceStore.renameProject,
+        async relocate(id: string, expectedRoot: string, root: string) {
+          const project = await workspace.relocateProject(id, expectedRoot, root);
+          if (project.workspaceRoot !== expectedRoot) invalidateReads(workspaceStore.projectThreadIds(id));
+          return project;
+        },
+        archive(id: string) {
+          const project = workspaceStore.setProjectStatus(id, "archived");
+          invalidateReads(workspaceStore.projectThreadIds(id));
+          return project;
+        },
         restore: (id: string) => workspaceStore.setProjectStatus(id, "active"),
         removeWorktree: (...args: Parameters<typeof workspace.removeWorktree>) => guarded(exclusive, () => workspace.removeWorktree(...args)),
         checkoutBranch: (...args: Parameters<typeof workspace.checkoutBranch>) => guarded(exclusive, () => workspace.checkoutBranch(...args)), listBranches: workspace.listBranches,
@@ -1248,7 +1260,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           const snap = readStore.snapshot(threadId);
           if (snap?.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
           if (snap?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
-          return workspace.setBinding(threadId, binding, now());
+          const thread = await workspace.setBinding(threadId, binding, now());
+          if (snap?.thread.projectId !== thread.projectId || snap.thread.worktreeId !== thread.worktreeId)
+            invalidateReads([threadId]);
+          return thread;
         });
       },
       async rename(threadId: ThreadId, title: string) {
@@ -1379,6 +1394,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       threadCountsBatch,
       pendingRequestKinds(threadId: ThreadId) {
         return executor.listPendingRequests(threadId).map(({ attemptId, kind }) => ({ attemptId, kind }));
+      },
+      invalidateReads,
+      // The public index contains owners only, never private member IDs.
+      readPanelOwners(ids: readonly ThreadId[]) {
+        return [...new Set(ids.map(id => delegations.managedChild(id)?.parentThreadId ?? id))];
       },
       subscribeReadInvalidations(listener: (ids: readonly ThreadId[]) => void) {
         invalidationListeners.add(listener);
