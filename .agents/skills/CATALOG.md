@@ -25,6 +25,7 @@
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
+| `architecture-challenge` | 重大架构重构前的实证设计评审。用于判断是否值得重构、先拆哪处真实耦合，或检验插件化、模块边界和架构简化方案。普通实现、局部查错和例行代码审查无需使用。 | [入口](tools/architecture-challenge/SKILL.md) |
 | `development-handoff` | "根据当前 Issue、已确认计划与源码证据，生成或更新交给其他 Agent 的开发执行提示词。用于开发接手、同范围会话恢复和阻塞交接；生成提示词本身不派发实施。" | [入口](tools/development-handoff/SKILL.md) |
 | `humanizer-zh` | 去除文本中的 AI 生成痕迹，使其听起来更自然、更像人类书写。 | [入口](tools/humanizer-zh/SKILL.md) |
 | `milestone-audit` | 完成一次或多次里程碑后的只读全维度体检：结合量化热点与跨切片追踪，审查代码风险、模块深度、架构方向、契约接缝与真值漂移，输出按 ROI 分波次的收敛提案与 Global Non-Goals。何时选：里程碑收口前、A1/A2 人工验收前置、或连续迭代 2–3 个里程碑后防结构腐化；何时不选：单 PR/单切片验收（用 `verify`）、定位单一故障根因（用 `debug`）、复发缺陷沉淀门禁（用 `evolve`）。产出：带反例与 `file:line` 的只读体检报告、分波次整改建议与明确不做项。 | [入口](tools/milestone-audit/SKILL.md) |
