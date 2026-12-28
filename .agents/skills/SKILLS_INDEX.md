@@ -6,6 +6,7 @@
 - [evolve](evolve/SKILL.md)：复盘重复漏检并提出治理修订。
 - [debug](debug/SKILL.md)：定位未知根因。
 
+- [architecture-challenge](tools/architecture-challenge/SKILL.md)：评审重大重构与插件边界，给出反例和改选条件。
 - [development-handoff](tools/development-handoff/SKILL.md)
 - [humanizer-zh](tools/humanizer-zh/SKILL.md)
 - [milestone-audit](tools/milestone-audit/SKILL.md)

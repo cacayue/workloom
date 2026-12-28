@@ -23,6 +23,10 @@
             "用户要求规划模块接口或类型边界。",
             "用户要求把计划或方案拆分成工单。"
           ]
+        },
+        "architecture-challenge": {
+          "primary_path": ".agents/skills/tools/architecture-challenge/SKILL.md",
+          "rubric": "用户要求基于真实调用链挑战架构假设，评估是否值得重构或拆分插件。"
         }
       }
     },
