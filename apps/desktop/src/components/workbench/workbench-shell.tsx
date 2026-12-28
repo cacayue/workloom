@@ -37,6 +37,7 @@ import { StatusDot } from "../ui/badge";
 import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
+import { PendingSettings } from "./pending-settings";
 import { SettingsContainer } from "@/features/settings/settings-container";
 import { ThreadInspectorSurface } from "@/features/inspector/thread-inspector-surface";
 import { useRightPanelStore } from "@/stores/right-panel-store";
@@ -479,6 +480,8 @@ export function WorkbenchShell() {
           </div>
           <Suspense fallback={null}>
             {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
+          </Suspense>
+          <Suspense fallback={<PendingSettings />}>
             {settingsOpen && <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projectList={index.projectList} projectsWaiting={index.projectsWaiting} rows={index.rows} />} />}
           </Suspense>
         </MarkdownLinks.Provider>
