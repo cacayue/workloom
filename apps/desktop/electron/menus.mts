@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { Menu, nativeImage, Notification, Tray, type BrowserWindow } from "electron";
-import type { DesktopCommand, WindowState } from "../src/lib/desktop.ts";
+import { menuKeys, type DesktopCommand, type MenuCommand, type WindowState } from "../src/lib/desktop.ts";
 
 export function nativeMenus(window: BrowserWindow, icon: string, restore: () => void, quit: () => void) {
   let zh = true;
@@ -12,20 +12,23 @@ export function nativeMenus(window: BrowserWindow, icon: string, restore: () => 
     restore();
     window.webContents.send("desktop:menu", command);
   }
+  function item(command: MenuCommand, label: string) {
+    return { label, accelerator: "Ctrl+" + menuKeys[command], click: () => send(command) };
+  }
   function language(chinese: boolean) {
     zh = chinese;
     Menu.setApplicationMenu(Menu.buildFromTemplate([{
       label: "Workloom", submenu: [
-        { label: zh ? "新建对话" : "New conversation", accelerator: "Ctrl+N", click: () => send("new") },
-        { label: zh ? "设置" : "Settings", accelerator: "Ctrl+,", click: () => send("settings") },
+        item("new", zh ? "新建对话" : "New conversation"),
+        item("settings", zh ? "设置" : "Settings"),
         { type: "separator" },
         { label: zh ? "关闭窗口" : "Close window", accelerator: "Ctrl+W", click: () => window.close() },
         { label: zh ? "退出 Workloom" : "Quit Workloom", accelerator: "Ctrl+Q", click: quit },
       ],
     }, { role: "editMenu" }, {
       label: zh ? "视图" : "View", submenu: [
-        { label: zh ? "切换侧栏" : "Toggle sidebar", accelerator: "Ctrl+B", click: () => send("sidebar") },
-        { label: zh ? "切换右侧工作面" : "Toggle inspector", accelerator: "Ctrl+\\", click: () => send("surface") },
+        item("sidebar", zh ? "切换侧栏" : "Toggle sidebar"),
+        item("surface", zh ? "切换右侧工作面" : "Toggle inspector"),
         { role: "reload" }, { role: "togglefullscreen" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" },
       ],
     }]));

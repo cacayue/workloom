@@ -6,7 +6,7 @@ import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
-import { workbenchShortcuts } from "./workbench-shortcuts";
+import { menuAria, workbenchShortcuts } from "./workbench-shortcuts";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
 import { MessageLookup } from "./message-lookup";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -71,7 +71,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut={workbenchShortcuts.sidebar.join("+")}>
           <Button data-overlay-close id={expanded ? "thread-sidebar-toggle" : undefined} size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
-            aria-controls="thread-sidebar" aria-expanded={expanded} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
+            aria-controls="thread-sidebar" aria-expanded={expanded} aria-keyshortcuts={menuAria("sidebar")} onClick={toggleSidebar}>
             <PanelLeft aria-hidden="true" />
           </Button>
         </Tooltip>

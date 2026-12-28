@@ -11,7 +11,9 @@ export const windowActions = {
   minimize: "minimize", maximize: "maximize", close: "close", quit: "quit", cancel: "cancel", confirm: "confirm", retry: "retry",
 } as const;
 export type WindowAction = keyof typeof windowActions;
-export type DesktopCommand = "new" | "settings" | "sidebar" | "surface" | { threadId: string };
+export const menuKeys = { new: "N", settings: ",", sidebar: "B", surface: "\\" } as const;
+export type MenuCommand = keyof typeof menuKeys;
+export type DesktopCommand = MenuCommand | { threadId: string };
 
 export type DesktopBridge = {
   measurements: boolean;

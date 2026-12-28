@@ -4,7 +4,7 @@ import { useRightPanelStore } from "@/stores/right-panel-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
-import { workbenchShortcuts } from "./workbench-shortcuts";
+import { menuAria, workbenchShortcuts } from "./workbench-shortcuts";
 
 export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, toggleSurface, onFocusTarget }: {
   threadTitle?: boolean;
@@ -26,7 +26,7 @@ export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, tit
       {!sidebarOpen && <div className="flex self-stretch shrink-0 items-center border-r border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut={workbenchShortcuts.sidebar.join("+")}>
           <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
-            aria-controls="thread-sidebar" aria-expanded={false} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
+            aria-controls="thread-sidebar" aria-expanded={false} aria-keyshortcuts={menuAria("sidebar")} onClick={toggleSidebar}>
             <PanelLeft aria-hidden="true" />
           </Button>
         </Tooltip>
@@ -54,7 +54,7 @@ export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, tit
         <Tooltip content={t("surface")} side="bottom" shortcut={workbenchShortcuts.surface.join("+")}>
           <Button id="right-surface-toggle" size="iconSm" className="size-7 aria-expanded:bg-active aria-expanded:text-primary"
             aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "thread-inspector-panel" : undefined}
-            aria-label={t("surface")} aria-keyshortcuts="Meta+\ Control+\" onClick={toggleSurface}>
+            aria-label={t("surface")} aria-keyshortcuts={menuAria("surface")} onClick={toggleSurface}>
             <PanelRight aria-hidden="true" />
           </Button>
         </Tooltip>
