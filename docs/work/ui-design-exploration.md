@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/695
 ---
 
 # 完善 Workloom UI 设计探索与自审
