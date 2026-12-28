@@ -1,3 +1,4 @@
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { HistoryRound } from "@workloom/contracts";
 import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type AttemptPlanSnapshot, type ProposalResponseRecord, type RunTimelineEntry, type RuntimeRequestDecisionRecord, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
@@ -5,6 +6,20 @@ import { and, desc, ne, eq, inArray, sql } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
 import { boardCursor } from "./board-cursor.ts";
 import { boardAccessCursors, delegations, runs, threadClocks, threadEvents, continuityFacts } from "./schema.ts";
+
+const inserts = new WeakMap<DatabaseSync, StatementSync>();
+
+function eventInsert(client: DatabaseSync) {
+  let insert = inserts.get(client);
+  if (!insert) {
+    // The clock trigger advances high_water after each insert, including writes from other triggers.
+    insert = client.prepare(`INSERT INTO thread_events
+      (thread_id, seq, event_type, created_at, run_id, attempt_id, payload_json)
+      VALUES (?, COALESCE((SELECT high_water FROM thread_clocks WHERE thread_id = ?), 0) + 1, ?, ?, ?, ?, ?)`);
+    inserts.set(client, insert);
+  }
+  return insert;
+}
 
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
 export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime, basis?: NonNullable<HistoryRound["continuity"]>["basis"]) {
@@ -17,10 +32,10 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
         previousRunId: previous.id, runId: change.run.id } }, at);
     }
   }
-  const seq = (db.select({ value: threadClocks.highWater })
-    .from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.value ?? 0) + 1;
   if (change.kind === "systemMarkerRecorded" &&
     ["context_handoff", "context_compaction"].includes(change.marker.markerKind)) {
+    const seq = (db.select({ value: threadClocks.highWater })
+      .from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.value ?? 0) + 1;
     const marker = { ...change.marker };
     if (marker.markerKind === "context_compaction") {
       delete marker.summary;
@@ -32,8 +47,7 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
         basis,
       }) }).run();
   }
-  db.insert(threadEvents).values({ threadId, seq, eventType: change.kind, createdAt: at,
-    runId: change.kind === "timelineItemRecorded" || change.kind === "planUpdated"
+  const runId = change.kind === "timelineItemRecorded" || change.kind === "planUpdated"
       ? change.runId
       : change.kind === "requestDecided"
         ? change.decision.runId
@@ -41,16 +55,15 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
           ? change.run.id
           : change.kind === "attemptUpdated"
             ? change.attempt.runId
-            : null,
-    attemptId: change.kind === "attemptUpdated"
+            : null;
+  const attemptId = change.kind === "attemptUpdated"
       ? change.attempt.id
       : change.kind === "planUpdated"
         ? change.attemptId
         : change.kind === "requestDecided"
           ? change.decision.attemptId
-          : null,
-    payloadJson: JSON.stringify(change),
-  }).run();
+          : null;
+  eventInsert(db.$client).run(threadId, threadId, change.kind, at, runId, attemptId, JSON.stringify(change));
 }
 
 function runFilter(id?: string | string[]) {

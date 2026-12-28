@@ -39,7 +39,7 @@ export class ThreadEventBus {
       const { change } = row;
       if (this.listeners.get(row.threadId)?.size) {
         const list = byThread.get(row.threadId) ?? [];
-        list.push({ threadId: row.threadId, seq: row.seq, at: row.at, change });
+        list.push(row);
         byThread.set(row.threadId, list);
       }
       if (change.kind === "threadUpdated" || change.kind === "runUpdated" || change.kind === "delegationUpdated") changed.add(row.threadId);

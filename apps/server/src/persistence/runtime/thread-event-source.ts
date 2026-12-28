@@ -1,4 +1,3 @@
-import { createConversationStore } from "./conversation-store.ts";
 import { toThreadInput } from "./input-row.ts";
 import type { ThreadChange, ThreadChangeEntry } from "@workloom/contracts";
 import { eq, sql } from "drizzle-orm";
@@ -8,29 +7,37 @@ import { threadEvents, threadInputs, threads } from "./schema.ts";
 import { threadSummary } from "./thread-read-store.ts";
 
 export function createThreadEventSource(db: SqliteDb): ThreadEventSource {
-  const { blocked } = createConversationStore(db);
+  const client = db.$client;
+  const deletion = client.prepare("SELECT 1 FROM conversation_deletions WHERE thread_id = ?");
+  const thread = db.select().from(threads).where(eq(threads.id, sql.placeholder("id"))).prepare();
+  const highWater = client.prepare("SELECT coalesce(max(rowid), 0) AS id FROM thread_events");
+  const read = client.prepare(`SELECT e.rowid AS id, e.thread_id AS threadId, e.seq, e.created_at AS at,
+    e.payload_json AS payload, EXISTS (SELECT 1 FROM conversation_deletions d WHERE d.thread_id = e.thread_id) AS blocked
+    FROM thread_events e WHERE e.rowid > ? ORDER BY e.rowid`);
   return {
     subscribe(listener) {
-      let last = db.select({ id: sql<number>`coalesce(max(rowid),0)` }).from(threadEvents).get()!.id;
-      return onWriteCommit(db.$client, () => {
+      let last = highWater.get()!.id as number;
+      return onWriteCommit(client, () => {
         const entries: ThreadChangeEntry[] = [];
-        for (const row of db.select({ id: sql<number>`rowid`, threadId: threadEvents.threadId, seq: threadEvents.seq,
-        at: threadEvents.createdAt, payload: threadEvents.payloadJson }).from(threadEvents).where(sql`rowid > ${last}`).orderBy(sql`rowid`).all()) {
-          if (!blocked(row.threadId)) entries.push({ threadId: row.threadId, seq: row.seq, at: row.at, change: JSON.parse(row.payload) as ThreadChange });
-          last = row.id;
+        for (const row of read.all(last)) {
+          last = row.id as number;
+          if (!row.blocked) entries.push({
+            threadId: row.threadId as string, seq: row.seq as number, at: row.at as string,
+            change: JSON.parse(row.payload as string) as ThreadChange,
+          });
         }
         // Removing the newest thread can lower SQLite's reusable rowid high-water mark.
-        if (!entries.length) last = db.select({ id: sql<number>`coalesce(max(rowid),0)` }).from(threadEvents).get()!.id;
+        if (!entries.length) last = highWater.get()!.id as number;
         listener(entries);
       });
     },
     summary(id) {
-      if (blocked(id)) return undefined;
-      const row = db.select().from(threads).where(eq(threads.id, id)).get();
+      if (deletion.get(id)) return undefined;
+      const row = thread.get({ id });
       return row && threadSummary(db, row);
     },
     hydrate(threadId, seq, input) {
-      if (blocked(threadId)) return undefined;
+      if (deletion.get(threadId)) return undefined;
       const row = db.select().from(threadInputs).where(eq(threadInputs.id, input.id)).get();
       // Even equal timestamps do not distinguish two edits in one millisecond.
       const newer = db.select({ seq: threadEvents.seq }).from(threadEvents).where(sql`${threadEvents.threadId} = ${threadId}
