@@ -17,15 +17,24 @@ function scene(state: string) {
       history?.status === "available"
         ? history.value.toolCalls.find((call) => call.actionKind === "edit")
         : undefined;
+    const request = snapshot.pendingRequests[0];
+    const command =
+      request?.kind === "approval" && task.id === "date"
+        ? /^允许运行 (.+) 吗？$/.exec(request.prompt)?.[1]
+        : undefined;
     return {
       task,
+      approval:
+        command && request
+          ? { id: request.id, question: "为检查跨日订单，允许执行以下命令吗？", command }
+          : undefined,
       reply:
         history?.status === "available"
           ? (history.value.messages.find((message) => message.role === "assistant")?.text ??
             task.errorMessage ??
             "已停止。")
           : "暂无记录",
-      request: snapshot.pendingRequests[0],
+      request,
       file: "return name.slice(0, limit - ext.length) + ext; // 保留扩展名",
       diff: String(edit?.detail?.diff ?? ""),
     };

@@ -6,7 +6,9 @@ import type {
   PendingRequest,
   UsageSummaryResponse,
 } from "@workloom/contracts";
-import { ArrowUp, ChartColumn, ChevronLeft, FileDiff } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
+import { popoverSurfaceClass } from "../ui/popover-surface";
+import { Ellipsis, ArrowUp, ChartColumn, ChevronLeft, FileDiff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { UsagePanel, type UsageFilter } from "@/features/usage/usage-panel";
@@ -15,6 +17,7 @@ import { TargetPicker } from "./conversation-review-picker";
 type Member = {
   task: DelegationSummary;
   reply: string;
+  approval?: { id: string; question: string; command: string } | undefined;
   request: PendingRequest | undefined;
   file: string;
   diff: string;
@@ -37,6 +40,7 @@ function ConversationPane({
   mode = "send",
   inspection,
   leave,
+  actions,
   header,
   composer,
 }: {
@@ -45,6 +49,7 @@ function ConversationPane({
   mode?: "send" | "blocked" | "queue" | "readonly" | "cancelled";
   inspection?: ReactNode;
   leave?: () => void;
+  actions?: ReactNode;
   header?: ReactNode;
   composer?: (pick: (target: AgentPreset | Crew) => void) => ReactNode;
 }) {
@@ -62,6 +67,7 @@ function ConversationPane({
         <h2 className="truncate font-semibold" title={title}>
           {title}
         </h2>
+        {actions}
       </header>
       <div hidden={!!inspection} className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-3xl space-y-5 p-4 leading-6 sm:p-6">
@@ -89,12 +95,6 @@ function ConversationPane({
       ) : (
         <div className="mx-auto w-full max-w-3xl p-3 sm:p-5">
           <div className="rounded-xl border border-strong bg-elevated p-2">
-            <div className="flex items-center gap-2 px-2 pt-1 text-xs text-secondary">
-              <span className="truncate">
-                {composer ? "主对话" : "成员"} · {title}
-              </span>
-              {queued && <span className="ml-auto shrink-0">本轮结束后发送</span>}
-            </div>
             <textarea
               data-draft=""
               ref={input}
@@ -109,10 +109,9 @@ function ConversationPane({
             />
             <div className="flex items-center gap-2">
               {composer?.(pick)}
+              {queued && !receipt && <span className="px-2 text-xs text-secondary">本轮结束后发送</span>}
               {inspection && receipt && <output className="text-xs text-secondary">{receipt}</output>}
-              {mode === "blocked" && (
-                <span className="px-2 text-xs text-secondary">可先写草稿，处理请求后再发送</span>
-              )}
+              {mode === "blocked" && <span className="px-2 text-xs text-secondary">审批后可发送</span>}
               <Button
                 variant="ink"
                 size={queued ? "md" : "icon"}
@@ -153,6 +152,7 @@ export function ConversationReview(props: Props) {
   const fallback = useRef<HTMLButtonElement>(null);
   const [fresh, refresh] = useState<Record<string, PendingRequest>>({});
   const origin = useRef<HTMLElement | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const ready = state !== "loading" && state !== "error";
   const [closed, close] = useState(false);
@@ -214,7 +214,7 @@ export function ConversationReview(props: Props) {
   }
   function mark(m: Member, value: string) {
     update((prev) => ({ ...prev, [m.task.id]: value }));
-    if (value !== "已取消")
+    if (value !== "已取消" && value !== "已中断")
       requestAnimationFrame(() => {
         const panel = back.current?.closest("section");
         const next = panel?.querySelector<HTMLElement>("[data-request]");
@@ -234,7 +234,7 @@ export function ConversationReview(props: Props) {
       if (
         e.key === "Escape" &&
         !e.defaultPrevented &&
-        !document.querySelector('[role="dialog"]') &&
+        !document.querySelector('[role="dialog"],[role="menu"]') &&
         current &&
         !e.isComposing
       ) {
@@ -428,6 +428,7 @@ export function ConversationReview(props: Props) {
         {members.map((m) => {
           const req = fresh[m.task.id] ?? m.request;
           const phase = label(m);
+          const approval = m.approval?.id === req?.id ? m.approval : undefined;
           const blocked = phase === "待审批" || phase === "请求已更换";
           const running = blocked || ["运行中", "已允许", "已拒绝"].includes(phase);
           const mode =
@@ -463,27 +464,77 @@ export function ConversationReview(props: Props) {
                     <ChevronLeft />
                   </Button>
                 }
+                actions={
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <Button
+                      aria-pressed={detail === m}
+                      onClick={() => (detail === m ? returnReview() : review(m))}
+                    >
+                      检视
+                    </Button>
+                    {(running || phase === "已中断") && (
+                      <Menu.Root>
+                        <Menu.Trigger
+                          render={<Button ref={current === m ? more : null} size="icon" aria-label="更多" />}
+                        >
+                          <Ellipsis />
+                        </Menu.Trigger>
+                        <Menu.Portal>
+                          <Menu.Positioner side="bottom" align="end" sideOffset={5} className="z-30">
+                            <Menu.Popup
+                              aria-label="成员操作"
+                              className={popoverSurfaceClass("min-w-36 p-1 text-sm")}
+                            >
+                              {running && m.task.boundRunId && (
+                                <Menu.Item
+                                  className="cursor-pointer rounded-md px-3 py-2 data-highlighted:bg-hover"
+                                  onClick={() => mark(m, "已中断")}
+                                >
+                                  中断本轮
+                                </Menu.Item>
+                              )}
+                              <Menu.Item
+                                className="cursor-pointer rounded-md px-3 py-2 text-danger data-highlighted:bg-hover"
+                                onClick={() => confirm(m)}
+                              >
+                                取消成员
+                              </Menu.Item>
+                            </Menu.Popup>
+                          </Menu.Positioner>
+                        </Menu.Portal>
+                      </Menu.Root>
+                    )}
+                  </div>
+                }
                 inspection={detail === m ? inspection : null}
                 leave={leave}
                 mode={mode}
               >
-                <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
-                  {m.task.handle} · {m.task.runtimeMode === "read-only" ? "只读执行" : "自动执行"} · {label(m)}
-                  <Button variant="outline" className="ml-auto" onClick={() => review(m)}>
-                    检视
-                  </Button>
-                </div>
-                <p>{m.reply}</p>
-                {req?.kind === "approval" && label(m) === "待审批" && (
-                  <div className="space-y-3 rounded-xl border border-amber/35 bg-amber-soft/35 p-4">
-                    <h3 className="font-medium text-amber">需要你审批 · {m.task.handle}</h3>
-                    <p className="break-words">{req.prompt}</p>
+                {!blocked && (
+                  <p>
+                    {phase === "已允许" || phase === "已拒绝" || phase === "已中断" || phase === "已取消"
+                      ? phase
+                      : m.reply}
+                  </p>
+                )}
+                {req?.kind === "approval" && phase === "待审批" && (
+                  <div className="space-y-3 border-l-2 border-amber/70 pl-4">
+                    {approval ? (
+                      <>
+                        <p>{approval.question}</p>
+                        <code className="block whitespace-pre-wrap text-amber [overflow-wrap:anywhere]">
+                          {approval.command}
+                        </code>
+                      </>
+                    ) : (
+                      <p className="[overflow-wrap:anywhere]">{req.prompt}</p>
+                    )}
                     <div className="flex gap-2">
                       {req.allowedDecisions.map((answer) => (
                         <Button
                           data-request=""
                           key={answer}
-                          variant={answer === "accept" ? "ink" : "outline"}
+                          variant={answer === "accept" ? "ink" : "ghost"}
                           onClick={() =>
                             mark(
                               m,
@@ -519,19 +570,17 @@ export function ConversationReview(props: Props) {
                     </Button>
                   </p>
                 )}
-
-                {m.task.boundRunId && running && <Button onClick={() => mark(m, "已中断")}>中断本轮</Button>}
-                {(running || phase === "已中断") && (
-                  <Button variant="danger" onClick={() => confirm(m)}>
-                    取消成员
-                  </Button>
-                )}
               </ConversationPane>
             </div>
           );
         })}
       </div>
-      <Dialog open={!!cancel} title={"取消成员 · " + cancel?.task.title} onOpenChange={() => confirm(undefined)}>
+      <Dialog
+        finalFocus={() => more.current ?? reviewBack.current ?? back.current}
+        open={!!cancel}
+        title={"取消成员 · " + cancel?.task.title}
+        onOpenChange={() => confirm(undefined)}
+      >
         <p>停止此成员并保留历史，之后不能再追问。</p>
         <Button
           variant="danger"
