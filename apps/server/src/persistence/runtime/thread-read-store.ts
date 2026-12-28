@@ -16,7 +16,8 @@ import {
   type ThreadChange,
   type ThreadSummary,
 } from "@workloom/contracts";
-import { and, or, desc, eq, getColumns, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { and, or, desc, eq, getColumns, gt, inArray, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
@@ -73,52 +74,281 @@ export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["ac
   return active ? { runId: active.id, status: active.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
 }
 
-export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
-  const thread = projectSummaries(db, [row])[0]!;
+type ThreadRow = typeof threads.$inferSelect;
+type RawThreadRow = {
+  id: string;
+  project_id: string | null;
+  worktree_id: string | null;
+  parent_thread_id: string | null;
+  collaboration_enabled: number;
+  read_only: number;
+  title: string;
+  queue_state: ThreadRow["queueState"];
+  queue_pause_reason: ThreadRow["queuePauseReason"];
+  archived_at: string | null;
+  settled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type RawActiveRunRow = { thread_id: string; id: string; status: string };
+type RawRunSummaryRow = {
+  id: string;
+  status: Run["status"];
+  finished_at: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  first_context_json: string | null;
+};
+type RawBindingRow = { instance_id: string };
+type RawDelegationModeRow = { runtimeMode: ThreadSummary["runtimeMode"] };
+
+const THREAD_COLUMNS =
+  "id, project_id, worktree_id, parent_thread_id, collaboration_enabled, read_only, title, queue_state, queue_pause_reason, archived_at, settled_at, created_at, updated_at";
+
+const readStoreStmts = new WeakMap<DatabaseSync, {
+  activeRunByThread: StatementSync;
+  activeRunsAll: StatementSync;
+  runsDescByThread: StatementSync;
+  latestBindingByThread: StatementSync;
+  childDelegationMode: StatementSync;
+  threadIndexSingle: StatementSync;
+  listQueries: Map<string, StatementSync>;
+}>();
+
+type RawThreadIndexSingleRow = RawThreadRow & {
+  active_run_id: string | null;
+  active_run_status: string | null;
+  latest_run_id: string | null;
+  latest_run_status: Run["status"] | null;
+  latest_finished_at: string | null;
+  latest_error_code: string | null;
+  latest_error_message: string | null;
+  latest_context_json: string | null;
+};
+
+function getReadStoreStmts(client: DatabaseSync) {
+  let cached = readStoreStmts.get(client);
+  if (cached) return cached;
+  cached = {
+    activeRunByThread: client.prepare(
+      `SELECT thread_id, id, status FROM runs WHERE thread_id = ? AND status IN ('queued', 'running')`,
+    ),
+    activeRunsAll: client.prepare(
+      `SELECT thread_id, id, status FROM runs WHERE status IN ('queued', 'running')`,
+    ),
+    runsDescByThread: client.prepare(
+      `SELECT id, status, finished_at, error_code, error_message, first_context_json FROM runs WHERE thread_id = ? ORDER BY created_at DESC, id DESC`,
+    ),
+    latestBindingByThread: client.prepare(
+      `SELECT instance_id FROM thread_provider_bindings WHERE thread_id = ? ORDER BY updated_at DESC, instance_id DESC LIMIT 1`,
+    ),
+    childDelegationMode: client.prepare(
+      `SELECT runtime_mode AS runtimeMode FROM delegations WHERE child_thread_id = ? AND parent_thread_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+    ),
+    threadIndexSingle: client.prepare(
+      `SELECT t.id, t.project_id, t.worktree_id, t.parent_thread_id, t.collaboration_enabled, t.read_only, t.title, t.queue_state, t.queue_pause_reason, t.archived_at, t.settled_at, t.created_at, t.updated_at,
+        ar.id AS active_run_id, ar.status AS active_run_status,
+        lr.id AS latest_run_id, lr.status AS latest_run_status, lr.finished_at AS latest_finished_at,
+        lr.error_code AS latest_error_code, lr.error_message AS latest_error_message, lr.first_context_json AS latest_context_json
+       FROM threads t
+       LEFT JOIN runs ar ON ar.thread_id = t.id AND ar.status IN ('queued', 'running')
+       LEFT JOIN runs lr ON lr.id = (SELECT id FROM runs WHERE thread_id = t.id ORDER BY created_at DESC, id DESC LIMIT 1)
+       WHERE t.id = ? AND NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id = t.id)`,
+    ),
+    listQueries: new Map(),
+  };
+  readStoreStmts.set(client, cached);
+  return cached;
+}
+
+function getListStmt(client: DatabaseSync, includeArchived: boolean, settled: boolean | undefined, hasAfter: boolean) {
+  const stmts = getReadStoreStmts(client);
+  const key = `${includeArchived ? 1 : 0}:${settled === undefined ? "a" : settled ? 1 : 0}:${hasAfter ? 1 : 0}`;
+  let stmt = stmts.listQueries.get(key);
+  if (stmt) return stmt;
+  const clauses = [
+    "NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id = threads.id)",
+    "parent_thread_id IS NULL",
+    "read_only = 0",
+  ];
+  if (!includeArchived) clauses.push("archived_at IS NULL");
+  if (settled === true) clauses.push("settled_at IS NOT NULL");
+  else if (settled === false) clauses.push("settled_at IS NULL");
+  if (hasAfter) clauses.push("(updated_at, id) < (?, ?)");
+  stmt = client.prepare(
+    `SELECT ${THREAD_COLUMNS} FROM threads WHERE ${clauses.join(" AND ")} ORDER BY updated_at DESC, id DESC LIMIT ?`,
+  );
+  stmts.listQueries.set(key, stmt);
+  return stmt;
+}
+
+function mapThreadRow(raw: RawThreadRow): ThreadRow {
+  return {
+    id: raw.id,
+    projectId: raw.project_id,
+    worktreeId: raw.worktree_id,
+    parentThreadId: raw.parent_thread_id,
+    collaborationEnabled: raw.collaboration_enabled === 1,
+    readOnly: raw.read_only === 1,
+    title: raw.title,
+    queueState: raw.queue_state,
+    queuePauseReason: raw.queue_pause_reason,
+    archivedAt: raw.archived_at,
+    settledAt: raw.settled_at,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+  };
+}
+
+function extractContextAndLocation(
+  rawCtx: string | null,
+  projectId: string | null,
+  worktreeId: string | null,
+  currentCtx: { instanceId: string; model: string | null } | undefined,
+  currentLoc: { branch: string | null; path: string | null } | undefined,
+) {
+  let latestCtx = currentCtx;
+  let matchedLocation = currentLoc;
+  if (rawCtx !== null && (!latestCtx || !matchedLocation)) {
+    const parsed: unknown = JSON.parse(rawCtx);
+    if (isJsonRecord(parsed)) {
+      if (!latestCtx) {
+        const selection = parsed.selection;
+        if (isJsonRecord(selection) && selection.instanceId != null) {
+          latestCtx = {
+            instanceId: selection.instanceId as string,
+            model: selection.model == null ? null : (selection.model as string),
+          };
+        }
+      }
+      if (!matchedLocation) {
+        const ctxProjectId = parsed.projectId ?? null;
+        const ctxWorktreeId = parsed.worktreeId ?? null;
+        if (ctxProjectId === projectId && ctxWorktreeId === worktreeId) {
+          const checkout = isJsonRecord(parsed.checkout) ? parsed.checkout : undefined;
+          const policy = isJsonRecord(parsed.policy) ? parsed.policy : undefined;
+          matchedLocation = {
+            branch: checkout?.branch == null ? null : (checkout.branch as string),
+            path: (checkout?.root ?? policy?.cwd ?? null) as string | null,
+          };
+        }
+      }
+    }
+  }
+  return { latestCtx, matchedLocation };
+}
+
+function buildSummary(
+  row: ThreadRow,
+  activeRun: ThreadSummary["activeRun"],
+  latestRun: RawRunSummaryRow | undefined,
+  latestCtx: { instanceId: string; model: string | null } | undefined,
+  matchedLocation: { branch: string | null; path: string | null } | undefined,
+  stmts: ReturnType<typeof getReadStoreStmts>,
+): ThreadSummary {
+  const latestProvider = latestCtx?.instanceId
+    ?? (stmts.latestBindingByThread.get(row.id) as RawBindingRow | undefined)?.instance_id
+    ?? null;
+  return {
+    ...summary(row, latestProvider, activeRun),
+    sidebarMeta: {
+      completedAt: latestRun && (latestRun.status === "failed" || latestRun.status === "succeeded") ? latestRun.finished_at : null,
+      failure: latestRun?.status === "failed"
+        ? {
+            message: requireRunField(latestRun.error_message, latestRun.id, latestRun.status, "error_message"),
+            ...(latestRun.error_code === null ? {} : { code: latestRun.error_code }),
+          }
+        : null,
+      model: latestCtx?.model ?? null,
+      branch: matchedLocation?.branch ?? null,
+      path: matchedLocation?.path ?? null,
+    },
+  };
+}
+
+export function threadSummary(db: SqliteDb, row: ThreadRow): ThreadSummary {
+  const stmts = getReadStoreStmts(db.$client);
+  const hit = stmts.activeRunByThread.get(row.id) as RawActiveRunRow | undefined;
+  const activeRun = hit ? { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
+  const thread = projectOneSummary(stmts, row, activeRun);
   if (!row.readOnly || !row.parentThreadId) return thread;
-  const child = db.select({ runtimeMode: delegations.runtimeMode }).from(delegations)
-    .where(and(eq(delegations.childThreadId, row.id), eq(delegations.parentThreadId, row.parentThreadId)))
-    .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
+  const child = stmts.childDelegationMode.get(row.id, row.parentThreadId) as RawDelegationModeRow | undefined;
   return { ...thread, canFollowUp: !!child, runtimeMode: child?.runtimeMode ?? "read-only" };
 }
 
-function projectSummaries(db: SqliteDb, page: (typeof threads.$inferSelect)[]) {
-  const ids = page.map(row => row.id);
-  const pageIds = sql`(select value from json_each(${JSON.stringify(ids)}))`;
-  const active = new Map(db.select({ threadId: runs.threadId, runId: runs.id, status: runs.status }).from(runs)
-    .where(and(inArray(runs.threadId, pageIds), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).all()
-    .map(row => [row.threadId, { runId: row.runId, status: row.status as typeof ACTIVE_RUN_STATUSES[number] }]));
-  const rank = sql<number>`row_number() over (partition by ${runs.threadId} order by ${runs.createdAt} desc, ${runs.id} desc)`.as("rank");
-  const latest = db.select({ threadId: runs.threadId, instanceId: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`.as("instance_id"),
-    model: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.model')`.as("model"), rank })
-    .from(runs).where(and(inArray(runs.threadId, pageIds), sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId') is not null`)).as("latest");
-  const contexts = new Map(db.select().from(latest)
-    .where(eq(latest.rank, 1)).all().map(row => [row.threadId, row]));
-  const providers = new Map([...contexts].map(([id, ctx]) => [id, ctx.instanceId]));
-  const missing = ids.filter(id => !providers.has(id));
-  if (missing.length) for (const row of db.select().from(bindings).where(inArray(bindings.threadId, sql`(select value from json_each(${JSON.stringify(missing)}))`))
-    .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).all()) {
-    if (!providers.has(row.threadId)) providers.set(row.threadId, row.instanceId);
+export function threadIndexSummary(db: SqliteDb, threadId: string): ThreadSummary | undefined {
+  const stmts = getReadStoreStmts(db.$client);
+  const raw = stmts.threadIndexSingle.get(threadId) as RawThreadIndexSingleRow | undefined;
+  if (!raw || raw.read_only === 1 || raw.parent_thread_id !== null) return undefined;
+  const row = mapThreadRow(raw);
+  const activeRun = raw.active_run_id && raw.active_run_status
+    ? { runId: raw.active_run_id, status: raw.active_run_status as typeof ACTIVE_RUN_STATUSES[number] }
+    : null;
+  if (!raw.latest_run_id || !raw.latest_run_status) {
+    return buildSummary(row, activeRun, undefined, undefined, undefined, stmts);
   }
-  const last = db.select({ threadId: runs.threadId, status: runs.status, id: runs.id, finishedAt: runs.finishedAt,
-    errorCode: runs.errorCode, errorMessage: runs.errorMessage, rank }).from(runs).where(inArray(runs.threadId, pageIds)).as("last");
-  const latestRuns = new Map(db.select().from(last).where(eq(last.rank, 1)).all().map(run => [run.threadId, run]));
-  const ctx = runs.firstContextJson;
-  const matched = db.select({ threadId: runs.threadId, rank,
-    branch: sql<string | null>`json_extract(${ctx}, '$.checkout.branch')`.as("branch"),
-    path: sql<string | null>`coalesce(json_extract(${ctx}, '$.checkout.root'), json_extract(${ctx}, '$.policy.cwd'))`.as("path"),
-  }).from(runs).innerJoin(threads, eq(threads.id, runs.threadId)).where(and(inArray(runs.threadId, pageIds), isNotNull(ctx),
-    sql`json_extract(${ctx}, '$.projectId') IS ${threads.projectId} AND json_extract(${ctx}, '$.worktreeId') IS ${threads.worktreeId}`)).as("matched");
-  const locations = new Map(db.select().from(matched).where(eq(matched.rank, 1)).all().map(row => [row.threadId, row]));
-  return page.map(row => {
-    const run = latestRuns.get(row.id), location = locations.get(row.id);
-    return { ...summary(row, providers.get(row.id) ?? null, active.get(row.id) ?? null), sidebarMeta: {
-      completedAt: run?.status === "failed" || run?.status === "succeeded" ? run.finishedAt : null,
-      failure: run?.status === "failed" ? { message: requireRunField(run.errorMessage, run.id, run.status, "error_message"),
-        ...(run.errorCode === null ? {} : { code: run.errorCode }) } : null,
-      model: contexts.get(row.id)?.model ?? null, branch: location?.branch ?? null, path: location?.path ?? null,
-    } };
-  });
+  const latestRun: RawRunSummaryRow = {
+    id: raw.latest_run_id,
+    status: raw.latest_run_status,
+    finished_at: raw.latest_finished_at,
+    error_code: raw.latest_error_code,
+    error_message: raw.latest_error_message,
+    first_context_json: raw.latest_context_json,
+  };
+  let { latestCtx, matchedLocation } = extractContextAndLocation(
+    raw.latest_context_json,
+    row.projectId,
+    row.worktreeId,
+    undefined,
+    undefined,
+  );
+  if (!latestCtx || !matchedLocation) {
+    for (const run of stmts.runsDescByThread.iterate(row.id) as unknown as Iterable<RawRunSummaryRow>) {
+      if (run.id === latestRun.id) continue;
+      ({ latestCtx, matchedLocation } = extractContextAndLocation(
+        run.first_context_json,
+        row.projectId,
+        row.worktreeId,
+        latestCtx,
+        matchedLocation,
+      ));
+      if (latestCtx && matchedLocation) break;
+    }
+  }
+  return buildSummary(row, activeRun, latestRun, latestCtx, matchedLocation, stmts);
+}
+
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function projectOneSummary(stmts: ReturnType<typeof getReadStoreStmts>, row: ThreadRow, activeRun: ThreadSummary["activeRun"]) {
+  let latestRun: RawRunSummaryRow | undefined;
+  let latestCtx: { instanceId: string; model: string | null } | undefined;
+  let matchedLocation: { branch: string | null; path: string | null } | undefined;
+
+  for (const run of stmts.runsDescByThread.iterate(row.id) as unknown as Iterable<RawRunSummaryRow>) {
+    if (!latestRun) latestRun = run;
+    ({ latestCtx, matchedLocation } = extractContextAndLocation(
+      run.first_context_json,
+      row.projectId,
+      row.worktreeId,
+      latestCtx,
+      matchedLocation,
+    ));
+    if (latestCtx && matchedLocation) break;
+  }
+
+  return buildSummary(row, activeRun, latestRun, latestCtx, matchedLocation, stmts);
+}
+
+function projectSummaries(db: SqliteDb, page: ThreadRow[]) {
+  const stmts = getReadStoreStmts(db.$client);
+  const active = new Map<string, { runId: string; status: typeof ACTIVE_RUN_STATUSES[number] }>();
+  for (const hit of stmts.activeRunsAll.all() as unknown as RawActiveRunRow[]) {
+    active.set(hit.thread_id, { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] });
+  }
+  return page.map(row => projectOneSummary(stmts, row, active.get(row.id) ?? null));
 }
 
 function summary(row: typeof threads.$inferSelect, latestProvider: string | null, activeRun: ThreadSummary["activeRun"]): ThreadSummary {
@@ -184,18 +414,12 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     },
     threadIds: () => db.select({ id: threads.id }).from(threads).where(visible).all().map(row => row.id),
     list: ({ settled, includeArchived, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
-      const page = db.select().from(threads)
-        .where(and(
-          visible,
-          includeArchived ? undefined : isNull(threads.archivedAt),
-          isNull(threads.parentThreadId),
-          eq(threads.readOnly, false),
-          settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
-          after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`,
-        ))
-        .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all();
-      if (!page.length) return [];
-      return projectSummaries(db, page);
+      const stmt = getListStmt(db.$client, Boolean(includeArchived), settled, after !== undefined);
+      const rawRows = (after
+        ? stmt.all(after.updatedAt, after.threadId, limit)
+        : stmt.all(limit)) as unknown as RawThreadRow[];
+      if (!rawRows.length) return [];
+      return projectSummaries(db, rawRows.map(mapThreadRow));
     }),
     snapshot: (threadId, window) => withReadTx(db.$client, () => {
       if (records.blocked(threadId)) return null;

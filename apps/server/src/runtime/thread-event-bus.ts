@@ -9,31 +9,71 @@ export class ThreadEventBus {
   constructor(source: ThreadEventSource) {
     this.source = source;
     this.close = source.subscribe(entries => {
-      const changed = new Set<string>();
-      const byThread = new Map<string, ThreadChangeEntry[]>();
-      for (const row of entries) {
-        const { change } = row;
-        if (this.listeners.get(row.threadId)?.size) {
-          const list = byThread.get(row.threadId) ?? [];
-          list.push({ threadId: row.threadId, seq: row.seq, at: row.at, change });
-          byThread.set(row.threadId, list);
+      if (!entries.length) return;
+      const hasIndex = this.index.size > 0;
+      const hasListeners = this.listeners.size > 0;
+      if (!hasIndex && !hasListeners) return;
+
+      let changedSingle: string | null = null;
+      let changedSet: Set<string> | undefined;
+      let singleThreadId: string | null = null;
+      let singleEntries: ThreadChangeEntry[] | undefined;
+      let byThread: Map<string, ThreadChangeEntry[]> | undefined;
+
+      for (let i = 0; i < entries.length; i++) {
+        const row = entries[i]!;
+        const { threadId, change } = row;
+        if (hasListeners && this.listeners.get(threadId)?.size) {
+          if (byThread) {
+            let list = byThread.get(threadId);
+            if (!list) { list = []; byThread.set(threadId, list); }
+            list.push(row);
+          } else if (singleThreadId === null) {
+            singleThreadId = threadId;
+            singleEntries = [row];
+          } else if (singleThreadId === threadId) {
+            singleEntries!.push(row);
+          } else {
+            byThread = new Map([[singleThreadId, singleEntries!], [threadId, [row]]]);
+            singleThreadId = null;
+            singleEntries = undefined;
+          }
         }
-        if (change.kind === "threadUpdated" || change.kind === "runUpdated" || change.kind === "delegationUpdated") changed.add(row.threadId);
-      }
-      for (const [threadId, entries] of byThread) {
-        const sinks = this.listeners.get(threadId);
-        if (!sinks?.size) continue;
-        for (const frame of this.frames(entries)) {
-          for (const send of sinks) send(frame);
+        if (hasIndex && (change.kind === "threadUpdated" || change.kind === "runUpdated" || change.kind === "delegationUpdated")) {
+          if (changedSet) changedSet.add(threadId);
+          else if (changedSingle === null) changedSingle = threadId;
+          else if (changedSingle !== threadId) {
+            changedSet = new Set([changedSingle, threadId]);
+            changedSingle = null;
+          }
         }
       }
-      for (const id of changed) this.publishSummary(id);
+
+      if (singleThreadId !== null && singleEntries) {
+        const sinks = this.listeners.get(singleThreadId);
+        if (sinks?.size) {
+          for (const frame of this.frames(singleEntries)) {
+            for (const send of sinks) send(frame);
+          }
+        }
+      } else if (byThread) {
+        for (const [threadId, list] of byThread) {
+          const sinks = this.listeners.get(threadId);
+          if (!sinks?.size) continue;
+          for (const frame of this.frames(list)) {
+            for (const send of sinks) send(frame);
+          }
+        }
+      }
+
+      if (changedSingle !== null) this.publishSummary(changedSingle);
+      else if (changedSet) for (const id of changedSet) this.publishSummary(id);
     });
   }
 
   publishSummary(id: string) {
     if (!this.index.size) return;
-    const summary = this.source.summary(id);
+    const summary = this.source.indexSummary ? this.source.indexSummary(id) : this.source.summary(id);
     if (!summary || summary.readOnly || summary.parentThreadId) return;
     for (const send of this.index) send(summary);
   }
