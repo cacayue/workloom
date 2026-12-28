@@ -34,20 +34,27 @@ type Props = {
 function ConversationPane({
   title,
   children,
-  send,
+  mode = "send",
+  inspection,
+  leave,
   header,
   composer,
 }: {
   title: string;
   children: ReactNode;
-  send: boolean;
+  mode?: "send" | "blocked" | "queue" | "readonly" | "cancelled";
+  inspection?: ReactNode;
+  leave?: () => void;
   header?: ReactNode;
   composer?: (pick: (target: AgentPreset | Crew) => void) => ReactNode;
 }) {
   const [target, pick] = useState<AgentPreset | Crew>();
   const [text, write] = useState("");
+  const [receipt, report] = useState("");
   const [messages, append] = useState<string[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
+  const queued = mode === "queue";
+  const readOnly = mode === "readonly" || mode === "cancelled";
   return (
     <section aria-label={title} className="flex h-full flex-col bg-surface">
       <header className="flex min-h-12 items-center gap-2 border-b border-hairline px-4">
@@ -56,7 +63,7 @@ function ConversationPane({
           {title}
         </h2>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div hidden={!!inspection} className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-3xl space-y-5 p-4 leading-6 sm:p-6">
           {children}
           {messages.map((message, i) => (
@@ -69,32 +76,57 @@ function ConversationPane({
           ))}
         </div>
       </div>
-      {send && (
+      {inspection}
+      {readOnly ? (
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline p-4 text-xs text-secondary">
+          <span className="min-w-0 break-words">
+            {title} · {mode === "cancelled" ? "已取消，仅可查看历史" : "无追问权限，仅可查看历史"}
+          </span>
+          <Button variant="outline" onClick={leave}>
+            返回主对话
+          </Button>
+        </footer>
+      ) : (
         <div className="mx-auto w-full max-w-3xl p-3 sm:p-5">
           <div className="rounded-xl border border-strong bg-elevated p-2">
+            <div className="flex items-center gap-2 px-2 pt-1 text-xs text-secondary">
+              <span className="truncate">
+                {composer ? "主对话" : "成员"} · {title}
+              </span>
+              {queued && <span className="ml-auto shrink-0">本轮结束后发送</span>}
+            </div>
             <textarea
+              data-draft=""
               ref={input}
               aria-label={title + "草稿"}
               placeholder={"发给" + title + "…"}
               className="block w-full resize-none bg-transparent p-2"
               value={text}
-              onChange={(e) => write(e.target.value)}
+              onChange={(e) => {
+                report("");
+                write(e.target.value);
+              }}
             />
             <div className="flex items-center gap-2">
               {composer?.(pick)}
+              {inspection && receipt && <output className="text-xs text-secondary">{receipt}</output>}
+              {mode === "blocked" && (
+                <span className="px-2 text-xs text-secondary">可先写草稿，处理请求后再发送</span>
+              )}
               <Button
                 variant="ink"
-                size="icon"
+                size={queued ? "md" : "icon"}
                 className="ml-auto"
-                disabled={!text.trim()}
-                aria-label={"发送给" + title}
+                disabled={mode === "blocked" || !text.trim()}
+                aria-label={(queued ? "排队给" : "发送给") + title}
                 onClick={() => {
-                  append([...messages, target ? target.name + " · " + text : text]);
+                  append([...messages, queued ? "已排队 · " + text : target ? target.name + " · " + text : text]);
+                  report(queued ? "已排队" : "已发送");
                   write("");
                   input.current?.focus();
                 }}
               >
-                <ArrowUp />
+                {queued ? "排队" : <ArrowUp />}
               </Button>
             </div>
           </div>
@@ -124,21 +156,46 @@ export function ConversationReview(props: Props) {
   const back = useRef<HTMLButtonElement>(null);
   const ready = state !== "loading" && state !== "error";
   const [closed, close] = useState(false);
-  const current = active ?? (closed || !ready ? undefined : members[1]);
-  function enter(member: Member) {
+  const current = detail ?? active ?? (closed || !ready ? undefined : members[1]);
+  const reviewOrigin = useRef<HTMLElement | null>(null);
+  const reviewBack = useRef<HTMLButtonElement>(null);
+  const drafts = useRef(new Map<string, HTMLTextAreaElement>());
+  const parent = useRef<HTMLDivElement>(null);
+  function restore(target: HTMLElement | null) {
+    requestAnimationFrame(() => {
+      if (target?.offsetParent && !target.matches(":disabled")) target.focus({ preventScroll: true });
+      else fallback.current?.focus();
+    });
+  }
+  function returnReview() {
+    if (source) {
+      openSource(false);
+      return;
+    }
+    inspect(undefined);
+    if (!parent.current?.contains(document.activeElement)) restore(reviewOrigin.current);
+  }
+  function enter(member: Member, request = false) {
     origin.current = document.activeElement as HTMLElement;
+    inspect(undefined);
     pin(member);
-    requestAnimationFrame(() => back.current?.focus());
+    requestAnimationFrame(() => {
+      const draft = drafts.current.get(member.task.id);
+      const target = request
+        ? back.current?.closest("section")?.querySelector<HTMLElement>("[data-request]")
+        : draft?.isConnected
+          ? draft
+          : back.current;
+      target?.focus({ preventScroll: !request });
+    });
   }
   function leave() {
+    const narrow = parent.current?.offsetParent === null;
+    inspect(undefined);
     close(true);
     pin(undefined);
-    requestAnimationFrame(() =>
-      (origin.current?.offsetParent && !origin.current.matches(":disabled")
-        ? origin.current
-        : fallback.current
-      )?.focus(),
-    );
+    if (!parent.current?.contains(document.activeElement))
+      restore((narrow ? drafts.current.get("parent") : null) ?? origin.current);
   }
   function label({ task }: Member) {
     return (
@@ -157,28 +214,125 @@ export function ConversationReview(props: Props) {
   }
   function mark(m: Member, value: string) {
     update((prev) => ({ ...prev, [m.task.id]: value }));
+    if (value !== "已取消")
+      requestAnimationFrame(() => {
+        const panel = back.current?.closest("section");
+        const next = panel?.querySelector<HTMLElement>("[data-request]");
+        (next ?? back.current)?.focus({ preventScroll: true });
+      });
   }
   function review(m: Member, index = 0) {
     if (!props.canReadRun(m.task.id)) revoke((previous) => [...previous, m.task.id]);
+    reviewOrigin.current = document.activeElement as HTMLElement;
     inspect(m);
+    requestAnimationFrame(() => reviewBack.current?.focus());
     tab(index);
     openSource(false);
   }
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"]') && current)
-        leave();
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !document.querySelector('[role="dialog"]') &&
+        current &&
+        !e.isComposing
+      ) {
+        if (detail) returnReview();
+        else if (active || back.current?.offsetParent) leave();
+      }
     }
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [current]);
+  });
+  const inspection = detail && (
+    <section aria-label="成员检视" className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+      <div className="flex flex-wrap gap-1">
+        {["差异与文件", "运行与洞察", "底稿与成果"].map((name, i) => (
+          <Button
+            key={name}
+            aria-pressed={group === i}
+            variant={group === i ? "ink" : "ghost"}
+            onClick={() => {
+              tab(i);
+              openSource(false);
+            }}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+      <p className="text-xs text-secondary">
+        {detail.task.handle} · {detail.task.boundRunId}
+      </p>
+      {revoked.includes(detail.task.id) ? (
+        <p role="alert">此轮读取权限已撤销。请返回成员对话，其他运行仍可查看。</p>
+      ) : group === 0 ? (
+        detail.diff ? (
+          <>
+            <p>src/export/filename.ts · 第 41 行 · {source ? "工作区" : "本轮"}</p>
+            <textarea
+              key={detail.task.boundRunId}
+              hidden={source}
+              aria-label="本轮差异"
+              readOnly
+              rows={5}
+              className="w-full resize-none rounded-lg bg-canvas p-3 font-mono text-sm"
+              value={detail.diff}
+            />
+            {source && (
+              <pre className="whitespace-pre-wrap rounded-lg bg-canvas p-3 text-sm [overflow-wrap:anywhere]">
+                {detail.file}
+              </pre>
+            )}
+            <Button variant="outline" onClick={() => openSource(!source)}>
+              {source ? "返回差异" : "查看源码"}
+            </Button>
+          </>
+        ) : (
+          <p>本轮没有文件变更。</p>
+        )
+      ) : group === 1 ? (
+        <p>
+          {detail.task.requestedTarget.model} · {Number(detail.task.elapsedMs) / 1000} 秒 · {label(detail)}
+        </p>
+      ) : (
+        <>
+          <p>{detail.reply}</p>
+          {detail.task.resultReady && (
+            <Button
+              variant="outline"
+              disabled={used.includes(detail.task.id)}
+              onClick={() => adopt([...used, detail.task.id])}
+            >
+              {used.includes(detail.task.id) ? "已记录采用" : "记录采用"}
+            </Button>
+          )}
+        </>
+      )}
+    </section>
+  );
   return (
-    <main className="paper-scale flex h-dvh flex-col bg-canvas text-sm text-primary">
+    <main
+      onFocusCapture={(e) => {
+        const node = e.target;
+        if (node instanceof HTMLTextAreaElement && node.hasAttribute("data-draft")) {
+          const id = node.closest<HTMLElement>("[data-owner]")?.dataset.owner;
+          if (id) drafts.current.set(id, node);
+        }
+      }}
+      className="paper-scale flex h-dvh flex-col bg-canvas text-sm text-primary"
+    >
       <header className="flex flex-wrap items-center gap-1 border-b border-hairline bg-surface px-2 py-2 text-xs">
         <span className="mr-auto hidden px-2 font-semibold sm:block">Orders / 订单导出</span>
         {ready &&
           ["运行中", "待审批", "异常"].map((name) => {
-            const items = members.filter((m) => label(m) === name);
+            const items = members.filter(
+              (m) =>
+                label(m) === name ||
+                (name === "待审批" && label(m) === "请求已更换") ||
+                (name === "运行中" && ["已允许", "已拒绝"].includes(label(m))),
+            );
             return (
               <Button
                 key={name}
@@ -186,7 +340,7 @@ export function ConversationReview(props: Props) {
                 className={name === "待审批" && items.length ? "text-amber" : ""}
                 disabled={!items.length}
                 onClick={() => {
-                  if (items[0]) enter(items[0]);
+                  if (items[0]) enter(items[0], name === "待审批");
                 }}
               >
                 {name} {items.length}
@@ -216,10 +370,13 @@ export function ConversationReview(props: Props) {
               </Button>
             ))}
         </aside>
-        <div className={(active ? "hidden lg:block " : "") + "min-w-0 flex-1"}>
+        <div
+          data-owner="parent"
+          ref={parent}
+          className={(active || detail ? "hidden lg:block " : "") + "min-w-0 flex-1"}
+        >
           <ConversationPane
             title="导出文件名修复"
-            send
             composer={(pick) => <TargetPicker onPick={pick} roles={props.roles} teams={props.teams} />}
           >
             <p className="ml-auto max-w-[90%] rounded-xl bg-active px-4 py-3">
@@ -239,7 +396,7 @@ export function ConversationReview(props: Props) {
             ) : !members.length ? (
               <p>暂无成员</p>
             ) : (
-              <div className="divide-y divide-hairline rounded-xl border border-hairline">
+              <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
                 {members.map((m) => (
                   <div
                     key={m.task.id}
@@ -270,26 +427,48 @@ export function ConversationReview(props: Props) {
         </div>
         {members.map((m) => {
           const req = fresh[m.task.id] ?? m.request;
+          const phase = label(m);
+          const blocked = phase === "待审批" || phase === "请求已更换";
+          const running = blocked || ["运行中", "已允许", "已拒绝"].includes(phase);
+          const mode =
+            phase === "已取消"
+              ? "cancelled"
+              : !m.task.canFollowUp
+                ? "readonly"
+                : blocked
+                  ? "blocked"
+                  : running
+                    ? "queue"
+                    : "send";
           return (
             <div
               key={m.task.id}
+              data-owner={m.task.id}
               className={
                 current === m
-                  ? (active ? "" : "hidden lg:block ") + "min-w-0 flex-1 border-l border-hairline lg:max-w-[45%]"
+                  ? (active || detail ? "" : "hidden lg:block ") +
+                    "min-w-0 flex-1 border-l border-hairline lg:flex-[0.72]"
                   : "hidden"
               }
             >
               <ConversationPane
                 title={m.task.title ?? m.task.handle}
                 header={
-                  <Button ref={current === m ? back : null} onClick={leave} size="icon" aria-label="返回主对话">
+                  <Button
+                    ref={detail === m ? reviewBack : current === m ? back : null}
+                    onClick={detail === m ? returnReview : leave}
+                    size="icon"
+                    aria-label={detail === m ? (source ? "返回本轮差异" : "返回对话") : "返回主对话"}
+                  >
                     <ChevronLeft />
                   </Button>
                 }
-                send={!!m.task.canFollowUp && !["已取消", "待审批", "运行中", "请求已更换"].includes(label(m))}
+                inspection={detail === m ? inspection : null}
+                leave={leave}
+                mode={mode}
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
-                  {m.task.handle} · {m.task.runtimeMode === "read-only" ? "只读" : "自动执行"} · {label(m)}
+                  {m.task.handle} · {m.task.runtimeMode === "read-only" ? "只读执行" : "自动执行"} · {label(m)}
                   <Button variant="outline" className="ml-auto" onClick={() => review(m)}>
                     检视
                   </Button>
@@ -302,6 +481,7 @@ export function ConversationReview(props: Props) {
                     <div className="flex gap-2">
                       {req.allowedDecisions.map((answer) => (
                         <Button
+                          data-request=""
                           key={answer}
                           variant={answer === "accept" ? "ink" : "outline"}
                           onClick={() =>
@@ -325,6 +505,7 @@ export function ConversationReview(props: Props) {
                   <p role="alert">
                     未提交。
                     <Button
+                      data-request=""
                       variant="outline"
                       onClick={() => {
                         const next = props.latest(m.task.id);
@@ -338,9 +519,9 @@ export function ConversationReview(props: Props) {
                     </Button>
                   </p>
                 )}
-                {!m.task.canFollowUp && <p>仅可查看历史，无法追问。</p>}
-                {label(m) === "运行中" && <Button onClick={() => mark(m, "已中断")}>中断本轮</Button>}
-                {["运行中", "已中断", "待审批"].includes(label(m)) && (
+
+                {m.task.boundRunId && running && <Button onClick={() => mark(m, "已中断")}>中断本轮</Button>}
+                {(running || phase === "已中断") && (
                   <Button variant="danger" onClick={() => confirm(m)}>
                     取消成员
                   </Button>
@@ -361,84 +542,6 @@ export function ConversationReview(props: Props) {
         >
           确认取消
         </Button>
-      </Dialog>
-      <Dialog
-        open={!!detail}
-        title={detail?.task.title ?? "检视"}
-        size="lg"
-        closeLabel="返回"
-        onOpenChange={() => {
-          if (source) openSource(false);
-          else inspect(undefined);
-        }}
-      >
-        {detail && (
-          <>
-            <div className="flex flex-wrap gap-1">
-              {["差异与文件", "运行与洞察", "底稿与成果"].map((name, i) => (
-                <Button
-                  key={name}
-                  aria-pressed={group === i}
-                  variant={group === i ? "ink" : "ghost"}
-                  onClick={() => {
-                    tab(i);
-                    openSource(false);
-                  }}
-                >
-                  {name}
-                </Button>
-              ))}
-            </div>
-            <p className="text-xs text-secondary">
-              {detail.task.handle} · {detail.task.boundRunId}
-            </p>
-            {revoked.includes(detail.task.id) ? (
-              <p role="alert">此轮读取权限已撤销。请返回成员对话，其他运行仍可查看。</p>
-            ) : group === 0 ? (
-              detail.diff ? (
-                <>
-                  <p>src/export/filename.ts · 第 41 行 · {source ? "工作区" : "本轮"}</p>
-                  <textarea
-                    key={detail.task.boundRunId}
-                    hidden={source}
-                    aria-label="本轮差异"
-                    readOnly
-                    rows={5}
-                    className="w-full resize-none rounded-lg bg-canvas p-3 font-mono text-sm"
-                    value={detail.diff}
-                  />
-                  {source && (
-                    <pre className="whitespace-pre-wrap rounded-lg bg-canvas p-3 text-sm [overflow-wrap:anywhere]">
-                      {detail.file}
-                    </pre>
-                  )}
-                  <Button variant="outline" onClick={() => openSource(!source)}>
-                    {source ? "返回差异" : "查看源码"}
-                  </Button>
-                </>
-              ) : (
-                <p>本轮没有文件变更。</p>
-              )
-            ) : group === 1 ? (
-              <p>
-                {detail.task.requestedTarget.model} · {Number(detail.task.elapsedMs) / 1000} 秒 · {label(detail)}
-              </p>
-            ) : (
-              <>
-                <p>{detail.reply}</p>
-                {detail.task.resultReady && (
-                  <Button
-                    variant="outline"
-                    disabled={used.includes(detail.task.id)}
-                    onClick={() => adopt([...used, detail.task.id])}
-                  >
-                    {used.includes(detail.task.id) ? "已记录采用" : "记录采用"}
-                  </Button>
-                )}
-              </>
-            )}
-          </>
-        )}
       </Dialog>
       <UsagePanel
         open={usage}
