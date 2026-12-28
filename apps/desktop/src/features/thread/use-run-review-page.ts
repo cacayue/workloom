@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useDetailRefresh } from "./use-detail-refresh";
+import { useState } from "react";
 import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
 import { mergeInspectionPage } from "./run-evidence";
 
@@ -11,7 +12,7 @@ export function useRunReviewPage(target: RunDetailsQuery, read: ReviewPageReader
   const [result, settle] = useState<ReadResult>();
   const [request, setRequest] = useState(0);
   const { by, id, limit } = target;
-  const load = useEffectEvent(async (signal: AbortSignal) => {
+  useDetailRefresh(revision, request, async signal => {
     if (result?.status === "unavailable") return;
     try {
       const next = await read({ by, id, ...(limit !== undefined && { limit }), ...(page && { cursor: page.cursor }) }, signal);
@@ -27,13 +28,6 @@ export function useRunReviewPage(target: RunDetailsQuery, read: ReviewPageReader
       if (!signal.aborted) settle({ status: "error", request, revision });
     }
   });
-  useEffect(() => {
-    const controller = new AbortController();
-    void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) return load(controller.signal);
-    });
-    return () => controller.abort();
-  }, [request, revision]);
   const status = result?.status === "unavailable" || (result?.request === request && result.revision === revision)
     ? result.status : "loading";
   return { page, status, reload: () => setRequest(value => value + 1) };

@@ -1,3 +1,4 @@
+import { isActiveRunStatus } from "./run-activity";
 import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { timelineItemKey, type ThreadSnapshotWithHistory, type ThreadStreamEvent, type ThreadLiveSnapshot, type ThreadLiveStreamEvent } from "@workloom/contracts";
 
@@ -6,8 +7,7 @@ function upsert<T>(rows: readonly T[], value: T, key: (item: T) => string) {
   const index = rows.findIndex(item => key(item) === key(value));
   return index < 0 ? [...rows, value] : rows.with(index, value);
 }
-export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, seq, at, change }: Entry): ThreadSnapshotWithHistory {
-  if (snapshot.thread.id !== threadId || seq <= snapshot.throughSeq) return snapshot;
+export function reduceChange(snapshot: ThreadSnapshotWithHistory, { seq, at, change }: Entry): ThreadSnapshotWithHistory {
   const next = { ...snapshot, throughSeq: seq };
   switch (change.kind) {
     case "historyChanged":
@@ -16,7 +16,7 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, se
     case "threadUpdated": return { ...next, thread: change.thread };
     case "inputUpdated":
       return { ...next, inputs: upsert(next.inputs ?? [], change.input, i => i.id).sort((a,b) => a.position-b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) };
-    case "runUpdated": return { ...next, thread: { ...next.thread, activeRun: change.run.status === "queued" || change.run.status === "running"
+    case "runUpdated": return { ...next, thread: { ...next.thread, activeRun: isActiveRunStatus(change.run.status)
       ? { runId: change.run.id, status: change.run.status } : next.thread.activeRun?.runId === change.run.id ? null : next.thread.activeRun }, runs: upsert(next.runs, change.run, r => r.id) };
     case "attemptUpdated": return { ...next, attempts: upsert(next.attempts, change.attempt, a => a.id) };
     case "bindingUpdated": return { ...next, bindings: upsert(next.bindings, change.binding, b => b.instanceId) };

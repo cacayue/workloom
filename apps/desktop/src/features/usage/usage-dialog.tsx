@@ -1,14 +1,8 @@
+import { usageQueryOptions } from "@/api/usage-query";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiClientError, apiQuery } from "@/api/orpc-client";
+import { ApiClientError } from "@/api/orpc-client";
 import { UsagePanel, type UsageFilter } from "./usage-panel";
-
-function usageQueryOptions({ range, scope, instanceId }: UsageFilter, threadId: string | undefined) {
-  return apiQuery.usage.summary.queryOptions({
-    networkMode: "always",
-    input: { query: { range, ...(instanceId && { instanceId }), ...(scope === "thread" && threadId && { threadId }) } },
-  });
-}
 
 export function UsageDialog({ threadId, providers, onOpenChange }: {
   threadId: string | undefined;

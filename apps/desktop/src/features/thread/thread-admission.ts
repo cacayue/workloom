@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { ApiClientError, openThreadPage } from "@/api/orpc-client";
 import { snapshotReceived } from "@/api/send-measurement";
 import { checkedHistory, HISTORY_PAGE, threads } from "./api";
-import { getView, onViewCleared, putView } from "./thread-store";
+import { acceptsDetail, getView, onViewCleared, putView } from "./thread-store";
 
 // Only a committed navigation starts this read. The mounted stream takes ownership;
 // an unclaimed response is never published to the view cache.
@@ -76,7 +76,7 @@ export function useThreadAdmission(id: string | undefined) {
     void admission.then(value => {
       if (controller.signal.aborted) return;
       if (!cached || initial) {
-        if ((initial && (initial.controller.signal.aborted || opening !== initial)) || value.thread.id !== id) {
+        if ((initial && (initial.controller.signal.aborted || opening !== initial)) || !acceptsDetail(id, getView(id), value.thread.id, value.throughSeq, "snapshot")) {
           setState({ id, ready: false, error: { cause: new Error("Thread read superseded") } });
           return;
         }

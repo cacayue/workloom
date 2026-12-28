@@ -2,7 +2,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PendingRequest, ServerProvider, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
-import { ApiClientError } from "@/api/orpc-client";
+import { isDetailUnavailable } from "./thread-failure";
 import { Button } from "@/components/ui/button";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { useRightPanelStore } from "@/stores/right-panel-store";
@@ -38,8 +38,7 @@ function useReviewHistory(threadId: string, offset: number | undefined) {
 
 function HistoryFeedback({ read, onLatest }: { read: ReturnType<typeof useReviewHistory>; onLatest?: (() => void) | undefined }) {
   const { t } = useTranslation("workbench");
-  const status = read.error instanceof ApiClientError ? read.error.status : undefined;
-  const unavailable = status === 401 || status === 403 || status === 404;
+  const unavailable = isDetailUnavailable(read.error);
   if (unavailable) return <output className="text-secondary">{t("inspectUnavailable")}</output>;
   if (read.isError) return <div className="space-y-2">
     <ConversationReadFeedback state={{ kind: "failed", stage: "records", retry: () => void read.refetch() }} />

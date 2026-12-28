@@ -1,5 +1,5 @@
 import { isAccessDenied } from "@/api/member-access";
-import { isThreadNotFound } from "./thread-failure";
+import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
@@ -53,7 +53,7 @@ export async function checkedHistory<T extends { throughSeq: number }>(threadId:
     signal.throwIfAborted();
     return page;
   } catch (error) {
-    if (isThreadNotFound(error) || isAccessDenied(error)) reportReadDenied(threadId, signal, error);
+    if (isThreadRevoked(error)) reportReadDenied(threadId, signal, error);
     else if (checkingAccess && !signal.aborted) throw new ThreadAccessRecheckError(error);
     throw error;
   }
@@ -66,7 +66,7 @@ export const threads = {
     } catch (error) {
       // A project mismatch is also a 404 here; only an explicit denial revokes the thread view.
       if (isAccessDenied(error)) reportReadDenied(body.threadId, signal, error);
-      if (error instanceof ApiClientError && (error.status === 401 || error.status === 403 || error.status === 404)) return "unavailable" as const;
+      if (isDetailUnavailable(error)) return "unavailable" as const;
       throw error;
     }
   },
@@ -74,7 +74,7 @@ export const threads = {
     try {
       return await api.runDetails.query({ body }, { signal });
     } catch (error) {
-      if (error instanceof ApiClientError && (error.status === 401 || error.status === 403 || error.status === 404)) return "unavailable" as const;
+      if (isDetailUnavailable(error)) return "unavailable" as const;
       throw error;
     }
   },

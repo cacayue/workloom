@@ -1,3 +1,4 @@
+import { runningRunId } from "@/features/thread/run-activity";
 import { useBreakpoint } from "./use-overlay-focus";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
@@ -405,7 +406,7 @@ function MemberFollowUpPane({
   );
   const steerRunId = selected.status === "running" && view?.status === "ready" &&
     sameSteerTarget &&
-    view.snapshot.thread.activeRun?.runId === selected.boundRunId &&
+    !!selected.boundRunId && runningRunId(view.snapshot.thread) === selected.boundRunId &&
     providers.some(provider => provider.instanceId === activeTarget?.instanceId && provider.supportsSteer)
       ? selected.boundRunId : null;
   const pinned = steerTargets[thread];

@@ -1,3 +1,4 @@
+import { isActiveRunStatus } from "./run-activity";
 import { historyOwner } from "./history-owner";
 import { timelineItemKey, type Attempt, type Run, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { DisplayMessage } from "./message-markdown";
@@ -78,7 +79,7 @@ export function mergeTurn(threadId: string, run: Run, history: {
   reasons: readonly ThreadHistoryReasoning[];
 }, timeline: NonNullable<ThreadSnapshotWithHistory["timelineByRun"]>[string] | undefined, live: ThreadLiveSnapshot | null) {
   const current = live?.threadId === threadId && live.runId === run.id ? live : null;
-  const active = run.status === "queued" || run.status === "running";
+  const active = isActiveRunStatus(run.status);
   const toolEntries = new Map<string, AttributedToolCall>();
   if (history.toolEntries) {
     for (const item of history.toolEntries) toolEntries.set(item.key, item);

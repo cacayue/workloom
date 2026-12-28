@@ -1,4 +1,3 @@
-import { isAccessDenied } from "@/api/member-access";
 import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
@@ -7,9 +6,9 @@ import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type Threa
 import { ThreadAccessRecheckError, checkedHistory, onHistoryDenied, threads } from "./api";
 import { hasThreadGrant, takeThreadGrant } from "./thread-admission";
 import { settleThreadInputFromSnapshot } from "./draft-store";
-import { isThreadNotFound } from "./thread-failure";
+import { isThreadRevoked } from "./thread-failure";
 
-import { clearView, getView, onViewCleared, putView, touchView, useThreadView } from "./thread-store";
+import { clearView, acceptsDetail, getView, onViewCleared, putView, touchView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
 export class ThreadStreamDisconnected extends Error {}
@@ -114,9 +113,11 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       try {
         const value = await (admission ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
-        if (value.thread.id !== id) throw new Error("Unexpected thread snapshot");
-        snapshotReceived(value);
         const previous = current();
+        if (!acceptsDetail(id!, previous, value.thread.id, value.throughSeq, "snapshot")) {
+          throw new Error("Unexpected or outdated thread snapshot");
+        }
+        snapshotReceived(value);
         const target = previous?.settling;
         const targetRun = target ? value.runs.find(r => r.id === target.runId) : undefined;
         const expectHistory = !!target && targetRun?.status !== "failed" && targetRun?.status !== "cancelled" &&
@@ -151,7 +152,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (!signal.aborted && request === session.generation) {
           clearBoard();
           setError({ cause });
-          if (isThreadNotFound(cause) || isAccessDenied(cause)) clearView(id, client);
+          if (isThreadRevoked(cause)) clearView(id, client);
           else if (!(cause instanceof ThreadAccessRecheckError)) retry(read);
         }
       }
@@ -163,7 +164,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (!signal.aborted && generation === session.generation) setDelegationFailure(undefined);
       } catch (cause) {
         if (signal.aborted) return;
-        if (isAccessDenied(cause) || isThreadNotFound(cause)) {
+        if (isThreadRevoked(cause)) {
           setError({ cause });
           clearView(id, client);
           return;
@@ -219,7 +220,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           return;
         }
         if (event.type === "sync.event") {
-          if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
+          if (!acceptsDetail(id!, previous, event.entry.threadId, event.entry.seq, "delta")) return;
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
           if (change.kind === "historyChanged") {
@@ -312,7 +313,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       }, cause => {
         if (signal.aborted || session.generation) return;
         setError({ cause });
-        if (isThreadNotFound(cause) || isAccessDenied(cause)) clearView(id, client);
+        if (isThreadRevoked(cause)) clearView(id, client);
         else if (!(cause instanceof ThreadAccessRecheckError)) retry(read);
       });
     }

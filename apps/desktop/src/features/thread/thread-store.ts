@@ -18,6 +18,12 @@ export function getView(id: string | undefined) {
 export function useThreadView(id: string | undefined) {
   return useQuery<View>({ queryKey: key(id), queryFn: skipToken }, threadViews).data;
 }
+// Full snapshots may enrich the same checkpoint; deltas must advance it.
+export function acceptsDetail(id: string, previous: View | undefined, owner: string, seq: number, kind: "snapshot" | "delta") {
+  const cursor = previous?.snapshot.throughSeq ?? 0;
+  return owner === id && (seq > cursor || (kind === "snapshot" && seq === cursor));
+}
+
 export function currentThread(snapshot: View["snapshot"] | undefined, initialThread: ThreadSummary | undefined) {
   // A cached pre-archive snapshot can have the same timestamp as the index update.
   return initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt ||

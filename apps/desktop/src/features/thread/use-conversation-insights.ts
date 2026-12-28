@@ -1,3 +1,4 @@
+import { useDetailRefresh } from "./use-detail-refresh";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationInsightsPage, ConversationInsightsQuery } from "@workloom/contracts";
 
@@ -46,14 +47,10 @@ export function useConversationInsights({ threadId, projectId }: { threadId: str
       }
     }
   }, [disconnected, projectId, read, revoke, threadId]);
-  useEffect(() => {
-    const controller = new AbortController();
-    void Promise.resolve().then(() => { if (!controller.signal.aborted) void fetchPage(); });
-    return () => {
-      controller.abort();
-      pending.current?.abort();
-    };
-  }, [fetchPage, revision]);
+  useDetailRefresh(revision, fetchPage, signal => {
+    signal.addEventListener("abort", () => pending.current?.abort(), { once: true });
+    return fetchPage();
+  });
   const recording = head?.gaps.includes("recording_pending");
   useEffect(() => {
     if (!recording || status !== "ready" || disconnected || older.length) return;

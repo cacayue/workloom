@@ -1,4 +1,5 @@
-import type { UsageRange, UsageSummaryResponse } from "@workloom/contracts";
+import type { UsageFilter } from "@/api/usage-query";
+import type { UsageSummaryResponse } from "@workloom/contracts";
 import { RefreshCw } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,11 +10,7 @@ import { AccountLimits } from "./usage-limits";
 import { UsageMetrics } from "./usage-metrics";
 import { UsageToolbar } from "./usage-toolbar";
 
-export interface UsageFilter {
-  range: UsageRange;
-  instanceId: string;
-  scope: "global" | "thread";
-}
+export type { UsageFilter } from "@/api/usage-query";
 
 export type UsageView = "costUsd" | "totalTokens" | "limits";
 

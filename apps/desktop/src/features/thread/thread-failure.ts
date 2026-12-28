@@ -1,3 +1,4 @@
+import { isAccessDenied } from "@/api/member-access";
 import { RUNTIME_ERROR_CODES, type ErrorInfo, type RuntimeErrorCode } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
@@ -111,6 +112,15 @@ export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
 export function isSendRejected(error: unknown) {
   return error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500
     && error.status !== 408 && error.errorInfo.code !== RUNTIME_ERROR_CODES.OutcomeUnknown;
+}
+
+// A scoped detail can be missing even when the thread itself remains readable.
+export function isDetailUnavailable(error: unknown) {
+  return isAccessDenied(error) || (error instanceof ApiClientError && error.status === 404);
+}
+
+export function isThreadRevoked(error: unknown) {
+  return isAccessDenied(error) || isThreadNotFound(error);
 }
 
 export function isThreadNotFound(error: unknown) {
