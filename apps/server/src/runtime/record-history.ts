@@ -29,6 +29,7 @@ export function recordedHistory(store: ConversationStore, snapshot: Omit<ThreadS
     for (const row of rows) {
       if (row.attemptId !== attempt.id || row.integrity === "conflict") continue;
       events.push({ at: row.startedAt, message: { attemptId: attempt.id, messageId: row.id, role: "assistant", providerTurnId,
+        source: row.source, ...(row.importBatch && { importBatch: row.importBatch }),
         text: row.body, revision: row.version, complete: row.integrity === "confirmed", stage: row.kind } });
     }
     messages.push(...events.sort((a,b) => a.at.localeCompare(b.at)).map(entry => entry.message));

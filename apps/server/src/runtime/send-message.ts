@@ -1,7 +1,8 @@
 import { begin, observe } from "../shared/measurement-context.ts";
 import { admit, rejectionCode, replayReceipt } from "./send-measurement.ts";
 import { matchReceipt } from "../shared/send-receipt.ts";
-import { executionTargetKey, normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
+import type { AttachmentStore } from "./attachment-store.ts";
+import { executionTargetKey, normalizeDeliveryMode } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
@@ -45,7 +46,7 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
 export function createSendMessageUseCase(deps: {
   deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal, attachments?: SendCommandInput["attachments"], fragments?: SendCommandInput["promptFragments"]) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
-  claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
+  claim?: AttachmentStore["claim"];
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
@@ -77,15 +78,18 @@ export function createSendMessageUseCase(deps: {
     };
     const existing = checkAdmission();
     if (existing) return existing;
+    let claimed: Awaited<ReturnType<AttachmentStore["claim"]>> | undefined;
     let workspace: Awaited<ReturnType<typeof deps.prepare>>;
     try {
       workspace = await deps.prepare(command);
-      if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
+      if (command.attachments?.length) claimed = await deps.claim?.(command.threadId, command.attachments);
     } catch (error) {
       const concurrent = replay();
       if (concurrent) return concurrent;
       throw error;
     }
+    using batch = claimed;
+    if (batch) command = { ...command, attachments: batch.refs };
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
     await deps.authorizeThreadAccess(command.scope, command.threadId);

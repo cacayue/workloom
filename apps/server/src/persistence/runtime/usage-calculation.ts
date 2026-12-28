@@ -121,9 +121,25 @@ export function calculateUsage(rows: readonly Observation[]) {
   // Pi prices individual responses. The session receipt measures tokens but cannot prove a billing source.
   const responses = rows.filter(r => r.source === "pi_response" && r.kind === "last");
   const charges = samples.length ? counters.slice(-samples.length).filter(r => r.source !== "pi_session_stats") : [];
-  const costs = prices(responses.length ? responses : charges, counters[0]?.baseline ?? null);
+  // A later recovery above the baseline cannot repair an intervening price reset.
+  const baseline = counters[0]?.baseline ?? null;
+  let priorCost = baseline?.costUsd;
+  const invalidInterval = counters.some(row => {
+    if (row.scope !== "thread") return false;
+    const end = row.counters?.costUsd;
+    if (priorCost == null || end == null || end < priorCost ||
+        (row.baseline && row.baseline.costUsd !== baseline?.costUsd) ||
+        row.usage.costSource !== counters[0]?.usage.costSource) return true;
+    priorCost = end;
+    return false;
+  });
+  const billable = responses.length
+    ? responses.filter(row => row.scope === "response" && row.eventId && !issues.has("session_changed"))
+    : invalidInterval ? [] : charges;
+  const costs = prices(billable, baseline);
+  if (responses.length && billable.length !== responses.length) costs.hasUnknown = true;
   const { reportedUsd, estimatedUsd, estimateBases } = costs;
-  const costUsd = reportedUsd !== null && estimatedUsd !== null ? null : reportedUsd ?? estimatedUsd;
+  const costUsd = costs.hasUnknown || (reportedUsd !== null && estimatedUsd !== null) ? null : reportedUsd ?? estimatedUsd;
   const cacheModes = new Set(counters.map(r => r.usage.cacheIncludedInInput));
   const usage: AttemptUsage = {
     status: !samples.length && reportedUsd === null && estimatedUsd === null ? "unknown"

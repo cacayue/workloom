@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import type { ThreadHistoryEntry, ThreadProviderBinding } from "@workloom/contracts";
+import type { HistoryImportCommand, ThreadHistoryEntry, ThreadProviderBinding } from "@workloom/contracts";
 import type { ProviderThreadSnapshot } from "@workloom/provider-core";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import type { HistoryImports, ImportJob } from "../../shared/ports/history-import.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import { withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
+import { withReadTx, withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
 import { attempts, conversationDeletions, conversationImportBlocks as blocks, conversationImports as jobs,
   conversationMessages as messages, conversationTools as tools, externalMessages, runs, threadEvents, threads, threadProviderBindings as bindings } from "./schema.ts";
 import { writeMessage, writeTool } from "./conversation-store.ts";
@@ -113,23 +113,26 @@ function importExternal(tx: WriteTxDb, job: ImportJob, snapshot: ProviderThreadS
   return { imported, conflicts, issue: conflicts ? "identity_conflict" : !snapshot.messages.length ? "missing_turn" : partial ? "partial_history" : null };
 }
 
-function readExternal(db: SqliteDb, threadId: string): ThreadHistoryEntry[] {
+function readImports(db: SqliteDb, threadId: string) {
   const result: ThreadHistoryEntry[] = [];
-  const rows = db.select().from(jobs).where(and(eq(jobs.threadId, threadId),
-    eq(jobs.external, true), eq(jobs.state, "completed"))).orderBy(sql`rowid`).all();
+  const batches = [];
+  const rows = db.select().from(jobs).where(eq(jobs.threadId, threadId)).orderBy(sql`rowid`).all();
   for (const job of rows) {
     if (requireThread(db, threadId, job).projectId !== job.projectId) continue;
+    const { threadId: _thread, projectId: _project, ...batch } = job;
+    batches.push(batch);
+    if (!job.external || job.state !== "completed") continue;
     const values = db.select().from(externalMessages).where(eq(externalMessages.batch, job.id)).orderBy(sql`rowid`).all();
     if (!values.length) continue;
     const { instanceId, providerThreadId } = job;
     result.push({ binding: { instanceId, providerThreadId }, status: "available", value: {
       threadId, providerThreadId, capturedAt: values[0]!.capturedAt, title: null, latestTurn: null, toolCalls: [], pendingRequests: [],
       messages: values.map(({ turn, id, role, stage, complete, body }) => ({
-        providerTurnId: turn, messageId: id, role, stage, complete, text: body, revision: 1,
+        source: "external", importBatch: job.id, providerTurnId: turn, messageId: id, role, stage, complete, text: body, revision: 1,
       })),
     } });
   }
-  return result;
+  return { entries: result, batches };
 }
 
 function rollback(tx: WriteTxDb, job: ImportJob) {
@@ -151,16 +154,26 @@ function rollback(tx: WriteTxDb, job: ImportJob) {
   appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, new Date().toISOString());
 }
 
+function lookupBatch(db: SqliteDb, threadId: string, command: HistoryImportCommand) {
+  const { instanceId, providerThreadId, batchId } = command;
+  const { projectId } = requireThread(db, threadId, command);
+  const current = db.select().from(jobs).where(and(eq(jobs.threadId, threadId), eq(jobs.instanceId, instanceId),
+    eq(jobs.providerThreadId, providerThreadId), batchId ? eq(jobs.id, batchId) : undefined)).orderBy(desc(sql`rowid`)).get();
+  if (batchId && !current || current && current.projectId !== projectId) throw new RuntimeError("Thread:NotFound");
+  return { projectId, current };
+}
+
 export function createHistoryImports(db: SqliteDb): HistoryImports {
   return {
-    external: threadId => readExternal(db, threadId),
+    history: threadId => withReadTx(db.$client, () => readImports(db, threadId)),
     pending: () => db.select().from(jobs).where(inArray(jobs.state, ["pending", "reading"])).orderBy(sql`rowid`).all(),
-    command: (threadId, command) => withWriteTx(db, tx => {
+    command: (threadId, command) => command.action === "status" ? withReadTx(db.$client, () => {
+      const { current } = lookupBatch(db, threadId, command);
+      if (!current) throw new RuntimeError("Thread:NotFound");
+      return current;
+    }) : withWriteTx(db, tx => {
       const { action, instanceId, providerThreadId, batchId } = command;
-      const { projectId } = requireThread(tx, threadId, command);
-      const current = tx.select().from(jobs).where(and(eq(jobs.threadId, threadId), eq(jobs.instanceId, instanceId),
-        eq(jobs.providerThreadId, providerThreadId), batchId ? eq(jobs.id, batchId) : undefined)).orderBy(desc(sql`rowid`)).get();
-      if (batchId && !current || current && current.projectId !== projectId) throw new RuntimeError("Thread:NotFound");
+      const { projectId, current } = lookupBatch(tx, threadId, command);
       if (action === "start" || action === "external") {
         if (current && (batchId || ["reading", "pending", "paused"].includes(current.state))) return current;
         const job = tx.insert(jobs).values({ id: randomUUID(), threadId, instanceId, providerThreadId, projectId,
@@ -169,7 +182,7 @@ export function createHistoryImports(db: SqliteDb): HistoryImports {
         return job;
       }
       if (!current) throw new RuntimeError("Thread:NotFound");
-      if (action === "status" || current.state === "rolled_back") return current;
+      if (current.state === "rolled_back") return current;
       if (action === "rollback") rollback(tx, current);
       if (action === "pause" && !["pending", "reading"].includes(current.state)) return current;
       if (action === "resume" && !["failed", "paused"].includes(current.state)) return current;

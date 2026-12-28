@@ -27,7 +27,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 - **结构化片段单真值与 v15 结构化存储**：`send` / `launch` / `queueAction(edit)` 传入 `promptFragments` 时须经 [validatePromptFragmentsConsistency](../../../../packages/contracts/src/runtime/prompt-fragments.ts) 与正文、`references`、`executionMentions` 严格一致，并直接持久化于自 v15 引入的 `thread_inputs` 结构化列（`prompt_fragments_json`、`execution_mentions_json`、`main_preset_json`，不再借用 `systemMarkerRecorded` 系统事件标记）。`queueAction(edit)` 省略 `promptFragments` 时仅允许在正文、`references` 与 `executionMentions` 均未改变（例如仅改附件/模型/策略）时沿用原结构化片段；若修改了正文或引用/点名却未提供同步后的 `promptFragments`，直接拒绝 409 `Runtime:QueueConflict`（已移除猜测式片段调和）。无结构化片段的历史旧记录保持无片段降级读回。[快照读库](../persistence/runtime/thread-read-store.ts)、[增量水合](../persistence/runtime/thread-event-source.ts)与[历史展开](../persistence/runtime/thread-history.ts)直接从 `thread_inputs` 结构化列投影 `promptFragments`、`executionMentions` 与 `mainPreset`。
 - **恢复显示**：索引流提示列表变化，单线程流按自己的游标补读。序号缺口、重同步要求或载荷无法还原时，[桌面分别重取父子快照](../../../desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)。正常退出以最后生效的「重启后自动续跑」为准。关闭时立即收尾并暂停未派发的保留项；开启时将判定留给下次启动。Host 重启另按[续跑条件](../../../../docs/decisions/0017-optional-restart-continuation.md)判断，不从断线事件发命令。
 
-[附件](attachment-store.ts)上传临时文件完成后进入 pending，claim 时校验归属并生成线程副本。清扫按修改时间处理超过一小时的残片或孤儿副本、超过一天的待绑定文件；存活线程的副本不按此期限删除。上传成功不是输入已受理。
+[附件](attachment-store.ts)上传临时文件完成后进入 pending，claim 时校验归属并生成线程副本。首发、续发和队列编辑分别持有在途附件，释放时按已提交输入核对副本；启动及周期清扫也核对存活线程，无引用且无持有者才回收。无法核对时保留。残片和待绑定文件的期限分别为一小时和一天。上传成功不是输入已受理。
 
 **删除与恢复**：归档和收尾不清正文。删除命令先在[受理事务](../persistence/runtime/workspace-store.ts)封锁本线程和所属子线程、使相关引用失效，再回收执行、移除附件和可识别记录。清理中断仍拒读；重启时先重试清理，无法完成时保持隔离。既有排队引用保留来源不可用的缺口，不能据此重读原文。
 

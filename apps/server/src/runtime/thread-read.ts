@@ -70,8 +70,10 @@ export function createThreadRead(
       const history: ThreadHistoryEntry[] = historyBindings.map(binding =>
         (store.records && recordedHistory(store.records, snapshot, binding)) ??
         { binding, status: "unavailable", message: "Local history unavailable" });
-      history.push(...store.imports?.external(threadId) ?? []);
-      return { ...snapshot, ...pendingState(), history };
+      const imports = store.imports?.history(threadId);
+      if (imports) history.push(...imports.entries);
+      return { ...snapshot, ...pendingState(), history,
+        ...(imports?.batches.length && { importBatches: imports.batches }) };
     },
   };
 }

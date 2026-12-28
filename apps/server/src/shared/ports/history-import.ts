@@ -8,7 +8,7 @@ export interface ImportJob extends HistoryImportStatus, ThreadProviderBinding {
 
 export interface HistoryImports {
   pending(): readonly ImportJob[];
-  external(threadId: string): readonly ThreadHistoryEntry[];
+  history(threadId: string): { entries: ThreadHistoryEntry[]; batches: Omit<ImportJob, "threadId" | "projectId">[] };
   command(threadId: string, command: HistoryImportCommand): ImportJob;
   claim(job: ImportJob): { cwd?: string } | null;
   fail(job: ImportJob, issue: string): void;

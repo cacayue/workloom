@@ -125,7 +125,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
   return Effect.gen(function* () {
     const { board, insights, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, listSnapshots, composer, readHistory: readImportHistory } = yield* ProviderRegistry;
-    const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds, id => authorizeLocalRead(id));
+    const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds, id => authorizeLocalRead(id), commands.attachmentIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
     // Git mutations exclude run admission through the DB commit; unrelated admissions can overlap.
@@ -354,6 +354,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       yield* Effect.tryPromise(() => finishDeletion(id)).pipe(
         Effect.catch(() => Effect.logError("会话清理未完成，已隔离，重启或再次删除时重试", { threadId: id })));
     }
+    yield* Effect.tryPromise(() => attachments.sweep()).pipe(Effect.catch(() => Effect.logWarning("附件清扫未完成")));
     const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
     const threadCounts = (id: ThreadId) => {
       let pendingRequestCount = executor.listPendingRequests(id).length;
@@ -1315,7 +1316,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             action = { ...action, selection: validated };
           }
         }
-        if (action.kind === "edit" && action.attachments?.length) action = { ...action, attachments: await attachments.claim(threadId, action.attachments) };
+        using batch = action.kind === "edit" && action.attachments?.length
+          ? await attachments.claim(threadId, action.attachments) : undefined;
+        if (batch && action.kind === "edit") action = { ...action, attachments: batch.refs };
         const prompt = store.mutateInput(threadId, inputId, action, target, now(), resolvedMentions);
         try {
           if (action.kind === "promote_to_steer" && target) {

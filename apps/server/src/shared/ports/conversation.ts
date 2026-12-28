@@ -6,6 +6,7 @@ export interface MessageRecord {
   threadId: string;
   turn: string;
   nativeId: string;
+  importBatch?: string | null;
   kind: "plan" | "process" | "answer" | "unknown";
   integrity: "partial" | "confirmed" | "conflict";
   version: number;
