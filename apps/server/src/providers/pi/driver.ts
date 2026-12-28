@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolveExecutable } from "../executable-identity.ts";
 import { generateConfiguration } from "./configuration.ts";
+import { instanceProbeTimeoutMs } from "../probe-timeout.ts";
 import { discover } from "./models.ts";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
@@ -17,7 +18,7 @@ import {
   type ProviderDriver,
 } from "@workloom/provider-core";
 import type { ResolveTools } from "./orchestration-extension.ts";
-import { connect, list, record, task, type Launch, type Rpc } from "./rpc.ts";
+import { connect, failure, list, record, task, type Launch, type Rpc } from "./rpc.ts";
 import { executionModes, openSession, readLocalHistory } from "./session.ts";
 
 export const capabilities: ProviderCapabilities = {
@@ -136,7 +137,7 @@ export function piDriver(spawner: Launch["spawner"], resolveTools: ResolveTools)
             const executable = yield* Effect.promise(() => resolveExecutable(launch.binary, launch.env.PATH ?? process.env.PATH ?? "", host.paths.cwd));
             const rpc = yield* connect(launch, host.paths.cwd, "read-only");
             const models = yield* task(() => discover(rpc));
-            last = {
+            return {
               ...initial,
               ...(executable && { executablePath: executable.file }),
               installed: true,
@@ -144,10 +145,15 @@ export function piDriver(spawner: Launch["spawner"], resolveTools: ResolveTools)
               checkedAt: new Date().toISOString(),
               status: models.length ? "ready" : "warning",
               message: "在 Pi 中使用 /login 配置认证，实际连接以模型请求为准。",
-            };
-            return last;
+            } satisfies ServerProvider;
           }),
         ).pipe(
+          // The first check owns the snapshot permit even when a manual refresh stops waiting.
+          Effect.timeoutOrElse({
+            duration: instanceProbeTimeoutMs(),
+            orElse: () => Effect.fail(failure("Provider status probe timed out.")),
+          }),
+          Effect.tap((snapshot) => Effect.sync(() => { last = snapshot; })),
           Effect.catch((error) =>
             Effect.succeed<ServerProvider>({
               ...last,
