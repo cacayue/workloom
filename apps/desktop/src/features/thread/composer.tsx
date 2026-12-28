@@ -60,6 +60,13 @@ function needsProviderSetup(providers: readonly ServerProvider[], loading: boole
     !providers.some(item => readyModels(item).length);
 }
 
+export function ModelListRecovery({ retry }: { retry: () => void }) {
+  const { t } = useTranslation("workbench");
+  return <div role="alert" className="flex items-center justify-between gap-2 bg-surface px-3 py-2 text-xs text-secondary">
+    {t("pickerLoadFailed")}<Button size="sm" variant="outline" onClick={retry}>{t("usageRetry")}</Button>
+  </div>;
+}
+
 export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
   emptyLabel?: string | undefined;
   returnFocusTarget?: (() => ComposerFocusHandle | null) | undefined;
@@ -667,7 +674,13 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
     </Tooltip>
   ) : undefined;
 
+  const retryList = picker.capabilities.retry;
   return <>
+    {retryList && !picker.open && !picker.loading && picker.providers.length === 0 &&
+      <ModelListRecovery retry={() => {
+        retryList();
+        resolvedEditorRef.current?.focus();
+      }} />}
     <TiptapComposer {...editor}
       editorRef={resolvedEditorRef}
       footerLeft={<>{teamButton}{inputFeedback}</>}
