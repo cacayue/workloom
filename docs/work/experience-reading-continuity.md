@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: open
+status: verifying
 ---
 
 # 阅读、退出与返回后接着做
@@ -21,4 +21,8 @@ status: open
 
 ## 验收证据
 
-基线与候选分别记录。
+- 06：f964ab50 首选第 100 个文件，首行落到视口外。f948bfae 首次有效选择仅取一次，136.4 ms 后首行在 y238–258（可读区 y152–900）；延迟返回不拉回主动滚离的位置。分支为空不再声称工作区无改动。乙只验到回到第二轮待批，未做决定。最密长文基线仍有 1,929 / 1,921 ms 长任务。
+- 09：f948bfae 冷开早按 Esc 可取消，热开设置返回却丢失阅读选区。83215d1f 原生甲设置部分复验，首次和热开后第 54、55 段仍选中，scrollTop 1775；Host build 1e88e05c-cc0e-4883-ade6-7c8c4114fed6。
+- 08：真实 Host 复现子项退出误弃和 PUT 成功丢回执后可重复创建。仅设计候选：ConfigurationAssistant / GuardPreset、GuardCrew、UnknownSave。子项放弃保留父组；未确认时禁止再建，同名不推断成功。保护不解决同窗查资料，临时收起需另评。
+- 10：空缓存模型读取失败时只显示无就绪模型，需展开菜单重试。Model Picker / EmptyCacheRecovery 在原稿旁显示原因与重试，Story 可从 D22 续写 D22x。未接真实查询。
+- 以上 Story 以 341491c8 为评审版本。签字前不接正式入口。保留分版证据，不将甲、乙片段拼成四条同版联验，不把模拟恢复计为 Host 通过。隔离验收原始记录在本机 experience-20261227/phase-2-build。
