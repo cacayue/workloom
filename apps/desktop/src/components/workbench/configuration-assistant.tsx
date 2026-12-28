@@ -49,7 +49,8 @@ export function useAssistantDraft(initial = "") {
   return { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval, reset };
 }
 
-export function ConfigurationAssistant({ requestScope, session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+export function ConfigurationAssistant({ suspended, requestScope, session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+  suspended?: boolean;
   requestScope?: string;
   session?: ReturnType<typeof useAssistantDraft> | undefined;
   embedded?: boolean; children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
@@ -132,6 +133,7 @@ export function ConfigurationAssistant({ requestScope, session, children, embedd
     }
   }
   useEffect(() => {
+    if (suspended) return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.isComposing || event.keyCode === 229 || (embedded && !open)) return;
@@ -146,7 +148,7 @@ export function ConfigurationAssistant({ requestScope, session, children, embedd
     }
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
-  }, [open, exit, embedded]);
+  }, [open, exit, embedded, suspended]);
   return <div data-configuration={embedded || undefined} className={embedded ? "flex min-h-0 flex-1 flex-col text-sm" : "grid h-dvh place-items-center bg-subtle p-2 text-sm text-primary"}>
     <section className={embedded ? "flex min-h-0 flex-1 flex-col" : "flex h-full max-h-[760px] w-full min-w-0 max-w-[1100px] flex-col overflow-hidden rounded-xl border border-hairline bg-surface"}>
       <header className="flex items-center justify-between border-b border-hairline px-5 py-3">
