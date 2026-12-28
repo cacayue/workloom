@@ -87,6 +87,8 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const suppressFinalFocusRef = useRef(false);
   const selectionCommittedRef = useRef(false);
   const openedFromEditorRef = useRef(false);
@@ -171,6 +173,10 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
           suppressFinalFocusRef.current = true;
         } else if (shouldRestoreEditor) {
           restoreEditorFocus();
+        } else if (eventDetails.reason === "escape-key") {
+          // Let the next Tab move from the trigger, never through the closing menu.
+          trigger.current?.focus({ preventScroll: true });
+          suppressFinalFocusRef.current = true;
         } else {
           suppressFinalFocusRef.current = false;
         }
@@ -178,6 +184,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
       setOpen(value);
     }}>
       <Popover.Trigger
+        ref={trigger}
         disabled={disabled}
         onPointerDown={() => {
           if (!open) openedFromEditorRef.current = Boolean(returnFocusTarget?.()?.contains(document.activeElement));
@@ -214,11 +221,14 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
             `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => Number(favorite(b.slug)) - Number(favorite(a.slug))) : [];
           return <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
           <Popover.Popup
+            ref={popup}
             initialFocus={input}
             finalFocus={() => {
               const suppress = suppressFinalFocusRef.current;
               suppressFinalFocusRef.current = false;
-              return !suppress;
+              // Never take focus from a control chosen during the exit animation.
+              const active = document.activeElement;
+              return !suppress && (active === document.body || popup.current?.contains(active));
             }}
             className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}
           >
