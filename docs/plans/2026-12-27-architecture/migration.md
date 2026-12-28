@@ -6,7 +6,7 @@
 
 ## P0 交接
 
-以[基线清单](baseline.md)确认的干净提交为起点。4cdfecde 是研究坐标，不含未提交的快捷键、成员阅读、右栏、Diff、设置等体验改动。按实际合入版本更新路径和预期，未纳入的并行工作由原负责人保留，不在本切片复制或覆盖。保留 4cdfecde 的离线用量入口和 e1c2303a 的工作树目录编辑行为：错误消退时输入区不自动折叠。
+以[基线清单](baseline.md)确认的干净提交为起点。4cdfecde 是原研究坐标，998655e3 是普查坐标；用获准提交核快捷键、成员阅读、右栏、Diff、设置及工具链的真实差异。并行工作由原负责人交接，不复制或覆盖。保留 4cdfecde 的离线用量入口和 e1c2303a 的工作树目录编辑行为：错误消退时输入区不自动折叠。
 
 ## 依赖与文件去向
 
@@ -16,6 +16,10 @@
 
 | 批次 | 现有文件 | 目标、调用方和撤旧条件 |
 |---|---|---|
+| P0 发行/H | apps/desktop/README.md 所引指引、H shared/runtime-paths.ts、persistence/host-state-db.ts、persistence/runtime/deletion-evidence.ts | A29/A30/A34 先核真实目录、身份和删后恢复。发行负责人另行修订适用版本指引，按新指引在隔离副本重演 |
+| P0 H/E | H transport/http/http-server.ts、transport/http/error-mapper.ts、transport/run-details/server.ts、E host.mts | 私有读、参数错误、旧端点和监督策略按[入口例外](contracts.md#入口例外由谁核对)核对；发现差异单独裁决，不夹进工具切换 |
+| P3.1a H | runtime/attempt-control.ts、persistence/runtime/execution-store.ts 的 recordRequestDecision、shared/ports/runtime-stores.ts | 先沿原控制入口补答复意图和对账，保留锁内复核，原生成功不重答。未决请求有安全读法才交接控制文件 |
+| P3.2a H | runtime/runtime-host.ts 的 createFork、providers/codex/codex-adapter.ts、persistence/runtime/workspace-store.ts 的 recordFork | 先记录身份再发起；按[两种外部动作](state-and-recovery.md#两种外部动作各自对账)接回或留未知。保留进程内合并在途请求，不以此替代持久身份 |
 | P1.1 H | host-program.ts、providers/pi/driver.ts | 组合根向 Pi 工厂注入只读工具定义解析器。核对 shared/ports/session-mount.ts、runtime/run-dispatch.ts 和 runtime/session-entry.ts 的就绪、选角、签发与绑定顺序；不改替代驱动的注册方式 |
 | P1.1 H | mcp/orchestration-tools.ts、mcp/mcp-session-registry.ts、mcp/orchestration-mcp-server.ts、mcp/orchestration-handlers.ts | 角色定义同源，注册表绑定会话。检查 Run 查询、board、线程读取等前置分支和剩余 parent 守卫，名单不代替对象授权。按下文对照后才撤各自的选择表 |
 | P1.1 H | providers/pi/session.ts、providers/pi/rpc.ts、providers/pi/orchestration-extension.ts | 按已签发挂载生成扩展，不从 parent 清单二次过滤。与 MCP 的角色、顺序、说明、参数一致；旧驱动不改公开类型 |
@@ -23,17 +27,27 @@
 | P1.2 D | components/ui/command-palette.tsx、components/workbench/add-project-palette.tsx、components/workbench/add-project-palette-views.tsx | 核现有项目命令面板的选择、取消、回焦与菜单互斥；同一操作只触发一次，不假定已有全局命令搜索 |
 | P1.3 H | providers/driver-registry.ts、providers/provider-registry.ts、runtime/attempt-control.ts、providers/provider-host.ts | 保留注册，驱动声明导入范围与原生请求失效，Host 核目录、实例兼容和当前权限。登录与可用性分开；同名替换不误接旧会话 |
 | P1.3 H | providers/antigravity/runtime.ts、mcp/mcp-session-registry.ts | 历史静态前缀迁至共享只读定义，注册与解析各自引用；核旧前缀只精确去掉一次、相似用户正文保留，验证驱动不再反向依赖 MCP 实现 |
-| P2.1 D | api/query-client.ts、features/thread/thread-store.ts、features/thread/thread-index.ts、features/thread/use-thread-stream.ts | 单一事实缓存，索引与详情各持游标。列表、详情、成员视图切换后撤摘要镜像，不合并流序号 |
+| P1.3 H | settings/settings-service.ts、providers/codex/_internal/editable-config.ts、transport/http/routers.ts | A20 先查显式 resolver 与缺省调用。由装配点提供驱动声明，保留无显式参数的旧行为。无驱动、环境锁、掩码回填及外部调用等价后才撤设置层对 Codex 私有实现的依赖 |
+| P1.3 H | providers/antigravity/paths.ts、providers/antigravity/runtime.ts、packages/provider-core/src/session/session-runtime.ts | 绑定只在同实例、原生身份、线程与真实目录一致时复用。写入中断或占位残留拒绝猜测；可选旧 events 仍有消费者则不撤 |
+| P2.1 D | api/query-client.ts、features/thread/thread-store.ts、features/thread/thread-index.ts、features/thread/use-thread-stream.ts | 统一快照与流的接收条件，保留列表摘要和详情投影，各持游标。仅撤重复写同一事实的路径，不合并流序号 |
 | P2.1 D | features/thread/draft-store.ts、stores/right-panel-store.ts | 保留草稿权威，右栏只记对象引用、版本和位置。旧草稿可读再撤旧键 |
 | P2.2 D | features/thread/Threads.tsx、components/workbench/delegation-workbench.tsx、components/workbench/workbench-shell.tsx | 抽 conversation/ConversationPane 供主辅位复用。保留成员专用权限与操作，旧视口在签字和实机复验后退役 |
 | P2.2 D | features/inspector/inspector-panel.tsx、features/inspector/diff-tab-view.tsx、components/workbench/use-overlay-focus.ts | 检视、返回按版本恢复行号，不跨对象继承选区；差异与文件、运行与洞察、底稿与成果三类内容按需切换 |
 | P2.2 D | features/thread/composer.tsx、components/workbench/crew-modal.tsx、components/workbench/workbench-settings.tsx、features/usage/usage-dialog.tsx | 输入区保留角色和团队直选。用量从全局入口直达，不塞入线程右栏；保留线程筛选 |
-| P3.1 H | runtime/runtime-host.ts、runtime/run-dispatch.ts、runtime/attempt-control.ts、persistence/runtime/execution-store.ts | 按用例提取 core/execution；原 Host 只接线。先切受理，再切控制，最后结算；读者都改用同一事实才撤转发 |
-| P3.2 H/D | H runtime/message-recording.ts、runtime/attachment-store.ts、runtime/history-import.ts、persistence/runtime/thread-read-store.ts；D features/thread/history-import.tsx | core/history 管正文、批次和来源；界面按本地批次重开。原文件、旧版导入和库外删除证据都可核验前不删兼容读取 |
-| P3.2 H | persistence/runtime/conversation-store.ts、persistence/runtime/import-store.ts、persistence/runtime/deletion-evidence.ts | 原文、批次和库外证据按恢复合同验收；撤旧条件见下文 |
+| P3.1b H | runtime/runtime-host.ts、runtime/run-dispatch.ts、persistence/runtime/queue-store.ts、persistence/runtime/execution-store.ts | 承接 a 段结果，按受理、认领、派发和结算逐个收拢重复判定。保留调用者各自的授权、写锁和错误解释；没有独立用例就不新建 core/execution 层 |
+| P3.1b H | providers/provider-registry.ts、runtime/policy-resolver.ts、runtime/permission-policy.ts | A22 只共享模式缺省值和能力包含判断。取目标、委派预检、实际认领各自重算；不合并错误转换与主体上限 |
+| P3.1b H | host-program.ts 的游标、persistence/runtime/conversation-store.ts、transport/http/http-server.ts | A35 对照删除、清理中与恢复后 SSE 游标和快照。优先共用可见性判定，不牺牲订阅前授权；若同库作用域不成立则分别读取 |
+| P3.2b H | runtime/launch-thread.ts、runtime/send-message.ts、runtime/runtime-host.ts 的队列编辑、runtime/attachment-store.ts | A03 三个入口分开核对认领失败、存活线程孤件与并发引用。回收不依赖线程已消失 |
+| P3.2b H/D | H runtime/message-recording.ts、runtime/history-import.ts、persistence/runtime/thread-read-store.ts；D features/thread/history-import.tsx | 由现有历史用例管理正文、批次和来源；界面按本地批次重开。原文件、旧版导入和库外删除证据都可核验前不删兼容读取 |
+| P3.2b H | transport/http/routers.ts、persistence/runtime/usage-report.ts、persistence/runtime/usage-calculation.ts、runtime/thread-title.ts、settings/storage.ts | 报表组装按 A26/A55 迁入用量用例；A62 仅核可选动作的失败分类，诊断不能改变业务结果 |
+| P3.2b H | persistence/runtime/conversation-store.ts、persistence/runtime/import-store.ts、persistence/runtime/deletion-evidence.ts | 原文、批次和库外证据按恢复合同验收；撤旧条件见下文 |
 | P4 H | runtime/orchestration-facade.ts | 复用 P1.1 的静态装配。只把可停用新增操作交给功能模块，受管分类、成员写锁和历史读取常驻 |
 
-host-program.ts 的工具接线由 P1.1 负责。P3.1 只核对下述读取器复用条件，P4 只消费已验收的装配接口。后续若确需改动组合根，先由前一切片交接文件写权，再单独确认范围。
+### 文件交接而非并行覆盖
+
+- **恢复线**：P3.1a 先交接决策存储和迁移顺序，再由 P3.2a 处理分叉。runtime-host.ts 依次由 P3.2a、P3.1b、P3.2b 负责；同一主库迁移序列一次只有一个写入方。先核实际调用方和现有迁移位置，不预建通用操作日志。
+- **装配与控制**：host-program.ts 的工具接线归 P1.1；P1.3 接手已签发接口，并在 P3.1a 交接 attempt-control.ts 后处理品牌错误。P3.1b 先比对读取器；确需再改组合根时重新交接。P4 只消费已验收接口。
+- **桌面**：P1.2、P2.1、P2.2 依次交接 workbench-shell.tsx 及相关订阅。输入、停止、右栏和焦点先核[体验专项](../2026-12-27-experience/PLAN.md)及已采用候选；同一用户行为只验收一次，同文件不得两边同时改。交接记录包含版本、仍在使用的旧路径、失败反例和最后可退版本。
 
 ## 哪些重复判断可以撤
 
@@ -42,6 +56,13 @@ host-program.ts 的工具接线由 P1.1 负责。P3.1 只核对下述读取器�
 - **P2.1**：主对话与成员共用活跃 Run 判定、恢复失败分类；详情请求复用刷新订阅和不可用分类，项目错配的 404 不等同撤销整个线程。核 D features/thread/ 下 use-conversation-controller.ts、use-run-review-page.ts、use-conversation-insights.ts、thread-index.ts；用量查询统一持有缓存键，索引只通知失效。
 - **P3.1**：H runtime/runtime-host.ts 与 persistence/runtime/execution-store.ts 对照队首，候选 matchesSteerContext、selectResumeCandidate 只复用判定，锁内认领仍须重核，不能把已取消 A 的许可传给 B。核 [send-eligibility.ts](../../../packages/contracts/src/runtime/send-eligibility.ts)，保留送达未知优先于取消、模式缺省与包含判断；本机和委派授权结果仍分开。H host-program.ts 与 persistence/runtime/sqlite-runtime-stores.ts 只有在库、作用域和生命周期一致时才合用 ThreadReadStore，不计为减少连接。
 - **P3.2**：H transport/http/routers.ts 的用量投影下移到用量用例，trace 不随报表停用；核 persistence/runtime/ 下 usage-report.ts 与 usage-calculation.ts 的混合金额，实报与估算不能强加，旧摘要无观测不作零。涉及新行为须另核权。
+
+## 需要补齐的切换条件
+
+- **驱动错误与绑定（A19/A27/A52）。** 按 Codex、Pi、Antigravity 分别核登录、探测、导入与绑定。驱动报告确定的原生请求失效；Host 仍管理过期、权限和请求归属。暂时拒绝、超时不能按确定失效移除请求。Antigravity 绑定文件独占创建，首次写入中断、内容冲突或外部已建但本地未知时保留现场，只有身份可核才恢复。未声明的历史对象按 P0 单列。
+- **桌面编辑与恢复（A16/A28/A39/A40/A66）。** 首发、续发、编辑队列分别冻结修订；回执只结算原稿。停止中、已请求和已终止按线程与 Run 匹配，快照过期不覆盖新运行。主辅位共用失败分类，各自刷新。保留右栏按更新顺序至多 30 个线程的现状作为对照；第 31 个只淘汰检视位置，不触碰对话草稿。旧 v1 键按合法对象迁入，过期、换版或失权不恢复旧内容。本地存储拒绝时保留内存稿，明确未保存，允许原位重试；审批秘密从入口排除。
+- **费用口径（A26/A55）。** 用量用例区分逐次流量、累计快照、会话成本和旧摘要。仅同来源、同币种、同范围且不重叠的可加观测才合计。连续累计值只在同一计数范围、有可靠前值且未回退时取差。会话原币金额逐条保留，不并入美元、不重复累加。实报和估算分栏，无法给出可比总价时返回未知。新增对外字段或改变合计语义由产品另批。
+- **失败诊断（A62）。** 标题生成失败保留摘录，目录失败沿用 missing / unavailable。若现有观测无法区分用户可恢复的原因，建议在现有诊断出口仅记录操作类别、失败类别及计数。禁止正文、完整路径或原始异常；不为诊断重试或另建遥测系统。
 
 ## 最小用例合同
 
@@ -68,6 +89,6 @@ P3.2 以已批准的 [ADR 0036](../../decisions/0036-conversation-records.md) �
 
 旧读法逐项退役：P1.3 在 shared/host-context-blocks.ts 保留旧引用前缀和退役授权块的识别；P2.1 保留仅 ID 草稿的不可重放语义；P3.1 保留旧点名标记、v0 连续性记录及 runtime/__tests__/run-details.test.ts 的三参数运行查询调用；P3.2 保留旧用量摘要。数据格式须有旧样本读回、迁移覆盖及恢复验证，函数签名须证明调用方全部切换；否则保留对应读者。见[恢复合同](state-and-recovery.md)。
 
-首批不改库。若后续需要新字段，按现有迁移链先扩后收；在隔离副本保留主库一致快照、附件、版本及库外删除证据。核验外键、历史分页、旧摘要、导入版本、未确认尝试及恢复后不复活已删正文。读路径可影子比较，写路径只选一个，禁止向驱动双发。
+P1.1、P1.2 不改库；P3.1a、P3.2a 的持久意图须先核恢复前置。若后续需要新字段，按现有迁移链先扩后收；在隔离副本保留主库一致快照、附件、版本及库外删除证据。核验外键、历史分页、旧摘要、导入版本、未确认尝试及恢复后不复活已删正文。读路径可影子比较，写路径只选一个，禁止向驱动双发。
 
 切换前记录旧入口、读写格式和最后安全版本。兼容才回旧程序；已有新写入且旧版不兼容时停止受影响写入、保留新数据并前向修复，禁止直接覆盖旧备份。撤旧需调用清零、对应矩阵读回通过、恢复演练完成并由切片负责人记录证据。

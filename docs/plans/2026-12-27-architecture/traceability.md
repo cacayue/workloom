@@ -1,8 +1,10 @@
 # 从用户结果定位改造切片
 
-[总计划](PLAN.md) · [决策](decisions.md) · [验收](acceptance.md) · [迁移与退回](migration.md)
+[总计划](PLAN.md) · [20 类观察与处置](survey.md) · [决策](decisions.md) · [验收](acceptance.md) · [迁移与退回](migration.md)
 
 编号沿用 70118746 能力研究和 4cdfecde 产品推演。下表为回归影响索引，批次是首要核查者，不表示每项都要重写。按意图找 C 编号，再从机制表找现有文件、批次和反例。
+
+从故障开始时，先按 A 编号找主责。例如 A01 对应 M19 的答复，A02 横跨 M09 的线程建立和 M12 的历史截止，A29 对应 M02 与 M41 的迁入和恢复。P3.1a、P3.2a 先核外部动作，b 段再处理其余写入。下表保留原有 166 条直接关联；新增反例不重复计作新能力。
 
 ## 12 类意图与 46 项能力
 
@@ -43,7 +45,7 @@
 | M16 受理指纹与回执 | P3.1 | C12 C15 C17 C18 C20 C22 C39 C41 | [runtime-store.ts](../../../apps/server/src/persistence/runtime/runtime-store.ts)、[execution-store.ts](../../../apps/server/src/persistence/runtime/execution-store.ts)、[orchestration-facade.ts](../../../apps/server/src/runtime/orchestration-facade.ts) | 重连重复受理 |
 | M17 队列与插话 | P3.1 | C17 C19 C20 C22 C41 | [queue-store.ts](../../../apps/server/src/persistence/runtime/queue-store.ts) | 排队与已送达混淆 |
 | M18 派发与尝试终态 | P3.1 | C15 C17 C20 C21 | [run-dispatch.ts](../../../apps/server/src/runtime/run-dispatch.ts) | 外发结果未知时重复执行 |
-| M19 审批与控制 | P3.1 | C20 C21 C23 C42 C43 | [attempt-control.ts](../../../apps/server/src/runtime/attempt-control.ts) | 旧请求控制新执行 |
+| M19 审批与控制 | P3.1a | C20 C21 C23 C42 C43 | [attempt-control.ts](../../../apps/server/src/runtime/attempt-control.ts) | 旧请求控制新执行 |
 | M20 重启与续跑判定 | P3.1 | C22 | [execution-store.ts](../../../apps/server/src/persistence/runtime/execution-store.ts) | 自动重启越过用户停止 |
 | M21 实时输出与检查点 | P3.2 | C24 | [live-stream-hub.ts](../../../apps/server/src/runtime/live-stream-hub.ts)、[message-recording.ts](../../../apps/server/src/runtime/message-recording.ts) | 用户看不到在途内容 |
 | M22 可信主体与撤权 | P1.1 | C23 C24 C27 C28 C30 C31 C32 C33 | [write-guard.ts](../../../apps/server/src/transport/http/write-guard.ts)、[agent-run-details.ts](../../../apps/server/src/runtime/agent-run-details.ts)、[server.ts](../../../apps/server/src/transport/run-details/server.ts)、[http-server.ts](../../../apps/server/src/transport/http/http-server.ts) | 入口可绕过权限 |
@@ -80,7 +82,7 @@
 | 详情不可用 C30 | 3→1 | P2.1 | 项目不匹配的404不撤无关权限 |
 | 交互模式 C35 C39 | 2→1 | P3.1 | 只读委派不获写权 |
 | 恢复失败 C22 C41 | 2→1 | P2.1 | 恢复失败不刷新另一个成员 |
-| 未知送达 C20 C25 | 2→1 | P3.1 | 未知送达取消后不变未送达 |
+| 未知送达 C20 C25 | 2→1 | P3.1、P3.2 | 只核共享结果分类；取消不能证明未送达，分叉须独立对账 |
 | 混合金额 C33 | 2→1 | P3.2 | 实报与估算混合返回未知 |
 
 一处规则可在多个时间点检查。P3.1 的插话上下文和恢复队首选择只共享判断，不缓存许可；同库读者合并只计一次构造。P3.2 的用量投影离开 HTTP 后仍保留各端编码。P4 若未触发，以上机制仍由表列批次负责。
