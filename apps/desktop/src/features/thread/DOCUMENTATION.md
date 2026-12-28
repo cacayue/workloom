@@ -42,6 +42,8 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 共享底稿只读投影由 [useThreadStream](use-thread-stream.ts) 在当前订阅会话持有。收到 `sync.ready` 或在线 `boardChanged` 后，从 [threads.board](api.ts) 按此线程重新读取并在线原子替换投影（无中间 `"refreshing"` 占位态）；当 `collaborationEnabled` 从 `true` 撤销为 `false`、断线、重同步、切换线程、撤权或读取失败时立即零延迟 `clearBoard()` 清除旧投影，已取消的请求不能覆盖新结果。正文不写入线程快照缓存或本地草稿。
 
+[配置弹窗](../../components/workbench/execution-team-dialog.tsx)按当前编辑层处理返回。Esc 先收起助手，未保存修改、未发送的需求或助手对话需要明确放弃；补建时只放弃子预设，返回原 Crew。子项独立保存后不随父组放弃而删除。保存中不允许退出。写请求断线或成功响应无法解析时，保留表单、禁用再次提交，允许[只读核对原目录](../../components/workbench/unconfirmed-save.tsx)。编辑按原 ID 查找，新建没有回执 ID 时只列出同名同作用域的候选，不推断写入成功。
+
 [预设与 Crew 查询](../../components/workbench/use-execution-presets.ts) 通过单一 `GET /api/presets/catalog` 快照与按需 `getCrew` 驱动（切线程无活跃 `baseCrewId` 时 0 次 `getCrew` 调用）；目录、成员或 Provider 尚在加载期时不将已有有效引用误标 `missing` / `unavailable`，并将 `target_unavailable` 的 `@child_thread` 保持为可选可原位换模型续接；[输入目标校验](composer-target-validation.ts)在相同查询键的窗口聚焦后台刷新期间保留已校验快照，避免闪烁或误锁发送（真实报错仍阻断并提供重试）。删除 Crew 成功后同步过滤 `requestedState`、从缓存 `catalog` 快照移除该 Crew 并清理各作用域 `crew` 详情查询后再失效重取，避免删除后 404 竞态。[预设编辑器](../../components/workbench/execution-preset-editor.tsx)保留整组选项。修改推理档位时按模型描述符写入 Pi、Antigravity 的 `thinking` 或 Codex 的 `reasoningEffort`，改名不重建选项。列表、点名菜单、主线程预设栏和临时覆盖共用[档位读法](../../components/workbench/preset-selection.ts)。项目 Skill 按当前 checkout 的相对路径、作用域与名称选中，用户级 Skill 保持原路径；同名但来源不同的条目不能顶替缺项。
 
 已有主对话的[工作底稿](../../components/workbench/working-board.tsx)在宽屏从成员列表上方打开，在窄屏从顶栏打开；未启用协作也可查看。已选 Crew（[selected-crew-card.tsx](../../components/workbench/selected-crew-card.tsx)）只读展示，配置与增删改收口在输入区统一弹窗（[execution-team-dialog.tsx](../../components/workbench/execution-team-dialog.tsx)、[crew-modal.tsx](../../components/workbench/crew-modal.tsx)、[crew-editor-view.tsx](../../components/workbench/crew-editor-view.tsx)）。关闭或 Esc 还焦入口，对话输入框保留草稿。用户在对话中更正，已替代的决定默认收起。
@@ -121,7 +123,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 在已有对话中，悬停或用 Tab 聚焦[线程芯片](composer-chip-extension.tsx)，可查看来源最近一条已派发用户消息的前 160 个字符。只有打开预览才[请求摘录](api.ts)，普通标题查询不取正文。预览打开期间定期重新核权，关闭、切换引用或失权后不沿用旧摘录。改绑后按当前工作区重新核对历史引用和草稿，原地修复目录后从绑定入口重新检查。重读不续期，也不替用户发送。摘录不写入草稿或发送内容；发送后从消息回到来源。已发送的用户引用按接收线程、来源线程和本次输入 ID [分别核对截止点](verified-thread-link.tsx)。待受理时不借用上一次授权时间。再次发送同一来源，只更新新输入的可读范围。
 
-自由草稿可先写作再选择项目；隔离分支在发送时创建工作树。已有对话沿用原绑定。输入区展示本次请求，权限菜单区分默认与上次运行。没有就绪模型时，服务商按钮和 /model 打开现有服务商设置，关闭后回到原稿。预设缺模型时须先补齐；Crew 仅统计有效选择，不自动派发。
+自由草稿可先写作再选择项目；隔离分支在发送时创建工作树。已有对话沿用原绑定。输入区展示本次请求，权限菜单区分默认与上次运行。模型列表读取失败且没有缓存时，[输入区](composer.tsx)在原稿旁显示原因和重试入口，展开模型菜单时由菜单提供重试。重试只重读服务商列表并回焦，不发送草稿。成功读取后仍没有就绪模型时，服务商按钮和 /model 打开现有服务商设置，关闭后回到原稿。预设缺模型时须先补齐；Crew 仅统计有效选择，不自动派发。
 
 ### 本轮历史与当前任务
 

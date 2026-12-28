@@ -316,6 +316,7 @@ function ExecutionTeamDialogBody({
   const nested = subview === "preset-editor" && returnSubview !== "list";
   const [discard, setDiscard] = useState<{ name: string; reason: string }>();
   const resume = useRef<HTMLButtonElement>(null);
+  const confirmingEnter = useRef(false);
   function leave(closeWindow = false) {
     const { form, assistant } = registry.parts;
     if (discard || form?.saving) return;
@@ -339,11 +340,21 @@ function ExecutionTeamDialogBody({
   });
   const assistantHeader = renderAssistant && subview !== "list" && !(subview === "crew-editor" && crewEditorTarget.confirmDelete);
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-surface text-primary">
+    <div className="flex min-h-0 flex-1 flex-col bg-surface text-primary"
+      onKeyDownCapture={event => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        // Focus returns before keyup. A held confirmation must not activate the restored control.
+        if (!event.repeat) confirmingEnter.current = !!discard;
+        else if (confirmingEnter.current || discard) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onKeyUpCapture={event => { if (event.key === "Enter") confirmingEnter.current = false; }}>
       {discard && <Dialog open initialFocus={resume} onOpenChange={open => { if (!open) setDiscard(undefined); }}
         title={t("discardTitle", { name: discard.name })} description={discard.reason} closeLabel={t("closePanel")}>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="danger" onKeyDown={event => { if (event.repeat) event.preventDefault(); }}
+          <Button variant="danger"
             onClick={() => { setDiscard(undefined); handleBackFromSubview(); }}>{t("discardChanges")}</Button>
           <Button variant="ink" ref={resume} onClick={() => setDiscard(undefined)}>{t("continueEditing")}</Button>
         </div>
