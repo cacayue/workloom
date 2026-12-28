@@ -1,6 +1,6 @@
 /* Keep up to three 24px lines plus the existing 36px action row. */
 .paper-scale [data-member-conversation] [data-conversation-frame],
-.paper-scale [data-conversation-frame]:has([data-reading-actions]) {
+.paper-scale [data-conversation-frame]:has(> [data-reading-actions]) {
   min-height: min(108px, 50%);
 }
 
@@ -11,7 +11,7 @@
 }
 
 .paper-scale [data-member-conversation] [data-conversation-frame] + div,
-.paper-scale [data-conversation-frame]:has([data-reading-actions]) + div {
+.paper-scale [data-conversation-frame]:has(> [data-reading-actions]) + div {
   flex-shrink: 1;
   min-height: 0;
   overflow-y: auto;

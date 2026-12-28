@@ -37,7 +37,7 @@
 .paper-scale article pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Keep the reader height constant when a selection or unread indicator changes. */
-.paper-scale [data-conversation-frame]:has([data-reading-actions]) {
+.paper-scale [data-conversation-frame]:has(> [data-reading-actions]) {
   --reading-actions-height: 36px;
   padding-bottom: var(--reading-actions-height);
 }

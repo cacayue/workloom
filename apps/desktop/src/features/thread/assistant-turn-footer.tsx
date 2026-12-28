@@ -250,7 +250,7 @@ export function AssistantTurnFooter({
     <div className="space-y-2 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <div className="flex items-center gap-0.5">
-          <Button
+          <Button native
             size="iconSm"
             variant="ghost"
             aria-label={retryLabel}

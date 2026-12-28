@@ -489,7 +489,7 @@ export function TiptapComposer({
     <div className="mx-auto w-full max-w-[760px]">
       <AnimatedHeight open={Boolean(queueTray)}>{queueTray}</AnimatedHeight>
 
-      <ComposerTriggerMenu
+      {trigger && <ComposerTriggerMenu
         referenceOnly={referenceOnly}
         anchor={shellRef}
         trigger={trigger}
@@ -512,7 +512,7 @@ export function TiptapComposer({
         onSelectCommand={handleSelectCommand}
         onSelectSkill={handleSelectSkill}
         onRetryFiles={onRetryFiles}
-      />
+      />}
 
       <div
         ref={shellRef}
