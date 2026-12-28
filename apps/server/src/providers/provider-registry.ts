@@ -46,6 +46,7 @@ function refreshInstance(instance: ProviderInstance, owner: Scope.Scope) {
 type Options = {
   readonly providerDrivers: ProviderDriverRegistry;
   readonly instanceEntries: ReadonlyArray<readonly [ProviderInstanceId, ProviderInstanceConfig]>;
+  readonly providersBlocked?: () => boolean;
   readonly settings?: () => ServerSettings;
   readonly preferredDefaultDrivers?: readonly ProviderDriverKind[];
   readonly cwd: string;
@@ -245,9 +246,11 @@ function liveRegistry(options: Options) {
     const seen = new Set<ProviderInstanceId>();
     let active = new Map<ProviderInstanceId, Entry>();
     let previous: Options["instanceEntries"] | undefined;
-    let view = registryView(options, []);
+    const blocked = registryView(options, []);
+    let view = blocked;
     const lock = Semaphore.makeUnsafe(1);
     const current = lock.withPermit(Effect.gen(function* () {
+      if (options.providersBlocked?.()) return blocked;
       const entries = currentEntries();
       if (isDeepStrictEqual(entries, previous)) return view;
       const next = new Map<ProviderInstanceId, Entry>();
@@ -277,7 +280,7 @@ function liveRegistry(options: Options) {
     return {
       login: async (input:ProviderLogin) => (await Effect.runPromise(current)).login(input),
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
-      cachedSnapshots: Effect.suspend(() => view.cachedSnapshots),
+      cachedSnapshots: Effect.suspend(() => (options.providersBlocked?.() ? blocked : view).cachedSnapshots),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
       refreshOne: (id: ProviderInstanceId, model?: string) => current.pipe(Effect.flatMap(registry => registry.refreshOne(id, model))),

@@ -1,5 +1,5 @@
 import { renameSync } from "node:fs";
-import { compatibleConfig, replaceBindings } from "../shared/native-bindings.ts";
+import { providerRecovery } from "./provider-recovery.ts";
 import { isDeepStrictEqual } from "node:util";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -95,22 +95,17 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     for (const [key, env] of Object.entries({ settingsPath: "WORKLOOM_SETTINGS_PATH", baseDir: "WORKLOOM_HOME", stateDir: "WORKLOOM_STATE_DIR" })) if (process.env[env] !== undefined) envLocks[key] = env;
     return { settings: { ...settings, providerInstances, textGenerators }, diagnostics, storage, meta: { settingsPath: path, schemaVersion: 1, envLocks } };
   }
-  function replacements(settings: DiskSettings, resolver: EditableConfigResolver) {
-    const before = state().settings.providerInstances;
-    const after = settings.providerInstances;
-    const ids = new Set(Object.keys(before));
-    if (!ids.size && Object.keys(after).length && resolver.listDrivers) {
-      for (const { driverKind } of resolver.listDrivers()) ids.add(driverKind);
-    }
-    return [...ids].filter(id => !after[id] || !compatibleConfig(before[id] ?? { driver: id }, after[id]!));
-  }
+  const reconcile = await providerRecovery(paths.stateDir, state().corrupt ? undefined : state().settings);
+  const defaults = (resolver: EditableConfigResolver) => resolver.listDrivers?.().map(driver => driver.driverKind) ?? [];
+  const initializeProviders = async (resolver: EditableConfigResolver) => {
+    if (!state().corrupt) await reconcile(state().settings, defaults(resolver));
+  };
   async function persist(settings: DiskSettings, rawDocument: Record<string, unknown>, resolver: EditableConfigResolver) {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     const temp = path + "." + randomUUID() + ".tmp";
-    const replaced = replacements(settings, resolver);
     try {
       await writeFile(temp, JSON.stringify(rawDocument,null,2)+"\n", { mode: 0o600, flag: "wx" });
-      replaceBindings(paths.stateDir, replaced, () => renameSync(temp, path));
+      await reconcile(settings, defaults(resolver), () => renameSync(temp, path));
     }
     finally { await rm(temp,{force:true}); }
     await publish({ rawDocument, settings, diagnostics: [], corrupt: false });
@@ -124,10 +119,10 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     await persist(candidate, raw, resolver);
     return get(resolver);
   });
-  return { snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
+  return { initializeProviders, providersBlocked: () => state().corrupt, snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
     reload: (resolver = defaultResolver) => serial(async () => {
       const disk = await loadServerSettings(path, true);
-      if (!disk.corrupt) replaceBindings(paths.stateDir, replacements(disk.settings, resolver));
+      if (!disk.corrupt) await reconcile(disk.settings, defaults(resolver));
       await publish(disk);
       return get(resolver, true);
     }),

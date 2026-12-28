@@ -46,3 +46,17 @@ ref: https://github.com/cacayue/workloom/issues/689
 - `pi.log`、`matrix.log`：另从未触发替换的原始样本开始，仅通过 HTTP 修改配置。Pi 原 ID 可恢复，替换后重启拒绝；受控 ensureThread 建立新代样本，原生 Pi RPC 重启读回 new-local 并恢复同一 ID。显示名变化保留新绑定，再次替换或删除再加均拒绝前代。未替换 Codex 保持可读，Antigravity 替换前 5 条、替换后拒读。受控模拟设置改名失败后，本代仍可读、旧代仍拒绝。
 - `native.log`、`control.log`：空账号探测、命令超时与重探、零驱动、环境锁和掩码行为与首轮一致。未调用付费模型。等待独立复验。
 - `check.log` 六项通过。默认并发两次全套均 435/436，脚本缓存属性 P15 在 5000 ms 超时（test.log、test2.log）。P15 单跑 4/4，原预算下 `pnpm test --maxWorkers=3` 43 文件 436/436（p15.log、test-workers3.log）。默认并发未通过。
+
+### 448e376a 独验失败与损坏设置恢复
+
+2026-12-28，独验 **FAIL**。显式 Codex 程序路径 → 设置损坏 → 重载 → 确认重置 → 未刷新直接重启，错误导入 1 条；正常切回为 0。首败与对照在本机 `~/.local/share/agent/artifacts/MyAgent/verify-689-448e376a/` 的 reset-alt.log、normal-alt.log、reverse-alt.log。原失效记录跨重启有效，但比较时错误地使用了损坏后的默认值。
+
+Host 现在以最后有效的实例启动配置为依据。状态目录的 provider-identities.json 仅保存实例名、随机盐和比较摘要。损坏时注册表对外为空，不把回退值当作有效身份，也不清除原适配器的绑定。有效重载、保存和启动在开放驱动前核对身份；首次启动已损坏且无历史依据时，重置不能接管旧绑定。
+
+复验目录 `~/.local/share/agent/artifacts/MyAgent/p13-689/corruption/`。真实 Host，隔离 HOME、设置、数据库及合成历史。以下条数顺序为 Pi、Antigravity、Codex：
+
+- final-reset、final-normal、final-patch、final-restart-reset、final-cold 日志：重置后直接重启均为 0/0/0。PATCH 发现损坏返回 409，损坏期可见实例为 0。
+- final-same、final-different：连续经历非法 JSON 和部分损坏，恢复原配置为 1/5/1，仅更换 Codex 程序路径为 1/5/0。offline-same、offline-change：损坏时关闭 Host，手动修复文件再启动，结果相同。
+- final-new：受控建立新代 Pi 样本，重复损坏后恢复原配置，原生 Pi RPC 读回 new-local 并续接同一 ID。此探针的 Antigravity 已在准备阶段替换，脚本对 null 取 messages；该驱动的正反例以 HTTP 导入记录为准。
+- final-control、final-native：命令拒绝、超时重探、零驱动、环境锁、掩码回填与空账号探测保持原结果。待独立复验。
+- check.log 六项通过；test.log（3 workers）和 default-test.log（默认并发）均为 43 文件、436 项通过。

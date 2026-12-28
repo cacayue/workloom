@@ -84,10 +84,12 @@ export const createHostProgram = (
         : Array.isArray(drivers) ? drivers : [drivers];
       for (const entry of registered) providerDrivers.register(entry);
 
+      yield* Effect.promise(() => service.initializeProviders(providerDrivers));
       const providerLayer = makeProviderRegistryLayer({
         providerDrivers,
         preferredDefaultDrivers: providerDrivers.listDrivers().map(info => info.driverKind),
         settings: service.snapshot,
+        providersBlocked: service.providersBlocked,
         instanceEntries: defaultProviderInstances(providerDrivers),
         cwd: providerHost.paths.cwd,
         defaultModelSelection: settings.defaultModelSelection,
