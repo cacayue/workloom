@@ -130,6 +130,7 @@ function prepareAttempt(
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
       native: { kind: "unobserved" } };
     const active: ActiveAttempt = {
+      ...(isManagedChild && { managedMode: policy.runtimeMode }),
       ...(checkpoint && { checkpointRoot: checkpoint }),
       ...(measurement && { observation: measureAttempt(measurement, links) }),
       supportsSteer: !!lease.runtime.steerTurn && capabilities.supportsSteer,

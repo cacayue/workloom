@@ -49,9 +49,11 @@ function projectRequest(state: ExecutorState, active: ActiveAttempt, event: Requ
   const before = active.requests.size;
   if (request.status === "pending") {
     const pending = { ...request, attemptId: active.attemptId, status: "pending" as const };
-    if (pending.kind === "approval" && state.options.delegations?.managedChild(active.threadId)) {
-      active.requests.set(request.id, { ...pending, allowedDecisions: pending.allowedDecisions.filter(
-        decision => decision !== "acceptAlways" && decision !== "acceptForSession") });
+    if (pending.kind === "approval" && active.managedMode) {
+      // The same decisions are displayed and checked under the attempt lock before delivery.
+      const allowedDecisions = pending.allowedDecisions.filter(decision =>
+        decision === "decline" || decision === "cancel" || (decision === "accept" && active.managedMode !== "read-only"));
+      active.requests.set(request.id, { ...pending, allowedDecisions });
     } else active.requests.set(request.id, pending);
   } else active.requests.delete(request.id);
   syncAwaitingRequest(state, active);

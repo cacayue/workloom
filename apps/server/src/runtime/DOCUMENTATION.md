@@ -121,7 +121,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 父线程快照在 `delegations.items[].pendingRequests` 返回仍匹配绑定 Attempt 的子待办，父行计数包含自己的待办。父级与成员各自按 throughSeq 追平；收到成员阻塞或待办计数变化后重读快照，不能把旧事件当成仍可执行的请求。
 
-普通提问会排队唤醒父线程；答复或撤回会撤销尚未发出的通知。父 Agent 从 `agent_ps` 读取 handle、boundRunId、attemptId、requestId，用 `agent_answer` 提交 answers（每项为问题 id 与 values 数组）。审批和敏感输入交给用户，从所属子线程走原答复接口。托管子级不接受整会话或永久授权。通知不代表任务结算，查看待办不会核销结果。
+普通提问会排队唤醒父线程；答复或撤回会撤销尚未发出的通知。父 Agent 从 `agent_ps` 读取 handle、boundRunId、attemptId、requestId，用 `agent_answer` 提交 answers（每项为问题 id 与 values 数组）。审批和敏感输入交给用户，从所属子线程走原答复接口。托管子级不接受整会话或永久授权。派发时为只读的成员即使收到驱动审批请求，也只能从驱动提供的拒绝、取消中选择。待办展示和锁内答复校验使用同一份决定列表。通知不代表任务结算，查看待办不会核销结果。
 
 ## 不能破坏的约束
 
