@@ -140,6 +140,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
     const commands = { settings: () => useUiStore.getState().setSettingsOpen(true), sidebar: toggleSidebar, new: openNew, surface: toggleSurface } satisfies Record<Extract<DesktopCommand, string>, () => void>;
     function allowed(action: () => void, target: EventTarget | null) {
       if (!(target instanceof Element)) return true;
+      if (target.closest('[role="menu"]')) return false;
       const dialog = target.closest('[role="dialog"]');
       if (!dialog) return true;
       if (dialog.id === "thread-sidebar") return action === toggleSidebar;

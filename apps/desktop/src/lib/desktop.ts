@@ -17,7 +17,7 @@ export type MenuCommand = keyof typeof menuKeys;
 const commandsByKey = new Map(Object.entries(menuKeys).map(([command, key]) => [key.toLowerCase(), command as MenuCommand]));
 
 export function menuCommandForKey(key: string, code: string) {
-  return commandsByKey.get(code === "Backslash" ? menuKeys.surface : key.toLowerCase());
+  return commandsByKey.get(code === "Backslash" ? "\\" : key.toLowerCase());
 }
 
 export type DesktopCommand = MenuCommand | { threadId: string };
