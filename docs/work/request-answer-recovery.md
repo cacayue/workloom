@@ -7,7 +7,7 @@ ref: https://github.com/cacayue/workloom/issues/678
 
 # 答复中断后，在原请求核对结果 · 本地编号 2026122804
 
-[P3.1a · A01](../plans/2026-12-27-architecture/state-and-recovery.md#两种外部动作各自对账) · [运行与驱动](../architecture/02-runtime-and-providers.md) · [C23、C42](../plans/2026-12-27-architecture/acceptance.md)。产品对照 `90bf4c3a`，方案合入版 `6938ab3e`。执行负责人负责本地迁移、Host、必要合同与原请求卡；独立验真后由用户签认。恢复指引 2026122802 原地只读待签，体验分支另验。
+[P3.1a · A01](../plans/2026-12-27-architecture/state-and-recovery.md#两种外部动作各自对账) · [运行与驱动](../architecture/02-runtime-and-providers.md) · [C23、C42](../plans/2026-12-27-architecture/acceptance.md)。产品对照 `90bf4c3a`，方案合入版 `6938ab3e`。执行负责人负责本地迁移、Host、必要合同与原请求卡；独立验真后由用户签认。恢复范围见[桌面停写备份与隔离试恢复](desktop-archive-recovery.md)，体验分支另验。
 
 ## 验收标准
 
