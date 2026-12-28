@@ -107,7 +107,6 @@ const THREAD_COLUMNS =
 
 const readStoreStmts = new WeakMap<DatabaseSync, {
   activeRunByThread: StatementSync;
-  activeRunsAll: StatementSync;
   runsDescByThread: StatementSync;
   latestBindingByThread: StatementSync;
   childDelegationMode: StatementSync;
@@ -132,9 +131,6 @@ function getReadStoreStmts(client: DatabaseSync) {
   cached = {
     activeRunByThread: client.prepare(
       `SELECT thread_id, id, status FROM runs WHERE thread_id = ? AND status IN ('queued', 'running')`,
-    ),
-    activeRunsAll: client.prepare(
-      `SELECT thread_id, id, status FROM runs WHERE status IN ('queued', 'running')`,
     ),
     runsDescByThread: client.prepare(
       `SELECT id, status, finished_at, error_code, error_message, first_context_json FROM runs WHERE thread_id = ? ORDER BY created_at DESC, id DESC`,
@@ -344,11 +340,11 @@ function projectOneSummary(stmts: ReturnType<typeof getReadStoreStmts>, row: Thr
 
 function projectSummaries(db: SqliteDb, page: ThreadRow[]) {
   const stmts = getReadStoreStmts(db.$client);
-  const active = new Map<string, { runId: string; status: typeof ACTIVE_RUN_STATUSES[number] }>();
-  for (const hit of stmts.activeRunsAll.all() as unknown as RawActiveRunRow[]) {
-    active.set(hit.thread_id, { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] });
-  }
-  return page.map(row => projectOneSummary(stmts, row, active.get(row.id) ?? null));
+  return page.map(row => {
+    const hit = stmts.activeRunByThread.get(row.id) as RawActiveRunRow | undefined;
+    const activeRun = hit ? { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
+    return projectOneSummary(stmts, row, activeRun);
+  });
 }
 
 function summary(row: typeof threads.$inferSelect, latestProvider: string | null, activeRun: ThreadSummary["activeRun"]): ThreadSummary {

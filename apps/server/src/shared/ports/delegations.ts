@@ -115,6 +115,14 @@ export interface DelegationFilters {
   readonly boundRunId?: string;
 }
 
+export interface ActiveDelegationCounts {
+  readonly activeDelegationCount: number;
+  readonly blockedAttempts: readonly {
+    readonly childThreadId: string;
+    readonly boundAttemptId: string;
+  }[];
+}
+
 export interface DelegationStore {
   managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
   rootCollaborationEnabled(threadId: string): boolean | undefined;
@@ -128,6 +136,7 @@ export interface DelegationStore {
   ownsChild(parent: string, child: string): boolean;
   steerExecutionRunId?(row: DelegationRecord): string | undefined;
   listByParent(parent: string, childThreadId?: string): DelegationRecord[];
+  listActiveCountsByParents?(parentThreadIds: readonly string[]): Map<string, ActiveDelegationCounts>;
   hasPendingWork(threadId: string): boolean;
   hasActiveDelegations(parent: string): boolean;
   cancelForThread(threadId: string, at: string, deleting: boolean): DelegationRecord[];

@@ -355,18 +355,58 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         Effect.catch(() => Effect.logError("会话清理未完成，已隔离，重启或再次删除时重试", { threadId: id })));
     }
     const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
-    const threadCounts = (id: ThreadId) => {
-      let pendingRequestCount = executor.listPendingRequests(id).length;
-      const active = new Set<string>();
-      for (const row of delegations.listByParent(id)) {
-        if (activeStatuses.has(row.status)) active.add(row.childThreadId);
-        if (row.status === "blocked" && row.boundAttemptId) {
-          pendingRequestCount += executor.listPendingRequests(row.childThreadId).filter(r => r.attemptId === row.boundAttemptId).length;
+    const threadCountsBatch = (ids: readonly ThreadId[]) => {
+      const result = new Map<ThreadId, { pendingRequestCount: number; activeDelegationCount: number }>();
+      if (!ids.length) return result;
+      const uniqueIds = [...new Set(ids)];
+      const activeByParent = delegations.listActiveCountsByParents
+        ? delegations.listActiveCountsByParents(uniqueIds)
+        : undefined;
+      if (activeByParent) {
+        let childPendingCache: Map<string, ReturnType<typeof executor.listPendingRequests>> | undefined;
+        const getChildPending = (childId: string) => {
+          childPendingCache ??= new Map();
+          let cached = childPendingCache.get(childId);
+          if (!cached) {
+            cached = executor.listPendingRequests(childId);
+            childPendingCache.set(childId, cached);
+          }
+          return cached;
+        };
+        for (const id of uniqueIds) {
+          let pendingRequestCount = executor.listPendingRequests(id).length;
+          const entry = activeByParent.get(id);
+          if (entry) {
+            for (const blocked of entry.blockedAttempts) {
+              const requests = getChildPending(blocked.childThreadId);
+              for (let i = 0; i < requests.length; i++) {
+                if (requests[i]!.attemptId === blocked.boundAttemptId) pendingRequestCount++;
+              }
+            }
+          }
+          result.set(id, { pendingRequestCount, activeDelegationCount: entry?.activeDelegationCount ?? 0 });
         }
+        return result;
       }
-      return { pendingRequestCount, activeDelegationCount: active.size };
+      for (const id of uniqueIds) {
+        let pendingRequestCount = executor.listPendingRequests(id).length;
+        const active = new Set<string>();
+        const seenBlocked = new Set<string>();
+        for (const row of delegations.listByParent(id)) {
+          if (activeStatuses.has(row.status)) active.add(row.childThreadId);
+          if (row.status === "blocked" && row.boundAttemptId) {
+            const key = `${row.childThreadId}\0${row.boundAttemptId}`;
+            if (seenBlocked.has(key)) continue;
+            seenBlocked.add(key);
+            pendingRequestCount += executor.listPendingRequests(row.childThreadId).filter(r => r.attemptId === row.boundAttemptId).length;
+          }
+        }
+        result.set(id, { pendingRequestCount, activeDelegationCount: active.size });
+      }
+      return result;
     };
-    const threadRead = createThreadRead(readStore, executor.listPendingRequests, threadCounts);
+    const threadCounts = (id: ThreadId) => threadCountsBatch([id]).get(id)!;
+    const threadRead = createThreadRead(readStore, executor.listPendingRequests, threadCounts, threadCountsBatch);
     const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -1332,6 +1372,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return cancelRunInternal(threadId, runId);
       },
       threadCounts,
+      threadCountsBatch,
       pendingRequestKinds(threadId: ThreadId) {
         return executor.listPendingRequests(threadId).map(({ attemptId, kind }) => ({ attemptId, kind }));
       },

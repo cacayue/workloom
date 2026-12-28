@@ -1,6 +1,7 @@
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { steerExecution } from "./steer-execution.ts";
 import { endNotification, enqueueNotification, recordResultAction, readDelegationHistory } from "./delegation-history.ts";
-import { DELEGATION_ACTIVE_STATUSES, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
+import { DELEGATION_ACTIVE_STATUSES, type ActiveDelegationCounts, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
 import { matchesDelegation, toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -37,6 +38,39 @@ import { readActiveRun, toRun, threadSummary } from "./thread-read-store.ts";
 import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
 
 const DEFAULT_DELEGATION_MAX_ACTIVE_SLOTS = 3;
+
+const activeStatusesSql = DELEGATION_ACTIVE_STATUSES.map(status => `'${status}'`).join(", ");
+const activeCountsStmts = new WeakMap<DatabaseSync, {
+  single: StatementSync;
+  batch: StatementSync;
+}>();
+
+function getActiveCountsStmts(client: DatabaseSync) {
+  let cached = activeCountsStmts.get(client);
+  if (cached) return cached;
+  const visibleFilter = `NOT EXISTS (SELECT 1 FROM conversation_deletions d WHERE d.thread_id IN (delegations.parent_thread_id, delegations.child_thread_id))`;
+  cached = {
+    single: client.prepare(
+      `SELECT parent_thread_id AS parentThreadId, child_thread_id AS childThreadId, status, bound_attempt_id AS boundAttemptId
+       FROM delegations
+       WHERE parent_thread_id = ? AND status IN (${activeStatusesSql}) AND ${visibleFilter}`,
+    ),
+    batch: client.prepare(
+      `SELECT parent_thread_id AS parentThreadId, child_thread_id AS childThreadId, status, bound_attempt_id AS boundAttemptId
+       FROM delegations
+       WHERE parent_thread_id IN (SELECT value FROM json_each(?)) AND status IN (${activeStatusesSql}) AND ${visibleFilter}`,
+    ),
+  };
+  activeCountsStmts.set(client, cached);
+  return cached;
+}
+
+type RawActiveDelegationCountRow = {
+  parentThreadId: string;
+  childThreadId: string;
+  status: string;
+  boundAttemptId: string | null;
+};
 
 export type DelegationAdmissionErrorCode =
   | "scope_not_enforceable"
@@ -972,6 +1006,45 @@ export function createDelegationStore(db: SqliteDb) {
             .all(),
         ),
       );
+    },
+
+    listActiveCountsByParents(parentThreadIds: readonly string[]): Map<string, ActiveDelegationCounts> {
+      const result = new Map<string, ActiveDelegationCounts>();
+      if (!parentThreadIds.length) return result;
+      const uniqueIds = [...new Set(parentThreadIds)];
+      const stmts = getActiveCountsStmts(db.$client);
+      const rows = (uniqueIds.length === 1
+        ? stmts.single.all(uniqueIds[0]!)
+        : stmts.batch.all(JSON.stringify(uniqueIds))) as unknown as RawActiveDelegationCountRow[];
+      if (!rows.length) return result;
+      const grouped = new Map<string, {
+        activeChildIds: Set<string>;
+        seenBlocked: Set<string>;
+        blockedAttempts: { childThreadId: string; boundAttemptId: string }[];
+      }>();
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i]!;
+        let bucket = grouped.get(row.parentThreadId);
+        if (!bucket) {
+          bucket = { activeChildIds: new Set(), seenBlocked: new Set(), blockedAttempts: [] };
+          grouped.set(row.parentThreadId, bucket);
+        }
+        bucket.activeChildIds.add(row.childThreadId);
+        if (row.status === "blocked" && row.boundAttemptId !== null) {
+          const blockedKey = `${row.childThreadId}\0${row.boundAttemptId}`;
+          if (!bucket.seenBlocked.has(blockedKey)) {
+            bucket.seenBlocked.add(blockedKey);
+            bucket.blockedAttempts.push({ childThreadId: row.childThreadId, boundAttemptId: row.boundAttemptId });
+          }
+        }
+      }
+      for (const [parentId, bucket] of grouped) {
+        result.set(parentId, {
+          activeDelegationCount: bucket.activeChildIds.size,
+          blockedAttempts: bucket.blockedAttempts,
+        });
+      }
+      return result;
     },
 
     countActiveByParent(parentThreadId: string): number {
