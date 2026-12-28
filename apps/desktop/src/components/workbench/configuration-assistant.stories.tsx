@@ -25,7 +25,8 @@ function DraftObserver({ fields, selection, report }: {
 type History = { request: string; answer: string }[];
 function Review({ crew = false, failure = false, empty = false, copy = false, clarify = false, libraryEmpty = false, protect = false, uncertain = false }) {
   const [confirm, askDiscard] = useState("");
-  const [unknown, markUnknown] = useState(false);
+  const [unknown, markUnknown] = useState<typeof INITIAL_PRESETS[number]>();
+  const [checked, showCatalog] = useState(false);
   const resume = useRef<HTMLButtonElement>(null);
   const childDraft = useAssistantDraft();
   const current = useRef({ name: "", changed: false });
@@ -44,7 +45,7 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
   const crews = libraryEmpty ? [] : INITIAL_CREWS.slice(0, 1);
   const catalog = validateCatalogSnapshot(presets, crews, STORY_PROVIDERS);
   function back() {
-    if (nested) { childDraft.reset(); markUnknown(false); nest(false); reply([]); }
+    if (nested) { childDraft.reset(); markUnknown(undefined); showCatalog(false); nest(false); reply([]); }
     else finish("已关闭");
   }
   function leave() {
@@ -104,9 +105,17 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
           onBack={leave} onDeletePreset={() => finish("已移除示例")} onSavePreset={async body => {
             const saved = validateSavePreset(body, presets);
             if (!uncertain) return saved;
-            markUnknown(true);
+            markUnknown(saved);
             throw new Error("未收到保存结果。请先到预设列表核对，不要重复创建。");
-          }} blockResubmit={unknown}
+          }} unconfirmedSave={unknown && <div className="space-y-2 rounded-md border border-hairline p-3 text-xs">
+            <p role="alert">未收到保存结果。请核对预设列表，不要重复创建。</p>
+            <Button size="sm" variant="outline" onClick={() => showCatalog(true)}>只读核对预设列表</Button>
+            {checked && <div aria-live="polite" className="space-y-2">
+              <p>列表中有同名预设，但缺少本次创建的编号，仍无法确认是否保存成功。</p>
+              {[...presets, unknown].filter(item => item.name === unknown.name && item.projectId === unknown.projectId)
+                .map(item => <p key={item.id} className="break-words">{item.name} · {item.description} · {item.projectId ? STORY_PROJECTS.find(project => project.id === item.projectId)?.name : "全局"}</p>)}
+            </div>}
+          </div>}
           onSaved={saved => {
             if (!nested) return finish(saved.name);
             suggest("");

@@ -35,7 +35,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -356,7 +356,7 @@ export interface PresetEditorViewProps {
   readonly errorMessage?: string | undefined;
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset | void> | void;
   readonly onDeletePreset: (presetId: string) => Promise<void> | void;
-  readonly blockResubmit?: boolean;
+  readonly unconfirmedSave?: ReactElement | undefined;
   readonly onBack: () => void;
   readonly onSaved?: ((saved: AgentPreset) => void) | undefined;
   readonly autoFocusName?: boolean | undefined;
@@ -598,7 +598,7 @@ function PresetForm({
   errorMessage,
   onSavePreset,
   onDeletePreset,
-  blockResubmit = false,
+  unconfirmedSave,
   onBack,
   onSaved,
   autoFocusName = false,
@@ -857,11 +857,11 @@ function PresetForm({
             </div>
           </Banner>
         )}
-        {(localError || errorMessage) && (
+        {unconfirmedSave ?? ((localError || errorMessage) && (
           <Banner tone="danger" role="alert">
             <span className="text-xs">{localError ?? errorMessage}</span>
           </Banner>
-        )}
+        ))}
 
         {!editingPreset && presets.length > 0 && (
           <label className="grid min-w-0 gap-1.5 text-xs font-medium text-secondary">
@@ -983,7 +983,7 @@ function PresetForm({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onBack}>
             {t("teamModalCancel")}
           </Button>
-          <Button size="sm" variant="ink" disabled={busy || blockResubmit || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
+          <Button size="sm" variant="ink" disabled={busy || !!unconfirmedSave || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
             {editingPreset ? t("presetSaveButton") : t("presetSaveCreateButton")}
           </Button>
         </div>
