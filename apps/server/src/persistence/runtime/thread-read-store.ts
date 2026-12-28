@@ -6,6 +6,7 @@ import { createThreadHistory } from "./thread-history.ts";
 import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
+import { requestReviewProjection } from "./request-answer-store.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
@@ -220,6 +221,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId, ids)).map(([id, items]) => [id, [...items.values()]]));
       const plansByAttempt = planProjection(db, threadId, ids);
       const requestDecisions = requestDecisionProjection(db, threadId, ids);
+      const requestReviews = requestReviewProjection(db, threadId, ids);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all()
         .map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }))
@@ -250,25 +252,29 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           true,
         )
         : undefined;
-      const childDecisionsByThread = new Map<string, ReturnType<typeof requestDecisionProjection>>();
+      const childReceipts = new Map<string, {
+        decisions: ReturnType<typeof requestDecisionProjection>;
+        reviews: ReturnType<typeof requestReviewProjection>;
+      }>();
       if (rawDelegationSummary) {
         for (const childId of new Set(rawDelegationSummary.items.map(item => item.childThreadId))) {
-          const list = requestDecisionProjection(db, childId);
-          if (list.length) childDecisionsByThread.set(childId, list);
+          if (!records.blocked(childId)) childReceipts.set(childId, {
+            decisions: requestDecisionProjection(db, childId), reviews: requestReviewProjection(db, childId),
+          });
         }
       }
       const delegationSummary = rawDelegationSummary
         ? {
           ...rawDelegationSummary,
           items: rawDelegationSummary.items.map(item => {
-            const list = childDecisionsByThread.get(item.childThreadId);
-            if (!list?.length) return item;
-            const matched = list.filter(decision =>
-              item.boundAttemptId
-                ? decision.attemptId === item.boundAttemptId
-                : item.boundRunId !== null && decision.runId === item.boundRunId,
-            );
-            return matched.length ? { ...item, requestDecisions: matched } : item;
+            const receipts = childReceipts.get(item.childThreadId);
+            if (!receipts) return item;
+            const matches = (record: { runId: string; attemptId: string }) => item.boundAttemptId
+              ? record.attemptId === item.boundAttemptId
+              : record.runId === item.boundRunId;
+            const decisions = receipts.decisions.filter(matches);
+            const reviews = receipts.reviews.filter(matches);
+            return { ...item, ...(decisions.length && { requestDecisions: decisions }), ...(reviews.length && { requestReviews: reviews }) };
           }),
         }
         : undefined;
@@ -278,6 +284,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
         ...(Object.keys(plansByAttempt).length && { plansByAttempt }),
         ...(requestDecisions.length && { requestDecisions }),
+        ...(requestReviews.length && { requestReviews }),
         thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),

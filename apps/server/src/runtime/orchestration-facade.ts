@@ -541,16 +541,23 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
     }) {
       const row = resolveOwned(parent.parentThreadId, input);
       if (!row || !decisions) throw new RuntimeError("Thread:NotFound");
-      await authorizeTarget(parent, row.childThreadId, false);
-      const current = resolveOwned(parent.parentThreadId, input);
-      if (!current || current.status !== "blocked" || current.boundRunId !== input.boundRunId ||
-          current.boundAttemptId !== input.attemptId) throw new RuntimeError("Runtime:RequestExpired");
-      const request = decisions.listPendingRequests(current.childThreadId)
+      const recheck = async () => {
+        await authorizeTarget(parent, row.childThreadId, false);
+        requireCurrent(parent.parentThreadId, false);
+        requireCurrent(row.childThreadId, false);
+        const current = resolveOwned(parent.parentThreadId, input);
+        if (current?.id !== row.id || current.childThreadId !== row.childThreadId || current.status !== "blocked" ||
+            current.cancelRequestedAt || current.settledAt || current.boundRunId !== input.boundRunId ||
+            current.boundAttemptId !== input.attemptId) throw new RuntimeError("Runtime:RequestExpired");
+      };
+      await recheck();
+      const request = decisions.listPendingRequests(row.childThreadId)
         .find(item => item.id === input.requestId && item.attemptId === input.attemptId);
       if (!request) throw new RuntimeError("Runtime:RequestExpired");
       if (request.kind !== "user_input" || request.questions.some(q => q.isSecret)) reject("caller_not_authorized");
-      await decisions.respondToRuntimeRequest(current.childThreadId, request.id,
-        { kind: "user_input", attemptId: input.attemptId, answers: input.answers }, undefined, parent.recheck);
+      await decisions.respondToRuntimeRequest(row.childThreadId, request.id,
+        { kind: "user_input", attemptId: input.attemptId, answers: input.answers },
+        { by: "agent", parentRunId: parent.parentRunId, recheck });
       return { status: "resolved" };
     },
     async listTargets(includeParentCapability = false, ceiling?: FirstExecutionContext["policy"]["runtimeMode"], requested?: ModelSelection) {

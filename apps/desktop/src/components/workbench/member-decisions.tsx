@@ -22,6 +22,7 @@ import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
 import {
   type AnswerDrafts,
+  type DecisionReceiptDisplayOutcome,
   DecisionReceiptRow,
   RuntimeRequestView,
 } from "@/features/thread/runtime-request-card";
@@ -54,6 +55,7 @@ export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderPar
   parentReady?: boolean;
   parentId: string;
   parentRequests: readonly PendingRequest[];
+  parentReviews?: ThreadSnapshotWithHistory["requestReviews"];
   parentDecisions?: readonly RuntimeRequestDecisionRecord[] | undefined;
   tasks: readonly Task[];
   retry: () => void;
@@ -104,7 +106,7 @@ function Workspace(props: WorkspaceProps) {
   }, [isOffline]);
 
   if (props.state === "draft") return <WorkingBoardWorkbench {...props.draft} />;
-  const { workingBoard, parentReady = true, parentId, parentRequests, parentDecisions,
+  const { workingBoard, parentReady = true, parentId, parentRequests, parentDecisions, parentReviews,
     tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -120,6 +122,14 @@ function Workspace(props: WorkspaceProps) {
     }
   }
 
+  const reviews = new Map<string, { review: NonNullable<Task["requestReviews"]>[number]; task?: Task }>();
+  for (const review of parentReviews ?? []) {
+    reviews.set(decisionKey(parentId, review.attemptId, review.requestId), { review });
+  }
+  for (const task of ordered) for (const review of task.requestReviews ?? []) {
+    if (review.runId !== task.boundRunId || (task.boundAttemptId && review.attemptId !== task.boundAttemptId)) continue;
+    reviews.set(decisionKey(task.childThreadId, review.attemptId, review.requestId), { review, task });
+  }
   const entries = new Map<string, Entry>();
   for (const task of ordered) for (const request of task.pendingRequests ?? []) {
     if (!request.attemptId || request.attemptId !== task.boundAttemptId || !isDelegationActive(task.status)) continue;
@@ -133,7 +143,7 @@ function Workspace(props: WorkspaceProps) {
   const permitted = (entry: Entry) => entry.task
     ? ordered.some(task => entry.task && sameDelegationBinding(task, entry.task))
     : entry.thread === parentId;
-  const live = [...entries.values()];
+  const live = [...entries.values()].filter(entry => !reviews.has(identity(entry)));
   const versions = new Set(live.map(version));
   const durableFor = (entry: Entry) =>
     entry.request.attemptId ? durableByIdentity.get(decisionKey(entry.thread, entry.request.attemptId, entry.request.id))?.decision : undefined;
@@ -151,6 +161,7 @@ function Workspace(props: WorkspaceProps) {
   }
   const keepAnswer = (key: string) => {
     const receipt = receipts.get(key);
+    if (receipt && reviews.has(identity(receipt.entry))) return false;
     if (receipt) return permitted(receipt.entry) && !durableFor(receipt.entry) && !["answered", "expired", "missing"].includes(receipt.outcome);
     return versions.has(key);
   };
@@ -177,8 +188,7 @@ function Workspace(props: WorkspaceProps) {
       decision = result.decision;
       if (result.status !== "resolved") outcome = "unknown";
       else if (decision) outcome = decision.outcome;
-      else outcome = body.kind !== "approval" ? "answered"
-        : body.decision === "decline" ? "declined" : body.decision === "cancel" ? "cancelled" : "allowed";
+      else outcome = "unknown";
     } catch (error) {
       if (isAccessDenied(error)) onDenied(entry.thread);
       const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
@@ -240,11 +250,18 @@ function Workspace(props: WorkspaceProps) {
     const visibleDurable = [...durableByIdentity.entries()].filter(([, item]) => !selected || item.task?.id === selected.id);
     const activeRows = new Map(live.filter(visible).filter(entry => !durableFor(entry)).map(entry => [version(entry), entry]));
     for (const { entry, outcome } of receipts.values()) {
-      if (visible(entry) && !durableFor(entry) && !DURABLE_OUTCOMES.has(outcome)) {
+      if (visible(entry) && !reviews.has(identity(entry)) && !durableFor(entry) && !DURABLE_OUTCOMES.has(outcome)) {
         activeRows.set(version(entry), entry);
       }
     }
-    const readOnlyReceipts = new Map<string, { requestId: string; sourceLabel: string; sourceKind: "main" | "member"; outcome: RuntimeRequestDecisionOutcome; promptSummary?: string | undefined }>();
+    const readOnlyReceipts = new Map<string, { requestId: string; sourceLabel: string; sourceKind: "main" | "member"; outcome: DecisionReceiptDisplayOutcome; promptSummary?: string | undefined }>();
+    for (const [key, { review, task }] of reviews) {
+      if (selected && task?.id !== selected.id) continue;
+      readOnlyReceipts.set(key, {
+        requestId: review.requestId, sourceLabel: task ? name(task) : t("decisionSourceMain"),
+        sourceKind: task ? "member" : "main", outcome: review.state,
+      });
+    }
     for (const [idKey, { decision, task }] of visibleDurable) {
       readOnlyReceipts.set(idKey, {
         requestId: decision.requestId,

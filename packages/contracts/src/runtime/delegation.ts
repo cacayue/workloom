@@ -1,5 +1,5 @@
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
-import { pendingRequestSchema, runtimeRequestDecisionRecordSchema } from "./runtime-request.ts";
+import { pendingRequestSchema, runtimeRequestDecisionRecordSchema, runtimeRequestReviewSchema } from "./runtime-request.ts";
 import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
@@ -97,6 +97,7 @@ export const delegationSummarySchema = z.object({
   status: delegationStatusSchema,
   pendingRequests: z.array(pendingRequestSchema).exactOptional(),
   requestDecisions: z.array(runtimeRequestDecisionRecordSchema).exactOptional(),
+  requestReviews: z.array(runtimeRequestReviewSchema).exactOptional(),
   blockedReason: z.string().nullable(),
   resultReady: z.boolean(),
   consumptionState: delegationConsumptionStateSchema.nullable(),

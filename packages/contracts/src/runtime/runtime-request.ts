@@ -63,3 +63,12 @@ export const runtimeRequestDecisionRecordSchema = z.object({
   decidedAt: z.iso.datetime({ offset: true }),
 });
 export type RuntimeRequestDecisionRecord = DeepReadonly<z.infer<typeof runtimeRequestDecisionRecordSchema>>;
+
+/** Read-only evidence of a submission, never an actionable or replayable request. */
+export const runtimeRequestReviewSchema = runtimeRequestDecisionRecordSchema.pick({
+  requestId: true, runId: true, attemptId: true, kind: true,
+}).extend({
+  startedAt: z.iso.datetime({ offset: true }),
+  state: z.enum(["unconfirmed", "auditPending"]),
+});
+export type RuntimeRequestReview = DeepReadonly<z.infer<typeof runtimeRequestReviewSchema>>;

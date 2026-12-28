@@ -1216,8 +1216,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async respondRequest(threadId: ThreadId, requestId: string, input: RespondRuntimeRequestBody, signal?: AbortSignal) {
         await authorizeMutation(threadId);
-        const decision = await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
-        return { status: "resolved" as const, ...(decision && { decision }) };
+        const decision = await executor.respondToRuntimeRequest(threadId, requestId, input,
+          { by: "user", recheck: () => checkLocalRead(threadId) }, signal);
+        return { status: "resolved" as const, decision };
       },
       async resumeThread(threadId: string, commandId: string, expectedTarget?: ResumeTarget) {
         // Resuming consumes the visible queue. A revoked reader must also lose its live projection.

@@ -1,4 +1,4 @@
-import type { ThreadToolCall } from "@workloom/contracts";
+import type { RuntimeRequestDecisionRecord, ThreadToolCall } from "@workloom/contracts";
 import type { UsageObservation } from "../../shared/ports/runtime-stores.ts";
 import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
@@ -263,6 +263,23 @@ export const attempts = sqliteTable("attempts", {
   check("terminal_pair", sql`(native_outcome IS NULL) = (native_terminal_observed_at IS NULL)`),
   check("native_end", sql`native_ended_at IS NULL OR native_outcome IS NOT NULL`),
   check("native_error", sql`(native_error_code IS NULL AND native_error_message IS NULL) OR (native_outcome IS 'failed' AND native_error_message IS NOT NULL)`),
+]);
+
+// Attempt owns the immutable Run, thread and Provider session. Only a definite refusal releases the key.
+export const requestAnswers = sqliteTable("request_answers", {
+  id: integer("id").primaryKey(),
+  attemptId: text("attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
+  requestId: text("request_id").notNull(),
+  kind: text("kind", { enum: ["approval", "user_input"] }).notNull(),
+  parentRunId: text("parent_run_id"),
+  startedAt: text("started_at").notNull(),
+  state: text("state", { enum: ["unconfirmed", "auditPending", "recorded", "notSent", "rejected"] }).notNull(),
+  pendingAudit: text("pending_audit", { mode: "json" }).$type<RuntimeRequestDecisionRecord>(),
+}, t => [
+  uniqueIndex("request_answer_claim").on(t.attemptId, t.requestId).where(sql`state NOT IN ('notSent', 'rejected')`),
+  index("request_answer_recovery").on(t.state, t.attemptId).where(sql`state IN ('unconfirmed', 'auditPending')`),
+  check("request_answer_actor", sql`kind = 'user_input' OR (kind = 'approval' AND parent_run_id IS NULL)`),
+  check("request_answer_state", sql`state IN ('unconfirmed', 'auditPending', 'recorded', 'notSent', 'rejected') AND (state = 'auditPending') = (pending_audit IS NOT NULL)`),
 ]);
 
 export const threadClocks = sqliteTable("thread_clocks", {

@@ -14,7 +14,7 @@ import type {
   AttemptId,
   IsoDateTime,
   PendingRequest,
-  RuntimeRequestAnswer,
+  RespondRuntimeRequestBody,
   RuntimeRequestDecisionRecord,
   ProviderThreadId,
   CancelRunResult,
@@ -33,7 +33,7 @@ import { type DispatchRunResult, dispatchRun } from "./run-dispatch.ts";
 import type { ExecutorState } from "./attempt-state.ts";
 import { randomUUID } from "node:crypto";
 import { handleSessionEvent, handleSessionBroken } from "./attempt-events.ts";
-import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attempt-control.ts";
+import { type AnswerAuthority, cancelRun, respondToPendingRequest, steer, steerTarget } from "./attempt-control.ts";
 
 
 export interface RunExecutorOptions {
@@ -67,7 +67,7 @@ export interface RunExecutorShape {
   readonly steerTarget: (threadId: string, target?: ModelSelection | string, expectedRunId?: RunId) => string | undefined;
   readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[], skills?: ProviderTurnInput["skills"]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
-  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<RuntimeRequestDecisionRecord | undefined>;
+  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, authority: AnswerAuthority, signal?: AbortSignal) => Promise<RuntimeRequestDecisionRecord>;
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & Pick<ProviderTurnInput, "skills"> & { blocks: Effect.Effect<readonly HostInstructionBlock[]>; continuity?: ContinuityIntentMeta }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
   readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
@@ -97,7 +97,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     steerTarget: (threadId, target, expectedRunId) => steerTarget(state, threadId, target, expectedRunId),
     steer: (runId, prompt, signal, attachments, skills) => steer(state, runId, prompt, signal, attachments, skills),
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
-    respondToRuntimeRequest: (threadId, requestId, body, signal, validateAgent) => respondToPendingRequest(state, threadId, requestId, body, signal, validateAgent),
+    respondToRuntimeRequest: (...args) => respondToPendingRequest(state, ...args),
     dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(claim.firstContext.checkout && claim.firstContext.policy.runtimeMode !== "read-only" && { checkpointRoot: claim.firstContext.checkout.root }), ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
     reclaimThread: (threadId) => Effect.gen(function* () {
