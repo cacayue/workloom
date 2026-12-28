@@ -250,6 +250,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     ? <ConversationLoading className="block px-2 py-2 text-[12px] text-secondary" />
     : projectsPending ? (index.projectsWaiting ? t("projectsLoading") : null)
     : projectsFailed ? null
+    : noResults && query && onlyRunning ? t("noRunningMatches", { menu: t("menu"), all: t("all") })
     : noResults && query ? t("noMatches")
     : onlyRunning && activeCount === 0 ? t("noRunning")
     : noResults ? t(onlyArchived ? "noArchivedThreads" : "noThreads")
