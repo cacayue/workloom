@@ -30,7 +30,7 @@ import { MarkdownLinks } from "./markdown-links";
 import { useReplyMeasurement, type ReplyIdentity } from "./use-reply-measurement";
 
 const noFiles: readonly string[] = [];
-type BodyProps = { incremental?: boolean; added?: number; lead?: number; spread?: number; basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
+type BodyProps = { referenceInputId?: string | null | undefined; incremental?: boolean; added?: number; lead?: number; spread?: number; basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
   reply?: ReplyIdentity | undefined; collapsed?: boolean };
 const BodyContext = createContext<BodyProps>({ text: "", threadId: "", files: [] });
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -63,10 +63,10 @@ function prose(tag: "p" | "li" | "strong" | "em" | "td" | "th") {
 const components: Components = {
   td: prose("td"), th: prose("th"), p: prose("p"), li: prose("li"), strong: prose("strong"), em: prose("em"),
   a: function Link({ href, children }) {
-    const { threadId, basePath } = useContext(BodyContext);
+    const { threadId, basePath, referenceInputId } = useContext(BodyContext);
     const links = useContext(MarkdownLinks);
     const source = href && decodeThreadLink(href);
-    if (source) return <VerifiedThreadLink target={threadId || links.threadKey} source={source} />;
+    if (source) return <VerifiedThreadLink target={threadId || links.threadKey} source={source} inputId={referenceInputId} />;
     return links.render(href ?? "", children, threadId || links.threadKey, basePath);
   },
   img: function Image({ src, alt }) {
@@ -129,18 +129,18 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
     [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
     {renderBlock(props, links.transform)}
   </div></BodyContext.Provider>;
-}, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
+}, (a, b) => a.referenceInputId === b.referenceInputId && a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
 function MessageBody(props: BodyProps) {
   return props.incremental ? <StreamingBody {...props} /> : <RecordedBody {...props} />;
 }
 
-function RecordedBody({ text, threadId, files, reveal, reply, collapsed, assistant = true }: BodyProps & { assistant?: boolean }) {
+function RecordedBody({ text, threadId, referenceInputId, files, reveal, reply, collapsed, assistant = true }: BodyProps & { assistant?: boolean }) {
   // Parse a confirmed document once. Only a growing reply needs incremental block boundaries.
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
   return <div ref={body} className={assistant ? "reply-prose" : "space-y-2"}>
-    <MessageMarkdown text={text} threadId={threadId} files={files} reveal={!!reveal} streaming={false} />
+    <MessageMarkdown text={text} threadId={threadId} referenceInputId={referenceInputId} files={files} reveal={!!reveal} streaming={false} />
   </div>;
 }
 
@@ -219,13 +219,13 @@ function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter 
   </>;
 }
 
-export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text" | "stage" | "revision" | "complete"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; entryId?: string; attachments?: readonly AttachmentRef[]; threadId?: string };
+export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text" | "stage" | "revision" | "complete"> & { streaming?: boolean; delivery?: ReplyIdentity["delivery"]; instance: string; entryId?: string; referenceInputId?: string | null; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-export function renderMessage({ messageId, entryId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
+export function renderMessage({ messageId, entryId, referenceInputId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
   const key = `${instance}:${messageId}`;
   const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
   const props = { reveal, streaming, text, threadId, files, reply };
-  const body = role === "assistant" ? <AssistantBody {...props} long={long} footer={footer} /> : <RecordedBody {...props} assistant={false} />;
+  const body = role === "assistant" ? <AssistantBody {...props} long={long} footer={footer} /> : <RecordedBody {...props} referenceInputId={referenceInputId} assistant={false} />;
   if (role === "user") return <CollapsibleUserBubble entryId={entryId ?? "user-message:" + key} source={text} history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <ReplyEntry identity={"reply:" + key} key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-meta text-secondary">{modelName}</p>}

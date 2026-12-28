@@ -517,7 +517,7 @@ function MemberFollowUpPane({
   return (
     <DraftHeroLayout active={false}
       conversation={
-        <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div ref={scroll} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto">
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
             {evidence}
             {child && child.id === thread && <CopyThreadReference thread={child} projectName={project?.name} />}
@@ -568,6 +568,7 @@ function MemberFollowUpPane({
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}
           delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
+            className="h-auto max-w-full flex-wrap [&_[role=radio]]:min-h-6 [&_.truncate]:whitespace-normal"
             options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale || !!references.length,
               label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
           primary={{ mode: locked || stale || needsTargetReselection || invalidSwitchedSelection || !draftText.trim() ? "blocked" : mode,

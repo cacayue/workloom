@@ -1,7 +1,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown, ChevronRight, Ellipsis, GitBranch, Info, RotateCcw } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMessageEntry } from "./message-entry";
 import { CopyText } from "./code-block";
@@ -45,16 +45,17 @@ export function CollapsibleUserBubble({
 
   useLayoutEffect(() => {
     const el = contentRef.current;
-    if (!el) return;
+    // The plain multiline preview has a single line height. CSS clips it to
+    // whole lines without measuring every fragment of the original message.
+    if (!el || multiline) return;
     // The inner flow-root is never clipped. Read its measured size instead of
     // forcing layout once per message while the transcript is mounting.
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const tall = Math.round(entry.contentRect.height) > USER_COLLAPSE_THRESHOLD_PX;
-      if ((tall || multiline) && !expanded && !reveal) {
+      if (tall && !expanded && !reveal) {
         el.parentElement?.style.setProperty("--prompt-limit", promptPreviewHeight(el) + "px");
       }
-      if (multiline) return;
       if (history && messageId) {
         const ids = overflowingInputs.get(history);
         if (!tall) ids?.delete(messageId);
@@ -75,7 +76,7 @@ export function CollapsibleUserBubble({
       <div ref={useMessageEntry(entryId)} className="motion-enter ml-auto flex w-fit max-w-[82%] @max-[480px]/prompt:max-w-[88%] flex-col items-end gap-1.5">
         {attachments}
         <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
-          <div className={clipped ? "max-h-[var(--prompt-limit,176px)] overflow-hidden" : ""}>
+          <div className={cn(clipped && "overflow-hidden", clipped && (multiline ? "max-h-[8lh]" : "max-h-[var(--prompt-limit,176px)]"))}>
             <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">
               {clipped && multiline ? <p data-i18n-preserve>{source}</p> : children}
             </div>
@@ -134,7 +135,8 @@ export function TurnProcessFold({ running, count, duration, children, onOpenChan
   );
 }
 
-export function MessageActions({ markdown, children, diffShortcut }: {
+export function MessageActions({ markdown, children, diffShortcut, retryPending }: {
+  retryPending?: boolean | undefined;
   markdown?: string | undefined; children?: (close: () => void) => ReactNode;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
@@ -150,7 +152,7 @@ export function MessageActions({ markdown, children, diffShortcut }: {
     document.addEventListener("scroll", closeOnScroll, true);
     return () => document.removeEventListener("scroll", closeOnScroll, true);
   }, [menuOpen]);
-  const label = t("moreTurnActions");
+  const label = retryPending ? `${t("moreTurnActions")} · ${t("turnRetryPending")}` : t("moreTurnActions");
   const button = <Button native size="iconSm" variant="ghost" data-file-link={diffShortcut ? "" : undefined}
     className="text-muted aria-expanded:bg-hover" aria-label={label} title={label}
     ref={trigger} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => {
@@ -188,14 +190,17 @@ export function AssistantTurnFooter({
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const retryLabel = () => t(retryPending ? "checkRetryReceipt" : "retryTurn");
+  const retryLabel = t(retryPending ? "replayTurnRetry" : "retryTurn");
+  const retryHintId = useId();
+  const retryHint = retryPending ? t("turnReplayHint") : undefined;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const menu = (
-    <MessageActions markdown={markdown} diffShortcut={diffShortcut}>
+    <MessageActions markdown={markdown} diffShortcut={diffShortcut} retryPending={retryPending}>
       {close => <>
         <button
           type="button"
           disabled={!onRetry}
+          aria-describedby={retryHint ? retryHintId : undefined}
           onClick={() => {
             close();
             onRetry?.();
@@ -203,8 +208,9 @@ export function AssistantTurnFooter({
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
         >
           <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
-          <span title={retryLabel()}>{t(retryPending ? "checkRetryReceipt" : "retryTurnShort")}</span>
+          <span title={retryLabel}>{retryPending ? retryLabel : t("retryTurnShort")}</span>
         </button>
+        {retryHint && <p id={retryHintId} className="px-2 pb-1.5 text-xs text-secondary">{retryHint}</p>}
         <button
           type="button"
           disabled={!onFork}
@@ -245,11 +251,12 @@ export function AssistantTurnFooter({
     <div className="space-y-2 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <div className="flex items-center gap-0.5">
-          <Button
+          <Button native
             size="iconSm"
             variant="ghost"
-            aria-label={retryLabel()}
-            title={onRetry ? retryLabel() : t("retryTurnUnavailable")}
+            aria-label={retryLabel}
+            aria-description={retryHint}
+            title={onRetry ? retryLabel : t("retryTurnUnavailable")}
             disabled={!onRetry}
             onClick={onRetry}
           >

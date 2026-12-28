@@ -64,6 +64,7 @@ export interface QueueTrayProps {
   onCancelEdit?: (() => void) | undefined;
   onReorder?: ((inputId: string, nextIndex: number) => void) | undefined;
   onCancel?: ((inputId: string) => void) | undefined;
+  resumeKey?: string | undefined;
   onResumeQueue?: (() => void) | undefined;
   renderDetails?: (inputId: string) => React.ReactNode;
   className?: string | undefined;
@@ -121,6 +122,7 @@ export function QueueTray({
   onCancelEdit,
   onReorder,
   onCancel,
+  resumeKey,
   onResumeQueue,
   renderDetails,
   className,
@@ -151,8 +153,9 @@ export function QueueTray({
     ? "queueBindingGuide"
     : items[0]?.needsModel ? "queueMissingModelGuide"
     : items[0] && canReviseQueued(items[0]) ? "queuePreflightGuide" : "queueContextGuide";
-  const pendingCount = items.length + Number(heldRun);
   const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
+  const retained = heldRun && isUserStop;
+  const pendingCount = items.length + Number(retained);
   const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";
   const steerTooltip = canSteer ? t("queueSendNow") : (steerDisabledReason ?? t("queueSteerUnavailable"));
 
@@ -175,7 +178,7 @@ export function QueueTray({
             <StatusDot tone="amber" />
             <span className="truncate font-medium text-primary">
               {pendingCount > 0
-                ? t("queuePausedStopped", { count: pendingCount })
+                ? t(retained ? "queuePausedHeld" : "queuePausedStopped", { count: pendingCount })
                 : t("queuePausedStoppedEmpty")}
             </span>
           </output>
@@ -184,13 +187,15 @@ export function QueueTray({
               size="xs"
               variant="outline"
               disabled={busy || pendingCount === 0}
+              key={resumeKey}
               onClick={onResumeQueue}
               className="rounded-md [&_svg]:size-3"
             >
               <Play className="fill-current" aria-hidden="true" />
-              {t("queueResume")}
+              {t(unknownSteer ? "queueResumeAll" : "queueResume")}
             </Button>
           )}
+          {unknownSteer && <p role="alert" className="basis-full text-xs text-amber">{t("queueUnknownSteerGuide")}</p>}
         </div>
       )}
 
@@ -219,11 +224,12 @@ export function QueueTray({
               size="xs"
               variant="outline"
               disabled={busy || items.length === 0}
+              key={resumeKey}
               onClick={onResumeQueue}
               className="shrink-0 rounded-md [&_svg]:size-3"
             >
               <Play className="fill-current" aria-hidden="true" />
-              {t("queueResume")}
+              {t(unknownSteer ? "queueResumeAll" : "queueResume")}
             </Button>
           )}
         </div>
@@ -243,6 +249,8 @@ export function QueueTray({
         <ol className="divide-y divide-hairline">
           {visibleItems.map((item, index) => {
             const canRevise = canReviseQueued(item);
+            const uncertain = item.targetRunId != null && item.lastPreflightError?.code === "Runtime:OutcomeUnknown";
+            const cancelLabel = t(uncertain ? "queueRemoveParked" : "queueCancel");
             const isEditing = index === editingIndex;
             const isHeadError = isPreflightFailed && index === 0;
             const isFirst = index === 0;
@@ -259,7 +267,7 @@ export function QueueTray({
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="w-5 shrink-0 font-mono-code text-[11px] tabular-nums text-amber">
-                      #{index + 1}
+                      #{index + (retained ? 2 : 1)}
                     </span>
                     <StatusDot tone="amber" />
                     <span className="shrink-0 font-medium text-amber">
@@ -286,13 +294,13 @@ export function QueueTray({
               <li
                 key={item.id}
                 className={cn(
-                  "flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px] hover:bg-hover/50 motion-safe:transition-colors",
+                  "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1.5 text-[12px] hover:bg-hover/50 motion-safe:transition-colors",
                   isHeadError && "bg-danger-soft/40",
                 )}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <div className={cn("flex min-w-0 flex-1 items-center gap-1.5", unknownSteer && "basis-56")}>
                   <span className="w-5 shrink-0 font-mono-code text-[11px] tabular-nums text-muted">
-                    #{index + 1}
+                    #{index + (retained ? 2 : 1)}
                   </span>
                   {item.sourceKind === "delegation_result" && (
                     <Badge tone="neutral">{t("queueResultBadge")}</Badge>
@@ -300,6 +308,8 @@ export function QueueTray({
                   {item.sourceKind === "continuation" && (
                     <Badge tone="amber">{t("queueContinuationBadge")}</Badge>
                   )}
+                  {unknownSteer && item.sourceKind === "user" && (uncertain || item.targetRunId == null) &&
+                    <Badge tone={uncertain ? "amber" : "neutral"}>{t(uncertain ? "queueUnconfirmedSteer" : "queueEnqueued")}</Badge>}
                   <span className="min-w-0 flex-1 truncate text-primary" title={item.prompt}>
                     {item.prompt}
                   </span>
@@ -330,7 +340,7 @@ export function QueueTray({
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-0.5">
+                <div className="ml-auto flex shrink-0 items-center gap-0.5">
                   {renderDetails?.(item.id)}
                   {canRevise && <>
                     <ActionIconButton
@@ -367,9 +377,9 @@ export function QueueTray({
                     <ChevronDown aria-hidden="true" />
                   </ActionIconButton>
                   <ActionIconButton
-                    label={t("queueCancel")}
-                    tooltip={t("queueCancel")}
-                    disabled={busy || (item.targetRunId != null && item.lastPreflightError?.code !== "Runtime:OutcomeUnknown")}
+                    label={cancelLabel}
+                    tooltip={cancelLabel}
+                    disabled={busy || (item.targetRunId != null && !uncertain)}
                     onClick={() => onCancel?.(item.id)}
                     className="hover:text-danger"
                   >

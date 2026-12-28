@@ -1,5 +1,6 @@
 import type { ThreadSummary, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
+import { forgetResume } from "./resume-command";
 
 export interface View {
   snapshot: ThreadSnapshotWithHistory;
@@ -107,6 +108,7 @@ export function onViewCleared(id: string, stop: () => void) {
 }
 export function clearView(id: string | undefined, client: QueryClient) {
   if (!id) return;
+  forgetResume(id);
   for (const stop of readers.get(id) ?? []) stop();
   const filters = { queryKey: key(id), exact: true };
   void threadViews.resetQueries(filters);

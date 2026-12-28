@@ -1,3 +1,4 @@
+import { useExitPart } from "./configuration-exit";
 import { useTranslation } from "react-i18next";
 import type { ModelSelection, PresetSkillRef } from "@workloom/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -67,6 +68,7 @@ export function ConfigurationAssistant({ requestScope, session, children, embedd
   const { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval } = session ?? local;
   const [open, show] = useState(expanded);
   const [pending, wait] = useState("");
+  useExitPart("assistant", { dirty: Boolean(input || pending || history.length), pending: Boolean(pending) });
   const [failure, fail] = useState("");
   const box = useRef<ComposerFocusHandle>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -132,7 +134,8 @@ export function ConfigurationAssistant({ requestScope, session, children, embedd
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.isComposing || (embedded && !open)) return;
+      if (event.isComposing || event.keyCode === 229 || (embedded && !open)) return;
+      if (embedded && event.target instanceof Element && !event.target.closest("[data-configuration]")) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('[role="listbox"],[role="menu"],[aria-expanded="true"][aria-haspopup]')) return;
       event.preventDefault();

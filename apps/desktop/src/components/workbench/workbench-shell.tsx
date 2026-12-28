@@ -3,7 +3,7 @@ import { ConversationReadFeedback } from "@/features/thread/conversation-read-fe
 import { ThreadAccessRecheckError } from "@/features/thread/api";
 import { isAccessDenied } from "@/api/member-access";
 import { isThreadNotFound } from "@/features/thread/thread-failure";
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { closeVisibleRunReview, ReviewOutlet, RunReviewOutlet, type MemberOutlet } from "@/lib/review-slots";
 import { Weave } from "../ui/weave";
@@ -28,7 +28,7 @@ import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucid
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
 import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
-import { beginThreadOpen, useThreadAdmission } from "@/features/thread/use-thread-stream";
+import { useThreadAdmission } from "@/features/thread/thread-admission";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -37,13 +37,16 @@ import { StatusDot } from "../ui/badge";
 import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
+import { PendingSettings, useSettingsReadingSelection } from "./pending-settings";
 import { SettingsContainer } from "@/features/settings/settings-container";
 import { ThreadInspectorSurface } from "@/features/inspector/thread-inspector-surface";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { setDocumentResizing } from "./resize-state";
 import type { SidebarUndo } from "./sidebar-undo-notice";
+import { ComposerSkipLink } from "./composer-skip-link";
 import { ThreadSidebar } from "./thread-sidebar";
 import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
+import { useSidebarNavigation } from "./use-sidebar-navigation";
 import { WorkbenchTopBar } from "./workbench-top-bar";
 
 const StaticHtmlPreview = lazy(() => import("@/features/thread/static-html-preview"));
@@ -85,7 +88,7 @@ const IconRail = memo(function IconRail({ openUsage, running, returnToConversati
   const themeLabel = theme === "dark" ? t("light") : t("dark");
 
   return (
-    <nav aria-label={t("workbench")} className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-r border-hairline bg-canvas py-2">
+    <nav aria-label={t("workbench")} className="flex w-11 shrink-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-r border-hairline bg-canvas py-2">
       <Tooltip content={t("home")}>
         <Button size="icon" className="mb-1 text-primary" aria-label={t("home")} onClick={returnToConversation}>
           <Weave size={16} />
@@ -167,6 +170,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
 }
 
 export function WorkbenchShell() {
+  useSettingsReadingSelection();
   const hostOffline = useHostStatus() === "offline";
   const [runReviewTarget, setRunReviewTarget] = useState<HTMLDivElement | null>(null);
   const [memberThread, setMemberThread] = useState<string | null>(null);
@@ -175,10 +179,7 @@ export function WorkbenchShell() {
   const { snapshot, change } = useSettings();
   const settings = snapshot.data?.settings;
   const { t } = useTranslation("workbench");
-  useEffect(() => {
-    const task = requestIdleCallback(() => prepareReadingFonts(t("home")));
-    return () => cancelIdleCallback(task);
-  }, [t]);
+  useEffect(prepareReadingFonts, []);
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<SidebarUndo | null>(null);
   const tabs = useThreadTabs();
@@ -255,52 +256,9 @@ export function WorkbenchShell() {
   }, [activeThreadId, completedAt]);
 
   const activeDraft = activeParsed?.kind === "draft" ? drafts[activeParsed.value] : undefined;
-  const drawerDestination = useRef<number | null>(null);
-  const closingDrawer = useRef(false);
-  function travel(offset: -1 | 1) {
-    drawerDestination.current = tabs.historyIndex + offset;
-    tabs.travel(offset);
-  }
-
-  const dismissDrawer = useCallback(() => {
-    closingDrawer.current = true;
-    setSidebarOpen(false);
-  }, [setSidebarOpen]);
-  // The drawer owns focus until React removes inert from the conversation.
-  useLayoutEffect(() => {
-    const destination = drawerDestination.current;
-    if (drawerOpen) {
-      // At either end of history the pressed button becomes disabled and loses focus.
-      const focused = document.activeElement;
-      if (destination === tabs.historyIndex && (focused === document.body || focused?.matches("[data-draft-return]:disabled"))) {
-        document.getElementById("thread-sidebar")?.focus({ preventScroll: true });
-      }
-      return;
-    }
-    if (!admission.ready && !admission.error) return;
-    drawerDestination.current = null;
-    if (!closingDrawer.current) {
-      if (destination !== tabs.historyIndex || surfaceModal) return;
-      const frame = requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active !== document.body && !active?.matches('[data-draft-return="history"]')) return;
-        const input = document.getElementById("message-input");
-        if (input?.isContentEditable && !input.closest("[inert]") && !document.querySelector('[aria-modal="true"]'))
-          input.focus({ preventScroll: true });
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-    closingDrawer.current = false;
-    if (surfaceModal || document.querySelector('[aria-modal="true"]')) return;
-    const editor = document.getElementById("message-input");
-    if (destination === tabs.historyIndex && activeDraft && draftHasUserContent(activeDraft)
-      && editor?.dataset.restoredDraft === activeDraft.id && editor.isContentEditable && !editor.closest("[inert]")) {
-      editor.focus();
-      return;
-    }
-    document.getElementById("thread-sidebar-toggle")?.focus();
-  }, [drawerOpen, surfaceModal, tabs.historyIndex, activeDraft, admission]);
-
+  const { travel, cancelHistoryFocus, dismissDrawer, selectFromSidebar } = useSidebarNavigation({
+    tabs, latestTabs, contexts: index.contexts, admission, activeDraft, drawerOpen, surfaceModal, setSidebarOpen,
+  });
   const toggleSidebar = useCallback(() => {
     if (drawerOpen) return dismissDrawer();
     const nextOpen = !sidebarOpen;
@@ -392,50 +350,6 @@ export function WorkbenchShell() {
     if (activeId === null) replaceTab(`draft:${openOrReuseDraft(generalBinding).id}`);
   }, [activeId, replaceTab]);
 
-  const sidebarFocus = useRef<{ id: WorkbenchTabId; source: Element | null } | null>(null);
-  useLayoutEffect(() => {
-    const pending = sidebarFocus.current;
-    if (!pending) return;
-    if (pending.id !== activeId || admission.error) {
-      sidebarFocus.current = null;
-      return;
-    }
-    if (!admission.ready || drawerOpen) return;
-    const frame = requestAnimationFrame(() => {
-      if (sidebarFocus.current !== pending) return;
-      sidebarFocus.current = null;
-      const active = document.activeElement;
-      if (active !== document.body && active !== pending.source) return;
-      const editor = document.getElementById("message-input");
-      if (editor?.isContentEditable && !editor.closest("[inert]") && !document.querySelector('[aria-modal="true"]'))
-        editor.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [activeId, admission, drawerOpen]);
-
-  function selectFromSidebar(id: WorkbenchTabId) {
-    // Re-selecting the pending destination must not abort its only snapshot.
-    if (id === activeId && !admission.ready && !admission.error) return;
-    const source = document.activeElement;
-    const target = parseTabId(id);
-    beginThreadOpen(id !== activeId && target.kind === "thread" ? target.value : undefined, () => {
-      if (latestTabs.current.activeId !== activeId) return;
-      const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
-      if (at) useUiStore.getState().markThreadVisited(target.value, at);
-      if (id !== activeId) sidebarFocus.current = { id, source };
-      else focusActiveComposer();
-      openTab(id);
-      if (drawerOpen) setSidebarOpen(false);
-    }, () => {
-      // Removing the denied sidebar row can leave keyboard input on the document.
-      requestAnimationFrame(() => {
-        if (latestTabs.current.activeId === activeId && document.activeElement === document.body) {
-          document.getElementById("message-input")?.focus();
-        }
-      });
-    });
-  }
-
   function openFromSidebar(withProject: boolean) {
     if (drawerOpen) setSidebarOpen(false);
     if (!withProject) { openGeneral(); return; }
@@ -480,10 +394,10 @@ export function WorkbenchShell() {
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
-  return (<ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
-  <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
+  return (
     <div onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
+      if (!drawerOpen && !targetEl?.closest('[data-draft-return="history"]')) cancelHistoryFocus();
       const reportLink = targetEl?.closest<HTMLElement>("[data-member-report-link]");
       if (reportLink?.dataset.memberReportLink) {
         reportTriggers.current.set(reportLink.dataset.memberReportLink, reportLink);
@@ -491,7 +405,7 @@ export function WorkbenchShell() {
       const link = targetEl?.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights], article [data-member-row], [data-reading-viewport] [data-file-link], [data-reading-viewport] [data-member-row]");
       if (link) source.current = link;
     }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      <nav aria-label={t("skip")} className="contents"><a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a></nav>
+      <ComposerSkipLink blocked={drawerOpen || surfaceModal} />
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div
@@ -500,7 +414,7 @@ export function WorkbenchShell() {
           className="motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
         />
       )}
-      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
+      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} cancelHistoryFocus={cancelHistoryFocus} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         onProjectAdded={addedId => {
           const parsed = latestTabs.current.activeId ? parseTabId(latestTabs.current.activeId) : null;
           if (bindUnboundDraft(parsed?.kind === "draft" ? parsed.value : undefined, addedId)) {
@@ -518,55 +432,61 @@ export function WorkbenchShell() {
           const updated = await index[n.action === "settle" ? "unsettle" : "restore"](n.threadId);
           if (updated) setNotice(current => current === n ? null : current);
         }} />
-      <div inert={drawerOpen} className="isolate flex min-w-0 flex-1 flex-col">
-        <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
-          title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : activeBinding?.title ?? null}
-          sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
-        {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
-        <div className="relative flex min-h-0 flex-1">
-          <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
-            {(admission.pending || admission.error) && <div className="mx-auto max-w-[760px] p-4">
-              <ConversationReadFeedback state={!admission.error ? { kind: "reading" }
-                : isAccessDenied(admission.error.cause) || isThreadNotFound(admission.error.cause) ? { kind: "revoked" }
-                : { kind: "failed", stage: admission.error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: admission.retry }} />
-            </div>}
-            {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
-              model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
-                threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
-                settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting, hostOffline,
-                providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending ||
-                  (!providerList.isError && !!providerList.data?.providers.some(providerCheckPending)),
-                ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
-              actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
-                onRestore: async id => {
-                  const updated = await index.restore(id);
-                  if (updated && latestTabs.current.activeId === `thread:${id}`) focusActiveComposer();
-                  if (updated && notice?.action === "archive" && notice.threadId === id) {
-                    setNotice(current => current === notice ? null : current);
-                  }
-                  return updated;
-                },
-                onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
-                onDelete: async thread => {
-                  const deleted = await index.deleteThread(thread.id);
-                  if (deleted) {
-                    useUiStore.getState().unpinThread(thread.id);
-                    leaveConversation(`thread:${thread.id}`, thread);
-                    setNotice(current => current?.threadId === thread.id ? null : current);
-                  }
-                  return deleted;
-                },
-                onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
-                renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
-          </main>
-          <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} overlayHeight={inspectorHeight} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
-        </div>
-      </div>
-      <Suspense fallback={null}>
-        {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
-        {settingsOpen && <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projectList={index.projectList} projectsWaiting={index.projectsWaiting} rows={index.rows} />} />}
-      </Suspense>
+      <ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
+        <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey,
+          binding: id => index.byId.get(id), projectHint: id => index.contexts[id]?.projectHint, openThread: id => selectFromSidebar(`thread:${id}`) }}>
+          <div inert={drawerOpen} className="isolate flex min-w-0 flex-1 flex-col">
+            <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
+              title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : activeBinding?.title ?? null}
+              sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
+            {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
+            <div className="relative flex min-h-0 flex-1">
+              <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
+                {(admission.pending || admission.error) && <div className="mx-auto max-w-[760px] p-4">
+                  <ConversationReadFeedback state={!admission.error ? { kind: "reading" }
+                    : isAccessDenied(admission.error.cause) || isThreadNotFound(admission.error.cause) ? { kind: "revoked" }
+                    : { kind: "failed", stage: admission.error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: admission.retry }} />
+                </div>}
+                {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
+                  model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
+                    threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
+                    settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting, hostOffline,
+                    providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending ||
+                      (!providerList.isError && !!providerList.data?.providers.some(providerCheckPending)),
+                    ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
+                  actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
+                    onRestore: async id => {
+                      const updated = await index.restore(id);
+                      if (updated && latestTabs.current.activeId === `thread:${id}`) focusActiveComposer();
+                      if (updated && notice?.action === "archive" && notice.threadId === id) {
+                        setNotice(current => current === notice ? null : current);
+                      }
+                      return updated;
+                    },
+                    onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
+                    onDelete: async thread => {
+                      const deleted = await index.deleteThread(thread.id);
+                      if (deleted) {
+                        useUiStore.getState().unpinThread(thread.id);
+                        leaveConversation(`thread:${thread.id}`, thread);
+                        setNotice(current => current?.threadId === thread.id ? null : current);
+                      }
+                      return deleted;
+                    },
+                    onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
+                    renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
+              </main>
+              <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} overlayHeight={inspectorHeight} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+            </div>
+          </div>
+          <Suspense fallback={null}>
+            {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
+          </Suspense>
+          <Suspense fallback={<PendingSettings />}>
+            {settingsOpen && <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projectList={index.projectList} projectsWaiting={index.projectsWaiting} rows={index.rows} />} />}
+          </Suspense>
+        </MarkdownLinks.Provider>
+      </ReviewOutlet.Provider>
     </div>
-  </MarkdownLinks.Provider>
-  </ReviewOutlet.Provider>);
+  );
 }

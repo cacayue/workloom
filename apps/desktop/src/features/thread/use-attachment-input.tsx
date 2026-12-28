@@ -8,6 +8,9 @@ export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: At
     if (!frozen?.some(file => file.id === id)) void releaseAttachment(id).catch(e => setError(String(e)));
   }
   const picker = useRef<HTMLInputElement>(null);
+  // Launch can become a real thread while a file for the next draft is uploading.
+  const applyChange = useRef(change);
+  useLayoutEffect(() => { applyChange.current = change; }, [change]);
   const transfers = useRef(new Map<string, { slot: number; file: File; pasted: boolean; controller: AbortController }>());
   // Keep the original slot across retries. Persist only completed refs, in slot order.
   const sequence = useRef(0);
@@ -35,7 +38,7 @@ export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: At
       if (controller.signal.aborted) return releaseAttachment(ref.id);
       const positions = completed.current;
       positions.set(ref, slot);
-      change(list => {
+      applyChange.current(list => {
         const next = list.findIndex(entry => (positions.get(entry) ?? -1) > slot);
         return next < 0 ? [...list, ref] : [...list.slice(0, next), ref, ...list.slice(next)];
       });

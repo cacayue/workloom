@@ -1,8 +1,7 @@
-import type { ThreadToolCall } from "@workloom/contracts";
+import type { Run, RunDiffSummary, ThreadToolCall } from "@workloom/contracts";
 import { ToolReport } from "./turn-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { RunDiffSummary } from "@workloom/contracts";
 import { api } from "@/api/orpc-client";
 import { sum, type aggregateChanges } from "./aggregate-changes";
 import { TurnDiffTreeCard, type TurnDiffTreeCardProps } from "./turn-diff-tree-card";
@@ -26,10 +25,23 @@ export function TurnChangedFilesCard({ files, incomplete, duration, defaultOpen 
     {!summary && incomplete && <p className="text-xs text-secondary">{t("streamIncomplete")}</p>}</>;
 }
 
-export function RunChangedFilesCard({ threadId, runId, tools, frame, ...props }: Props & {
-  threadId: string; runId: string; tools: readonly ThreadToolCall[];
-  frame?: TurnDiffTreeCardProps["frame"];
+type RunProps = Props & {
+  threadId: string; runId: string; frame?: TurnDiffTreeCardProps["frame"];
+};
+
+export function RunChangedFilesCard({ context, tools, ...props }: RunProps & {
+  context: Run["firstContext"]; tools: readonly ThreadToolCall[];
 }) {
+  const report = (props.files.length > 0 || props.incomplete) &&
+    <ToolReport count={props.files.length} tools={tools.filter(call => call.status === "completed" && call.actionKind === "edit")} />;
+  // Match Host checkpoint capture. Older runs without a recorded context still need a lookup.
+  if (context && (!context.checkout || context.policy.runtimeMode === "read-only")) {
+    return <>{props.frame?.()}{report}</>;
+  }
+  return <CheckpointCard {...props} report={report} />;
+}
+
+function CheckpointCard({ threadId, runId, frame, report: fallback, ...props }: RunProps & { report: React.ReactNode }) {
   const { t } = useTranslation("workbench");
   const result = useQuery({ queryKey: ["turn-diff", threadId, runId], staleTime: Infinity, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
@@ -44,8 +56,7 @@ export function RunChangedFilesCard({ threadId, runId, tools, frame, ...props }:
   if (checkpoint && !frame) {
     return <TurnChangedFilesCard {...props} summary={checkpoint} />;
   }
-  const report = !result.isPending && (props.files.length > 0 || props.incomplete) &&
-    <ToolReport count={props.files.length} tools={tools.filter(call => call.status === "completed" && call.actionKind === "edit")} />;
+  const report = !result.isPending && fallback;
   if (props.compact || frame) {
     const message = result.error?.message ?? (result.data?.kind === "not_git" ? undefined : t("diffUnavailable"));
     const notice = result.isFetching ? <output className="text-xs text-secondary">{t("diffLoading")}</output> : <>

@@ -1,3 +1,4 @@
+import { heldRunId } from "@/lib/thread-status";
 import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { InspectionAction } from "./run-inspection";
 import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { DelegationContext } from "./delegation-context";
+import { type TurnDelegation, useTurnDelegations } from "./delegation-context";
 import { matchTask } from "./delegation-match";
 import { DelegationConversation, TaskRows } from "./delegation-inline-card";
 import { useContext, Fragment, memo, type ReactNode, useMemo, useState } from "react";
@@ -84,6 +85,7 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
 }
 
 type PendingMessage = {
+  inputId?: string;
   entryRunId?: string;
   threadId: string;
   runId: string;
@@ -93,10 +95,10 @@ type PendingMessage = {
   mainPresetName?: string | undefined;
 };
 
-function PendingConversationMessage({ threadId, runId, entryRunId = runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
+function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
   return (
     <div className="space-y-1.5">
-      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, role: "user", text, attachments, threadId })}
+      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, attachments, threadId })}
       <ExecutionTurnBadges mainPresetName={mainPresetName} executionMentions={executionMentions} />
     </div>
   );
@@ -166,9 +168,10 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   }
   let previousSelection: ModelSelection | undefined;
   const visibleRuns = new Set(snapshot.runs.map(run => run.id));
+  const held = heldRunId(snapshot.thread);
   const turns = snapshot.runs.map((run, index) => {
     const input = inputs.get(run.inputId);
-    const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
+    const value = { run, held: held === run.id, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
       previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input, target: targets.get(run.inputId),
       fragments: input?.promptFragments,
       executionMentions: input?.executionMentions, mainPresetName: input?.mainPreset?.preset.presetName,
@@ -203,6 +206,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     clock: new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false }),
   }), [i18n.language, snapshot.thread.id]);
   const { history, runs } = snapshot;
+  const delegations = useTurnDelegations();
   let groups = groupedSnapshots.get(snapshot);
   if (!groups) {
     groups = groupTurns(snapshot);
@@ -233,7 +237,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>
       {m.role === "assistant" && <MessageActions markdown={m.text} />}
     </Fragment>)}
-    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn}
+    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn} team={delegations.get(turn.run.id)}
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
       onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
@@ -245,7 +249,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
 function QueueEnd() { return useContext(ReviewQueue); }
 
 type TurnProps = {
-
+  team: TurnDelegation | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; offline?: boolean | undefined; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
   onOpenReview: ConversationProps["onOpenReview"];
@@ -257,7 +261,7 @@ const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
   return props.turn.deferred
     ? <DeferredTurn {...props} expanded={expanded} setExpanded={setExpanded} />
     : <TurnBody {...props} expanded={expanded} setExpanded={setExpanded} />;
-}, (a, b) => a.current === b.current && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
+}, (a, b) => a.team === b.team && a.current === b.current && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
   a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
   a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
 
@@ -272,7 +276,7 @@ function DeferredTurn(props: ExpandableTurn) {
   return <TurnBody {...props} details={details} />;
 }
 
-function TurnBody({ turn, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
+function TurnBody({ turn, team, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
   details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
   const times = useContext(MessageTimes)!;
@@ -292,11 +296,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   };
   const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run,
     details?.data ? { ...turn, ...details.data } : turn, turn.timeline, current);
-  const delegation = useContext(DelegationContext);
-  const tasks = delegation?.items.filter(task => task.parentRunId === run.id) ?? [];
-  const rejected = delegation?.notDispatched.filter(record => record.parentRunId === run.id) ?? [];
-  const boardView = delegation?.board?.view && typeof delegation.board.view !== "string" ? delegation.board.view : undefined;
-  const turnProposals = boardView?.blocks.filter(block => block.kind === "proposal" && block.authorRunId === run.id) ?? [];
+  const { delegation, tasks = [], rejected = [], boardView, proposals: turnProposals = [] } = team ?? {};
   const entries = Array.from(tools.values(), call => ({ runId: run.id, call }));
   const rootPrefix = run.firstContext?.checkout?.root ? `${run.firstContext.checkout.root.replace(/\/+$/, "")}/` : "";
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
@@ -454,7 +454,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
   const finished = "finishedAt" in run;
   const liveLine = !finished;
   const currentStep = activePlan.find(item => item.status === "inProgress");
-  const activity = finished ? "" : run.status === "queued" || current?.phase === "preparing" ? t("phasePreparing")
+  const activity = finished ? "" : turn.held ? t("phaseHeld") : run.status === "queued" || current?.phase === "preparing" ? t("phasePreparing")
     : taskRunStatus === "finalizing" ? t("taskProgressFinalizingNoPlan")
     : currentStep?.step || latestActionText
       || (current?.phase === "responding" ? t("phaseResponding") : t("phaseThinking"));
@@ -500,7 +500,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
     );
   });
   const fileCard = (frame?: TurnDiffTreeCardProps["frame"]) => finished && <RunChangedFilesCard
-    tools={calls} threadId={threadId} runId={run.id} duration={hasRunReview ? null : duration}
+    context={run.firstContext} tools={calls} threadId={threadId} runId={run.id} duration={hasRunReview ? null : duration}
     compact={hasRunReview} frame={frame} {...aggregateChanges(run.id, entries)}
     onOpenDiff={path => onOpenDiff?.(run.id, path)} />;
   const actionRow = (text?: string, collapse?: ReactNode) => {
@@ -605,7 +605,7 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       </CollapsiblePanel>
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
-    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} entryRunId={entryRunId} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
@@ -636,12 +636,15 @@ function TurnBody({ turn, current, stopping, offline, providers, pendingMessage,
       ))}
       {delegation && [...unmatched].filter(task => !delegation.managesDecisions || !task.resultReady).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
         .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
-      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
+      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} attachments={item.attachments} />)}
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       {historicalTasks}
     </div>
+    {retryPending && <output className="block text-xs text-secondary">{t("turnRetryPending")} · {t("turnReplayHint")}</output>}
     {onOpenReview && !answer && run.status === "failed" && retry &&
-      <Button size="xs" variant="outline" onClick={retry}>{t(retryPending ? "checkRetryReceipt" : "retryTurn")}</Button>}
+      <Button size="xs" variant="outline" onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>
+        {t(retryPending ? "replayTurnRetry" : "retryTurn")}
+      </Button>}
     {singleLine ? !answer && actionRow() : <div className={hasRunReview ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>
       {fileCard()}
       {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> :

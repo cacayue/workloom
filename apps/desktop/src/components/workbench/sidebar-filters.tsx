@@ -39,7 +39,10 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
       />
       {search && <Button size="iconSm" aria-label={t("clearSearch")} className="absolute right-0.5 top-0.5 size-6" onClick={() => setSearch("")}><X className="size-3" /></Button>}
     </div>
-    <Menu.Root>
+    <Menu.Root onOpenChange={(open, details) => {
+      // Mouse opening is deferred by a frame. Escape may already have closed the drawer.
+      if (open && details.trigger?.closest("[inert]")) details.cancel();
+    }}>
       <Menu.Trigger
         aria-label={t("menu")}
         title={t("menu")}

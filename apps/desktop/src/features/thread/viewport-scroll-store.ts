@@ -233,7 +233,27 @@ export function useReadingViewport(
     const wheel = (event: WheelEvent) => { unlock(); if (event.deltaY < 0) release(); };
     const start = (event: TouchEvent) => { unlock(); touchY.current = event.touches[0]?.clientY ?? 0; };
     const move = (event: TouchEvent) => { if ((event.touches[0]?.clientY ?? 0) > touchY.current) release(); start(event); };
-    const key = (event: KeyboardEvent) => { if (["ArrowUp", "PageUp", "Home"].includes(event.key)) release(); };
+    const key = (event: KeyboardEvent) => {
+      // A selected passage in a programmatically focused reply is the Tab
+      // starting point. Once a link has focus, leave native tab order alone.
+      if (event.key === "Tab" && !event.defaultPrevented && !event.shiftKey && !event.altKey &&
+          !event.ctrlKey && !event.metaKey && event.target instanceof HTMLElement && event.target.tabIndex === -1) {
+        const selected = window.getSelection();
+        if (selected && !selected.isCollapsed && event.target.contains(selected.anchorNode) &&
+            event.target.contains(selected.focusNode)) {
+          const range = selected.getRangeAt(0);
+          for (const link of event.target.querySelectorAll<HTMLElement>("[data-file-link]:enabled")) {
+            if (!range.intersectsNode(link) || !link.getClientRects().length) continue;
+            event.preventDefault();
+            link.focus({ preventScroll: true });
+            link.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+            break;
+          }
+        }
+      }
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) unlock();
+      if (["ArrowUp", "PageUp", "Home"].includes(event.key)) release();
+    };
     view.addEventListener("click", keepTrigger, true);
     view.addEventListener("pointerdown", unlock, true);
     view.addEventListener("wheel", wheel, { passive: true });
@@ -253,7 +273,7 @@ export function useReadingViewport(
       view.removeEventListener("touchmove", move); view.removeEventListener("keydown", key); };
   }, [id, ready, scroll, record, tail, cancelReturn]);
 
-  const select = useCallback((runId: string) => {
+  const select = useCallback((runId: string, behavior: ScrollBehavior = "smooth") => {
     const view = scroll.current;
     if (!view || !id) return;
     const anchor = runs(view).find(run => run.dataset.runId === runId);
@@ -264,8 +284,10 @@ export function useReadingViewport(
     const anchorTop = view.scrollTop + anchor.getBoundingClientRect().top - view.getBoundingClientRect().top;
     const maxScroll = Math.max(0, view.scrollHeight - view.clientHeight);
     const targetTop = Math.min(maxScroll, Math.max(0, anchorTop));
-    view.scrollTo({ top: targetTop, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-    selectedRef.current = { threadId: id, runId, scrollTop: targetTop, scrolling: view.scrollTop !== targetTop };
+    view.scrollTo({ top: targetTop, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : behavior });
+    const scrolling = Math.abs(view.scrollTop - targetTop) > 0.5;
+    selectedRef.current = { threadId: id, runId, scrollTop: targetTop, scrolling };
+    if (!scrolling) recordedTop.current = view.scrollTop;
     const pinnedToBottom = tail && maxScroll - targetTop < 50;
     const prev = useReadings.getState().get(id) ?? initial;
     useReadings.setState(
@@ -293,9 +315,11 @@ export function useReadingViewport(
     record();
   }, [scroll, record]);
 
-  const holdReadingPosition = useCallback(() => {
+  const holdReadingPosition = useCallback((match?: HTMLElement) => {
     cancelReturn();
-    foldRef.current.anchor = null;
+    // The first visible row may be the preceding turn, whose footer can still shrink.
+    foldRef.current.anchor = match ?? null;
+    if (match) foldRef.current.top = match.getBoundingClientRect().top;
     selectedRef.current = null;
     released.current = true;
     record();

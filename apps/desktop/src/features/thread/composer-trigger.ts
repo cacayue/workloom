@@ -50,6 +50,7 @@ export interface ComposerAgentCandidate {
   readonly id: string;
   readonly driver: string;
   readonly instanceLabel: string;
+  readonly instanceHint?: string | undefined;
   readonly modelLabel: string;
   readonly optionLabel?: string | undefined;
   readonly selection: DelegationTarget;

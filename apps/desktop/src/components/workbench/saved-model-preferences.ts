@@ -82,17 +82,15 @@ export function savedModelPreferences(
     },
     mode(key, v) {
       const id = key.slice(0, key.lastIndexOf(":"));
-      update({
-        projectOverrides: {
-          ...overrides,
-          [id]: {
-            ...overrides[id],
-            ...(key.endsWith(":env")
-              ? { defaultThreadEnvMode: (v as ThreadEnvMode) || null }
-              : { defaultRuntimeMode: (v as RuntimeMode) || null }),
-          },
-        },
-      });
+      const project = { ...overrides[id] };
+      if (key.endsWith(":env")) project.defaultThreadEnvMode = (v as ThreadEnvMode) || null;
+      else if (v) project.defaultRuntimeMode = v as RuntimeMode;
+      else delete project.defaultRuntimeMode;
+
+      const projectOverrides = { ...overrides };
+      if (Object.keys(project).length) projectOverrides[id] = project;
+      else delete projectOverrides[id];
+      update({ projectOverrides });
     },
   };
 }

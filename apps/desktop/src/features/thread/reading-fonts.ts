@@ -2,16 +2,27 @@
 // instead of asking the sandbox font service about each missing character.
 export const readingFontFamily = '"Inter Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
 
-// Linux resolves each size and weight through the sandbox font service. Use the
-// localized UI label to resolve prose and inline-code fonts without opening a thread.
-export function prepareReadingFonts(label: string) {
+// Linux resolves each weight through the sandbox font service. Match the
+// transcript, reply-typography.css and footer controls, one face per idle turn.
+export function prepareReadingFonts() {
+  const fonts = [
+    `13.5px ${readingFontFamily}`,
+    `420 15px ${readingFontFamily}`,
+    `500 12px ${readingFontFamily}`,
+    `600 15px ${readingFontFamily}`,
+    `15px ${readingFontFamily}`,
+    '13.5px "JetBrains Mono Variable", ui-monospace, monospace',
+  ];
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return;
-  const family = readingFontFamily;
-  for (const font of [
-    `13.5px ${family}`, `15px ${family}`, `bold 15px ${family}`, '13.5px "JetBrains Mono Variable", ui-monospace, monospace',
-  ]) {
+  const prepareNext = () => {
+    const font = fonts.shift();
+    if (!font) return;
     context.font = font;
-    context.measureText(label);
-  }
+    // The interface language can change during startup. Never read a thread.
+    context.measureText("国Ag");
+    if (fonts.length) task = requestIdleCallback(prepareNext);
+  };
+  let task = requestIdleCallback(prepareNext);
+  return () => cancelIdleCallback(task);
 }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowUp,
@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
+import type { ComposerRunControl } from "./composer-action";
 
 export type ComposerPrimaryActionMode =
   | "send"
@@ -26,6 +27,7 @@ export type ComposerPrimaryActionMode =
 
 export interface ComposerPrimaryActionProps {
   mode: ComposerPrimaryActionMode;
+  controlTarget?: string | undefined;
   motionSuppressed?: boolean;
   /** When true in `send` mode, tooltip indicates appending to the tail of a paused queue. */
   pausedQueueAppend?: boolean;
@@ -37,6 +39,7 @@ export interface ComposerPrimaryActionProps {
   submitting?: boolean;
   /** When true in `resume` mode, label reflects manual continuation of an interrupted run. */
   manualResume?: boolean;
+  cancelHeld?: boolean;
   /** Optional custom tooltip/aria reason when `mode === "blocked"`. */
   blockedReason?: string | undefined;
   /** Override platform modifier label (defaults to `⌘` on macOS, `Ctrl` otherwise). */
@@ -58,14 +61,43 @@ function isSubmitMode(mode: ComposerPrimaryActionMode) {
   return mode === "send" || mode === "steer" || mode === "queue" || mode === "edit_save";
 }
 
+// A disappearing action must not hand a held key to Send.
+function releaseActionFocus(button: HTMLButtonElement | null) {
+  if (!button) return;
+  return () => {
+    if (button === document.activeElement) {
+      button.closest<HTMLElement>("[data-composer-footer]")?.focus({ preventScroll: true });
+    }
+  };
+}
+
+export function DraftRunControl({ control }: { control: ComposerRunControl }) {
+  const { t } = useTranslation("workbench");
+  const hint = useId();
+  const stop = control.mode === "stop";
+  const instruction = control.manual === "instruction";
+  return <>
+    <Button key={control.target} data-run-control="" ref={releaseActionFocus} variant="outline" size="sm"
+      className="h-auto min-h-[26px] max-w-full py-1 leading-tight"
+      aria-describedby={stop ? undefined : hint} title={stop ? t(control.cancelHeld ? "cancelHeldHint" : "stopCurrentHint") : undefined}
+      onMouseDown={event => event.preventDefault()} onClick={control.invoke}>
+      {stop ? <Square className="size-3 fill-current" aria-hidden /> : <Play className="size-3 fill-current" aria-hidden />}
+      {stop ? t(control.cancelHeld ? "cancelHeld" : "stopCurrent") : t(instruction ? "continueInstruction" : "resumeRun")}
+    </Button>
+    {!stop && <span id={hint} className="min-w-0 text-xs text-secondary">{t(instruction ? "continueInstructionHint" : "resumeWithDraft")}</span>}
+  </>;
+}
+
 export function ComposerPrimaryAction({
   mode,
+  controlTarget,
   motionSuppressed: override,
   pausedQueueAppend = false,
   canSteer = false,
   stopping = true,
   submitting = false,
   manualResume = false,
+  cancelHeld = false,
   blockedReason,
   modifierKey,
   type,
@@ -94,8 +126,8 @@ export function ComposerPrimaryAction({
         };
       case "stop":
         return {
-          label: t("stopRun"),
-          tooltip: t("stopRun"),
+          label: t(cancelHeld ? "cancelHeld" : "stopRun"),
+          tooltip: t(cancelHeld ? "cancelHeldHint" : "stopRun"),
           variant: "ink" as const,
           icon: <Square className="size-3 fill-current" aria-hidden="true" />,
         };
@@ -173,6 +205,10 @@ export function ComposerPrimaryAction({
   }
   const button = (
     <Button
+      key={controlTarget ?? "compose"}
+      data-run-control={controlTarget && ""}
+      ref={releaseActionFocus}
+      onMouseDown={controlTarget ? event => event.preventDefault() : undefined}
       type={resolvedType}
       variant={meta.variant}
       size="icon"

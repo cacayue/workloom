@@ -1,4 +1,4 @@
-import type { ContractRouterClient } from "@orpc/contract";
+import type { ContractRouterClient, Route, Schema } from "@orpc/contract";
 import { createORPCClient } from "@orpc/client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -76,18 +76,28 @@ async function requestBody(request: Request, init: RequestInit, context: Request
   return { data, response };
 }
 
-// Start the local GET in the click task, before the router mounts the conversation.
-// Share the oRPC route, error mapping and output schema without re-encoding a large validated body.
-export async function openThreadPage(id: string, limit: number, signal: AbortSignal) {
-  const procedure = threadsContract.snapshot["~orpc"];
+// Both reads must finish before the editor can take input. Start the GET in the
+// click task and use the contract once, without re-encoding the validated body.
+async function readForOpen<T>(
+  procedure: { route: Route; outputSchema?: Schema<unknown, T> },
+  id: string, query: Record<string, string>, signal: AbortSignal,
+) {
   const path = procedure.route.path!.replace("{threadId}", encodeURIComponent(id));
   const url = new URL(path, window.location.origin);
-  url.search = new URLSearchParams({ includeHistory: "true", runsLimit: String(limit) }).toString();
+  url.search = new URLSearchParams(query).toString();
   const { data, response } = await requestBody(new Request(url, { headers: localHeaders, signal }), {}, {});
   const parsed = await procedure.outputSchema!["~standard"].validate(data);
   if (parsed.issues) throw new ApiClientError({ code: "Client:InvalidResponse",
     message: parsed.issues[0]?.message ?? "响应不符合契约" }, response.status);
   return parsed.value;
+}
+
+export function openThreadPage(id: string, limit: number, signal: AbortSignal) {
+  return readForOpen(threadsContract.snapshot["~orpc"], id, { includeHistory: "true", runsLimit: String(limit) }, signal);
+}
+
+export function recheckThreadAccess(id: string, afterSeq: number, signal: AbortSignal) {
+  return readForOpen(threadsContract.changes["~orpc"], id, { afterSeq: String(afterSeq), limit: "1" }, signal);
 }
 
 export const api: ContractRouterClient<typeof contract, RequestContext> = createORPCClient(new OpenAPILink<RequestContext>(contract, {

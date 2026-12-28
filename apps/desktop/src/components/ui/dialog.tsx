@@ -64,8 +64,8 @@ export function Dialog({
               {description ? <Base.Description className="sr-only">{description}</Base.Description> : null}
             </>
           ) : (
-            <header className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
+            <header className="flex items-start justify-between gap-3 max-[300px]:flex-wrap max-[300px]:gap-1">
+              <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
                 <Base.Title className="font-semibold">{title}</Base.Title>
                 {description ? <Base.Description className="text-xs text-secondary">{description}</Base.Description> : null}
               </div>

@@ -74,7 +74,7 @@ type Story = StoryObj<typeof meta>;
 const newDraft = () => openProjectDraft("MyAgent");
 async function popover() {
   await newDraft();
-  await userEvent.click(await within(document.body).findByRole("button", { name: i18n.t("workingDirectory") }));
+  await userEvent.click(await within(document.body).findByRole("button", { name: name => name.startsWith(i18n.t("workingDirectory") + " · ") }));
 }
 export const WorkbenchDraft: Story = { play: newDraft };
 export const BranchPopoverMain: Story = { play: popover };

@@ -63,6 +63,12 @@ export function selectDefaultModel(providers: readonly ServerProvider[], setting
   if (model) return restoreModelOptions({ instanceId: provider.instanceId, model: model.slug });
 }
 
+export function formatOptionLabel(option: ProviderOptionDescriptor, t: TFunction<"workbench">) {
+  if (option.id === "serviceTier") return t("serviceTier");
+  if (option.type === "select" && (option.role === "reasoning" || isReasoningOptionId(option.id))) return t("reasoningEffort");
+  return option.label;
+}
+
 const reasoningLabels = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" } as const;
 export function formatOptionValue(id: string, value: ProviderOptionSelectionValue, descriptor: ProviderOptionDescriptor | undefined, t: TFunction<"workbench">) {
   if (typeof value === "boolean") return t(value ? "optionOn" : "optionOff");

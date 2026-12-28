@@ -147,7 +147,7 @@ function LiveWorkspaceBrief({ projectName, fallbackProject, contextDisabled, onS
 
 export function ReturnToBottom({ unread, onReturn }: { unread: boolean; onReturn: () => void }) {
   const { t } = useTranslation("workbench");
-  return <Button className="rounded-full border border-hairline bg-surface/85 px-3 shadow-popover backdrop-blur-xl hover:bg-surface" onClick={onReturn}>
+  return <Button className="h-auto min-h-[30px] rounded-full border border-hairline bg-surface/85 px-3 text-balance shadow-popover backdrop-blur-xl hover:bg-surface max-[256px]:px-1.5" onClick={onReturn}>
     <ChevronDown aria-hidden="true" />{unread && t("streamUnread")}{t("streamBottom")}
   </Button>;
 }

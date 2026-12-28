@@ -6,22 +6,25 @@ import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import type { ComposerContextStripProps } from "./composer-context-strip";
-import { permissionCopy } from "./permission-copy";
+import { inputPermissionLabel, permissionCopy } from "./permission-copy";
+
+const trigger = "h-auto min-h-6 max-w-full whitespace-normal [&>svg]:shrink-0 @max-[218px]/context:gap-1 @max-[218px]/context:px-1";
 
 type Props = ComposerContextStripProps & { baseline?: RuntimeMode | undefined; projectDefault?: boolean };
 
 export function PermissionMenu(props: Props) {
   const { t } = useTranslation("workbench");
   const { baseline, projectDefault, previousMode, mode, supported, allowed, onMode, providerState } = props;
+  if (props.policyState) return (
+    <ComposerControl disabled className={trigger}>
+      <Shield aria-hidden />
+      {t(props.policyState === "failed" ? "policyReadFailed" : "policyChecking")}
+    </ComposerControl>
+  );
   const readonly = props.slots.find(slot => slot.id === props.selectedSlotId)?.readonly;
   const full = mode === "full-access" && allowed.includes(mode);
   const Icon = full ? ShieldAlert : Shield;
-  const label = (value: RuntimeMode, short = false) => {
-    if (value === "auto") return t(short ? "policyAutoShort" : "policyCodex");
-    if (value === "auto-accept-edits") return t(short ? "policyUserShort" : "policyUser");
-    if (value === "approval-required") return t("policyAsk");
-    return t(permissionCopy[value][0]);
-  };
+  const label = (value: RuntimeMode, short = false) => t(inputPermissionLabel(value, short));
   const source = t(projectDefault ? "inputProjectDefault" : "inputDefault");
   const item = (value: RuntimeMode) => {
     if (!supported.includes(value)) return null;
@@ -46,7 +49,7 @@ export function PermissionMenu(props: Props) {
   const unavailable = providerState === "pending" ? t("policyChecking") : providerState === "failed" ? t("policyReadFailed") : undefined;
   return (
     <Menu.Root>
-      <Menu.Trigger disabled={props.sending} render={<ComposerControl className={full ? "bg-amber/10 text-amber" : ""} />}>
+      <Menu.Trigger disabled={props.sending} render={<ComposerControl className={cn(trigger, full && "bg-amber/10 text-amber")} />}>
         <Icon aria-hidden />
         {allowed.length ? t("policyThis") + " · " + label(mode, true) : unavailable ?? t("policyNone")}
         <ChevronDown className="size-3" aria-hidden />

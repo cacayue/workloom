@@ -18,7 +18,7 @@ import { referenceBlocks, authorizeReferences, createReferenceReader } from "./t
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -276,7 +276,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     };
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
-    if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
+    yield* Effect.addFinalizer(() => Effect.sync(() => {
+      // The desktop may have changed the policy since startup. Leave eligible
+      // runs intact for the next Host's recovery pass only while it is enabled.
+      const continueOnRestart = settings?.().continueThreadsAfterRestart ?? continueThreadsAfterRestart;
+      if (!continueOnRestart) store.shutdownActiveRuns(now());
+    }));
     // The session event pump cannot close its own scope while processing the terminal event.
     const idle = yield* Queue.unbounded<ThreadId>();
     const executor = yield* Effect.acquireRelease(
@@ -1214,8 +1219,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const decision = await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
         return { status: "resolved" as const, ...(decision && { decision }) };
       },
-      async resumeThread(threadId: string, commandId: string) {
-        await authorizeMutation(threadId);
+      async resumeThread(threadId: string, commandId: string, expectedTarget?: ResumeTarget) {
+        // Resuming consumes the visible queue. A revoked reader must also lose its live projection.
+        await authorizeLocalRead(threadId);
         const snap = readStore.snapshot(threadId);
         const latestRun = snap?.runs.at(-1);
         const queuedHead = (snap?.inputs ?? [])
@@ -1225,17 +1231,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const boundCheckout = resolveCheckoutPath(threadId) ?? undefined;
         const resumeCwd = latestRun?.firstContext?.policy.cwd ?? boundCheckout;
         const writerBlocked = Boolean(resumeCwd && resumeMode !== "read-only" && isWriterBlockedForCwd(resumeCwd));
-        if (writerBlocked) {
-          return { kind: "blocked" as const, reason: "busy" as const };
-        }
-        const writerExitUnconfirmed = resumeMode !== "read-only" && (executor.hasOpenSession(threadId) || writerBlocked);
+        const writerExitUnconfirmed = resumeMode !== "read-only" && (writerBlocked || executor.hasOpenSession(threadId));
         const result = store.resumeThread(
           threadId,
           commandId,
           CONTINUE_PROMPT,
           now(),
           executor.listPendingRequests(threadId).length > 0,
-          { writerExitUnconfirmed },
+          { writerExitUnconfirmed, writerBlocked, expectedTarget },
         );
         if (result.kind !== "blocked") Queue.offerUnsafe(wake, undefined);
         return result;

@@ -19,6 +19,9 @@ import { ApprovalPreview } from "./runtime-request-card";
 import { RunTechnicalDetails } from "./turn-run-details";
 import { useRunReviewPage } from "./use-run-review-page";
 
+type Review = (target: RunDetailsQuery, page: RunDetailsPage | undefined) =>
+  { message: string; onReturn?: () => void } | undefined;
+
 type Located = { source: InspectionSource; button: HTMLButtonElement };
 type Session = { id: number; origin: InspectionOrigin; returnToReview: boolean; memberPane: HTMLElement | null; originals: readonly PendingRequest[] } &
   ({ kind: "reading" } | { kind: "original"; source: InspectionSource });
@@ -33,7 +36,8 @@ function focusOrigin({ origin, memberPane }: Session, inReview: boolean) {
   });
 }
 
-function InspectionReading({ target, revision, locate, reviewed, diagnostics }: {
+function InspectionReading({ target, revision, locate, reviewed, review, diagnostics }: {
+  review?: Review | undefined;
   target: RunDetailsQuery; revision: string; locate?: Locate | undefined;
   reviewed?: ((page: RunDetailsPage | undefined) => void) | undefined;
   diagnostics?: ReactNode;
@@ -41,9 +45,11 @@ function InspectionReading({ target, revision, locate, reviewed, diagnostics }: 
   const { t } = useTranslation("workbench");
   const { page, status, reload } = useRunReviewPage(target, threads.runDetails, revision);
   const [reading, setReading] = useState<MemberReading>({ expanded: new Set() });
+  const complete = status === "ready" && !page?.hasMore ? page : undefined;
+  const result = status !== "loading" && review?.(target, complete);
   useLayoutEffect(() => {
-    reviewed?.(status === "ready" && !page?.hasMore ? page : undefined);
-  }, [status, page, reviewed]);
+    reviewed?.(complete);
+  }, [complete, reviewed]);
   const sync = useEffectEvent(() => {
     if (!document.hidden && status !== "loading" && status !== "unavailable") reload();
   });
@@ -58,6 +64,7 @@ function InspectionReading({ target, revision, locate, reviewed, diagnostics }: 
     };
   }, []);
   return <>
+    {result && <output className="block shrink-0 px-4 pt-3 text-ui sm:px-6">{result.message}</output>}
     {page && (page.entries.length > 0 || page.gaps.length > 0)
       ? <InspectionBody stable page={page} target={target} locate={locate} reading={reading} setReading={setReading} diagnostics={diagnostics} />
       : <output className="block px-4 py-4 sm:px-6">{t(status === "loading" ? "inspectReading" :
@@ -118,7 +125,8 @@ function LocatedRun({ threadId, source, originals }: {
   </div>;
 }
 
-function InspectionVisit({ threadId, revision, session, onBack, reviewed }: {
+function InspectionVisit({ threadId, revision, session, onBack, reviewed, review }: {
+  review: Review | undefined;
   threadId: string | undefined; revision: string; session: Session; onBack: () => void;
   reviewed: (page: RunDetailsPage | undefined) => void;
 }) {
@@ -159,7 +167,7 @@ function InspectionVisit({ threadId, revision, session, onBack, reviewed }: {
       </Button>
     </header>
     {session.kind === "reading" && <div hidden={!!source} className={source ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-      <InspectionReading target={session.origin.target} revision={revision} reviewed={reviewed}
+      <InspectionReading target={session.origin.target} revision={revision} reviewed={reviewed} review={review}
         locate={(source, button) => setLocated({ source, button })} />
     </div>}
     {source && (source.kind === "member" ? threadId === source.parentId && !access?.restricted.has(source.id)
@@ -178,8 +186,8 @@ function inspectionOpen(state: ReturnType<typeof useRightPanelStore.getState>, k
 }
 
 // Each conversation owns its read session and returns to its own message.
-export function LiveRunInspection({ threadId, revision, children, requests, onReviewed }: {
-  onReviewed?: ((target: RunDetailsQuery, page: RunDetailsPage) => void) | undefined;
+export function LiveRunInspection({ threadId, revision, children, requests, review }: {
+  review?: Review;
   requests: readonly PendingRequest[];
   threadId: string | undefined; revision: string; children: ReactNode;
 }) {
@@ -203,7 +211,8 @@ export function LiveRunInspection({ threadId, revision, children, requests, onRe
     store.openInspection(key, owner, returnToReview, tab?.kind === "member" ? tab.id : undefined);
   };
   function report() {
-    if (session && last.current) onReviewed?.(session.origin.target, last.current);
+    // Re-evaluate at return: a newer snapshot or another draft may now own the editor.
+    if (session && last.current) review?.(session.origin.target, last.current)?.onReturn?.();
     last.current = undefined;
   }
   function finish() {
@@ -234,7 +243,7 @@ export function LiveRunInspection({ threadId, revision, children, requests, onRe
       {children}
       {inspection && session && node && node.dataset.reviewOwner === (inspection.memberTabId ? threadId : key) && createPortal(
         <InspectionVisit key={session.id} threadId={threadId} session={session} revision={revision} onBack={finish}
-          reviewed={page => { last.current = page; }} />,
+          review={review} reviewed={page => { last.current = page; }} />,
         node,
       )}
     </LocateOriginal.Provider>

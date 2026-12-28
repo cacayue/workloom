@@ -156,7 +156,7 @@ export function SettingsWorkspaceSection({
           envLocked={policy.envLocks?.defaultThreadEnvMode}
         />
 
-        <details ref={worktreeSettingsRef} className="py-1">
+        <details ref={worktreeSettingsRef} className="settings-disclosure py-1">
           <summary className="settings-fold px-0!">{t("worktreeSettings")}</summary>
           <SettingsRow
             id="settings-row-worktrees-dir"

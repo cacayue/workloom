@@ -10,8 +10,10 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
-import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
-import { composerChips, extractPromptFragments, insertComposerChip, handleComposerKeyDown, promptFragmentsEqual, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
+import { COMPOSER_EDITOR_EXTENSIONS, ComposerAgents } from "./composer-chip-extension";
+import { useRunClickGuard } from "./composer-action";
+import { useEditorContent } from "./use-editor-content";
+import { composerChips, extractPromptFragments, insertComposerChip, handleComposerKeyDown, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
   defaultSlashCommands,
   detectComposerTrigger,
@@ -321,22 +323,7 @@ export function TiptapComposer({
 
   useComposerEditableSync(editor, disabled);
 
-  useLayoutEffect(() => {
-    if (!editor || value === undefined) return;
-    const currentText = editor.getText({ blockSeparator: "\n" });
-    if (value === currentText) {
-      const currentDoc = editor.getJSON();
-      if (chipDoc) {
-        if (promptFragmentsEqual(extractPromptFragments(currentDoc), extractPromptFragments(chipDoc))) return;
-        editor.commands.setContent(chipDoc, { emitUpdate: false });
-      } else if (composerChips(currentDoc).length > 0) {
-        setEditorPlainContent(editor, value, false);
-      }
-      return;
-    }
-    if (chipDoc) editor.commands.setContent(chipDoc, { emitUpdate: false });
-    else setEditorPlainContent(editor, value);
-  }, [editor, value, chipDoc]);
+  useEditorContent(editor, value, chipDoc, draftSession);
 
   const currentDraft = useEffectEvent(() => draftSession);
   useLayoutEffect(() => {
@@ -481,6 +468,7 @@ export function TiptapComposer({
     onSubmit?.(submission, invert);
   }, [disabled, editor, onSubmit, primaryAction, resetHistoryCursor]);
 
+  const guardRunClick = useRunClickGuard();
   const shellRef = useRef<HTMLDivElement>(null);
   useComposerShellFocus(shellRef, editor, disabled);
 
@@ -501,7 +489,7 @@ export function TiptapComposer({
     <div className="mx-auto w-full max-w-[760px]">
       <AnimatedHeight open={Boolean(queueTray)}>{queueTray}</AnimatedHeight>
 
-      <ComposerTriggerMenu
+      {trigger && <ComposerTriggerMenu
         referenceOnly={referenceOnly}
         anchor={shellRef}
         trigger={trigger}
@@ -524,7 +512,7 @@ export function TiptapComposer({
         onSelectCommand={handleSelectCommand}
         onSelectSkill={handleSelectSkill}
         onRetryFiles={onRetryFiles}
-      />
+      />}
 
       <div
         ref={shellRef}
@@ -548,19 +536,23 @@ export function TiptapComposer({
               </span>
             )}
             {/* A native same-text replacement can leave ProseMirror with no document transaction. */}
-            <EditorContent editor={editor} onInput={onNativeEdit} />
+            <ComposerAgents value={agents}>
+              <EditorContent editor={editor} onInput={onNativeEdit} />
+            </ComposerAgents>
           </div>
         </div>
 
-        <div data-composer-footer="" className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 pb-2">
-          <div className="flex min-w-0 items-center gap-1">
+        <div data-composer-footer="" tabIndex={-1}
+          onMouseDownCapture={guardRunClick} onClickCapture={guardRunClick}
+          className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 pb-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             {!referenceOnly && <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
               <Paperclip className="size-[15px]" aria-hidden="true" />
             </Button>}
             {footerLeft}
           </div>
 
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             {footerRight}
             {(typeof primaryAction === "function" ? primaryAction(handleSubmit) : primaryAction) ?? (
               <Button
