@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: bugfix
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/691
 ---
 
 # 让用户看清作用范围和下一步
