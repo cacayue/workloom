@@ -1220,7 +1220,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return { status: "resolved" as const, ...(decision && { decision }) };
       },
       async resumeThread(threadId: string, commandId: string, expectedTarget?: ResumeTarget) {
-        await authorizeMutation(threadId);
+        // Resuming consumes the visible queue. A revoked reader must also lose its live projection.
+        await authorizeLocalRead(threadId);
         const snap = readStore.snapshot(threadId);
         const latestRun = snap?.runs.at(-1);
         const queuedHead = (snap?.inputs ?? [])
