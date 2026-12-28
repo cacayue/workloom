@@ -1,0 +1,67 @@
+import { useQuery } from "@tanstack/react-query";
+import { threads } from "@/features/thread/api";
+import { historyOwner } from "@/features/thread/history-owner";
+
+export type MessageSource = { id: string; projectId: string | null; project: string; title: string };
+type Message = { role: "user" | "assistant"; messageId: string; text: string };
+export type SourceRound = { project: string; title: string; key: string; messages: readonly Message[] };
+
+async function readRounds(source: MessageSource, signal: AbortSignal) {
+  const snapshot = await threads.snapshot(source.id, signal, true, null);
+  if (snapshot.thread.id !== source.id || snapshot.thread.projectId !== source.projectId) throw new Error("Source changed");
+  const resolve = historyOwner(snapshot.attempts);
+  const rounds = new Map<string, Message[]>();
+  const branched = snapshot.systemMarkers?.some(e => e.marker.markerKind === "branchOrigin");
+  let incomplete = false;
+  for (const entry of snapshot.history ?? []) {
+    if (entry.status !== "available") { incomplete = true; continue; }
+    for (const message of entry.value.messages) {
+      const run = resolve(entry.binding, message)?.runId;
+      if (!run && branched) continue;
+      const key = run ?? JSON.stringify([entry.binding.instanceId, entry.binding.providerThreadId, message.providerTurnId]);
+      const messages = rounds.get(key) ?? [];
+      messages.push({ role: message.role, messageId: message.messageId, text: message.text });
+      rounds.set(key, messages);
+    }
+  }
+  const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
+  for (const run of snapshot.runs) {
+    const input = inputs.get(run.inputId);
+    const messages = rounds.get(run.id) ?? [];
+    if (input?.sourceKind === "user" && !messages.some(message => message.role === "user")) {
+      messages.unshift({ role: "user", messageId: input.id, text: input.prompt });
+      rounds.set(run.id, messages);
+    }
+  }
+  return { rounds, incomplete };
+}
+
+// Keep full histories out of the search cache. Only the matching rounds live as long as the dialog.
+export function useMessageSources(sources: readonly MessageSource[], term: string) {
+  const needle = term.toLowerCase();
+  return useQuery({
+    queryKey: ["message-sources", needle, sources.map(s => [s.id, s.projectId])],
+    gcTime: 0, retry: false, refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      const results: SourceRound[] = [];
+      let incomplete = false;
+      for (let i = 0; i < sources.length; i += 3) {
+        signal.throwIfAborted();
+        const batch = sources.slice(i, i + 3);
+        const pages = await Promise.allSettled(batch.map(source => readRounds(source, signal)));
+        signal.throwIfAborted();
+        pages.forEach((page, index) => {
+          if (page.status === "rejected") { incomplete = true; return; }
+          incomplete ||= page.value.incomplete;
+          const source = batch[index]!;
+          for (const [id, messages] of page.value.rounds) {
+            if (!needle || messages.some(message => message.text.toLowerCase().includes(needle))) {
+              results.push({ key: JSON.stringify([source.id, id]), title: source.title, project: source.project, messages });
+            }
+          }
+        });
+      }
+      return { results, incomplete };
+    },
+  });
+}

@@ -8,7 +8,8 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { workbenchShortcuts } from "./workbench-shortcuts";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
-import { createContext, type ReactNode, useContext, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MessageLookup } from "./message-lookup";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
@@ -30,8 +31,6 @@ import { ProjectDialogs } from "./project-dialogs";
 import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
-
-export const SidebarSearchFallback = createContext<((term: string, dismiss: (() => void) | undefined) => ReactNode) | null>(null);
 
 export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, cancelHistoryFocus, onFinish, openSameBranch, notice, onExpire, onUndo }: {
   modal: boolean;
@@ -248,15 +247,16 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const needsProjects = (groupByProject && !onlyArchived) || !!query;
   const projectsPending = needsProjects && index.projectList.isPending;
   const projectsFailed = needsProjects && !index.projectList.data && index.projectList.isError;
-  const searchFallback = useContext(SidebarSearchFallback);
   const empty = index.loading
     ? <ConversationLoading className="block px-2 py-2 text-[12px] text-secondary" />
     : projectsPending ? (index.projectsWaiting ? t("projectsLoading") : null)
     : projectsFailed ? null
     : noResults && query && onlyRunning ? t("noRunningMatches", { menu: t("menu"), all: t("all") })
-    : noResults && query && searchFallback && !onlyArchived && filter === undefined
-      ? searchFallback(search.trim(), modal ? toggleSidebar : undefined)
-    : noResults && query ? t("noMatches")
+    : noResults && query ? <MessageLookup key={query} term={search.trim()} dismiss={modal ? toggleSidebar : undefined}
+        sources={index.allRows.filter(row => !row.parentThreadId && (!onlyArchived || row.archivedAt) &&
+          (filter === undefined || row.projectId === filter) &&
+          (!groupByProject || !row.projectId || row.archivedAt || index.projectsById.get(row.projectId)?.status !== "archived"))
+          .map(({ id, projectId, title }) => ({ id, projectId, title, project: index.projectLabel(projectId) ?? t("noProject") }))} />
     : onlyRunning && activeCount === 0 ? t("noRunning")
     : noResults ? t(onlyArchived ? "noArchivedThreads" : "noThreads")
     : null;

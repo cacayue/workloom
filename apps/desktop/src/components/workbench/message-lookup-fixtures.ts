@@ -1,6 +1,6 @@
 import { threadsContract } from "@workloom/contracts";
 import { project, row } from "@/stories/workbench/story-data";
-import type { SourceRound } from "./message-lookup";
+import type { SourceRound } from "./message-sources";
 
 export function sourceRound(projectName = project.name): SourceRound {
   const prompt = row.title;
@@ -15,5 +15,5 @@ export function sourceRound(projectName = project.name): SourceRound {
     ] }],
   });
   if (!("view" in detail) || detail.view !== "input") throw new Error("Expected an input round");
-  return { project: projectName, title: row.title, detail };
+  return { project: projectName, title: row.title, key: detail.first.inputId, messages: detail.turns.flatMap(turn => turn.messages) };
 }
