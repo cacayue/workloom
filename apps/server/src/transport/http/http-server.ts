@@ -183,7 +183,12 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               } else {
                 const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                const snapshot = () => send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
+                const snapshot = () => {
+                  const rows = reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true });
+                  const counts = host.threadCountsBatch ? host.threadCountsBatch(rows.map(thread => thread.id)) : null;
+                  const threads = rows.map(thread => ({ ...thread, ...(counts ? counts.get(thread.id) : host.threadCounts(thread.id)) }));
+                  send({ type: "threads.snapshot", threads });
+                };
                 snapshot();
                 const onInvalidation = host.subscribeReadInvalidations(snapshot);
                 unsubscribe = () => { bus.index.delete(upsert); onInvalidation(); };

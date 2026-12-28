@@ -35,9 +35,18 @@ export function createThreadRead(
   store: ThreadReadStore,
   listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],
   threadCounts = (id: ThreadId) => ({ pendingRequestCount: listPendingRequests(id).length }),
+  threadCountsBatch?: (ids: readonly ThreadId[]) => Map<ThreadId, { pendingRequestCount: number; activeDelegationCount?: number }>,
 ) {
   return {
-    list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, ...threadCounts(row.id) })),
+    list: (input: Parameters<typeof store.list>[0]) => {
+      const rows = store.list(input);
+      if (!rows.length) return [];
+      if (threadCountsBatch) {
+        const counts = threadCountsBatch(rows.map(row => row.id));
+        return rows.map(row => ({ ...row, ...counts.get(row.id) }));
+      }
+      return rows.map(row => ({ ...row, ...threadCounts(row.id) }));
+    },
     changes: store.changes,
     blocked: (id: ThreadId) => store.records?.blocked(id) ?? false,
     async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal, window?: HistoryWindow): Promise<ThreadSnapshotWithHistory | null> {
