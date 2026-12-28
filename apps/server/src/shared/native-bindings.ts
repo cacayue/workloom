@@ -42,21 +42,29 @@ export function compatibleConfig(a: ProviderInstanceConfig, b: ProviderInstanceC
 
 // Invalidate before publishing settings. A crash between renames must fail closed.
 // With a failed rename the old settings still own the previous bindings.
-export function replaceBindings(dir: string, ids: readonly string[], publish?: () => void) {
-  if (!ids.length) return publish?.();
+export function stageBindingReplacement(dir: string, ids: readonly string[]) {
+  if (!ids.length) return;
   const before = read(dir);
   const next = new Map(before);
   for (const id of ids) next.set(id, { generation: randomUUID(), bindings: [] });
   write(dir, next);
-  try { publish?.(); }
-  catch (error) { write(dir, before); throw error; }
+  return () => {
+    // Other instances can finish creating sessions during checkpoint I/O.
+    const current = read(dir);
+    for (const id of ids) {
+      const prior = before.get(id);
+      if (prior) current.set(id, prior);
+      else current.delete(id);
+    }
+    write(dir, current);
+  };
 }
 
 export function attachBindings(dir: string, adapter: ProviderAdapter, replaced: boolean, previous?: ProviderAdapter) {
   const id = adapter.instanceId;
   let generation = read(dir).get(id)?.generation;
   if (replaced && (!previous || generation === owners.get(previous)?.generation)) {
-    replaceBindings(dir, [id]);
+    stageBindingReplacement(dir, [id]);
     generation = read(dir).get(id)?.generation;
   }
   // Fork creates a binding without going through ensureThread.
@@ -75,6 +83,13 @@ export function attachBindings(dir: string, adapter: ProviderAdapter, replaced: 
   };
   owners.set(scoped, { dir, generation });
   return scoped;
+}
+
+// Reload can change an instance twice between two registry reads, leaving an
+// identical configuration but a different owner for its native bindings.
+export function currentBindingOwners(dir: string) {
+  const entries = read(dir);
+  return (adapter: ProviderAdapter) => owners.get(adapter)?.generation === entries.get(adapter.instanceId)?.generation;
 }
 
 export function acceptsBinding(adapter: ProviderAdapter, threadId: string, nativeId: string) {

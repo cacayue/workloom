@@ -60,3 +60,16 @@ Host 现在以最后有效的实例启动配置为依据。状态目录的 provi
 - final-new：受控建立新代 Pi 样本，重复损坏后恢复原配置，原生 Pi RPC 读回 new-local 并续接同一 ID。此探针的 Antigravity 已在准备阶段替换，脚本对 null 取 messages；该驱动的正反例以 HTTP 导入记录为准。
 - final-control、final-native：命令拒绝、超时重探、零驱动、环境锁、掩码回填与空账号探测保持原结果。待独立复验。
 - check.log 六项通过；test.log（3 workers）和 default-test.log（默认并发）均为 43 文件、436 项通过。
+
+### 662255db 独验失败与有效身份双向比较
+
+2026-12-28 独验 **FAIL**。默认 Codex 改为显式启用且无覆盖，重启可导入 1 条；切回默认却变为 0 条。身份记录改名抛错时 PATCH 500，磁盘已变而运行中仍是旧值。首败见本机 `~/.local/share/agent/artifacts/MyAgent/verify-689-662255db/` 下 switch-bare、switch-bareback、fail 日志。
+
+沿用显式配置摘要格式。注册表与恢复逻辑共用默认实例解析，空配置在比较两侧都展开，禁用占位不接管已删除实例。连续重载后还核对缓存适配器代次。保存时先暂存绑定失效，再改名身份记录，最后发布设置；失败时只恢复受影响的代次，进程中断则优先拒绝旧绑定。
+
+本机 `~/.local/share/agent/artifacts/MyAgent/p13-689/effective/`，独立临时 HOME、真实 Host、合成历史：
+
+- switch-bare、switch-bareback、legacy-bare：显式无覆盖、切回默认、读取 662255db 写出的旧记录后切回默认，Codex 各导入 1 条。live 同进程往返 1 条，连续重载删除再加回为 0；drop-bare 真删除再加回重启也为 0。
+- window-replace、delete-old、compare-reset、repair-same、repair-different 导入数依次为 0/0/1、0/5/1、0/0/0、1/5/1、1/5/0（Pi、Antigravity、Codex）。new-stage-pi 中受控新代样本恢复后 Pi RPC 续接成功。
+- window-fail、compare-fail 分别注入身份记录和设置改名失败，均 500，重启原配置可读 1/5/1。retry-fail 读回原设置和原身份记录，撤除故障再保存 200，切回默认后重启 0/0/0。window-crash、interruption-crash 在两处强制退出 77，重启 0/0/0 和 0/5/1；后一组仅 Pi 发生变更。
+- check.log 首次 knip 发现旧导出已无生产调用，撤除后 check2.log 六项通过。test.log 默认并发 435/436，P15 脚本缓存属性测试 5000 ms 超时。原预算 pnpm test --maxWorkers=3 通过 43 文件 436 项（test3.log）。待独立复验。

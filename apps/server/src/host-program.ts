@@ -8,7 +8,7 @@ import type { ProviderDriver } from "@workloom/provider-core";
 import { LOCAL_COMMAND_SCOPE, type ThreadId } from "@workloom/contracts";
 import { runtimePaths } from "./shared/runtime-paths.ts";
 import { NodeServices } from "@effect/platform-node";
-import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
+import { defaultProviderInstances } from "./shared/provider-instances.ts";
 import { Deferred, Effect, Layer, Stream } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ownHostState, prepareProviderSpawner } from "./process/provider-process-registry.ts";
@@ -30,13 +30,6 @@ import { bindAgentRunDetails } from "./runtime/agent-run-details.ts";
 import type { QueryRunDetails } from "./shared/ports/run-details.ts";
 import { SettingsService, makeSettingsLayer } from "./settings/settings-service.ts";
 import { createHttpTransportServer } from "./transport/http/http-server.ts";
-
-function defaultProviderInstances(
-  drivers: ProviderDriverRegistry,
-): ReadonlyArray<readonly [ProviderInstanceId, ProviderInstanceConfig]> {
-  return drivers.listDrivers()
-    .map(info => [info.driverKind, { driver: info.driverKind, displayName: info.displayName, enabled: info.hasDefaultInstance }] as const);
-}
 
 function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined,
   queryRunDetails: QueryRunDetails, mcp: ReturnType<typeof createMcpServer>, measurement?: HostMeasurement) {
@@ -90,7 +83,7 @@ export const createHostProgram = (
         preferredDefaultDrivers: providerDrivers.listDrivers().map(info => info.driverKind),
         settings: service.snapshot,
         providersBlocked: service.providersBlocked,
-        instanceEntries: defaultProviderInstances(providerDrivers),
+        instanceEntries: defaultProviderInstances(providerDrivers.listDrivers()),
         cwd: providerHost.paths.cwd,
         defaultModelSelection: settings.defaultModelSelection,
       });

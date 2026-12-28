@@ -1,4 +1,5 @@
-import { acceptsBinding, attachBindings, compatibleConfig } from "../shared/native-bindings.ts";
+import { registryEntries } from "../shared/provider-instances.ts";
+import { acceptsBinding, attachBindings, compatibleConfig, currentBindingOwners } from "../shared/native-bindings.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { probeModel } from "./probe-model.ts";
 import { executableModes, findInvalidModelOption } from "./snapshot-policy.ts";
@@ -227,20 +228,7 @@ function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDriver
 
 function liveRegistry(options: Options) {
   return Effect.gen(function* () {
-    const currentEntries = () => {
-      const entries = Object.entries(options.settings?.().providerInstances ?? {});
-      if (!entries.length) return options.instanceEntries;
-      const drivers = new Set(entries.map(([, config]) => config.driver));
-      const ids = new Set(entries.map(([id]) => id));
-      for (const [base, config] of options.instanceEntries) {
-        if (drivers.has(config.driver)) continue;
-        let id = base;
-        for (let suffix = 2; ids.has(id); suffix++) id = base + "-" + suffix;
-        ids.add(id);
-        entries.push([id, { ...config, enabled: false }]);
-      }
-      return entries;
-    };
+    let previousSettings: ServerSettings | undefined;
     const owner = yield* Effect.scope;
     type Entry = Effect.Success<ReturnType<typeof createEntry>> & { config: ProviderInstanceConfig; scope: Scope.Closeable };
     const seen = new Set<ProviderInstanceId>();
@@ -251,14 +239,20 @@ function liveRegistry(options: Options) {
     const lock = Semaphore.makeUnsafe(1);
     const current = lock.withPermit(Effect.gen(function* () {
       if (options.providersBlocked?.()) return blocked;
-      const entries = currentEntries();
-      if (isDeepStrictEqual(entries, previous)) return view;
+      const settings = options.settings?.();
+      const entries = registryEntries(settings?.providerInstances ?? {}, options.instanceEntries);
+      if (settings === previousSettings && isDeepStrictEqual(entries, previous)) return view;
+      const isCurrent = currentBindingOwners(options.providerDrivers.stateDir);
+      if (isDeepStrictEqual(entries, previous) && [...active.values()].every(entry => isCurrent(entry.instance.adapter))) {
+        previousSettings = settings;
+        return view;
+      }
       const next = new Map<ProviderInstanceId, Entry>();
       const staged: Scope.Closeable[] = [];
       yield* Effect.gen(function* () {
         for (const [id, config] of entries) {
           const old = active.get(id);
-          if (old && isDeepStrictEqual(config, old.config)) { next.set(id, old); continue; }
+          if (old && isCurrent(old.instance.adapter) && isDeepStrictEqual(config, old.config)) { next.set(id, old); continue; }
           if (!options.providerDrivers.get(config.driver)) continue;
           const scope = yield* Scope.fork(owner);
           staged.push(scope);
@@ -272,6 +266,7 @@ function liveRegistry(options: Options) {
         ? Effect.forEach(staged, scope => Scope.close(scope, exit), { discard: true }) : Effect.void));
       const retired = [...active].filter(([id, entry]) => entry !== next.get(id));
       for (const [id] of entries) seen.add(id);
+      previousSettings = settings;
       active = next; previous = entries; view = registryView(options, [...next.values()]);
       yield* Effect.forEach(retired, ([, entry]) => Scope.close(entry.scope, Exit.void), { discard: true });
       return view;

@@ -96,7 +96,7 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     return { settings: { ...settings, providerInstances, textGenerators }, diagnostics, storage, meta: { settingsPath: path, schemaVersion: 1, envLocks } };
   }
   const reconcile = await providerRecovery(paths.stateDir, state().corrupt ? undefined : state().settings);
-  const defaults = (resolver: EditableConfigResolver) => resolver.listDrivers?.().map(driver => driver.driverKind) ?? [];
+  const defaults = (resolver: EditableConfigResolver) => resolver.listDrivers?.() ?? [];
   const initializeProviders = async (resolver: EditableConfigResolver) => {
     if (!state().corrupt) await reconcile(state().settings, defaults(resolver));
   };
