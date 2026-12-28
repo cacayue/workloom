@@ -40,7 +40,7 @@ desktop-file-install --dir="$data/applications" --set-key=Icon --set-value="$ico
 
 ## 日常操作
 
-- **Ctrl+N** 新建对话，**Ctrl+,** 打开设置，**Ctrl+B** 切换侧栏，**Ctrl+\\** 切换检查器。添加本地项目时使用系统目录选择器；文件预览工具栏可在文件管理器中定位文件。
+- 桌面版 **Ctrl+N** 新建对话（网页版 **Ctrl+Alt+N**，Mac 网页版 **⌘⌥N**），**Ctrl+,** 打开设置，**Ctrl+B** 切换侧栏，**Ctrl+\\** 切换检查器。添加本地项目时使用系统目录选择器；文件预览工具栏可在文件管理器中定位文件。
 - **Ctrl+W** 或关闭按钮隐藏到托盘。没有托盘宿主时最小化到任务栏。再次启动会唤回同一窗口。若允许系统通知，点击任务结束通知可回到该线程。
 - **Ctrl+Q** 或左上菜单的「退出 Workloom」才会停止 Host。仍有任务或无法核对状态时先确认；取消会继续运行。
 - 默认数据位于 `~/.workloom`，窗口和草稿位于 `desktop/`。独立验收时在两次启动中使用同一临时 `WORKLOOM_HOME`，同时隔离已有的 `WORKLOOM_STATE_DIR`、`WORKLOOM_SETTINGS_PATH` 覆盖。CLI 登录和工作树不随这个变量迁移。

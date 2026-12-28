@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../ui/button";
 import { popoverSurfaceClass } from "../ui/popover-surface";
 import { Tooltip } from "../ui/tooltip";
-import { workbenchShortcuts } from "./workbench-shortcuts";
+import { menuAria, workbenchShortcuts } from "./workbench-shortcuts";
 
 const menuPopupStyle = popoverSurfaceClass("max-h-[var(--available-height)] min-w-[164px] overflow-auto p-1");
 const menuItemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-primary data-highlighted:bg-hover";
@@ -40,10 +40,17 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
       {search && <Button size="iconSm" aria-label={t("clearSearch")} className="absolute right-0.5 top-0.5 size-6" onClick={() => setSearch("")}><X className="size-3" /></Button>}
     </div>
     <Menu.Root onOpenChange={(open, details) => {
+      details.trigger?.removeAttribute("data-menu-opening");
       // Mouse opening is deferred by a frame. Escape may already have closed the drawer.
       if (open && details.trigger?.closest("[inert]")) details.cancel();
     }}>
       <Menu.Trigger
+        onMouseDownCapture={event => {
+          // Cover the gap before Base UI publishes aria-expanded and moves focus.
+          if (event.button === 0 && event.currentTarget.getAttribute("aria-expanded") !== "true") {
+            event.currentTarget.setAttribute("data-menu-opening", "");
+          }
+        }}
         aria-label={t("menu")}
         title={t("menu")}
         render={
@@ -90,7 +97,7 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
       side="bottom"
       className="max-w-[var(--available-width)] [&_kbd]:shrink-0"
     >
-      <Button size="iconSm" aria-label={t("newThread")} onClick={event => openNew(event.shiftKey)}>
+      <Button size="iconSm" aria-label={t("newThread")} aria-keyshortcuts={menuAria("new")} onClick={event => openNew(event.shiftKey)}>
         <SquarePen aria-hidden="true" />
       </Button>
     </Tooltip>
