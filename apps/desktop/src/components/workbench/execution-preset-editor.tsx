@@ -356,6 +356,7 @@ export interface PresetEditorViewProps {
   readonly errorMessage?: string | undefined;
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset | void> | void;
   readonly onDeletePreset: (presetId: string) => Promise<void> | void;
+  readonly blockResubmit?: boolean;
   readonly onBack: () => void;
   readonly onSaved?: ((saved: AgentPreset) => void) | undefined;
   readonly autoFocusName?: boolean | undefined;
@@ -597,6 +598,7 @@ function PresetForm({
   errorMessage,
   onSavePreset,
   onDeletePreset,
+  blockResubmit = false,
   onBack,
   onSaved,
   autoFocusName = false,
@@ -981,7 +983,7 @@ function PresetForm({
           <Button size="sm" variant="ghost" disabled={busy} onClick={onBack}>
             {t("teamModalCancel")}
           </Button>
-          <Button size="sm" variant="ink" disabled={busy || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
+          <Button size="sm" variant="ink" disabled={busy || blockResubmit || (!activeModelObj) || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
             {editingPreset ? t("presetSaveButton") : t("presetSaveCreateButton")}
           </Button>
         </div>
