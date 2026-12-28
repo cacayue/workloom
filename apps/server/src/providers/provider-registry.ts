@@ -1,3 +1,4 @@
+import { supportsInteraction } from "../shared/interaction-mode.ts";
 import { registryEntries } from "../shared/provider-instances.ts";
 import { acceptsBinding, attachBindings, compatibleConfig, currentBindingOwners } from "../shared/native-bindings.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
@@ -199,7 +200,7 @@ function registryView({ providerDrivers, cwd: defaultCwd, preferredDefaultDriver
         if (!readyForExecution(snapshot) || !model ||
             (!model.optionsPending && findInvalidModelOption(model, selection.options))) throw modelUnavailable(snapshot);
         const supportedRuntimeModes = executableModes(snapshot, capabilities);
-        if (!(capabilities.supportedInteractionModes ?? ["default"]).includes(interactionMode ?? "default")) throw new RuntimeError("Runtime:PolicyNotAllowed");
+        if (!supportsInteraction(capabilities, interactionMode)) throw new RuntimeError("Runtime:PolicyNotAllowed");
         return { selection, supportedRuntimeModes };
       },
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) {

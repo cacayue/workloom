@@ -5,7 +5,7 @@ import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent,
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { canClaimCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
+import { activeQueue, canClaimCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -23,6 +23,7 @@ import { recordAttemptUsage } from "./usage-observation.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const records = createConversationStore(db);
+  const pendingDelivery = and(eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome));
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
   const touch = (id: string, at: string) => db.update(threads).set({ updatedAt: at }).where(eq(threads.id, id)).run();
   function updateRun(
@@ -104,8 +105,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     }
     const affected = new Set<string>();
     const unresolved = db.select({ attempt: attempts, run: runs }).from(attempts)
-      .innerJoin(runs, eq(attempts.runId, runs.id)).where(and(eq(attempts.dispatchKind, "possiblyDelivered"),
-        isNull(attempts.nativeOutcome), isNull(attempts.lostAt))).orderBy(attempts.dispatchedAt, attempts.id).all();
+      .innerJoin(runs, eq(attempts.runId, runs.id)).where(and(pendingDelivery,
+        isNull(attempts.lostAt))).orderBy(attempts.dispatchedAt, attempts.id).all();
     for (const { attempt, run } of unresolved) {
       const loss = { lossReason: "hostRestart", lostAt: at } as const;
       db.update(attempts).set(loss).where(eq(attempts.id, attempt.id)).run();
@@ -396,7 +397,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
         .innerJoin(threads, eq(threadInputs.threadId, threads.id))
-        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), eq(threads.queueState, "active"), isNull(threads.archivedAt), canClaimCheckout(db)))
+        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), activeQueue(), canClaimCheckout(db)))
         .orderBy(runs.createdAt, runs.id).all();
 
       for (const next of candidates) {
@@ -432,7 +433,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
       const run = getRun(runId);
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
-        eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome))).get()) return;
+        pendingDelivery)).get()) return;
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
       const built = buildRunAdoptionAndReceipt(db, run, "failed", undefined, { boundAttemptId: null });
       if (child) {

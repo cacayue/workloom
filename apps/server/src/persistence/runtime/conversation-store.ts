@@ -2,10 +2,10 @@ import { toolSummary } from "./tool-summary.ts";
 import type { ThreadToolCall } from "@workloom/contracts";
 import { rememberDeletion } from "./deletion-evidence.ts";
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { ConversationStore, MessageRecord } from "../../shared/ports/conversation.ts";
 import { withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
-import { attempts, runs, threadEvents, conversationTools as tools, conversationMessages as messages, conversationDeletions as deletions } from "./schema.ts";
+import { threads, threadClocks, attempts, runs, threadEvents, conversationTools as tools, conversationMessages as messages, conversationDeletions as deletions } from "./schema.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 
 export function messageCutoff(threadId: string, maxEventRowId?: number) {
@@ -15,9 +15,22 @@ export function messageCutoff(threadId: string, maxEventRowId?: number) {
       and json_extract(e.payload_json, '$.item.refId') = ${messages.id}) < ${maxEventRowId}`);
 }
 
+function deletion(db: SqliteDb, id: string | typeof threads.id) {
+  return db.select({ state: deletions.state }).from(deletions).where(eq(deletions.threadId, id));
+}
+
+export function createThreadCursor(db: SqliteDb) {
+  const cursor = db.select({ seq: threadClocks.highWater }).from(threads)
+    .leftJoin(threadClocks, eq(threadClocks.threadId, threads.id))
+    .where(and(eq(threads.id, sql.placeholder("id")), notExists(deletion(db, threads.id)))).prepare();
+  return (id: string) => {
+    const row = cursor.get({ id });
+    return row && (row.seq ?? 0);
+  };
+}
+
 export function createConversationStore(db: SqliteDb): ConversationStore {
-  const blocked = (threadId: string) => !!db.select({ state: deletions.state }).from(deletions)
-    .where(eq(deletions.threadId, threadId)).get();
+  const blocked = (threadId: string) => !!deletion(db, threadId).get();
   return {
     blocked,
     tool: (threadId, attemptId, call) => withWriteTx(db, tx => { writeTool(tx, threadId, attemptId, call); }),
@@ -45,7 +58,7 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
 }
 
 export function writeTool(tx: WriteTxDb, threadId: string, attemptId: string, call: ThreadToolCall, importBatch?: string) {
-  if (tx.select().from(deletions).where(eq(deletions.threadId, threadId)).get()) return;
+  if (deletion(tx, threadId).get()) return;
   const owner = tx.select({ turnId: attempts.providerTurnId }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id))
     .where(and(eq(attempts.id, attemptId), eq(runs.threadId, threadId))).get();
   if (!owner || (owner.turnId && owner.turnId !== call.providerTurnId)) throw new Error("Tool owner mismatch");
@@ -64,7 +77,7 @@ export function writeTool(tx: WriteTxDb, threadId: string, attemptId: string, ca
 
 export function writeMessage(tx: WriteTxDb, input: MessageRecord, settled?: Parameters<ConversationStore["record"]>[1], importBatch?: string) {
   const { id, threadId, attemptId, turn, nativeId, kind, integrity, version, body, source, startedAt, updatedAt } = input;
-  if (tx.select().from(deletions).where(eq(deletions.threadId, threadId)).get()) return "deleted" as const;
+  if (deletion(tx, threadId).get()) return "deleted" as const;
   const owner = tx.select({ runId: runs.id, turnId: attempts.providerTurnId,
     session: attempts.providerSessionId, nativeThread: attempts.providerThreadId, outcome: attempts.nativeOutcome }).from(attempts)
     .innerJoin(runs, eq(attempts.runId, runs.id))

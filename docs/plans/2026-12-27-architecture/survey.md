@@ -41,7 +41,7 @@
 | A36 | 03 权限分散 | 部分 | [私有读依赖路径清单](../../../apps/server/src/transport/http/http-server.ts#L88) | [P0](contracts.md) C10/C30/C33 | 核每个实际入口的主体、缓存、撤权；预览另验来源、令牌与当前根 |
 | A39 | 04 状态分散 | 完整 | [停止请求与快照交错](../../../apps/desktop/src/features/thread/use-conversation-controller.ts#L74) | [P2.1](user-journeys.md) C21 | 按原 Run 收敛停止状态；完成抢先不发稿，不误停新运行 |
 | A40 | 04 状态分散 | 部分 | [右栏按更新顺序保留 30 项](../../../apps/desktop/src/stores/right-panel-store.ts#L50) | [P2.1](migration.md) C10/C40 | 旧键只迁有效对象和位置；第 31 项、版本变化、撤权各验，不假定已存 HTML |
-| A41 | 05 配置分散 | 部分 | [启动快照也影响退出](../../../apps/server/src/runtime/runtime-host.ts#L233) | [P3.1b](state-and-recovery.md) C05/C22 | 开关双向变更各核正常退出与中断；区分系统续跑、已有排队 Run 与尚无 Run 的普通输入首次执行，不追溯已结算任务 |
+| A41 | 05 配置分散 | 部分 | [正常退出读取最新保存值](../../../apps/server/src/runtime/runtime-host.ts#L282) | [P3.1b](state-and-recovery.md) C05/C22 | 开关双向变更各核正常退出与中断；区分系统续跑、已有排队 Run 与尚无 Run 的普通输入首次执行，不追溯已结算任务 |
 | A45 | 06 生命周期分散 | 部分 | [残留目录阻止 CLI 发布](../../../apps/server/src/transport/run-details/server.ts#L21) | [P0](contracts.md) C31 | 保护 Host 降级；仅确证归属和无占用才另行授权处置 |
 | A46 | 07 依赖泄漏 | 完整 | [历史解析反向依赖 MCP](../../../apps/server/src/providers/antigravity/runtime.ts#L1) | [P1.3](migration.md) C28/C34 | 共享有序只读前缀；精确去一次，保留相似正文 |
 | A52 | 11 跨介质一致性 | 部分 | [绑定中断或残留](../../../apps/server/src/providers/antigravity/paths.ts#L37) | [P1.3](migration.md) C34 | 保留独占创建；核原生身份、线程与真实目录，不能自动清理未知绑定 |
