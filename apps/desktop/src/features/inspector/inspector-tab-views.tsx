@@ -298,7 +298,7 @@ function ImagePreview({ src, path, downloadUrl }: { src: string; path: string; d
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   if (status === "failed") return <FileErrorState path={path} code="LOAD_FAILED" onRetry={() => setStatus("loading")} />;
   return (
-    <figure className="grid h-full place-content-center gap-2 overflow-auto p-4">
+    <figure className="grid h-full place-content-center-safe gap-2 overflow-auto p-4">
       <figcaption className="flex items-baseline justify-between gap-3 text-xs text-secondary">
         <span className="break-all">{path}</span>
         {status === "ready" && downloadUrl && (
