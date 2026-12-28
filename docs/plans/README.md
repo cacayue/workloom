@@ -3,7 +3,7 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
-- [架构收敛与渐进迁移](2026-12-27-architecture/PLAN.md) · [P0 基线](2026-12-27-architecture/baseline.md) · [研究追踪](2026-12-27-architecture/traceability.md) · [文件迁移](2026-12-27-architecture/migration.md) · [46 项验收](2026-12-27-architecture/acceptance.md) · [规划工作项](../work/m1.10-architecture-plan.md)
+- [架构收敛与渐进迁移](2026-12-27-architecture/PLAN.md) · [20 类普查与处置](2026-12-27-architecture/survey.md) · [恢复合同](2026-12-27-architecture/state-and-recovery.md) · [P0 基线](2026-12-27-architecture/baseline.md) · [研究追踪](2026-12-27-architecture/traceability.md) · [文件迁移](2026-12-27-architecture/migration.md) · [46 项验收](2026-12-27-architecture/acceptance.md) · [规划工作项](../work/m1.10-architecture-plan.md)
 - [Workloom 体验重构 · 四阶段方案与独立验收](2026-12-27-experience/PLAN.md#四个阶段) · [开发顺序](2026-12-27-experience/PLAN.md#开发顺序) · [首项：发送后继续写](2026-12-27-experience/phase-1/04-composer.md) · [已有专项](2026-12-27-experience/04-evidence.md#已有专项怎样复用) · [反证复核](2026-12-27-experience/04-evidence.md#反证复核) · [桌面复验](2026-12-27-experience/04-evidence.md#桌面复验) · [首试任务](2026-12-27-experience/01-first-pass.md) · [验收口径](2026-12-27-experience/04-evidence.md) · [规划工作项](../work/m1.10-experience-plan.md)
 - [M1.10 · 工作区失效后的阅读与恢复](2026-12-26-feedback-recovery/PLAN.md) · [工作项 #601](../work/feedback-recovery.md)
 - [统一会话记录与实时流（v1.0 方案冻结）](2026-12-25-conversation-records/PLAN.md) · [三项独立验收](2026-12-25-conversation-records/features.md) · [规划工作项](../work/conversation-records-plan.md)
