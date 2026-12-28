@@ -8,6 +8,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { workbenchShortcuts } from "./workbench-shortcuts";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
+import { MessageLookup } from "./message-lookup";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
@@ -250,7 +251,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     ? <ConversationLoading className="block px-2 py-2 text-[12px] text-secondary" />
     : projectsPending ? (index.projectsWaiting ? t("projectsLoading") : null)
     : projectsFailed ? null
-    : noResults && query ? t("noMatches")
+    : noResults && query && onlyRunning ? t("noRunningMatches", { menu: t("menu"), all: t("all") })
+    : noResults && query ? <MessageLookup key={query} term={search.trim()} dismiss={modal ? toggleSidebar : undefined}
+        sources={index.allRows.filter(row => !row.parentThreadId && (!onlyArchived || row.archivedAt) &&
+          (filter === undefined || row.projectId === filter) &&
+          (!groupByProject || !row.projectId || row.archivedAt || index.projectsById.get(row.projectId)?.status !== "archived"))
+          .map(({ id, projectId, title }) => ({ id, projectId, title, project: index.projectLabel(projectId) ?? t("noProject") }))} />
     : onlyRunning && activeCount === 0 ? t("noRunning")
     : noResults ? t(onlyArchived ? "noArchivedThreads" : "noThreads")
     : null;

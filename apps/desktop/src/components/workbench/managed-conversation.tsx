@@ -452,6 +452,9 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       }) => teamModal?.scopeKey === scopeKey && (
         <ExecutionTeamDialog
           configure={presetsApi.configure}
+          sourceThreads={props.model.threadRows.filter(row => !row.parentThreadId && !row.archivedAt &&
+            row.projectId === activeProjectId && (!threadId || row.id === threadId))
+            .map(({ id, projectId, title }) => ({ id, projectId, title, project: activeProject?.name ?? tWorkbench("noProject") }))}
           open={modalOpen}
           onOpenChange={open => setTeamModal(prev => prev?.scopeKey === scopeKey ? { ...prev, open } : prev)}
           initialTab={teamModal.tab}
