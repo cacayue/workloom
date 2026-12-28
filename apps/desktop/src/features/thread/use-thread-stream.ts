@@ -225,6 +225,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           const change = event.entry.change;
           if (change.kind === "historyChanged") {
             void client.invalidateQueries({ queryKey: ["transcript-page", id] });
+            void client.invalidateQueries({ queryKey: ["transcript-find", id] });
             void read();
             return;
           }

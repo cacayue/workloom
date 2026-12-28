@@ -116,7 +116,11 @@ function renderBlock(props: BodyProps, transform: (url: string) => string) {
   }
   const cached = page?.blocks.get(props.text);
   if (cached) return cached;
-  const tree = compileMarkdown({ children: props.text, components: props.streaming ? components : settledComponents, skipHtml: true, remarkPlugins: [remarkGfm],
+  // Keep ordinary paragraph boundaries without building an AST for each line of a long log.
+  const paragraphs = !props.streaming && props.text.includes("\n\n") && props.text.trimEnd().split("\n\n");
+  const tree = paragraphs && paragraphs.every(line => /^[a-zA-Z0-9\u0080-\uFFFF][a-zA-Z0-9 \u0080-\uFFFF-]*$/.test(line))
+    ? paragraphs.map((line, index) => <p key={index}>{line}</p>)
+    : compileMarkdown({ children: props.text, components: props.streaming ? components : settledComponents, skipHtml: true, remarkPlugins: [remarkGfm],
     urlTransform: (url, key) => key === "href" && decodeThreadLink(url) ? url : transform(url) });
   if (page && page.blocks.size < 512) page.blocks.set(props.text, tree);
   return tree;

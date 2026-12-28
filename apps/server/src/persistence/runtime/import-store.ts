@@ -113,7 +113,7 @@ function importExternal(tx: WriteTxDb, job: ImportJob, snapshot: ProviderThreadS
   return { imported, conflicts, issue: conflicts ? "identity_conflict" : !snapshot.messages.length ? "missing_turn" : partial ? "partial_history" : null };
 }
 
-function readImports(db: SqliteDb, threadId: string) {
+function readImports(db: SqliteDb, threadId: string, includeExternal: boolean) {
   const result: ThreadHistoryEntry[] = [];
   const batches = [];
   const rows = db.select().from(jobs).where(eq(jobs.threadId, threadId)).orderBy(sql`rowid`).all();
@@ -121,7 +121,7 @@ function readImports(db: SqliteDb, threadId: string) {
     if (requireThread(db, threadId, job).projectId !== job.projectId) continue;
     const { threadId: _thread, projectId: _project, ...batch } = job;
     batches.push(batch);
-    if (!job.external || job.state !== "completed") continue;
+    if (!includeExternal || !job.external || job.state !== "completed") continue;
     const values = db.select().from(externalMessages).where(eq(externalMessages.batch, job.id)).orderBy(sql`rowid`).all();
     if (!values.length) continue;
     const { instanceId, providerThreadId } = job;
@@ -165,7 +165,7 @@ function lookupBatch(db: SqliteDb, threadId: string, command: HistoryImportComma
 
 export function createHistoryImports(db: SqliteDb): HistoryImports {
   return {
-    history: threadId => withReadTx(db.$client, () => readImports(db, threadId)),
+    history: (threadId, includeExternal) => withReadTx(db.$client, () => readImports(db, threadId, includeExternal)),
     pending: () => db.select().from(jobs).where(inArray(jobs.state, ["pending", "reading"])).orderBy(sql`rowid`).all(),
     command: (threadId, command) => command.action === "status" ? withReadTx(db.$client, () => {
       const { current } = lookupBatch(db, threadId, command);

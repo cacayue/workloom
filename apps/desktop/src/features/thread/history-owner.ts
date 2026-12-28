@@ -11,7 +11,8 @@ export function historyOwner(attempts: readonly Attempt[]) {
     const id = key(a, a.native.turnId);
     byTurn.set(id, byTurn.has(id) ? null : a);
   }
-  return (binding: ThreadProviderBinding, item: { attemptId?: string; providerTurnId: string }) => {
+  return (binding: ThreadProviderBinding, item: { attemptId?: string; providerTurnId: string; source?: string }) => {
+    if (item.source === "external") return undefined;
     if (!item.attemptId) return byTurn.get(key(binding, item.providerTurnId));
     const owner = byId.get(item.attemptId);
     return owner && owner.instanceId === binding.instanceId && owner.providerThreadId === binding.providerThreadId &&
