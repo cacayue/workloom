@@ -6,7 +6,7 @@ import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import type { ComposerContextStripProps } from "./composer-context-strip";
-import { permissionCopy } from "./permission-copy";
+import { inputPermissionLabel, permissionCopy } from "./permission-copy";
 
 const trigger = "h-auto min-h-6 max-w-full whitespace-normal [&>svg]:shrink-0 @max-[218px]/context:gap-1 @max-[218px]/context:px-1";
 
@@ -24,12 +24,7 @@ export function PermissionMenu(props: Props) {
   const readonly = props.slots.find(slot => slot.id === props.selectedSlotId)?.readonly;
   const full = mode === "full-access" && allowed.includes(mode);
   const Icon = full ? ShieldAlert : Shield;
-  const label = (value: RuntimeMode, short = false) => {
-    if (value === "auto") return t(short ? "policyAutoShort" : "policyCodex");
-    if (value === "auto-accept-edits") return t(short ? "policyUserShort" : "policyUser");
-    if (value === "approval-required") return t("policyAsk");
-    return t(permissionCopy[value][0]);
-  };
+  const label = (value: RuntimeMode, short = false) => t(inputPermissionLabel(value, short));
   const source = t(projectDefault ? "inputProjectDefault" : "inputDefault");
   const item = (value: RuntimeMode) => {
     if (!supported.includes(value)) return null;

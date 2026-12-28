@@ -42,7 +42,7 @@ import type {
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
-import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
+import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionLabel, formatOptionValue, readyModels } from "./composer-options";
 import type { ComposerRunControl } from "./composer-action";
 import { ComposerPrimaryAction, DraftRunControl, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
@@ -293,7 +293,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                     }, selectedModel)}>{t("pickerClear")}</Button>}
                   {selectedProvider === viewed && selectedModel?.capabilities?.optionDescriptors?.map(option => {
                     const value = selection?.options?.find(entry => entry.id === option.id)?.value;
-                    const label = option.id === "serviceTier" ? t("serviceTier") : option.type === "select" && option.role === "reasoning" ? t("reasoningEffort") : option.label;
+                    const label = formatOptionLabel(option, t);
                     return (
                       <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={label}>
                         {option.type === "boolean" ? (

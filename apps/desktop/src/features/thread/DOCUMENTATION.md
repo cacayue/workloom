@@ -12,7 +12,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。未提交时编辑走 editDraft，首发走 promoteDraft。在途只开放下一稿的本地编辑，不允许改绑或重新提交。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
 
-选用主线程预设时，[控制器](use-conversation-controller.ts)把模型、完整选项和默认权限记为本地输入基准。调整只改本轮选择，仅存在真实预设基准且不在队列编辑态时才在[工作台](../../components/workbench/managed-conversation.tsx)展示 `TemporaryOverrideBanner`（非 Preset 普通线程切模型/权限不误报临时覆盖）。首发被拒保留草稿，回执未知保留冻结请求；匹配受理后把基准交给线程输入，不把临时选择记作模型偏好。刷新、撤销覆盖和下一轮发送均优先使用这份基准，不从已执行的 Run 反推。后续输入不携带主预设 ID。
+选用主线程预设时，[控制器](use-conversation-controller.ts)把模型、完整选项和默认权限记为本地输入基准。调整只改本轮选择。比较时按同一实例与模型补齐有效默认值，逐项对照推理强度、服务优先级等实际选项，未指定与采用该模型默认值不算覆盖。仅存在真实预设基准且不在队列编辑态时才在[工作台](../../components/workbench/managed-conversation.tsx)展示 `TemporaryOverrideBanner`（非 Preset 普通线程切模型/权限不误报临时覆盖）。首发被拒保留草稿，回执未知保留冻结请求；匹配受理后把基准交给线程输入，不把临时选择记作模型偏好。刷新、撤销覆盖和下一轮发送均优先使用这份基准，不从已执行的 Run 反推。后续输入不携带主预设 ID。
 
 升级前的旧草稿可能只有主预设 ID 和本轮选择。匹配首发回执后，[草稿交接](draft-store.ts)按回执输入 ID 从 `snapshot.inputs[].mainPreset` 读取主预设记录（SQLite v15 结构化列，不再扫描系统事件标记），仅在项目可见的预设 ID 与更新时间均匹配时恢复模型及完整选项。旧记录没有保存默认权限，按当前项目和设置取默认值。无法确认版本时记录 `presetBaseline: null`，不从首轮推断模型，提示重新选择。延迟回执不替换另写的正文和选择。删除 Crew 时通过 `clearDeletedCrewMix(crewId)` 同步清理草稿与线程输入中的临时混搭绑定，同时保留输入区 `@Crew` 红色失效胶囊阻断发送，交由用户移除或替换。
 
