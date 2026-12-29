@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/754
@@ -22,3 +22,9 @@ ref: https://github.com/cacayue/workloom/issues/754
 Design-Only/BackgroundJobs，候选 B 已通过。使用真实 Host、隔离工作区、受控 Provider 和已构建桌面页面。启动请求重放得到同一实例；Run 完成后服务可达。另一线程列表为空、停止返回 404，只读调用拒绝。真实界面停止后端口关闭，初次打开快照误入任务详情，修复后原轮显示保存版，指定 Story 在沙盒内可交互。Host 正常退出回收服务，重启后原状态为 stopped，手动重启读回新内容，原快照不变。
 
 选择复用用户级 systemd 管理进程树，避免绑定 Provider 或引入独立终端守护进程。当前只验证 Linux，未接真实账号。按用户要求移除固定工具清单和静态指纹比对，保留作用域及行为检查。
+
+## RC.16 复核 · 转入 A2
+
+PR #756 的 Linux 隔离 Host 验证了跨线程停止返回 404、停止后端口关闭、重启后旧快照不变；候选 B 已签。
+
+下一步：用户在安装版宽窄窗查看任务、日志及异常，确认停止与重试只影响当前线程，历史预览仍是保存版。

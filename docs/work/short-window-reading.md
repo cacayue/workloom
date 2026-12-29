@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/668
@@ -41,3 +41,9 @@ V1 评审：`design-only-short-window-reading--before-after`，同一 StoryWorks
 独立命令实例 4cbc04f6，320×270 按 Enter 定位后错误原因两行均在 y=110–142，滚动可读到 .mjs:12:18 与末行；360×772 保留 224px 高度。四行命令 224 字节，末尾 65,536 字节与原生记录一致，切窗和复制后保留选区。见 tool-independent-final/verdict.md。
 
 同构对照见 formal/integrated/。接入后两种主题的单页均无 addon 违规，高亮文字实测对比度为 14.70:1 和 12.72:1。并排深色 Story 仍将左右两份工作台中的八组同名地标判重，已分别核对独立文档、标题和焦点。见 addon-pair.json、addon-single.json 及 active-colors.json。
+
+## RC.16 复核 · 转入 A2
+
+第 27 批独验 index-BxMmNbeW.js 覆盖系统与应用 100%–200% 缩放，320×270 正文 52 px，语言框 36 px，长稿光标和双层 Esc 复验通过。
+
+下一步：用户在实际窄矮窗分别滚动正文和长草稿，检查光标、设置 V2 英文三行导航、搜索与关闭键后签认。

@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/749
@@ -26,3 +26,9 @@ ref: https://github.com/cacayue/workloom/issues/749
 独立复核确认原两处缺陷的源码修复。隔离 Host + 仓内受控 Provider：未点名的“请委派后端分析”收到 crew_candidates，agent_presets 返回 prefer 及正确预设 ID。通过 MCP 请求后，agent_ps 读回父 test、成员 reasoned / high。仅限团队拒绝无预设请求（scope_not_enforceable），同为 test 的预设和自由委派可按 presetId 区分。受控调用不代表真实模型自主选择。
 
 下一步：获真实 Provider 调用授权后，在候选上验证自主选人及部分成员不可用时的反馈。
+
+## RC.16 复核 · 转入 A2
+
+PR #750 的受控 Provider 读回预设、模型和档位；同模型可按 presetId 区分，严格模式拒绝无预设派工。
+
+下一步：获授权后让真实模型自主选择后端专家，核实来源、模型、档位及部分失效提示；简单问题不强派，关闭协作不派。

@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/597
@@ -47,3 +47,9 @@ D2 在附件清理中断后发现成员标签残留，068f1a9f 按失权和启�
 - 两份修正副本各自动导入 1 条、冲突 0，重导均新增 0。禁用驱动、前端离线后全文一致。Pi 导入版为 1，用源库版本 692 查询返回 404。Antigravity 仅迁移首轮，弱标识无法确认消息阶段，仍显示部分记录（partial_history、unknown）。
 
 本机证据：rc9-validation/records 下的 codex.md、pi.md、antigravity.md 及其原始记录。
+
+## RC.16 复核 · 转入 A2
+
+B18 独验三份样本缓存返回均低于 50ms；D4 验证删除重导拒读。RC.9 的 #642 记录三驱动迁移和离线补验。
+
+下一步：用户打开升级前旧会话，在隔离副本禁驱动并离线查看正文、附件、审批和成员成果，确认缺档如实提示并签认。

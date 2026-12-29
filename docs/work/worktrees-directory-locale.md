@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/670
@@ -26,3 +26,9 @@ ref: https://github.com/cacayue/workloom/issues/670
 首次独立验收失败：相对路径失焦后直接点击 origin 开关，目录请求 400、开关请求 200。共用的最近一次变更结果导致错误消失，草稿和磁盘不一致。见 02-settings/independent/verdict.md。修复后共用原串行保存和缓存逻辑，目录有独立的变更结果。
 
 第二版真实 Host 64fb0d80 验真通过，见 02-settings/independent-v2/verdict.md。中英文相邻开关、逐字纠错、Esc、Tab、Enter、重置、重开和新实例重启读回一致。根 check 六项通过。默认并发的 P15 两次超过 5000ms（5005、5118ms），单文件 2079ms；按 [RC.10](m1.10-rc10.md) 的双 worker 原预算全量 43 文件、436 项通过，P15 1893ms。
+
+## RC.16 复核 · 转入 A2
+
+第 22 批 Host 64fb0d80 独立复验确认切换相邻开关不再清除目录错误；双语、逐字修正、Esc、Tab、Enter、重启回读均通过。
+
+下一步：用户在安装版切换中英文后输入相对路径并失焦，确认原框旁提示正确，撤销或修正后重开仍是已保存目录。

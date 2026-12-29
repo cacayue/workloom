@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/758
@@ -26,3 +26,9 @@ Story: Features/Member Delivery → Conversation。Chrome 浅色 640px、深色 
 首次检查：计数缺复数形式、React 回调引用、排队时误取 startedAt、旧候选未引用和 Story 缺 history/pendingRequests，均已修正。现有 Host 委派存储与生命周期 31 项通过。隔离 Host 启动并打开新对话，真实成员回传端到端待验证。
 
 独验 e2a76a0c 首败：取消后完整快照为 cancelled，24 轮分页遗漏，成员卡未显示取消状态。按当前页父运行关联委派历史补回已取消的成员通知，保留线程与回退过滤。复验需覆盖取消后刷新及混排。
+
+## RC.16 复核 · 转入 A2
+
+PR #759 的 d7dc415b 独立复验修复了 24 轮分页漏项。隔离 Host 与受控驱动两次刷新均保留取消状态，混排普通消息仍居首；已投递仅表示交给主对话。
+
+下一步：用户在正式对话确认单条通知折叠和混排位置；用获准的成员回传核对排队、启动、思考、投递、排序、取消及刷新，界面不出现协议正文。

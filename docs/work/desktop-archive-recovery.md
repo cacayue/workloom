@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/700
 ---
 
@@ -32,3 +32,7 @@ Linux x64，`90bf4c3a`，1.10.0-rc.10 解包版，Host `2a75a727-0e79-43b6-8cd2-
 - 首次快检发现历史锚点失效和基线 C18 超行；历史判据固定为 `5deaafd5:docs/plans/2026-12-27-architecture/state-and-recovery.md`，复验通过。
 
 - 合入检查：六项全检通过。本机首次 435/436，P15 缓存属性测试用时 6.6 秒，超过 5 秒；双 worker 和单文件也超时。未调整测试限时。
+
+## RC.16 复核 · 已关闭
+
+PR #701 和 guide-20261228 独验覆盖两种停写布局、同源删除重放、缺件停机与 Web 草稿置顶合并。原单已确认只适用于匹配版本的新目录试恢复；P15 原超时保留，PR 检查和 RC.16 全检通过。

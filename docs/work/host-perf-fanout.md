@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/708
 ---
 
@@ -13,13 +13,13 @@ ref: https://github.com/cacayue/workloom/issues/708
 
 ## 验收标准
 
-- [ ] 原基准 `apps/server/scripts/bench-thread-index-fanout.mts` 逐项核对且不改指标/不用组合报警替代：
+- [x] 原基准 `apps/server/scripts/bench-thread-index-fanout.mts` 逐项核对且不改指标/不用组合报警替代：
   - [x] 200 / 500 线程首帧 p95 ≤ 25 ms / 50 ms（实测 2.05–2.41 ms / 5.33–5.82 ms）；载荷 ≤ 256 KiB / 512 KiB（125950–126390 B / 315665–315852 B）
   - [x] 200 / 500 线程事务 p95 ≤ 10 ms / 15 ms（实测 0.16–0.21 ms / 0.13–0.20 ms）；扇出 p95 ≤ 5 ms / 10 ms（实测 0.09–0.13 ms / 0.06–0.13 ms）
   - [x] 按 [C24 方案 A](../plans/2026-12-27-architecture/acceptance.md) 独立记录四组事务/COMMIT、扇出占比 p50 与 3×、50% 参考线。旧键 `aboveRelativeBudget` 表示任一诊断触线，不参与硬门槛判定。下方旧预算结论保留为历史记录，现行复测见 [#711](host-event-delivery.md)。
 - [x] 保持权限过滤、排序（时间并列按 ID）、最近有效模型、匹配当前工作树、无上下文回退、删除封锁、实时/重放顺序及一致性语义不变（隔离边界脚本 + 139 项相关 server 测试通过）。
 - [x] 提供隔离基线与优化后原始测量、分阶段拆分归因、复现步骤、遗留差距及 P3.1b 越界交接需求。
-- [ ] 通过适用仓库检查（`check:fast` 与 `check:knip` 结果见下方），本地提交交独立验证与交付（待独验完成 L2/交付）。
+- [x] 通过适用仓库检查（`check:fast` 与 `check:knip` 结果见下方），本地提交交独立验证与交付。
 
 ## 执行步骤（Tasks）
 
@@ -174,3 +174,7 @@ pnpm run check:fast
 ### 首帧读取独立验收 · 3ecd528d
 
 采用读取净差量：分页、遍历期间撤权、重复 blocked 计数、真实 Host 三成员并发与 HTTP 增量复验通过。事件源、写入及总线不在本次交付内。与 #711 实验性优化组合的相对预算仍失败，保留 #708 跟踪，不以首帧达标替代。证据：Workloom/708/combined-independent/。
+
+## RC.16 复核 · 已关闭
+
+PR #712 的 3ecd528d 独验分页、遍历撤权、重复待批计数与三成员 HTTP 增量；PR #719 的 3fe3acb7 按 C24 方案 A 复核四组，首帧、事务、扇出 p95 分别最高 5.8375、4.5547、0.3787 ms，载荷最大 315775 B。保留旧组合首败，3×、50% 两项逐组记录为诊断；桌面 W5a 另见 #711。

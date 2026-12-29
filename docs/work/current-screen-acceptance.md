@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/703
@@ -22,3 +22,9 @@ ref: https://github.com/cacayue/workloom/issues/703
 ## 验收证据
 
 基线 e373916f。首次台账检查缺少证据节，已补。人工体验待用户签认。
+
+## RC.16 复核 · 转入 A2
+
+PR #705 记录 12 月 28 日用户裁决：按当前屏幕实际模式体验，原固定 120 Hz 和漏帧比例不再作为合入门禁。
+
+下一步：用户记录版本与屏幕模式，实操长回复选句、并发审批、打开差异和单路停止，逐场签认输入、选区、草稿与阅读位置。

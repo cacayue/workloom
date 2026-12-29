@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: bugfix
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/755
 ---
 
@@ -22,3 +22,7 @@ ref: https://github.com/cacayue/workloom/issues/755
 - [x] 正式阅读器共用 ReadingOutline，旧横杠与博客目录只供旧 Story 对照。UI 偏离：无；正式顶栏使用插槽，宽屏按阅读区定位。
 - 首次反例：9 轮刚加载时点击第 3 轮，尺寸观察回调滚到底部，选中第 6 轮。内容重排时重新计算跳转目标，用户介入即取消跟随。相同操作复验第 3 轮；切到单轮只留开关。
 - 隔离 Host、受控驱动：9 轮深色与 30 轮浅色，1700×880 和 400×850；24 轮分页跨页选第 3、30 轮，窄屏 Esc 还焦。仅使用测试提问，受控驱动无本地回答历史。
+
+## RC.16 复核 · 已关闭
+
+PR #757，2d903e00：单轮、多轮和窄屏目录已获用户确认；run-d6MVSc 双主题两尺寸交互无溢出，隔离 Host 的 9 轮首跳第 3 轮已纠正，30 轮跨页跳转及窄窗收展有实屏记录。

@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/669
@@ -31,3 +31,9 @@ ref: https://github.com/cacayue/workloom/issues/669
 同条件独立复验通过，见 03-command/independent-v2/verdict.md 和 ledger.json。Host f14850cd，根 check 六项、43 文件 436 项全通过。第 335 行在结算前后均距框顶 32px，直接复制仍得 49 字节；移出窗口的第 301 行不再选中（04-stack/retained/eviction.json）。四行命令 224 字节，短输出追加后完整复制 275 字节。真实退出 1 的 81,035 字节输出可定位到 ENOENT 和 .mjs:12:18，键盘复制末尾 65,536 字节；关闭、重新打开和新客户端只见历史许可摘要。
 
 首轮预览的原生分片在第 895 行把“交”拆成两个替换字符，按钮与 Host 收到的分片一致；本轮三条命令分片均与终态一致。此处承诺复制当前可读原文，不能据此认定上游分片差异已消除。见 03-command/independent/native-delta.json。
+
+## RC.16 复核 · 转入 A2
+
+第 23、24 批 Host f14850cd 独立复验通过：四行命令复制 224 字节，日志移动后选区保留，真实退出 1 可定位 ENOENT 和 .mjs:12:18，尾部保留 65,536 字节。
+
+下一步：用户从安装版工具步骤复制含中文、引号与缩进的多行命令，定位失败原因、退出码和文件位置，确认结算与折叠后可见范围。

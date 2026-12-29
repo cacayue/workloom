@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/674
@@ -19,3 +19,9 @@ ref: https://github.com/cacayue/workloom/issues/674
 ## 验收证据
 
 本地 pnpm run check:fast 的 conventions、skills:check、storyboards 通过。宿主实际触发待复核。
+
+## RC.16 复核 · 转入 A2
+
+f77ca1df 已登记技能索引、宿主描述和决策路由的 plan 分支；配置将普通实现排除在外。
+
+下一步：维护者在实际宿主分别提重大重构评审和普通实现，确认仅前者选中，且未增加强制门禁。
