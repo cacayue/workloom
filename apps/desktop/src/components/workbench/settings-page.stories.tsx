@@ -60,6 +60,7 @@ const validatedProjects: readonly Project[] = projectsSchema.parse([
 ]);
 
 const validatedSlots: readonly WorktreeSlotView[] = slotsSchema.parse([
+  { ...sampleSlot, id: "wt-missing", projectId: "myagent", checkoutPath: "/workspace/archive/old-task", git: null },
   {
     ...sampleSlot,
     id: "wt-255",
@@ -439,7 +440,7 @@ export function SettingsPageStoryScene({
           item.project.id === projectId
             ? {
                 ...item,
-                slots: item.slots.filter((s) => s.id !== request.slotId),
+                slots: item.slots.filter((s) => "staleIds" in request ? !request.staleIds.includes(s.id) : s.id !== request.slotId),
                 slotsStatus: "已清理工作树，本地分支与历史对话均保留。",
               }
             : item,

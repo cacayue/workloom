@@ -64,6 +64,12 @@ export function projectResponses(fixture: WorkspaceFixture) {
       heads.set(project.id, body.branch);
       return json("checkoutBranch", { ...overview, branch: body.branch });
     }
+    if (method === "POST" && action === "worktree-slots" && slotId === "forget-missing") {
+      const ids = body?.staleIds;
+      const missing = bound.filter(slot => !slot.git && Array.isArray(ids) && ids.includes(slot.id));
+      for (const slot of missing) slots.splice(slots.indexOf(slot), 1);
+      return json("forgetMissingWorktrees", { removed: missing.length });
+    }
     if (method === "POST" && action === "worktree-slots" && subaction === "remove") {
       const slot = bound.find(s => s.id === slotId);
       if (!slot) return;

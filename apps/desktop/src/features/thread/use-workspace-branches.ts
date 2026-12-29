@@ -36,8 +36,11 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
   }
   const checkout = useMutation({ mutationKey: ["checkout", projectId], mutationFn: (body: { branch: string; create?: boolean }) =>
     api.projects.checkoutBranch({ params, body }), onSuccess: () => refresh() });
-  const remove = useMutation({ mutationKey: ["remove-worktree", projectId], mutationFn: ({ projectId, slotId, ...body }: CleanWorktreeRequest & { projectId: string }) =>
-    api.projects.removeWorktree({ params: { projectId, worktreeId: slotId }, body }),
+  const remove = useMutation({ mutationKey: ["remove-worktree", projectId], mutationFn: async ({ projectId, ...request }: CleanWorktreeRequest & { projectId: string }) => {
+    if ("staleIds" in request) return api.projects.forgetMissingWorktrees({ params: { projectId }, body: request });
+    const { slotId, ...body } = request;
+    return api.projects.removeWorktree({ params: { projectId, worktreeId: slotId }, body });
+  },
     onSuccess: (_result, operation) => { void refresh(operation.projectId); } });
   const error = checkout.error ?? branches.error ?? overview.error ?? slots.error;
   return { overview, slots, remove, branchControl: {

@@ -1247,6 +1247,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           return project;
         },
         restore: (id: string) => workspaceStore.setProjectStatus(id, "active"),
+        forgetMissingWorktrees: (...args: Parameters<typeof workspace.forgetMissingWorktrees>) =>
+          guarded(exclusive, () => workspace.forgetMissingWorktrees(...args)),
         removeWorktree: (...args: Parameters<typeof workspace.removeWorktree>) => guarded(exclusive, () => workspace.removeWorktree(...args)),
         checkoutBranch: (...args: Parameters<typeof workspace.checkoutBranch>) => guarded(exclusive, () => workspace.checkoutBranch(...args)), listBranches: workspace.listBranches,
         syncBranches: (id: string) => guarded(exclusive, () => workspace.syncBranches(id)),

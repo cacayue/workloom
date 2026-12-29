@@ -1,3 +1,4 @@
+import { usableSlot } from "@/features/thread/composer-options";
 import { useProjectLabels } from "@/features/thread/project-read-label";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
@@ -237,7 +238,7 @@ export function SelectedProjectPanel({
           <summary className="settings-fold px-0 text-page-title">
             {t("settings:manageWorktrees")}{" "}
             <span className="text-muted">
-              {asset.slotsReadFailure ? "" : asset.slotsStatus ?? asset.slots.length}
+              {asset.slotsReadFailure ? "" : asset.slots.filter(slot => usableSlot(slot, asset.project)).length}
             </span>
           </summary>
           <ProjectWorktreesSection

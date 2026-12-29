@@ -122,6 +122,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       })),
     },
     projects: {
+      forgetMissingWorktrees: projects.forgetMissingWorktrees.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.projects.forgetMissingWorktrees(params.projectId, body.staleIds))),
       removeWorktree: projects.removeWorktree.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.removeWorktree(params.projectId, params.worktreeId, body))),
       checkoutBranch: projects.checkoutBranch.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.checkoutBranch(params.projectId, body))),
       syncBranches: projects.syncBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.syncBranches(params.projectId))),

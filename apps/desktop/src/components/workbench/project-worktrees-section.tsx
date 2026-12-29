@@ -44,10 +44,50 @@ export function ProjectWorktreesSection({
   const [forceClean, setForceClean] = useState(false);
   const [deleteMergedBranch, setDeleteMergedBranch] = useState(false);
 
+  const available = slots.filter(slot => usableSlot(slot, project));
+  const stale = slots.filter(slot => !usableSlot(slot, project));
+  const staleIds = stale.filter(slot => !busySlots.has(slot.id)).map(slot => slot.id);
   const cleanTarget = slots.find(slot => slot.id === cleanTargetId) ?? null;
   const cleanDirty = !!cleanTarget && !!dirtySlots?.has(cleanTarget.id);
   const cleanBusy = !!cleanTarget && busySlots.has(cleanTarget.id);
   const cleanBlocked = !cleanTarget || cleanBusy || pending || !!readFailure || (cleanDirty && !forceClean);
+
+  function renderSlot(slot: WorktreeSlotView) {
+    const label = slotLabel(slot, t);
+    const isBusy = busySlots.has(slot.id);
+    return (
+      <li key={slot.id} className={cn("flex items-center gap-2 py-2", cleanTargetId === slot.id && "bg-active/40")}>
+        <FolderGit className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span data-i18n-preserve className="min-w-0 truncate font-mono-code text-xs text-primary" title={label}>
+              {label}
+            </span>
+            {slot.readonly && <span className="text-xs text-secondary">{t("slotReadonly")}</span>}
+            {!usableSlot(slot, project) && <span className="text-xs text-amber">{t("slotStale")}</span>}
+            {isBusy && <span className="text-xs text-blue">{t("executing")}</span>}
+          </div>
+          <code className="block break-all text-xs text-muted">{slot.checkoutPath}</code>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button size="iconSm" aria-label={t("copyWorktreePath", { slot: label })} onClick={() => onCopy(slot.checkoutPath)}>
+            {copiedPath === slot.checkoutPath ? <Check className="text-sage" /> : <Copy />}
+          </Button>
+          {!archived && !readFailure && onCleanWorktree && (
+            <Button
+              size="xs"
+              disabled={isBusy || pending}
+              title={isBusy ? t("workspaceCleanBusyHint") : t("workspaceCleanAction")}
+              onClick={() => openClean(slot.id)}
+            >
+              <Trash2 className="size-3" aria-hidden="true" />
+              {t("workspaceCleanAction")}
+            </Button>
+          )}
+        </div>
+      </li>
+    );
+  }
 
   function openClean(slotId: string) {
     setCleanTargetId(slotId);
@@ -140,43 +180,21 @@ export function ProjectWorktreesSection({
             <li className="py-2 text-xs text-muted">{t("noProjectWorktrees")}</li>
           )}
 
-          {slots.map(slot => {
-            const label = slotLabel(slot, t);
-            const isBusy = busySlots.has(slot.id);
-            return (
-              <li key={slot.id} className={cn("flex items-center gap-2 py-2", cleanTargetId === slot.id && "bg-active/40")}>
-                <FolderGit className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-x-2">
-                    <span data-i18n-preserve className="min-w-0 truncate font-mono-code text-xs text-primary" title={label}>
-                      {label}
-                    </span>
-                    {slot.readonly && <span className="text-xs text-secondary">{t("slotReadonly")}</span>}
-                    {!usableSlot(slot, project) && <span className="text-xs text-amber">{t("slotStale")}</span>}
-                    {isBusy && <span className="text-xs text-blue">{t("executing")}</span>}
-                  </div>
-                  <code className="block break-all text-xs text-muted">{slot.checkoutPath}</code>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button size="iconSm" aria-label={t("copyWorktreePath", { slot: label })} onClick={() => onCopy(slot.checkoutPath)}>
-                    {copiedPath === slot.checkoutPath ? <Check className="text-sage" /> : <Copy />}
-                  </Button>
-                  {!archived && !readFailure && onCleanWorktree && (
-                    <Button
-                      size="xs"
-                      disabled={isBusy || pending}
-                      title={isBusy ? t("workspaceCleanBusyHint") : t("workspaceCleanAction")}
-                      onClick={() => openClean(slot.id)}
-                    >
-                      <Trash2 className="size-3" aria-hidden="true" />
-                      {t("workspaceCleanAction")}
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+          {available.map(renderSlot)}
         </ul>
+      )}
+      {stale.length > 0 && (
+        <details className="py-1">
+          <summary className="cursor-pointer text-xs text-secondary">{t("staleGroup", { total: stale.length })}</summary>
+          {!archived && !readFailure && onCleanWorktree && (
+            <div className="flex items-center justify-between gap-2 py-2">
+              <span className="text-xs text-muted">{t("forgetMissingHint")}</span>
+              <Button size="xs" disabled={pending || !staleIds.length || !!cleanTarget}
+                onClick={() => onCleanWorktree({ staleIds })}>{t("forgetMissing")}</Button>
+            </div>
+          )}
+          <ul className="max-h-56 divide-y divide-hairline overflow-auto">{stale.map(renderSlot)}</ul>
+        </details>
       )}
     </section>
   );
