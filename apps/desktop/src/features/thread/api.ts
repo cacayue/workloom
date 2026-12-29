@@ -160,6 +160,8 @@ export const presetsApi = {
     api.presets.getCatalog({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   getPreset: (presetId: string, projectId: string | null, signal: AbortSignal) =>
     api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "preset", presetId } }, { signal }),
+  listCrews: (projectId: string | null, signal: AbortSignal) =>
+    api.presets.listCrews({ query: projectId ? { projectId } : {} }, { signal }),
   getCrew: (crewId: string, projectId: string | null, signal?: AbortSignal) =>
     api.presets.getCrew({ params: { crewId }, query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   savePreset: (body: SaveAgentPresetBody) => api.presets.savePreset({

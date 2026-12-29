@@ -1,6 +1,6 @@
 ---
 owner: apps/desktop/src/features/thread
-last_verified_at: 2026-12-28
+last_verified_at: 2026-12-29
 recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、run-inspection.tsx、live-run-inspection.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
 ---
 
@@ -11,6 +11,8 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 ## 拥有的状态与唯一写入入口
 
 [useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。未提交时编辑走 editDraft，首发走 promoteDraft。在途只开放下一稿的本地编辑，不允许改绑或重新提交。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
+
+新对话从 Host 设置读取默认团队。项目未指定时继承全局，显式“不使用”存为 null。新建或切换项目时记录选择，改默认值不追改当前草稿。左侧[团队菜单](../../components/workbench/team-picker.tsx)只调整当前对话的优先候选和管理弹窗初选，不改模型、正文或已点名的对象。输入 `@` 手动点名时，所选团队和成员优先显示。首发成功后，偏好随草稿交给线程输入；发送内容仍只认正文引用。团队失效时可改选或停用，不按同名替换。
 
 选用主线程预设时，[控制器](use-conversation-controller.ts)把模型、完整选项和默认权限记为本地输入基准。调整只改本轮选择。比较时按同一实例与模型补齐有效默认值，逐项对照推理强度、服务优先级等实际选项，未指定与采用该模型默认值不算覆盖。仅存在真实预设基准且不在队列编辑态时才在[工作台](../../components/workbench/managed-conversation.tsx)展示 `TemporaryOverrideBanner`（非 Preset 普通线程切模型/权限不误报临时覆盖）。首发被拒保留草稿，回执未知保留冻结请求；匹配受理后把基准交给线程输入，不把临时选择记作模型偏好。刷新、撤销覆盖和下一轮发送均优先使用这份基准，不从已执行的 Run 反推。后续输入不携带主预设 ID。
 

@@ -34,6 +34,20 @@ export function savedModelPreferences(
       hiddenModels: [],
     };
   return {
+    teams: {
+      global: s.defaultCrewId ?? null,
+      projects: Object.fromEntries(Object.entries(overrides).map(([id, project]) => [id, project.defaultCrewId])),
+      change(id, value) {
+        if (!id) return update({ defaultCrewId: value ?? null });
+        const projectOverrides = { ...overrides };
+        const project = { ...overrides[id] };
+        if (value === undefined) delete project.defaultCrewId;
+        else project.defaultCrewId = value;
+        if (Object.keys(project).length) projectOverrides[id] = project;
+        else delete projectOverrides[id];
+        update({ projectOverrides });
+      },
+    },
     values,
     favorites,
     hidden,

@@ -1,3 +1,4 @@
+import { SettingsTeam } from "./settings-team";
 import { Input } from "@base-ui/react/input";
 import type { CleanWorktreeRequest, ThreadEnvMode } from "@workloom/contracts";
 import { useEffect, useRef, useState } from "react";
@@ -130,6 +131,7 @@ export function SettingsWorkspaceSection({
         ))}
       </div>
       <div hidden={projectScope} id="settings-workspace-policy" className="divide-y divide-hairline">
+        {!projectScope && <SettingsTeam projectId={null}/>}
         <SettingsSelectRow<WorkspaceEnvOptionValue>
           className="py-2"
           id="settings-row-default-env-mode"

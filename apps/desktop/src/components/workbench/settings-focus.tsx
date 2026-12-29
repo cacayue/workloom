@@ -81,7 +81,7 @@ const SETTINGS_NAV_SECTIONS = [
     labelKey: "sectionWorkspace",
     icon: FolderGit2,
     keywords: [
-      "工作树", "模型", "推理", "workspace", "工作区", "local", "project", "项目", "archive", "归档", "清理", "pin", "置顶",
+      "团队", "team", "工作树", "模型", "推理", "workspace", "工作区", "local", "project", "项目", "archive", "归档", "清理", "pin", "置顶",
     ],
   },
   {
@@ -157,7 +157,7 @@ export function SettingsFocus({
 
   const [selectedProvider, selectProvider] = useState("");
   const [selection, setSelection] = useState({ target: "" });
-  const [projectScope, setProjectScope] = useState(initialProjectScope || !!projectRead || projects.length > 0);
+  const [projectScope, setProjectScope] = useState(initialProjectScope ?? (!!projectRead || projects.length > 0));
   const content = useRef<HTMLDivElement>(null);
   const matches = (value: string) => value.toLowerCase().includes(normalizedQuery);
   const globalScopeMatch = [t("globalScope"), t("workspaceNewThreadEnv"), "新建对话", "new conversations", t("workspaceDefaultEnvTitle"),

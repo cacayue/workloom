@@ -3,6 +3,7 @@ import { useProjectLabels } from "@/features/thread/project-read-label";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { useModelPreferences } from "./model-preferences-context";
+import { SettingsTeam } from "./settings-team";
 import { ModelPicker } from "./settings-model-picker";
 import {
   RUNTIME_MODES,
@@ -55,7 +56,7 @@ export function SelectedProjectPanel({
   const { labels, hints } = useProjectLabels(projects.map(item => item.project));
   const [name, setName] = useState(asset.project.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const { modes, mode, values, instances } = useModelPreferences();
+  const { modes, mode, values, instances, teams } = useModelPreferences();
   const selection = values["project:" + asset.project.id] ?? values.global;
   const provider = selection
     ? instances.find((i) => i.instanceId === selection.instanceId)
@@ -66,6 +67,7 @@ export function SelectedProjectPanel({
   const customModel = !!values["project:" + asset.project.id];
   const count = [
     customModel,
+    teams?.projects[asset.project.id] !== undefined,
     modes[asset.project.id + ":env"],
     modes[asset.project.id + ":mode"],
   ].filter(Boolean).length;
@@ -176,6 +178,7 @@ export function SelectedProjectPanel({
           </legend>
           <ModelPicker scope={"project:" + asset.project.id} inherit
             description={customModel ? t("settings:customValue") : undefined} />
+          <SettingsTeam projectId={asset.project.id}/>
           {[
             {
               id: "env",

@@ -287,7 +287,7 @@ function OpenSettings({
       }}
       workspacePolicy={{ ...s, worktreesDirectoryError: directoryError }}
       selectedProjectId={id}
-      initialProjectScope={selectedId !== undefined}
+      {...(ui.settingsTarget?.section === "workspace" && { initialProjectScope: selectedId !== undefined })}
       projectRead={projectList.data ? undefined : projectList.isError
         ? { state: "failed", retry: () => void projectList.refetch() }
         : { state: "pending", visible: projectsWaiting }}

@@ -183,7 +183,7 @@ function removeDraft(drafts: DraftState["drafts"], id: string) {
   return next;
 }
 
-export function openOrReuseDraft(source: ThreadBinding, replacing?: string) {
+export function openOrReuseDraft(source: ThreadBinding, replacing?: string, preferredCrewId: string | null = null, fresh = false) {
   const binding = draftBinding(source);
   const { drafts } = getState();
   const replaced = replacing === undefined ? undefined : drafts[replacing];
@@ -191,9 +191,10 @@ export function openOrReuseDraft(source: ThreadBinding, replacing?: string) {
     ?? Object.values(drafts).find(draft => reusableDraft(draft) && draft.binding.projectId === binding.projectId);
   const id = reusable?.id ?? crypto.randomUUID();
   const removed = replaced && replaced.id !== id && reusableDraft(replaced) ? replaced.id : undefined;
-  let draft: DraftSession = reusable ?? { id, isolateInWorktree: false, isolateBaseBranch: null, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
+  let draft: DraftSession = reusable ?? { id, preferredCrewId, isolateInWorktree: false, isolateBaseBranch: null, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
+  if (fresh && reusable && reusable.preferredCrewId !== preferredCrewId) draft = { ...draft, preferredCrewId };
   if (reusable && reusable.binding.worktreeId !== binding.worktreeId) {
-    draft = { ...reusable, binding, environmentInitialized: binding.worktreeId !== null, isolateInWorktree: false, isolateBaseBranch: null };
+    draft = { ...draft, binding, environmentInitialized: binding.worktreeId !== null, isolateInWorktree: false, isolateBaseBranch: null };
   }
   if (draft !== reusable || removed) {
     setState({ drafts: { ...(removed ? removeDraft(drafts, removed) : drafts), [id]: draft } });
@@ -201,7 +202,15 @@ export function openOrReuseDraft(source: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+// Choosing a team does not edit message content or clear a rejected send.
+export function preferDraftCrew(id: string, preferredCrewId: string | null) {
+  setState(({ drafts }) => {
+    const draft = drafts[id];
+    return draft ? { drafts: { ...drafts, [id]: { ...draft, preferredCrewId } } } : { drafts };
+  });
+}
+
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "preferredCrewId" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -406,14 +415,14 @@ export function rememberWorktree(projectId: string, worktreeId: string | null) {
   }));
 }
 
-export function bindUnboundDraft(draftId: string | undefined, projectId: string): boolean {
+export function bindUnboundDraft(draftId: string | undefined, projectId: string, preferredCrewId: string | null): boolean {
   rememberWorktree(projectId, null);
   if (!draftId) return false;
   const current = getState().drafts[draftId];
   if (!current || current.phase !== "editing" || current.pending || current.binding.projectId !== null) {
     return false;
   }
-  editDraft(draftId, { binding: { projectId, worktreeId: null } });
+  editDraft(draftId, { binding: { projectId, worktreeId: null }, preferredCrewId });
   return true;
 }
 

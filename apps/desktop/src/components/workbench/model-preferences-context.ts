@@ -3,6 +3,11 @@ import type { ModelSelection } from "@workloom/contracts";
 import type { ProvidersSettingsState } from "./settings-types";
 
 export interface SavedPreferences {
+  teams?: {
+    global: string | null;
+    projects: Record<string, string | null | undefined>;
+    change: (projectId: string | null, value: string | null | undefined) => void;
+  };
   values: Record<string, ModelSelection | null>;
   favorites: Record<string, boolean>;
   hidden: Record<string, boolean>;

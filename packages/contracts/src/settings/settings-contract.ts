@@ -18,7 +18,7 @@ const publicInstance = instance.extend({ config: editableProviderConfigSchema.st
 const publicSettings = z.object({
   schemaVersion: wire.schemaVersion, workbench: wire.workbench,
   continueThreadsAfterRestart: wire.continueThreadsAfterRestart, worktreesDirectory: wire.worktreesDirectory,
-  defaultModelSelection: wire.defaultModelSelection, defaultRuntimeMode: wire.defaultRuntimeMode,
+  defaultModelSelection: wire.defaultModelSelection, defaultCrewId: wire.defaultCrewId, defaultRuntimeMode: wire.defaultRuntimeMode,
   defaultThreadEnvMode: wire.defaultThreadEnvMode, newWorktreesStartFromOrigin: wire.newWorktreesStartFromOrigin,
   defaultProjectScripts: wire.defaultProjectScripts, providerModelPreferences: wire.providerModelPreferences,
   projectOverrides: wire.projectOverrides, automaticGitFetchInterval: wire.automaticGitFetchInterval,

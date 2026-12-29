@@ -10,7 +10,7 @@ import "./paper-scale.css";
 import { useDraftLabel } from "@/features/thread/project-input";
 import { matchMenuShortcut, menuAria, workbenchShortcuts } from "./workbench-shortcuts";
 import type { DesktopCommand } from "@/lib/desktop";
-import { RememberModel, ThreadSettings } from "@/features/thread/thread-settings";
+import { defaultCrew, RememberModel, ThreadSettings } from "@/features/thread/thread-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { MarkdownLinks } from "@/features/thread/markdown-links";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
@@ -331,12 +331,12 @@ export function WorkbenchShell() {
     const current = latestTabs.current.activeId;
     const currentParsed = current ? parseTabId(current) : null;
     const replacing = currentParsed?.kind === "draft" ? currentParsed.value : undefined;
-    const { id, removed } = openOrReuseDraft(binding, replacing);
+    const { id, removed } = openOrReuseDraft(binding, replacing, defaultCrew(settings, binding.projectId), true);
     const target = `draft:${id}` as const;
     if (removed) replaceTab(target);
     else openTab(target);
     return id;
-  }, [openTab, replaceTab]);
+  }, [openTab, replaceTab, settings]);
 
   const openGeneral = useCallback(() => {
     openNewDraft();
@@ -345,8 +345,8 @@ export function WorkbenchShell() {
   useWorkbenchShortcuts({ openNew: openGeneral, toggleSidebar, toggleSurface, openThread: id => selectFromSidebar(`thread:${id}`) });
 
   useEffect(() => {
-    if (activeId === null) replaceTab(`draft:${openOrReuseDraft(generalBinding).id}`);
-  }, [activeId, replaceTab]);
+    if (activeId === null && (settings || snapshot.isError)) replaceTab(`draft:${openOrReuseDraft(generalBinding, undefined, defaultCrew(settings, null)).id}`);
+  }, [activeId, replaceTab, settings, snapshot.isError]);
 
   function openFromSidebar(withProject: boolean) {
     if (drawerOpen) setSidebarOpen(false);
@@ -366,7 +366,7 @@ export function WorkbenchShell() {
     if (latestTabs.current.activeId !== id) return;
     const awaiting = new Set(Object.values(useDraftStore.getState().drafts).filter(draft => draft.pending).map(draft => draft.reservedThreadId));
     const next = index.rows.find(row => row.settledAt === null && `thread:${row.id}` !== id && !awaiting.has(row.id));
-    replaceTab(next ? `thread:${next.id}` : `draft:${openOrReuseDraft(binding).id}`);
+    replaceTab(next ? `thread:${next.id}` : `draft:${openOrReuseDraft(binding, undefined, defaultCrew(settings, binding.projectId)).id}`);
   }
 
   function discard(id: string) {
@@ -415,7 +415,7 @@ export function WorkbenchShell() {
       <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} cancelHistoryFocus={cancelHistoryFocus} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         onProjectAdded={addedId => {
           const parsed = latestTabs.current.activeId ? parseTabId(latestTabs.current.activeId) : null;
-          if (bindUnboundDraft(parsed?.kind === "draft" ? parsed.value : undefined, addedId)) {
+          if (bindUnboundDraft(parsed?.kind === "draft" ? parsed.value : undefined, addedId, defaultCrew(settings, addedId))) {
             if (drawerOpen) setSidebarOpen(false);
             focusActiveComposer();
           }
