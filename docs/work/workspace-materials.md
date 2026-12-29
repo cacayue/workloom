@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/734
@@ -44,3 +44,9 @@ ref: https://github.com/cacayue/workloom/issues/734
 - 性能：69ba7a47 对 b9f8ed35 共 48 轮，同条件历史与流式主线程 P95 均未达待评审的 5ms 专项目标；未见一致主线程退化。36 轮消融时拖动和缩放的 GPU 进程任务耗时配对中位增量为 24.3% 和 17.0%，不代表硬件利用率。仅关输入模糊在 12 对中 11 对更慢，故未采用。
 - 2ad7296d 观察器启动 133.74ms、首次切换 79.38ms、缓存返回 48.61ms；另两次含自动化等待的启动 265.43、217.16ms。须由验收负责人提供获准的冻结 6／1／2 轮样本，按原 200／200／50ms 预算复核。保留 verifying，当前屏幕体验按[人工验收项](current-screen-acceptance.md)签认。
 - 本机交接：在原验收树运行 `bash .local/deskglaze-v4/final-2ad7296d/desktop.sh`，选择 Alpha 或 Atlas734 草稿。退出用应用菜单。隔离产物不入库；如需撤回产品变更，通过单独切片回退该 PR 的合并提交，不清空偏好或会话。
+
+## RC.16 复核 · 转入 A2
+
+PR #751 的 2ad7296d 已独验隔离 Electron、Host 与 28 条迁移，完成导入、草稿、引用、团队及设置旅程。400×560 任务定位出屏、嵌套 Esc、翻译及性能偏差仍保留。
+
+下一步：验收负责人提供冻结的 6／1／2 轮样本，按 200／200／50 ms 复核启动与切换。独立验真人补测真实运行、审批、停止与恢复，复查窄窗定位及分层退出；用户按 #703 签认当前屏幕体验。

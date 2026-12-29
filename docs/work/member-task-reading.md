@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/667
@@ -29,3 +29,9 @@ ref: https://github.com/cacayue/workloom/issues/667
 **独验首败。** independent/verdict.md 中 d2 运行失败 7 秒，点「运行详情」却打开父会话成功 47 秒；d1、d4 同样错指父会话。切换到父洞察会卸载拥有查询的成员视图。现在保留原成员标签，以子线程接收其时间轴并返回原消息。400px 的焦点列表漏掉原生 summary，Tab 在「执行记录」与首尾循环。修后正反向均可进入任务摘要，缩窄时活动标签与关闭键一起滚入。见 upgrade/first-fail/ 和 upgrade/r2/。
 
 **独立复验通过。** 1.10.0-rc.10，Desktop index-DsKH-pon.js，独立 Host build 370aa3f3、instance 1f63245b。独立库与两份无持久化浏览器上下文，d1 到 d4 及父洞察的 Run、Input、Attempt 对应原记录，返回和 Esc 还焦。400px 单标签正反向 Tab 及 Space、Enter 打开 d4；316/400/680px 栏内末行均命中 d4，距复制 16px，原始追问 229 字完整。历史只读，主会话及成员草稿独立，刷新后保留。根检查 6 项和已有 436 项测试通过。见 independent-v2/{identity.json,readback.json,page.jsonl,gate.time}。仅覆盖隔离历史，未发送真实模型追问或审批。相邻的非成员「对话洞察」焦点在窄窗疑似裁切，转入双语布局核实。
+
+## RC.16 复核 · 转入 A2
+
+PR #671，Host 370aa3f3：独立复验 d1–d4 的 Run、Input、Attempt 与任务一致；316/400/680 px 末行命中 d4，原追问 229 字可读全。
+
+下一步：用户在合入后的安装版切换同名成员前后两项任务，点击长摘要末行，确认打开对应追问及运行详情而非父会话或复制操作，返回不丢稿。

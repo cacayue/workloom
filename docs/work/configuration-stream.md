@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/760
@@ -23,3 +23,9 @@ ref: https://github.com/cacayue/workloom/issues/760
 RC.11 仅展示请求与停止按钮。2026-12-29 用户批准 Story。主对话与配置助手共享 ConversationMessages、Markdown 和计时；仅配置会话保持临时无工具。保留结构化终态校验，预览不写草稿。移除 Story 专用渲染与一次性配置响应。
 
 隔离 Host + Codex: 预设和 Crew 均在停止按钮可见时显示 SSE 正文。等待时手改名称，完成后保留名称并填入职责、提示词和技能；Crew 停止后原文恢复，重发成功。全仓检查与 436 项已有测试通过。独立源码审阅发现说明字段顺序风险，已放宽为任意字段顺序。待安装版复测；Pi 尚未实测。
+
+## RC.16 复核 · 转入 A2
+
+PR #761 接入共享输入栏。隔离 Codex 已验证流式显示、保留手改字段和停止重发；RC.15 安装版实测折叠后草稿保留。
+
+下一步：获调用授权后在安装版补验 Pi，以及预设和 Crew 排队、编辑、撤回、确认前等待；串行读取最新表单，停止或失败保留草稿与引用。

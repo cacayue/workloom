@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/711
@@ -65,3 +65,9 @@ order.log 与 candidate-observe.log：两路及重放均 201–204，晚订阅 1
 真实 Host 断线补读从游标 9 连续恢复至 12，生产 Web 自动重连后离线回答仅一份，新增派发为零。慢订阅积压至 1,061,203 B 后断开，快端继续收帧。强停后打包桌面保留已存正文并提示尾段缺口，未验后续继续执行。
 
 W5a 绘制记录不能证明 React 提交范围和列表复制成本；当前屏幕人工体验待签认，产品验收保持 verifying。独验报告：~/.local/share/agent/artifacts/Workloom/711/ind-3fe3acb7/index.html。
+
+## RC.16 复核 · 转入 A2
+
+PR #713、#719：3fe3acb7 独验四组硬预算通过；嵌套与重放均为 201–204，断线从 9 补到 12 无新派发，强停重开明示尾段缺口。
+
+下一步：桌面与 Host 负责人在 W5a 三成员并发中分测列表复制和 React 提交范围，核对输入、审批和停止；由用户按 #703 签认当前屏幕体验。

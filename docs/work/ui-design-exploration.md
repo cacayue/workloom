@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/695
 ---
 
@@ -22,3 +22,7 @@ ref: https://github.com/cacayue/workloom/issues/695
 ## 验收证据
 
 里程碑分支直接提交被 PR_REQUIRED 拒绝。转入独立分支后，pnpm pm:check --scan、pnpm run check:fast 和 git diff --cached --check 均通过。
+
+## RC.16 复核 · 已关闭
+
+PR #696 的 0d4bd96c 已合入。独立核对设计技能：围绕用户判断比较同数据布局和操作路径，按需才做交互对照，整屏自审覆盖视觉重心、操作反馈和改后复看。

@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/717
@@ -22,3 +22,9 @@ ref: https://github.com/cacayue/workloom/issues/717
 284ab587 独验：打包 Electron 收到父级失效通知后，常速下 30 ms 内移除目标正文和标签，保留另两名同名成员、无关项目及父稿。延迟目录响应时正文与操作先清空，标签在目录返回后关闭。迟到的旧响应未恢复正文；重新授权后点成员横幅重试可恢复。原始发送记录同步失效。
 
 没有通知时仍由 3 秒轮询发现，本次 2,791 ms 清除。同版六项全检和 436 项测试通过。当前屏幕人工体验待签认。证据和体验步骤见 ~/.local/share/agent/artifacts/Workloom/architecture-46/ind-717/ 下的 report.md 和 manual-steps.md。
+
+## RC.16 复核 · 转入 A2
+
+284ab587 的 ind-717 独验：收到通知后 30ms 内移除旧正文；无通知约 2.8 秒，迟到响应未恢复正文。
+
+下一步：用户在当前屏幕按原步骤撤权，确认旧正文、选择和操作消失，同名成员、无关项目和父稿不变，重新授权后可恢复。

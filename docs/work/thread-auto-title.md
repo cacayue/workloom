@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/659
@@ -31,3 +31,9 @@ ref: https://github.com/cacayue/workloom/issues/659
 2026-12-27 独立验收 111378bd：六项门禁、436 项测试通过。隔离 Host、Desktop、真实 Codex 与 SQLite 读回：四次首发、一次续发均成功。#726 主运行开始后 1.69 秒生成带编号标题，排序时间不变；草稿和会话单行省略、title 保留全文。首次同名保存晚于生成，另暂停标题进程后同名保存，重启仍保留。单独终止生成不影响主回答。
 
 补验：原样重放仅一个 Run、一个标题进程、一次生成调用（Host 计数）；删除和清理引用后迟到写回均未恢复原内容，委派指定标题不变。空输出、不支持的 Provider、跨账号和附件报文未实测，保留 verifying。
+
+## RC.16 复核 · 转入 A2
+
+111378bd 独验覆盖真实 Codex 首发、重放、同名保存、删除清理及标题进程失败，未覆盖空输出、不支持的驱动、跨账号和附件报文。
+
+下一步：独立验真人核对空结果和不支持时沿用摘录；在获准的多账号样本检查只调用所选实例一次、仅传首条文本，不带项目、附件或工具权限。

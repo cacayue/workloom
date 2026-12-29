@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 arch:
   - ui-design/DESIGN.md#1-设计原则
 ref: https://github.com/cacayue/workloom/issues/663
@@ -24,3 +24,7 @@ ref: https://github.com/cacayue/workloom/issues/663
 ## 验收证据
 
 规则见 [workloom-ui-design](../../.agents/skills/workloom/workloom-ui-design/SKILL.md#决定默认显示什么)。实际采用效果在下一次适用改版中观察。
+
+## RC.16 复核 · 已关闭
+
+PR #664 的 11295759 已合入。复核设计技能「决定默认显示什么」：以正式入口的实际反例为基线，同数据、同窗口、同主题对照并标明模拟；草图、同构 Story、签字与接线界限保留。

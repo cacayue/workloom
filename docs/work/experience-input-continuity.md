@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/682
@@ -146,3 +146,9 @@ Linux deb 解包版，Host 8b8348e8，25 项迁移一致。原 6、1、2 轮逐�
 - 丙继续前撤权：恢复前复用对象读权校验与失效通知。通过同提交 createHostProgram 的 authorizeObject.isCurrent 只撤去西仓会话读权。点击继续整队后，唯一请求及直连读取均返回 404 Thread:NotFound，原页不再显示标题、正文、输入和操作。恢复读权并重开，两稿保留、两项仍暂停。撤权前、拒绝后和恢复后均为 3 份回执、3 条输入、1 次运行和派发。证据：verify-revoke-f964ab50。
 - 只读成员异常审批：按实际派发权限约束待办和锁内答复。受控执行端实收 readOnly / never，父页仅显示拒绝与取消。对同一待办直接提交 accept 返回 409 Runtime:InvalidResponse，驱动未收到答复，待办仍在。父页拒绝返回 200，驱动只收到一次 decline，仅记录一笔 declined。证据：verify-member-readonly-host。
 - 工程检查六项通过。原测试首跑 435/436，P15 增量诊断用例失败；限制为三个并行 worker 复跑原套件，43 个文件 436 项通过。未调超时和断言。
+
+## RC.16 复核 · 转入 A2
+
+PR #680，1de27318：千行历史展开、折叠早按各 12/12，6、1、2 轮实测均在 200/200/50 ms 内；f964ab50 补验撤读与只读审批。
+
+下一步：桌面验收人按原冻结样本复核图片下载、焦点和三条联验；用户完成首试与读屏实听，记录漏键、误投、原稿及选区，分开签认。

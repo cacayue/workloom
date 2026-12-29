@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/735
@@ -20,3 +20,9 @@ ref: https://github.com/cacayue/workloom/issues/735
 ## 验收证据
 
 pnpm run check 六项通过，pnpm test 43 个文件、436 项通过。回执函数复核：结构化 plan、build 紧接中文时不产生拼接名称，手输中文技能和驱动确认的 build 均保留。待独立真实 Host 验收。
+
+## RC.16 复核 · 转入 A2
+
+PR #736 的 1843ff09 已复核结构化技能紧接中文时不拼接名称，手输和驱动证据仍留存；Story 仅覆盖普通对话。
+
+下一步：独立验真人用真实 Host 混排内联与旧引用，核对正文不重复、缺引用仍提示，对话、运行和成员详情均无逐项回执，未确认执行目标不显示为已执行。

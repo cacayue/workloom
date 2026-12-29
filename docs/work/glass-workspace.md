@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/733
@@ -41,3 +41,9 @@ ref: https://github.com/cacayue/workloom/issues/733
 
 - Storybook → Design-Only / Glass Workspace，第四版：工作区、弹窗和菜单沿用 Loom Vellum 与 Loom Obsidian 原色及玻璃材质，已获用户版本签字。
 - [场景](../../apps/desktop/src/components/workbench/glass-workspace.stories.tsx) · [正式材质](../../apps/desktop/src/components/workbench/workspace-material.css)。评审专用样式已撤除，签字原稿可在 `5afb00bd` 同目录的 `glass-workspace.story.css` 回看。深色增强后已复看会话、团队、Crew、设置、引用、窄窗及浅色会话；增强前完整截图不替代最终矩阵。正式入口与真实 Host 待验。
+
+## RC.16 复核 · 转入 A2
+
+5afb00bd 的十场景已签；PR #751 的 2ad7296d 在隔离 Electron 验证草稿、引用、团队与设置，运行审批终态和停止恢复未由 Story 证明。
+
+下一步：桌面验收人用真实 Host 补验新建、失败保稿、审批对象和窄窗首击、停止恢复及嵌套 Esc；按双主题中英尺寸矩阵复核性能和减动，用户按 #703 签认。

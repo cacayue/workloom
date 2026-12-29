@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/731
@@ -126,3 +126,9 @@ R1 · Design-Only/Composer Review，入口 [同构 Story](../../apps/desktop/src
 - 首轮空附件留白使高度为 98px，修正后 88px。首次重选后焦点停在按钮，调整后回到编辑器。旧历史模型不可用及比较标题丢对象均已修正。首次操作脚本匹配两个按钮，限定弹层后四种组合均完成取消。
 - 退格选中再删除，撤销恢复重复引用。400px 重选第二处为 summary.md 保留第一处；重试后可继续输入。66Cafe 校验中切到 Notes，旧请求延迟结束后未覆盖当前稿。追加文字后标题同步变化。
 - tokens:check、check:fast、Storybook 构建通过；6007 已占用，静态预览使用 16293。目录仅作文件节点展示，历史引用采用受控片段；非真实 Host、输入法实机或读屏软件验收。R1 设计已签字；正式接入结果见上方四批记录。
+
+## RC.16 复核 · 转入 A2
+
+PR #732 和 composer-refs/acceptance.md 记录四批正式独验：混排 11 个片段顺序一致，取消后覆盖引用及旧播报残留均已修复。
+
+下一步：用户在正式页混排团队、技能和文件，切目录后单处重选、取消续写，核对窄窗投递对象与历史名称并签认。

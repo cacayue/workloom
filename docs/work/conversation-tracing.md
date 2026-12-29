@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/598
@@ -47,3 +47,9 @@ D4 统一包 dcb7cdc2 真实 Codex 父任务两次、子任务一次，项目共
 - 按[交接边界](../plans/2026-12-25-conversation-records/PLAN.md)，本期只验记录。用 RC.9 源码与包内迁移重跑受控 C4，重开并回放摘要、回执和失败增量后，仍为 2 条输入、3 条计量事实、2 条交接、1 条回执，接收位置停在 M1 v7。跨 Provider 自动接续另期。
 
 本机证据：rc9-validation/records 下的 codex.md、pi.md、antigravity.md 及其原始记录。
+
+## RC.16 复核 · 转入 A2
+
+C4 的 59 份七维复算一致，重试计 230 token；#642 的 RC.9 三驱动补验及交接回放未重复计量。
+
+下一步：用户从用量反查失败、重试与原输入，核对同范围汇总和明细一致、重开不重复计量、未知费用不显示为零。

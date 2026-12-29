@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/596
@@ -48,3 +48,9 @@ A5 在 d4b084b7 复现：切离期间终版已提交，切回后从游标 11 收
 - Antigravity 首轮运行中已落库，第二轮在界面看到流式开头。终态两份答案各出现一次，重启后追溯 v13、v16 均为 200 且全文一致，v14、v17 均为 404。
 
 本机证据：rc9-validation/records 下的 codex.md、pi.md、antigravity.md 及其原始记录。
+
+## RC.16 复核 · 转入 A2
+
+A6 修复切回重复确认，D4 完成联验；#642 的 RC.9 三驱动实发记录显示重开后正文、版本与顺序一致。
+
+下一步：用户连发两次相同短句并插话或切换，退出重开后逐条确认只展示一次，顺序正确且计划未覆盖答案。

@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/729
@@ -26,3 +26,9 @@ ref: https://github.com/cacayue/workloom/issues/729
 首验 857b3cef：全局团队改为仅项目 A 可见后，A 新建对话选中该团队，但设置误报失效。011023a1 在原条件复验：A 设置和新对话都显示原团队；B、无项目均提示失效，全局不能重新选择项目专属团队。现场见本地 .local/verification/857b3cef/team-defaults-v1 与 .local/verification/011023a1/team-defaults-v2。
 
 011023a1 全部 6 项检查、43 个文件 436 项测试通过。生产桌面与 Host 重启后复核工作区继承、团队成员和单角色点名：停用团队保留手动插入的角色及模型。正式页沿用现有工作区设置、管理弹窗和输入框，菜单与默认行共用签认组件。未发送真实模型请求，发送后线程交接未实测。交用户人工体验。
+
+## RC.16 复核 · 转入 A2
+
+PR #730 的 011023a1 已独验跨项目继承和失效反馈，停用团队保留手动角色、模型及草稿，无自动派发；未实测发送后的线程交接。
+
+下一步：用户在双语、深浅主题及窄窗切换团队和项目默认，检查新稿继承、旧稿不变和失效提示；经授权实发后核对手动引用与线程归属。

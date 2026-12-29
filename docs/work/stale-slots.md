@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/725
@@ -23,3 +23,9 @@ ref: https://github.com/cacayue/workloom/issues/725
 选择器和设置按已有 usableSlot 实时分组，不增加持久化归档位；原会话仍按完整记录校验。Host 的 forgetMissingWorktrees 与单项删除分离，重新读取 Git、磁盘与占用状态，只删除符合条件的登记。
 
 隔离 Git + SQLite、编译后的 workspace 服务：有效路径移除 0，外部移除后 git 为空，恢复后沿用同一 ID，重新移除后清理 1 条，原分支仍在。设置 Story 展开已失效并移除一项后两条有效项仍在。安装版会话恢复及执行中保护待独立验收。
+
+## RC.16 复核 · 转入 A2
+
+PR #728 的 515678aa 在隔离 Git 和 SQLite 中验证恢复沿用原 ID、仅移除一条缺失登记并保留分支；设置折叠仅有 Story 证据。
+
+下一步：独立验真人在安装版重开已绑定会话，恢复目录并核对选择器；混合有效、Git 仍登记、执行中及缺失空闲项，批量清理仅移除最后一类，目录、分支和历史均保留。

@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/665
@@ -31,3 +31,9 @@ ref: https://github.com/cacayue/workloom/issues/665
 **接入与自查。** 复用签字版 ThreadLifecycleAction 和同一顶栏；UI 偏离：无。四处键帽和快捷键页共用平台映射。窄窗第二次 Ctrl+反斜线曾未关闭工作面，修复外层对话框的焦点归属后，按键可关闭并还焦，设置仍拦截。新建英文提示曾越界 8px，现受可用宽度约束。键盘进入非成员标签时整组滚入视野。详见 formal/verdict.md。命名区域接入后，Story 六个副本名称重复，见 formal/landmarks-before.json；只在对照样例中补上版本和场景。修正后双主题 0 违规、0 待判，见 formal/story-addon-r4.json、integrated-inspect/run-ujNYRg 和 integrated-inspect-keys/run-RHuwru。
 
 **独立验收通过。** 正式工作台 index-DYALCa7t.js，独立 Host build c138ee03，25 项迁移一致。两轮收尾与重开仅更新原线程；新 Host 和空客户端恢复中文、浅色主题和已收尾会话。Linux 四处提示、按键页、工作面开关与设置拦截一致。400px 窗口从 d4 切回 d1，正反 Tab 聚焦首项和关闭键时不改变选中项；英文按钮内部仍省略，名称完整。另用本地命令读取四月预览，运行中双语禁用、成功后恢复。根检查 6 项、已有测试 436 项通过。见 independent/answer.md、before-restart.json、after-restart.json、65-live-read.json 和 66-finish.json。系统与应用缩放下正文和输入区的垂直空间另见 short-window-reading。
+
+## RC.16 复核 · 转入 A2
+
+68e1a16e 的双语顶栏独验：320px 英文标题从 0 恢复至 93/82px，收尾、恢复、平台快捷键和焦点均已验证。
+
+下一步：用户合入后在窄窗由英文切回中文，核对会话名、完整操作提示、运行中禁用原因及收尾与恢复对象。

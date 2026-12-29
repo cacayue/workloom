@@ -1,5 +1,5 @@
 ---
-milestone: M1.10
+milestone: A2
 feature: bugfix
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/685
@@ -30,3 +30,9 @@ ref: https://github.com/cacayue/workloom/issues/685
 - 原生适配器补验（0ed3e869，Codex CLI 0.180.0）：隔离合成会话经 thread/fork 创建独立分支，新进程恢复同一 ID。原生 thread/read 确认父线程正确，来源两轮、分支仅首轮。未调用模型，Host 中断与桌面路径另验。
 - 独立验真（0ed3e869，真实 Host、桌面 Web 客户端、受控驱动）：旧版 34ce9c2f 创建的分支从 26 升级至 27，重开仅保留首轮问答，0 Attempt，外键零违规。撤权隐藏新旧分支前文，恢复授权后可读。并发同键仅外发一次，驱动身份不符返回 409。强停后无凭证保持未知，有凭证接回原 ID。核对前后累计调用均为 6，明确另建后为 7。首次归档探针误传正文返回 400，按无正文契约复验后归档生效。
 - 会话记录 F1–F3 全套另验。本项待人工签认。
+
+## RC.16 复核 · 转入 A2
+
+PR #687，0ed3e869：真实 Host 同键只外发一次，有凭证接回原 ID，无凭证保持未知；原生 Codex 校验历史截止，旧分支升级后仍仅首轮。
+
+下一步：用户从中断后的分叉界面分别核对原分支、明确另建；确认前者不重发、后者仅增一次且来源与截止正确，签认交互。

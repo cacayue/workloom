@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/722
 ---
 
@@ -23,3 +23,7 @@ ref: https://github.com/cacayue/workloom/issues/722
 
 里程碑直提被 PR_REQUIRED 拒绝，转独立切片验证。
 从技能入口核对了组件查找、候选比较、留存和签字交接。pnpm pm:check --scan、pnpm run check:fast 通过，pnpm run check 六项通过，pnpm test 通过 43 个文件、436 项测试。下一步通过 PR 合回 milestone/m1.10。
+
+## RC.16 复核 · 已关闭
+
+PR #723 的 b2ea8da8 已合入。复核技能索引与目录均指向 workloom-ui-design；入口可达开发和离线组件查找、可交互对照与留存规则，仍要求人工签字及正式 Host 验证。
