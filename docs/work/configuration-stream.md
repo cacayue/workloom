@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/760
 ---
 
 # 配置助手流式对话（本地 2026122801）
