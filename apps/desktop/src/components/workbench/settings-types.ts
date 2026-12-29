@@ -39,6 +39,7 @@ export interface SettingsDiagnosticState {
 export interface GeneralSettingsState {
   readonly localePreference: LocalePreference;
   readonly theme: SettingsTheme;
+  readonly crewRouting?: "free" | "prefer" | "only";
   readonly followUpBehavior: SettingsFollowUpBehavior;
   readonly continueThreadsAfterRestart: boolean;
   readonly collapseLongResponses: boolean;
@@ -49,6 +50,7 @@ export interface GeneralSettingsState {
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsState = {
   localePreference: "system",
   theme: "dark",
+  crewRouting: "prefer",
   followUpBehavior: "steer",
   continueThreadsAfterRestart: true,
   collapseLongResponses: false,

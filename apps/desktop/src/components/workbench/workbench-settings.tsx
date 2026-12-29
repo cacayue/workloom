@@ -42,6 +42,7 @@ function general(
   return {
     localePreference: s.workbench.localePreference,
     theme: s.workbench.theme,
+    crewRouting: s.workbench.crewRouting ?? "prefer",
     followUpBehavior: s.workbench.followUpBehavior,
     continueThreadsAfterRestart: s.continueThreadsAfterRestart,
     collapseLongResponses: s.workbench.collapseLongReplies,

@@ -79,6 +79,7 @@ function executionContextBlocks(
   delegationSnapshot: FrozenDelegationAdoptionSnapshot | null,
   inputId: string,
   runId: string,
+  routingHint: () => unknown,
 ): HostInstructionBlock[] {
   const blocks: HostInstructionBlock[] = [];
   const { mentions, requested } = runSelection(snapshot, runId);
@@ -111,6 +112,9 @@ function executionContextBlocks(
       mentions,
       ...(requested && { target: requested }),
     }));
+  } else {
+    const hint = routingHint();
+    if (hint) blocks.push(formatHostContextBlock("crew_candidates", hint));
   }
   return blocks;
 }
@@ -138,7 +142,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       try { return await action(); } finally { Effect.runSync(checkoutGate.release(permits)); }
     }
     const now = () => new Date().toISOString();
-    const presets = createExecutionPresetsService({ store: presetsStore, workspaceStore, listSnapshots, now });
+    const presets = createExecutionPresetsService({ store: presetsStore, workspaceStore, listSnapshots, now,
+      routingMode: () => settings?.().workbench?.crewRouting ?? "prefer",
+    });
     const targetResolutionDeps = {
       providers: { resolveAdapter, resolveModel, listSnapshots, composer },
       resolvePreset(presetId: string, scopeProjectId?: string | null) {
@@ -793,7 +799,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const blocks = Effect.promise(async signal => [
           ...(await referenceBlocks(claim, readReference, readStore, signal)),
           ...(continuityPlan?.block ? [continuityPlan.block] : []),
-          ...executionContextBlocks(threadSnapshot, delegationSnapshot, claim.inputId, claim.runId),
+          ...executionContextBlocks(threadSnapshot, delegationSnapshot, claim.inputId, claim.runId, () =>
+            threadSnapshot?.thread.collaborationEnabled && threadSnapshot.thread.parentThreadId === null
+              ? presets.routingHint(context.projectId) : null),
         ]);
         const skills = selectedSkills(threadSnapshot?.inputs?.find(item => item.id === claim.inputId)?.promptFragments);
         yield* executor.dispatchClaimed(
@@ -1064,6 +1072,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
     };
     const orchestrationFacade = createOrchestrationFacade({
+      routing: presets.routing,
       isolate: workspace.isolateDelegation,
       decisions: executor,
       store: delegations,

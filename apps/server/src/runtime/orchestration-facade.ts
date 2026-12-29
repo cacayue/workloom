@@ -249,6 +249,7 @@ interface OrchestrationFacadeDeps {
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition" | "listRegisteredDeliverables" | "registerDeliverables"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout" | "activeDelegationWriterRoots">;
+  readonly routing?: (projectId?: string | null) => { mode: "prefer" | "only" | "free"; missing: number; presetIds: readonly string[] };
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
   readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
@@ -316,7 +317,7 @@ function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
   }
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ routing, decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
@@ -779,9 +780,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
         }
 
         const selection = callerSelection(caller, requestKey);
-        const outsideSelection = () => {
+        const outsideSelection = (message = "Spawn is outside the user's selection for this Run") => {
           const cwd = context.policy.cwd;
-          const message = "Spawn is outside the user's selection for this Run";
           return failSpawn("scope_not_enforceable", message, buildTargetDiagnostics({
             cwd, canAgentReselect: false,
             issues: [{ code: "scope_not_enforceable", item: presetId ?? "target", cwd, message,
@@ -789,6 +789,15 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isCur
           }, cwd));
         };
         if (!selection.permitsPreset(presetId)) throw outsideSelection();
+        if (selection.callerKind === "autonomous") {
+          const policy = routing?.(context.projectId);
+          if (policy?.missing && !policy.presetIds.length) {
+            throw outsideSelection("Team members are missing. Repair the team in settings before delegating.");
+          }
+          if (policy?.mode === "only" && (!presetId || target || !policy.presetIds.includes(presetId))) {
+            throw outsideSelection();
+          }
+        }
         const presetResolver = resolvePreset ?? kernel.resolvePreset;
         const presetLookup = presetId !== undefined && presetResolver
           ? await presetResolver(presetId, context.projectId)

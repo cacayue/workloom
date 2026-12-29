@@ -115,7 +115,7 @@ type Dependencies = {
   sessions: McpSessionRegistry;
   store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
   facade: OrchestrationFacade;
-  presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
+  presets?: Pick<ExecutionPresetsService, "discoverCatalog"> & Partial<Pick<ExecutionPresetsService, "routing">>;
 };
 
 const detailedFacadeErrorCodes = new Set<OrchestrationFacadeErrorCode>([
@@ -382,6 +382,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (!deps.presets) reject("not_found");
         const catalog = await deps.presets.discoverCatalog(parsed.data, context.projectId);
         recheck();
+        if (catalog.view === "catalog" && deps.presets.routing) {
+          return { ...catalog, routing: deps.presets.routing(context.projectId) };
+        }
         return catalog;
       }
       if (name !== "agent_read_result") reject("invalid_arguments");

@@ -42,7 +42,7 @@ const SETTINGS_NAV_SECTIONS = [
     id: "general",
     labels: [
       "generalAppearanceGroup", "language", "theme",
-      "generalConversationGroup", "generalFollowUpTitle", "generalContinueRestartTitle",
+      "generalConversationGroup", "crewRoutingTitle", "generalFollowUpTitle", "generalContinueRestartTitle",
       "generalCollapseRepliesTitle", "generalSidebarGroup", "generalProjectSortTitle",
       "generalGroupRunningTitle", "aboutProduct", "checkUpdates",
       "restoreGeneralDefaults", "sortNameAsc", "sortPinnedRecent",
