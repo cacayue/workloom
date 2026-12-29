@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/749
 ---
 
 # 团队优先派工 · 本地编号 2026122909
