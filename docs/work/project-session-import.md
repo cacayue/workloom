@@ -26,4 +26,4 @@ ref: https://github.com/cacayue/workloom/issues/745
 
 基线 80ac1896，待 Story 评审和实际 Host 验证。
 
-桌面 v1 · Workbench/ProjectSessionImport · workbench-projectsessionimport--project-menu。Chrome 在 Story 中验证右键两级菜单、键盘进入弹窗、360px 长标题、已导入禁选、多选后按来源和标题过滤只提交可见项。示例数据仅在 Story 内变化。等待人工签字；真实发现、写入、恢复和旧入口迁移尚未接入。
+桌面 v1 · Workbench/ProjectSessionImport · workbench-projectsessionimport--project-menu。Chrome 在 Story 中验证右键两级菜单、键盘进入弹窗、360px 长标题、已导入禁选、多选后按来源和标题过滤只提交可见项。示例数据仅在 Story 内变化。用户已批准 91825ff3 的桌面 v1；真实发现、写入、恢复和旧入口迁移尚未接入。

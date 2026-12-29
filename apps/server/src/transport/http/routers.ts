@@ -129,6 +129,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       syncBranches: projects.syncBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.syncBranches(params.projectId))),
       listBranches: projects.listBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.listBranches(params.projectId))),
       gitOverview: projects.gitOverview.handler(({ input: { params } }) => runtimeResponse(() => host.projects.gitOverview(params.projectId))),
+      localSessions: projects.localSessions.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.projects.localSessions(params.projectId))),
+      importSession: projects.importSession.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.projects.importSession(params.projectId, body))),
       searchFiles: projects.searchFiles.handler(({ input: { params, query } }) => runtimeResponse(() => host.projects.searchFiles(params.projectId, query))),
       list: projects.list.handler(() => runtimeResponse(() => host.projects.list())),
       register: projects.register.handler(({ input: { body } }) => runtimeResponse(() => host.projects.register(body))),

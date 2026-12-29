@@ -18,7 +18,8 @@ import {
   defaultProviderContinuationIdentity,
   type ProviderInstance,
 } from "@workloom/provider-core";
-import { defaultCodexSettings, parseCodexSettings } from "./_internal/settings.ts";
+import { codexLocalSessions } from "./local-sessions.ts";
+import { defaultCodexSettings, parseCodexSettings, resolveRuntimePaths } from "./_internal/settings.ts";
 import { codexSkills, executeCodexCommand, workspaceCodexSkills } from "./_internal/composer.ts";
 import { makeManagedCodexSnapshot } from "./_internal/managed-snapshot.ts";
 
@@ -106,6 +107,7 @@ export function createCodexDriver(
                     spawner: options.spawner,
                     ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),
                 });
+                const { homePath } = resolveRuntimePaths(effectiveSettings, env);
 
                 return {
                     instanceId: input.instanceId,
@@ -120,7 +122,7 @@ export function createCodexDriver(
                     workspaceSkills: (cwd: string) => cwd ? workspaceCodexSkills(acquireClient, cwd) : codexSkills(effectiveSettings, env, ""),
                     executeCommand: (cwd: string, name: string, signal: AbortSignal) =>
                         executeCodexCommand(acquireClient, cwd || host.paths.cwd, name, signal),
-                    adapter,
+                    adapter: { ...adapter, localSessions: cwd => codexLocalSessions(homePath, cwd) },
                 } satisfies ProviderInstance
             })
     }

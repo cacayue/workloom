@@ -16,7 +16,8 @@ import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
-import { createHash } from "node:crypto";
+import { acceptsBinding } from "../shared/native-bindings.ts";
+import { randomUUID, createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import type { HostInstructionBlock } from "@workloom/provider-core";
 import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
@@ -125,7 +126,7 @@ type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths(), processMonitor?: ProviderProcessMonitor, measurement?: MeasurementRecorder, mountSelector?: Effect.Effect<SelectMount>) {
   return Effect.gen(function* () {
     const { board, insights, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
-    const { resolveAdapter, resolveModel, listSnapshots, composer, readHistory: readImportHistory } = yield* ProviderRegistry;
+    const { resolveAdapter, resolveModel, cachedSnapshots, listSnapshots, composer, readHistory: readImportHistory } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds, id => authorizeLocalRead(id), commands.attachmentIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
@@ -868,6 +869,49 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, threadId);
       requireOpen();
     }
+    async function importRoot(projectId: string) {
+      requireOpen();
+      const checked = workspaceStore.resolveBinding({ projectId, worktreeId: null });
+      const checkout = await workspace.prepare(checked, "read-only");
+      if (!checkout) throw new RuntimeError("Runtime:WorktreeUnavailable");
+      return checkout.root;
+    }
+    async function localSessions(projectId: string) {
+      const root = await importRoot(projectId);
+      const imports = readStore.imports;
+      if (!imports || !cachedSnapshots) throw new RuntimeError("Runtime:ModelUnavailable");
+      const rows = [];
+      for (const { enabled, instanceId } of await Effect.runPromise(cachedSnapshots)) {
+        if (!enabled) continue;
+        const adapter = await Effect.runPromise(resolveAdapter(instanceId));
+        for (const item of adapter.localSessions?.(root) ?? []) {
+          const state = imports.disposition({ instanceId, providerThreadId: item.providerThreadId });
+          if (state !== "hidden" && acceptsBinding(adapter, "", item.providerThreadId))
+            rows.push({ ...item, instanceId, imported: state === "imported" });
+        }
+      }
+      const batches = imports.projectBatches(projectId);
+      const allowed = await readableIds(batches.map(batch => batch.threadId));
+      if (root !== await importRoot(projectId)) throw new RuntimeError("Runtime:WorktreeUnavailable");
+      return { sessions: rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        batches: batches.filter(batch => allowed.has(batch.threadId)) };
+    }
+    async function importSession(projectId: string, binding: { instanceId: string; providerThreadId: string }) {
+      const root = await importRoot(projectId);
+      const { instanceId, providerThreadId } = binding;
+      const adapter = await Effect.runPromise(resolveAdapter(instanceId));
+      const item = adapter.localSessions?.(root).find(row => row.providerThreadId === providerThreadId);
+      const threadId = "import-" + randomUUID();
+      if (!item || !adapter.readLocalHistory || !acceptsBinding(adapter, threadId, providerThreadId) ||
+          readStore.imports?.disposition(binding) !== "available") throw new RuntimeError("Thread:NotFound");
+      const snapshot = await Effect.runPromise(adapter.readLocalHistory(root)({
+        threadId, providerThreadId, purpose: "import", expectedCwd: root,
+      }).pipe(Effect.timeout("15 seconds")));
+      if (!snapshot || snapshot.threadId !== threadId || root !== await importRoot(projectId) ||
+          adapter !== await Effect.runPromise(resolveAdapter(instanceId)) || !acceptsBinding(adapter, threadId, providerThreadId))
+        throw new RuntimeError("Thread:NotFound");
+      return readStore.imports.saveExternal(projectId, root, binding, item.title, snapshot);
+    }
     const importer = readStore.imports && createHistoryImporter(readStore.imports, readImportHistory, id => {
       const instances = settings?.().providerInstances;
       return !instances || !Object.keys(instances).length || instances[id]?.enabled === true;
@@ -1246,6 +1290,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
       },
       projects: {
+        localSessions, importSession,
         searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject,
         create: workspace.createProject, update: workspaceStore.renameProject,
         async relocate(id: string, expectedRoot: string, root: string) {

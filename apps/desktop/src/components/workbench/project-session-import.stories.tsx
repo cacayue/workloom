@@ -19,7 +19,8 @@ export function ProjectMenu() {
   const saved = rows.filter(row => row.imported);
   return <main className="flex min-h-dvh flex-wrap items-start gap-6 p-5 text-sm text-primary">
     <aside className="w-64 max-w-full">
-      <ProjectContextMenu pinned={pinned} onImport={() => setOpen(true)} onAction={action => {
+      <ProjectContextMenu pinned={pinned} onAction={action => {
+        if (action === "import") return setOpen(true);
         if (action === "pin") setPinned(!pinned);
         else setStatus({ settings: "项目设置", newThread: "新建对话", copyPath: "复制路径" }[action]);
       }}>
