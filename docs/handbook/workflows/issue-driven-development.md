@@ -17,7 +17,7 @@ Track B 含计划、文档和配置。先复用匹配合同；无则获授权建
 
 ## 选择 worktree
 
-主仓留 milestone/<id>。活跃且未合入的并行工作树最多三棵，满则先收口。核工作项、仓库、基线、分支、HEAD、归属与差量，复用已分配树。宿主管理禁另建未绑定 checkout。仓内路径须已忽略，不改忽略规则。
+主仓留 milestone/<id>。核工作项、仓库、基线、分支、HEAD、归属与差量，复用已分配树。宿主管理禁另建未绑定 checkout。仓内路径须已忽略，不改忽略规则。
 
 GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pnpm delivery start --issue <N> --slug <slug> --json；类型不明传 --type，多匹配先解冲突。T3 用绑定树或原生 handoff 与 PR；Claude 用 EnterWorktree；CLI 复用 existingWorktree，新建 start --exec，无原生 PR 用 pr --exec。Workloom Host 能绑定才消费 branch/base/head，否则 CLI。
 

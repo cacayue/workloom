@@ -6,6 +6,7 @@ import { buildContinuityPlan } from "./context-continuity.ts";
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
 import { BoardError } from "../shared/ports/working-board.ts";
+import { rewind } from "./rewind.ts";
 import { gitDiffSummary } from "./git-diff-summary.ts";
 import { createSegmentReader } from "./thread-segment.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
@@ -694,11 +695,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const canClaim = (context: FirstExecutionContext) => mountsReady || withoutMount.get(context.selection.instanceId) === true;
     const nextClaim = Effect.gen(function* () {
       const unknown = new Set<InstanceId>();
-      const ready = yield* storeOperation(() => store.claimNext(now(), { isWriterBlockedForCwd, canClaim(context) {
+      const ready = yield* checkoutGate.withPermit(storeOperation(() => store.claimNext(now(), { isWriterBlockedForCwd, canClaim(context) {
         const id = context.selection.instanceId;
         if (!mountsReady && !withoutMount.has(id)) unknown.add(id);
         return canClaim(context);
-      } }));
+      } })));
       if (ready) return { claim: ready, recheck: true };
       if (unknown.size) {
         for (const id of unknown) yield* checkDriver(id);
@@ -781,7 +782,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
               board: board.view(claim.threadId),
               pendingRequests: executor.listPendingRequests(claim.threadId),
               ...(!isManagedChild && {
-                collaborationRecords: delegations.listByParent(claim.threadId),
+                collaborationRecords: delegations.listByParent(claim.threadId).filter(record =>
+                  threadSnapshot?.runs.some(run => run.id === record.parentRunId)),
                 listPendingRequests: executor.listPendingRequests,
               }),
             };
@@ -1263,6 +1265,26 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         checkoutBranch: (...args: Parameters<typeof workspace.checkoutBranch>) => guarded(exclusive, () => workspace.checkoutBranch(...args)), listBranches: workspace.listBranches,
         syncBranches: (id: string) => guarded(exclusive, () => workspace.syncBranches(id)),
         gitOverview: workspace.gitOverview, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
+      },
+      async rewind(threadId: string, runId: string, body: Parameters<typeof rewind>[2]) {
+        await authorizeMutation(threadId);
+        return guarded(body.mode === "preview" ? 1 : exclusive, async () => {
+          await authorizeMutation(threadId);
+          const binding = workspaceStore.readBinding(threadId, "send");
+          return rewind(threadId, runId, body, {
+            read: readStore.snapshot, commit: cancellation.rewind,
+            check: () => authorizeMutation(threadId),
+            busy: () => !!threadCounts(threadId).pendingRequestCount || delegations.hasPendingWork(threadId),
+            close: () => Effect.runPromise(executor.closeSession(threadId)),
+            adapter: id => Effect.runPromise(resolveAdapter(id)),
+            history: (binding, root) => readImportHistory(binding, threadId, undefined, root),
+            root: async () => {
+              if (body.mode === "conversation" || !cancellation.checkoutAvailable(threadId, runId)) return undefined;
+              const root = (await workspace.prepare(binding, "read-only"))?.root;
+              return binding.slot?.readonly || !root || isWriterBlockedForCwd(root) ? undefined : root;
+            },
+          });
+        });
       },
       async forkFromRun(threadId: string, runId: string, targetThreadId: string) {
         await checkLocalRead(threadId, targetThreadId);

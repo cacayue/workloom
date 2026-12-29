@@ -76,6 +76,8 @@ export function attachBindings(dir: string, adapter: ProviderAdapter, replaced: 
       const forkThread: NonNullable<ProviderSessionRuntime["forkThread"]> = request => {
         if (!acceptsBinding(scoped, request.threadId, request.providerThreadId))
           return Effect.fail(new ProviderSessionError({ code: SESSION_ERROR_CODES.InstanceMismatch, message: "原生绑定已失效" }));
+        // A rewind installs the replacement only after the Host rechecks its sequence.
+        if (request.targetThreadId === request.threadId) return fork(request);
         return fork(request).pipe(Effect.tap(native => Effect.sync(() => rememberBinding(scoped, request.targetThreadId, native))));
       };
       return { ...session, forkThread };

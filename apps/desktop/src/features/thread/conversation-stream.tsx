@@ -6,6 +6,7 @@ import { ConversationLoading } from "./conversation-loading";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
 import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
+import { ThreadRewind } from "./thread-rewind";
 import { useDraftStore } from "./draft-store";
 import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, executionMentionKey, extractExecutionRefsFromFragments } from "@workloom/contracts";
@@ -177,7 +178,9 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const held = heldRunId(snapshot.thread);
   const turns = snapshot.runs.map((run, index) => {
     const input = inputs.get(run.inputId);
-    const value = { run, held: held === run.id, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
+    const value = { run, rewind: !snapshot.thread.activeRun && !snapshot.thread.readOnly && !snapshot.thread.archivedAt &&
+      !snapshot.thread.settledAt && !snapshot.pendingRequests.length && !snapshot.inputs?.some(i => i.status === "queued")
+      ? { throughSeq: snapshot.throughSeq, count: (snapshot.totalRuns ?? snapshot.runs.length) - (snapshot.runsOffset ?? 0) - index } : null, held: held === run.id, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
       previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input, target: targets.get(run.inputId),
       fragments: input?.promptFragments,
       executionMentions: input?.executionMentions, mainPresetName: input?.mainPreset?.preset.presetName,
@@ -638,6 +641,8 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
     {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} promptFragments={sentFragments} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {input && turn.rewind && !offline && sourceRunId === undefined && "finishedAt" in run &&
+      <ThreadRewind key={run.id + ":" + turn.rewind.throughSeq} input={input} run={run} attempts={attemptGroup} providers={providers} {...turn.rewind} />}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
         fragments={messages.find(message => message.role === "user")?.promptFragments ?? (echo < 0 ? sentFragments : undefined)}

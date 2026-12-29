@@ -392,6 +392,8 @@ export interface CancelTarget {
 type CancelDelivery = NonNullable<Attempt["cancellation"]>["delivery"];
 
 export interface CancellationStore {
+  checkoutAvailable(threadId: string, runId: string): boolean;
+  rewind(threadId: string, ids: string[], throughSeq: number, at: string, binding?: { instanceId: string; nativeId: string | null }): boolean;
   readonly cancelQueued: (threadId: ThreadId, runId: RunId, at: IsoDateTime) => boolean;
   readonly read: (threadId: ThreadId, runId: RunId) => {
     readonly status: Run["status"];

@@ -125,7 +125,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     for (const threadId of affected) touch(threadId, at);
     return candidates;
   }, { source: "runtime", stage: "settle_active_tx" });
-  const latestRun = (threadId: string) => db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
+  const latestRun = (threadId: string) => db.select().from(runs).where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt))).orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
   function blocked(thread: typeof threads.$inferSelect, pending: boolean, held = false) {
     const threadId = thread.id;
     if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
