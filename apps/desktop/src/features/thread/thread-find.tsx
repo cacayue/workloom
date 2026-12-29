@@ -140,7 +140,7 @@ function FindBar({ threadId, live, tail, onHit, input, close }: FindProps & {
     if (e.key === "Escape") { e.preventDefault(); close(); }
     if (e.key === "Enter" && e.target === input.current) { e.preventDefault(); advance(e.shiftKey ? -1 : 1); }
   }
-  return <search aria-label={t("findThread")} className="field-frame @container/find relative z-20 mt-1 mr-1 max-h-[60%] w-[21rem] max-w-[calc(100%-0.5rem)] shrink-0 self-end overflow-y-auto rounded-lg border border-hairline bg-elevated px-1.5 py-1 shadow-popover">
+  return <search aria-label={t("findThread")} className="workspace-popup field-frame @container/find relative z-20 mt-1 mr-1 max-h-[60%] w-[21rem] max-w-[calc(100%-0.5rem)] shrink-0 self-end overflow-y-auto rounded-lg border border-hairline bg-elevated px-1.5 py-1 shadow-popover">
     <div className="flex flex-wrap items-center gap-1">
       <div className="flex min-w-0 flex-[1_1_9rem] items-center gap-1">
         <Search className="size-4 shrink-0 text-secondary @max-[12rem]/find:hidden" aria-hidden="true" />

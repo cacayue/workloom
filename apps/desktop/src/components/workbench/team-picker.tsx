@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
 import type { AgentPresetSummary, Crew, CrewSummary } from "@workloom/contracts";
@@ -55,14 +56,14 @@ export function TeamPicker({ crews, projectId, current, defaults, onChoose, onMa
         render={<Button size="sm" variant="ghost" className={`h-8 min-w-0 max-w-[min(220px,55vw)] rounded-full px-2.5 ${current && !missing ? "bg-signal-soft text-primary" : "data-popup-open:bg-active"}`}/>}>
         <Users className="size-4"/><span className="truncate">{label}</span><ChevronDown className={open ? "size-3 rotate-180" : "size-3"}/>
       </Popover.Trigger>
-      <Popover.Portal>
+      <MaterialPortal as={Popover.Portal}>
         <Popover.Positioner side="top" align="start" sideOffset={6} className="z-10">
-          <Popover.Popup className="max-h-[var(--available-height)] w-[min(344px,92vw)] overflow-y-auto rounded-xl border border-hairline bg-elevated p-2 text-sm text-primary shadow-popover">
+          <Popover.Popup className="workspace-popup max-h-[var(--available-height)] w-[min(344px,92vw)] overflow-y-auto rounded-xl border border-hairline bg-elevated p-2 text-sm text-primary shadow-popover">
             <Popover.Title className="px-2.5 py-1 text-xs font-semibold text-primary">{t("teamCurrent")}</Popover.Title>
             {status === "error" ? <Button variant="outline" onClick={retry}>{t("teamRetry")}</Button>
               : status === "loading" ? <output className="block p-3 text-secondary">{t("teamLoading")}</output> : <>
                 {!crews.length && <p className="px-2 py-3 text-secondary">{t("teamEmpty")}</p>}
-                {(crews.length > 0 || missing) && <section className="grid gap-0.5 border-b border-hairline pb-1">
+                {(crews.length > 0 || missing) && <section className="workspace-team-options grid gap-0.5 border-b border-hairline pb-1">
                   {missing && <p className="px-2 py-1 text-secondary">{t("teamMissing")}</p>}
                   <Button variant="ghost" className="h-8 w-full justify-start gap-2.5 rounded-lg px-2.5 text-sm text-primary aria-pressed:bg-signal-soft" aria-pressed={current === null} onClick={() => choose(null)}>
                     <UserRound className="size-4 text-secondary"/>{t("teamNone")}{current === null && <Check className="ml-auto size-4"/>}
@@ -87,7 +88,7 @@ export function TeamPicker({ crews, projectId, current, defaults, onChoose, onMa
               </>}
           </Popover.Popup>
         </Popover.Positioner>
-      </Popover.Portal>
+      </MaterialPortal>
     </Popover.Root>
   );
 }

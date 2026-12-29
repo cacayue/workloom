@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import type {
   DelegationMemberSummary, DelegationResultView, DelegationSummary, FollowUpBody,
   InterruptDelegationResult, RespondRuntimeRequestBody, ResumeTarget, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
@@ -234,7 +235,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       {!historical && cancelId && (canInterruptActiveRun || onCancelMember) && (
         <Popover.Root open={menuTarget === cancelId} onOpenChange={open => { setMenuTarget(open ? cancelId : undefined); setConfirmedTarget(undefined); }}>
           <Popover.Trigger render={<Button size="iconSm" aria-label={t("memberMore")} />}><Ellipsis /></Popover.Trigger>
-          <Popover.Portal>
+          <MaterialPortal as={Popover.Portal}>
             <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-40">
               <Popover.Popup className={popoverSurfaceClass("flex max-w-[min(280px,90vw)] flex-col gap-1 p-2")}>
                 {canInterruptActiveRun && !confirm && <Button size="sm" disabled={busy} onClick={() => {
@@ -249,7 +250,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
                 }}>{t("delegationCancel")}</Button>}
               </Popover.Popup>
             </Popover.Positioner>
-          </Popover.Portal>
+          </MaterialPortal>
         </Popover.Root>
       )}
     </>, headerSlot)}

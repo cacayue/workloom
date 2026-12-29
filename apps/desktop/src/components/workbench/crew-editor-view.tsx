@@ -474,7 +474,7 @@ export function CrewEditorView({
                     </div>
 
                     {isReplacing && (
-                      <div className="space-y-2 rounded-md border border-hairline bg-surface p-2.5 text-primary">
+                      <div className="workspace-inline-picker space-y-2 rounded-md border border-hairline bg-surface p-2.5 text-primary">
                         <p className="text-[11px] text-secondary">{t("crewEditorReplaceHeading")}</p>
                         {replacementCandidates.length === 0 ? (
                           <p className="text-[11px] text-secondary">{t("crewEditorReplaceEmpty")}</p>

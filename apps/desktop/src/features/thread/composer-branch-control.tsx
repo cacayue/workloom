@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
@@ -125,7 +126,7 @@ export function ComposerBranchControl({
         <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
       </Popover.Trigger>
 
-      <Popover.Portal>
+      <MaterialPortal as={Popover.Portal}>
         <ComposerPopupContent>{() => {
           const needle = query.trim().toLowerCase();
           const matchingSlots = slots.filter(slot => {
@@ -343,7 +344,7 @@ export function ComposerBranchControl({
           </Popover.Popup>
           </Popover.Positioner>;
         }}</ComposerPopupContent>
-      </Popover.Portal>
+      </MaterialPortal>
     </Popover.Root>
   );
 }

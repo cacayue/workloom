@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown, ChevronRight, Ellipsis, GitBranch, Info, RotateCcw } from "lucide-react";
@@ -164,7 +165,7 @@ export function MessageActions({ markdown, children, diffShortcut, retryPending 
   return <>
     {button}
     {mounted && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <Popover.Portal>
+      <MaterialPortal as={Popover.Portal}>
         <Popover.Positioner anchor={trigger} side="bottom" align="start" sideOffset={6} className="z-50">
           <Popover.Popup finalFocus={trigger} className={popoverSurfaceClass("w-52 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs")}>
             {diffShortcut && <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => {
@@ -175,7 +176,7 @@ export function MessageActions({ markdown, children, diffShortcut, retryPending 
             {children?.(() => setMenuOpen(false))}
           </Popover.Popup>
         </Popover.Positioner>
-      </Popover.Portal>
+      </MaterialPortal>
     </Popover.Root>}
   </>;
 }

@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ListFilter, Search, SquarePen, X } from "lucide-react";
@@ -64,7 +65,7 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
         <ListFilter aria-hidden="true" />
         {scope !== "all" && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-blue" aria-hidden="true" />}
       </Menu.Trigger>
-      <Menu.Portal>
+      <MaterialPortal as={Menu.Portal}>
         <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-30">
           <Menu.Popup aria-label={t("menu")} className={menuPopupStyle}>
             <Menu.RadioGroup aria-label={t("group")} value={groupByProject} onValueChange={setGroupByProject}>
@@ -89,7 +90,7 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
             </Menu.RadioGroup>
           </Menu.Popup>
         </Menu.Positioner>
-      </Menu.Portal>
+      </MaterialPortal>
     </Menu.Root>
     <Tooltip
       content={t("newHint")}

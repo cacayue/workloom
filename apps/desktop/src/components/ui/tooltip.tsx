@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Tooltip as Base } from "@base-ui/react/tooltip";
 import { useEffect, type PropsWithChildren, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -118,7 +119,7 @@ export function Tooltip({
       }}
     >
       <Base.Trigger render={children} />
-      <Base.Portal>
+      <MaterialPortal as={Base.Portal}>
         <Base.Positioner
           side={side}
           align={align}
@@ -128,7 +129,7 @@ export function Tooltip({
         >
           <Base.Popup
             className={cn(
-              "motion-popover relative flex items-center gap-2 overflow-hidden rounded-md border border-hairline bg-elevated px-2 py-1 text-meta text-primary shadow-popover",
+              "workspace-popup workspace-tooltip motion-popover relative flex items-center gap-2 overflow-hidden rounded-md border border-hairline bg-elevated px-2 py-1 text-meta text-primary shadow-popover",
               "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-specular",
               className,
             )}
@@ -137,7 +138,7 @@ export function Tooltip({
             {shortcut ? <Kbd>{shortcut}</Kbd> : null}
           </Base.Popup>
         </Base.Positioner>
-      </Base.Portal>
+      </MaterialPortal>
     </Base.Root>
   );
 }

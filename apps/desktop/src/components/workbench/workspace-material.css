@@ -68,12 +68,60 @@
     background: transparent;
   }
 
-  & .workspace-composer {
-    border-radius: 18px;
+  & .workspace-popup, & .workspace-float, & .workspace-composer {
     border-color: light-dark(var(--border-hairline), var(--border-specular));
     background: var(--workspace-raised);
     backdrop-filter: var(--workspace-filter);
     box-shadow: var(--workspace-edge), 0 7px 24px var(--workspace-shadow);
+  }
+
+  & .workspace-popup {
+    border-radius: 14px;
+
+    & :is([role="menuitem"], [role="menuitemradio"], [role="option"], .motion-menu-highlight) {
+      border-radius: 8px;
+    }
+
+    & :is([data-disabled], button:disabled) {
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    & .workspace-team-options {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    &.workspace-tooltip {
+      border-radius: 8px;
+    }
+
+    &.workspace-suggestions {
+      --suggestion-inset: 14px;
+      padding: 6px;
+      border-radius: 18px;
+
+      & button {
+        border-radius: 8px;
+      }
+    }
+
+    & .workspace-select-list {
+      max-height: min(16rem, calc(var(--available-height) - 2px));
+    }
+  }
+
+  /* In-flow choices share the dialog backdrop, without a second blur. */
+  & .workspace-inline-picker {
+    background: var(--workspace-raised);
+    box-shadow: var(--workspace-edge);
+  }
+
+  & .workspace-float:hover {
+    background: var(--bg-hover);
+  }
+
+  & .workspace-composer {
+    border-radius: 18px;
 
     &:focus-within {
       border-color: light-dark(var(--border-strong), var(--text-muted));
@@ -96,7 +144,7 @@
   --workspace-warning: color-mix(in srgb, var(--accent-amber) 75%, var(--text-primary));
   --workspace-error: color-mix(in srgb, var(--accent-danger) 75%, var(--text-primary));
 
-  & .workspace-sidebar, & .workspace-composer {
+  & .workspace-sidebar, & .workspace-composer, & .workspace-popup, & .workspace-float, & .workspace-inline-picker {
     --text-secondary: var(--workspace-secondary);
     --text-muted: var(--text-secondary);
     --accent-amber: var(--workspace-warning);

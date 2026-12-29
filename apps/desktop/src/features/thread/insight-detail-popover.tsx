@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import { ListCollapse, X } from "lucide-react";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -25,7 +26,7 @@ export function InsightDetailScope({ children, visible = true, authorized = true
   return <DetailHandle.Provider value={handle}>
     {children}
     <Popover.Root handle={handle}>
-      {({ payload }) => visible && authorized && <Popover.Portal>
+      {({ payload }) => visible && authorized && <MaterialPortal as={Popover.Portal}>
         <Popover.Positioner anchor={payload?.anchor} side="left" align="start" sideOffset={10} collisionPadding={12}
           collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}
           positionMethod="fixed" className="z-50">
@@ -42,7 +43,7 @@ export function InsightDetailScope({ children, visible = true, authorized = true
             </div>
           </Popover.Popup>
         </Popover.Positioner>
-      </Popover.Portal>}
+      </MaterialPortal>}
     </Popover.Root>
   </DetailHandle.Provider>;
 }

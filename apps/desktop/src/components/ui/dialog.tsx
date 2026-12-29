@@ -1,9 +1,10 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { PropsWithChildren, RefObject } from "react";
 import { Button } from "./button";
 
-const popup = cva("motion-popover fixed left-1/2 top-1/2 z-30 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-[10px] border border-strong bg-surface text-primary shadow-popover", {
+const popup = cva("workspace-dialog motion-popover fixed left-1/2 top-1/2 z-30 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-[10px] border border-strong bg-surface text-primary shadow-popover", {
   variants: {
     size: { adaptive: "w-[min(580px,92vw)] has-[[data-configuration]]:h-[min(760px,96dvh)] has-[[data-configuration]]:w-[min(1100px,96vw)]", sm: "w-[min(440px,92vw)]", md: "w-[min(580px,92vw)]", lg: "w-[min(760px,94vw)]", xl: "w-[min(960px,94vw)]" },
     chrome: {
@@ -51,8 +52,8 @@ export function Dialog({
         onOpenChange(next);
       }}
     >
-      <Base.Portal>
-        <Base.Backdrop className="motion-backdrop fixed inset-0 z-20 bg-overlay" />
+      <MaterialPortal as={Base.Portal}>
+        <Base.Backdrop className="workspace-backdrop motion-backdrop fixed inset-0 z-20 bg-overlay" />
         <Base.Popup
           initialFocus={initialFocus}
           finalFocus={finalFocus}
@@ -74,7 +75,7 @@ export function Dialog({
           )}
           {children}
         </Base.Popup>
-      </Base.Portal>
+      </MaterialPortal>
     </Base.Root>
   );
 }

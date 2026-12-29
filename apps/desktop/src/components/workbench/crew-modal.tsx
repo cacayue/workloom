@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import type {
@@ -402,7 +403,7 @@ export function CrewModalView({
                             >
                               <MoreHorizontal className="size-4" aria-hidden="true" />
                             </Menu.Trigger>
-                            <Menu.Portal>
+                            <MaterialPortal as={Menu.Portal}>
                               <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-40">
                                 <Menu.Popup
                                   aria-label={t("crewMoreActions", { name: crew.name })}
@@ -438,7 +439,7 @@ export function CrewModalView({
                                   )}
                                 </Menu.Popup>
                               </Menu.Positioner>
-                            </Menu.Portal>
+                            </MaterialPortal>
                           </Menu.Root>
                         )}
                       </div>

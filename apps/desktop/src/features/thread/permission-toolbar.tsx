@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Menu } from "@base-ui/react/menu";
 import type { RuntimeMode } from "@workloom/contracts";
 import { Check, ChevronDown, Shield, ShieldAlert } from "lucide-react";
@@ -55,7 +56,7 @@ export function PermissionMenu(props: Props) {
         {allowed.length ? t("policyThis") + " · " + label(mode, true) : unavailable ?? t("policyNone")}
         <ChevronDown className="size-3" aria-hidden />
       </Menu.Trigger>
-      <Menu.Portal>
+      <MaterialPortal as={Menu.Portal}>
         <ComposerPopupContent>{() => <Menu.Positioner side="top" align="end" sideOffset={6} className="z-20">
           <Menu.Popup aria-label={title} className={popoverSurfaceClass("max-h-[var(--available-height)] w-[min(292px,calc(100vw-24px))] overflow-auto p-1.5 text-[13px]")}>
             <p className={caption}>{title}</p>
@@ -76,7 +77,7 @@ export function PermissionMenu(props: Props) {
             {previousMode && <p className={caption}>{t("inputPrevious")} · {label(previousMode)}</p>}
           </Menu.Popup>
         </Menu.Positioner>}</ComposerPopupContent>
-      </Menu.Portal>
+      </MaterialPortal>
     </Menu.Root>
   );
 }

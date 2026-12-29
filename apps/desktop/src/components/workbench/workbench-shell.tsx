@@ -1,3 +1,4 @@
+import { WorkspaceMaterial } from "@/components/ui/material-portal";
 import { prepareReadingFonts } from "@/features/thread/reading-fonts";
 import { ConversationReadFeedback } from "@/features/thread/conversation-read-feedback";
 import { ThreadAccessRecheckError } from "@/features/thread/api";
@@ -394,6 +395,7 @@ export function WorkbenchShell() {
   const running = index.rows.some(row => row.activeRun?.status === "running" || (row.activeDelegationCount ?? 0) > 0);
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
   return (
+    <WorkspaceMaterial value>
     <div data-workspace-material="" onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
       if (!drawerOpen && !targetEl?.closest('[data-draft-return="history"]')) cancelHistoryFocus();
@@ -487,5 +489,6 @@ export function WorkbenchShell() {
         </MarkdownLinks.Provider>
       </ReviewOutlet.Provider>
     </div>
+    </WorkspaceMaterial>
   );
 }

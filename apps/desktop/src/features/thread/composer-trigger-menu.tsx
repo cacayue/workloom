@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import type { RefObject } from "react";
 import { revealActiveRow } from "@/components/ui/reveal-active-row";
@@ -99,16 +100,16 @@ export function ComposerTriggerMenu({
       if (trigger?.kind === "file" && !next && details.reason === "escape-key" &&
           details.event instanceof KeyboardEvent && details.event.keyCode !== 229) onEscape();
     }}>
-      <Popover.Portal>
+      <MaterialPortal as={Popover.Portal}>
         <Popover.Positioner anchor={anchor} side="top" sideOffset={8} collisionPadding={12} className="z-30">
           <Popover.Popup
             initialFocus={false}
             finalFocus={false}
             aria-label={isCommand ? t("slashAndSkills") : isSkillOnly ? t("availableSkills") : t(referenceOnly ? "assistReference" : "workspaceFiles")}
-            className={popoverSurfaceClass("w-[var(--anchor-width)] max-w-[var(--available-width)] p-1 max-[320px]:w-[var(--available-width)]")}
+            className={popoverSurfaceClass("workspace-suggestions w-[var(--anchor-width)] max-w-[var(--available-width)] p-1 max-[320px]:w-[var(--available-width)]")}
           >
             {isCommand || isSkillOnly ? (
-              <section aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} data-option-scroll="" className="max-h-[min(16rem,calc(var(--available-height)-10px))] space-y-1 overflow-y-auto overscroll-contain">
+              <section aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} data-option-scroll="" className="max-h-[min(16rem,calc(var(--available-height)-var(--suggestion-inset,10px)))] space-y-1 overflow-y-auto overscroll-contain">
                 {isCommand && commands.length > 0 && (
                   <section aria-label={t("slashCommands")}>
                     <p className="px-2.5 py-1 text-[11px] text-muted">{t("commandsHeading")}</p>
@@ -189,7 +190,7 @@ export function ComposerTriggerMenu({
                 )}
               </section>
             ) : (
-              <section aria-label={t(referenceOnly ? "assistReference" : "workspaceFiles")} data-option-scroll="" className="max-h-[min(20rem,calc(var(--available-height)-10px))] space-y-1 overflow-y-auto overscroll-contain">
+              <section aria-label={t(referenceOnly ? "assistReference" : "workspaceFiles")} data-option-scroll="" className="max-h-[min(20rem,calc(var(--available-height)-var(--suggestion-inset,10px)))] space-y-1 overflow-y-auto overscroll-contain">
                 {hasExecutionMentions && (
                   <ComposerExecutionMenuSections
                     {...(referenceOnly && { presetActionLabel: t("assistReference") })}
@@ -340,7 +341,7 @@ export function ComposerTriggerMenu({
             )}
           </Popover.Popup>
         </Popover.Positioner>
-      </Popover.Portal>
+      </MaterialPortal>
     </Popover.Root>
   );
 }

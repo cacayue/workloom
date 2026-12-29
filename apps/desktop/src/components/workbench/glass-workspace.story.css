@@ -1,69 +1,26 @@
-/* Base UI portals are siblings of the Story root, including nested select menus. */
-body:has(.glass-workspace) {
-  --glass-edge: inset 0 1px 1px var(--border-specular), inset 1px 0 light-dark(#ffffff80, var(--border-specular));
+/* Only the pending large-window review. Loaded while the Glass story is mounted. */
+[data-workspace-material] .workspace-backdrop {
+  background: light-dark(color-mix(in srgb, var(--text-primary) 15%, transparent), #0007);
+  backdrop-filter: blur(5px);
+}
+
+[data-workspace-material] .workspace-dialog {
   --glass-light: color-mix(in srgb, var(--bg-surface) 92%, transparent);
   --glass-shade: color-mix(in srgb, var(--bg-canvas) 80%, transparent);
-  --glass-shadow: color-mix(in srgb, var(--text-secondary) 14%, transparent);
-}
-
-[data-theme="dark"] body:has(.glass-workspace) {
-  --glass-light: color-mix(in srgb, var(--bg-hover) 82%, transparent);
-  --glass-shade: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
-  --glass-edge: inset 0 1px 0 #fff8e938, inset 1px 0 var(--border-specular), inset 0 -1px #ffffff0a;
-  --glass-shadow: var(--border-recessed);
-
-  & .shadow-popover:is([role], [data-side], search, section) {
-    border-color: var(--border-specular);
-    background:
-      linear-gradient(125deg, #fff8e91a, transparent 38%, #fff8e908 78%, transparent),
-      linear-gradient(115deg, var(--glass-light), var(--glass-shade));
-    backdrop-filter: blur(28px) saturate(1.25);
-  }
-
-  & .shadow-popover.fixed[role="dialog"] {
-    background: linear-gradient(120deg, var(--border-strong), var(--glass-light) 32%, var(--glass-shade));
-  }
-}
-
-body:has(.glass-workspace) .shadow-popover:is([role], [data-side], search, section) {
-  border: 1px solid var(--border-hairline);
+  border-color: var(--border-hairline);
   border-radius: 18px;
-  background: linear-gradient(115deg, light-dark(#ffffffc2, var(--bg-hover)), var(--glass-light) 52%, var(--glass-shade));
-  backdrop-filter: blur(22px) saturate(1.12);
-  box-shadow: var(--glass-edge), 0 7px 24px var(--glass-shadow);
-}
-
-body:has(.glass-workspace) {
-  & .motion-backdrop:is([data-open], [data-closed]) {
-    background: light-dark(color-mix(in srgb, var(--text-primary) 15%, transparent), #0007);
-    backdrop-filter: blur(5px);
-  }
-
-  & .shadow-popover:is([role], [data-side], search, section) {
-    background: linear-gradient(115deg, var(--glass-light), var(--glass-shade));
-    border-radius: 14px;
-  }
-
-  & .shadow-popover.fixed[role="dialog"] {
-    background: linear-gradient(120deg, var(--glass-shade), var(--glass-light) 48%, var(--bg-canvas));
-    border-radius: 18px;
-    box-shadow: var(--glass-edge), 0 20px 64px var(--glass-shadow);
-  }
+  background: linear-gradient(120deg, var(--glass-shade), var(--glass-light) 48%, var(--bg-canvas));
+  backdrop-filter: var(--workspace-filter);
+  box-shadow: var(--workspace-edge), 0 20px 64px var(--workspace-shadow);
 
   & :is(.settings-center, [data-configuration]) {
     background: transparent;
   }
+}
 
-  & .shadow-popover:has(> [data-option-scroll]) {
-    padding: 6px;
-    border-radius: 18px;
-  }
-
-  & :is([data-option-scroll] button, [role="menuitem"], [role="option"], .motion-menu-highlight) {
-    border-radius: 8px;
-  }
-
-  & [role="tooltip"].shadow-popover {
-    border-radius: 8px;
-  }
+[data-theme="dark"] [data-workspace-material] .workspace-dialog {
+  --glass-light: color-mix(in srgb, var(--bg-hover) 82%, transparent);
+  --glass-shade: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+  border-color: var(--border-specular);
+  background: linear-gradient(120deg, var(--border-strong), var(--glass-light) 32%, var(--glass-shade));
 }

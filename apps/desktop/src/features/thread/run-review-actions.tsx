@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import type { Run, RunDetailsPage } from "@workloom/contracts";
 import { Ellipsis } from "lucide-react";
@@ -31,7 +32,7 @@ export function RunReviewActions({ run, title, status, duration, model, page, vi
     <Popover.Trigger ref={trigger} render={<Button size="iconSm" aria-label={t("reviewMoreActions")} />}>
       <Ellipsis aria-hidden="true" />
     </Popover.Trigger>
-    <Popover.Portal>
+    <MaterialPortal as={Popover.Portal}>
       <Popover.Positioner align="end" sideOffset={6} className="z-50">
         <Popover.Popup finalFocus={() => !openingInspection.current}
           className={popoverSurfaceClass("w-72 max-w-[90vw] space-y-1 p-2 text-body")}>
@@ -49,6 +50,6 @@ export function RunReviewActions({ run, title, status, duration, model, page, vi
           </details>
         </Popover.Popup>
       </Popover.Positioner>
-    </Popover.Portal>
+    </MaterialPortal>
   </Popover.Root>;
 }

@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { useBreakpoint } from "./use-overlay-focus";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
@@ -262,13 +263,13 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       {waiting.size > 0 && <span className="text-amber">{t("delegationPending", { count: waiting.size })}</span>}
       {failedCount > 0 && <span className="hidden text-danger sm:inline">{t("memberFailures", { count: failedCount })}</span>}
     </Popover.Trigger>
-    <Popover.Portal>
+    <MaterialPortal as={Popover.Portal}>
       <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-30">
         <Popover.Popup className={popoverSurfaceClass("max-h-[65dvh] w-[280px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl")}>
           {membersCard}
         </Popover.Popup>
       </Popover.Positioner>
-    </Popover.Portal>
+    </MaterialPortal>
   </Popover.Root>;
 
   const setMemberThread = review?.setMemberThread;
@@ -355,7 +356,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           <SelectedCrewCard compact {...props.selectedCrew} />
         )}
         {props.renderParent((!showingMember || !narrow) && dock, switchTo)}
-        {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
+        {floating && <aside className="workspace-popup absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
           {board && board.entry(false)}
           {list.length > 0 && membersCard}
