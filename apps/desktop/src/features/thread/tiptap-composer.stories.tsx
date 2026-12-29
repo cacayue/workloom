@@ -2,11 +2,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
 import { RUNTIME_MODES, projectsContract, allowedRuntimeModes, type ModelSelection } from "@workloom/contracts";
 import { provider } from "@/stories/workbench/story-data";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ComposerContextStrip, ContextRow } from "./composer-context-strip";
 import { ModelPicker } from "./composer";
+import { composerAction, STOP_COOLDOWN_MS, useRunClickGuard } from "./composer-action";
+import { ComposerActionButton, RunningDraftStop } from "./composer-action-preview";
 import { ComposerPrimaryAction, type ComposerPrimaryActionMode } from "./composer-primary-action";
 import type {
   ComposerFileCandidate,
@@ -75,6 +77,7 @@ function ComposerHarness({
   retryRecovers = false,
   layout = "standalone",
   runningMode,
+  reviewActions = false,
 }: {
   policy?: "default" | "readonly" | "empty" | "previous";
   initialText?: string;
@@ -83,6 +86,7 @@ function ComposerHarness({
   showDemoTrays?: boolean;
   retryRecovers?: boolean;
   layout?: "standalone" | "hero" | "docked";
+  reviewActions?: boolean;
   runningMode?: ComposerPrimaryActionMode;
 }) {
   const [text, setText] = useState(initialText);
@@ -138,9 +142,43 @@ function ComposerHarness({
     setLastEvent("文件检索重试成功，已恢复候选列表");
   };
 
+  const [phase, setPhase] = useState<"running" | "stopping" | "cooldown" | "idle">("running");
+  const [alternate, setAlternate] = useState(false);
+  const guard = useRunClickGuard();
+  useEffect(() => {
+    if (!reviewActions) return;
+    const key = (event: KeyboardEvent) => setAlternate(event.ctrlKey || event.metaKey);
+    const reset = () => setAlternate(false);
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("blur", reset);
+    };
+  }, [reviewActions]);
+  useEffect(() => {
+    if (phase !== "stopping" && phase !== "cooldown") return;
+    const timer = window.setTimeout(() => setPhase(phase === "stopping" ? "cooldown" : "idle"), STOP_COOLDOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+  const action = composerAction({
+    runState: phase === "running" ? "running" : undefined, stopping: phase === "stopping",
+    cooldown: phase === "cooldown", blocked: false, editing: false, prompt: text,
+    steerCompatible: true, preference, pausedQueue: false, interrupted: false, settled: false,
+  }, alternate);
+  const stop = () => setPhase("stopping");
   const composerNode = (
-    <div>
+    <div onClickCapture={reviewActions ? guard : undefined}>
+      {reviewActions && phase === "running" && action.mode !== "stop" && (
+        <div className="mb-2 flex items-center gap-2 text-xs text-secondary">
+          正在运行
+          <RunningDraftStop control={{ mode: "stop", target: "current", invoke: stop }} />
+        </div>
+      )}
       <TiptapComposer
+        compact={reviewActions}
         {...(showDemoTrays && { onAddAttachment: () => setChips(list => [...list, `clip-${list.length + 1}.png`]) })}
         value={text}
         initialText={initialText}
@@ -154,6 +192,10 @@ function ComposerHarness({
         onSlashCommand={handleCommand}
         onSelectSkill={skill => setLastEvent(`已插入 Skill 胶囊：/${skill.name}（${skill.scope === "project" ? "项目" : "全局"}）`)}
         onSubmit={({ prompt }) => {
+          if (reviewActions) {
+            if (!prompt.trim() || phase === "stopping" || phase === "cooldown") return;
+            setPhase("running");
+          }
           setLastEvent(`已提交序列化纯文本：${prompt}`);
           setText("");
         }}
@@ -194,7 +236,11 @@ function ComposerHarness({
             onChange={setSelection} disabled={false} loading={false} />
         }
         primaryAction={
-          runningMode ? (
+          reviewActions ? submit => (
+            <ComposerActionButton {...action} type="button"
+              controlTarget={action.mode === "stop" ? "current" : undefined}
+              onAction={action.mode === "stop" ? stop : submit} />
+          ) : runningMode ? (
             <ComposerPrimaryAction mode={runningMode} canSteer type="button" onAction={() => setLastEvent(`trigger:${runningMode}`)} />
           ) : undefined
         }
@@ -392,3 +438,11 @@ export const PermissionMenu: Story = { args: { ...DraftHeroCentered.args, policy
 export const PermissionReadOnly: Story = { args: { ...PermissionMenu.args, policy: "readonly" } };
 export const PermissionEmpty: Story = { args: { ...PermissionMenu.args, policy: "empty" } };
 export const PermissionPrevious: Story = { args: { ...PermissionMenu.args, policy: "previous" } };
+
+export const RunActions: Story = {
+  args: {
+    layout: "docked",
+    reviewActions: true,
+    initialFileState: { status: "ready", items: SAMPLE_FILES },
+  },
+};
