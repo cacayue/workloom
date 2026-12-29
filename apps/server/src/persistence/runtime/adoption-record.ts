@@ -11,7 +11,7 @@ import type { FrozenDelegationAdoptionSnapshot } from "../../shared/ports/delega
 import type { SqliteDb } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, delegations, runs, threadInputs } from "./schema.ts";
-import { extractSkillMentions, skillReceipt, type SelectedSkillInput } from "./skill-receipt.ts";
+import { extractSkillMentions, skillMentionText, skillReceipt, type SelectedSkillInput } from "./skill-receipt.ts";
 
 export function isAttemptConfirmed(attempt: Pick<Attempt, "dispatch" | "native">): boolean {
   return attempt.dispatch.kind === "possiblyDelivered" && attempt.native.kind !== "unobserved";
@@ -149,7 +149,7 @@ export function buildRunAdoptionAndReceipt(
     mainPresetJson: threadInputs.mainPresetJson,
     promptFragments: threadInputs.promptFragmentsJson,
   }).from(threadInputs).where(eq(threadInputs.id, row.inputId)).get();
-  const prompt = inputRow?.prompt ?? "";
+  const prompt = skillMentionText(inputRow?.prompt ?? "", inputRow?.promptFragments);
 
   let presetSource: PresetSourceVersion | undefined;
   let refs: string[] | undefined;

@@ -15,7 +15,7 @@ import {
   readDelegationAdoptions,
   readDelegationAdoptionSnapshot,
 } from "./adoption-record.ts";
-import { extractSkillMentions } from "./skill-receipt.ts";
+import { extractSkillMentions, skillMentionText } from "./skill-receipt.ts";
 import {
   isMemberCancelled,
   readMemberCanFollowUpTx,
@@ -558,12 +558,12 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   const inheritedTitle = [...existing].reverse().find(item => item.title?.trim())?.title ?? undefined;
   if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
     throw new DelegationAdmissionError("scope_not_enforceable");
-  const inputRow = tx.select({ prompt: threadInputs.prompt }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
+  const inputRow = tx.select({ prompt: threadInputs.prompt, fragments: threadInputs.promptFragmentsJson }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
   const childCwd = input.runId
     ? tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.id, input.runId)).get()?.firstContextJson.policy.cwd
     : tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.threadId, childThreadId)).orderBy(desc(runs.createdAt)).get()?.firstContextJson.policy.cwd;
   const followUpCwd = childCwd ?? "";
-  const followUpSkills = extractSkillMentions(inputRow?.prompt ?? "").map(name => ({ name, source: "prompt" as const }));
+  const followUpSkills = extractSkillMentions(skillMentionText(inputRow?.prompt ?? "", inputRow?.fragments)).map(name => ({ name, source: "prompt" as const }));
   const row = tx.insert(delegations).values({
     historyVersion: 1,
     runtimeMode: input.runtimeMode,

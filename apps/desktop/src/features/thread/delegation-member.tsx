@@ -284,7 +284,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
             <span className="min-w-0 [overflow-wrap:anywhere]">{t("delegationAdoptionHeading")}</span>
             <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">
               {adoption.presetSource ? `${adoption.presetSource.presetName} · ` : ""}
-              {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : formatDelegationTarget(adoption.requestedTarget)}
+              {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : t("delegationActualUnknown")}
             </span>
           </summary>
           <div className="mt-2 space-y-1 font-mono-code">
@@ -300,17 +300,6 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
               {t("delegationActualTarget")}: {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : t("delegationActualUnknown")}
               {adoption.actualRuntimeMode ? ` · ${adoption.actualRuntimeMode}` : ""}
             </p>
-            {adoption.skills.length > 0 && (
-              <div className="space-y-0.5">
-                <p>{t("delegationSkillsHeading")}:</p>
-                {adoption.skills.map(skill => (
-                  <p key={`${skill.source ?? "unknown"}:${skill.name}`} data-i18n-preserve className="pl-2 break-all">
-                    ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
-                    {skill.source ? ` (${skill.source})` : ""}
-                  </p>
-                ))}
-              </div>
-            )}
           </div>
         </details>}
       </details>
