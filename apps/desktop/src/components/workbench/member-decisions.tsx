@@ -1,3 +1,4 @@
+import { ThreadBackgroundJobs } from "./thread-background-jobs";
 import { taskSourceLabel } from "@/features/thread/member-projection";
 import { sameDelegationBinding } from "@/lib/delegation-binding";
 import { memberTabId, useRightPanelStore } from "@/stores/right-panel-store";
@@ -51,6 +52,7 @@ type Receipt = { entry: Entry; outcome: Outcome; decision?: RuntimeRequestDecisi
 export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderParent" | "requests" | "onRespond"> {
   state: "ready" | "loading" | "error" | "revoked";
   offline?: boolean | undefined;
+  background?: { enabled: boolean; running: boolean };
   workingBoard?: React.ComponentProps<typeof WorkingBoardWorkbench>["board"];
   parentReady?: boolean;
   parentId: string;
@@ -106,7 +108,7 @@ function Workspace(props: WorkspaceProps) {
   }, [isOffline]);
 
   if (props.state === "draft") return <WorkingBoardWorkbench {...props.draft} />;
-  const { workingBoard, parentReady = true, parentId, parentRequests, parentDecisions, parentReviews,
+  const { workingBoard, background, parentReady = true, parentId, parentRequests, parentDecisions, parentReviews,
     tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -456,5 +458,6 @@ function Workspace(props: WorkspaceProps) {
     },
     renderParent: (lead, inspect) => renderParent(lead, inspect, requests),
   };
+  if (background) return <ThreadBackgroundJobs {...workbench} {...background} threadId={parentId} board={workingBoard} />;
   return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;
 }

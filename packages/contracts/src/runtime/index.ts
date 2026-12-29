@@ -205,3 +205,5 @@ export {
 } from "./member-projection.ts";
 export * from "./run-details.ts";
 export * from "./conversation-insights.ts";
+
+export { jobListSchema, type JobView, type BackgroundJob, type JobControl } from "./background-jobs.ts";

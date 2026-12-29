@@ -37,6 +37,14 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 旧客户端须升级。已撤下 MCP `handoff_read`、`handoff_transfer` 和 POST `/api/threads/{threadId}/handoff/{read,transfer}`。启动、发送、派发和追问不再接受 `deliverableRef`。历史引文不授予写权限。v17 启动调度前撤出旧失效任务，移除三张责任表。未确认写者或映射失败会阻断切换；不要绕过检查强行启动。
 
+## 后台任务与历史预览
+
+[进程管理器](../process/background-jobs.ts)归 Host，不归单轮 Provider。Linux 需要用户级 systemd 和 ss。完整访问、默认交互模式下，MCP 以仍在运行的 Attempt 解析线程和 cwd。job_start 用线程内 requestKey 去重，command 和 args 分传，不经过 shell；勿传凭据，命令参数和最近 16 Ki 字符日志保存在状态目录 background-jobs 中。job_list、job_logs、job_stop 和 job_restart 都只查当前线程。HTTP 端在 /api/threads/{threadId}/jobs 经授权读取或控制。服务仅在本实例监听回环端口、目标请求及指定 Story 检查通过后显示打开入口。
+
+正常退出停所属单元，重启后保留记录，显式重启生成新实例。异常退出后只核对原单元是否已失活，未确认则显示未知，不自动启动或按 PID 终止。活动任务阻止收尾、归档和工作树移除。删除线程沿原删除流程回收所属任务和快照。
+
+[静态快照](job-previews.ts)由 preview_publish 发布工作目录下含 index.html 的构建目录，preview_list 查当前线程的版本。指定 ?path=/story/... 时核对 index.json 并打开对应 iframe.html。消息按线程和 Run 关联版本；访问时重新鉴权并复用沙盒预览令牌，版本不依赖工作区文件或原端口。
+
 ## Working Board 读写与恢复
 
 [Host 组合根](../host-program.ts)为每次启动创建一份 MCP 会话表，供 MCP 服务认证。Runtime 通过可中断的 Effect 获取按角色选择[挂载资源](../shared/ports/session-mount.ts)的函数。地址发布前，已有 Run 在领取前检查驱动能力，队首输入在预检建 Run 前做同一检查。无 MCP 的驱动可继续；需要挂载时，本轮扫描跳过整条线程，不抢占检出，也不让后续输入越过队首。发布后唤醒消费，重新预检并按当前权限选择挂载。组合根用编排门面、预设、Board、委派查询和受限的运行详情函数构造 Handler。HTTP 只分派请求；监听成功后组合根才向会话表发布实际地址。恢复调度可能先于地址发布，测量就绪不阻塞领取。

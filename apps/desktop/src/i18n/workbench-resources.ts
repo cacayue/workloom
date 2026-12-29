@@ -1,3 +1,4 @@
+import { jobResources } from "./background-job-resources.ts";
 import { runReviewResources } from "./run-review-resources.ts";
 import { boardResources } from "./board-resources.ts";
 import { delegationResources } from "./delegation-resources.ts";
@@ -9,6 +10,7 @@ import { inspectionResources } from "./inspection-resources.ts";
 
 export const workbenchResources = {
   "zh-Hans": {
+    ...jobResources["zh-Hans"],
     ...boardResources["zh-Hans"],
     ...delegationResources["zh-Hans"],
     ...executionPresetResources["zh-Hans"],
@@ -266,6 +268,7 @@ export const workbenchResources = {
     "delegationDispositionPending": "待核对"
   },
   "en": {
+    ...jobResources.en,
     ...boardResources.en,
     ...delegationResources.en,
     ...executionPresetResources.en,

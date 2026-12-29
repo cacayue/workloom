@@ -1,3 +1,5 @@
+import { startJobSchema, type BackgroundJobs } from "../process/background-jobs.ts";
+import { publishSchema, type JobPreviews } from "../runtime/job-previews.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { agentRequests } from "../runtime/child-decisions.ts";
@@ -109,6 +111,8 @@ const psArgsSchema = z.strictObject({
 });
 
 type Dependencies = {
+  jobs?: BackgroundJobs;
+  previews?: JobPreviews;
   runDetails?: ReadAsAgent;
   board: WorkingBoardStore;
   now: () => string;
@@ -155,6 +159,43 @@ export function createOrchestrationHandler(deps: Dependencies) {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
     if (sessions.excludes(session.scope, name)) reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
+    if (["job_start", "job_list", "job_logs", "job_stop", "job_restart", "preview_list", "preview_publish"].includes(name)) {
+      const jobs = deps.jobs;
+      const previews = deps.previews;
+      if (!jobs || !previews || !providerSessionId) return reject("caller_not_authorized");
+      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+      if (!caller || caller.context.selection.instanceId !== instanceId ||
+          caller.context.policy.runtimeMode !== "full-access" || caller.context.policy.interactionMode !== "default") {
+        return reject("caller_not_authorized");
+      }
+      const check = () => {
+        if (sessions.lookup(token) !== session ||
+            store.activeCaller(parentThreadId, providerSessionId, instanceId)?.runId !== caller.runId) reject("caller_not_authorized");
+      };
+      const cwd = caller.context.policy.cwd;
+      try {
+        if (name === "job_start") return jobs.start(parentThreadId, caller.runId, cwd, startJobSchema.parse(args));
+        if (name === "preview_publish") return await previews.publish(parentThreadId, caller.runId, cwd, publishSchema.parse(args), check);
+        if (name === "preview_list" || name === "job_list") {
+          z.strictObject({}).parse(args);
+          if (name === "job_list") return jobs.list(parentThreadId).map(({ log: _log, ...item }) => item);
+          const list = await previews.list(parentThreadId);
+          check();
+          return list;
+        }
+        const { id } = z.strictObject({ id: text }).parse(args);
+        if (name === "job_logs") return jobs.list(parentThreadId).find(job => job.id === id) ?? reject("not_found");
+        return await jobs.control(parentThreadId, { id, action: name === "job_stop" ? "stop" : "restart" }, async original => {
+          check();
+          if (cwd !== original) reject("caller_not_authorized");
+        });
+      } catch (error) {
+        if (error instanceof ToolError) throw error;
+        if (error instanceof z.ZodError) reject("invalid_arguments");
+        if (error instanceof RuntimeError && error.code === "Run:NotFound") reject("not_found");
+        throw new ToolError("job_failed", "Check the directory, task state and request key.");
+      }
+    }
     if (name === "agent_query_run_details") {
       const access = deps.runDetails;
       if (!access || !providerSessionId) reject("caller_not_authorized");

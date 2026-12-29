@@ -1,3 +1,6 @@
+import { BackgroundJobs } from "../process/background-jobs.ts";
+import { JobPreviews } from "./job-previews.ts";
+import type { JobControl } from "@workloom/contracts";
 import { type MeasurementRecorder, begin } from "../shared/measurement-context.ts";
 import { rejectCommand, rejectionCode } from "./send-measurement.ts";
 import { measureRun } from "./run-measurement.ts";
@@ -131,6 +134,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
   return Effect.gen(function* () {
     const { board, insights, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, cachedSnapshots, listSnapshots, composer, readHistory: readImportHistory } = yield* ProviderRegistry;
+    const jobs = new BackgroundJobs(paths.stateDir);
+    const jobPreviews = new JobPreviews(paths.stateDir);
+    yield* Effect.addFinalizer(() => Effect.promise(() => jobs.close()));
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds, id => authorizeLocalRead(id), commands.attachmentIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
@@ -357,7 +363,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (executor.hasOpenSession(id) || [...unconfirmedWriteCwds.values()].some(owners => owners.has(id)))
           throw new RuntimeError("Workspace:Busy");
       }
-      for (const id of ids) await attachments.removeThread(id);
+      for (const id of ids) {
+        await jobs.removeThread(id);
+        await jobPreviews.removeThread(id);
+        await attachments.removeThread(id);
+      }
       workspaceStore.deleteThread(threadId);
       Queue.offerUnsafe(wake, undefined);
     }
@@ -1146,6 +1156,29 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeLocalRead(query.threadId);
         return insights.read(query);
       },
+      jobs, jobPreviews,
+      async jobView(threadId: string, issue: (thread: string, root: string) => string, control?: JobControl) {
+        const allowed = async (cwd?: string) => {
+          await authorizeMutation(threadId);
+          const binding = workspaceStore.readBinding(threadId, "send");
+          if (cwd) {
+            const root = (await workspace.prepare(binding, "read-only"))?.root;
+            if (root && root !== cwd) throw new RuntimeError("Runtime:ThreadBindingChanged");
+            if (!root) await resolveScratchDirectory("full-access", cwd);
+            await authorizeMutation(threadId);
+          }
+        };
+        await authorizeLocalRead(threadId);
+        if (control) {
+          await allowed();
+          await jobs.control(threadId, control, allowed);
+        }
+        const saved = await jobPreviews.list(threadId);
+        await authorizeLocalRead(threadId);
+        return { jobs: jobs.list(threadId), snapshots: saved.map(({ entry, route, ...item }) => ({
+          ...item, url: "/api/workspace-preview/" + issue(threadId, jobPreviews.root(threadId, item.id)) + "/" + entry + route,
+        })) };
+      },
       async readBoardSource(threadId: string, query: BoardSourceQuery) {
         await authorizeLocalRead(threadId, query.threadId);
         return readBoardSource(board, readStore.history, threadId, query);
@@ -1294,8 +1327,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         }
         return composerTarget.resolveTarget(input, { projectId, allowUnboundCwd: projectId === null });
       },
-      async workspaceImageRoot(id: string) {
+      async workspaceImageRoot(id: string, previewRoot?: string) {
         await authorizeLocalRead(id);
+        if (previewRoot && jobPreviews.owns(id, previewRoot)) return previewRoot;
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
       },
       projects: {
@@ -1303,11 +1337,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject,
         create: workspace.createProject, update: workspaceStore.renameProject,
         async relocate(id: string, expectedRoot: string, root: string) {
+          for (const thread of workspaceStore.projectThreadIds(id)) jobs.assertIdle(thread);
           const project = await workspace.relocateProject(id, expectedRoot, root);
           if (project.workspaceRoot !== expectedRoot) invalidateReads(workspaceStore.projectThreadIds(id));
           return project;
         },
         archive(id: string) {
+          for (const thread of workspaceStore.projectThreadIds(id)) jobs.assertIdle(thread);
           const project = workspaceStore.setProjectStatus(id, "archived");
           invalidateReads(workspaceStore.projectThreadIds(id));
           return project;
@@ -1315,7 +1351,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         restore: (id: string) => workspaceStore.setProjectStatus(id, "active"),
         forgetMissingWorktrees: (...args: Parameters<typeof workspace.forgetMissingWorktrees>) =>
           guarded(exclusive, () => workspace.forgetMissingWorktrees(...args)),
-        removeWorktree: (...args: Parameters<typeof workspace.removeWorktree>) => guarded(exclusive, () => workspace.removeWorktree(...args)),
+        removeWorktree: (...args: Parameters<typeof workspace.removeWorktree>) => guarded(exclusive, () => {
+          const slot = workspaceStore.listSlots(args[0]).find(item => item.id === args[1]);
+          if (slot) jobs.assertCheckoutIdle(slot.checkoutPath);
+          return workspace.removeWorktree(...args);
+        }),
         checkoutBranch: (...args: Parameters<typeof workspace.checkoutBranch>) => guarded(exclusive, () => workspace.checkoutBranch(...args)), listBranches: workspace.listBranches,
         syncBranches: (id: string) => guarded(exclusive, () => workspace.syncBranches(id)),
         gitOverview: workspace.gitOverview, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
@@ -1357,6 +1397,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           const snap = readStore.snapshot(threadId);
           if (snap?.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
           if (snap?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
+          jobs.assertIdle(threadId);
           const thread = await workspace.setBinding(threadId, binding, now());
           if (snap?.thread.projectId !== thread.projectId || snap.thread.worktreeId !== thread.worktreeId)
             invalidateReads([threadId]);
@@ -1371,12 +1412,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async settle(threadId: ThreadId) {
         await authorizeMutation(threadId);
+        jobs.assertIdle(threadId);
         const thread = workspaceStore.settle(threadId, now());
         await closeIdleSession(threadId);
         return thread;
       },
       async deleteThread(threadId: ThreadId) {
         await authorizeMutation(threadId);
+        jobs.assertIdle(threadId);
         return guarded(exclusive, async () => {
           await finishDeletion(threadId);
           return { threadId };
@@ -1384,6 +1427,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async archive(threadId: ThreadId) {
         await authorizeMutation(threadId);
+        jobs.assertIdle(threadId);
         const thread = workspaceStore.archive(threadId, now());
         await delegationKernel.cancelForThread(threadId, false);
         await closeIdleSession(threadId);

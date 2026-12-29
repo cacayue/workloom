@@ -109,7 +109,7 @@ export const createHostProgram = (
       const readAsAgent = bindAgentRunDetails(authorizeAgent, delegations.rootCollaborationEnabled,
         (reader, query) => queryFacts({ kind: "agent", reader }, query));
       const handler = createOrchestrationHandler({
-        sessions, board, store: delegations, facade: host.orchestration.facade, presets: host.presets,
+        sessions, board, jobs: host.jobs, previews: host.jobPreviews, store: delegations, facade: host.orchestration.facade, presets: host.presets,
         now: () => new Date().toISOString(), runDetails: readAsAgent,
       });
       const mcp = createMcpServer(sessions, handler);

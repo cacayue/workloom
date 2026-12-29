@@ -2,7 +2,7 @@ import { isAccessDenied } from "@/api/member-access";
 import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import type {
-  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
+  JobControl, BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
   InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
@@ -60,6 +60,8 @@ export async function checkedHistory<T extends { throughSeq: number }>(threadId:
 }
 
 export const threads = {
+  jobs: (threadId: string, signal: AbortSignal) => api.threads.jobs({ params: { threadId } }, { signal }),
+  controlJob: (threadId: string, body: JobControl) => api.threads.controlJob({ params: { threadId }, body }),
   async insights(body: ConversationInsightsQuery, signal: AbortSignal) {
     try {
       return await api.runDetails.insights({ body }, { signal });

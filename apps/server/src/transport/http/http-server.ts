@@ -51,7 +51,8 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
   const enrich = (thread: ThreadSummary) => ({ ...thread, ...host.threadCounts(thread.id) });
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService, queryRunDetails, measurement), {
+  const previews = new WorkspacePreviewRegistry();
+  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService, queryRunDetails, measurement, previews), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const instance = randomUUID();
@@ -61,7 +62,6 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
   const buildId = import.meta.filename.endsWith(".ts") ? "dev-" + instance :
     existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
   const launch = process.env.WORKLOOM_DEV_LAUNCH;
-  const previews = new WorkspacePreviewRegistry();
   const stopPreviews = host.subscribeReadInvalidations(ids => previews.invalidate(ids));
   yield* Effect.addFinalizer(() => Effect.sync(stopPreviews));
   const streams = new Set<ServerResponse>();
@@ -108,9 +108,9 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               res.writeHead(204).end();
               return;
             }
-            if (await serveWorkspacePreview(req, res, previews, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
+            if (await serveWorkspacePreview(req, res, previews, (id, root) => runtimeResponse(() => host.workspaceImageRoot(id, root)), session !== undefined)) return;
             guardLocalFilesystemRead(req);
-            const privateReads = /^\/api\/threads\/[^/]+\/history-import(?:\?|$)/.test(req.url ?? "") || ["/api/run-details/query", "/api/run-details/insights", "/api/usage", "/api/usage/trace"].includes(req.url?.split("?")[0] ?? "");
+            const privateReads = /^\/api\/threads\/[^/]+\/(?:history-import|jobs)(?:\?|$)/.test(req.url ?? "") || ["/api/run-details/query", "/api/run-details/insights", "/api/usage", "/api/usage/trace"].includes(req.url?.split("?")[0] ?? "");
             // An MCP credential never authenticates a local-user request.
             if (privateReads && session === undefined && req.headers.authorization !== undefined)
               throw new ORPCError("UNAUTHORIZED");

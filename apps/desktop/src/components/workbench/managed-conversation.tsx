@@ -581,6 +581,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     }
   }
   const workbench: DecisionProps = {
+    background: { enabled: active && !parentDenied && !!current && !current.archivedAt && !current.readOnly, running: !!parent?.thread.activeRun },
     parentId: threadId,
     parentRequests: currentRequests(stream, current),
     parentDecisions: parent?.requestDecisions,

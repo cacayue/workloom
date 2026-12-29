@@ -29,6 +29,15 @@ const runDetailsTool = {
 } as const;
 
 const sharedBoardTools = [
+  { name: "job_start", description: "Run a full-access background command in this thread. preview: http://127.0.0.1:port/path",
+    inputSchema: object({ name: string, command: string, args: { type: "array", items: string }, requestKey: string, preview: string }, ["name", "command", "args", "requestKey"]) },
+  { name: "job_list", description: "List this thread's background tasks.", inputSchema: object({}) },
+  ...["job_logs", "job_stop", "job_restart"].map(name => ({
+    name, description: name + " by task id in this thread.", inputSchema: object({ id: string }, ["id"]),
+  })),
+  { name: "preview_publish", description: "Save a built static directory with index.html. Optional route begins with ? or #.",
+    inputSchema: object({ name: string, directory: string, route: string }, ["name", "directory"]) },
+  { name: "preview_list", description: "List this thread's saved static previews.", inputSchema: object({}) },
   { name: "board_read", description: "Read {} for input IDs and directory, blockId for one body or after for changes. Replace blocks.", inputSchema: object({
     blockId: string, after: { type: "integer" },
   }) },

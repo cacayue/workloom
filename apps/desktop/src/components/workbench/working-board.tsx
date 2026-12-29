@@ -23,8 +23,9 @@ type BoardProps = SourceProps & {
   onRespondProposal?: RespondProposalFn | undefined;
 };
 
-export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> & {
-  board?: BoardProps;
+export function WorkingBoardWorkbench({ board, jobs, ...workbench }: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> & {
+  board?: BoardProps | undefined;
+  jobs?: ComponentProps<typeof DelegationWorkbench>["board"];
 }) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
@@ -37,18 +38,18 @@ export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentPro
     }
   }, [open]);
 
-  if (!board) return <DelegationWorkbench {...workbench} />;
+  if (!board) return <DelegationWorkbench {...workbench} {...(jobs && { board: jobs })} />;
   return <DelegationWorkbench {...workbench} board={{
-    close: () => setOpen(false),
-    entry: compact => <div className={compact ? "" : "border-b border-hairline p-2"}>
+    close: () => { setOpen(false); jobs?.close(); },
+    entry: compact => <><div className={compact ? "" : "border-b border-hairline p-2"}>
       <Button ref={trigger} id="board-open" size="sm" aria-expanded={open}
         className={compact ? "" : "h-8 w-full justify-start gap-2 text-[13px] text-primary"}
-        onClick={() => setOpen(true)}>
+        onClick={() => { jobs?.close(); setOpen(true); }}>
         <BookOpen aria-hidden="true" />{t(compact ? "boardShort" : "boardTitle")}
         {!compact && <ChevronRight aria-hidden="true" className="ml-auto size-3.5 text-secondary" />}
       </Button>
-    </div>,
-    panel: open && <BoardReader key={board.parentThreadId} {...board} members={workbench.members ?? []} onClose={() => { restore.current = true; setOpen(false); }} />,
+    </div>{jobs?.entry(compact)}</>,
+    panel: jobs?.panel || (open && <BoardReader key={board.parentThreadId} {...board} members={workbench.members ?? []} onClose={() => { restore.current = true; setOpen(false); }} />),
   }} />;
 }
 

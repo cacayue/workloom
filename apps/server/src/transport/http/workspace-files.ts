@@ -160,7 +160,6 @@ function buildPreviewDocumentCsp(token: string, desktop: boolean): string {
   const sources = [
     `http://127.0.0.1:*${prefix}`,
     `http://localhost:*${prefix}`,
-    `http://[::1]:*${prefix}`,
     ...(desktop ? [`workloom://app${prefix}`] : []),
   ].join(" ");
   return [
@@ -183,7 +182,7 @@ export async function serveWorkspacePreview(
   req: IncomingMessage,
   res: ServerResponse,
   previews: WorkspacePreviewRegistry,
-  workspaceRoot: (id: string) => Promise<string | undefined>,
+  workspaceRoot: (id: string, root: string) => Promise<string | undefined>,
   desktop = false,
 ) {
   const pathname = req.url?.split("?")[0] ?? "";
@@ -200,7 +199,7 @@ export async function serveWorkspacePreview(
   const token = match[1]!;
   const entry = previews.resolve(token);
   if (!entry) return send(404, { code: "NOT_FOUND", message: "预览会话已失效" });
-  const currentRoot = await workspaceRoot(entry.threadId).catch(error => {
+  const currentRoot = await workspaceRoot(entry.threadId, entry.root).catch(error => {
     previews.revoke(token);
     throw error;
   });
