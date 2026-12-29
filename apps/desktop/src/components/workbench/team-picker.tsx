@@ -107,7 +107,7 @@ export function TeamDefaultRow({ project, global, value, update, crews }: {
 }) {
   const { t } = useTranslation("workbench");
   const available = crews.filter(item => project || !item.projectId);
-  const inherited = global ? available.find(item => item.id === global && !item.projectId && !item.invalidPresetIds?.length)?.name ?? t("teamMissing") : t("teamOff");
+  const inherited = global ? available.find(item => item.id === global && !item.invalidPresetIds?.length)?.name ?? t("teamMissing") : t("teamOff");
   const missing = value && !available.some(item => item.id === value);
   return <div className="grid items-center gap-2 py-3 sm:grid-cols-2">
     <div className="grid gap-1">
