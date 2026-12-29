@@ -19,7 +19,7 @@
 | `workloom-frontend` | 桌面接线、微调、审查与排障。新布局先走设计。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Host 服务、协议、持久化、执行器与协作的实现审查排障。桌面状态归前端。 | [入口](workloom/workloom-host/SKILL.md) |
 | `workloom-test` | 仅明确获准的核心包或治理 4B 测试与协议回放。桌面仅 4A。 | [入口](workloom/workloom-test/SKILL.md) |
-| `workloom-ui-design` | 对已确认需求制作同构页面 Story，停在人工签字。签字后接线用前端。 | [入口](workloom/workloom-ui-design/SKILL.md) |
+| `workloom-ui-design` | 在 Storybook 中用真实组件探索已确认需求、比较方案并制作同构页面 Story，停在人工签字。签字后接线用前端。 | [入口](workloom/workloom-ui-design/SKILL.md) |
 
 ## tools
 
