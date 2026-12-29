@@ -87,6 +87,18 @@
       opacity: 1;
     }
 
+    &.workspace-run-actions {
+      max-height: var(--available-height);
+      overflow-y: auto;
+      scroll-padding-block: 8px;
+
+      /* One scrollport for summary actions and expanded diagnostics. */
+      & details {
+        max-height: none;
+        overflow: visible;
+      }
+    }
+
     & .workspace-team-options {
       grid-template-columns: minmax(0, 1fr);
     }

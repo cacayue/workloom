@@ -1,9 +1,9 @@
-import { MaterialPortal } from "@/components/ui/material-portal";
+import { MaterialPortal, WorkspaceMaterial } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
 import type { AgentPresetSummary, Crew, CrewSummary } from "@workloom/contracts";
 import { Check, ChevronDown, Plus, RotateCcw, Settings2, UserRound, Users } from "lucide-react";
-import { useState } from "react";
+import { useContext, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -30,6 +30,9 @@ export function TeamPicker({ crews, projectId, current, defaults, onChoose, onMa
   retry: () => void;
 }) {
   const { t } = useTranslation("workbench");
+  // A sideways tooltip can flip vertically. Keep it outside the entire list.
+  const workspace = useContext(WorkspaceMaterial);
+  const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(initialOpen);
   const members = useQuery({
     queryKey: ["execution-presets", "members", projectId],
@@ -58,7 +61,7 @@ export function TeamPicker({ crews, projectId, current, defaults, onChoose, onMa
       </Popover.Trigger>
       <MaterialPortal as={Popover.Portal}>
         <Popover.Positioner side="top" align="start" sideOffset={6} className="z-10">
-          <Popover.Popup className="workspace-popup max-h-[var(--available-height)] w-[min(344px,92vw)] overflow-y-auto rounded-xl border border-hairline bg-elevated p-2 text-sm text-primary shadow-popover">
+          <Popover.Popup ref={menu} className="workspace-popup max-h-[var(--available-height)] w-[min(344px,92vw)] overflow-y-auto rounded-xl border border-hairline bg-elevated p-2 text-sm text-primary shadow-popover">
             <Popover.Title className="px-2.5 py-1 text-xs font-semibold text-primary">{t("teamCurrent")}</Popover.Title>
             {status === "error" ? <Button variant="outline" onClick={retry}>{t("teamRetry")}</Button>
               : status === "loading" ? <output className="block p-3 text-secondary">{t("teamLoading")}</output> : <>
@@ -69,7 +72,7 @@ export function TeamPicker({ crews, projectId, current, defaults, onChoose, onMa
                     <UserRound className="size-4 text-secondary"/>{t("teamNone")}{current === null && <Check className="ml-auto size-4"/>}
                   </Button>
                   {crews.map(item => (
-                    <TeamOption key={item.id} item={item} selected={current === item.id}
+                    <TeamOption key={item.id} item={item} anchor={workspace ? menu : undefined} selected={current === item.id}
                       roleIds={groups.get(item.id)} names={names}
                       membersUnavailable={members.isError || !!members.data || !!teams}
                       onChoose={() => choose(item.id)}/>
@@ -93,8 +96,9 @@ export function TeamPicker({ crews, projectId, current, defaults, onChoose, onMa
   );
 }
 
-function TeamOption({ item, selected, roleIds, names, membersUnavailable, onChoose }: {
+function TeamOption({ item, anchor, selected, roleIds, names, membersUnavailable, onChoose }: {
   item: CrewSummary;
+  anchor: RefObject<HTMLDivElement | null> | undefined;
   selected: boolean;
   roleIds: readonly string[] | undefined;
   names: ReadonlyMap<string, string>;
@@ -104,12 +108,14 @@ function TeamOption({ item, selected, roleIds, names, membersUnavailable, onChoo
   const { t } = useTranslation("workbench");
   const invalid = !!item.invalidPresetIds?.length;
   return (
-    <Tooltip disabled={invalid} content={
-      <span className="grid max-w-[min(280px,80vw)] gap-1 py-1 [overflow-wrap:anywhere]">
-        {roleIds?.map(id => <span key={id}>{names.get(id) ?? t("teamMissingRole")}</span>)
-          ?? t(membersUnavailable ? "teamMembersError" : "teamLoading")}
-      </span>
-    }>
+    <Tooltip disabled={invalid}
+      positioning={anchor ? { anchor, collisionAvoidance: { fallbackAxisSide: "start" } } : undefined}
+      content={
+        <span className="grid max-w-[min(280px,80vw)] gap-1 py-1 [overflow-wrap:anywhere]">
+          {roleIds?.map(id => <span key={id}>{names.get(id) ?? t("teamMissingRole")}</span>)
+            ?? t(membersUnavailable ? "teamMembersError" : "teamLoading")}
+        </span>
+      }>
       <Button variant="ghost" aria-pressed={selected}
         className="h-auto w-full flex-col items-stretch gap-1 rounded-lg px-2.5 py-2 text-left text-primary aria-pressed:bg-signal-soft"
         disabled={invalid} onClick={onChoose}>

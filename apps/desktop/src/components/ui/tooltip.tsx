@@ -82,6 +82,7 @@ export interface TooltipProps {
   readonly children: ReactElement;
   readonly content: ReactNode;
   readonly shortcut?: string | undefined;
+  readonly positioning?: Pick<Base.Positioner.Props, "anchor" | "collisionAvoidance"> | undefined;
   readonly side?: "left" | "right" | "bottom" | "top" | undefined;
   readonly align?: "start" | "center" | "end" | undefined;
   readonly sideOffset?: number | undefined;
@@ -94,6 +95,7 @@ export function Tooltip({
   children,
   content,
   shortcut,
+  positioning,
   side = "right",
   align = "center",
   sideOffset = 8,
@@ -121,6 +123,7 @@ export function Tooltip({
       <Base.Trigger render={children} />
       <MaterialPortal as={Base.Portal}>
         <Base.Positioner
+          {...positioning}
           side={side}
           align={align}
           sideOffset={sideOffset}
