@@ -1,4 +1,5 @@
 import type { ThreadToolCall } from "@workloom/contracts";
+import { isDeepStrictEqual } from "node:util";
 import { execFile } from "node:child_process";
 import { lstat, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -35,7 +36,7 @@ export async function rewindFiles(root: string, threadId: string, ids: string[],
     try {
       const env = { ...baseGitEnv(process.env), GIT_INDEX_FILE: resolve(temp, "index"), GIT_LITERAL_PATHSPECS: "1" };
       const run = (args: string[]) => promisify(execFile)("git",
-        ["-C", root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
+        ["-C", root, "-c", "core.fileMode=true", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
         { env, timeout: 10000 });
       await run(["read-tree", after]);
       if ((await run([...diff, "--name-only", after, "--", ...files])).stdout) return false;
@@ -62,23 +63,37 @@ export async function rewindFiles(root: string, threadId: string, ids: string[],
     restore: async () => await unchanged() && await apply(false) };
 }
 
-function matchesEdits(patch: string, calls: readonly ThreadToolCall[]) {
-  const changes = patch.slice(patch.indexOf("@@")).split("\n").filter(line => /^[+-]/.test(line));
-  if (!changes.length || !patch.includes("@@")) return false;
-  const evidence = new Map<string, number>();
-  for (const { detail } of calls) {
-    if (!detail?.diff || detail.files?.length !== 1) continue;
-    const kind = detail.files[0]?.kind;
-    const prefix = kind === "add" ? "+" : kind === "delete" ? "-" : "";
-    for (const line of detail.diff.split("\n")) {
-      const key = prefix + line;
-      evidence.set(key, (evidence.get(key) ?? 0) + 1);
+// Compare absolute old/new line positions as well as content. A matching pair
+// of +/- lines elsewhere in the same file is not evidence of a provider edit.
+function positionedChanges(diff: string) {
+  const changes: Array<[number, string]> = [];
+  let oldLine = 0, newLine = 0, inHunk = false;
+  for (const line of diff.split("\n")) {
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (header) {
+      oldLine = Number(header[1]);
+      newLine = Number(header[2]);
+      inHunk = true;
+    } else if (inHunk) {
+      if (line.startsWith("-")) changes.push([oldLine++, line]);
+      else if (line.startsWith("+")) changes.push([newLine++, line]);
+      else if (line.startsWith(" ")) { oldLine++; newLine++; }
+      else if (line !== "") return [];
     }
   }
-  return changes.every(line => {
-    const count = evidence.get(line) ?? 0;
-    if (!count) return false;
-    evidence.set(line, count - 1);
-    return true;
-  });
+  return changes;
+}
+
+function matchesEdits(patch: string, calls: readonly ThreadToolCall[]) {
+  // Provider text patches do not establish ownership of mode or type changes.
+  if (/^(?:old mode|new mode|(?:new|deleted) file mode (?!100644))/m.test(patch)) return false;
+  const detail = calls[0]?.detail;
+  if (calls.length !== 1 || !detail?.diff || detail.files?.length !== 1) return false;
+  const kind = detail.files[0]?.kind;
+  const changes = positionedChanges(patch);
+  if (!changes.length) return false;
+  if (kind === "modify") return isDeepStrictEqual(changes, positionedChanges(detail.diff));
+  if (kind !== "add" && kind !== "delete") return false;
+  if (!patch.includes(kind === "add" ? "\nnew file mode " : "\ndeleted file mode ")) return false;
+  return changes.map(([, line]) => line.slice(1) + "\n").join("") === detail.diff;
 }
