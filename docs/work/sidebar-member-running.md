@@ -11,6 +11,6 @@ ref: https://github.com/cacayue/workloom/issues/740
 ## 执行步骤（Tasks）
 - 复用父摘要活跃成员数，检查分组、筛选与状态。
 ## 验收证据
-原例：成员运行 8 分 44 秒，侧栏分组只判断主运行。待真实派发复验。
+原例：成员运行 8 分 44 秒，侧栏分组只判断主运行。
 
-check:fast 通过。Chrome 离屏加载真实 SidebarThreadItem，输入成员数 2 → 1 → 0，成员文案随之更新并恢复空闲；主运行 queued / running 分类保持。真实 Host 派发、筛选及刷新待验。
+check:fast 通过。Chrome 离屏加载真实 SidebarThreadItem，输入成员数 2 → 1 → 0，成员文案随之更新并恢复空闲；主运行 queued / running 分类保持。0489903c 独立验收：真实隔离 Host 派发、筛选、刷新、结束移出通过；默认宽度悬停时父标题宽度为 0 px，退回。快捷操作出现时改用成员计数，待复验。

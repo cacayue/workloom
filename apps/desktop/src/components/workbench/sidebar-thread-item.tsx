@@ -32,6 +32,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
     setActionLines(titleRef.current.offsetHeight > 18 ? 2 : 1);
   }
   const running = thread.activeDelegationCount ?? 0;
+  const memberLabel = !thread.activeRun && running > 0 ? t("membersExecuting", { count: running }) : null;
   const decisions = thread.pendingRequestCount ?? 0;
   const { icon: Icon, ink, text } = indicators[state];
   const held = state === "working" && !!heldRunId(thread);
@@ -60,10 +61,16 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
         <span ref={titleRef} data-i18n-preserve className={cn("min-w-0 flex-1 text-[13px]/[18px] [overflow-wrap:anywhere]",
           actionLines === 1 ? "truncate" : "line-clamp-2", active && "font-semibold")}>{showProject && projectHint &&
             <span className="text-secondary">{projectHint} · </span>}{thread.title}</span>
-        {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>{thread.activeRun ? `↳${running}` : t("membersExecuting", { count: running })}</span>}
+        {running > 0 && (
+          <span className="shrink-0 text-xs text-secondary" title={memberLabel ?? undefined}
+            aria-label={memberLabel ?? t("delegationRunningCount", { count: running })}>
+            {memberLabel && !actionLines && <span className="[@media(hover:none)]:hidden">{memberLabel}</span>}
+            <span className={memberLabel && !actionLines ? "hidden [@media(hover:none)]:inline" : undefined}>↳{running}</span>
+          </span>
+        )}
         {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
         <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{held ? <Pause className="size-3.5 text-amber" aria-hidden /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
-        {quickActions && <span hidden={!!actionLines} className="shrink-0 [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
+        {quickActions && !memberLabel && <span hidden={!!actionLines} className="shrink-0 [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}
       </button>
       {quickActions && <div className={cn(
         "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
