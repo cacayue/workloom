@@ -9,6 +9,16 @@
     color-mix(in srgb, var(--bg-canvas) 80%, transparent));
   --workspace-filter: blur(22px) saturate(1.12);
 
+  /* Keep the project hue, but don't stack a translucent tint on selected rows. */
+  & .workspace-project-badge {
+    background-color: color-mix(in srgb, currentColor 10%, var(--bg-surface));
+  }
+
+  & .workspace-lifecycle:disabled {
+    opacity: 1;
+    color: var(--text-muted);
+  }
+
   &.workspace-ambient {
     background:
       radial-gradient(ellipse at 0 100%, var(--accent-amber-soft), transparent 46%),
@@ -81,9 +91,16 @@
       color-mix(in srgb, var(--bg-elevated) 72%, transparent));
   --workspace-filter: blur(28px) saturate(1.25);
 
-  /* The ambient gradient is brighter than the original solid sidebar. */
-  & .workspace-sidebar {
+  /* Resolve against the theme before rebinding ink on translucent surfaces. */
+  --workspace-secondary: color-mix(in srgb, var(--text-secondary) 82%, var(--text-primary));
+  --workspace-warning: color-mix(in srgb, var(--accent-amber) 75%, var(--text-primary));
+  --workspace-error: color-mix(in srgb, var(--accent-danger) 75%, var(--text-primary));
+
+  & .workspace-sidebar, & .workspace-composer {
+    --text-secondary: var(--workspace-secondary);
     --text-muted: var(--text-secondary);
+    --accent-amber: var(--workspace-warning);
+    --accent-danger: var(--workspace-error);
   }
 
   &.workspace-ambient {
