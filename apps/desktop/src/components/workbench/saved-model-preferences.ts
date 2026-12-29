@@ -24,6 +24,7 @@ export function savedModelPreferences(
   }
   for (const [id, p] of Object.entries(overrides)) {
     values["project:" + id] = p.defaultModelSelection ?? null;
+    modes[id + ":base"] = p.defaultBaseBranch ?? "";
     modes[id + ":env"] = p.defaultThreadEnvMode ?? "";
     modes[id + ":mode"] = p.defaultRuntimeMode ?? "";
   }
@@ -97,7 +98,10 @@ export function savedModelPreferences(
     mode(key, v) {
       const id = key.slice(0, key.lastIndexOf(":"));
       const project = { ...overrides[id] };
-      if (key.endsWith(":env")) project.defaultThreadEnvMode = (v as ThreadEnvMode) || null;
+      if (key.endsWith(":base")) {
+        if (v) project.defaultBaseBranch = v;
+        else delete project.defaultBaseBranch;
+      } else if (key.endsWith(":env")) project.defaultThreadEnvMode = (v as ThreadEnvMode) || null;
       else if (v) project.defaultRuntimeMode = v as RuntimeMode;
       else delete project.defaultRuntimeMode;
 

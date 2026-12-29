@@ -22,12 +22,13 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
   const branches = useQuery({ ...apiQuery.projects.syncBranches.queryOptions({ input: { params } }),
     enabled: enabled && !!project.repositoryIdentity && (directoryOpen || !deferBranches) });
   const settings = useThreadSettings();
+  const preferredBase = settings?.projectOverrides[projectId]?.defaultBaseBranch ?? overview.data?.defaultBranch ?? overview.data?.branch;
   useEffect(() => {
     if (!draft || draft.phase !== "editing" || draft.environmentInitialized || draft.isolateInWorktree || !settings || !project || !overview.data) return;
-    const isolated = !draft.binding.worktreeId && overview.data.isGit && !!overview.data.branch &&
+    const isolated = !draft.binding.worktreeId && overview.data.isGit && !!preferredBase &&
       (settings.projectOverrides[projectId]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree";
-    editDraft(draft.id, { environmentInitialized: true, isolateInWorktree: isolated, isolateBaseBranch: isolated ? overview.data.branch : null });
-  }, [draft, settings, project, projectId, overview.data]);
+    editDraft(draft.id, { environmentInitialized: true, isolateInWorktree: isolated, isolateBaseBranch: isolated ? preferredBase : null });
+  }, [draft, preferredBase, settings, project, projectId, overview.data]);
   const slots = useQuery({ ...slotsQuery(projectId), ...poll });
   async function refresh(targetProjectId = projectId) {
     const input = { params: { projectId: targetProjectId } };
@@ -47,7 +48,7 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
     bindOnly: !draft,
     rootUnavailable: [overview.error, branches.error].some(isWorkspaceUnavailable),
     projectGit: overview.data ?? { isGit: !!project?.repositoryIdentity, head: null, branch: null, dirty: false },
-    branches: branches.data?.items ?? [], isolateInWorktree: !!draft?.isolateInWorktree, isolateBaseBranch: draft?.isolateBaseBranch ?? null,
+    branches: branches.data?.items ?? [], isolateInWorktree: !!draft?.isolateInWorktree, isolateBaseBranch: draft?.isolateBaseBranch ?? preferredBase ?? null,
     loading: branches.isFetching || checkout.isPending, error: error ? formatApiFailure(error, t) : undefined,
     onOpenChange: setDirectoryOpen,
     onSetIsolate: (isolated: boolean, base?: string) => {

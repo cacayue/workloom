@@ -23,6 +23,9 @@ import { SettingsSelect } from "@/components/ui/settings-control-rows";
 import { ProjectWorktreesSection } from "./project-worktrees-section";
 import type { WorkspaceProjectAsset } from "./settings-types";
 
+import { useQuery } from "@tanstack/react-query";
+import { apiQuery } from "@/api/orpc-client";
+
 const INHERIT_OVERRIDE_VALUE = "__inherit__";
 
 export function SelectedProjectPanel({
@@ -65,7 +68,15 @@ export function SelectedProjectPanel({
 
   const [editing, setEditing] = useState(false);
   const customModel = !!values["project:" + asset.project.id];
+  const baseKey = asset.project.id + ":base";
+  const base = modes[baseKey];
+  const branches = useQuery({
+    ...apiQuery.projects.listBranches.queryOptions({ input: { params: { projectId: asset.project.id } } }),
+    enabled: !!asset.project.repositoryIdentity && !archived,
+  });
+  const names = branches.data?.items.map(item => item.name) ?? [];
   const count = [
+    base,
     customModel,
     teams?.projects[asset.project.id] !== undefined,
     modes[asset.project.id + ":env"],
@@ -236,6 +247,22 @@ export function SelectedProjectPanel({
               />
             );
           })}
+          {asset.project.repositoryIdentity && (
+            <SettingsSelectRow
+              className="py-3"
+              title={t("settings:workspaceBaseBranch")}
+              description={branches.isError ? t("workbench:projectsReadFailed") : base && branches.data && !names.includes(base) ? t("settings:workspaceBaseMissing") : undefined}
+              value={base || ":auto"}
+              isModified={!!base && !archived}
+              resetLabel={t("settings:workspaceBaseAuto")}
+              onReset={() => mode(baseKey, "")}
+              onValueChange={value => mode(baseKey, value === ":auto" ? "" : value)}
+              options={[
+                { value: ":auto", label: t("settings:workspaceBaseAuto") },
+                ...[...new Set(base ? [base, ...names] : names)].map(name => ({ value: name, label: name, disabled: !names.includes(name) })),
+              ]}
+            />
+          )}
         </fieldset>
         <details className="settings-disclosure py-3">
           <summary className="settings-fold px-0 text-page-title">
