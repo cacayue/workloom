@@ -11,7 +11,7 @@ async function loginPath(inherited: string) {
   if (!shell || !/^\/(?:usr\/)?bin\/(?:bash|sh|zsh|fish)$/.test(shell)) return "";
   try {
     // Only ask for PATH. Profile output and other login environment values are not imported.
-    const { stdout } = await exec(shell, ["-lc", "/usr/bin/printf '\\0%s\\0' \"$(/usr/bin/printenv PATH)\""], {
+    const { stdout } = await exec(shell, ["-ilc", "/usr/bin/printf '\\0%s\\0' \"$(/usr/bin/printenv PATH)\""], {
       cwd: homedir(), timeout: 1800, maxBuffer: 64 * 1024, killSignal: "SIGKILL",
       env: { HOME: homedir(), USER: process.env.USER, LOGNAME: process.env.LOGNAME, PATH: inherited, SHELL: shell, TERM: "dumb" },
     });
@@ -28,19 +28,21 @@ export async function desktopEnvironment(home: string) {
   function paths(path: string) {
     return path.split(delimiter).filter(dir => isAbsolute(dir) && !(bundle && (dir === bundle || dir.startsWith(bundle + "/"))));
   }
-  const dirs = new Set(paths(env.PATH ?? "/usr/bin:/bin"));
+  const inherited = paths(env.PATH ?? "/usr/bin:/bin");
+  // Keep explicit launcher overrides first, but let shell toolchains precede system binaries.
+  const login = paths(await loginPath(inherited.join(delimiter)));
+  const system = inherited.findIndex(dir => dir === "/usr/bin" || dir === "/bin" || dir === "/usr/local/bin");
+  const split = system < 0 ? inherited.length : system;
+  const dirs = new Set([...inherited.slice(0, split), ...login, ...inherited.slice(split)]);
   function installed(name: string) {
     for (const dir of dirs) {
       const file = join(dir, name);
       try {
         accessSync(file, constants.X_OK);
         if (statSync(file).isFile()) return true;
-      } catch { /* Keep searching the inherited PATH before the login PATH. */ }
+      } catch { /* Continue searching PATH. */ }
     }
     return false;
-  }
-  if (!["git", "codex", "pi", "agy"].every(installed)) {
-    for (const dir of paths(await loginPath([...dirs].join(delimiter)))) dirs.add(dir);
   }
   if (bundle) {
     for (const key of ["LD_LIBRARY_PATH", "XDG_DATA_DIRS"]) if (env[key]) env[key] = paths(env[key]).join(delimiter);
