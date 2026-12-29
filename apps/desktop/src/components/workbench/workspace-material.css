@@ -81,6 +81,11 @@
       color-mix(in srgb, var(--bg-elevated) 72%, transparent));
   --workspace-filter: blur(28px) saturate(1.25);
 
+  /* The ambient gradient is brighter than the original solid sidebar. */
+  & .workspace-sidebar {
+    --text-muted: var(--text-secondary);
+  }
+
   &.workspace-ambient {
     background:
       radial-gradient(ellipse 50% 40% at 36% 112%, color-mix(in srgb, var(--accent-amber) 38%, transparent), transparent),
