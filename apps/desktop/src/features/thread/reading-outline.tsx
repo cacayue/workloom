@@ -92,7 +92,7 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
       </div>
       {open ? (
         <nav aria-label={t("streamTurns")} className={cn("absolute w-56 text-xs",
-          overlay ? "left-0 top-9 rounded-lg border border-hairline bg-surface p-2 shadow-popover" : "pointer-events-none right-0 top-0")}>
+          overlay ? "workspace-popup left-0 top-9 rounded-lg border border-hairline bg-surface p-2 shadow-popover" : "pointer-events-none right-0 top-0")}>
           <div className={cn("flex h-8 items-center px-3 font-medium text-muted", !overlay && "mr-8")}>{t("readingOutline")}</div>
           <div className="pointer-events-auto mt-1 max-h-[min(52vh,440px)] space-y-0.5 overflow-y-auto">
             {turns.map(turn => {

@@ -100,7 +100,7 @@ function ThreadJobs({ threadId, jobs, refresh, execute, snapshots, snapshot, liv
       </div>
     </section>;
   }
-  const panel = page && <section aria-label={t("jobsDetails")} className="flex h-full flex-col bg-canvas text-sm text-primary">
+  const panel = page && <section aria-label={t("jobsDetails")} className="workspace-inspector flex h-full flex-col bg-canvas text-sm text-primary">
     <header className="flex min-h-10 items-center gap-2 border-b border-hairline px-3">
       {page !== "list" && page !== "snapshot" && <Button size="iconSm" aria-label={t("jobsBack")} disabled={busy} onClick={() => navigate("list")}><ArrowLeft /></Button>}
       <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 truncate font-medium outline-none">
