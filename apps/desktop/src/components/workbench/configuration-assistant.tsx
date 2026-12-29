@@ -49,11 +49,11 @@ export function useAssistantDraft(initial = "") {
   return { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval, reset };
 }
 
-export function ConfigurationAssistant({ suspended, requestScope, session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+export function ConfigurationAssistant({ source, suspended, requestScope, session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
   suspended?: boolean;
   requestScope?: string;
   session?: ReturnType<typeof useAssistantDraft> | undefined;
-  embedded?: boolean; children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
+  source?: ReactNode; embedded?: boolean; children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
   write: (patch: Patch) => void; ask: (message: string, snapshot: Fields, signal: AbortSignal, references: Reference[]) => Promise<Reply>;
   presets: ComposerPresetMentionCandidate[]; crews: ComposerCrewMentionCandidate[]; skills: readonly ComposerSkillCandidate[];
   exit: () => void; history: Turn[]; record: (turn: Turn) => void;
@@ -67,7 +67,8 @@ export function ConfigurationAssistant({ suspended, requestScope, session, child
   }
   const local = useAssistantDraft(initial);
   const { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval } = session ?? local;
-  const [open, show] = useState(expanded);
+  const crew = draft.selectedIds !== undefined;
+  const [open, show] = useState(() => expanded && (!crew || window.matchMedia("(min-width: 1024px)").matches));
   const [pending, wait] = useState("");
   useExitPart("assistant", { dirty: Boolean(input || pending || history.length), pending: Boolean(pending) });
   const [failure, fail] = useState("");
@@ -151,15 +152,16 @@ export function ConfigurationAssistant({ suspended, requestScope, session, child
   }, [open, exit, embedded, suspended]);
   return <div data-configuration={embedded || undefined} className={embedded ? "flex min-h-0 flex-1 flex-col text-sm" : "grid h-dvh place-items-center bg-subtle p-2 text-sm text-primary"}>
     <section className={embedded ? "flex min-h-0 flex-1 flex-col" : "flex h-full max-h-[760px] w-full min-w-0 max-w-[1100px] flex-col overflow-hidden rounded-xl border border-hairline bg-surface"}>
-      <header className="flex items-center justify-between border-b border-hairline px-5 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-1 border-b border-hairline px-3 py-3 sm:px-5">
         {embedded ? <Button size="sm" variant="ghost" onClick={exit}>← {title}</Button> : <h1 className="font-semibold">{title}</h1>}
+        {crew && source && <div className="ml-auto">{source}</div>}
         <Button ref={button} size="sm" variant="outline" aria-expanded={open} onClick={() => open ? close() : show(true)}>
-          <Sparkles className="size-4" />{open ? <><span className="hidden md:inline">{t("assistCollapse")}</span><span className="md:hidden">{t("assistBack")}</span></> : t("assistTitle")}
+          <Sparkles className="size-4" />{open ? <><span className={crew ? "hidden lg:inline" : "hidden md:inline"}>{t("assistCollapse")}</span><span className={crew ? "lg:hidden" : "md:hidden"}>{t("assistBack")}</span></> : t("assistTitle")}
         </Button>
       </header>
       <div className="flex min-h-0 flex-1">
-        <div className={open ? "hidden min-w-0 flex-1 flex-col md:flex" : "flex min-w-0 flex-1 flex-col"}>{children}</div>
-        {open && <aside aria-label={t("assistTitle")} className="flex min-h-0 w-full flex-col border-hairline md:w-2/5 md:border-l">
+        <div className={open ? crew ? "hidden min-w-0 flex-1 flex-col lg:flex" : "hidden min-w-0 flex-1 flex-col md:flex" : "flex min-w-0 flex-1 flex-col"}>{!crew && source}{children}</div>
+        {open && <aside aria-label={t("assistTitle")} className={crew ? "flex min-h-0 w-full flex-col border-hairline bg-canvas lg:w-[350px] lg:border-l" : "flex min-h-0 w-full flex-col border-hairline md:w-2/5 md:border-l"}>
           <div ref={log} className="flex-1 space-y-4 overflow-y-auto p-5 leading-relaxed wrap-anywhere" aria-live="polite">
             <h2 className="flex items-center gap-2 font-medium"><Sparkles className="size-4 text-accent" />{t("assistTitle")}</h2>
             {!history.length && !pending && <p className="text-secondary">{t("assistIntro")}</p>}

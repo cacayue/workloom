@@ -63,7 +63,11 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
   }
   const renderAssistant: AssistantRenderer = (editor, fields, write, selection) => <>
     {protect && <DraftObserver key={team ? "crew" : "preset"} report={(name, changed) => { current.current = { name, changed }; }} fields={fields} selection={selection} />}
-    <ConfigurationAssistant suspended={reading}
+    <ConfigurationAssistant
+      source={consult && <ConfigurationSource nested={nested} reading={reading} read={read}>
+        <SourceText source={sourceRound(STORY_PROJECTS[0]!.name)} term="" />
+      </ConfigurationSource>}
+      suspended={reading}
     title={team ? "新建 Crew" : copy ? "复制预设" : create ? "新建预设" : "编辑预设"}
     expanded={team || create || failure} draft={fields} write={write} exit={leave}
     history={nested ? child : history} record={turn => (nested ? reply : record)(prev => [...prev, turn])}
@@ -84,7 +88,7 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
         suggest("创建问题复现预设。");
         const ids = presets.filter(p => ["架构审校", "界面核验"].includes(p.name)).map(p => p.id);
         return { patch: { name: "交付验收组", description: "核对架构契约和界面体验", selectedIds: [...new Set([...(snapshot.selectedIds ?? []), ...ids])] },
-          note: (ids.length ? "架构审校核对契约，界面核验检查体验。" : "") + "可在成员下方新建复现预设。单独保存后，取消 Crew 仍会保留该预设。" };
+          note: (ids.length ? "架构审校核对契约，界面核验检查体验。" : "") + "可在成员区新建复现预设。单独保存后，取消 Crew 仍会保留该预设。" };
       }
       const skill = STORY_SKILLS.find(item => message.includes("$" + item.name));
       if (skill && snapshot.skills && !snapshot.skills.some(item => item.name === skill.name)) {
@@ -94,9 +98,6 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
       if (create && !copy) return { patch: { name: "问题复现", description: "复现缺陷并记录证据", prompt: "记录环境、操作步骤、预期与实际结果。" + (message === "同时给出方案" ? "给出修复建议。" : "") } };
       return { patch: { prompt: "先列出契约差异，再给出复现步骤、影响范围和证据。不要改动代码。" } };
     }}>
-      {consult && <ConfigurationSource nested={nested} reading={reading} read={read}>
-        <SourceText source={sourceRound(STORY_PROJECTS[0]!.name)} term="" />
-      </ConfigurationSource>}
       {nested && protect && <p className="px-5 pt-3 text-xs text-secondary">即使不保存小组，单独保存的预设也会保留。</p>}
       {editor}
     </ConfigurationAssistant>
