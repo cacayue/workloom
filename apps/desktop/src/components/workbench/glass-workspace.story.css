@@ -1,0 +1,128 @@
+/* Base UI portals are siblings of the Story root, including nested select menus. */
+body:has(.glass-workspace) {
+  --glass-edge: inset 0 1px 1px var(--border-specular), inset 1px 0 light-dark(#ffffff80, var(--border-specular));
+  --glass-light: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  --glass-shade: color-mix(in srgb, var(--bg-canvas) 80%, transparent);
+  --glass-shadow: color-mix(in srgb, var(--text-secondary) 14%, transparent);
+}
+
+[data-theme="dark"] body:has(.glass-workspace) {
+  --glass-light: color-mix(in srgb, var(--bg-hover) 82%, transparent);
+  --glass-shade: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+  --glass-edge: inset 0 1px 0 #fff8e938, inset 1px 0 var(--border-specular), inset 0 -1px #ffffff0a;
+  --glass-shadow: var(--border-recessed);
+
+  & .paper-scale {
+    background:
+      radial-gradient(ellipse 50% 40% at 36% 112%, color-mix(in srgb, var(--accent-amber) 38%, transparent), transparent),
+      radial-gradient(ellipse at 95% 100%, var(--border-strong), transparent 48%),
+      linear-gradient(135deg, var(--border-strong), var(--bg-surface) 35%, var(--bg-canvas));
+  }
+
+  & :is(.rounded-composer, .shadow-popover:is([role], [data-side], search, section)) {
+    border-color: var(--border-specular);
+    background:
+      linear-gradient(125deg, #fff8e91a, transparent 38%, #fff8e908 78%, transparent),
+      linear-gradient(115deg, var(--glass-light), var(--glass-shade));
+    backdrop-filter: blur(28px) saturate(1.25);
+  }
+
+  & .rounded-composer:focus-within {
+    border-color: var(--text-muted);
+  }
+
+  & .shadow-popover.fixed[role="dialog"] {
+    background: linear-gradient(120deg, var(--border-strong), var(--glass-light) 32%, var(--glass-shade));
+  }
+}
+
+.glass-workspace .paper-scale {
+  background:
+    radial-gradient(ellipse at 0 100%, var(--accent-amber-soft), transparent 46%),
+    radial-gradient(ellipse at 100% 95%, var(--border-hairline), transparent 50%),
+    linear-gradient(130deg, var(--bg-hover), var(--bg-surface) 53%, var(--bg-canvas));
+}
+
+.glass-workspace .paper-scale nav.w-11,
+.glass-workspace #thread-sidebar {
+  border: 0;
+  background: light-dark(#ffffff35, transparent);
+}
+
+.glass-workspace #thread-sidebar {
+  padding-inline: 6px;
+}
+
+.glass-workspace #thread-sidebar button[aria-current],
+.glass-workspace nav button[aria-current] {
+  border-radius: 10px;
+  background: light-dark(#ffffffbf, var(--bg-active));
+}
+
+.glass-workspace .paper-scale > .isolate {
+  border-left: 1px solid var(--border-hairline);
+  background: radial-gradient(ellipse at center, light-dark(#ffffffed, var(--bg-canvas)), light-dark(#ffffff60, #12111045));
+}
+
+/* Keep ink on the reading pane, without stacking opaque shell backgrounds. */
+.glass-workspace .paper-scale > .isolate header.bg-surface,
+.glass-workspace main,
+.glass-workspace main > .bg-surface,
+.glass-workspace main header.bg-canvas,
+.glass-workspace main .bg-canvas:has(.rounded-composer) {
+  background: transparent;
+}
+
+.glass-workspace .paper-scale .rounded-composer,
+body:has(.glass-workspace) .shadow-popover:is([role], [data-side], search, section) {
+  border: 1px solid var(--border-hairline);
+  border-radius: 18px;
+  background: linear-gradient(115deg, light-dark(#ffffffc2, var(--bg-hover)), var(--glass-light) 52%, var(--glass-shade));
+  backdrop-filter: blur(22px) saturate(1.12);
+  box-shadow: var(--glass-edge), 0 7px 24px var(--glass-shadow);
+}
+
+.glass-workspace .paper-scale .rounded-composer:focus-within {
+  border-color: var(--border-strong);
+}
+
+@media (max-width: 767px) {
+  .glass-workspace #thread-sidebar {
+    background: var(--bg-canvas);
+  }
+}
+
+body:has(.glass-workspace) {
+  & .motion-backdrop {
+    background: light-dark(color-mix(in srgb, var(--text-primary) 15%, transparent), #0007);
+    backdrop-filter: blur(5px);
+  }
+
+  & .shadow-popover:is([role], [data-side], search, section) {
+    background: linear-gradient(115deg, var(--glass-light), var(--glass-shade));
+    border-radius: 14px;
+  }
+
+  & .shadow-popover.fixed[role="dialog"] {
+    background: linear-gradient(120deg, var(--glass-shade), var(--glass-light) 48%, var(--bg-canvas));
+    border-radius: 18px;
+    box-shadow: var(--glass-edge), 0 20px 64px var(--glass-shadow);
+  }
+
+  & :is(.settings-center, [data-configuration]) {
+    background: transparent;
+  }
+
+  & .shadow-popover:has(> [data-option-scroll]) {
+    padding: 6px;
+    border-radius: 18px;
+  }
+
+  & :is([data-option-scroll] button, [role="menuitem"], [role="option"], .motion-menu-highlight) {
+    border-radius: 8px;
+  }
+
+  & [role="tooltip"].shadow-popover {
+    border-radius: 8px;
+  }
+}
