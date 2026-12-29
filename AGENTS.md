@@ -6,7 +6,7 @@
 
 [目录职责](docs/handbook/repository-layout.md) · [本地工作项与远端镜像](docs/decisions/0021-arch-driven-local-pm.md)
 
-轨道不明跑 pnpm flow。除 DIRECT_FIX 外写入前绑定本地工作项；主仓常驻 milestone/<id>，切片按[交付流程](docs/handbook/workflows/issue-driven-development.md)。日常 pnpm run check:fast，跨包入口、PR 合入与里程碑收口 pnpm run check && pnpm test。禁止 --no-verify。长写先 pnpm guidance retrieve safe-file-write。
+轨道不明跑 pnpm flow。除 DIRECT_FIX 外写入前绑定本地工作项；主仓常驻 milestone/<id>，切片按[交付流程](docs/handbook/workflows/issue-driven-development.md)。日常 pnpm run check:fast，跨包入口、PR 合入与里程碑收口 pnpm run verify。禁止 --no-verify。长写先 pnpm guidance retrieve safe-file-write。
 
 [测试](docs/handbook/standards/engineering-and-writing.md#测试编写边界)先判目录再判授权。desktop 永久 4A 无断言套件，其余默认只跑已有，增改移删须明确文件、行为与操作。新页面、面板、复杂弹窗和布局重构经[设计](.agents/skills/workloom/workloom-ui-design/SKILL.md)同构 Story 人工签字才接路由与 Host。
 

@@ -9,7 +9,7 @@
 | DIRECT_FIX | 主仓单应用小修，无共享契约、迁移、依赖、拓扑变更，可免单 | (M1.x) 或 `(#N \| M1.x)` |
 | Track B | 跨包、中大型、并行或上述风险，含治理脚本、.agents 和手册，独立切片 PR 回里程碑 | 以分支对应的 `(#N)` 结尾 |
 
-Track B 含计划、文档和配置。先复用匹配合同；无则获授权建单，注明目标、范围、非目标、可观察验收、状态与下一步，按需记负责人和依赖。合同不可读或归属不明暂停相关写入，保留现场。已有本地合同可离线推进，断网只阻断取号、同步与远端交付。L1 为根快检，L2 为全检与测试。
+Track B 含计划、文档和配置。先复用匹配合同；无则获授权建单，注明目标、范围、非目标、可观察验收、状态与下一步，按需记负责人和依赖。合同不可读或归属不明暂停相关写入，保留现场。已有本地合同可离线推进，断网只阻断取号、同步与远端交付。L1 为根快检，L2 使用 `pnpm run verify`（全检与测试）。
 
 ## 恢复任务
 
@@ -49,6 +49,13 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 - M1.x 独立 Verifier 完成 L2、4A 实机并归档证据才可 done，PR 用 Closes #N。A1/A2 或指定人工项 verifying，用 Refs #N，退回 open，通过补证后 done。
 - pm:gh sync 按 ID 幂等同步里程碑和 Issue，仅首次回填 ref，保留评论。先核远端关闭或标签漂移；import 仅一次性导入，enrich 仅视图。
 - 获权后按 pnpm delivery push、pnpm delivery pr create、pnpm delivery pr status、pnpm delivery pr merge 执行。落后时优先 git rebase origin/milestone/<id> 后获权 git push --force-with-lease。切片回里程碑、里程碑回 dev 用 merge commit。避免 merge 混入 ROADMAP 快照。合后 pnpm delivery sync；--cleanup 仅清已合、干净、非当前且无活跃占用的树。未合、脏树或归属不明严禁清理。Squash 核目标、最终 head 与合入提交，远端不可查记 unknown。
+
+### 按 PR 目标选择质量门禁
+
+- 同仓切片回里程碑，且远端没有检查时，`pnpm delivery pr status` 和 `pr watch` 报 `LOCAL_VERIFY_REQUIRED`，不轮询空检查。草稿、冲突、待审和失败、未知检查仍阻断。旧 PR 留有失败的 Check 时，先单独处置失败。
+- 获权后运行 `pnpm delivery pr merge --exec`。本地模式要求 Linux、Bubblewrap、Git 2.38+、Node 24 和 pnpm。脚本在临时工作树冻结安装并运行 `pnpm run verify`，不向候选传递宿主凭据。无 `--exec` 或带 `--dry-run` 只读。
+- 写入前重读条件和两端提交，锁定来源。合入后读回父提交与树。目标可能在写入期间移动；如读回不符，报告已合入的提交并停止，不重试或回滚。
+- 指向 `dev` 或 `main` 的 PR 及这两条分支的推送仍由 GitHub Check 执行同一入口。缺失或失败不能本地替代。恢复旧策略时，同批恢复里程碑 PR 的 Check 触发和交付判定。
 
 ## 验证与交接
 

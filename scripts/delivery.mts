@@ -3,61 +3,17 @@ import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { classifyBranch, SLUG_RE, SLICE_TYPES, collectFlowContext } from './flow-context.mts'
+import { lockedBase, readPrReadiness, mergeVerifiedPr } from './lib/delivery-pr.mts'
+import { QUERY_TIMEOUT_MS, WRITE_TIMEOUT_MS, runGitRemote, runGhCmd, runGhJson, isProcessFailure, readbackPr, processError } from './lib/delivery-remote.mts'
 import { dirty, branches, fastForward, syncMain } from './lib/delivery-git.mts'
-import { createSignalAbortController, runProcess, type ProcessResult } from './lib/process.mts'
+import { createSignalAbortController, runProcess } from './lib/process.mts'
 import { fail, git, worktrees, pnpmCommand, cliOptions } from './lib/repo.mts'
 import { doneErrors } from './pm/check.mts'
 import { markdownFiles } from './pm/files.mts'
 import { parseWorkItemMarkdown } from './pm/markdown.mts'
 
+export { evaluatePrMergeReadiness, hasUnresolvedReviews, normalizeCheckStatus, summarizeChecksStatus } from './lib/delivery-pr.mts'
 export { planSyncMainActions } from './lib/delivery-git.mts'
-
-const QUERY_TIMEOUT_MS = 30_000
-const WRITE_TIMEOUT_MS = 60_000
-
-const nonInteractiveEnv = () => ({
-  ...process.env,
-  GIT_TERMINAL_PROMPT: '0',
-  GH_PROMPT_DISABLED: '1',
-})
-
-function processError(command: string, res: ProcessResult): Error & { exitCode?: number } {
-  const detail = res.stderr.trim() || res.error?.message || `${command} 失败 (${res.exitCode})`
-  const err = new Error(detail) as Error & { exitCode?: number }
-  if (res.outcome === 'cancelled' || res.outcome === 'timed_out') err.exitCode = res.exitCode
-  return err
-}
-
-async function runGitRemote(args: string[], timeoutMs: number, signal?: AbortSignal) {
-  const res = await runProcess('git', args, {
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: nonInteractiveEnv(),
-    timeoutMs,
-    ...(signal ? { signal } : {}),
-  })
-  if (res.outcome !== 'succeeded') throw { result: res, error: processError('git', res) }
-  return res.stdout.trimEnd()
-}
-
-async function runGhCmd(args: string[], timeoutMs: number, signal?: AbortSignal) {
-  const res = await runProcess('gh', args, {
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: nonInteractiveEnv(),
-    timeoutMs,
-    ...(signal ? { signal } : {}),
-  })
-  if (res.outcome !== 'succeeded') throw { result: res, error: processError('gh', res) }
-  return res.stdout.trimEnd()
-}
-
-async function runGhJson<T = unknown>(args: string[], timeoutMs: number, signal?: AbortSignal): Promise<T> {
-  const out = await runGhCmd(args, timeoutMs, signal)
-  return JSON.parse(out) as T
-}
 
 function resolveLocalClosePolicy(root: string, issue: number): 'auto-on-merge' | 'human-verify' | undefined {
   for (const file of markdownFiles(root, 'docs/work')) {
@@ -98,14 +54,6 @@ export function resolveBranchPlan({ issue, slug, type, branches }: { issue?: str
   return { action: 'create', branch: type + '/issue-' + issue + '-' + slug }
 }
 
-function lockedBase(branch: string | null, milestone: string) {
-  const info = classifyBranch(branch)
-  if (info.role === 'milestone') return 'dev'
-  if (info.valid && info.role === 'slice' && classifyBranch(milestone).role === 'milestone')
-    return milestone
-  fail('INVALID_BRANCH: pnpm flow')
-}
-
 export function buildPrPayload({
   branch,
   milestone,
@@ -129,73 +77,8 @@ export function buildPrPayload({
   }
 }
 
-type ReviewPage = { data: { node: { reviewThreads: { nodes: { isResolved: boolean }[] } } } }
-export function hasUnresolvedReviews(pages: ReviewPage[]) {
-  return !pages.length || pages.some(p => p.data.node.reviewThreads.nodes.some(t => t.isResolved !== true))
-}
-
-type CheckStatus = 'unknown' | 'none' | 'failed' | 'pending' | 'passed' | 'skipped-only'
-function checkRollup(checks: string[]): { status: CheckStatus; blockers: string[] } {
-  if (!Array.isArray(checks)) return { status: 'unknown', blockers: ['CHECKS_UNKNOWN'] }
-  if (!checks.length) return { status: 'none', blockers: ['CHECKS_NONE'] }
-  const pending = checks.includes('pending')
-  const failed = checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c))
-  const status = failed ? 'failed' : pending ? 'pending' : checks.includes('pass') ? 'passed' : 'skipped-only'
-  const blockers = []
-  if (pending) blockers.push('CHECKS_PENDING')
-  if (failed) blockers.push('CHECKS_FAILED')
-  if (status === 'skipped-only') blockers.push('CHECKS_SKIPPED_ONLY')
-  return { status, blockers }
-}
-export const summarizeChecksStatus = (checks: string[]) => checkRollup(checks).status
-
-type MergeInput = {
-  branch: string; milestone: string; base: string; headSha: string; expectedHeadSha: string; checks: string[]
-  review?: string; unresolved: boolean; mergeable: string; state?: string; draft?: boolean
-}
-
-export function evaluatePrMergeReadiness(input: MergeInput) {
-  const { branch, milestone, base, headSha, expectedHeadSha, review, unresolved, mergeable, state = 'OPEN', draft } = input
-  const checks = checkRollup(input.checks)
-  const blockers = []
-  if (base !== lockedBase(branch, milestone)) blockers.push('WRONG_BASE_BRANCH')
-  if (!expectedHeadSha || headSha !== expectedHeadSha) blockers.push('HEAD_MOVED')
-  blockers.push(...checks.blockers)
-  if (review === 'CHANGES_REQUESTED' || review === 'REVIEW_REQUIRED') blockers.push(review)
-  if (unresolved !== false) blockers.push('UNRESOLVED_THREADS')
-  if (mergeable !== 'MERGEABLE') blockers.push(mergeable || 'UNKNOWN_MERGEABILITY')
-  if (state !== 'OPEN' || draft) blockers.push('NOT_OPEN_FOR_MERGE')
-  return { ready: !blockers.length, checksStatus: checks.status, blockers, method: 'merge', expectedHeadSha }
-}
-
-export function normalizeCheckStatus(check: { conclusion?: string; state?: string; status?: string } | null) {
-  const state = check?.conclusion || check?.state || check?.status || ''
-  if (state === 'SUCCESS') return 'pass'
-  if (state === 'SKIPPED') return 'skipped'
-  if (state === 'NEUTRAL') return 'neutral'
-  if (['PENDING', 'IN_PROGRESS', 'QUEUED', 'EXPECTED', 'WAITING', 'REQUESTED'].includes(state))
-    return 'pending'
-  return 'fail'
-}
-
 const retryable = new Set(['CHECKS_NONE', 'CHECKS_PENDING', 'UNKNOWN', 'REVIEW_REQUIRED',
   'MERGE_STATE_BLOCKED', 'MERGE_STATE_UNSTABLE', 'MERGE_STATE_UNKNOWN'])
-
-function isProcessFailure(err: unknown): err is { result: ProcessResult; error: Error & { exitCode?: number } } {
-  return Boolean(err && typeof err === 'object' && 'result' in err && 'error' in err)
-}
-
-async function readbackPr(ref: string, signal?: AbortSignal) {
-  try {
-    return await runGhJson<{ url?: string; state?: string; headRefName?: string; baseRefName?: string; mergeCommit?: { oid?: string } }>(
-      ['pr', 'view', ref, '--json', 'url,state,headRefName,baseRefName,mergeCommit'],
-      15_000,
-      signal,
-    )
-  } catch {
-    return null
-  }
-}
 
 async function main(completed: string[], failures: string[], signal: AbortSignal) {
   const {
@@ -393,27 +276,10 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
       fail('PR_WATCH_TIMEOUT: 已达截止时间', 3)
     }
     const queryTimeoutMs = Math.min(QUERY_TIMEOUT_MS, remainingMs)
-    let pr: {
-      id: string; number: number; headRefOid: string; headRefName: string; isCrossRepository: boolean
-      baseRefName: string; reviewDecision: string; mergeable: string; isDraft: boolean; state: string
-      statusCheckRollup?: { conclusion?: string; state?: string; status?: string }[]; mergeStateStatus: string
-    }
-    let pages: ReviewPage[]
+    const expected = { branch, milestone, head }
+    let result: Awaited<ReturnType<typeof readPrReadiness>>
     try {
-      pr = await runGhJson(['pr', 'view', number ?? branch, '--json',
-        'id,number,headRefOid,headRefName,isCrossRepository,baseRefName,reviewDecision,mergeable,isDraft,state,statusCheckRollup,mergeStateStatus'],
-        queryTimeoutMs, signal)
-      if (pr.headRefName !== branch || pr.isCrossRepository) fail('WRONG_HEAD: 核对 PR')
-      const remainingAfterPr = timeout === 0 ? QUERY_TIMEOUT_MS : deadline - Date.now()
-      if (timeout > 0 && remainingAfterPr <= 0) {
-        process.exitCode = 3
-        if (lastResult) return lastResult
-        fail('PR_WATCH_TIMEOUT: 已达截止时间', 3)
-      }
-      const query =
-        'query($id:ID!,$endCursor:String){node(id:$id){... on PullRequest{reviewThreads(first:100,after:$endCursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}'
-      pages = await runGhJson(['api', 'graphql', '--paginate', '--slurp', '-f', 'query=' + query, '-f', 'id=' + pr.id],
-        Math.min(QUERY_TIMEOUT_MS, remainingAfterPr), signal)
+      result = await readPrReadiness(number ?? branch, expected, queryTimeoutMs, signal)
     } catch (err) {
       if (signal.aborted) throw isProcessFailure(err) ? err.error : err
       if (sub === 'watch' && isProcessFailure(err) && err.result.outcome === 'timed_out') {
@@ -423,30 +289,16 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
       }
       throw isProcessFailure(err) ? err.error : err
     }
-
-    const facts = {
-      checks: (pr.statusCheckRollup ?? []).map(normalizeCheckStatus), review: pr.reviewDecision,
-      unresolved: hasUnresolvedReviews(pages), mergeable: pr.mergeable, base: pr.baseRefName,
-      number: pr.number, headSha: pr.headRefOid,
-    }
-    const result = {
-      ...facts, ...evaluatePrMergeReadiness({
-        ...facts, branch, milestone, expectedHeadSha: head, state: pr.state, draft: pr.isDraft,
-      }),
-    }
-    if (!['CLEAN', 'HAS_HOOKS'].includes(pr.mergeStateStatus)) {
-      result.ready = false
-      result.blockers.push('MERGE_STATE_' + pr.mergeStateStatus)
-    }
     if (sub === 'status') return result
     if (sub === 'merge') {
+      if (result.canVerifyLocally) return v.exec && !dry ? mergeVerifiedPr(result, expected, signal) : result
       if (!result.ready) fail(result.blockers.join(', ') + '：pnpm delivery pr status')
       if (v.exec && !dry) {
         try {
-          await runGhCmd(['pr', 'merge', String(pr.number), '--merge', '--match-head-commit', head], WRITE_TIMEOUT_MS, signal)
+          await runGhCmd(['pr', 'merge', String(result.number), '--merge', '--match-head-commit', head], WRITE_TIMEOUT_MS, signal)
         } catch (err) {
           if (isProcessFailure(err) && err.result.outcome === 'timed_out') {
-            const seen = await readbackPr(String(pr.number), signal)
+            const seen = await readbackPr(String(result.number), signal)
             const hint = seen ? `远端读回状态=${seen.state ?? 'unknown'}${seen.mergeCommit?.oid ? `, mergeCommit=${seen.mergeCommit.oid}` : ''}` : '远端读回不可用'
             fail(`gh pr merge 超时（结果未知，未重试；${hint}）`, 124)
           }
