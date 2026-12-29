@@ -6,8 +6,9 @@ import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 import { menuAria, workbenchShortcuts } from "./workbench-shortcuts";
 
-export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, toggleSurface, onFocusTarget }: {
+export function WorkbenchTopBar({ threadTitle, onOutlineTarget, threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, toggleSurface, onFocusTarget }: {
   threadTitle?: boolean;
+  onOutlineTarget?: (node: HTMLDivElement | null) => void;
   threadKey: string;
   onLifecycleTarget: (node: HTMLDivElement | null) => void;
   title: string | null;
@@ -31,6 +32,7 @@ export function WorkbenchTopBar({ threadTitle, threadKey, onLifecycleTarget, tit
           </Button>
         </Tooltip>
       </div>}
+      {onOutlineTarget && <div ref={onOutlineTarget} className="ml-1 shrink-0 empty:hidden" />}
       <section ref={onFocusTarget} tabIndex={-1} aria-label={title ? `${projectName} / ${title}` : t("workspace")}
         className="@container flex self-stretch min-w-0 flex-1 items-center text-meta outline-none max-[300px]:basis-[calc(100%-3rem)]">
         {title && <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 py-0.5 @[240px]:flex-row @[240px]:items-center @[240px]:justify-start @[240px]:gap-2 @[240px]:px-3">
