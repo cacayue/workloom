@@ -8,8 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ComposerContextStrip, ContextRow } from "./composer-context-strip";
 import { ModelPicker } from "./composer";
 import { composerAction, STOP_COOLDOWN_MS, useRunClickGuard } from "./composer-action";
-import { ComposerActionButton, RunningDraftStop } from "./composer-action-preview";
-import { ComposerPrimaryAction, type ComposerPrimaryActionMode } from "./composer-primary-action";
+import { RunningDraftStop, ComposerPrimaryAction, type ComposerPrimaryActionMode } from "./composer-primary-action";
 import type {
   ComposerFileCandidate,
   ComposerFileSearchState,
@@ -237,7 +236,7 @@ function ComposerHarness({
         }
         primaryAction={
           reviewActions ? submit => (
-            <ComposerActionButton {...action} type="button"
+            <ComposerPrimaryAction {...action} type="button"
               controlTarget={action.mode === "stop" ? "current" : undefined}
               onAction={action.mode === "stop" ? stop : submit} />
           ) : runningMode ? (

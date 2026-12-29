@@ -71,20 +71,32 @@ function releaseActionFocus(button: HTMLButtonElement | null) {
   };
 }
 
-export function DraftRunControl({ control }: { control: ComposerRunControl }) {
+export function RunningDraftStop({ control }: { control: ComposerRunControl }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <Tooltip content={t(control.cancelHeld ? "cancelHeldHint" : "stopCurrentHint")} side="top">
+      <Button type="button" variant="ghost" size="iconSm" className="rounded-full text-danger hover:bg-danger-soft"
+        ref={releaseActionFocus} key={control.target} data-run-control="" aria-label={t(control.cancelHeld ? "cancelHeld" : "stopCurrent")}
+        onMouseDown={event => event.preventDefault()} onClick={control.invoke}>
+        <Square className="size-3 fill-current" aria-hidden />
+      </Button>
+    </Tooltip>
+  );
+}
+
+export function DraftResumeControl({ control }: { control: ComposerRunControl }) {
   const { t } = useTranslation("workbench");
   const hint = useId();
-  const stop = control.mode === "stop";
   const instruction = control.manual === "instruction";
   return <>
     <Button key={control.target} data-run-control="" ref={releaseActionFocus} variant="outline" size="sm"
       className="h-auto min-h-[26px] max-w-full py-1 leading-tight"
-      aria-describedby={stop ? undefined : hint} title={stop ? t(control.cancelHeld ? "cancelHeldHint" : "stopCurrentHint") : undefined}
+      aria-describedby={hint}
       onMouseDown={event => event.preventDefault()} onClick={control.invoke}>
-      {stop ? <Square className="size-3 fill-current" aria-hidden /> : <Play className="size-3 fill-current" aria-hidden />}
-      {stop ? t(control.cancelHeld ? "cancelHeld" : "stopCurrent") : t(instruction ? "continueInstruction" : "resumeRun")}
+      <Play className="size-3 fill-current" aria-hidden />
+      {t(instruction ? "continueInstruction" : "resumeRun")}
     </Button>
-    {!stop && <span id={hint} className="min-w-0 text-xs text-secondary">{t(instruction ? "continueInstructionHint" : "resumeWithDraft")}</span>}
+    <span id={hint} className="min-w-0 text-xs text-secondary">{t(instruction ? "continueInstructionHint" : "resumeWithDraft")}</span>
   </>;
 }
 
@@ -219,6 +231,7 @@ export function ComposerPrimaryAction({
       className={cn(
         "size-8 rounded-full",
         (mode === "blocked" || mode === "stop_cooldown") && "bg-elevated text-muted",
+        (mode === "stop" || (mode === "stop_cooldown" && stopping)) && "bg-danger text-white hover:bg-danger hover:brightness-110",
         className,
       )}
     >

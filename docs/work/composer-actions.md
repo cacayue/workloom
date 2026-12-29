@@ -1,7 +1,7 @@
 ---
 milestone: M1.10
 feature: foundation
-status: open
+status: verifying
 ref: https://github.com/cacayue/workloom/issues/747
 ---
 
@@ -15,10 +15,10 @@ ref: https://github.com/cacayue/workloom/issues/747
 
 ## 执行步骤（Tasks）
 
-- [ ] 基线 f24bf0d7。复用 composerAction 和 ComposerPrimaryAction，在 UnifiedComposer 同构 Story 评审。优先显示实际动作，避免第二个常驻工具栏按钮。
+- [ ] 基线 f24bf0d7。复用 composerAction 和 ComposerPrimaryAction，在 TiptapComposer 同构 Story 评审。优先显示实际动作，避免第二个常驻工具栏按钮。
 - [ ] 签字后从 composer.tsx 移除显示覆盖和左侧停止，沿用原控制目标与防重入。保留手动继续。Host、协议与历史数据不变，不因超时臆测成功。
 - [ ] 快检、独立全检与真实 Host 旅程，读回运行、投递记录与草稿后合入 milestone/m1.10。出现误发退回原组件接线。
 
 ## 验收证据
 
-v1：features-thread-tiptapcomposer--run-actions。浅色 1440×900 和深色 400×900，空稿停止→输入引导→Ctrl 排队→状态行停止→发送，草稿保留。Story 模拟回执，待人工签字、正式接线与 Host 验真。
+v1：features-thread-tiptapcomposer--run-actions。浅色 1440×900 和深色 400×900，空稿停止→输入引导→Ctrl 排队→状态行停止→发送，草稿保留。Story 模拟回执，用户已批准 81b95946，正式接入 UnifiedComposer，待独立验真。

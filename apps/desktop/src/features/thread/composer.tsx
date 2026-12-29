@@ -45,8 +45,8 @@ import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionLabel, formatOptionValue, readyModels } from "./composer-options";
-import type { ComposerRunControl } from "./composer-action";
-import { ComposerPrimaryAction, DraftRunControl, type ComposerPrimaryActionProps } from "./composer-primary-action";
+import { useRunClickGuard, type ComposerRunControl } from "./composer-action";
+import { ComposerPrimaryAction, DraftResumeControl, RunningDraftStop, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
 import { TiptapComposer, type ComposerFocusHandle, type ComposerSubmission, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
@@ -549,9 +549,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
   const primary = action(invert, undefined, !!blockedReason);
   const keepPrimary = primary.mode === "stop" || primary.mode === "stop_cooldown" || (!!blockedReason && primary.mode === "queued");
   const primaryControl = runControl?.mode === primary.mode ? runControl : undefined;
-  const draftControl = !primaryControl && (runControl?.mode === "stop" || (runControl?.manual && !blocked)) ? runControl : undefined;
+  const guardRunClick = useRunClickGuard();
   return (
-    <div ref={composerAnchor} {...upload.drag} className="mx-auto w-full max-w-[760px]">
+    <div ref={composerAnchor} {...upload.drag} onMouseDownCapture={guardRunClick} onClickCapture={guardRunClick} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
@@ -585,11 +585,17 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
         retrying: target.retrying,
         onRetry: () => { void target.retry(); },
       } : null}>
+      {!primaryControl && runControl?.mode === "stop" && (
+        <div className="mb-2 flex items-center gap-2 text-xs text-secondary">
+          {t(runControl.cancelHeld ? "phasePreparing" : "running")}
+          <RunningDraftStop control={runControl} />
+        </div>
+      )}
       <UnifiedComposer
         configure={configure}
         teamPicker={execution?.teamPicker}
         inputFeedback={<>
-          {draftControl && <DraftRunControl control={draftControl} />}
+          {!primaryControl && runControl?.manual && !blocked && <DraftResumeControl control={runControl} />}
           <output className="text-xs text-secondary empty:sr-only">
             {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :
               <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>) :
@@ -621,6 +627,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           onChange: onSelection, disabled: sending && editingQueue, loading: providersLoading,
         }}
         primary={{ ...(blocked && !keepPrimary ? { mode: "blocked" as const, blockedReason } : primary),
+          submitting: sending && !keepPrimary,
           controlTarget: primaryControl?.target,
           ...((inputLocked || primaryControl) && { onAction: submit }) }}
         context={{
@@ -717,8 +724,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
         onConfigure={configure} /> :
         <ModelPicker {...picker} returnFocusTarget={resolvedReturnFocusTarget} />}</>}
       primaryAction={submit => <ComposerPrimaryAction {...primary}
-        mode={primary.mode === "steer" || primary.mode === "queue" ? "send" : primary.mode}
-        pausedQueueAppend={false} type="button" onAction={primary.onAction ?? (invert => {
+        type="button" onAction={primary.onAction ?? (invert => {
         if (editor.draftSession) resolvedEditorRef.current?.focus();
         submit(invert);
       })} />}
