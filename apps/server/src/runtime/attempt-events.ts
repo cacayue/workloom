@@ -1,3 +1,4 @@
+import { ReadRecovery } from "../shared/read-recovery.ts";
 import { storeOperation } from "./retry-store.ts";
 import { recordMessage } from "./message-recording.ts";
 import type { ProviderSessionEvent, ProviderTurnRef, ProviderSessionError } from "@workloom/provider-core";
@@ -132,7 +133,8 @@ function applyTurn(state: ExecutorState, active: ActiveAttempt, event: TurnScope
     }
     if (event.type === "tool_call.updated") {
       const call = event.toolCall;
-      yield* storeOperation(() => state.options.store.records?.tool(active.threadId, active.attemptId, call));
+      const recovered = (active.readRecovery ??= new ReadRecovery()).observe(call);
+      yield* storeOperation(() => state.options.store.records?.tool(active.threadId, active.attemptId, call, recovered));
     }
     projectTurnItem(state, active, event);
     let planRevision: number | undefined;

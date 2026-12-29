@@ -59,7 +59,7 @@ const recoveredCalls: ThreadToolCall[] = [
 ].map((target, index) => {
   const error = index === 5 || index === 6;
   return {
-    ...failed, target, toolCallId: "verify-" + (index + 1), status: error ? "failed" : "completed",
+    ...failed, target, ...(error && { readRecovered: true as const }), toolCallId: "verify-" + (index + 1), status: error ? "failed" : "completed",
     detail: { output: error ? "读取导出索引超时。" : "已读取 " + target },
   };
 });

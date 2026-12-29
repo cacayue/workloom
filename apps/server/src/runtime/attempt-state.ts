@@ -1,3 +1,4 @@
+import type { ReadRecovery } from "../shared/read-recovery.ts";
 import type { PendingMessage } from "./message-recording.ts";
 import { attemptLinks, measureRun, type measureAttempt } from "./run-measurement.ts";
 import { storeOperation } from "./retry-store.ts";
@@ -29,6 +30,7 @@ import * as Effect from "effect/Effect";
 import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
 export interface ActiveAttempt {
+  readRecovery?: ReadRecovery;
   readonly observation?: ReturnType<typeof measureAttempt>;
   lastAnswer?: string;
   messages?: Map<string, PendingMessage>;

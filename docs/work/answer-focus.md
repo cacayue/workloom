@@ -20,4 +20,4 @@ ref: https://github.com/cacayue/workloom/issues/752
 
 ## 验收证据
 
-用户已通过 Workbench/Answer focus A；正式组件已接入。check:fast、tokens:check、Storybook 构建通过。Chrome 1280 浅色及 400 深色验证调用记录与撤销同行、Enter 展开过程播报；失败定位和运行详情可达。首次类型检查发现缺省计划未处理，恢复空计划默认值后通过。UI 偏离：无。独立验真待回填。
+用户已通过 Workbench/Answer focus A；正式组件已接入。check:fast、tokens:check、Storybook 构建通过。Chrome 1280 浅色及 400 深色验证调用记录与撤销同行、Enter 展开过程播报；失败定位和运行详情可达。首次类型检查发现缺省计划未处理，恢复空计划默认值后通过。UI 偏离：无。首次独立验真 05ffedf4：隔离 Host 归档去掉目标后，已恢复读取仍抢占失败定位；P15 默认并发超时。修复为 Host 同一次尝试、同一轮、同名同目标读取成功后只记录 readRecovered，不持久化路径。旧记录无证据时保留失败定位。待新候选复验。

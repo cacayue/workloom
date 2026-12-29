@@ -17,7 +17,7 @@ export interface MessageRecord {
 }
 
 export interface ConversationStore {
-  tool(threadId: string, attemptId: string, call: ThreadToolCall): void;
+  tool(threadId: string, attemptId: string, call: ThreadToolCall, recoveredIds?: readonly string[]): void;
   tools(threadId: string, attemptIds: readonly string[]): readonly ThreadToolCall[];
   record(message: MessageRecord, settled?: {
     runId: string; providerThreadId: string; providerSessionId: string;

@@ -276,10 +276,7 @@ export function ProcessTrace({
             entry.kind === "call" && entry.call.status === "failed",
         )
         .map((entry) => ({
-          recovered: entry.call.actionKind === "read" && !!entry.call.target && entries.some(next =>
-            next.kind === "call" && next.stepNumber > entry.stepNumber && next.attemptId === entry.attemptId &&
-            next.call.providerTurnId === entry.call.providerTurnId && next.call.status === "completed" &&
-            next.call.actionKind === "read" && next.call.name === entry.call.name && next.call.target === entry.call.target),
+          recovered: entry.call.readRecovered,
           stepNumber: entry.stepNumber,
           toolCallId: entry.call.toolCallId,
           attemptId: entry.attemptId,
