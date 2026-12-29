@@ -1,4 +1,5 @@
 import { MaterialPortal } from "@/components/ui/material-portal";
+import { MemberNotice } from "./member-notice";
 import { Popover } from "@base-ui/react/popover";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { matchTask } from "./delegation-match";
@@ -143,6 +144,7 @@ function TaskRow({
           </Popover.Root>
         )}
       </div>
+      <MemberNotice task={task} />
       {task.status === "failed" && task.errorMessage && (
         <p data-i18n-preserve title={task.errorMessage} className="truncate pl-4 text-xs leading-5 text-secondary">{task.errorMessage}</p>
       )}

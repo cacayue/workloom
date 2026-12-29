@@ -218,7 +218,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
         busy={busy || queueControls?.busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
         resumeKey={JSON.stringify(resumeQueueTarget)} onResumeQueue={resumeQueueTarget ? () => void resumeQueue() : undefined}
         items={toQueueTrayItems(queue.filter(input => input.deliveryMode !== "steer" &&
-          input.lastPreflightError?.code !== "Runtime:OutcomeUnknown"), run?.firstContext, t("queueSteerUnavailable"))}
+          input.lastPreflightError?.code !== "Runtime:OutcomeUnknown"), run?.firstContext, t, snapshot.delegations?.items)}
         queueState={snapshot.thread.queueState} queuePauseReason={snapshot.thread.queuePauseReason}
         canSteer={!!queueControls?.canSteer} renderDetails={id => <InspectionAction target={{ by: "input", id }} />} />;
   return <LiveRunInspection key={snapshot.thread.id} requests={view.live?.pendingRequests ?? snapshot.pendingRequests} threadId={snapshot.thread.id}

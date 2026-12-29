@@ -24,7 +24,7 @@ import { and, or, desc, eq, getColumns, gt, inArray, isNull, max, min, sql } fro
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { forkIntents, conversationMessages, conversationTools, conversationDeletions, attempts, delegations, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { forkIntents, conversationMessages, conversationTools, conversationDeletions, attempts, delegations, delegationHistory, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -416,7 +416,13 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       systemMarkers.sort((a, b) => a.seq - b.seq);
       const inputs = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), visibleInput,
         ids && or(eq(threadInputs.status, "queued"), inArray(threadInputs.id, threadRuns.map(run => run.inputId)),
-          inArray(threadInputs.targetRunId, ids))))
+          inArray(threadInputs.targetRunId, ids),
+          // Cancelled notices never acquire a target run. A batch can belong to several parent turns.
+          and(eq(threadInputs.sourceKind, "delegation_result"), eq(threadInputs.status, "cancelled"),
+            inArray(threadInputs.id, db.select({ id: delegationHistory.inputId }).from(delegationHistory)
+              .innerJoin(delegations, eq(delegations.id, delegationHistory.delegationId))
+              .where(and(eq(delegations.parentThreadId, threadId), inArray(delegations.parentRunId, ids),
+                eq(delegationHistory.reason, "cancelled"))))))))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
       const rawDelegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(

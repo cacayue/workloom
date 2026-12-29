@@ -1,3 +1,4 @@
+import { MemberNotices, useMemberNotices } from "./member-notice";
 import { useProjectLabels } from "./project-read-label";
 import { MessageEntries } from "./message-entry";
 import { ThreadStreamDisconnected } from "./use-thread-stream";
@@ -78,6 +79,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { id, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
   const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
+  const noticesView = useMemberNotices(snapshot?.inputs, delegation?.items ?? snapshot?.delegations?.items,
+    thread?.queueState === "active" && queued.length === 1 ? queued[0] : undefined);
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
   const targetCwdReady = !binding?.projectId || !!targetCwd;
@@ -189,7 +192,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   ) : null;
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
-  const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+  const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t, delegation?.items ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
               heldRun={activeRun?.status === "queued"}
@@ -219,6 +222,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
       };
     }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
+    <MemberNotices value={noticesView.scope}>
     <ConversationMotion navigationKey={navigationKey} promoted={!!props.promoted}>
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && (!isRootThread || thread.archivedAt) && (
@@ -336,7 +340,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
             prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
-            action={action} tray={tray} contextDisabled={contextDisabled}
+            action={action} tray={noticesView.slot ? createPortal(tray, noticesView.slot) : tray} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={send} runControl={composer.runControl}
             message={<>
               <DraftSaveWarning />
@@ -367,6 +371,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         }
       />
     </ConversationMotion>
+    </MemberNotices>
     </LiveRunInspection>
   );
 }

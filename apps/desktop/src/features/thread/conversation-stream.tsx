@@ -497,7 +497,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const finished = "finishedAt" in run;
   const liveLine = !finished;
   const currentStep = activePlan.find(item => item.status === "inProgress");
-  const activity = finished ? "" : turn.held ? t("phaseHeld") : run.status === "queued" || current?.phase === "preparing" ? t("phasePreparing")
+  const activity = finished ? "" : turn.held ? t("phaseHeld") : run.status === "queued" ? t("queued") : current?.phase === "preparing" ? t("phasePreparing")
     : taskRunStatus === "finalizing" ? t("taskProgressFinalizingNoPlan")
     : currentStep?.step || latestActionText
       || (current?.phase === "responding" ? t("phaseResponding") : t("phaseThinking"));
@@ -623,7 +623,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         <span className="min-w-0 truncate" title={activity}>{activity}</span>
         <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
           {run.status === "running" && activePlan.length > 0 && <><span className="text-blue">{activePlan.filter(item => item.status === "completed").length}/{activePlan.length}</span> · </>}
-          {run.status === "running" && <WorkingTime compact start={run.startedAt} />}
+          {(run.status === "running" || (run.status === "queued" && !turn.held)) && <WorkingTime compact start={run.status === "queued" ? run.createdAt : run.startedAt} />}
         </span>
       </> : hasRunReview && finished ? t("processTraceLabel") : offline && (running || run.status === "running")
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
