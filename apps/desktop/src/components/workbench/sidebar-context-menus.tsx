@@ -1,5 +1,5 @@
 import { ContextMenu as Menu } from "@base-ui/react/context-menu";
-import { Archive, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pin, Settings, SquarePen } from "lucide-react";
+import { Archive, Download, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pin, Settings, SquarePen } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
@@ -24,8 +24,8 @@ function ContextActions({ children, items, label, finalFocus, onOpen }: {
   </Menu.Root>;
 }
 export type ProjectAction = "newThread" | "copyPath" | "pin" | "settings";
-export function ProjectContextMenu({ children, pinned, onAction }: {
-  children: ReactNode; pinned: boolean; onAction: (action: ProjectAction) => void;
+export function ProjectContextMenu({ children, pinned, onAction, onImport }: {
+  children: ReactNode; pinned: boolean; onAction: (action: ProjectAction) => void; onImport?: () => void;
 }) {
   const { t } = useTranslation("workbench");
   return <ContextActions label={t("projectActions")} items={<>
@@ -33,7 +33,15 @@ export function ProjectContextMenu({ children, pinned, onAction }: {
     <Action onClick={() => onAction("copyPath")}><Copy />{t("copyPath")}</Action>
     <Action onClick={() => onAction("pin")}><Pin />{pinned ? t("unpinProject") : t("pinProject")}</Action>
     <Menu.Separator className="my-1 border-t border-hairline" />
-    <Action onClick={() => onAction("settings")}><Settings />{t("projectSettings")}</Action>
+    {onImport ? <Menu.SubmenuRoot>
+      <Menu.SubmenuTrigger className={item}><Settings />{t("projectManagement")}<ChevronRight className="ml-auto" /></Menu.SubmenuTrigger>
+      <Menu.Portal><Menu.Positioner className="z-40" sideOffset={3}>
+        <Menu.Popup aria-label={t("projectManagement")} className={popup}>
+          <Action onClick={() => onAction("settings")}><Settings />{t("projectSettings")}</Action>
+          <Action onClick={onImport}><Download />{t("importLocalSessions")}</Action>
+        </Menu.Popup>
+      </Menu.Positioner></Menu.Portal>
+    </Menu.SubmenuRoot> : <Action onClick={() => onAction("settings")}><Settings />{t("projectSettings")}</Action>}
   </>}>{children}</ContextActions>;
 }
 
