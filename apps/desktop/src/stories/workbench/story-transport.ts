@@ -24,6 +24,7 @@ interface Options {
   jointReview?: boolean;
   settledReview?: boolean;
   replyFooter?: FooterScene;
+  recoveredCalls?: boolean;
   rejectPromotion?: boolean;
   plan?: ThreadLiveSnapshot["plan"];
   calls?: ThreadLiveSnapshot["toolCalls"];
@@ -49,6 +50,7 @@ interface Options {
   pendingClaim?: boolean;
   queuedRun?: boolean;
   liveClock?: boolean;
+  awaitingReply?: boolean;
   sendOutcomes?: readonly ("queuedInput" | "failedRun")[];
   attempts?: readonly (readonly Attempt[])[];
   fault?: { path: string; kind: Fault };
@@ -155,7 +157,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],
       ...(options.plan && { plan: options.plan }),
       toolCalls: options.calls ?? [{ providerTurnId: "turn-2", toolCallId: "read", name: "read_file", actionKind: "read", target: "rules/refund.md", status: "completed", detail: { output: "退款不得超过实付金额。" } }],
-      streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: options.jointReview ? "已核对退款上限，正在检查导出凭证。" : team ? "正在验证跨日样本。" : storyReply }], pendingRequests: pending };
+      streamingMessages: options.awaitingReply ? [] : [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: options.jointReview ? "已核对退款上限，正在检查导出凭证。" : team ? "正在验证跨日样本。" : storyReply }], pendingRequests: pending };
   }
 
   type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -661,7 +663,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
           history: [{ status: "available", binding, value: { threadId: thread.id, providerThreadId: binding.providerThreadId,
             capturedAt: at, title: thread.title, latestTurn: null, pendingRequests: [], toolCalls: [], messages } }] });
       }
-      const footer = options.replyFooter && thread.id === row.id ? footerHistory(snapshot, options.replyFooter) : snapshot;
+      const footer = options.replyFooter && thread.id === row.id ? footerHistory(snapshot, options.replyFooter, options.recoveredCalls) : snapshot;
       return json(threadsContract.snapshot["~orpc"].outputSchema, { ...footer, ...workspace?.snapshots?.[thread.id] });
     }
     if (method === "GET" && /^\/api\/threads\/[^/]+$/.test(path)) return json(errorEnvelopeSchema, { error: { code: "Thread:NotFound", message: "Conversation not found" } }, 404);

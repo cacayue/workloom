@@ -53,7 +53,18 @@ const failed: ThreadToolCall = {
   target: "docs/export-index.md", status: "failed", detail: { output: "导出索引暂不可读，余额计算变更已保留。" },
 };
 
-export function footerHistory(snapshot: ThreadSnapshotWithHistory, scene: FooterScene): ThreadSnapshotWithHistory {
+const recoveredCalls: ThreadToolCall[] = [
+  "rules/refund.md", "payments.csv", "refunds.csv", "pending.csv", "docs/ledger.md",
+  "docs/export-index.md", "docs/export-index.md", "docs/export-index.md",
+].map((target, index) => {
+  const error = index === 5 || index === 6;
+  return {
+    ...failed, target, toolCallId: "verify-" + (index + 1), status: error ? "failed" : "completed",
+    detail: { output: error ? "读取导出索引超时。" : "已读取 " + target },
+  };
+});
+
+export function footerHistory(snapshot: ThreadSnapshotWithHistory, scene: FooterScene, recovered = false): ThreadSnapshotWithHistory {
   const runs = snapshot.runs.map(run => "finishedAt" in run ? { ...run,
     finishedAt: run.id === "run-1" ? withDuration(earlier, 91370) : withDuration(at, 3780),
     ...(run.id === "run-2" && run.status === "failed" && {
@@ -62,7 +73,7 @@ export function footerHistory(snapshot: ThreadSnapshotWithHistory, scene: Footer
   } : run);
   const terminal = runs.some(run => run.id === "run-2" && "finishedAt" in run);
   const failure = terminal && scene === "failed";
-  const changes = terminal && (failure || scene === "cancelled") ? [partial, ...(failure ? [failed] : [])] : [];
+  const changes = recovered ? recoveredCalls : terminal && (failure || scene === "cancelled") ? [partial, ...(failure ? [failed] : [])] : [];
   return {
     ...snapshot, runs,
     timelineByRun: {
@@ -93,7 +104,11 @@ export function footerHistory(snapshot: ThreadSnapshotWithHistory, scene: Footer
     },
     history: snapshot.history?.map(entry => entry.status === "available" ? { ...entry, value: {
       ...entry.value,
-      messages: entry.value.messages.filter(message => message.messageId !== "a2" || terminal),
+      messages: entry.value.messages.filter(message => message.messageId !== "a2" || terminal).flatMap(message =>
+        recovered && message.messageId === "a2" ? [
+          { ...message, messageId: "checking", stage: "process" as const, text: "正在核对导出索引。" },
+          { ...message, stage: "answer" as const },
+        ] : [message]),
       toolCalls: [check, ...changes],
     } } : entry) ?? [],
   };

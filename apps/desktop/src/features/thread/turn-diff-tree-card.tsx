@@ -138,6 +138,7 @@ function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onS
 }
 
 export type TurnFooterFiles = {
+  count: number;
   toggle: React.ReactNode;
   viewDiff: React.ReactNode;
   panel: React.ReactNode;
@@ -202,6 +203,7 @@ export function TurnDiffTreeCard({
     activePath={activePath} onToggleDir={toggleDir} onSelectFile={onSelectFile} />;
   if (frame) return <Collapsible.Root open={hasFiles && open} onOpenChange={setOpen}>
     {frame({
+      count: summary.total.fileCount,
       toggle: <Collapsible.Trigger render={<Button size="xs" className="min-h-8 whitespace-nowrap px-1.5 @max-[340px]/turn-footer:px-1" />}
         aria-label={t(open ? "diffCollapse" : "diffExpand") + " · " + t("replyFiles", { count: summary.total.fileCount })}>
         <span className="@max-[340px]/turn-footer:hidden">{t("replyFiles", { count: summary.total.fileCount })}</span>
