@@ -1,6 +1,8 @@
+import { useModelPreview } from "./use-model-preview";
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { useUiStore } from "@/stores/ui-store";
+import { providerCheckPending } from "@/lib/provider-check";
 import { ProviderSetup } from "@/features/thread/project-input";
 import { permissionCopy } from "./permission-copy";
 import { RememberModel, useThreadSettings } from "./thread-settings";
@@ -70,7 +72,8 @@ export function ModelListRecovery({ retry }: { retry: () => void }) {
   </div>;
 }
 
-export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
+export function ModelPicker({ previewScope, capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel, returnFocusTarget }: {
+  previewScope?: string | undefined;
   emptyLabel?: string | undefined;
   returnFocusTarget?: (() => ComposerFocusHandle | null) | undefined;
   capabilities: {
@@ -124,6 +127,14 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
     ?? (effort !== undefined ? undefined : descriptor?.options.find(choice => choice.isDefault));
   const reasoningLabel = descriptor && reasoning ? formatOptionValue(descriptor.id, reasoning.id, descriptor, t)
     : effort !== undefined ? String(effort) + " · " + t("pickerUnsupported") : undefined;
+  const preview = useModelPreview(
+    previewScope, selection, selectedModel && modelDisplay(selectedModel),
+    descriptor ? reasoningLabel ?? t("optionDefault") : undefined, descriptor?.id, reasoning?.id,
+  );
+  const instance = providers.find(item => item.instanceId === (selection?.instanceId ?? preview?.instanceId));
+  const pending = loading && !retry && !selectedModel &&
+    (!providers.length || (instance && providerCheckPending(instance)));
+  const placeholder = pending ? preview : undefined;
   const remember = useContext(RememberModel);
   function select(next: ModelSelection, model: ServerProviderModel | undefined) {
     selectionCommittedRef.current = true;
@@ -195,6 +206,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
     }}>
       <Popover.Trigger
         ref={trigger}
+        aria-busy={!!placeholder}
         disabled={disabled}
         onPointerDown={() => {
           if (!open) openedFromEditorRef.current = Boolean(returnFocusTarget?.()?.contains(document.activeElement));
@@ -212,8 +224,9 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
               {(hint || sharedModel) && <span data-i18n-preserve>{hint ?? selectedProvider.displayName ?? selectedProvider.instanceId} · </span>}
               {modelDisplay(selectedModel)}</>
             : showPickerLabel ? t("modelPicker")
-            : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : emptyLabel ?? t("noReadyModel")}
+            : placeholder ? placeholder.name : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : emptyLabel ?? t("noReadyModel")}
         </span>
+        {placeholder?.effort && <span className="shrink-0 text-secondary">{placeholder.effort}</span>}
         {descriptor && (
           <span aria-live="polite" data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0 text-secondary">
             {reasoningLabel ?? t("optionDefault")}
@@ -624,6 +637,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           draftSession, historyKey, promptHistory, olderPrompts,
         }}
         picker={{
+          previewScope: editingQueue ? undefined : thread?.projectId ?? "",
           capabilities, anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
           onChange: onSelection, disabled: sending && editingQueue, loading: providersLoading,
         }}

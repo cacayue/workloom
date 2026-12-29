@@ -1,9 +1,6 @@
 import type { ServerProvider } from "@workloom/contracts";
 
-export function providerCheckPending(provider: ServerProvider) {
-  return provider.enabled && provider.status === "warning" && !provider.installed &&
-    provider.auth.status === "unknown" && provider.version === null && !provider.probeDiagnostic;
-}
+import { providerCheckPending } from "@/lib/provider-check";
 
 export function providerSignal(providers: readonly ServerProvider[]) {
   const enabled = providers.filter(provider => provider.enabled);
