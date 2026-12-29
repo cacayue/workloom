@@ -1,0 +1,10 @@
+/* Freeze the previous typography only in the comparison column. */
+[data-action-sample="当前"] {
+  & .settings-center [role="alert"] { font-size: 11px; line-height: inherit; font-weight: 400; }
+  & [data-failed-run] p.text-danger { font-size: 12px; line-height: 16px; margin-top: 4px; }
+  & [data-decision-card] fieldset > div > .text-amber { font-size: 11px; line-height: 16px; font-weight: 400; }
+  & [data-decision-card] fieldset > p { font-size: 14px; line-height: 20px; font-weight: 400; }
+  & [data-decision-card] fieldset button { font-size: 12px; min-height: 0; }
+  & [data-draft-return] .text-amber:not(svg) { font-size: 10.5px; line-height: 16px; font-weight: 400; }
+  & [data-draft-return] > .text-primary { font-size: 12.5px; line-height: inherit; }
+}

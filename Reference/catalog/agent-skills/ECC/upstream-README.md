@@ -6,7 +6,7 @@
 [![npm ecc-universal](https://img.shields.io/npm/dw/ecc-universal?label=ecc-universal%20weekly%20downloads&logo=npm)](https://www.npmjs.com/package/ecc-universal)
 [![npm ecc-agentshield](https://img.shields.io/npm/dw/ecc-agentshield?label=ecc-agentshield%20weekly%20downloads&logo=npm)](https://www.npmjs.com/package/ecc-agentshield)
 [![GitHub App Install](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.ecc.tools%2Fbadge%2Finstalls&logo=github)](https://github.com/marketplace/ecc-tools)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/LICENSE)
 ![Shell](https://img.shields.io/badge/-Shell-4EAA25?logo=gnu-bash&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/-TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Python](https://img.shields.io/badge/-Python-3776AB?logo=python&logoColor=white)
@@ -23,7 +23,7 @@
 
 **Language / 语言 / 語言 / Dil / Язык / Ngôn ngữ**
 
-[**English**](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/README.md) | [Português (Brasil)](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/pt-BR/README.md) | [简体中文](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/README.zh-CN.md) | [繁體中文](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/zh-TW/README.md) | [日本語](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/ja-JP/README.md) | [한국어](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/ko-KR/README.md) | [Türkçe](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/tr/README.md) | [Русский](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/ru/README.md) | [Tiếng Việt](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/vi-VN/README.md) | [ไทย](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/th/README.md) | [Deutsch](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/de-DE/README.md) | [Polski](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/pl/README.md) | [বাংলা](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/bn/README.md) | [العربية](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/docs/ar/README.md)
+[**English**](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/README.md) | [Português (Brasil)](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/pt-BR/README.md) | [简体中文](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/README.zh-CN.md) | [繁體中文](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/zh-TW/README.md) | [日本語](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/ja-JP/README.md) | [한국어](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/ko-KR/README.md) | [Türkçe](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/tr/README.md) | [Русский](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/ru/README.md) | [Tiếng Việt](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/vi-VN/README.md) | [ไทย](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/th/README.md) | [Deutsch](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/de-DE/README.md) | [Polski](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/pl/README.md) | [বাংলা](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/bn/README.md) | [العربية](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/docs/ar/README.md)
 
 </div>
 
@@ -56,7 +56,7 @@
 </td>
 <td width="33%">
 <a href="https://x.com/affaanmustafa/status/2033263813387223421">
-<img src="https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/assets/images/security/security-guide-header.png" alt="The Shorthand Guide to Everything Agentic Security" />
+<img src="https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/assets/images/security/security-guide-header.png" alt="The Shorthand Guide to Everything Agentic Security" />
 </a>
 </td>
 </tr>
@@ -200,7 +200,7 @@ Copy-Item -Recurse rules/typescript "$HOME/.claude/rules/"
 /plugin list ecc@ecc
 ```
 
-**完成！** 你现在可以使用 72 个代理、327 个技能和 98 个命令。
+**完成！** 你现在可以使用 72 个代理、328 个技能和 99 个命令。
 
 ### multi-* 命令需要额外配置
 
@@ -777,7 +777,7 @@ node tests/hooks/hooks.test.js
 - 更好的 MCP 配置
 - 改进的规则
 
-请贡献！请参阅 [CONTRIBUTING.md](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/CONTRIBUTING.md) 了解指南。
+请贡献！请参阅 [CONTRIBUTING.md](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/CONTRIBUTING.md) 了解指南。
 
 ### 贡献想法
 
@@ -836,7 +836,7 @@ node tests/hooks/hooks.test.js
 
 本项目免费开源。赞助支持项目持续维护与功能迭代。
 
-[成为赞助者](https://github.com/sponsors/affaan-m) | [赞助档位](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/SPONSORS.md) | [赞助计划](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/SPONSORING.md)
+[成为赞助者](https://github.com/sponsors/affaan-m) | [赞助档位](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/SPONSORS.md) | [赞助计划](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/SPONSORING.md)
 
 ---
 
@@ -850,7 +850,7 @@ node tests/hooks/hooks.test.js
 
 - **快速上手指南（入门首选）：** [ECC 简明指南](https://x.com/affaanmustafa/status/2012378465664745795)
 - **长文指南（高阶进阶）：** [ECC 完整版深度指南](https://x.com/affaanmustafa/status/2014040193557471352)
-- **安全指南：** [安全指南](https://github.com/affaan-m/ECC/blob/3def2b612f82dc2ce6eabdda8a755a7a861e8853/the-security-guide.md) | [推文详解](https://x.com/affaanmustafa/status/2033263813387223421)
+- **安全指南：** [安全指南](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/the-security-guide.md) | [推文详解](https://x.com/affaanmustafa/status/2033263813387223421)
 - **关注作者：** [@affaanmustafa](https://x.com/affaanmustafa)
 
 ---

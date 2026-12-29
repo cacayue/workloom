@@ -1,132 +1,80 @@
 # 08 参考采纳索引
 
-本页记录参考用途，不把参考项目整体变成产品依赖。
-目标结构见[总览](README.md)。参考快照依据为 2026-11-17 的调查。
-原项目身份、恢复与许可入口见 [Reference 总索引](../../Reference/README.md)。
+本页只做**外部上游方法/参考项目**与**Workloom 本地架构选择**的溯源对照，按需查阅，不属于实施阶段。只收录已有本地取舍的条目，版本调查与比较实验留在[工作包](../plans/README.md)。外部参考保持只读，不自动成为运行时依赖、版本锁文件或本仓门禁。
+[返回总览](README.md) · [Reference 总索引](../../Reference/README.md)。
+
+> **阅读边界**：下表每一项都把「上游原件提供了什么」与「Workloom 本地实际选择了什么 / 不引入什么」分开表述；本仓已落地的本地 Skill 与规则以 `.agents/skills/` 和 `docs/handbook/` 为准，不把上游参考链接写成仓内规范，也不把仓内改造后的本地技能混写成上游原文。
 
 ## 运行、前端与工作台
 
-| 参考 | 采纳范围 | 不引入的内容 |
+| 上游参考（只读来源） | 上游核心方法 / 机制 | Workloom 本地选择与不引入边界 |
 | --- | --- | --- |
-| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、按 Thread 同步对话、独立启动回合、执行所有权、Provider 与工具呈现 | Workloom 的可选研发流程是自身选择，不宣称 T3 没有权限限制 |
-| [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | SDK/RPC、扩展与 Skill | 不重复建立宿主状态 |
-| [ABP 插件模块](https://github.com/abpframework/abp/blob/6d427b3b60ea9bb397093b4e9ed630f9de1e6a60/docs/en/framework/architecture/modularity/plugin-modules.md) | 启动发现与统一生命周期 | 不引入 .NET、DLL 扫描或动态程序集加载 |
-| [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖声明、资源作用域和卸载清理 | 不引入 Cordis 容器、动态重装配或第二套完整运行循环 |
-| [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | Web/桌面共享服务和会话呈现 | 不因此增加 Rust 后端 |
-| 豆包 | 专业能力发现与工作台入口 | 仅作产品交互参考 |
-| [ACP](../../Reference/catalog/protocols-tools/agent-client-protocol/README.md) | Client 与 Agent 的能力协商 | 不替代任务协调或 MCP |
-
-T3 关键依据：
-[启动回合](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/client-runtime/src/state/threadCommands.ts#L308-L313)、
-[订阅 Thread](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/client-runtime/src/state/threads.ts#L1003-L1028)、
-[执行边界](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/overview.md)、
-[ProviderAdapter](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/provider-core/src/server/ProviderAdapter.ts)、
-[Provider 接入](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md)。
-UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)。
+| [T3 Code](../../Reference/catalog/agent-runtimes/t3code/README.md)（固定参考提交 `90a098bb4b` / `66cc44d75b`） | 默认对话入口、按 Thread 同步与独立启动回合、多驱动 `ProviderAdapter`、`ComposerPromptEditorTiptap` + `ChatMarkdown`、`effect-acp` 客户端、隐藏 `childThreadId` 与 Host MCP 委派 | **本地采用**：多驱动架构、oRPC + 双 SSE 同步、托管子线程与 Host 本地 MCP 委派；`apps/server/src/providers/acp/protocol/` 裁剪复用 `effect-acp`（保留 MIT 许可）。<br>**本地不引入**：Effect Atom React、上游 Web 断言套件（改走 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 4A）、整套 Event Sourcing 与 45s 阻塞等待（D3 已淘汰） |
+| [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | `pi --mode rpc`、协议扩展与原生 Skill 上报 | **本地采用**：作为 M1.6/M1.7 三驱动之一，每活跃线程独立 RPC 进程并显式加载审批扩展。<br>**本地不引入**：不重复建立第二套宿主状态 |
+| [ABP 插件模块](https://github.com/abpframework/abp/blob/6d427b3b60ea9bb397093b4e9ed630f9de1e6a60/docs/en/framework/architecture/modularity/plugin-modules.md) · [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 启动期发现、依赖声明、资源作用域与成对卸载清理 | **本地选择（Later Workbench）**：借鉴显式依赖与重启生效装配骨架（[ADR 0004](../decisions/0004-optional-plugin-composition.md)）。<br>**本地不引入**：.NET 动态程序集、Cordis 容器、热替换与第二套运行循环 |
+| [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | `@Agent` 点名派发、独立子会话与一次性消费 | **本地采用（M1.7）**：`@Agent` 仅指定本次目标，消费按父 Run 读取并成功核销。<br>**本地不引入**：第二套任务状态机、轮询或取消后复活 |
+| [Orca](../../Reference/catalog/agent-runtimes/orca/README.md) | 区分独立启动/续问/委派、Monaco 源码微调与 Diff、Design Mode 点选元素 | **本地选择**：借鉴源码微调/Diff 审查思路（Later 在 CodeMirror 6 / Monaco 二选一，不接 LSP）；Design Mode 点选仅用于未来 `design-studio` 沙盒画板，不对生产页面注入 Inspector 或解析 SourceMap |
+| [claw-code](../../Reference/catalog/agent-runtimes/claw-code/README.md) | 按权限与深度限制派生（去角色白名单） | **本地采用（M1.7）**：单层 `max_depth = 1` + 权限交集与诚实错误码。<br>**本地不引入**：裸进程 JSON/MD 状态存储与 `DangerFullAccess` 粗放权限 |
+| [ACP](../../Reference/catalog/protocols-tools/agent-client-protocol/README.md) | Client 与 Agent 的会话/能力协商协议 | **本地采用（M1.6）**：对接 Antigravity `agy acp`；不替代 Host 任务协调或 MCP 工具暴露 |
 
 ## 设计、浏览器与协作
 
-| 参考 | 采纳范围 |
-| --- | --- |
-| [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案画布、选区对话与设计探索；不假定可嵌入闭源实现 |
-| [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统、模板、对话生成与预览 |
-| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 首选 Core、Vue SDK 与协作绑定验证对象 |
-| [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 完整编辑器替代；公开 Web SDK 只读，不混淆同名项目 |
-| [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 团队设计平台替代；保留活动目标绑定约束 |
-| [Lightpanda browser](../../Reference/catalog/browser-computer/browser/README.md) | 机器读取，不承担视觉验收 |
-| [CUA](../../Reference/catalog/browser-computer/cua/README.md) | 桌面与视觉操作补充 |
-| [Jev Ultrafast](../../Reference/catalog/browser-computer/jev-ultrafast/README.md) | 编号动作、批量观测；后续参考 Browser Use 主项目 |
-| [Yjs 参考组](../../Reference/Yjs/README.md) | CRDT、编辑器绑定、浏览器持久化与 AFFiNE 工作区参考 |
+### 浏览器与设计编辑器选型调研备注
 
-协议依据：[ACP](https://agentclientprotocol.com/protocol/overview)、[Yjs WebSocket](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket)、[Awareness](https://docs.yjs.dev/api/about-awareness)。
-版本约束见下表与[技术栈](01-technology-stack.md)，没有将本地 Yjs 14 RC 混作 yjs 13。
+| 上游参考（只读来源） | 上游做法 | Workloom 本地选择（Later Canvas-Collab · [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)） |
+| --- | --- | --- |
+| [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案并排、框选区域对话改稿 | 借鉴审阅态归一化框选与 `#1..#N` 批注交互；不假定嵌入闭源实现 |
+| [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 预览内框选批注浮窗、单数据根目录隔离、`mocks/` PATH-overlay 离线回放 | 借鉴批注浮窗 UX 与离线回放思路；不引入 Next.js/Electron 壳、SQLite 独立会话库与内置海量模板运行时 |
+| [Onlook v2](../../Reference/catalog/design-frontend/onlook/README.md) | React Flow 画布模型、草稿置于 checkout 外、rAF 拾取合帧；v2 放弃 v1 AST 双向回写 | 借鉴画布模型与隔离思路（旁证 ADR 0022）；不引入 Electron/StyleX/非 Apache-2.0 素材，不直连运行中应用改码 |
+| [open-pencil (TS)](../../Reference/catalog/design-frontend/open-pencil/README.md) · [openpencil (Rust)](../../Reference/catalog/standalone/openpencil/README.md) · [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 矢量节点树（`.fig`/`.pen`/Skia/CanvasKit）或团队自托管设计平台 | 仅作对照，**全部不引入**；若外部采用 Penpot 须单独处理其焦点单标签限制 |
+| [Lightpanda](../../Reference/catalog/browser-computer/browser/README.md) · [CUA](../../Reference/catalog/browser-computer/cua/README.md) · [Jev Ultrafast](../../Reference/catalog/browser-computer/jev-ultrafast/README.md) | 轻量机器读取、桌面视觉操作、编号动作观测 | 视觉验收仍以 Playwright/Chromium 为主；Lightpanda 不承担视觉验收；CUA 仅作显式绑定目标的补充 |
 
 ### 协作编辑本地包版本快照（2026-11-17）
 
-| 本地包 | 版本/依赖 | 结论 |
-|---|---|---|
-| `@open-pencil/collab` | `0.17.0-beta.4`；`yjs ^13.6.32` | beta 包，需固定同一 OpenPencil 发布组合 |
-| `Reference/Yjs/yjs` | `@y/y 14.0.0-rc.30` | 非上述 yjs 13 包，不得混用 |
-| `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
-| `y-indexeddb` | `9.0.12`；`peer yjs ^13.0.0` | 只负责浏览器本地持久化 |
-
-上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定**；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。
-
-### 浏览器与设计编辑器选型调研备注
-
-- **浏览器观测参考**：Jev 的编号元素与批量观测方法值得借鉴；该项目当前已进入 Browser Use ultrafast，但不把实验中的速度指标当作通用可靠性依据。
-
-| 设计参考 | 用途 | 目标选择 |
-|---|---|---|
-| Stitch | 多方案画布、选区对话、设计探索 | 参考交互，不假定可嵌入闭源实现 |
-| OpenDesign | 设计系统、模板、对话生成和预览 | 参考工作方式；不复用第二套会话系统 |
-| open-pencil/open-pencil | 编辑器、Core、Vue SDK、collab | 首选嵌入验证对象 |
-| ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 保留源码替代路线；公开 Web SDK 是只读查看器 |
-| Penpot | 自托管设计资产与团队协作 | 团队设计优先时接完整平台，不拆内部画布 |
-
-补充限制：[Penpot MCP](https://help.penpot.app/mcp/) 当前跟随焦点页面且仅支持单个活动 MCP 标签。若采用 Penpot，必须显式绑定设计资源并协调写入目标，增加 Yjs 不能替代此目标管理。
-
-## 项目、图谱与记忆
-
-| 参考 | 采用方式 |
-| --- | --- |
-| [gh](https://cli.github.com/manual/gh_issue) | GitHub Issue/PR 适配与结构化读取 |
-| [Backlog.md](../../Reference/catalog/protocols-tools/Backlog.md/README.md) | 可选本地迭代与实施台账候选；不作为首版前置条件 |
-| [Archify](../../Reference/catalog/protocols-tools/archify/README.md) | 计划、依赖与架构的交互呈现 |
-| [Plane](../../Reference/catalog/protocols-tools/plane/README.md) | 项目、Cycle、Module、View 参考，不增加另一主库 |
-| [Graphify](../../Reference/catalog/protocols-tools/graphify/README.md) | 代码关系与影响范围；保留来源和推导依据 |
-| [groma.md](../../Reference/catalog/protocols-tools/groma.md/README.md) | 只读参考 C4 和 Markdown 架构表达 |
-| [Magpie](../../Reference/catalog/protocols-tools/magpie/README.md) | 只参考记忆入口、作用域和生命周期，不采纳模型网关 |
-| [mem0](../../Reference/catalog/memory-knowledge/mem0/README.md) | ADD-only 抽取、去重、多信号检索候选 |
-| [llmwiki](../../Reference/catalog/memory-knowledge/llmwiki/README.md) | 来源引用、增量提炼、确定性 lint；更新现有正文，不另建 Wiki |
-| [claude-mem](../../Reference/catalog/memory-knowledge/claude-mem/README.md) | 执行观察、摘要与分层读取 |
-| [TencentDB-Agent-Memory](../../Reference/catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | Team、Owner、版本、可见性和资产配装，不采用 Proxy |
-
-文档与记忆取舍由[知识专题](07-knowledge-memory.md)与下表共同维护。
-用户提供的[记忆研究记录](../../Reference/SourceDOC/ChatGPT-Agent记忆研究项目%20恒一-20261117-1439.md)保留来源身份。
-Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选，不是必装依赖。
-未复核研究记录的全部论文，不据此承诺性能改善。
-
-### 知识与记忆参考取舍详情
-
-| 参考 | 采用内容 | 代价与不采用内容 |
+| 本地参考包 | 当时版本 / 依赖 | 本地结论（不代表当前产品依赖） |
 | --- | --- | --- |
-| Matt skills | 单一事实源、上下文指针、按需创建、及时删减 | 不把复杂规格生成作为所有任务前置 |
-| Addy documentation-and-adrs | 原因、取舍、已有约定与漂移检查 | 其旧 ADR 保留策略不是普通文档副本策略；提交顺序不证明语义正确 |
-| Superpowers | 设计与执行交接，明确完成条件 | 不引入知识审批与固定计划链 |
-| rd-harness | 标准工作台的阶段与受控交付 | 轻量入口不继承跨仓政策锁定和全部合同 |
-| Obsidian | 双链、属性、标签、就地预览与文件派生视图 | 不要求安装，不强制 Wikilink、块数据库或全局图谱 |
-| llmwiki | 来源引用、增量提炼、引用查询与确定性 lint | 更新已有项目正文，不复制第二套 Wiki；独有注释单独保全 |
-| memsearch | Markdown 为源、派生索引、逐层检索 | 后续候选；Milvus 和嵌入增加运行成本 |
-| Magpie | 记忆入口、作用域和来源 | 不引入模型网关或 Proxy |
-| mem0 | 去重与检索实现候选 | 后续与全文基线比较，不管理正式文档或批准 |
-| claude-mem | 执行观察、摘要到详情的渐进读取 | 优先消费已有 Run，不重复部署采集器 |
-| TencentDB-Agent-Memory | 团队可见性和资产配装经验 | 团队需求形成后再评估，不提前部署完整平台 |
+| `@open-pencil/collab` | `0.17.0-beta.4`；`yjs ^13.6.32` | 历史参考，不作为设计工作台依赖 |
+| `Reference/Yjs/yjs` | `@y/y 14.0.0-rc.30` | 非 yjs 13 稳定包，不得与 yjs 13 混用 |
+| `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`（依赖 Yjs 14 RC） | 不能按稳定版文档混用 |
+| `y-indexeddb` | `9.0.12`（`peer yjs ^13.0.0`） | 仅作浏览器本地持久化参考 |
 
-本方案采用原始记录、正式知识和派生视图分离，不沿用上述研究记录中的全部治理与数据库建议。
+单人阶段不接入 Yjs；设计画板与交接包是文件并归 Git，不用 Yjs。后续多人协作试点时锁定 **Yjs 13 + y-prosemirror 1.x** 兼容组合再实测。
 
-## 文档维护与可组合 Skill
+## 跨任务交付与项目管理参考
 
-| 参考 | 采用方式与边界 |
-| --- | --- |
-| [Matt skills](../../Reference/catalog/agent-skills/matt-skills/README.md) | 单一事实源、按需读取、职责分离；不强制复杂规格 |
-| [Addy skills](../../Reference/catalog/agent-skills/addy-agent-skills/README.md) | 原因、取舍与漂移检查；不直接套用全部 ADR 生命周期 |
-| [Superpowers](../../Reference/catalog/agent-skills/superpowers/README.md) | 设计到执行的交接；不引入知识审批流程 |
-| [RD Harness 阅读副本](../../SourceProject/skills/rd-harness-auto.source.md) | 标准工作台的方法参考；不加载旧仓执行入口，轻量方法与其重型合同隔离 |
-| [Obsidian 反向链接](https://obsidian.md/help/plugins/backlinks) | 正向引用派生反向导航；名称提及仅为建议 |
-| [Obsidian 属性](https://obsidian.md/help/properties) | 按需结构化类型、别名与适用范围，不要求全库迁移 |
-| [Obsidian 标签](https://obsidian.md/help/tags) | 横向主题聚合，不代替正式对象关系 |
-| [Obsidian Bases](https://obsidian.md/help/bases) | 文件与属性生成主题视图，不复制正文或建设通用查询引擎 |
-| [Obsidian 数据存储](https://obsidian.md/help/data-storage) | 文件正文与可重建元数据缓存分离，不要求使用 IndexedDB |
-| [Obsidian 内部链接](https://obsidian.md/help/links) | Markdown 互操作与改名更新，不强制 Wikilink |
-| [memsearch](../../Reference/catalog/memory-knowledge/memsearch/README.md) | Markdown 维护源、派生检索与逐层展开；后续候选 |
-| [SQLite FTS5](https://www.sqlite.org/fts5.html) | 复用本地全文能力；中文短词需要验证 |
+| 上游参考与快照 | 上游思路 | Workloom 本地选择与边界 |
+| --- | --- | --- |
+| [Symphony](../../Reference/catalog/agent-runtimes/symphony/README.md) `be10a1b7` · [Paperclip](../../Reference/catalog/agent-runtimes/paperclip/README.md) `4de07b0a` | 续做前回读工作项、按环境判断会话复用、验收不绕过必要决定 | 融入 M1.9 恢复与 Later Feature 验收设计；不因任务开放就自动启新轮，不转交旧审批 |
+| [GSD Core](../../Reference/catalog/agent-skills/gsd-core/README.md) `7a62c4ad` · [Beads](../../Reference/catalog/memory-knowledge/beads/README.md) `3a6b78c2` | 按角色交付交接材料、区分归属与阻塞依赖 | 不强制创建固定阶段文档、独立任务库或排程器 |
+| [Agent Orchestrator](../../Reference/catalog/agent-runtimes/agent-orchestrator/README.md) `57a9be50` | 外部 CI/评审反馈按来源去重、冲突再现重新提醒 | 仅作只读观察，不赋予写/合/发权限 |
+| [SpineCodex](../../Reference/catalog/agent-runtimes/SpineCodex/README.md) `3a148a98` · [spine-plugin](../../Reference/catalog/agent-runtimes/spine-plugin/README.md) `514def1b` | 区分历史轨迹与当前材料、保留用户更正 | Host 负责任务交接，不接管驱动推理循环 |
+| [gh](https://cli.github.com/manual/gh_issue) · [Backlog.md](../../Reference/catalog/protocols-tools/Backlog.md/README.md) · [Archify](../../Reference/catalog/protocols-tools/archify/README.md) · [Plane](../../Reference/catalog/protocols-tools/plane/README.md) | GitHub CLI 结构化读取、本地 Markdown 台账与视图组织 | 本仓采用 Arch-PM + `pnpm pm:gh` 单向镜像（[ADR 0021](../decisions/0021-arch-driven-local-pm.md)）；Backlog.md 仅作外部项目可选来源，Plane/Archify 仅作视图参考 |
+| [CodeGraph](../../Reference/catalog/protocols-tools/codegraph/README.md) · [groma.md](../../Reference/catalog/protocols-tools/groma.md/README.md) | 本地 Rust AST + FTS5 代码图谱；C4 Markdown 架构表达 | CodeGraph 已用于本仓开发期只读 MCP，并定为 Later 产品图谱方向；`groma.md` 只读参考、不安装 |
 
-具体方法依据：[writing-for-agents](https://github.com/mattpocock/skills/blob/main/skills/productivity/writing-for-agents/SKILL.md)、[domain-modeling](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md)、[documentation-and-adrs](https://github.com/addyosmani/agent-skills/blob/main/skills/documentation-and-adrs/SKILL.md)、[brainstorming](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md)。
-这些是本次研究来源，不是产品运行时锁定版本。
+## 知识与记忆参考取舍详情
+
+*(用于 [07 知识与记忆](07-knowledge-memory.md) 的 Later Knowledge 目标设计；原始研究笔记见 [记忆研究记录](../../Reference/SourceDOC/ChatGPT-Agent记忆研究项目%20恒一-20261117-1439.md))*
+
+| 上游参考 | 启发 / 采用点 | Workloom 本地边界与不采用项 |
+| --- | --- | --- |
+| [Obsidian](https://obsidian.md/help/plugins/backlinks) · [SQLite FTS5](https://www.sqlite.org/fts5.html) | Markdown 唯一正文、正向链接派生反链、可选属性、本地全文检索 | 不要求安装 Obsidian、不强制 Wikilink；中文短词用 JS/CJK 辅助流，不引入原生编译扩展 |
+| [llmwiki](../../Reference/catalog/memory-knowledge/llmwiki/README.md) · [Anthropic Knowledge Wiki](https://github.com/anthropics/claude-quickstarts/tree/main/managed-agents/knowledge-wiki) | 来源引用、增量提炼、查询时提示别名冲突、渐进试读、禁全局不存在断言、Dream 启动前成本与上游失败熔断 | 原位更新项目正文，不另建外置 Wiki 或双遍重编译管线，不用模型动态生成执行 JS；删档须基线核验 + 人工一次确认 |
+| [ai-memory](https://github.com/akitaonrails/ai-memory) · [OpenViking](https://github.com/volcengine/OpenViking) | CJK 辅助检索、覆盖优先预算、可选 `code_stale`、跨轮同版召回冷却去重 | 不引入独立外置 Wiki 主库、Python/Rust/C++ 重型服务或 AGPL 传递依赖；不按访问衰减自动清理强制规范 |
+| [Claude Code Memory](https://code.claude.com/docs/en/memory) · [dsh-superagent-fleet](https://github.com/geyonder/dsh-superagent-fleet)（同系 [prototype](../../Reference/catalog/agent-runtimes/dsh-superagent-prototype/README.md)） | 短导航、按需查原文、可组合的独立工具；[Codex 与 Claude 的取舍](../plans/2026-12-19-project-memory/research/README.md) | 本机项目经验、Git 正式知识、三项 Host MCP 操作和 Dream 复用验收见 [ADR 0033](../decisions/0033-project-memory-and-dream.md) 与 [ADR 0034](../decisions/0034-memory-scope-and-dream-recovery.md) |
+| [Magpie](../../Reference/catalog/protocols-tools/magpie/README.md) · [mem0](../../Reference/catalog/memory-knowledge/mem0/README.md) · [memsearch](../../Reference/catalog/memory-knowledge/memsearch/README.md) · [claude-mem](../../Reference/catalog/memory-knowledge/claude-mem/README.md) · [TencentDB-Agent-Memory](../../Reference/catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | 作用域、分层读取、去重与团队可见性思路 | 不引入模型网关/Proxy、额外采集器或早期重型向量基础设施 |
+
+## 规则、方法与检查工具
+
+严格分开**上游方法原件**与**Workloom 本仓实际落地的本地技能/工具**：
+
+| 主题 | 上游方法原件（只读参考） | Workloom 本地落地与边界 |
+| --- | --- | --- |
+| **工程方法与根因排查** | [Matt skills 索引](../../Reference/catalog/agent-skills/matt-skills/README.md)（含上游 [writing-for-agents](https://github.com/mattpocock/skills/blob/main/skills/productivity/writing-for-agents/SKILL.md)、[domain-modeling](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md)、[retro](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) 及仓内离线参考 [.agents/references/upstream/mattpocock/codebase-design/README.md](../../.agents/references/upstream/mattpocock/codebase-design/README.md)、[.agents/references/upstream/mattpocock/diagnosing-bugs/scripts/hitl-loop.template.sh](../../.agents/references/upstream/mattpocock/diagnosing-bugs/scripts/hitl-loop.template.sh)）；[Addy skills](../../Reference/catalog/agent-skills/addy-agent-skills/README.md)；[Superpowers](../../Reference/catalog/agent-skills/superpowers/README.md) | 本仓未直接原样加载上游技能，而是按 Workloom 授权与验证规则收口为五动词活动技能（如只读定位根因用本地 [debug](../../.agents/skills/debug/SKILL.md)，实施用 [build](../../.agents/skills/build/SKILL.md)，独立验真用 [verify](../../.agents/skills/verify/SKILL.md)，见 [SKILLS_INDEX.md](../../.agents/skills/SKILLS_INDEX.md)）。上游 `diagnosing-bugs`、`retro` 等仅作方法溯源，不自动安装或替代本地规则 |
+| **阶段交付参考** | [RD Harness 阅读副本](../../SourceProject/skills/rd-harness-auto.source.md) | 仅作 Later 标准工作台的方法参考，不加载旧仓入口，不成为普通对话前置门禁 |
+| **Effect 与静态检查** | [Effect 官方 Skills](https://github.com/Effect-TS/skills) · [本地版本查证指引](../../.agents/skills/workloom/resources/sources.md#effect) · [ESLint no-restricted-imports](https://eslint.org/docs/latest/rules/no-restricted-imports) | Effect 仅用于服务端基础设施；本仓实际使用 `oxlint` 与 [check-repo-conventions.mts](../../scripts/check-repo-conventions.mts) 执行 C7/C11/C22/C25 静态门禁 |
+| **浏览器观测与测试** | [Playwright Tracing](https://playwright.dev/docs/api/class-tracing) | `context.tracing` 只记操作与网络不记断言；本仓 desktop 采用 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 4A（`pnpm ui:inspect` 离屏取证 + 实页验收），核心包按写测边界跑 Vitest |
 
 ## 使用证据的边界
 
-原文调查不是安装、兼容性或性能验收。
-第三方源码保持只读，源码引入前检查目标版本与传递依赖许可。
-已接受的产品设计、目标架构和实际运行结果分别记录。
+- 上游原文调研不等于安装、兼容性或性能验收；第三方源码保持只读，引入前须核对目标版本与传递依赖许可。
+- 已接受的产品设计、目标架构、仓内开发工具与已验证的产品实现必须分别标注。

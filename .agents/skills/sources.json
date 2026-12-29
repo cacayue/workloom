@@ -1,0 +1,15 @@
+[
+  {
+    "id": "unslop",
+    "repo": "https://github.com/heydamir/unslop",
+    "ref": "a6f121eee5f29c2f74976b75456feae8b66afb3a",
+    "license": "CC-BY-4.0",
+    "mappings": [
+      {
+        "from": "skills/unslop",
+        "to": "tools/unslop",
+        "mode": "locked"
+      }
+    ]
+  }
+]

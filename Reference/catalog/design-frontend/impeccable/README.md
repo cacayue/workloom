@@ -3,12 +3,12 @@
 给编码 Agent 的设计词汇与审美审查工具，拦截 AI 味。
 
 - 上游：https://github.com/pbakaus/impeccable
-- 参考提交：`d41d9860b0094dcb68030657da63461212835aaa`
-- 采集日期：2026-11-17
+- 参考提交：`765eaf150c11e7460129e1d30643678d6eae55b2`
+- 采集日期：2026-12-10
 - 本地源码：`Reference/design-frontend/impeccable/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/pbakaus/impeccable/blob/d41d9860b0094dcb68030657da63461212835aaa/README.md)。
+- 原文：[README.md](https://github.com/pbakaus/impeccable/blob/765eaf150c11e7460129e1d30643678d6eae55b2/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)、[NOTICE.md](upstream-NOTICE.md)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/pbakaus/impeccable.git "Reference/design-frontend/impeccable"
-git -C "Reference/design-frontend/impeccable" checkout --detach d41d9860b0094dcb68030657da63461212835aaa
+git -C "Reference/design-frontend/impeccable" checkout --detach 765eaf150c11e7460129e1d30643678d6eae55b2
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

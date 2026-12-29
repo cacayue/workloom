@@ -26,7 +26,7 @@ cargo +nightly install --locked --git https://github.com/PaulRBerg/agent-skills 
 ```
 
 From a clone, `just toolkit::install-cli` installs the supported CLIs into `~/.local/bin`. See
-[toolkit installation](https://github.com/PaulRBerg/agent-skills/blob/bdffbd3403b335864c820ba2264491f004ce5314/toolkit/README.md#installation) for prerequisites and Linux clipboard setup.
+[toolkit installation](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/toolkit/README.md#installation) for prerequisites and Linux clipboard setup.
 
 ## Skills
 
@@ -83,7 +83,7 @@ where deterministic tooling already carries the workflow.
 
 ## Forked Skills
 
-This table lists confirmed whole-skill sources. See the [provenance index](https://github.com/PaulRBerg/agent-skills/blob/bdffbd3403b335864c820ba2264491f004ce5314/.agents/skill-upstreams/README.md) for
+This table lists confirmed whole-skill sources. See the [provenance index](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/.agents/skill-upstreams/README.md) for
 component adaptations, inferred origins, and independent rewrites. Circadian's weekly job discovers both this table and
 active per-skill provenance records from fresh `origin/main`. Each record's update boundary controls its review or
 merge.
@@ -100,12 +100,12 @@ merge.
 
 | Tool                                                    | Description                                                               |
 | ------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [ai-commit](https://github.com/PaulRBerg/agent-skills/tree/bdffbd3403b335864c820ba2264491f004ce5314/toolkit/commit/)                            | Prepare and commit immutable Git snapshots safely in shared working trees |
-| [ai-coord](https://github.com/PaulRBerg/agent-skills/tree/bdffbd3403b335864c820ba2264491f004ce5314/toolkit/coord/)                              | Coordinate parallel Codex and Claude Code agents                          |
-| [ai-handoff](https://github.com/PaulRBerg/agent-skills/tree/bdffbd3403b335864c820ba2264491f004ce5314/toolkit/handoff/)                          | Create and archive agent task handoffs                                    |
-| [ai-notify](https://github.com/PaulRBerg/agent-skills/tree/bdffbd3403b335864c820ba2264491f004ce5314/toolkit/notify/)                            | Deliver desktop notifications for Claude Code and Codex CLI               |
-| [ai-skillet](https://github.com/PaulRBerg/agent-skills/tree/bdffbd3403b335864c820ba2264491f004ce5314/toolkit/skillet/)                          | Inspect and maintain agent-skill catalogs                                 |
-| [Coordination dashboard](https://github.com/PaulRBerg/agent-skills/tree/bdffbd3403b335864c820ba2264491f004ce5314/toolkit/apps/coord-dashboard/) | Local live view of ai-coord state and read-only task handoffs             |
+| [ai-commit](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/toolkit/commit/)                            | Prepare and commit immutable Git snapshots safely in shared working trees |
+| [ai-coord](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/toolkit/coord/)                              | Coordinate parallel Codex and Claude Code agents                          |
+| [ai-handoff](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/toolkit/handoff/)                          | Create and archive agent task handoffs                                    |
+| [ai-notify](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/toolkit/notify/)                            | Deliver desktop notifications for Claude Code and Codex CLI               |
+| [ai-skillet](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/toolkit/skillet/)                          | Inspect and maintain agent-skill catalogs                                 |
+| [Coordination dashboard](https://github.com/PaulRBerg/agent-skills/blob/ea8acad3f7b9fdd4150d5ba557ba97aec4fbf339/toolkit/apps/coord-dashboard/) | Local live view of ai-coord state and read-only task handoffs             |
 
 ## References
 

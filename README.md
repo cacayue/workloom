@@ -8,7 +8,7 @@ Workloom 希望减少使用编码 Agent 前的准备工作。
 任务按需进入专业工作台，装配对应技能、工具与成果视图。
 同一个任务可以跨工作台推进，并在中断后继续。
 
-> 当前处于产品设计与研究阶段。仓库尚未提供可安装、可运行的 Workloom 应用。
+> 本机运行时底座与统一对话工作台（`apps/server`、`apps/desktop`、`packages/contracts`、`packages/provider-core`）已进入分阶段迭代。各领域与体验里程碑交付状态见 [全局路线图](ROADMAP.md)；当前进度用 `pnpm pm:status` 查看。
 
 ## 产品方向
 
@@ -25,17 +25,21 @@ Workloom 希望减少使用编码 Agent 前的准备工作。
 Skill 定义专业方法，工作台提供对应界面。
 默认对话直接执行，知识按任务推荐 Skill。
 显式进入研发工作台后，才选择轻量或标准开发流程。
-项目文档维护当前正文，Git 保存历史，双向索引自动生成。
+从[用户问题](docs/README.md#按任务查找)找产品说明、设计与工程依据。项目文档维护当前正文，Git 保存历史。
 
 - 默认装配一组能力，减少手工启动和连接步骤。
 - 通过插件替换工具，不绑定单一项目管理后端。
 - 标准工作台按需借鉴 [RD Harness 方法](SourceProject/skills/rd-harness-auto.source.md)，不加载旧仓工作流。
-- 将 Codex、Pi 作为候选执行器，具体接入方式仍需验证。
+- [默认 Host](apps/server/src/host-program.ts) 已接入 Codex、Pi 和 Antigravity；能否运行取决于[本机实例与所选模型](docs/product/README.md#登录与用量)。
 
 ## 阅读入口
 
+Linux x64 桌面候选：在仓库根运行 `pnpm desktop:package` 生成 deb 和 AppImage。[安装、数据迁入与离线恢复](apps/desktop/README.md)。
+
 | 入口 | 内容 |
 | --- | --- |
+| [全局路线图](ROADMAP.md) | 当前、候选和已交付的产品里程碑与范围边界 |
+| [本地工作项](docs/work/) | 运行 `pnpm pm:status` 查看当前进度、待验收项和漂移提示 |
 | [项目文档](docs/README.md) | 正式知识与任务材料导航 |
 | [目标架构](docs/architecture/README.md) | 总览、技术栈、运行、协作与知识专题 |
 | [UI 设计](ui-design/README.md) | 当前设计原件、预览和交互 |
@@ -64,7 +68,7 @@ GitHub 仓库名称使用 `workloom`。
 在仓库根目录执行：
 
 ```bash
-python3 Reference/check-index.py --catalog
+node Reference/check-index.mts --catalog
 ```
 
 此命令检查参考目录，不验证 Workloom 产品功能。
@@ -76,6 +80,6 @@ python3 Reference/check-index.py --catalog
 
 ## 开始开发
 
-所有开发先绑定 [GitHub Issue](https://github.com/cacayue/workloom/issues)。Issue 管理目标、授权、当前进度和验收；每次 commit 后评论回写并回读。
+除符合条件的直修外，开发先绑定[本地工作项](docs/work/)，按[交付流程](docs/handbook/workflows/issue-driven-development.md)核对授权。进度和验收以本地记录为准，GitHub Issue 是单向镜像。
 
-阅读 [开发流程](docs/handbook/workflows/issue-driven-development.md)、[目录职责](docs/handbook/repository-layout.md) 和 [文档生命周期](docs/handbook/standards/document-lifecycle.md)。目录按真实内容建立，当前不预设产品源码布局。
+阅读 [开发流程](docs/handbook/workflows/issue-driven-development.md)、[目录职责](docs/handbook/repository-layout.md) 和 [文档生命周期](docs/handbook/standards/document-lifecycle.md)。应用与共享包源码分别位于 `apps/` 与 `packages/`（职责与边界见 [应用目录](apps/AGENTS.md) 与 [共享包职责](packages/AGENTS.md)）。

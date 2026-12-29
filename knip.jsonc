@@ -1,0 +1,60 @@
+// Issue #288 / Slice W2.2: 计划要求公开单实例预算供运行时验收，当前源码调用集中在注册表内。
+// allow-export apps/server/src/providers/provider-registry.ts instanceProbeTimeoutMs
+{
+  "ignore": [
+    ".agents/**",
+    "Reference/**",
+    "SourceProject/**",
+    ".worktrees/**",
+    ".local/**"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/__tests__/**/*.test.mts",
+        "scripts/bench-thread-index-fanout.mts"
+      ],
+      "project": [
+        "scripts/**/*.mts"
+      ]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/main.tsx",
+        "src/styles/{globals,workbench}.css",
+        "vite.config.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "vite.config.ts"
+      ]
+    },
+    "apps/server": {
+      "entry": [
+        "src/main.ts",
+        "scripts/run-details-deb.mts",
+        "src/providers/codex/script/generate.ts"
+      ],
+      // The Codex generator invokes vite-plus through the vp child process.
+      "ignoreDependencies": ["vite-plus"],
+      "project": [
+        "src/**/*.ts"
+      ],
+      // Issue #121 / Slice E: `mock-app-server-peer.ts` 由 stdio 子进程测试按路径动态拉起，待改为静态导入或声明测试入口后销账。
+      // Issue #121 / Slice E: `meta.gen.ts` 与 `schema.gen.ts` 为上游 Codex 协议全量生成产物（已参与运行时解码），待生成器支持按消费者裁剪时销账。
+      "ignoreIssues": {
+        "src/providers/codex/_internal/mock-app-server-peer.ts": ["files"],
+        "src/providers/codex/_generated/meta.gen.ts": ["exports", "types"],
+        "src/providers/codex/_generated/schema.gen.ts": ["exports", "types"]
+      }
+    },
+    "packages/*": {
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    }
+  }
+}

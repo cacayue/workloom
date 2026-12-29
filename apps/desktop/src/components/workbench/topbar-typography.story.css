@@ -1,0 +1,25 @@
+[data-title-bar="优化前"] header {
+  height: 40px;
+
+  & [tabindex="-1"] > div { padding-block: 0; }
+  & [tabindex="-1"] > div > span:first-child { flex-shrink: 1; }
+  & [tabindex="-1"] span[aria-hidden][data-i18n-preserve] {
+    min-width: 0;
+    padding-inline: 0;
+    white-space: normal;
+  }
+
+  & h1 {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  @container (width < 240px) {
+    & [tabindex="-1"] > div > span:first-child { font-size: 10px; line-height: 1.25; }
+    & h1 { line-height: 1.25; }
+  }
+}

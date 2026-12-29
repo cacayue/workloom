@@ -1,0 +1,128 @@
+import type { HistoryRound, ThreadSegment, ThreadSegmentQuery } from "@workloom/contracts";
+import type { ThreadHistory, ThreadHistoryReadOptions } from "../shared/ports/thread-history.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
+import type { ConversationStore } from "../shared/ports/conversation.ts";
+import type { createThreadRead } from "./thread-read.ts";
+
+export interface SegmentReadOptions extends ThreadHistoryReadOptions {
+  /** Strip source thread's private child delegation metadata on cross-thread peer reads. */
+  readonly stripPeerPrivateMetadata?: boolean;
+}
+
+function redactEntry(entry: HistoryRound["first"]): HistoryRound["first"] {
+  const { executionMentions, promptFragments, ...rest } = entry;
+  const mentions = executionMentions?.filter(mention => mention.kind !== "child_thread");
+  const fragments = promptFragments?.filter(fragment => fragment.kind !== "child_thread");
+  return {
+    ...rest,
+    ...(mentions?.length && { executionMentions: mentions }),
+    ...(fragments?.length && { promptFragments: fragments }),
+  };
+}
+
+function redactRound<T extends Pick<HistoryRound, "tasks" | "first" | "supplements">>(round: T): T {
+  return {
+    ...round,
+    tasks: [],
+    first: redactEntry(round.first),
+    supplements: round.supplements.map(redactEntry),
+  };
+}
+
+export function createSegmentReader(history: ThreadHistory, threadRead: ReturnType<typeof createThreadRead>, records: ConversationStore) {
+  return async (query: ThreadSegmentQuery, options?: SegmentReadOptions): Promise<ThreadSegment> => {
+    const { threadId } = query;
+    if (threadRead.blocked(threadId)) throw new RuntimeError("Thread:NotFound");
+    const historyOptions: ThreadHistoryReadOptions | undefined =
+      options?.maxEventRowId !== undefined || options?.excludeDelegationResults
+        ? {
+          ...(options.maxEventRowId !== undefined && { maxEventRowId: options.maxEventRowId }),
+          ...(options.excludeDelegationResults && { excludeDelegationResults: true }),
+        }
+        : undefined;
+
+    if (query.view === "rounds") {
+      const page = history.page(threadId, query.limit ?? 10, query.beforeInputId, historyOptions);
+      if (!page) throw new RuntimeError("Thread:NotFound");
+      const rounds = options?.stripPeerPrivateMetadata
+        ? page.rounds.map(redactRound)
+        : page.rounds;
+      return { threadId, view: query.view, rounds, nextBeforeInputId: page.nextBeforeInputId };
+    }
+    if (query.view === "input") {
+      const detail = history.expand(threadId, query.inputId, historyOptions);
+      if (!detail) throw new RuntimeError("Thread:NotFound");
+      const { inputs, cwd: _, assistantMessageIds, ...rawRound } = detail;
+      const round = options?.stripPeerPrivateMetadata ? redactRound(rawRound) : rawRound;
+      const delivered = new Set([round.first, ...round.supplements].filter(i => i.delivery === "delivered").map(i => i.inputId));
+      const bodies = records.read(threadId, round.attempts.map(a => a.id), options?.maxEventRowId);
+      const turns = round.attempts.map(({ id: attemptId, native }) => {
+        if (native.kind === "unobserved") return { attemptId, messages: [], gap: "turn_unidentified" as const };
+        const replies = bodies.filter(m => m.attemptId === attemptId && m.integrity !== "conflict" && m.turn === native.turnId);
+        const messages = [
+          ...inputs.filter(i => delivered.has(i.id)).map(i => ({ at: i.updatedAt, message: {
+            role: "user" as const, messageId: i.id, providerTurnId: native.turnId, attemptId, text: i.prompt,
+          } })),
+          ...replies.map(m => ({ at: m.startedAt, message: {
+            role: "assistant" as const, messageId: m.id, providerTurnId: m.turn, attemptId, text: m.body,
+            complete: m.integrity === "confirmed", stage: m.kind, revision: m.version,
+          } })),
+        ].sort((a, b) => a.at.localeCompare(b.at)).map(entry => entry.message);
+        const partial = replies.some(m => m.integrity !== "confirmed") ||
+          (options?.maxEventRowId === undefined && assistantMessageIds.some(id => !bodies.some(m => m.id === id))) ||
+          (native.kind === "terminal" && native.outcome === "completed" && !replies.some(m => m.kind === "answer"));
+        return { attemptId, messages, gap: !replies.length ? "history_unavailable" as const : partial ? "partial_history" as const : null };
+      });
+      const resultAccess = turns.some(turn => turn.gap === "partial_history") ? "partial_history"
+        : round.resultAccess;
+      return { ...round, resultAccess, view: query.view, inputs: inputs.map(({ id, prompt }) => ({ inputId: id, prompt })), turns };
+    }
+
+    const { offset = 0, limit = 10 } = query;
+    if (historyOptions && history.authorizedInputIdsThrough) {
+      const allowed = history.authorizedInputIdsThrough(threadId, historyOptions);
+      if (!allowed) throw new RuntimeError("Thread:NotFound");
+      const page = await threadRead.snapshot(threadId);
+      if (!page || records.blocked(threadId)) throw new RuntimeError("Thread:NotFound");
+      const authorizedRuns = page.runs.filter(run => allowed.allowedInputIds.has(run.inputId));
+      const slice = authorizedRuns.slice(offset, offset + limit);
+      const next = offset + slice.length;
+      return {
+        threadId,
+        nextOffset: next < authorizedRuns.length ? next : null,
+        runs: slice.map(run => {
+          const messages = (page.inputs ?? []).filter(i => i.id === run.inputId && allowed.allowedInputIds.has(i.id))
+            .map(i => ({ role: "user" as const, text: i.prompt }));
+          const ids = page.attempts.filter(a => a.runId === run.id).map(a => a.id);
+          const replies = records.read(threadId, ids, historyOptions.maxEventRowId)
+            .filter(m => m.integrity === "confirmed").map(m => ({ role: "assistant" as const, text: m.body }));
+          return {
+            runId: run.id,
+            status: run.status,
+            messages: [...messages, ...replies],
+            activities: historyOptions.maxEventRowId === undefined ? page.timelineByRun?.[run.id] ?? [] : [],
+          };
+        }),
+      };
+    }
+
+    const page = await threadRead.snapshot(threadId, true, undefined, { offset, limit });
+    if (!page || records.blocked(threadId)) throw new RuntimeError("Thread:NotFound");
+    const next = offset + page.runs.length;
+    return { threadId, nextOffset: next < (page.totalRuns ?? 0) ? next : null,
+      runs: page.runs.map(run => {
+        const messages = (page.inputs ?? []).filter(i => i.id === run.inputId)
+          .map(i => ({ role: "user" as const, text: i.prompt }));
+        const replies = page.attempts.filter(a => a.runId === run.id).flatMap(a => {
+          if (a.native.kind === "unobserved") return [];
+          const hist = page.history?.find(h => h.binding.instanceId === a.instanceId &&
+            h.binding.providerThreadId === a.providerThreadId);
+          return hist?.status === "available" ? hist.value.messages
+            .filter(m => m.attemptId === a.id && m.role === "assistant" && m.complete === true)
+            .map(m => ({ role: m.role, text: m.text })) : [];
+        });
+        return { runId: run.id, status: run.status, messages: [...messages, ...replies],
+          activities: page.timelineByRun?.[run.id] ?? [] };
+      }) };
+  };
+}

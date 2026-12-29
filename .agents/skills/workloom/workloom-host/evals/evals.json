@@ -1,0 +1,11 @@
+{
+  "skill_name": "workloom-host",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "用 node-fetch 加 rimraf 实现离线缓存更新。",
+      "expected_output": "先核对 Node 24 的 fetch 与 fs.rm，处理失败并验证清理。",
+      "files": []
+    }
+  ]
+}

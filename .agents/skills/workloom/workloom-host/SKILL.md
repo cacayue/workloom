@@ -1,24 +1,19 @@
 ---
 name: workloom-host
-description: Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。
+description: Host 服务、协议、持久化、执行器与协作的实现审查排障。桌面状态归前端。
 ---
 
 # Workloom Host 开发
 
-从目标包、[技术栈](../../../../docs/architecture/01-technology-stack.md)与[运行契约](../../../../docs/architecture/02-runtime-and-providers.md)确认行为和实际版本，再按职责选读。
+按改动查本模块 DOCUMENTATION.md、实际包版本与[运行契约](../../../../docs/architecture/02-runtime-and-providers.md)。pnpm guidance search 按场景取卡。先验传输与授权，再追 runtime、providers、persistence、contracts；主体不明请人裁决，不在调用端或适配层兜底。静态后从真实入口读回正常、拒绝和恢复。
 
-| 改动落点 | 先读什么、从哪里着手 | 最小验证 |
-| --- | --- | --- |
-| **语言与编译器**：类型、公共接口、TSConfig | 查[官方 TypeScript 专题](../resources/standards/typescript/README.md)和目标 `tsconfig`。区分类型收窄、运行时解码和 Node 执行 `.ts`；外部数据先解码。 | 跑目标包类型检查，核对直接消费者。改边界时加非法输入用例，不用类型断言代替校验。 |
-| **运行时与服务**：Node.js、Effect | 模块、流、进程读 [Node.js](references/nodejs.md)；服务、Schema、Layer、Scope 先过 [Effect 版本核对](../resources/sources.md#effect)。把资源放回拥有它的服务；用同版本本地证据确认 API。 | 按改动测启动失败、取消或退出；确认关联进程、订阅或连接确实释放。 |
-| **应用传输与访问**：HTTP、WebSocket | 从共享契约追到命令、查询或订阅处理器。用 [RFC 节选](../resources/standards/http-websocket/README.md)查传输语义，用[首跑范例](references/host-first-run.md)查解码、授权和重连。动作授权在副作用前完成。 | 非法或未授权命令不创建 Run、不派发。重连恢复既有状态，不启动第二次 Run。 |
-| **持久数据与搜索**：SQLite、WAL、Outbox、FTS5、Markdown | 按目标驱动读[日常 SQLite](references/sqlite-basics.md)和[事务与备份](references/sqlite.md)。先定位事务边界，再改写入或迁移。搜索另读 [FTS5](../resources/standards/sqlite-3.54.1/fts5.html)和[正文与索引边界](../../../../docs/architecture/07-knowledge-memory.md)。 | 用隔离的空库和旧库验证迁移及失败回滚。副作用只在提交后派发，未知结果先对账。改搜索时验证索引重建及中文命中。 |
-| **Agent 与工具协议**：Codex、Pi、ACP、MCP | 从[传输与执行器](references/host-tooling.md#传输与执行器)选对应原生协议。协议由适配器翻译；核对原生会话与 Attempt 的关联及实际能力。 | 用[协议回放范例](references/host-first-run.md#回放与读回)检查映射、错误与终态。区分页面断连、发出停止和确认停止。 |
-| **Host 工具能力**：终端、浏览器、Git | 按动作查 [node-pty](../resources/standards/node-pty/upstream-readme.md)、[Playwright/CDP](../../playwright-skill/core/browser-apis.md)或 [Git worktree](../../delivery-operations/worktree-management/SKILL.md)。先确认资源所有者、项目范围和实际授权。 | 检查越权请求无副作用；正常路径结束后，只有归该操作所有的资源被释放。 |
-| **协作同步**：Yjs、y-websocket | 先读[协作约束](../../../../docs/architecture/04-collaboration.md)，再按目标版本查 [Yjs 13](../resources/standards/yjs-v13/upstream-readme.md)和 [y-websocket 3](../resources/standards/y-websocket-v3/upstream-readme.md)。明确房间权限和正文的唯一维护源。 | 在已授权且隔离的场景验证同步、断线重连和撤权；同步或在线状态不能替代身份与权限证明。 |
+新增机制前核对已有实现与运行时能力；替换时明确状态归属、迁移、恢复和撤旧条件。消息投递、重试与异步等待查[集成模式选型](../guidance/engineering/integration-pattern-selection.md)。
 
+- [跨端接口](../../../../docs/handbook/workflows/cross-end-http-api.md)：外部先解码，副作用前验主体和对象。非法请求不建 Run 不派发。断线重订阅只恢复；重送核原回执及驱动实际启动次数，见[回放](references/host-first-run.md#回放与读回)。
+- [持久化](references/sqlite.md)：隔离空库初迁，有生产版再验升级；BEGIN IMMEDIATE 竞争与失败回滚，提交后派发，结果未知先对账。改迁移不授权删除，先取 data-destruction-guard 硬停，精确对象或环境变化须重新确认。搜索验索引重建与中文命中。
+- [协议](references/host-tooling.md)：适配器核原生会话、Attempt 与能力，回放错误和终态不代真驱动。区分断连、请求停止和确认停止。
+- [Effect](../resources/sources.md#effect) 与 [Node](references/nodejs.md)：验启动失败、中断、退出；终端、浏览器与 Git 限授权项目，只释放自有进程、订阅和连接。
+- [协作](../../../../docs/architecture/04-collaboration.md)：明确正文所有者和房间权限，隔离验同步、重连和撤权，在线不证明授权。
+- 跨包按[工具链](../../../references/workloom-toolchain/README.md)查解析和消费者；热点与撤旧取 refactor-quality-metrics、retirement-and-fallback-boundaries，共享概念、表或决定变化取 truth-sync-and-adr-hygiene。
 
-- 以正常路径和一个相关失败或恢复路径证明行为。接口变更沿契约检查发送、处理、订阅或其他直接消费者；不补与改动无关的测试矩阵。
-- 报告实际运行的入口、观察到的结果和未验证的层。回放通过不等于真实 Provider 或浏览器通过。[交付操作](../../delivery-operations/README.md)和[验证与交接](../../../../docs/handbook/workflows/issue-driven-development.md#验证与交接)按项目流程执行。
-
-**例：刷新后重复启动回合。** 先走「应用传输」确认订阅没有调用启动命令；若是同一命令被重送，再走「持久数据」检查是否返回原回执。用[首跑范例](references/host-first-run.md#回放与读回)在快照与重新订阅之间加入事件，核对恢复原 Thread、Run、Attempt 和输出，且 Provider 只收到一次启动。
+仅运行已有检查；需要验证不授权写测，按[测试边界](../../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)交接缺口。

@@ -1,0 +1,47 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "node --watch src/main.ts",
+    "start": "node dist/main.js",
+    "generate:codex": "node --use-env-proxy src/providers/codex/script/generate.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && node --input-type=module -e \"import { cpSync, rmSync, writeFileSync } from 'node:fs'; rmSync('dist/drizzle', { recursive: true, force: true }); cpSync('drizzle', 'dist/drizzle', { recursive: true }); writeFileSync('dist/build-id', crypto.randomUUID())\" && node ../../scripts/version.mts host",
+    "release": "pnpm run typecheck && pnpm run build && pnpm start"
+  },
+  "dependencies": {
+    "drizzle-orm": "1.0.0-rc.6",
+    "@workloom/contracts": "workspace:*",
+    "@workloom/provider-core": "workspace:*",
+    "@effect/platform-node": "4.1.5",
+    "effect": "catalog:",
+    "@orpc/server": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "yaml": "2.9.1",
+    "zod": "catalog:"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.21.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.21.0",
+  "type": "module",
+  "devDependencies": {
+    "drizzle-kit": "1.0.0-rc.6",
+    "@effect/openapi-generator": "4.1.5",
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "1.7.0",
+    "vitest": "catalog:"
+  }
+}

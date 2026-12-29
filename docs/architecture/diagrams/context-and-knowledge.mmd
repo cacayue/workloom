@@ -1,0 +1,42 @@
+---
+title: 项目记忆与最佳实践闭环 · 目标架构
+config:
+  theme: base
+  themeVariables:
+    primaryColor: '#eff6ff'
+    primaryBorderColor: '#2563eb'
+    primaryTextColor: '#172033'
+    lineColor: '#64748b'
+    fontSize: 15px
+  flowchart:
+    curve: linear
+    nodeSpacing: 32
+    rankSpacing: 32
+    wrappingWidth: 290
+---
+flowchart TB
+  SRC["已接线 · 用户输入、原生历史、工作底稿"]
+  FRONT["用户或前台 Agent<br/>查证、纠错或提出改进"]
+  DREAM["Dream · 手动与空闲共用整理逻辑<br/>补漏、去重、核对反例"]
+  MEM["本机项目经验 · Markdown<br/>按版本修订，保留条件与依据"]
+  TEST["另一任务独立验证提案<br/>核对正反例与局部 Diff"]
+  DOC["当前分支的 Git 正式知识<br/>按授权更新已有条款"]
+  IDX["按权限查读两类原件<br/>索引可重建，已知出处可直读"]
+  USE["后续真实任务<br/>核对适用性，记录行动与结果"]
+  SRC -->|当前可读依据| FRONT
+  SRC -->|本批授权材料| DREAM
+  FRONT -->|直接提案| TEST
+  DREAM -->|提案| TEST
+  FRONT -->|保存纠正| MEM
+  DREAM -->|补回遗漏| MEM
+  TEST -->|验证通过且取舍已定| DOC
+  DOC --> IDX
+  MEM --> IDX
+  IDX --> USE
+  USE -->|反例修订原经验| MEM
+  classDef existing fill:#f8fafc,stroke:#64748b,color:#1e293b;
+  classDef practice fill:#ecfdf5,stroke:#15803d,color:#14532d;
+  classDef review fill:#fff7ed,stroke:#c2410c,color:#7c2d12;
+  class SRC existing;
+  class FRONT,MEM,DOC,USE practice;
+  class DREAM,TEST review;

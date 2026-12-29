@@ -1,9 +1,10 @@
 # 参考项目维护规则
 
-继承 [根指令](../AGENTS.md)。先读 [参考索引](README.md) 与对应 catalog 条目，再按需查看本地源码。
+## 查找与拉取顺序
 
-- 按领域登记参考项目。保留独立项目原路径。
-- 进入上游目录前读取项目自己的 `AGENTS.md`（若存在）。上游规则仅适用于该参考项目。第三方源码保持只读。
-- 可维护总索引、`catalog/` 和校验工具。新增、移动或移除登记项时同步总索引与 catalog。
-- 从仓库根运行 `python3 Reference/check-index.py --catalog`。本地源码齐全时，追加 `python3 Reference/check-index.py`。
-- Git 忽略规则只控制跟踪范围，不授予删除本地资料的权限。
+先查 README、catalog 与主仓 Reference（链接树从 git rev-parse --git-common-dir 上一级找）。已有未登记先预览再限定项目 update --offline。确缺才在线定位上游，按领域登记 projects.json 并 pnpm reference update --project <名称> 拉到主仓再分析。线上搜索另限实时资讯和非仓库文档。
+
+## 维护约束
+
+进上游先读其局部 AGENTS，仅在该项目有效。独立项目保留原路径，默认只读；仅明确在线 update 可克隆或快进，先核 origin 和干净状态。忽略不授权删除。
+README 从清单生成，CLI 仅刷新标记导读，保留手写原件及快照。pnpm reference check 查漂移，update --offline --no-register 同步登记项，加 --dry-run 仅预览。检查和预览不写不联网。根跑 node Reference/check-index.mts --catalog，主仓源码齐时再跑无参数版。

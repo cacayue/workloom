@@ -1,9 +1,10 @@
 # 本地第三方源码；保留阅读入口与维护工具
 /Reference/*
 !/Reference/README.md
+!/Reference/projects.json
 !/Reference/AGENTS.md
-!/Reference/check-index.py
-!/Reference/test_check_index.py
+!/Reference/check-index.mts
+!/Reference/check-index.test.mts
 !/Reference/catalog/
 !/Reference/Yjs/
 /Reference/Yjs/*
@@ -23,7 +24,9 @@
 !/SourceProject/examples/
 
 # 安装依赖、缓存与本机私有资料
+/.worktrees/
 node_modules/
+dist/
 .venv/
 __pycache__/
 *.pyc
@@ -31,9 +34,7 @@ __pycache__/
 /.aws/
 
 # 已盘点的技能评估运行副本；保留正式技能源和测试
-/.agents/skills/rd-harness-workspace/
 /.agents/skills/github-issue-first-delivery-workspace/
-/.agents/skills/rd-harness-auto/page-ui-workspace/
 
 # 环境秘密；可提交无秘密示例
 .env
@@ -44,3 +45,13 @@ __pycache__/
 /artifacts/*
 !/artifacts/README.md
 !/artifacts/AGENTS.md
+# 本地代码图谱索引（CodeGraph）
+.codegraph/
+.codegraph-*/
+
+# 本机 Obsidian 工作区与插件缓存不入库
+.obsidian/
+
+# Logic Studio 离线生成产物；按需运行 pnpm storyboards:build 生成
+/ui-design/logic-studio.html
+.visual-answer

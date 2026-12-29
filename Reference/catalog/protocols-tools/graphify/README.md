@@ -3,12 +3,12 @@
 把代码、文档等映射为可查询知识图谱的 Agent 技能。
 
 - 上游：https://github.com/Graphify-Labs/graphify
-- 参考提交：`480b61ed91cbc08177dc2c60caa9ffd6c9b95749`
-- 采集日期：2026-11-17
+- 参考提交：`5d962d2da8a9d8f50d632aaa8686d63dcf2450ff`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/protocols-tools/graphify/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/Graphify-Labs/graphify/blob/480b61ed91cbc08177dc2c60caa9ffd6c9b95749/README.md)。
+- 原文：[README.md](https://github.com/Graphify-Labs/graphify/blob/5d962d2da8a9d8f50d632aaa8686d63dcf2450ff/README.md)。
 - 许可：[NOTICE](upstream-NOTICE)、[LICENSE-MIT](upstream-LICENSE-MIT)、[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/Graphify-Labs/graphify.git "Reference/protocols-tools/graphify"
-git -C "Reference/protocols-tools/graphify" checkout --detach 480b61ed91cbc08177dc2c60caa9ffd6c9b95749
+git -C "Reference/protocols-tools/graphify" checkout --detach 5d962d2da8a9d8f50d632aaa8686d63dcf2450ff
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

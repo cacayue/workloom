@@ -1,0 +1,299 @@
+{
+  "id": "S04",
+  "title": "单向 SSE 内存热流、轻量时间线元数据与工具语义归一化",
+  "status": "implemented",
+  "domain": "D1",
+  "milestone": "M1.3",
+  "capabilityIds": [
+    "M1.3/sse-live-stream",
+    "M1.3/tool-timeline",
+    "M1.3/conversation-baseline"
+  ],
+  "reviewQuestion": "怎样让思考、工具和正文按出现顺序展示，刷新后又不依赖聊天镜像库？",
+  "invariants": [
+    "INV-01",
+    "ADR-0007",
+    "ADR-0010",
+    "ADR-0011"
+  ],
+  "lanes": [
+    "Provider 会话",
+    "Host 内存热流",
+    "SQLite 结构索引",
+    "桌面时间线"
+  ],
+  "entities": [
+    {
+      "id": "阶段",
+      "initial": "准备中"
+    },
+    {
+      "id": "顺序",
+      "initial": "空"
+    },
+    {
+      "id": "历史",
+      "initial": "未读取"
+    },
+    {
+      "id": "通知",
+      "initial": "无"
+    }
+  ],
+  "branches": [
+    {
+      "id": "live",
+      "title": "实时 SSE 思考 ↔ 语义化工具 ↔ 正文穿插流",
+      "steps": [
+        {
+          "id": "live-1",
+          "fromLane": "Provider 会话",
+          "toLane": "Host 内存热流",
+          "label": "先接好事件再消费思考",
+          "summary": "Host 取得 subscribeEvents 订阅并核对会话身份。思考更新按 reasoningId 合并进当前尝试的内存快照。",
+          "payload": {
+            "type": "reasoning.updated",
+            "reasoningId": "当前思考项"
+          },
+          "stateChanges": {
+            "阶段": "thinking"
+          },
+          "guards": [
+            "缺少可确认就绪的订阅时报错；旧 Attempt 不能覆盖当前投影。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-entry.ts",
+              "symbol": "startEventPump"
+            },
+            {
+              "path": "apps/server/src/runtime/live-stream-hub.ts",
+              "symbol": "onSessionEvent"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "live-2",
+          "fromLane": "Provider 会话",
+          "toLane": "Host 内存热流",
+          "label": "识别工具并裁剪输出尾部",
+          "summary": "例如 commandExecution 归一为 command，生成可读标题。命令输出增量并入同一工具项，热投影最多保留末尾 64 KiB，按 UTF-8 字节计。",
+          "payload": {
+            "actionKind": "command",
+            "toolCallId": "原工具项",
+            "detail.output": "裁剪后的尾部"
+          },
+          "stateChanges": {
+            "阶段": "tool"
+          },
+          "guards": [
+            "上限针对工具输出，不截整条时间线。"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/provider-core/src/session/tool-normalizer.ts",
+              "symbol": "normalizeToolCall"
+            },
+            {
+              "path": "apps/server/src/runtime/live-stream-hub.ts",
+              "symbol": "MAX_TOOL_OUTPUT_TAIL_BYTES"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "live-3",
+          "fromLane": "Host 内存热流",
+          "toLane": "桌面时间线",
+          "label": "在工具之后显示回复",
+          "summary": "助手消息按 messageId 更新；思考、工具和正文通过单向 SSE 发给页面。输出和正文的高频更新在内存中合并。",
+          "payload": {
+            "role": "assistant",
+            "phase": "responding"
+          },
+          "stateChanges": {
+            "阶段": "responding"
+          },
+          "guards": [
+            "不逐 token 写 SQLite；发送、取消和审批答复仍走 HTTP 写接口。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/live-stream-hub.ts",
+              "symbol": "onSessionEvent"
+            },
+            {
+              "path": "apps/server/src/transport/http/http-server.ts",
+              "symbol": "streams"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "refresh",
+      "title": "刷新重连：原生历史快照 + run_timeline_items 重建穿插顺序",
+      "steps": [
+        {
+          "id": "refresh-1",
+          "fromLane": "Host 内存热流",
+          "toLane": "SQLite 结构索引",
+          "label": "只记节点边界",
+          "summary": "每个新节点第一次出现时分配 seq；同一节点终结时补 finishedAt。中间的文本增量不改变其位置。",
+          "payload": {
+            "item_ref_id": "节点标识",
+            "seq": "首次出现顺序",
+            "finished_at": "终结时刻"
+          },
+          "stateChanges": {
+            "顺序": "已有结构索引"
+          },
+          "guards": [
+            "表里没有正文、思考文本、命令输出或 diff。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/attempt-state.ts",
+              "symbol": "projectItem"
+            },
+            {
+              "path": "apps/server/src/persistence/runtime/schema.ts",
+              "symbol": "threadEvents"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
+            "docs/decisions/0007-knowledge-and-native-session-ownership.md"
+          ]
+        },
+        {
+          "id": "refresh-2",
+          "fromLane": "桌面时间线",
+          "toLane": "Provider 会话",
+          "label": "刷新后按绑定取内容",
+          "summary": "Host 读取线程快照，再按每个 Provider 绑定读取原生历史。绑定读失败就标为 unavailable，不能用索引合成正文。",
+          "payload": {
+            "includeHistory": "true",
+            "history.status": "available / unavailable"
+          },
+          "stateChanges": {
+            "历史": "已按绑定回读"
+          },
+          "guards": [
+            "重连是读操作，不重发执行命令。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/thread-read.ts",
+              "symbol": "createThreadRead"
+            },
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "mapThreadSnapshot"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0007-knowledge-and-native-session-ownership.md",
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "refresh-3",
+          "fromLane": "SQLite 结构索引",
+          "toLane": "桌面时间线",
+          "label": "按索引串起原生内容",
+          "summary": "桌面将 Run 的持久顺序与当前热流顺序合并，用引用匹配内容，让工具仍出现在两段文字之间。旧回合没有索引时沿用兼容顺序。",
+          "payload": {
+            "timelineByRun": "按 Run 的结构索引",
+            "timelineOrder": "活跃回合顺序"
+          },
+          "stateChanges": {
+            "顺序": "已重建"
+          },
+          "guards": [
+            "seq 排位置，不提供内容；旧回合不保证还原原穿插顺序。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/conversation-stream.tsx",
+              "symbol": "ConversationStream"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notice",
+      "title": "MCP 启动失败走 session.notice，与回合终态解耦",
+      "steps": [
+        {
+          "id": "notice-1",
+          "fromLane": "Provider 会话",
+          "toLane": "Host 内存热流",
+          "label": "将启动失败归类为告警",
+          "summary": "Codex 收到 MCP 服务启动失败通知，映射成 session.notice，而不是伪造一个失败回合。",
+          "payload": {
+            "source": "mcp",
+            "level": "warning"
+          },
+          "stateChanges": {
+            "通知": "待展示"
+          },
+          "guards": [
+            "MCP 服务失败不是 turn.terminal。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "createCodexAdapter"
+            },
+            {
+              "path": "apps/server/src/runtime/attempt-events.ts",
+              "symbol": "onNotice"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "notice-2",
+          "fromLane": "Host 内存热流",
+          "toLane": "桌面时间线",
+          "label": "通知去重，回合照常等待",
+          "summary": "Hub 按 noticeId 去重，每线程保留最近 32 条，向订阅者发送 live.notice。通知改变提示区，不替 Run 判定终态。",
+          "payload": {
+            "type": "live.notice",
+            "noticeId": "同一告警标识"
+          },
+          "stateChanges": {
+            "通知": "已展示"
+          },
+          "guards": [
+            "回合仍由自己的终态事件结算。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/live-stream-hub.ts",
+              "symbol": "onNotice"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

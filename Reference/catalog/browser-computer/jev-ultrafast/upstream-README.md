@@ -1,4 +1,4 @@
-<img src="https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/docs/banner.svg" alt="Jev Ultrafast · Browser Use × TypeSafe" width="100%" />
+<img src="https://raw.githubusercontent.com/browser-use/jev-ultrafast/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/docs/banner.svg" alt="Jev Ultrafast · Browser Use × TypeSafe" width="100%" />
 
 > [!NOTE]
 > **Jev Ultrafast is now ultrafast mode in [Browser Use](https://github.com/browser-use/browser-use).** Same idea, built in: the agent acts on numbered page elements. Browser Use also handles long multi-step tasks.
@@ -19,9 +19,9 @@ Give it one goal. [TypeSafe's Jev](https://docs.typesafe.ai/introduction) picks 
 
 **Zürich → London on Google Flights in 7.1 seconds.** One natural-language goal, actual text generation, and loading waits included.
 
-<a href="https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/docs/demo.mp4"><img src="https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/docs/demo.gif" alt="A real Google Flights search at 1× speed, with generated city names and dynamic operation/target decisions" width="100%" /></a>
+<a href="https://raw.githubusercontent.com/browser-use/jev-ultrafast/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/docs/demo.mp4"><img src="https://raw.githubusercontent.com/browser-use/jev-ultrafast/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/docs/demo.gif" alt="A real Google Flights search at 1× speed, with generated city names and dynamic operation/target decisions" width="100%" /></a>
 
-[Watch the MP4](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/docs/demo.mp4) · [Measurements](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/docs/performance.md) · [Read the loop](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/jev_ultrafast/agent.py)
+[Watch the MP4](https://raw.githubusercontent.com/browser-use/jev-ultrafast/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/docs/demo.mp4) · [Measurements](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/docs/performance.md) · [Read the loop](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/jev_ultrafast/agent.py)
 
 ## The action space
 
@@ -115,12 +115,12 @@ Every executed target is resolved from an observed node. The executor rechecks p
 
 | File | Job |
 | --- | --- |
-| [agent.py](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/jev_ultrafast/agent.py) | The complete loop and text-helper handoff |
-| [snapshot.js](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/jev_ultrafast/snapshot.js) | Atomic DOM snapshot, indexed controls, freshness guards |
-| [browser.py](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/jev_ultrafast/browser.py) | Browser connection, current geometry, execution |
-| [model.py](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/jev_ultrafast/model.py) | Dynamic operation/target heads and text generation |
-| [questions.py](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/jev_ultrafast/questions.py) | Model instructions |
-| [demo.py](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/jev_ultrafast/demo.py) | Local inspector |
+| [agent.py](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/jev_ultrafast/agent.py) | The complete loop and text-helper handoff |
+| [snapshot.js](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/jev_ultrafast/snapshot.js) | Atomic DOM snapshot, indexed controls, freshness guards |
+| [browser.py](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/jev_ultrafast/browser.py) | Browser connection, current geometry, execution |
+| [model.py](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/jev_ultrafast/model.py) | Dynamic operation/target heads and text generation |
+| [questions.py](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/jev_ultrafast/questions.py) | Model instructions |
+| [demo.py](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/jev_ultrafast/demo.py) | Local inspector |
 
 ## Evidence and limits
 
@@ -128,7 +128,7 @@ The current video is a **7,073 ms** Google Flights run. Timing starts after init
 
 In six alternating runs with identical models and settings, both versions passed **3/3**. Median task time went from **9.450 s → 7.092 s**, a **25% reduction**; median browser protocol calls went from **1,092 → 101**. This is three repeats of one task on one browser profile, not a general reliability benchmark.
 
-The same policy opened the requested Wikipedia article in **2.798 s** and passed a local hotel search/filter task in **1.896 s**. Runs, failures, source hashes, and measurement boundaries are in [performance.md](https://github.com/browser-use/jev-ultrafast/blob/cf3c406f0fc4becff8986ed4d4d37b7b9f102e45/docs/performance.md).
+The same policy opened the requested Wikipedia article in **2.798 s** and passed a local hotel search/filter task in **1.896 s**. Runs, failures, source hashes, and measurement boundaries are in [performance.md](https://github.com/browser-use/jev-ultrafast/blob/31d428e7213ee5e26caeb1ff36e8ff99abdd3406/docs/performance.md).
 
 A `DONE` choice still requires independent outcome verification. The DOM reader handles common HTML and ARIA controls, not the full accessible-name specification. Shadow roots, frames, canvas, uploads, pop-up tabs, nested scrolling, and arbitrary keyboard widgets remain outside this MVP. Owned tabs share the existing Chrome profile.
 

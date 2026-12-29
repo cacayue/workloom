@@ -1,0 +1,25 @@
+{
+  "entries": [
+    {
+      "path": ".agents/skills/plan"
+    },
+    {
+      "path": ".agents/skills/build"
+    },
+    {
+      "path": ".agents/skills/verify"
+    },
+    {
+      "path": ".agents/skills/evolve"
+    },
+    {
+      "path": ".agents/skills/debug"
+    },
+    {
+      "path": ".agents/skills/workloom"
+    },
+    {
+      "path": ".agents/skills/tools"
+    }
+  ]
+}

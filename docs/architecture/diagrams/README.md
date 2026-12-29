@@ -1,112 +1,75 @@
-# 架构图示
+# 架构图示维护说明
 
-[打开三图总览](index.html) · [返回目标架构](../README.md)
+[打开核心图示总览页](index.html) · [返回架构总览](../README.md)
 
-所有图描述目标设计，不表示产品已经实现。
+本目录统一维护 Workloom 架构图示的可编辑源、导出 SVG/PNG 与静态阅读页。每张图严格标明「当前实现（As-Is）」或「目标架构（Target / Later）」，语义以所属专题正文为唯一维护源。
 
-| 图示 | 解决的问题 | 可编辑源 | 查看与导出 |
-| --- | --- | --- | --- |
-| 图 01 · 研发流程图 | 普通入口与可选开发流程如何分开 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
-| 图 02 · 协作泳道图 | 谁维护正文，谁保存文件，谁更新索引 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
-| 图 03 · 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
+## 现行核心图示清单（默认入口）
 
-知识专题另提供[图 04–06 阅读页](knowledge.html)。
+图 1A 区分开发 HTTP 与[含客户端的 Linux deb](../01-technology-stack.md#本机客户端接入)，两者和 MCP 共享[运行详情查询](../11-observability.md#查询与运行详情)，权限分别核对。图中 MCP 连线表示工具调用与挂载，不表示 Runtime 构造协议服务。[Host 组合根](../../../apps/server/src/host-program.ts)为派发与 MCP 入口提供同一会话表，并在 HTTP 监听成功后发布端点。图 1A 和图 3 包含预设、底稿授权与派发查账。[当前工具范围](../09-delegation.md)区分普通、父级和直属子级会话。
 
-| 图示 | 内容 | 源文件 | 预览 |
-| --- | --- | --- | --- |
-| 图 04 | 知识与记忆系统架构 | [Mermaid](knowledge-architecture.mmd) | [SVG](knowledge-architecture.svg) · [PNG](knowledge-architecture.png) |
-| 图 05 | 项目资料维护流程 | [Mermaid](knowledge-maintenance.mmd) | [SVG](knowledge-maintenance.svg) · [PNG](knowledge-maintenance.png) |
-| 图 06 | 当前正文生命周期 | [Mermaid](knowledge-lifecycle.mmd) | [SVG](knowledge-lifecycle.svg) · [PNG](knowledge-lifecycle.png) |
+| 组别 | 图示 | 状态口径 | 可编辑源 | 查看与导出 | 所属正文 |
+| --- | --- | --- | --- | --- | --- |
+| 图 1A | 当前实现系统图 | **当前实现（As-Is · 含条件性本机 CLI）** | [current-architecture.mmd](current-architecture.mmd) | [SVG](current-architecture.svg) · [PNG](current-architecture.png) | [00 总览](../README.md) · [代码地图](../codebase-domain-map.md) |
+| 图 1B | 目标架构堆叠图 | **目标架构（含已交付与 Later 标注）** | [stack-draft.html](stack-draft.html) + [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) | [00 总览](../README.md) · [01 技术栈](../01-technology-stack.md) |
+| 图 2 | 输入受理、执行与恢复 | **当前实现（含插话未知）** | [runtime-execution-recovery.mmd](runtime-execution-recovery.mmd) | [SVG](runtime-execution-recovery.svg) · [PNG](runtime-execution-recovery.png) | [02 运行核心](../02-runtime-and-providers.md#发送原生回合与中断恢复) |
+| 图 3 | 成员委派与回执核对 | **当前实现（含原键查账）** | [member-delegation.mmd](member-delegation.mmd) | [SVG](member-delegation.svg) · [PNG](member-delegation.png) | [09 委派](../09-delegation.md) · [09 协作](../09-collaboration.md) |
+| 图 4 | 工作区并发与写入隔离 | **当前写互斥 vs 未来受控通道** | [workspace-concurrency.mmd](workspace-concurrency.mmd) | [SVG](workspace-concurrency.svg) · [PNG](workspace-concurrency.png) | [04 协作与并发](../04-collaboration.md) |
+| 图 5 | 项目记忆与最佳实践闭环 | **历史与底稿已接线；前台直接提案与 Dream 补漏为 M1.11 目标** | [context-and-knowledge.mmd](context-and-knowledge.mmd) | [SVG](context-and-knowledge.svg) · [PNG](context-and-knowledge.png) | [07 知识与记忆](../07-knowledge-memory.md) |
+| 图 6 | 设计交接三段式管道 | **目标架构（Later Canvas-Collab）** | [design-handoff-pipeline.mmd](design-handoff-pipeline.mmd) | [SVG](design-handoff-pipeline.svg) · [PNG](design-handoff-pipeline.png) | [10 UI 设计画布](../10-ui-design-canvas.md#三段式管道) |
 
-三图含义由[知识专题](../07-knowledge-memory.md)维护。
-生命周期图表达操作过程，不引入文档审批状态。
-图 04–06 使用下述 Mermaid 命令，替换对应源文件与输出前缀即可。
-知识阅读页使用下述 HTML 命令，将 index.md/index.html 替换为 knowledge.md/knowledge.html。
+正文内嵌 Mermaid 图（[09 三层架构](../09-orchestrator.md#总体架构与三层分层)、[10 三段式管道](../10-ui-design-canvas.md#三段式管道)）与上述导出图保持口径一致。
 
-总览页面源文件为 [index.md](index.md)。
-流程含义由[运行核心与可选流程](../02-runtime-and-providers.md)维护。
-泳道含义由[协作专题](../04-collaboration.md)维护。
-堆叠图的层次职责由[架构总览](../README.md)维护。
+## 历史图存档（保留证据，退出默认入口）
 
-## 阅读约定
+以下早期图示出自 Issue #4 / #23 阶段，部分细节已被 M1.6–M1.7 实装与 ADR 0021/0022/0024/0031 取代。按证据留存原则保留原件不删除，但不再作为默认架构阅读入口：
 
-- 流程图的菱形表示条件分支。
-- 流程图的虚线表示有条件的后续动作。
-- 泳道的四列表示责任边界，编号表示交接顺序。
-- 泳道展示普通文档维护，不是强制阶段；运行异常规则由专题 02 维护。
-- 堆叠图表示逻辑分层，不表示五组微服务或每条 API 调用。
+| 历史图示 | 原件与导出 | 替代去向 |
+| --- | --- | --- |
+| 原图 01 · 研发流程图 | [delivery-flow.mmd](delivery-flow.mmd) · [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) | 改读 [图 2 · 输入执行与恢复](runtime-execution-recovery.svg) 与 [02 运行核心](../02-runtime-and-providers.md) |
+| 原图 02 · 协作泳道图 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) · [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) | 改读 [图 4 · 工作区并发](workspace-concurrency.svg) 与 [04 协作专题](../04-collaboration.md) |
+| 原图 04–06 · 知识旧图与旧阅读页 | [knowledge.html](knowledge.html) · [knowledge.md](knowledge.md) · `knowledge-{architecture,maintenance,lifecycle}.{mmd,svg,png}` | 改读 [图 5 · 项目记忆与最佳实践闭环](context-and-knowledge.svg) 与 [07 知识正文](../07-knowledge-memory.md) |
 
-泳道使用 Mermaid `block-beta` 固定列布局。
-此布局避免自动排列把参与者和交接顺序打乱。
-语法依据见 [Mermaid Block 文档](https://mermaid.js.org/syntax/block.html)。
-导出已在 Mermaid CLI 12.2.0 / Mermaid 11.17.2 下检查。
-不支持该语法的 Markdown 阅读器可直接打开 SVG 或 PNG。
+<a id="待更新项"></a>
 
-## 更新流程图与泳道图
+> 原「待更新项」清单中的架构内容已同步至上述六组核心图与各专题正文；后续若新增或修改模块边界，须同批更新对应图源、导出与阅读页并核验实际渲染。
 
-1. 修改对应 `.mmd` 原生源。
-2. 将 `VISUAL_ANSWER_ROOT` 指向已准备的 visual-answer Skill。
-3. 在仓库根目录运行导出命令。
+## 导出与重建命令
+
+仓库内置渲染工具链位于 `.agents/servers/visual-answer-runtime/`，统一使用私有 `TMPDIR` 与本地 Chrome，不联网安装依赖：
+
+### 1. 导出 Mermaid 图（`.mmd` → `.svg` + `.png`）
 
 ```bash
-node "$VISUAL_ANSWER_ROOT/runtime/diagrams/render.mjs" mermaid \
-  docs/architecture/diagrams/delivery-flow.mmd \
-  docs/architecture/diagrams/delivery-flow \
-  --browser /usr/bin/google-chrome --overwrite
-
-node "$VISUAL_ANSWER_ROOT/runtime/diagrams/render.mjs" mermaid \
-  docs/architecture/diagrams/collaboration-swimlane.mmd \
-  docs/architecture/diagrams/collaboration-swimlane \
-  --browser /usr/bin/google-chrome --overwrite
+for name in current-architecture runtime-execution-recovery member-delegation workspace-concurrency context-and-knowledge design-handoff-pipeline; do
+  node .agents/servers/visual-answer-runtime/diagrams/render.mjs mermaid \
+    "docs/architecture/diagrams/${name}.mmd" \
+    "docs/architecture/diagrams/${name}" \
+    --browser /usr/bin/google-chrome --overwrite
+done
 ```
 
-4. 检查标签、箭头、责任边界和异常分支。
-5. 同步所属正文和总览页面。
-6. 将机器路径渲染报告留在本地证据目录。
+> **规范 XML 序列化要求**：若在无独立 `visual-answer-runtime` 依赖的工作树内改用仓内 `mermaid` + `playwright-core` + 本地 Chrome 导出，**必须使用 `new XMLSerializer().serializeToString(svgEl)` 输出 `.svg`**（禁止直接取 DOM `outerHTML` 或未 XML 归一化的 HTML 片段，否则 `<foreignObject>` 内的 `<br/>` 会退化为非法裸 `<br>`，导致独立 XML 解析与浏览器直接打开报 `parsererror`）。导出后须用 `python3` `xml.etree.ElementTree.parse` 逐一验证全部 `docs/architecture/diagrams/*.svg`，并用 Chrome 直接打开新 SVG 核验文字可见且无 `parsererror`。
 
-`--overwrite` 只用于重新生成本人维护的派生文件。
-渲染报告成功不等于视觉检查通过。
-
-## 更新架构堆叠图
-
-1. 修改 `stack-draft.html`。
-2. 在仓库根目录构建页面。
+### 2. 构建与导出目标架构堆叠图（`stack-draft.html` → `stack.html` + `stack.png` + `stack-dark.png`）
 
 ```bash
-python3 .agents/skills/visual-answer/runtime/stack/scripts/build.py \
+python3 .agents/servers/visual-answer-runtime/stack/scripts/build.py \
   docs/architecture/diagrams/stack-draft.html \
   docs/architecture/diagrams/icons \
   docs/architecture/diagrams/stack.html \
-  --fonts .agents/skills/visual-answer/runtime/stack/assets/fonts
+  --fonts .agents/servers/visual-answer-runtime/stack/assets/fonts
 ```
 
-3. 使用已准备的 Chrome 导出整页预览。
+随后用本地 Chrome / Playwright 整页导出浅色 `stack.png` 与深色 `stack-dark.png`（`data-theme="dark"`），保留标题、图例与完整图标。
 
-整页截图保留标题、图例与完整图标。
-本机裁剪截图曾遗漏 SVG 图标，不用该结果替代完整导出。
-4. 检查浅色和深色预览中的文字、图标与边界。
-5. 同步总览的图示说明。
-
-导出复用 visual-answer 的 Stack 模式。
-图标是通用符号，不是品牌标识。
-模板许可见 [STACK-LICENSE](STACK-LICENSE)。
-字体许可见 [Geist](OFL-Geist.txt) 与 [JetBrains Mono](OFL-JetBrainsMono.txt)。
-
-## 更新三图总览
-
-1. 修改 `index.md`。
-2. 使用 visual-answer 的 HTML CLI 构建页面。
+### 3. 构建阅读总览页（`index.md` → `index.html`）
 
 ```bash
-AM_NO_UPDATE_CHECK=1 AM_HOME="$PWD/.local/issue-4/am-state" \
-node .agents/skills/visual-answer/runtime/html/scripts/am.mjs render \
+AM_NO_UPDATE_CHECK=1 AM_HOME="/var/tmp/workloom-2026121501/am-state" \
+node .agents/servers/visual-answer-runtime/html/scripts/am.mjs render \
   docs/architecture/diagrams/index.md --no-open \
   -o docs/architecture/diagrams/index.html
 ```
 
-3. 保留图示完整比例，不裁掉流程节点。
-4. 检查本地图片与链接。
-5. 使用宿主预览检查实际呈现。
-
-输出保持本地，不自动打开浏览器或安装依赖。
-迁移宿主时重新确认浏览器路径与渲染依赖。
+许可说明：模板许可见 [STACK-LICENSE](STACK-LICENSE)，字体许可见 [Geist](OFL-Geist.txt) 与 [JetBrains Mono](OFL-JetBrainsMono.txt)。

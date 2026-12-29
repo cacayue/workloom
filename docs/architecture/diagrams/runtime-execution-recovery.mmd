@@ -1,0 +1,45 @@
+---
+title: 输入受理、执行调度与中断恢复（当前实现）
+config:
+  theme: base
+  themeVariables:
+    primaryColor: '#eff6ff'
+    primaryBorderColor: '#2563eb'
+    primaryTextColor: '#172033'
+    lineColor: '#64748b'
+    fontSize: 16px
+  flowchart:
+    curve: linear
+    nodeSpacing: 24
+    rankSpacing: 26
+    wrappingWidth: 280
+---
+flowchart TB
+  Start(["用户输入 / 显式重试（新 commandId）<br/>或丢回执重放（原 commandId + 冻结载荷）"]) --> Dedup{"local 作用域按 commandId 查回执"}
+  Dedup -->|"同键同载荷"| Replay["返回原回执或插话错误<br/>不重复派发"]
+  Dedup -->|"同键异载荷"| Conflict["返回 commandConflict"]
+  Dedup -->|"新命令"| Gate{"有未决 PendingRequest<br/>或绑定/模型/权限非法？"}
+  Gate -->|"是"| Reject["拒绝新发送<br/>保留既有队列与草稿"]
+  Gate -->|"否：BEGIN IMMEDIATE 入库"| Lane{"发送模式与车道状态"}
+
+  Lane -->|"空闲无积压，非显式插话"| NewRun["写入 thread_inputs + 回执<br/>创建 queued Run"]
+  Lane -->|"忙：普通排队"| Queued["写入 thread_inputs（runId: null）<br/>队首再预检并建 Run"]
+  Lane -->|"显式插话或忙时 auto"| Steer{"目标匹配且支持插话？<br/>成员面板指定原 Run"}
+  Steer -->|"否：显式 steer"| SteerFail["返回 Runtime:SteerUnavailable<br/>严禁静默转排队"]
+  Steer -->|"否：普通线程 auto"| Queued
+  Steer -->|"是"| SteerSend["投向当前活跃 Run"]
+  SteerSend -->|"送达未知"| Unknown["保留 targetRunId<br/>标 Runtime:OutcomeUnknown<br/>暂停队列待用户核对"]
+
+  Unknown --> Check["核对原执行；取消暂存不撤回已投递内容<br/>仅普通线程可恢复队列，重新调度"]
+  NewRun --> Attempt["记录 Attempt 并调用 ProviderAdapter<br/>（事务提交后执行）"]
+  Attempt --> Stream["写 thread_events.seq + LiveStreamHub<br/>单线程 SSE 按 afterSeq 补读"]
+  Stream -->|"断线 / 刷新 / 缺口 >500"| Resync["重拉快照并按绑定读原生历史<br/>绝不重发命令"]
+  Attempt -->|"Host 重启"| Restart["旧活跃 Run 收口 cancelled<br/>续跑默认关闭；满足条件才建 restart_auto 新输入"]
+  Attempt -->|"显式重试失败回合"| RetryNote["按原点名新建输入，重验 Crew 名单及顺序<br/>不向旧 Run 追加 Attempt"]
+
+  classDef ok fill:#ecfdf5,stroke:#15803d,color:#14532d;
+  classDef warn fill:#fffbeb,stroke:#d97706,color:#78350f;
+  classDef err fill:#fef2f2,stroke:#dc2626,color:#7f1d1d;
+  class Replay,Resync ok;
+  class Unknown,Restart,RetryNote warn;
+  class Conflict,Reject,SteerFail err;

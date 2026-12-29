@@ -3,12 +3,12 @@
 支持多 Agent 协作的 AI 原生矢量设计工具。
 
 - 上游：https://github.com/ZSeven-W/openpencil
-- 参考提交：`2bbc658caba5139cdfeb768b65da7f6f0080a703`
-- 采集日期：2026-11-17
+- 参考提交：`638fd3b6545e2dd57e520b92eb7ff9a292638946`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/openpencil/`
 - README 来源：`README.zh.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.zh.md](https://github.com/ZSeven-W/openpencil/blob/2bbc658caba5139cdfeb768b65da7f6f0080a703/README.zh.md)。
+- 原文：[README.zh.md](https://github.com/ZSeven-W/openpencil/blob/638fd3b6545e2dd57e520b92eb7ff9a292638946/README.zh.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/ZSeven-W/openpencil.git "Reference/openpencil"
-git -C "Reference/openpencil" checkout --detach 2bbc658caba5139cdfeb768b65da7f6f0080a703
+git -C "Reference/openpencil" checkout --detach 638fd3b6545e2dd57e520b92eb7ff9a292638946
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

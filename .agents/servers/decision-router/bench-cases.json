@@ -1,0 +1,267 @@
+[
+  {
+    "id": "G1-01",
+    "text": "用 workloom-host 处理",
+    "expect": {
+      "mode": "direct_bypass"
+    }
+  },
+  {
+    "id": "G1-02",
+    "text": "$plan 先定边界",
+    "expect": {
+      "mode": "direct_bypass"
+    }
+  },
+  {
+    "id": "G1-03",
+    "text": "修正文案错字",
+    "expect": {
+      "mode": "direct_bypass"
+    },
+    "context": {
+      "branch": "milestone/m1.4",
+      "files": [
+        "README.md"
+      ]
+    }
+  },
+  {
+    "id": "G1-04",
+    "text": "等等，先别接着做",
+    "expect": {
+      "mode": "wait_what"
+    }
+  },
+  {
+    "id": "G1-05",
+    "text": "没听懂为什么分两层",
+    "expect": {
+      "mode": "wait_what"
+    }
+  },
+  {
+    "id": "G1-06",
+    "text": "跳太快了，请重讲一下",
+    "expect": {
+      "mode": "wait_what"
+    }
+  },
+  {
+    "id": "G2-01",
+    "text": "只给建议，先不要修改文件",
+    "expect": {
+      "read_only": true
+    }
+  },
+  {
+    "id": "G2-02",
+    "text": "把配置改为新的路径",
+    "expect": {
+      "needs_issue": true
+    }
+  },
+  {
+    "id": "G2-03",
+    "text": "请编写单元测试覆盖失败分支",
+    "expect": {
+      "test_auth": true
+    }
+  },
+  {
+    "id": "G2-04",
+    "text": "继续吧",
+    "expect": {
+      "test_auth": false
+    }
+  },
+  {
+    "id": "G2-05",
+    "text": "顺便跑下 pnpm test",
+    "expect": {
+      "test_auth": false
+    }
+  },
+  {
+    "id": "G2-06",
+    "text": "给设置页加弹窗",
+    "expect": {
+      "skill": "workloom-ui-design"
+    }
+  },
+  {
+    "id": "G2-07",
+    "text": "不要写测试，只运行现有检查",
+    "expect": {
+      "test_auth": false
+    }
+  },
+  {
+    "id": "G2-08",
+    "text": "新增页面展示历史记录",
+    "expect": {
+      "ui_signoff": true
+    }
+  },
+  {
+    "id": "G3-01",
+    "text": "设计模块接口和类型边界",
+    "expect": {
+      "skill": "plan",
+      "lane": "plan"
+    }
+  },
+  {
+    "id": "G3-02",
+    "text": "先追问需求里还没定的约束",
+    "expect": {
+      "skill": "plan",
+      "lane": "plan"
+    }
+  },
+  {
+    "id": "G3-03",
+    "text": "把计划拆成独立交付的工单",
+    "expect": {
+      "skill": "plan",
+      "lane": "plan"
+    }
+  },
+  {
+    "id": "G3-04",
+    "text": "实现宿主端存储协议",
+    "expect": {
+      "skill": "workloom-host",
+      "lane": "build"
+    }
+  },
+  {
+    "id": "G3-05",
+    "text": "把方案拆票并画出依赖图",
+    "expect": {
+      "addon": "visual-answer",
+      "lane": "plan",
+      "skill": "plan"
+    }
+  },
+  {
+    "id": "G3-06",
+    "text": "调整 package.json 工作区依赖",
+    "expect": {
+      "skill": "build",
+      "lane": "build"
+    }
+  },
+  {
+    "id": "G3-07",
+    "text": "为设置新增复杂弹窗",
+    "expect": {
+      "skill": "workloom-ui-design",
+      "lane": "build"
+    }
+  },
+  {
+    "id": "G3-08",
+    "text": "运行已有构建，排查打包产物启动崩溃的根因",
+    "expect": {
+      "skill": "debug",
+      "lane": "debug"
+    }
+  },
+  {
+    "id": "G3-09",
+    "text": "逐项核验计划目标与实现的差距",
+    "expect": {
+      "skill": "verify",
+      "lane": "verify"
+    }
+  },
+  {
+    "id": "G3-10",
+    "text": "为下个会话整理开发交接说明",
+    "expect": {
+      "skill": "development-handoff",
+      "lane": "build"
+    }
+  },
+  {
+    "id": "G4-01",
+    "text": "方案已签字，已授权接入页面，直接实施",
+    "expect": {
+      "action": "advance"
+    },
+    "stage": "设计"
+  },
+  {
+    "id": "G4-02",
+    "text": "检查结束，但未授权提交",
+    "expect": {
+      "action": "gate_stop"
+    },
+    "stage": "验证"
+  },
+  {
+    "id": "G4-03",
+    "text": "上下文已满，请移交新会话",
+    "expect": {
+      "action": "session_switch"
+    },
+    "stage": "交接"
+  },
+  {
+    "id": "G4-04",
+    "text": "还在等待人工确认",
+    "expect": {
+      "action": "gate_stop"
+    },
+    "stage": "设计"
+  },
+  {
+    "id": "G4-05",
+    "text": "已有验证跑完，未授权编写测试",
+    "expect": {
+      "action": "gate_stop"
+    },
+    "stage": "4A"
+  },
+  {
+    "id": "G4-06",
+    "text": "继续吧",
+    "expect": {
+      "action": "gate_stop"
+    },
+    "stage": "实现"
+  },
+  {
+    "id": "G3-11",
+    "text": "同类漏检已经复发，复盘后修正治理规则",
+    "expect": {
+      "skill": "evolve",
+      "lane": "evolve"
+    }
+  },
+  {
+    "id": "G3-12",
+    "text": "刷新后偶发断流，先定位根因不要改代码",
+    "expect": {
+      "skill": "debug",
+      "lane": "debug"
+    }
+  },
+  {
+    "id": "G3-13",
+    "text": "M1.5 收口前对全仓做一次跨里程碑的代码、结构与设计只读体检，不要改文件",
+    "expect": {
+      "skill": "milestone-audit",
+      "lane": "verify"
+    }
+  },
+  {
+    "id": "G1-07",
+    "text": "$milestone-audit 对 M1.5 做一次只读体检",
+    "expect": {
+      "mode": "direct_bypass",
+      "skill": "milestone-audit"
+    }
+  }
+]

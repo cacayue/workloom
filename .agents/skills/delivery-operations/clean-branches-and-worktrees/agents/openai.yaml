@@ -1,4 +1,0 @@
-interface:
-  display_name: "Clean Branches & Worktrees"
-  short_description: "Safely clean merged branches and worktree leftovers"
-  default_prompt: "Use $clean-branches-and-worktrees to safely remove merged local branches and stale git worktree references in this repository."

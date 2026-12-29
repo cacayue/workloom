@@ -1,0 +1,272 @@
+{
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc"
+  ],
+  "rules": {
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/prefer-at": "error",
+    "unicorn/prefer-import-meta-properties": "error",
+    "unicorn/prefer-object-from-entries": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/no-explicit-any": "error",
+    "oxc/no-accumulating-spread": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "rimraf",
+            "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+          },
+          {
+            "name": "node-fetch",
+            "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+          },
+          {
+            "name": "fs-extra",
+            "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+          },
+          {
+            "name": "fs",
+            "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+          },
+          {
+            "name": "node:test",
+            "message": "desktop 不设自动化断言套件；核心测试使用 Vitest（Effect 使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.mts",
+        "**/*.testkit.ts"
+      ],
+      "plugins": [
+        "vitest"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:assert", "node:assert/strict", "assert"],
+                "message": "使用 Vitest 的 expect；pnpm guidance retrieve test-organization-and-testkits"
+              }
+            ],
+            "paths": [
+              {
+                "name": "rimraf",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "node-fetch",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs-extra",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "node:test",
+                "message": "desktop 不设自动化断言套件；核心测试使用 Vitest（Effect 使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
+              }
+            ]
+          }
+        ],
+        "vitest/max-nested-describe": ["error", { "max": 2 }],
+        "vitest/no-focused-tests": "error",
+        "vitest/no-identical-title": "error",
+        "vitest/expect-expect": [
+          "error",
+          {
+            "additionalTestBlockFunctions": ["it.effect", "it.live"]
+          }
+        ],
+        "vitest/no-standalone-expect": [
+          "warn",
+          {
+            "additionalTestBlockFunctions": ["it.effect", "it.effect.each", "it.live", "it.live.skipIf"]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/desktop/**"
+      ],
+      "plugins": [
+        "react",
+        "react-perf",
+        "jsx-a11y"
+      ],
+      "rules": {
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/anchor-has-content": "error",
+        "jsx-a11y/anchor-is-valid": "error",
+        "jsx-a11y/aria-activedescendant-has-tabindex": "error",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/aria-proptypes": "error",
+        "jsx-a11y/aria-role": "error",
+        "jsx-a11y/aria-unsupported-elements": "error",
+        "jsx-a11y/autocomplete-valid": "error",
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/control-has-associated-label": "error",
+        "jsx-a11y/heading-has-content": "error",
+        "jsx-a11y/html-has-lang": "error",
+        "jsx-a11y/iframe-has-title": "error",
+        "jsx-a11y/img-redundant-alt": "error",
+        "jsx-a11y/interactive-supports-focus": "error",
+        "jsx-a11y/label-has-associated-control": "error",
+        "jsx-a11y/lang": "error",
+        "jsx-a11y/media-has-caption": "error",
+        "jsx-a11y/mouse-events-have-key-events": "error",
+        "jsx-a11y/no-access-key": "error",
+        "jsx-a11y/no-aria-hidden-on-focusable": "error",
+        "jsx-a11y/no-autofocus": "error",
+        "jsx-a11y/no-distracting-elements": "error",
+        "jsx-a11y/no-interactive-element-to-noninteractive-role": "error",
+        "jsx-a11y/no-noninteractive-element-interactions": "error",
+        "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+        "jsx-a11y/no-noninteractive-tabindex": "error",
+        "jsx-a11y/no-redundant-roles": "error",
+        "jsx-a11y/no-static-element-interactions": "error",
+        "jsx-a11y/prefer-tag-over-role": "error",
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/role-supports-aria-props": "error",
+        "jsx-a11y/scope": "error",
+        "jsx-a11y/tabindex-no-positive": "error",
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn",
+        "react/static-components": "error",
+        "react/use-memo": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/incompatible-library": "warn",
+        "react/immutability": "error",
+        "react/globals": "error",
+        "react/refs": "error",
+        "react/set-state-in-effect": "error",
+        "react/error-boundaries": "error",
+        "react/purity": "error",
+        "react/set-state-in-render": "error",
+        "react/unsupported-syntax": "warn",
+        "react/only-export-components": [
+          "warn",
+          {
+            "allowConstantExport": true
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/*/src/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "node:*",
+                  "node:*/*",
+                  "@effect/platform-node",
+                  "@effect/platform-node/*",
+                  "**/apps/server/**"
+                ],
+                "message": "改用浏览器安全入口；pnpm guidance retrieve package-dag-and-ssot"
+              },
+              {
+                "group": ["node:assert", "node:assert/strict", "assert"],
+                "message": "使用 Vitest 的 expect；pnpm guidance retrieve test-organization-and-testkits"
+              }
+            ],
+            "paths": [
+              {
+                "name": "rimraf",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "node-fetch",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs-extra",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/desktop/src/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "node:*",
+                  "node:*/*",
+                  "@effect/platform-node",
+                  "@effect/platform-node/*",
+                  "**/apps/server/**"
+                ],
+                "message": "改用浏览器安全入口；pnpm guidance retrieve package-dag-and-ssot"
+              },
+              {
+                "group": [
+                  "@workloom/provider-core",
+                  "@workloom/provider-core/*"
+                ],
+                "message": "前端禁止导入服务端驱动包 @workloom/provider-core，请改用 @workloom/contracts；pnpm guidance retrieve package-dag-and-ssot"
+              },
+              {
+                "group": ["node:assert", "node:assert/strict", "assert"],
+                "message": "desktop 不设自动化断言套件；使用 ui:inspect 观测页面。pnpm guidance retrieve test-organization-and-testkits"
+              }
+            ],
+            "paths": [
+              {
+                "name": "rimraf",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "node-fetch",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs-extra",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

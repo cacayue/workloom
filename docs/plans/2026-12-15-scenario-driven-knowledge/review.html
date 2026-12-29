@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Workloom · 完整用户场景与指引减半</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.65 var(--font-sans,system-ui);color:var(--foreground,CanvasText);--edge:var(--border,color-mix(in srgb,currentColor 20%,transparent));--ink:var(--chart-2,teal);--soft:color-mix(in srgb,currentColor 5%,transparent)}
+main{max-width:820px;margin:auto;overflow-wrap:anywhere}
+h2{line-height:1.4;margin:0 0 10px;font-size:1.15em}
+p{margin:6px 0 0}
+section{padding:16px 0}section+section{border-top:1px solid var(--edge)}
+.am-panel-id{display:none}
+figure{margin:12px 0;background:var(--soft);padding:16px;border-radius:var(--radius,12px)}
+figcaption{font-size:.95em;font-weight:600}
+.scene,.route{display:grid;gap:6px;margin:8px 0 14px;grid-template-columns:1fr 1fr}
+.pane{border:1px solid var(--edge);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--background,Canvas);font-size:.94em}
+.jump{color:var(--ink);font-weight:600}.work{border-left:2px solid var(--edge);padding-left:10px}
+.request,.field,.route span{padding:5px 8px;border-radius:5px}.request{color:var(--ink);background:color-mix(in srgb,var(--ink) 10%,transparent);font-weight:600}
+.field{border:1px solid var(--edge);margin-top:auto;font-size:.95em}
+.route{grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;margin-bottom:8px;text-align:center}
+.route span{background:var(--background,Canvas);border:1px solid var(--edge);font-size:.93em}
+em{font-style:normal;color:var(--ink)}small{opacity:.8;font-size:.87em}
+strong{color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:.95em;margin:10px 0}th,td{text-align:left;padding:7px;border-bottom:1px solid var(--edge);vertical-align:top}
+th{background:var(--soft)}
+@media(max-width:540px){figure{padding:12px}.pane{padding:6px}.route{gap:3px}.route span{padding:5px 2px;font-size:.87em}th,td{padding:5px}}
+@media(min-width:850px){main{margin:20px auto;font-size:16px}}
+h1{font-size:1.36em;margin:8px 0} .jump{font-size:1.1em}figcaption{margin-bottom:12px} @media(max-width:480px){#panel-B .scene{grid-template-columns:1fr}}
+.legend,.metric{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.legend{justify-content:flex-start;gap:18px;margin-top:0;font-size:.94em}
+.legend span:before,.legend b:before{content:"";display:inline-block;width:18px;height:9px;background:var(--muted-foreground,GrayText);margin-right:6px}
+.legend b:before,.pair.slim i{background:var(--ink)}
+.pair{display:flex;white-space:nowrap;width:calc(100% - 65px);gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.pair i{height:11px;flex-shrink:0;background:var(--muted-foreground,GrayText);border-radius:2px}
+summary{font-weight:600;cursor:pointer;padding-top:10px}
+</style>
+</head>
+<body>
+<main>
+<small>Workloom · 产品知识与 Agent 协作设计 · 评审样张</small>
+<h1>指引减半后，换人还能把同一件事做对吗？</h1>
+<section id="budget">
+<p>阅读、讨论和验收沿用同一条用户场景。每个领域维护自己的规则；先删重复解释，保留决定权限、操作后果和恢复办法的依据。</p>
+<p><strong>待验证目标：</strong>53 份研发指引从 60,364 降到不超过 30,182 个非空白字符；七道题逐题读入的指引量也要减半，补读计入。两项都达标，原任务还得做对。</p>
+<details open>
+<summary>已完成的只是两段文字试写</summary>
+<figure>
+<div class="legend"><span>原有相关段落</span><b>试写</b></div>
+<div class="metric"><strong>成员待办与裁决</strong><span>减少 51.4%</span></div>
+<div class="pair"><i style="width:67.05%"></i>1,005</div>
+<div class="pair slim"><i style="width:32.56%"></i>488</div>
+<div class="metric"><strong>重试与断线恢复</strong><span>减少 67.2%</span></div>
+<div class="pair"><i style="width:100%"></i>1,499</div>
+<div class="pair slim"><i style="width:32.82%"></i>492</div>
+</figure>
+<small>比较同题选段与试写的正文篇幅，不是实际阅读量或任务通过率。仍需检验同号请求、重复执行、行为改变后漏更等风险。</small>
+</details>
+</section>
+<section class="am-panel" id="panel-A">
+<header class="am-panel-head"><span class="am-panel-id">A</span><h2>查看成员在做什么，处理一项待办再回来</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>我在主对话写到一半，看到两项待办。先看清谁在等我，处理一项，再接着写。</p>
+</div>
+<figure>
+<figcaption>宽屏 · 打开成员后，主对话仍在左边</figcaption>
+<div class="scene">
+<div class="pane"><b>主对话</b><div class="jump">任务行 → 查看成员</div><div class="request">待办在这里处理</div><div class="field">刚才没写完的草稿</div></div>
+<div class="pane"><b>成员对话</b><div class="work">收到的任务<br>工作过程<br>回复与结果</div><div class="field">可追问时独立输入</div></div>
+</div>
+<figcaption>窄屏 · 进入成员只看该成员的待办，返回后再看全部</figcaption>
+<div class="route"><span>全部待办</span><em>→</em><span>单个成员</span><em>→</em><span>返回主对话</span></div>
+<small>根据 F4-A.6 签字与 F4-B 记录绘制的布局示意，非实机截图。</small>
+</figure>
+<div class="am-md"><p><strong>为什么不把待办也一起收起？</strong> 平时不必看每次内部校验，但错过审批会让工作停下来。两位成员还可能有相同的请求号，答完一项，另一项必须还在。</p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-B">
+<header class="am-panel-head"><span class="am-panel-id">B</span><h2>这次导出就要改，还是下次再改？</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>你在主对话里写到一半，发现负责导出的成员可能用错了时区。先打开对应任务，确认找对了人，再决定这句话什么时候生效。</p>
+</div>
+<figure>
+<figcaption>“请按门店所在时区生成日期。”</figcaption>
+<div class="scene">
+<div class="pane"><b>要纠正当前这次导出</b><div class="jump">选「插话」</div><div>确认本轮无法插话时，由你决定是否改成排队。</div></div>
+<div class="pane"><b>可以等到下一轮</b><div class="jump">选「排队」</div><div>这句话留到下一轮，不能指望当前导出会变。</div></div>
+</div>
+<small>操作示意 · 只有观察权限时不能直接追问。若断线后不确定是否送达，先核对原任务，不要重复发送。</small>
+</figure>
+<div class="am-md"><p><strong>怎么知道改对了？</strong> 看成员回复或导出结果是否用了门店时区。系统收到消息，还不能证明成员照做了。返回主对话后，接着写原来的草稿。</p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-C">
+<header class="am-panel-head"><span class="am-panel-id">C</span><h2>发完断线了，还要再发一次吗？</h2></header>
+<div class="am-panel-body"><div class="am-md"><div class="am-table-wrap"><table>
+<thead>
+<tr>
+<th>刚才发生了什么</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>只是连接断了</td>
+<td>重连看进展，不重复执行</td>
+</tr>
+<tr>
+<td>没收到发送回执</td>
+<td>核对原请求；刷新后找不到原命令时，不要照原文再发</td>
+</tr>
+<tr>
+<td>已确认失败，想重新执行</td>
+<td>明确发起一次新执行</td>
+</tr>
+</tbody></table></div>
+<p><strong>验收时换个角度看：</strong> 如果丢失回执后又切换了模型，界面只显示一条回复，能证明后台也只执行了一次吗？还要核对原命令和实际执行记录。</p>
+</div></div>
+</section>
+</main>
+</body>
+</html>

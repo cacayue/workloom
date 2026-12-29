@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+ROOT=$(git rev-parse --show-toplevel)
+[ -f "$ROOT/scripts/flow-context.mts" ] || exit 0
+command -v node >/dev/null 2>&1 || { echo "git hook: missing node in PATH" >&2; exit 1; }
+exec node "$ROOT/scripts/flow-context.mts" --guard-commit

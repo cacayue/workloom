@@ -1,0 +1,356 @@
+{
+  "id": "S03",
+  "title": "统一权限策略裁决、人机审批回路与可信宿主指令通道",
+  "status": "implemented",
+  "domain": "D1",
+  "milestone": "M1.3",
+  "capabilityIds": [
+    "M1.3/provider-approval-policy"
+  ],
+  "reviewQuestion": "谁决定本轮权限？用户的答复与宿主的指令各走哪条通道？",
+  "invariants": [
+    "INV-01",
+    "ADR-0010"
+  ],
+  "lanes": [
+    "桌面端",
+    "Host 裁决与执行",
+    "Codex 会话"
+  ],
+  "entities": [
+    {
+      "id": "权限",
+      "initial": "待裁决"
+    },
+    {
+      "id": "宿主指令",
+      "initial": "未生成"
+    },
+    {
+      "id": "请求",
+      "initial": "无"
+    },
+    {
+      "id": "发送",
+      "initial": "待发送"
+    }
+  ],
+  "branches": [
+    {
+      "id": "auto",
+      "title": "auto 正常放行与可信宿主指令注入",
+      "steps": [
+        {
+          "id": "auto-1",
+          "fromLane": "桌面端",
+          "toLane": "Host 裁决与执行",
+          "label": "核对可兑现的权限",
+          "summary": "契约有 read-only、approval-required、auto-accept-edits、auto、full-access 五档；Codex 不单列 auto-accept-edits。本例可写槽位请求 auto，既在能力范围内也未越过上限。",
+          "payload": {
+            "requestedMode": "auto",
+            "slotReadonly": "false"
+          },
+          "stateChanges": {
+            "权限": "auto"
+          },
+          "guards": [
+            "旧调用省略档位按 read-only 裁决。"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/provider/provider-policy.ts",
+              "symbol": "RUNTIME_MODES"
+            },
+            {
+              "path": "apps/server/src/runtime/policy-resolver.ts",
+              "symbol": "resolveExecutionPolicy"
+            },
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "CODEX_CAPABILITIES"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "auto-2",
+          "fromLane": "Host 裁决与执行",
+          "toLane": "Host 裁决与执行",
+          "label": "生成宿主说明",
+          "summary": "Host 用本轮有效权限和实际模型配置生成 <runtime_info>，作为独立指令块交给适配器。",
+          "payload": {
+            "kind": "runtime_info",
+            "runtimeMode": "auto"
+          },
+          "stateChanges": {
+            "宿主指令": "已生成"
+          },
+          "guards": [
+            "不虚构工具，也不改写用户 prompt。"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/provider-core/src/session/runtime-instructions.ts",
+              "symbol": "buildRuntimeInfoBlock"
+            },
+            {
+              "path": "apps/server/src/runtime/run-dispatch.ts",
+              "symbol": "buildRuntimeInfoBlock"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "auto-3",
+          "fromLane": "Host 裁决与执行",
+          "toLane": "Codex 会话",
+          "label": "与用户输入分开投递",
+          "summary": "turn/start 将用户原文放在 input，宿主说明放在 additionalContext。超过 4,000 UTF-8 字节的单块拆成带编号的条目。",
+          "payload": {
+            "kind": "application",
+            "additionalContext": "宿主说明"
+          },
+          "stateChanges": {
+            "发送": "已派发"
+          },
+          "guards": [
+            "原生端拒收就报错，不改走 developerInstructions，也不裸发。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "buildAdditionalContext"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "respond",
+      "title": "人机审批 / 结构化提问挂起与恢复",
+      "steps": [
+        {
+          "id": "respond-1",
+          "fromLane": "Codex 会话",
+          "toLane": "桌面端",
+          "label": "把待答请求挂到当前尝试",
+          "summary": "同一线程的活跃 Attempt 收到审批或问题后，桌面显示对应卡片；等待的是人的答复，不是新消息。",
+          "payload": {
+            "phase": "waiting_request",
+            "pendingRequests": "当前未决列表"
+          },
+          "stateChanges": {
+            "请求": "等待答复"
+          },
+          "guards": [
+            "不能用其他线程或其他尝试代答。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/run-executor.ts",
+              "symbol": "listPendingRequests"
+            },
+            {
+              "path": "apps/server/src/runtime/live-stream-hub.ts",
+              "symbol": "updateRequests"
+            },
+            {
+              "path": "apps/desktop/src/features/thread/runtime-request-card.tsx",
+              "symbol": "RuntimeRequestCard"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "respond-2",
+          "fromLane": "桌面端",
+          "toLane": "Host 裁决与执行",
+          "label": "提交决定或逐题答案",
+          "summary": "审批只能选请求列出的决定；提问须按每个问题 ID 提交非空答案。Host 按线程和请求 ID 找到持有它的 Attempt。",
+          "payload": {
+            "kind": "approval / user_input",
+            "requestId": "卡片对应的请求"
+          },
+          "stateChanges": {
+            "请求": "回传中"
+          },
+          "guards": [
+            "无此请求或答复不合法时拒绝回传。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/run-executor.ts",
+              "symbol": "respondToRuntimeRequest"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "respond-3",
+          "fromLane": "Host 裁决与执行",
+          "toLane": "Codex 会话",
+          "label": "在原请求上回复",
+          "summary": "适配器向原 RPC 回答。允许后可继续动作，拒绝则不授权该动作；问题答案交还原会话。最后一个请求解除后退出等待阶段。",
+          "payload": {
+            "rpcId": "原生请求编号",
+            "pendingRequests": "空"
+          },
+          "stateChanges": {
+            "请求": "已解除"
+          },
+          "guards": [
+            "拒绝动作不等于 Run 失败；回合是否结束由原生终态决定。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/providers/codex/_internal/runtime-requests.ts",
+              "symbol": "buildRuntimeRequestResponsePayload"
+            },
+            {
+              "path": "apps/server/src/runtime/live-stream-hub.ts",
+              "symbol": "updateRequests"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ceiling",
+      "title": "只读工作树槽位超限强拦（PolicyNotAllowed）",
+      "steps": [
+        {
+          "id": "ceiling-1",
+          "fromLane": "桌面端",
+          "toLane": "Host 裁决与执行",
+          "label": "按槽位确定硬上限",
+          "summary": "用户请求 auto，但线程绑定的是只读槽位。裁决器先把权限上限定为 read-only。",
+          "payload": {
+            "slotReadonly": "true",
+            "requestedMode": "auto"
+          },
+          "stateChanges": {
+            "权限": "上限 read-only"
+          },
+          "guards": [
+            "直接调用 HTTP 也受同一上限约束。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/policy-resolver.ts",
+              "symbol": "resolveExecutionPolicy"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "ceiling-2",
+          "fromLane": "Host 裁决与执行",
+          "toLane": "桌面端",
+          "label": "拒绝而不是换档执行",
+          "summary": "auto 高于上限，Host 返回错误。即使改请求 read-only，若实例不支持该档，同样拒绝。",
+          "payload": {
+            "ceiling": "read-only",
+            "error": "Runtime:PolicyNotAllowed"
+          },
+          "stateChanges": {
+            "发送": "已拒绝"
+          },
+          "guards": [
+            "不静默降级，不换可写权限，不派发。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/policy-resolver.ts",
+              "symbol": "isRuntimeModeAbove"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lock",
+      "title": "未决请求期间锁死新发送与切权限",
+      "steps": [
+        {
+          "id": "lock-1",
+          "fromLane": "Codex 会话",
+          "toLane": "桌面端",
+          "label": "保留原生请求的会话",
+          "summary": "待答卡片存在时不能靠另发一句或切权限绕开卡片；换策略需要重开会话，会丢失原生待答对象。",
+          "payload": {
+            "pendingRequests": "非空",
+            "policy": "原策略"
+          },
+          "stateChanges": {
+            "请求": "等待原会话答复"
+          },
+          "guards": [
+            "先答原请求，不用新会话承接它。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/Threads.tsx",
+              "symbol": "requests"
+            },
+            {
+              "path": "apps/desktop/src/features/thread/runtime-request-card.tsx",
+              "symbol": "RuntimeRequestCard"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        },
+        {
+          "id": "lock-2",
+          "fromLane": "桌面端",
+          "toLane": "Host 裁决与执行",
+          "label": "拦下普通发送",
+          "summary": "即便绕过界面，带新策略的普通发送也先检查未决请求；返回冲突，不开始下一轮。",
+          "payload": {
+            "threadId": "当前线程",
+            "error": "Runtime:PendingRequestBlocksAction"
+          },
+          "stateChanges": {
+            "发送": "被未决请求阻止"
+          },
+          "guards": [
+            "响应审批使用专用接口，不走普通发送。"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-message.ts",
+              "symbol": "hasPendingRequests"
+            },
+            {
+              "path": "apps/server/src/runtime/run-executor.ts",
+              "symbol": "respondToRuntimeRequest"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0010-provider-policy-live-stream-and-host-instructions.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

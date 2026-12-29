@@ -1,0 +1,31 @@
+import type { InspectorFileFormat } from "@/lib/workspace-links";
+export { inferInspectorFileFormat, type InspectorFileFormat } from "@/lib/workspace-links";
+
+export type InspectorErrorCode = "OUT_OF_SCOPE" | "TOO_LARGE" | "BINARY" | "NOT_FOUND" | "LOAD_FAILED";
+
+export interface InspectorFileContent {
+  readonly status: "loading" | "ready" | "error";
+  readonly refreshFailed?: boolean;
+  readonly imageUrl?: string;
+  readonly previewUrl?: string;
+  readonly snapshotRunId?: string;
+  readonly downloadUrl?: string;
+  readonly content?: string;
+  readonly sizeBytes?: number;
+  readonly mimeType?: string;
+  readonly errorCode?: InspectorErrorCode;
+  readonly errorMessage?: string;
+}
+
+export type { InspectorFileViewMode, InspectorFileTab, InspectorBrowserTab, InspectorDiffTab, InspectorTab } from "@/stores/right-panel-store";
+
+export function supportsPreviewToggle(format: InspectorFileFormat): boolean {
+  return format === "html" || format === "markdown";
+}
+
+export function formatByteSize(bytes?: number): string {
+  if (bytes === undefined || !Number.isFinite(bytes)) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}

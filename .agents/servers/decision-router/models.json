@@ -1,0 +1,9 @@
+{
+  "slots": {"route":"openjev-v5-0.8b","rerank":"openjev-v5-0.8b","judge":"openjev-v5-0.8b"},
+  "models": {"openjev-v5-0.8b":{
+    "driver":"hf-seq-cls","managed":true,"capabilities":["score"],
+    "repo":"rodneyslafuente/openjev-v5-0.8b","revision":"61af02b317b1e462a7594721823c234974ec1a5e",
+    "dtype":"bfloat16","min_vram_mb":2200,"input_format":"Premise: {premise}\nHypothesis: {hypothesis}",
+    "entailment_index":1,"thresholds":{"conf":0.85,"margin":0.35,"test_auth_yes":0.78}
+  }}
+}

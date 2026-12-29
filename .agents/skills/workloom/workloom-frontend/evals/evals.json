@@ -1,0 +1,11 @@
+{
+  "skill_name": "workloom-frontend",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "公开图标导出改名，生产包能过就交付。",
+      "expected_output": "检查全部消费方并从浏览器入口验证图标。",
+      "files": []
+    }
+  ]
+}

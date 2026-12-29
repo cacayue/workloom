@@ -1,0 +1,4 @@
+[data-prompt-preview="current"] {
+  & .ml-auto { max-width: 82%; }
+  & .overflow-hidden:has(> .flow-root) { max-height: 176px; }
+}

@@ -3,12 +3,12 @@
 Lightpanda，用 Zig 从零为 AI Agent 打造的无头浏览器。
 
 - 上游：https://github.com/lightpanda-io/browser
-- 参考提交：`97a4b1de6a90e679d196c81fe3e4dd5f4ab909e9`
-- 采集日期：2026-11-17
+- 参考提交：`ed0c137dbc1629d1448c88cebd5afa6b9b9876fa`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/browser-computer/browser/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/lightpanda-io/browser/blob/97a4b1de6a90e679d196c81fe3e4dd5f4ab909e9/README.md)。
+- 原文：[README.md](https://github.com/lightpanda-io/browser/blob/ed0c137dbc1629d1448c88cebd5afa6b9b9876fa/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@ Lightpanda，用 Zig 从零为 AI Agent 打造的无头浏览器。
 
 ```bash
 git clone -- https://github.com/lightpanda-io/browser.git "Reference/browser-computer/browser"
-git -C "Reference/browser-computer/browser" checkout --detach 97a4b1de6a90e679d196c81fe3e4dd5f4ab909e9
+git -C "Reference/browser-computer/browser" checkout --detach ed0c137dbc1629d1448c88cebd5afa6b9b9876fa
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

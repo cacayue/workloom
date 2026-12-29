@@ -3,12 +3,12 @@
 AI 编程代理的生产级工程技能集，覆盖定义到交付全流程。
 
 - 上游：https://github.com/addyosmani/agent-skills
-- 参考提交：`39b723ceebf81474d0557c1fecd01eddab585563`
-- 采集日期：2026-11-17
+- 参考提交：`e997ac5b9a74eab332d5e9793bb38a38c8cfdd74`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/agent-skills/addy-agent-skills/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/addyosmani/agent-skills/blob/39b723ceebf81474d0557c1fecd01eddab585563/README.md)。
+- 原文：[README.md](https://github.com/addyosmani/agent-skills/blob/e997ac5b9a74eab332d5e9793bb38a38c8cfdd74/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@ AI 编程代理的生产级工程技能集，覆盖定义到交付全流程。
 
 ```bash
 git clone -- https://github.com/addyosmani/agent-skills.git "Reference/agent-skills/addy-agent-skills"
-git -C "Reference/agent-skills/addy-agent-skills" checkout --detach 39b723ceebf81474d0557c1fecd01eddab585563
+git -C "Reference/agent-skills/addy-agent-skills" checkout --detach e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

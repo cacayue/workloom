@@ -3,8 +3,8 @@
 提供共享数据类型与并发合并的 CRDT 框架。
 
 - 上游：https://github.com/yjs/yjs
-- 参考提交：`ee37f0a0e23a7c3e14531bae335d439e54c743e6`
-- 采集日期：2026-11-17
+- 参考提交：`15b0a622be2523d5060f78c57c4f7dba6a5e7132`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/Yjs/yjs/`
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
 - 许可：[许可 LICENSE](upstream-LICENSE)
@@ -19,7 +19,7 @@
 
 ```bash
 git clone -- https://github.com/yjs/yjs.git "Reference/Yjs/yjs"
-git -C "Reference/Yjs/yjs" checkout --detach ee37f0a0e23a7c3e14531bae335d439e54c743e6
+git -C "Reference/Yjs/yjs" checkout --detach 15b0a622be2523d5060f78c57c4f7dba6a5e7132
 ```
 
 恢复命令要求目标目录不存在。本文未执行恢复或运行验证。

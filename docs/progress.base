@@ -1,0 +1,16 @@
+filters:
+  and:
+    - 'file.inFolder("docs/work")'
+    - 'file.ext == "md"'
+views:
+  - type: table
+    name: Active
+    filters: 'status == "open"'
+    order: [file.name, milestone, feature, status, arch, ref]
+  - type: table
+    name: Verifying
+    filters: 'status == "verifying"'
+    order: [file.name, milestone, feature, status, arch, ref]
+  - type: table
+    name: All Work
+    order: [file.name, milestone, feature, status, arch, ref]

@@ -1,0 +1,6 @@
+@import "tailwindcss" source(none);
+@import "./workbench.css";
+
+@source "../";
+@source not "../stories";
+@source not "../**/*.stories.tsx";

@@ -1,0 +1,435 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./tokens.css";
+@import "../components/workbench/workspace-material.css";
+@import "../components/workbench/short-window-reading.css" layer(short-window);
+@import "../components/workbench/short-window-settings.css" layer(short-window);
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    @apply font-sans;
+  }
+
+  html { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: thin; }
+  :focus-visible { outline: 1.5px solid var(--text-secondary); outline-offset: 1px; }
+}
+
+/* Text focus belongs to one boundary. Buttons inside a field keep their own outline. */
+.field-frame:has(.field-editor:focus-visible),
+:is(input, textarea).border:focus-visible:not([aria-invalid="true"]) {
+  border-color: var(--text-secondary);
+}
+
+.field-frame .field-editor:focus-visible,
+:is(input, textarea).border:focus-visible:not([aria-invalid="true"]) {
+  outline: none;
+}
+
+@utility text-action-notice {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+@utility font-mono-code {
+  @apply font-mono tabular-nums;
+}
+
+/* ============================================================================
+ * L2 Motion Traits (MECE 5 categories) + L1 Suppression Gates
+ * ========================================================================== */
+
+@keyframes quietPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes motion-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes motion-pop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes motion-shimmer {
+  from {
+    background-position: -4.5rem 0, 0 0;
+  }
+  to {
+    background-position: calc(100% + 4.5rem) 0, 0 0;
+  }
+}
+
+@layer components {
+  /* 1. Feedback */
+  .material-specular { box-shadow: inset 0 1px 0 var(--border-specular); }
+  .material-recessed { box-shadow: inset 0 1px 2px var(--border-recessed); }
+
+  .motion-interactive {
+    transition-property: color, background-color, border-color, opacity;
+    transition-duration: var(--motion-instant);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-crossfade {
+    transition-property: opacity;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-chevron {
+    transition-property: transform, rotate;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* 2. Overlay */
+  .motion-popover {
+    transform-origin: var(--transform-origin, center);
+    transition-property: opacity, scale;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      scale: 0.98;
+    }
+  }
+
+  .motion-popover[data-starting-style],
+  .motion-popover[data-ending-style] {
+    opacity: 0;
+    scale: 0.98;
+  }
+
+  .motion-backdrop {
+    transition-property: opacity;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .motion-backdrop[data-starting-style],
+  .motion-backdrop[data-ending-style] {
+    opacity: 0;
+  }
+
+  /* 3. Geometry */
+  .motion-collapse {
+    overflow: clip;
+    height: var(--collapsible-panel-height);
+    transition-property: height, opacity, padding-top, padding-bottom;
+    transition-duration: var(--motion-normal);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-collapse[data-open]:not([data-starting-style]):not([data-ending-style]) {
+    overflow: visible;
+    transition: height var(--motion-normal) var(--ease-out),
+      opacity var(--motion-normal) var(--ease-out),
+      padding-top var(--motion-normal) var(--ease-out),
+      padding-bottom var(--motion-normal) var(--ease-out),
+      overflow var(--motion-normal) step-end allow-discrete;
+  }
+
+  .motion-collapse[data-starting-style],
+  .motion-collapse[data-ending-style] {
+    height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .motion-collapse[data-open][data-ending-style] {
+    height: var(--collapsible-panel-height);
+  }
+
+  .motion-height {
+    transition-property: height;
+    transition-duration: var(--motion-normal);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-width {
+    transition-property: width;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* 4. Presence */
+  @media (prefers-reduced-motion: no-preference) {
+    .motion-enter {
+      transition-property: opacity, translate;
+      transition-duration: 240ms;
+      transition-timing-function: var(--ease-out);
+
+      @starting-style {
+        opacity: 0;
+        translate: 0 6px;
+      }
+    }
+  }
+
+  .motion-pop {
+    animation: motion-pop-in 180ms var(--ease-out) both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-press {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: var(--motion-instant);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+
+  .motion-pulse,
+  .dot-pulse {
+    animation: quietPulse 2s var(--ease-in-out) infinite;
+    animation-play-state: var(--visible-animation-state, running);
+  }
+}
+
+/* 5. Ambient (shimmer synced via anchorToDocumentClock, paused when offscreen or in forced-colors) */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .motion-shimmer {
+    color: transparent;
+    background-image:
+      linear-gradient(to right, transparent, var(--text-primary), transparent),
+      linear-gradient(var(--text-secondary), var(--text-secondary));
+    background-size: 4.5rem 100%, 100% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: motion-shimmer 2.2s steps(30) infinite;
+    animation-play-state: var(--visible-animation-state, running);
+  }
+}
+
+/* Gate 1: prefers-reduced-motion gentle degradation */
+@media (prefers-reduced-motion: reduce) {
+  .motion-popover {
+    transition-property: opacity;
+    transition-duration: var(--motion-instant);
+
+    @starting-style {
+      opacity: 0;
+      scale: 1;
+    }
+  }
+
+  .motion-popover[data-starting-style],
+  .motion-popover[data-ending-style] {
+    scale: 1;
+  }
+
+  .motion-collapse,
+  .motion-height,
+  .motion-width,
+  .motion-chevron {
+    transition: none;
+  }
+
+  .motion-pop {
+    animation: motion-pop-fade var(--motion-instant) var(--ease-out) both;
+  }
+}
+
+/* Gate 2: suppress all transitions during theme switching */
+html.no-transitions,
+html.no-transitions *,
+html.no-transitions *::before,
+html.no-transitions *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+}
+
+/* Gate 3: suppress layout transitions while dragging resize handles or resizing window */
+[data-resizing="true"],
+[data-resizing="true"] * {
+  transition-duration: 0s !important;
+}
+
+/* Gate 4: suppress entrance/collapse animations for the first 2 frames of a thread switch */
+[data-motion-suppressed="true"] .motion-enter,
+[data-motion-suppressed="true"] .motion-collapse,
+[data-motion-suppressed="true"] .motion-height,
+[data-motion-suppressed="true"] .motion-pop {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-menu-highlight { transform: none !important; }
+}
+html.no-transitions .motion-menu-highlight,
+[data-resizing="true"] .motion-menu-highlight,
+[data-motion-suppressed="true"] .motion-menu-highlight { transform: none !important; }
+
+::highlight(thread-find) { background-color: var(--accent-amber-soft); color: var(--accent-amber); }
+
+.diff-code-scroll[data-more-right] {
+  mask-image: linear-gradient(to right, black calc(100% - 20px), transparent);
+}
+
+/* Let the type roles on headings and controls win over compact defaults. */
+/* Keep spacing visual: copied text and technical identifiers stay unchanged. */
+.settings-center, .reply-prose {
+  text-autospace: normal;
+  line-break: strict;
+
+  & :is(code, pre, kbd, input, textarea, .font-mono-code) {
+    text-autospace: no-autospace;
+    line-break: auto;
+  }
+}
+
+.settings-center {
+  & h2 {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    &.text-heading > span {
+      display: inline-block;
+      max-inline-size: 100%;
+    }
+  }
+
+  font-family: "Inter Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+
+  font-size: 14px;
+  line-height: 22px;
+
+  & .text-display { font-size: 22px; line-height: 30px; }
+  & :is(button, input, .material-recessed, [role="group"]):not(:focus-visible) {
+    box-shadow: none;
+  }
+  & .settings-reset { opacity: .55; }
+  & [data-slot="settings-row"]:is(:hover, :focus-within) .settings-reset { opacity: 1; }
+  & nav button[aria-current="page"]::before {
+    content: "";
+    @apply absolute left-0 h-4 w-0.5 rounded-full bg-primary;
+  }
+  & .text-xs { font-size: 13px; line-height: 20px; }
+  & .text-ui,
+  & button[aria-haspopup="listbox"]:not(.text-heading),
+  & .workspace-settings button[aria-pressed] {
+    @apply text-sm;
+  }
+
+  & .workspace-settings details > section > h3 {
+    @apply text-ui text-secondary;
+  }
+}
+
+/* Native disclosure keeps settings search and keyboard navigation intact. */
+.settings-fold {
+  @apply flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-xs font-medium text-primary hover:bg-hover;
+}
+
+.settings-center .settings-fold {
+  @apply pl-0 text-sm hover:bg-hover/40;
+}
+
+.settings-center .settings-fold.text-page-title {
+  @apply pl-0 pr-2 text-page-title;
+}
+
+.settings-fold::after {
+  content: "";
+  @apply ml-auto size-1.5 shrink-0 rotate-45 border-r border-b border-current;
+}
+
+details[open] > .settings-fold::after {
+  rotate: 225deg;
+}
+
+.review-fold > summary {
+  list-style: none;
+}
+
+.review-fold > summary::before {
+  content: "›";
+  @apply mr-2 inline-block;
+}
+
+.review-fold[open] > summary::before {
+  rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-fold:not([data-motion-suppressed="true"] *),
+  .settings-disclosure:not([data-motion-suppressed="true"] *) {
+    interpolate-size: allow-keywords;
+
+    & > .settings-fold::after,
+    & > summary::before {
+      transition: rotate var(--motion-normal) var(--ease-out);
+    }
+
+    &::details-content {
+      overflow: clip;
+      height: 0;
+      opacity: 0;
+      transition: height var(--motion-normal) var(--ease-out), opacity var(--motion-normal),
+        content-visibility var(--motion-normal) allow-discrete;
+    }
+
+    &[open]::details-content {
+      height: auto;
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes review-sweep {
+  to {
+    background-position: 0 0;
+  }
+}
+@supports (background-clip: text) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .review-action {
+      background: linear-gradient(
+          105deg,
+          var(--color-secondary) 38%,
+          var(--color-primary) 50%,
+          var(--color-secondary) 62%
+        )
+        100% 0 / 300% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: review-sweep 1.8s linear infinite;
+    }
+  }
+}
+
+/* The browser interpolates opacity between packets without another Markdown render. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-stream-growth] [data-stream-glyph],
+  [data-stream-growth] :is(h2, h3, h4, h5, h6) {
+    transition-property: opacity;
+    transition-duration: 300ms;
+    transition-timing-function: ease-out;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}

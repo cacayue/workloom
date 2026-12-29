@@ -1,0 +1,14 @@
+.review-lines {
+  width: 100%;
+  font:
+    13px/22px ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.review-lines td {
+  vertical-align: top;
+  padding: 0 6px;
+}
+.review-lines.table-fixed tr:first-child td[colspan] {
+  width: auto;
+}

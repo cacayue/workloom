@@ -1,0 +1,103 @@
+import type { PrepareMount } from "../shared/ports/session-mount.ts";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
+import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
+
+import { instructions, rootInstructions, boardInstructions } from "../shared/orchestration-instructions.ts";
+export { STATIC_ORCHESTRATION_PREFIXES } from "../shared/orchestration-instructions.ts";
+
+function profile(prefix: string, definitions: typeof orchestrationTools | typeof rootTools | typeof boardTools) {
+  return {
+    definitions,
+    instructions: prefix,
+    fingerprint: createHash("sha256").update(JSON.stringify([prefix, definitions])).digest("hex"),
+    tools: Object.freeze(definitions.map(tool => tool.name)),
+  };
+}
+const profiles = {
+  board: profile(boardInstructions, boardTools),
+  root: profile(rootInstructions, rootTools),
+  parent: profile(instructions, orchestrationTools),
+};
+export type McpScope = keyof typeof profiles;
+const knownTools = new Set<string>(Object.values(profiles).flatMap(profile => profile.tools));
+const issuers = new WeakMap<ProviderOrchestrationMcpMount, McpSessionRegistry>();
+
+export function mountedDefinitions(mount: ProviderOrchestrationMcpMount) {
+  return issuers.get(mount)?.resolveTools(mount);
+}
+
+export const MCP_PATH = "/mcp/orchestration";
+
+export interface McpIdentity {
+  readonly sessionKey: string;
+  readonly threadId: string;
+  readonly scope: McpScope;
+  readonly instanceId: string;
+  readonly providerSessionId?: string;
+  readonly createdAt: number;
+}
+
+/** Owned by one Host. A credential cannot authorize calls before openSession returns. */
+export class McpSessionRegistry {
+  private readonly sessions = new Map<string, McpIdentity>();
+  private readonly prefixes = new Map<string, string>();
+  private readonly mounts = new Map<McpScope, PrepareMount>();
+  endpointUrl = "";
+
+  // Factory identity distinguishes both the registry and the requested role.
+  mountFor(scope: McpScope): PrepareMount {
+    const existing = this.mounts.get(scope);
+    if (existing) return existing;
+    const prepare: PrepareMount = (threadId, instanceId, resumeId) => {
+      const credential = this.issue(threadId, instanceId, resumeId, scope);
+      return {
+        ...credential,
+        canReuse: (request, providerSessionId) => {
+          const live = this.lookup(credential.mount.bearerToken);
+          return request === prepare && live?.scope === scope && live.threadId === threadId &&
+            live.instanceId === instanceId && live.providerSessionId === providerSessionId;
+        },
+      };
+    };
+    this.mounts.set(scope, prepare);
+    return prepare;
+  }
+
+  definitions(scope: McpScope) { return profiles[scope].definitions; }
+
+  resolveTools(mount: ProviderOrchestrationMcpMount) {
+    const session = this.lookup(mount.bearerToken);
+    if (session && issuers.get(mount) === this) return this.definitions(session.scope);
+  }
+
+  // Unknown names retain the protocol's role-specific error handling.
+  excludes(scope: McpScope, name: string) {
+    return knownTools.has(name) && !profiles[scope].tools.some(tool => tool === name);
+  }
+
+  lookup(token: string) { return this.sessions.get(token); }
+  revoke(token: string) { this.sessions.delete(token); }
+
+  issue(threadId: string, instanceId: string, resumeId?: string, scope: keyof typeof profiles = "parent") {
+    const { fingerprint, tools, instructions: prefix } = profiles[scope];
+    const key = (id: string) => JSON.stringify([threadId, instanceId, id]);
+    const bearerToken = randomBytes(32).toString("base64url");
+    const identity = { sessionKey: randomUUID(), threadId, scope, instanceId, createdAt: Date.now() };
+    this.sessions.set(bearerToken, identity);
+    const mount: ProviderOrchestrationMcpMount = {
+      serverName: "workloom_orchestration", endpointUrl: this.endpointUrl, bearerToken, tools,
+      instructionFingerprint: fingerprint,
+      staticInstructions: resumeId && this.prefixes.get(key(resumeId)) === fingerprint ? "" : prefix,
+    };
+    issuers.set(mount, this);
+    return {
+      mount,
+      bind: (providerSessionId: string) => {
+        if (this.lookup(bearerToken) === identity) this.sessions.set(bearerToken, { ...identity, providerSessionId });
+      },
+      remember: (id: string) => this.prefixes.set(key(id), fingerprint),
+      revoke: () => this.revoke(bearerToken),
+    };
+  }
+}
