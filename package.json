@@ -26,6 +26,7 @@
     "product:version": "node scripts/version.mts",
     "desktop:unpacked": "pnpm run build && pnpm --filter desktop run package:electron",
     "desktop:package": "pnpm run build && pnpm --filter desktop run package:electron --linux",
+    "verify": "pnpm run check && pnpm test",
     "test": "vitest run",
     "tokens:sync": "node scripts/design-tokens.mts --sync",
     "tokens:check": "node scripts/design-tokens.mts --check",
