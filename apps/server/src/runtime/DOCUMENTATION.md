@@ -75,6 +75,8 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 `agent_targets({})` 先看实例摘要，按 `instanceId` 分页查模型，再用 `{instanceId, model}` 查看具体选项。模型清单的分页只适用于 MCP，桌面仍使用完整目标列表。派发时把实例、模型和选项放进 `target`，不要把它们平铺到顶层。
 
+未点名的协作根线程按自主派工设置附带有限的 `crew_candidates` 目录摘要（最多 12 人，不含角色提示词）。MCP 目录的 `routing` 给出当前模式与去重的可见团队成员 ID，按预设摘要检查可用性。团队优先由模型判断职责匹配；仅限团队由 Host 在自主派发时重新校验成员身份且不接受目标覆盖。已有请求键回放先返回原回执。
+
 `agent_presets` 提供只读配置目录发现：空参或 `{"view":"catalog"}` 按当前线程 `projectId` 可见范围列出预设与 Crew 摘要；`{"view":"crew","crewId":"..."}` 展开成员状态；`{"view":"preset","presetId":"..."}` 读取预设详情。不可用、缺失或越界项目引用返回对应状态与 `open_settings_presets` 修复路径，不提供 Agent 写入口。用户管理与发现通过 [执行预设服务](execution-presets.ts) 与 [SQLite 仓储](../persistence/runtime/execution-presets-store.ts) 持久化（HTTP 提供单一 `GET /api/presets/catalog` 快照、按需 `getCrew` 与 `deleteCrew`）；`savePreset` / `saveCrew`（`presetIds` 至少 1 项）缺省 `id` 创建新实体，传入 `id` 仅在写事务内更新现存实体并保留原 `createdAt`，已删或缺失实体明确返回 `404`（不 upsert 复活）。
 
 用 `agent_read_thread({"threadId":"T","view":"rounds","limit":10})` 查受理记录，将返回的 `nextBeforeInputId` 作为下一页的 `beforeInputId`。用 `{"threadId":"T","view":"input","inputId":"I"}` 展开首条或补充所在的整轮。`inputs` 是本地指令，`turns` 按 Attempt 返回本地消息、版本和完整性，只有同一线程内的 `deliverySeq` 可比较送达顺序。未识别回合、本地缺档、找不到回合或消息不全时看 `gap`。无 Attempt 时 `turns` 为空，先看输入状态。直属子线程不传 `view` 时额外附带权威 `member`（标识、续问资格与授权更正）和 `memberRuns`，并在返回前复核授权。

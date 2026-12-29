@@ -99,6 +99,21 @@ export function SettingsGeneralSection({
       </SettingsSection>
 
       <SettingsSection id="settings-general-conversation" title={t("generalConversationGroup")}>
+        <SettingsSegmentedRow<"free" | "prefer" | "only">
+          id="settings-row-crew-routing"
+          title={t("crewRoutingTitle")}
+          value={values.crewRouting ?? "prefer"}
+          onValueChange={(option) => onChange("crewRouting", option)}
+          layoutId="settings-general-crew-routing"
+          options={[
+            { value: "free", label: t("crewRoutingFree") },
+            { value: "prefer", label: t("crewRoutingPrefer") },
+            { value: "only", label: t("crewRoutingOnly") },
+          ]}
+          isModified={(values.crewRouting ?? "prefer") !== (defaults.crewRouting ?? "prefer")}
+          resetLabel={t("resetRow")}
+          onReset={() => onResetField("crewRouting")}
+        />
         <SettingsSegmentedRow<SettingsFollowUpBehavior>
           id="settings-row-follow-up"
           title={t("generalFollowUpTitle")}

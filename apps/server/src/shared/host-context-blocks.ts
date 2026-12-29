@@ -4,6 +4,7 @@ export type HostContextBlockTag =
   | "thread_references"
   | "main_thread_preset"
   | "delegation_preset"
+  | "crew_candidates"
   | "execution_mentions"
   | "context_continuity";
 
@@ -15,6 +16,7 @@ const HOST_CONTEXT_BLOCK_PREFIXES: readonly RegExp[] = [
   /^<context_continuity>[^\r\n]*<\/context_continuity>(?:\r?\n){2}/u,
   /^<main_thread_preset>[^\r\n]*<\/main_thread_preset>(?:\r?\n){2}/u,
   /^<delegation_preset>[^\r\n]*<\/delegation_preset>(?:\r?\n){2}/u,
+  /^<crew_candidates>[^\r\n]*<\/crew_candidates>(?:\r?\n){2}/u,
   /^<execution_mentions>[^\r\n]*<\/execution_mentions>(?:\r?\n){2}/u,
   // Legacy prefix retained for stripping historical transcripts; never injected for new turns.
   /^<responsibility_authorization>[^\r\n]*<\/responsibility_authorization>(?:\r?\n){2}/u,

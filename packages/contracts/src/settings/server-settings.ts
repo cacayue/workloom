@@ -13,6 +13,7 @@ export function settingsShape(text: z.ZodString, directory: z.ZodString) {
   const flag = z.boolean().exactOptional();
   const workbench = z.object({
     localePreference: z.enum(["system", "zh-Hans", "en"]), theme: z.enum(["dark", "light"]),
+    crewRouting: z.enum(["free", "prefer", "only"]).exactOptional(),
     followUpBehavior: z.enum(["steer", "queue"]), collapseLongReplies: z.boolean(),
     sidebarProjectSort: z.enum(["pinned_recent", "recent", "name"]), sidebarRunningGroup: z.boolean(),
   });
@@ -36,7 +37,7 @@ export function settingsShape(text: z.ZodString, directory: z.ZodString) {
 // Keep legacy disk normalization outside the JSON transport.
 export const serverSettingsSchema = settingsShape(z.string().trim().min(1), z.string().trim());
 export const defaultServerSettings = {
-  schemaVersion: 1, workbench: { localePreference: "system", theme: "dark", followUpBehavior: "steer", collapseLongReplies: false, sidebarProjectSort: "pinned_recent", sidebarRunningGroup: true },
+  schemaVersion: 1, workbench: { crewRouting: "prefer", localePreference: "system", theme: "dark", followUpBehavior: "steer", collapseLongReplies: false, sidebarProjectSort: "pinned_recent", sidebarRunningGroup: true },
   continueThreadsAfterRestart: false, worktreesDirectory: "", defaultModelSelection: null, defaultRuntimeMode: DEFAULT_RUNTIME_MODE,
   defaultThreadEnvMode: null, newWorktreesStartFromOrigin: true, defaultProjectScripts: [], providerInstances: {}, textGenerators: {}, secretProviders: {},
   providerModelPreferences: {}, projectOverrides: {}, automaticGitFetchInterval: 30000, providerHealthRefreshInterval: 300000,

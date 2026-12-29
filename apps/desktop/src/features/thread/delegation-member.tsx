@@ -283,7 +283,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
             <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 [overflow-wrap:anywhere]">{t("delegationAdoptionHeading")}</span>
             <span data-i18n-preserve className="ml-auto min-w-0 font-mono-code [overflow-wrap:anywhere]">
-              {adoption.presetSource ? `${adoption.presetSource.presetName} · ` : ""}
+              {adoption.presetSource?.presetName ?? t("delegationNoPreset")} ·{" "}
               {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : t("delegationActualUnknown")}
             </span>
           </summary>
