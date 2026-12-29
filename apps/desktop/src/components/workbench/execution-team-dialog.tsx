@@ -63,6 +63,7 @@ export interface ExecutionTeamDialogProps {
   readonly availableSkills: readonly ComposerSkillCandidate[];
   readonly availableFiles: readonly ComposerFileCandidate[];
   readonly searchFiles?: ((query: string | null) => void) | undefined;
+  readonly initialTeam?: CrewDetail | undefined;
   readonly crewMix: CrewMixSelection;
   readonly onCrewMixChange: (next: CrewMixSelection) => void;
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset | void>;
@@ -149,6 +150,7 @@ function ExecutionTeamDialogBody({
   availableFiles,
   searchFiles,
   crewMix,
+  initialTeam,
   onCrewMixChange,
   onSavePreset,
   onDeletePreset,
@@ -184,7 +186,10 @@ function ExecutionTeamDialogBody({
     deleteOrigin: initialCrewConfirmDelete ? "list" : "editor",
   });
   const [savedCrewDraft, setSavedCrewDraft] = useState<CrewEditorDraftSnapshot | undefined>();
-  const [localMix, setLocalMix] = useState<CrewMixSelection>(crewMix);
+  const [localMix, setLocalMix] = useState<CrewMixSelection>(() =>
+    !crewMix.selectedPresetIds.length && initialTeam && initialTeam.members.every(member => member.status === "available")
+      ? { baseCrewId: initialTeam.id, selectedPresetIds: initialTeam.presetIds }
+      : crewMix);
   const [focusReturnHint, setFocusReturnHint] = useState<"none" | "crew-save-as" | "crew-first">("none");
 
   const [pickedIds, setPickedIds] = useState<string[]>([]);

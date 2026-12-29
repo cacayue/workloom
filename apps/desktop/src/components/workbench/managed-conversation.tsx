@@ -23,7 +23,10 @@ import {
 import type { ComposerFileCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 import { DelegationContext } from "@/features/thread/delegation-context";
 import type { MemberView } from "@/features/thread/delegation-member";
-import { useDraftStore, type CrewMixSelection } from "@/features/thread/draft-store";
+import { TeamPicker } from "./team-picker";
+import { defaultCrew, useThreadSettings } from "@/features/thread/thread-settings";
+import { useUiStore } from "@/stores/ui-store";
+import { preferDraftCrew, updateThreadInput, useDraftStore, type CrewMixSelection } from "@/features/thread/draft-store";
 import {
   computeMemberIdentityMeta,
   representativeTaskForMember,
@@ -293,9 +296,11 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
   const activeProject = projectList.data?.find(item => item.id === activeProjectId);
   const emptyMix: CrewMixSelection = { baseCrewId: null, selectedPresetIds: [] };
   const activeCrewMix = (localDraft ? localDraft.crewMix : threadInput?.crewMix) ?? emptyMix;
+  const settings = useThreadSettings();
+  const preferred = (localDraft ?? threadInput)?.preferredCrewId ?? null;
   const activeCrewIds = useMemo(
-    () => (activeCrewMix.baseCrewId ? [activeCrewMix.baseCrewId] : []),
-    [activeCrewMix.baseCrewId],
+    () => [activeCrewMix.baseCrewId, preferred].filter(id => id !== null),
+    [activeCrewMix.baseCrewId, preferred],
   );
 
   const membersReady = !threadId || (Boolean(parent) && (rows.length === 0 || memberDirectory.isSuccess));
@@ -312,6 +317,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     enabled: active,
   });
 
+  const preferredTeam = preferred ? catalog.crewDetails[preferred] : undefined;
   const isChildThread = Boolean(parent?.thread.parentThreadId || parent?.thread.readOnly);
   const selectedCrewProps = !isChildThread && activeCrewMix.selectedPresetIds.length > 0
     ? {
@@ -385,19 +391,17 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     }
 
     return {
-      team: {
-        open: modalOpen,
-        active: !!ctx.mainPresetId || ctx.crewMix.selectedPresetIds.length > 0,
-        badgeCount: ctx.crewMix.selectedPresetIds.length > 0 ? ctx.crewMix.selectedPresetIds.length : undefined,
-        onOpen: () => setTeamModal({
-          scopeKey,
-          open: true,
-          tab: ctx.isDraft ? "presets" : "crew",
-          subview: "list",
-        }),
-      },
-      presetMentions: catalog.presetMentions,
-      crewMentions: catalog.crewMentions,
+      teamPicker: <TeamPicker key={JSON.stringify([scopeKey, activeProjectId])} projectId={activeProjectId}
+          crews={catalog.crews} presets={catalog.presetSummaries} current={preferred} defaults={defaultCrew(settings, activeProjectId)}
+          status={catalog.catalogStatus} retry={catalog.retryCatalog}
+          onChoose={preferredCrewId => {
+            if (localDraft) preferDraftCrew(localDraft.id, preferredCrewId);
+            else if (threadId) updateThreadInput(threadId, input => ({ ...input, preferredCrewId }));
+          }}
+          onManage={subview => setTeamModal({ scopeKey, open: true, tab: "crew", subview })}
+          onSettings={() => useUiStore.getState().openSettings({ section: "workspace", ...(activeProjectId && { projectId: activeProjectId }) })}/>,
+      presetMentions: prioritize(catalog.presetMentions, preferredTeam?.presetIds),
+      crewMentions: prioritize(catalog.crewMentions, preferred ? [preferred] : undefined),
       memberMentions: ctx.isDraft ? [] : catalog.memberMentions,
       invalidExecutionRefs,
       blocked,
@@ -484,6 +488,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           availableSkills={skills}
           availableFiles={files}
           searchFiles={searchFiles}
+          initialTeam={preferredTeam}
           crewMix={ctx.crewMix}
           onCrewMixChange={next => {
             if (next.selectedPresetIds.length === 0 && ctx.crewMix.selectedPresetIds.length > 0) {
@@ -715,4 +720,11 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     readOnly: !canManage,
     onRespondProposal: respondProposal,
   }} />;
+}
+
+// Move manual @ choices forward without filtering other roles or changing the document.
+function prioritize<T extends { id: string }>(items: readonly T[], ids: readonly string[] | undefined) {
+  if (!ids?.length) return items;
+  const selected = new Set(ids);
+  return [...items.filter(item => selected.has(item.id)), ...items.filter(item => !selected.has(item.id))];
 }

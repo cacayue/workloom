@@ -17,10 +17,11 @@ export function settingsShape(text: z.ZodString, directory: z.ZodString) {
     sidebarProjectSort: z.enum(["pinned_recent", "recent", "name"]), sidebarRunningGroup: z.boolean(),
   });
   const preferences = z.object({ defaultModelSelection: model, favoriteModels: z.array(text), hiddenModels: z.array(text) });
-  const overrides = z.object({ defaultModelSelection: model.exactOptional(), defaultThreadEnvMode: envMode.exactOptional(), defaultRuntimeMode: runtime.nullable().exactOptional() });
+  const defaultCrewId = text.nullable().exactOptional();
+  const overrides = z.object({ defaultCrewId, defaultModelSelection: model.exactOptional(), defaultThreadEnvMode: envMode.exactOptional(), defaultRuntimeMode: runtime.nullable().exactOptional() });
   return z.object({
     schemaVersion: z.literal(1), workbench, continueThreadsAfterRestart: z.boolean(),
-    worktreesDirectory: directory.max(4096).regex(/^[^\x00\r\n]*$/), defaultModelSelection: model,
+    worktreesDirectory: directory.max(4096).regex(/^[^\x00\r\n]*$/), defaultModelSelection: model, defaultCrewId,
     defaultRuntimeMode: runtime, defaultThreadEnvMode: envMode, newWorktreesStartFromOrigin: z.boolean(),
     defaultProjectScripts: z.array(z.object({ id: text, name: text, command: text, runOnWorktreeCreate: z.boolean(), runOnSettle: flag, stopOnSettle: flag, async: flag, previewUrl: text.exactOptional(), autoOpenPreview: flag })),
     providerInstances: z.record(slug, z.object({ driver: slug, displayName: text.exactOptional(), accentColor: text.exactOptional(), enabled: flag, config: z.unknown().exactOptional(),

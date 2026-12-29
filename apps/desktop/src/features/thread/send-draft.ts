@@ -14,6 +14,8 @@ export type DraftContent = {
 // Local v1 records can already hold the command and another prompt. Preserve the
 // editor-only parts of the original too: wire fragments are not an editable doc.
 export interface SendDraft {
+  // Conversation preference, independent of the submitted message and its @ references.
+  preferredCrewId?: string | null;
   editedSinceSend?: boolean;
   submitted?: Pick<DraftContent, "chipDoc" | "crewMix"> & { raw?: string };
   savedDrafts?: DraftContent[];
@@ -75,7 +77,8 @@ export function promotedInput(current: DraftSession, existing: ThreadInput | und
     if (!existing) next = followUp;
     else if (followUp.prompt || followUp.attachments?.length || followUp.chipDoc) savedDrafts.push(followUp);
   }
-  return savedDrafts.length ? { ...next, savedDrafts } : next;
+  return { ...next, preferredCrewId: existing?.preferredCrewId === undefined
+    ? current.preferredCrewId ?? null : existing.preferredCrewId, ...(savedDrafts.length && { savedDrafts }) };
 }
 
 export function exchangeDraft<T extends Input>(input: T, saved: DraftContent): T {

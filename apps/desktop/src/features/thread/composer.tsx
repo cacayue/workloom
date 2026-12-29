@@ -352,7 +352,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
 }
 
 export interface ConnectedComposerExecution {
-  readonly team?: UnifiedComposerTeamTrigger | undefined;
+  readonly teamPicker?: ReactNode;
   readonly presetMentions?: readonly ComposerPresetMentionCandidate[] | undefined;
   readonly crewMentions?: readonly ComposerCrewMentionCandidate[] | undefined;
   readonly memberMentions?: readonly ComposerMemberMentionCandidate[] | undefined;
@@ -565,7 +565,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       {execution?.headerLead}
       <UnifiedComposer
         configure={configure}
-        team={execution?.team}
+        teamPicker={execution?.teamPicker}
         inputFeedback={<>
           {draftControl && <DraftRunControl control={draftControl} />}
           <output className="text-xs text-secondary empty:sr-only">
@@ -627,7 +627,7 @@ export interface UnifiedComposerTeamTrigger {
   readonly buttonId?: string | undefined;
 }
 
-export function UnifiedComposer({ editor, picker, primary, context, delivery, team, configure, inputFeedback }: {
+export function UnifiedComposer({ editor, picker, primary, context, delivery, team, teamPicker, configure, inputFeedback }: {
   configure?: () => void;
   editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft">;
   picker: ComponentProps<typeof ModelPicker>;
@@ -635,6 +635,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   context: ComposerContextStripProps;
   delivery?: ReactNode;
   team?: UnifiedComposerTeamTrigger | undefined;
+  teamPicker?: ReactNode;
   inputFeedback?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
@@ -684,7 +685,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
       }} />}
     <TiptapComposer {...editor}
       editorRef={resolvedEditorRef}
-      footerLeft={<>{teamButton}{inputFeedback}</>}
+      footerLeft={<>{teamPicker ?? teamButton}{inputFeedback}</>}
       footerRight={<>{delivery}{setup ? <ProviderSetup
         instance={picker.providers.find(item => item.instanceId === picker.selection?.instanceId) ?? picker.providers[0]}
         onConfigure={configure} /> :

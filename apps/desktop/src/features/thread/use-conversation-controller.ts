@@ -1,7 +1,7 @@
 import { runningRunId } from "@/features/thread/run-activity";
 import { useConversationEntries } from "./message-entry";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
-import { useThreadSettings } from "./thread-settings";
+import { defaultCrew, useThreadSettings } from "./thread-settings";
 import { useTranslation } from "react-i18next";
 import { releaseAttachment } from "./attachment-client";
 import type { AttachmentRef } from "@workloom/contracts";
@@ -328,7 +328,9 @@ export function useConversationController({ model, actions, stream }: {
     const { projectId, worktreeId } = next;
     if (localDraft) {
       if (localDraft.pending || sending) return false;
-      editDraft(localDraft.id, { binding: next });
+      editDraft(localDraft.id, { binding: next, ...(localDraft.binding.projectId !== projectId && {
+        preferredCrewId: defaultCrew(settings, projectId),
+      }) });
       if (projectId) rememberWorktree(projectId, worktreeId);
       return true;
     }
@@ -340,6 +342,7 @@ export function useConversationController({ model, actions, stream }: {
     setFailure(null);
     try {
       const updated = await threads.bind(id, next);
+      if (thread.projectId !== projectId) updateThreadInput(id, input => ({ ...input, preferredCrewId: null }));
       if (projectId) rememberWorktree(projectId, worktreeId);
       setBlockedSlot(old => old?.id === id ? undefined : old);
       // Rechecking a repaired directory does not change the reference query's binding key.
