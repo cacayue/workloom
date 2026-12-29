@@ -2,6 +2,7 @@
 milestone: M1.10
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/733
 ---
 
 # 主工作区明暗材质同构 Story 评审
