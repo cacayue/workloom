@@ -2,17 +2,37 @@
 
 ## Now
 
-## Next
-
 ### [M1.11 · 知识与记忆工作台](docs/milestones/M1.11.md)
 
 同一项目里，用户纠正过的问题，换线程、驱动或工作树后不用重讲。下一位 Agent 能找到依据，核对当前分支和实际情况，条件不同就不照搬。用户能在工作台追溯、纠正和恢复经验。遗漏可以补回，经过独立验证的方法可按授权写入项目知识；后续任务能用对，也能用反例纠正旧建议。
+
+范围边界：不建设通用插件框架或第二套运行系统。除本期知识与记忆工作台外的专业工作台、任意跨任务唤醒（不含本期明确创建的定时与 PR 关注）及模块删除实验留给 Later Workbench。不做跨项目召回、跨机同步、全局画像和自动发布规则。代码图谱独立分期，不阻断项目记忆。 人工体验并入 A2，知识与记忆按四批验证，F10–F12 按专项计划验证，UI 先同构 Story 人工签字再接线。
+
+| Feature | 架构 | 已完成工作项 | 状态 |
+| --- | --- | ---: | --- |
+| 知识与记忆能力控制 | [知识与记忆能力控制](docs/architecture/07-knowledge-memory.md#知识与记忆能力控制) | 0/0 | 待拆解 |
+| 项目知识索引与检索 | [索引、双链与按需检索](docs/architecture/07-knowledge-memory.md#索引双链与按需检索) | 0/0 | 待拆解 |
+| 项目记忆与生命周期 | [维护与恢复的边界](docs/architecture/07-knowledge-memory.md#维护与恢复的边界) | 0/0 | 待拆解 |
+| 主动召回与跨任务学习 | [有效性与可信度](docs/architecture/07-knowledge-memory.md#有效性与可信度) | 0/0 | 待拆解 |
+| 知识与记忆工作台 | [一份原件，多条阅读路径](docs/architecture/07-knowledge-memory.md#一份原件多条阅读路径) | 0/0 | 待拆解 |
+| 知识对话与上下文引用 | [系统组成与三方所有权边界](docs/architecture/07-knowledge-memory.md#系统组成与三方所有权边界) | 0/0 | 待拆解 |
+| Dream 记忆整理 | [可控离线整理（Controlled Dream）](docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream) | 0/0 | 待拆解 |
+| Dream 自动运行与资源调度 | [空闲调度与资源限制](docs/architecture/07-knowledge-memory.md#空闲调度与资源限制) | 0/0 | 待拆解 |
+| 知识转化与持续改进 | [知识转化与持续改进](docs/architecture/07-knowledge-memory.md#知识转化与持续改进) | 0/0 | 待拆解 |
+| 定时任务 | [执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/0 | 待拆解 |
+| 事件监控 | [执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/0 | 待拆解 |
+| 询问用户 | [成员通信与人工决策](docs/architecture/09-collaboration.md#成员通信与人工决策) | 0/0 | 待拆解 |
+
+## Next
+
+### [A2 · 编排器完成后的真实研发人工终审](docs/milestones/A2.md)
+
+[M1.9](M1.9.md) 例外收口后先补技术复验，达到[编排器完成条件](../architecture/09-orchestrator.md#编排器完成条件)后，由人在真实项目中分别完成无 Plan 的持续讨论和经授权的研发交付。审查按项目规则和选定的 Skill 执行，用户无需手工搬运消息或报告。
 
 待当前里程碑验收后头脑风暴校准。
 
 ## Later
 
-- [A2 · 编排器完成后的真实研发人工终审](docs/milestones/A2.md)：[编排器完成条件](docs/architecture/09-orchestrator.md#编排器完成条件)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)、[三区 UI 职责分工](docs/architecture/09-orchestrator.md#三区-ui-职责分工)
 - [Knowledge · 领域知识库与代码图谱](docs/milestones/Later-Knowledge.md)：[先由 Host 筛选，再交给 Agent](docs/architecture/06-code-intelligence.md#先由-host-筛选再交给-agent)
 - [Workbench · 可选研发工作台、项目管理与插件装配](docs/milestones/Later-Workbench.md)：[目标清单与待我处理](docs/architecture/05-project-management.md#目标清单与待我处理)、[核心始终可用，工作台按需装配](docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配)、[项目分析与一键启动（Bootstrap）](docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[5.1 项目与待办（Agent-First · 左右 Master-Action 分栏）](ui-design/DESIGN.md#51-项目与待办agent-first--左右-master-action-分栏)、[6.3 阻塞级审批卡、决策卡与验收证据卡（30 秒拍板协议）](ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)
 - [Canvas-Collab · UX/UI 批注画布、测试验收与团队协作审计](docs/milestones/Later-Canvas-Collab.md)：[D1：三段式 Unix 解耦](docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d1三段式-unix-解耦)、[三段式管道](docs/architecture/10-ui-design-canvas.md#三段式管道)、[设计编辑器边界](docs/architecture/03-workbench-and-tools.md#设计编辑器边界)、[测试与验收视图](docs/architecture/03-workbench-and-tools.md#测试与验收视图)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[验证期间的候选与资源归属](docs/architecture/04-collaboration.md#验证期间的候选与资源归属)、[5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)、[两种中立原语](docs/architecture/10-ui-design-canvas.md#两种中立原语)
