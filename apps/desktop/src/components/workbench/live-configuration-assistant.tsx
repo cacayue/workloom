@@ -1,3 +1,4 @@
+import { configurationEventSchema } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { presetsApi } from "@/features/thread/api";
@@ -9,9 +10,9 @@ import { presetSkillRef, sameSkill } from "./preset-selection";
 export type Configure = typeof presetsApi.configure;
 
 export function useConfigurationAssistant({
-  configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
+  providers, configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
   title, expanded, exit, nested, listing, sourceThreads,
-}: Pick<ExecutionTeamDialogProps, "sourceThreads" | "configure" | "activeProjectId" | "presetSummaries" | "crews" | "availableSkills" | "currentSelection" | "skillCwd"> & {
+}: Pick<ExecutionTeamDialogProps, "providers" | "sourceThreads" | "configure" | "activeProjectId" | "presetSummaries" | "crews" | "availableSkills" | "currentSelection" | "skillCwd"> & {
   title: string; expanded: boolean; exit: () => void; nested: boolean; listing: boolean;
 }) {
   const { t } = useTranslation("workbench");
@@ -44,11 +45,12 @@ export function useConfigurationAssistant({
       source={(reading || !!sourceThreads?.length) && <ConfigurationSource nested={nested} reading={reading} read={read}>
         <ConversationSource sources={sourceThreads ?? []} />
       </ConfigurationSource>}
-      suspended={reading} requestScope={requestScope} session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
+      suspended={reading} requestScope={requestScope} providers={providers} selection={selection} session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
       initial={nested ? role : ""} draft={draft} write={write} history={turns}
       record={turn => (nested ? reply : record)(prev => [...prev, turn])}
       presets={presets} crews={teams} skills={skillsForTarget}
-      ask={async (message, snapshot, signal, references) => {
+      ask={async (message, snapshot, signal, references, preview, selectedModel) => {
+        const selection = selectedModel;
         if (!selection) throw new Error(t("assistModel"));
         const stale = t("assistStale");
         for (const ref of references) {
@@ -56,14 +58,26 @@ export function useConfigurationAssistant({
           const options = ref.kind === "preset" ? presets : ref.kind === "crew" ? teams : skillsForTarget;
           if (!options.some(item => ("id" in item ? item.id : item.name) === ref.id && item.name === ref.token.slice(1))) throw new Error(stale);
         }
-        const result = await configure({ body: {
+        const stream = await configure({ body: {
           cwd, projectId: activeProjectId, selection: { ...selection, options: [...selection.options ?? []] },
           message, history: turns.slice(-12), references: references.map(({ kind, id }) => ({ kind, id })),
           skills: skillsForTarget.map(s => s.name),
           draft: { name: snapshot.name, description: snapshot.description,
             ...(snapshot.selectedIds ? { selectedIds: [...snapshot.selectedIds] } : { prompt: snapshot.prompt ?? "", skills: [...snapshot.skills ?? []] }) },
         } }, { signal });
+        let result;
+        for await (const event of stream) {
+          signal.throwIfAborted();
+          const value = configurationEventSchema.parse(event);
+          if (value.kind === "failed") throw new Error(value.message);
+          if (value.kind === "preview") preview(value.text);
+          else {
+            result = value;
+            break;
+          }
+        }
         signal.throwIfAborted();
+        if (!result) throw new Error(t("assistFailed"));
         if (result.kind === "question") return { note: result.note, choices: result.choices };
         const patch = { ...(result.name && { name: result.name }), ...(result.description && { description: result.description }) };
         if (result.kind === "crew") {
@@ -89,7 +103,7 @@ export function useConfigurationAssistant({
         const added = skills.length > (snapshot.skills?.length ?? 0);
         return {
           patch: { ...patch, ...(result.prompt && { prompt: result.prompt }), ...(added && { skills }) },
-          ...(ambiguous.length && { note: t("assistAmbiguousSkills", { names: ambiguous.join(", ") }) }),
+          note: [result.note, ambiguous.length ? t("assistAmbiguousSkills", { names: ambiguous.join(", ") }) : ""].filter(Boolean).join("\n\n"),
         };
       }}>
       {editor}

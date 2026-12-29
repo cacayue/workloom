@@ -77,7 +77,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
     retry?: () => void;
     retryOptions?: () => void;
     preference: "steer" | "queue";
-    changePreference: (value: "steer" | "queue") => void;
+    changePreference?: (value: "steer" | "queue") => void;
     restore: (value: ModelSelection) => ModelSelection;
   };
   anchor?: RefObject<HTMLDivElement | null>;
@@ -328,7 +328,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                 </div>
               </div>
             ) : !retry && <p className="px-3 py-2 text-[12px] text-secondary">{t(loading ? "modelsLoading" : "noChatProvider")}</p>}
-            {steerDisabled && <p className="px-3 py-1 text-xs text-amber">{t("pickerSteer")}</p>}
+            {changePreference && <>{steerDisabled && <p className="px-3 py-1 text-xs text-amber">{t("pickerSteer")}</p>}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-3 py-1.5 text-[11px] text-secondary">
               <span>{t("followUpMode")}</span>
               <div className="inline-flex flex-wrap items-center gap-1">
@@ -345,7 +345,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
                   </Button>
                 ))}
               </div>
-            </div>
+            </div></>}
           </Popover.Popup>
         </Popover.Positioner>;
         }}</ComposerPopupContent>
@@ -663,7 +663,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft" | "compact" | "inlineReferences">;
   picker: ComponentProps<typeof ModelPicker>;
   primary: ComposerPrimaryActionProps;
-  context: ComposerContextStripProps;
+  context?: ComposerContextStripProps;
   delivery?: ReactNode;
   team?: UnifiedComposerTeamTrigger | undefined;
   teamPicker?: ReactNode;
@@ -674,7 +674,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
-  const setup = !picker.disabled && needsProviderSetup(picker.providers, picker.loading, picker.capabilities);
+  const setup = !editor.referenceOnly && !picker.disabled && needsProviderSetup(picker.providers, picker.loading, picker.capabilities);
   const teamLabel = team
     ? (team.label ?? (team.badgeCount && team.badgeCount > 0
       ? t("teamTriggerLabelActive", { selected: team.badgeCount })
@@ -730,6 +730,6 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
         submit(invert);
       })} />}
     />
-    <ComposerContextStrip {...context} />
+    {context && <ComposerContextStrip {...context} />}
   </>;
 }

@@ -67,7 +67,7 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
       source={consult && <ConfigurationSource nested={nested} reading={reading} read={read}>
         <SourceText source={sourceRound(STORY_PROJECTS[0]!.name)} term="" />
       </ConfigurationSource>}
-      suspended={reading}
+      suspended={reading} providers={STORY_PROVIDERS} selection={selection ?? base.selection}
     title={team ? "新建 Crew" : copy ? "复制预设" : create ? "新建预设" : "编辑预设"}
     expanded={team || create || failure} draft={fields} write={write} exit={leave}
     history={nested ? child : history} record={turn => (nested ? reply : record)(prev => [...prev, turn])}
@@ -76,12 +76,20 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
     presets={presets.map(p => ({ kind: "preset", id: p.id, name: p.name, description: p.description, status: "ready" }))}
     crews={crews.map(c => ({ kind: "crew", ...c, presetCount: c.presetIds.length, status: "ready" }))}
     skills={STORY_SKILLS}
-    ask={async (message, snapshot, signal) => {
-      await new Promise<void>(resolve => {
-        const timer = setTimeout(resolve, 1500);
-        signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-      });
-      signal.throwIfAborted();
+    ask={async (message, snapshot, signal, _references, preview) => {
+      const chunks = team ? ["架构审校核对契约，", "界面核验检查体验。"] :
+        create ? ["先明确复现环境，", "再记录操作步骤、", "预期与实际结果。"] :
+        ["先列出契约差异，", "再给出复现步骤、", "影响范围和证据。", "不改动代码。"];
+      let text = "";
+      for (const chunk of ["", ...chunks]) {
+        text += chunk;
+        preview(text);
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, 900);
+          signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+        });
+        signal.throwIfAborted();
+      }
       if (failure && !failed.current) { failed.current = true; throw new Error("离线示例请求超时"); }
       if (clarify && message === "帮我处理缺陷。") return { note: "复现后还需要提出修复方案吗？", choices: ["仅复现", "同时给出方案"] };
       if (team) {
@@ -96,7 +104,7 @@ function Review({ crew = false, failure = false, empty = false, copy = false, cl
         return { patch: { skills: [...snapshot.skills, { name, scope, ...(path ? { path } : {}) }] } };
       }
       if (create && !copy) return { patch: { name: "问题复现", description: "复现缺陷并记录证据", prompt: "记录环境、操作步骤、预期与实际结果。" + (message === "同时给出方案" ? "给出修复建议。" : "") } };
-      return { patch: { prompt: "先列出契约差异，再给出复现步骤、影响范围和证据。不要改动代码。" } };
+      return { note: text, patch: { prompt: "先列出契约差异，再给出复现步骤、影响范围和证据。不要改动代码。" } };
     }}>
       {nested && protect && <p className="px-5 pt-3 text-xs text-secondary">即使不保存小组，单独保存的预设也会保留。</p>}
       {editor}

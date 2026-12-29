@@ -27,7 +27,7 @@ function verifyServers(client: CodexAppServerClient, threadId: string) {
 }
 
 export function codexConfiguration(settings: CodexSettings, env: Readonly<Record<string, string>>, options: CreateCodexDriverOptions, purpose: "configuration" | "title" = "configuration") {
-  return configurationGenerator((cwd, selection, prompt) => Effect.gen(function* () {
+  return configurationGenerator((cwd, selection, prompt, onDelta) => Effect.gen(function* () {
     // A dedicated client owns this ephemeral thread. Do not borrow a warm execution process.
     const { client } = yield* openClient(settings, env, cwd, options, undefined, "configuration");
     const { config } = yield* client.request("config/read", {});
@@ -60,6 +60,10 @@ export function codexConfiguration(settings: CodexSettings, env: Readonly<Record
     return yield* client.notifications.pipe(
       Stream.runForEachWhile(event => {
         if (isUnknownServerNotification(event)) return Effect.succeed(true);
+        if (event.method === "item/agentMessage/delta" && event.params.threadId === threadId && event.params.turnId === id) {
+          onDelta?.(event.params.delta);
+          return Effect.succeed(true);
+        }
         if (event.method === "item/completed" && event.params.threadId === threadId && event.params.turnId === id) {
           const item = event.params.item;
           if (item.type === "agentMessage") answer = item.text;
