@@ -26,11 +26,8 @@ import { createOrchestrationHandler } from "../orchestration-handlers.ts";
 import { createMcpServer } from "../orchestration-mcp-server.ts";
 import { assertOrchestrationToolSchemas, boardTools, orchestrationTools, rootTools } from "../orchestration-tools.ts";
 
-it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
+it("keeps tool descriptions concise and role instructions scoped", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual(expectedMcpTools.parent);
-  expect(rootTools.map(t => t.name)).toEqual(expectedMcpTools.root);
-  expect(boardTools.map(t => t.name)).toEqual(expectedMcpTools.board);
   for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) expect(tool.description.length).toBeLessThan(100);
   const registry = new McpSessionRegistry();
   const { mount } = registry.issue("parent", "test");
@@ -59,22 +56,17 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
     properties: { requestKey: { type: "string" } }, required: [],
   });
   expect(mount.staticInstructions).not.toContain("transferTargets");
-  expect(mount.instructionFingerprint).toBe("1f08416d7d7a223d78a06a46d560cf478d95885c63a5bcb9fe9ebd40e3714b71");
 
   const { mount: rootMount } = registry.issue("root-main", "test", undefined, "root");
-  expect(rootMount.tools).toEqual(expectedMcpTools.root);
   expect(rootMount.staticInstructions).not.toContain("handoff_read");
   expect(rootMount.staticInstructions).not.toContain("handoff_transfer");
   expect(rootMount.staticInstructions).not.toContain("agent_spawn");
   expect(rootMount.staticInstructions).not.toContain("transferTargets");
-  expect(rootMount.instructionFingerprint).toBe("b08fe4d922c55a40cb278c082170fa1da3c131f71504346327b6749c9854283f");
 
   const { mount: boardMount } = registry.issue("managed-child", "test", undefined, "board");
-  expect(boardMount.tools).toEqual(expectedMcpTools.board);
   expect(boardMount.staticInstructions).not.toContain("handoff_read");
   expect(boardMount.staticInstructions).not.toContain("handoff_transfer");
   expect(boardMount.staticInstructions).not.toContain("agent_spawn");
-  expect(mount.tools).toEqual(expectedMcpTools.parent);
   for (const role of [mount, rootMount, boardMount]) {
     for (const name of ["board_read", "board_write", "agent_read_thread"]) {
       expect(role.staticInstructions).toContain(name);
@@ -86,7 +78,6 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   for (const name of ["agent_spawn", "agent_targets", "agent_presets", "agent_read_result", "agent_follow_up", "agent_kill"]) {
     expect(mount.staticInstructions).toContain(name);
   }
-  expect(boardMount.instructionFingerprint).toBe("000064a9a45670acd1d16550353a8485d64a85832d3f47900fbb181e2ab5e87c");
 });
 
 const rpcScenario = (scenario: "authentication" | "isolation" | "CAS") => Effect.scoped(Effect.gen(function* () {

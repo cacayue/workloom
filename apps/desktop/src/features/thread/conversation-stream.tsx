@@ -1,3 +1,4 @@
+import { RunJobs } from "./run-jobs";
 import { isActiveRunStatus } from "./run-activity";
 import { heldRunId } from "@/lib/thread-status";
 import { MessageTimes } from "./message-more";
@@ -307,6 +308,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       seq: (prev?.seq ?? 0) + 1,
     }));
   };
+  const runJobs = useContext(RunJobs);
   const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run,
     details?.data ? { ...turn, ...details.data } : turn, turn.timeline, current);
   const { delegation, tasks = [], rejected = [], boardView, proposals: turnProposals = [] } = team ?? {};
@@ -675,6 +677,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))} />}
       {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} attachments={item.attachments} />)}
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
+      {runJobs?.(threadId, run.id)}
       {historicalTasks}
     </div>
     {retryPending && <output className="block text-xs text-secondary">{t("turnRetryPending")} · {t("turnReplayHint")}</output>}

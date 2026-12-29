@@ -1,3 +1,4 @@
+import { jobViewSchema, jobControlSchema, type JobView } from "./background-jobs.ts";
 import {
   boardQuoteSchema,
   boardSourceQuerySchema,
@@ -77,6 +78,7 @@ const limit = decimal(1, 500).exactOptional();
 const threadId = z.string().min(1);
 const params = z.object({ threadId });
 const nonBlank = z.string().regex(/\S/);
+const jobInput = z.object({ params, body: jobControlSchema });
 const boardInput = z.object({ params });
 const boardSourceInput = z.object({ params, body: boardSourceQuerySchema });
 const respondProposalInput = z.object({ params: params.extend({ blockId: nonBlank }), body: proposalResponseBodySchema });
@@ -300,6 +302,8 @@ export const threadsContract: {
   readonly sendFollowUp: ThreadProcedure<z.infer<typeof followUpInput>, AcceptSendResult, ConflictErrors>;
   readonly readThreadSegment: ThreadProcedure<z.infer<typeof segmentInput>, ThreadSegment>;
   readonly boardSource: ThreadProcedure<z.infer<typeof boardSourceInput>, BoardQuote>;
+  readonly jobs: ThreadProcedure<z.infer<typeof boardInput>, JobView>;
+  readonly controlJob: ThreadProcedure<z.infer<typeof jobInput>, JobView, ConflictErrors>;
   readonly board: ThreadProcedure<z.infer<typeof boardInput>, BoardView>;
   readonly respondProposal: ThreadProcedure<z.infer<typeof respondProposalInput>, ProposalResponseRecord, ConflictErrors>;
   readonly listDelegations: ThreadProcedure<z.infer<typeof listDelegationsInput>, DelegationListResponse>;
@@ -338,6 +342,8 @@ export const threadsContract: {
   sendFollowUp: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/follow-up" }).input(followUpInput).output(acceptSendResultSchema),
   readThreadSegment: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/segment" }).input(segmentInput).output(threadSegmentSchema),
   boardSource: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/board/source" }).input(boardSourceInput).output(boardQuoteSchema),
+  jobs: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/jobs" }).input(boardInput).output(jobViewSchema),
+  controlJob: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/jobs" }).input(jobInput).output(jobViewSchema),
   board: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/board" }).input(boardInput).output(boardViewSchema),
   respondProposal: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/board/proposals/{blockId}/respond" }).input(respondProposalInput).output(proposalResponseRecordSchema),
   listDelegations: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations" }).input(listDelegationsInput).output(delegationListResponseSchema),

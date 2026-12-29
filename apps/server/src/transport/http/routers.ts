@@ -1,3 +1,4 @@
+import { WorkspacePreviewRegistry } from "./workspace-files.ts";
 import { usageSummary } from "../../runtime/usage-summary.ts";
 import { configure } from "../../runtime/configuration-assistant.ts";
 import type { TransportMeasurement } from "../../shared/measurement.ts";
@@ -48,7 +49,7 @@ function providerResponse(read: Effect.Effect<readonly ServerProvider[], unknown
   }), { signal }));
 }
 
-export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service, queryRunDetails: QueryRunDetails, measurement?: TransportMeasurement) {
+export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service, queryRunDetails: QueryRunDetails, measurement?: TransportMeasurement, previews = new WorkspacePreviewRegistry()) {
   const resolver: EditableConfigResolver = drivers;
   const validate = drivers.validateSettings.bind(drivers);
   const settings = implement(settingsContract).$context<RequestContext>();
@@ -233,6 +234,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       }),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
+      jobs: threads.jobs.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.jobView(params.threadId, previews.issue.bind(previews)))),
+      controlJob: threads.controlJob.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.jobView(params.threadId, previews.issue.bind(previews), body))),
       boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),
       board: threads.board.handler(({ input: { params } }) => runtimeResponse(() => host.readBoard(params.threadId))),
       respondProposal: threads.respondProposal.handler(({ input: { params, body } }) => runtimeResponse(async () => {

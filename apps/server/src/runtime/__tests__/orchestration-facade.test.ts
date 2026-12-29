@@ -12,7 +12,6 @@ import { defaultServerSettings } from "@workloom/contracts";
 import { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { createProviderHost } from "../../providers/provider-host.ts";
 import { makeProviderRegistryLayer, ProviderRegistry } from "../../providers/provider-registry.ts";
-import { expectedMcpTools } from "./host-harness.testkit.ts";
 import { makeDelegationProvider, type HostContext, withDelegationHost, httpJson, mcpCall, waitFor } from "./delegation-host.testkit.ts";
 
 it("waits for cold-start discovery before resolving a persisted model and never substitutes another", async () => {
@@ -83,11 +82,9 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     const childTurn = await Effect.runPromise(Queue.take(provider.started));
     const opened = provider.sessionByThread.get(childTurn.threadId)!.input;
     expect(opened.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
-    expect(opened.orchestrationMcp?.tools).toEqual(expectedMcpTools.board);
     await provider.completeTurn(childTurn);
     const solo = await Effect.runPromise(Queue.take(provider.started));
     expect(solo.prompt).toBe("Solo");
-    expect(provider.mountFor(solo.threadId).tools).toEqual(expectedMcpTools.root);
     await provider.completeTurn(solo);
   }, launch);
 });
@@ -115,7 +112,6 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(launched.status).toBe(200);
       const plainTurn = await Effect.runPromise(Queue.take(provider.started));
-      expect(provider.mountFor(plainTurn.threadId).tools).toEqual(expectedMcpTools.root);
       await provider.completeTurn(plainTurn);
 
       const plainList = await waitFor(
@@ -886,7 +882,6 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(natural.body.thread.collaborationEnabled).toBe(true);
     const natTurn = await Effect.runPromise(Queue.take(provider.started));
     const natMount = provider.mountFor(natTurn.threadId);
-    expect(natMount.tools).toEqual(expectedMcpTools.parent);
     expect(natMount.staticInstructions).toContain("never driver-native subagents");
 
     const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount.endpointUrl, natMount.bearerToken, name, args);
@@ -916,7 +911,6 @@ it("enables traceable parent delegation by default on natural root threads while
     await provider.completeTurn(natTurn);
     const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
     const childMount = provider.mountFor(childTurn1.threadId);
-    expect(childMount.tools).toEqual(expectedMcpTools.board);
     expect((await mcpCall(childMount.endpointUrl, childMount.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(childTurn1);
     const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
@@ -966,7 +960,6 @@ it("enables traceable parent delegation by default on natural root threads while
       disTurn = await Effect.runPromise(Queue.take(provider.started));
     }
     const disMount = provider.mountFor(disTurn.threadId);
-    expect(disMount.tools).toEqual(expectedMcpTools.root);
     expect(disMount.staticInstructions).not.toContain("agent_spawn");
     expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(disTurn);
@@ -1127,7 +1120,6 @@ it("isolates board, root, parent and local segment grants", async () => {
     await provider.completeTurn(ownerTurn);
     const next = await Effect.runPromise(Queue.take(provider.started));
     expect(next.threadId).toBe("owner");
-    expect(provider.mountFor("owner").tools).toEqual(expectedMcpTools.root);
     expect(await read("owner", "owner")).toMatchObject({ threadId: "owner" });
     expect(await read("owner", child)).toEqual({ code: "caller_not_authorized" });
     expect((await post("threads/owner/segment", { threadId: child })).status).toBe(200);

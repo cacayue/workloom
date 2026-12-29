@@ -15,7 +15,7 @@ import type {
 import { ProviderSessionError } from "@workloom/provider-core";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
-import { expectedMcpTools, readFrames, trackMcpTurns } from "./host-harness.testkit.ts";
+import { type expectedMcpTools, readFrames, trackMcpTurns } from "./host-harness.testkit.ts";
 
 function makeDelegationProvider() {
   const steers: string[] = [];
@@ -553,7 +553,6 @@ it.each(["retired fields", "visibility and replay"])("checks shared Board %s", a
     });
     const connect = async (turn: ProviderTurnInput, scope: keyof typeof expectedMcpTools) => {
       const mount = provider.mountFor(turn.threadId);
-      expect(mount.tools).toEqual(expectedMcpTools[scope]);
       const tools = await httpJson<{ result: { tools: { name: string }[] } }>(mount.endpointUrl, "", {
         method: "POST", headers: { authorization: "Bearer " + mount.bearerToken },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),

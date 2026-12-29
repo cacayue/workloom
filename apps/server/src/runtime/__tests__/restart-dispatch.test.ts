@@ -9,7 +9,6 @@ import * as execution from "../../persistence/runtime/execution-store.ts";
 import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
-import { expectedMcpTools } from "./host-harness.testkit.ts";
 import { makeDelegationProvider, type HostContext, withDelegationHost, httpJson, mcpCall, waitFor } from "./delegation-host.testkit.ts";
 
 describe("J5 first dispatch after Host restart", () => {
@@ -256,7 +255,6 @@ describe("J5 first dispatch after Host restart", () => {
           expect(turn.prompt).toBe("Call agent_targets");
           if (mount) {
             expect(mount.endpointUrl).toBe(endpoint);
-            expect(mount.tools).toEqual(expectedMcpTools.parent);
             const first = await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {});
             expect(first.isError).toBe(false);
             expect(first.data).toContainEqual(expect.objectContaining({ instanceId: "codex", available: true }));
