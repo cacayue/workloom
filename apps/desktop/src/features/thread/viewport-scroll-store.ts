@@ -155,7 +155,10 @@ export function useReadingViewport(
     if (!id || !ready || !view?.firstElementChild) return;
     const fold = foldRef.current;
     fold.anchor = null;
-    const unlock = () => { fold.anchor = null; };
+    const unlock = () => {
+      fold.anchor = null;
+      if (selectedRef.current?.scrolling) selectedRef.current = null;
+    };
     const keepTrigger = (event: MouseEvent) => {
       const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>("button[aria-expanded]") : null;
       if (!trigger || !view.contains(trigger)) return;
@@ -183,6 +186,23 @@ export function useReadingViewport(
       if (returning.current) {
         view.scrollTo({ top: view.scrollHeight, behavior: "smooth" });
         return;
+      }
+      // Prompt measurement can move the destination while a smooth jump is still
+      // leaving the bottom. Resolve against the new layout before following the tail.
+      const jumping = selectedRef.current;
+      if (jumping?.scrolling) {
+        const target = runs(view).find(run => run.dataset.runId === jumping.runId);
+        if (target) {
+          const top = view.scrollTop + target.getBoundingClientRect().top - view.getBoundingClientRect().top;
+          const next = Math.max(0, Math.min(top, view.scrollHeight - view.clientHeight));
+          if (Math.abs(next - jumping.scrollTop) > 0.5) {
+            jumping.scrollTop = next;
+            jumping.scrolling = false;
+            view.scrollTo({ top: next, behavior: "instant" });
+            record();
+          }
+          return;
+        }
       }
       const saved = savedReading(id);
       if (needsInitialRecord.current) {

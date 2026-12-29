@@ -1,18 +1,12 @@
 import { ListTree, PanelLeftClose } from "lucide-react";
-import { type MouseEvent, useCallback, useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 
-export interface OutlineTurnItem {
-  readonly runId: string;
-  readonly index: number;
-  readonly promptSummary: string;
-  readonly answerSnippet: string;
-  readonly status: "completed" | "running";
-}
+import type { OutlineTurnItem } from "./reading-outline";
 
 function resolveIndexFromPointer(itemCount: number, rect: DOMRect, clientY: number): number {
   if (itemCount <= 1 || rect.height <= 0) return 0;
@@ -23,19 +17,6 @@ function resolveIndexFromPointer(itemCount: number, rect: DOMRect, clientY: numb
 function topPercentOf(index: number, count: number): number {
   if (count <= 1) return 50;
   return (index / (count - 1)) * 100;
-}
-
-export function useOutlineGutter() {
-  const [sideGutter, setSideGutter] = useState(0);
-  const paneRef = useCallback((pane: HTMLElement | null) => {
-    if (!pane) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setSideGutter((entry.contentRect.width - 760) / 2);
-    });
-    observer.observe(pane);
-    return () => observer.disconnect();
-  }, []);
-  return { paneRef, sideGutter };
 }
 
 export function ProgressiveOutlineRail({

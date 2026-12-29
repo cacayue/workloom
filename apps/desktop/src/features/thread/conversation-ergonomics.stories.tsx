@@ -228,3 +228,26 @@ export const NarrowViewport: Story = {
     ),
   ],
 };
+
+const readingPrompts = [
+  "这个效果怎么优化", "这个也有问题", "继续分析", "目录收起后放在哪里？",
+  "提供新的样式查看", "窄屏时不要挡住正文", "长对话如何快速找到之前讨论过的设计方案？",
+  "保留当前阅读位置", "对比浅色和深色主题", "整理最终方案",
+];
+const readingArgs = {
+  projectName: "MyAgent",
+  threadTitle: "主工作区 · 对话阅读与导航",
+  turns: MANY_TURNS.map((turn, index) => ({
+    ...turn,
+    userText: readingPrompts[index] ?? turn.userText,
+    status: index === 9 ? "running" as const : turn.status,
+  })),
+  initialActiveRunId: "run-01",
+};
+
+export const ReadingOutlineOpen: Story = { args: { ...readingArgs, readingOutline: "open" } };
+export const ReadingOutlineClosed: Story = { args: { ...readingArgs, readingOutline: "closed" } };
+export const ReadingOutlineSingle: Story = {
+  args: { ...readingArgs, turns: readingArgs.turns.slice(0, 1), readingOutline: "closed" },
+};
+export const ReadingOutlineOriginal: Story = { args: readingArgs };

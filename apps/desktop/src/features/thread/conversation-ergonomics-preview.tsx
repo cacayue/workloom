@@ -1,3 +1,4 @@
+import { ReadingOutline, useOutlineGutter } from "./reading-outline";
 import { ArrowUp, Brain, ChevronDown, Eye, FilePenLine, GitBranch, Image, Info, Paperclip, Terminal } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
@@ -9,7 +10,7 @@ import {
   CollapsibleUserBubble,
   TurnProcessFold,
 } from "./assistant-turn-footer";
-import { ProgressiveOutlineRail, useOutlineGutter } from "./progressive-outline-rail";
+import { ProgressiveOutlineRail } from "./progressive-outline-rail";
 
 interface PreviewProcessStep {
   readonly id: string;
@@ -54,6 +55,7 @@ export interface ConversationErgonomicsPreviewProps {
     readonly sourceTurnIndex: number;
   };
   readonly turns: readonly PreviewTurn[];
+  readonly readingOutline?: "open" | "closed";
   readonly outlineMode?: "auto" | "bar" | "blog";
   readonly initialActiveRunId?: string;
   readonly initialHoverIndex?: number | null;
@@ -75,6 +77,7 @@ export function ConversationErgonomicsPreview({
   threadTitle,
   branchOrigin,
   turns,
+  readingOutline,
   outlineMode = "auto",
   initialActiveRunId,
   initialHoverIndex = null,
@@ -140,8 +143,14 @@ export function ConversationErgonomicsPreview({
   }
 
   return (
-    <div className="flex h-[740px] w-full flex-col overflow-hidden rounded-xl border border-hairline bg-surface text-primary">
-      <header className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-canvas px-4 text-xs">
+    <div className="relative flex h-[740px] w-full flex-col overflow-hidden rounded-xl border border-hairline bg-surface text-primary">
+      {readingOutline && (
+        <div className={cn("pointer-events-none absolute inset-0", sideGutter >= 268 && "top-10")}>
+          <ReadingOutline turns={outlineItems} activeRunId={activeRunId} sideGutter={sideGutter}
+            onSelect={jumpToRun} initiallyOpen={readingOutline === "open"} />
+        </div>
+      )}
+      <header style={readingOutline && sideGutter < 268 ? { paddingLeft: 44 } : undefined} className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-canvas px-4 text-xs">
         <div className="flex min-w-0 items-center gap-2">
           <span className="rounded-sm bg-subtle px-1.5 py-0.5 font-mono-code text-[11px] font-medium text-secondary">
             {projectName}
@@ -154,14 +163,14 @@ export function ConversationErgonomicsPreview({
 
       {/* Full-bleed conversation pane: transcript flows smoothly behind the frosted-glass floating composer */}
       <div ref={paneRef} className="relative flex min-h-0 flex-1 flex-col">
-        <ProgressiveOutlineRail
+        {!readingOutline && <ProgressiveOutlineRail
           turns={outlineItems}
           activeRunId={activeRunId}
           sideGutter={sideGutter}
           forceMode={outlineMode}
           initialHoverIndex={initialHoverIndex}
           onSelect={jumpToRun}
-        />
+        />}
 
         <div
           ref={scrollRef}

@@ -16,17 +16,17 @@ import { isThreadNotFound } from "./thread-failure";
 import { HISTORY_PAGE, threads } from "./api";
 import { ServerConversation } from "./conversation-stream";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
-import { ProgressiveOutlineRail, useOutlineGutter } from "./progressive-outline-rail";
+import { ReadingOutline, useOutlineGutter } from "./reading-outline";
 import { ReturnToBottom } from "@/features/thread/conversation/ConversationPane";
 import { savedReading, useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
 
 const ThreadRunReview = lazy(() => import("./thread-run-review").then(module => ({ default: module.ThreadRunReview })));
 
 // Gutter measurements affect only the rail, not the editor or the transcript.
-function TranscriptOutline(props: Omit<ComponentProps<typeof ProgressiveOutlineRail>, "sideGutter">) {
+function TranscriptOutline(props: Omit<ComponentProps<typeof ReadingOutline>, "sideGutter">) {
   const { paneRef, sideGutter } = useOutlineGutter();
   return <div ref={paneRef} className="pointer-events-none absolute inset-0">
-    <ProgressiveOutlineRail {...props} sideGutter={sideGutter} />
+    <ReadingOutline {...props} sideGutter={sideGutter} />
   </div>;
 }
 
@@ -266,7 +266,7 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
       reviewOutlet.node,
     )}
     {threadId && tail && !denied && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} onLand={holdReadingPosition} />}
-    <TranscriptOutline turns={turns} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
+    <TranscriptOutline header={reviewOutlet && reviewOutlet.threadKey === threadId ? reviewOutlet.outlineHeader : null} turns={turns} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
     <div ref={view} data-reading-viewport style={{ contain: "size layout", containerType: "size" }} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
       <div style={{ fontFamily: readingFontFamily }} className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
         {banners}
