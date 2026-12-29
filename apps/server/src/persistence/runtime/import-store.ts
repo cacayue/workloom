@@ -1,3 +1,4 @@
+import { ReadRecovery } from "../../shared/read-recovery.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { HistoryImportCommand, ThreadHistoryEntry, ThreadProviderBinding } from "@workloom/contracts";
@@ -86,8 +87,9 @@ function importManaged(tx: WriteTxDb, job: ImportJob, snapshot: ProviderThreadSn
       if (result === "conflict" || ambiguous) conflicts++;
       else if (result === "accepted") imported++;
     }
+    const reads = new ReadRecovery();
     for (const call of snapshot.toolCalls) {
-      if (call.providerTurnId === turn) writeTool(tx, job.threadId, attemptId, call, job.id);
+      if (call.providerTurnId === turn) writeTool(tx, job.threadId, attemptId, call, job.id, reads.observe(call));
     }
   }
   return { imported, conflicts, issue: conflicts ? "identity_conflict" : issue };

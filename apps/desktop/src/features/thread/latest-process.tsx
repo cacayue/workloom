@@ -1,6 +1,6 @@
 import { actionLabel } from "./review-actions";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { AlertCircle, Check, ChevronDown, LoaderCircle, ShieldCheck, Users } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, History, LoaderCircle, ShieldCheck, Users } from "lucide-react";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
@@ -142,6 +142,8 @@ function CallDetailsRow({
   const isFailure = call.status === "failed" || call.status === "declined";
   const isCommand = call.actionKind === "command" || detail?.command !== undefined;
   const label = actionLabel(call, t);
+  const file = call.target?.split(/[/\\]/).at(-1);
+  const asCode = file && label.endsWith(file);
   const hasDetail = detail && (detail.errorSummary || detail.inputSummary?.trim() || detail.command?.trim() || detail.output?.trim()
     || detail.diff?.trim() || detail.additions !== undefined || detail.deletions !== undefined || detail.exitCode !== undefined || detail.files?.length);
   const attributes = {
@@ -155,7 +157,7 @@ function CallDetailsRow({
           {t("processStepNumber", { step: stepNumber })}
         </span>
         <span data-i18n-preserve className="min-w-0 truncate text-primary" title={label}>
-          {label}
+          {asCode ? <>{label.slice(0, -file.length)}<code className="rounded-sm bg-subtle px-1 font-mono-code">{file}</code></> : label}
         </span>
         {call.status === "failed" && (
           <span className="ml-auto shrink-0 text-danger">{t("processStatusFailed")}</span>
@@ -229,6 +231,7 @@ function CallDetailsRow({
 }
 
 export function ProcessTrace({
+  headerAction,
   compact = false,
   liveAttempt,
   entries,
@@ -260,6 +263,7 @@ export function ProcessTrace({
   onFocusStep: (stepNumber: number, target?: FocusStepTarget) => void;
   deferred?: boolean | undefined;
   extraFooter?: ReactNode;
+  headerAction?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   const listRef = useRef<HTMLDivElement>(null);
@@ -272,6 +276,7 @@ export function ProcessTrace({
             entry.kind === "call" && entry.call.status === "failed",
         )
         .map((entry) => ({
+          recovered: entry.call.readRecovered,
           stepNumber: entry.stepNumber,
           toolCallId: entry.call.toolCallId,
           attemptId: entry.attemptId,
@@ -289,7 +294,9 @@ export function ProcessTrace({
   if (expandable && expanded && !hasOpened) setHasOpened(true);
   const isActive = (runStatus === "running" || runStatus === "finalizing") && !stopping && !offline;
   const showSweep = isActive && !approvalPending;
-  const firstFailed = failedSteps[0];
+  const history = compact && (runStatus === "succeeded" || runStatus === "failed" || runStatus === "stopped");
+  const unresolved = runStatus === "succeeded" ? failedSteps.filter(step => !step.recovered) : failedSteps;
+  const firstFailed = unresolved[0];
 
   useEffect(() => {
     if (!focusStepRequest || !expanded || deferred) return;
@@ -313,7 +320,10 @@ export function ProcessTrace({
     return () => cancelAnimationFrame(id);
   }, [focusStepRequest, expanded, deferred]);
 
-  const headerContent = (
+  const headerContent = history ? <>
+    <History aria-hidden className="size-3.5 shrink-0" />
+    <span className="text-[13px] tabular-nums">{durationLabel}{callCount > 0 && ` · ${callCount}`}</span>
+  </> : (
     <>
       <StatusDot
         tone={
@@ -342,7 +352,7 @@ export function ProcessTrace({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {expandable ? (
             <button type="button" aria-expanded={expanded} aria-controls={hasOpened ? panelId : undefined}
-              style={compact ? { width: "100%", minWidth: 0 } : undefined} onClick={() => onExpandedChange(!expanded)} className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
+              style={compact && !history ? { width: "100%", minWidth: 0 } : undefined} onClick={() => onExpandedChange(!expanded)} className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
               {headerContent}
               <ChevronDown
                 aria-hidden
@@ -350,11 +360,12 @@ export function ProcessTrace({
               />
             </button>
           ) : (
-            <span style={compact ? { width: "100%", minWidth: 0 } : undefined} className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm">
+            <span style={compact && !history ? { width: "100%", minWidth: 0 } : undefined} className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm">
               {headerContent}
             </span>
           )}
 
+          {headerAction && <div className="ml-auto min-w-0">{headerAction}</div>}
           {firstFailed && (
             <button
               type="button"
@@ -364,12 +375,12 @@ export function ProcessTrace({
                   attemptId: firstFailed.attemptId,
                 })
               }
-              className="inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-danger hover:bg-danger-soft/60 focus-visible:outline-1 focus-visible:outline-offset-1"
+              className={cn("inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-danger hover:bg-danger-soft/60 focus-visible:outline-1 focus-visible:outline-offset-1", history && "basis-full justify-start")}
             >
               <AlertCircle className="size-3.5 shrink-0" aria-hidden />
               <span className="tabular-nums">
                 {t("processFailuresLocate", {
-                  count: failedSteps.length,
+                  count: unresolved.length,
                   step: firstFailed.stepNumber,
                 })}
               </span>

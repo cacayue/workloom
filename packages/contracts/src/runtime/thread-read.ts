@@ -311,6 +311,7 @@ const toolCallDetailSchema = z.object({
   inputSummary: z.string().exactOptional(),
 });
 export const threadToolCallSchema = z.object({
+  readRecovered: z.literal(true).exactOptional(),
   attemptId: z.string().exactOptional(),
   toolCallId: z.string(), providerTurnId: z.string(), name: z.string(),
   status: z.enum(["running", "completed", "failed", "declined"]),

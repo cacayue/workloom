@@ -402,6 +402,15 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   }
   const answer = rows.findLast(({ message }) => message?.role === "assistant" &&
     message.stage !== "plan" && message.stage !== "process" && message.complete !== false);
+  if (run.status === "succeeded" && answer?.message?.stage === "answer" && answer.message.text.trim()) {
+    for (const row of rows) {
+      if (row === answer) break;
+      const message = row.message;
+      if (message?.role !== "assistant" || message.stage !== "process" || message.complete === false) continue;
+      row.process = true;
+      row.node = renderMessage(message, paths, undefined, hit?.item === row.id);
+    }
+  }
   const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
   const running = run.status === "running" && !stopping && current?.phase !== "waiting_request" && !current?.pendingRequests.length;
@@ -549,7 +558,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       diffShortcut={diffShortcut}
       onRetry={retry} />;
     if (!singleLine || !onOpenReview) return actions();
-    return fileCard(files => <ReplyCompletionLine
+    return fileCard(files => <ReplyCompletionLine calls={calls}
       plan={footerPlan?.plan} finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files} duration={duration} compactDuration={runElapsed(run, t, true)}
       onOpen={() => onOpenReview(run.id)} />);
   };
@@ -586,7 +595,12 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     unmatchedEchoTexts.splice(textMatch, 1);
     return false;
   });
-  const trace = (!hasRunReview || !finished || processEntries.length > 0 || turn.deferred) && <ProcessTrace
+  const rewind = input && turn.rewind && !offline && sourceRunId === undefined && "finishedAt" in run &&
+      <ThreadRewind key={run.id + ":" + turn.rewind.throughSeq} input={input} run={run} attempts={attemptGroup} providers={providers} {...turn.rewind} />;
+  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || turn.deferred;
+  const inlineTrace = finished && hasRunReview && showTrace;
+  const trace = showTrace && <ProcessTrace
+      headerAction={inlineTrace ? rewind : undefined}
       compact
       entries={processEntries}
       liveAttempt={current?.attemptId}
@@ -641,8 +655,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
     {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} promptFragments={sentFragments} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
-    {input && turn.rewind && !offline && sourceRunId === undefined && "finishedAt" in run &&
-      <ThreadRewind key={run.id + ":" + turn.rewind.throughSeq} input={input} run={run} attempts={attemptGroup} providers={providers} {...turn.rewind} />}
+    {!inlineTrace && rewind}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
         fragments={messages.find(message => message.role === "user")?.promptFragments ?? (echo < 0 ? sentFragments : undefined)}

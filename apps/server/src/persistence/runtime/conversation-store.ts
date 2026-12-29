@@ -34,7 +34,7 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
   const blocked = (threadId: string) => !!deletion(db, threadId).get();
   return {
     blocked,
-    tool: (threadId, attemptId, call) => withWriteTx(db, tx => { writeTool(tx, threadId, attemptId, call); }),
+    tool: (threadId, attemptId, call, recovered) => withWriteTx(db, tx => { writeTool(tx, threadId, attemptId, call, undefined, recovered); }),
     tools(threadId, attemptIds) {
       if (!attemptIds.length || blocked(threadId)) return [];
       return db.select({ attemptId: tools.attemptId, toolCallId: tools.toolId, providerTurnId: tools.turn, name: tools.name, status: tools.status, summary: tools.summary })
@@ -58,13 +58,19 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
   };
 }
 
-export function writeTool(tx: WriteTxDb, threadId: string, attemptId: string, call: ThreadToolCall, importBatch?: string) {
+export function writeTool(tx: WriteTxDb, threadId: string, attemptId: string, call: ThreadToolCall, importBatch?: string, recovered: readonly string[] = []) {
   if (deletion(tx, threadId).get()) return;
   const owner = tx.select({ turnId: attempts.providerTurnId }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id))
     .where(and(eq(attempts.id, attemptId), eq(runs.threadId, threadId))).get();
   if (!owner || (owner.turnId && owner.turnId !== call.providerTurnId)) throw new Error("Tool owner mismatch");
   const { toolCallId: toolId, providerTurnId: turn, status } = call;
   const name = call.actionKind === "command" ? "command" : /^[A-Za-z0-9_.:-]{1,128}$/.test(call.name) ? call.name : call.actionKind ?? "other";
+  if (recovered.length) {
+    tx.update(tools).set({ summary: sql`json_set(coalesce(${tools.summary}, '{}'), '$.readRecovered', json('true'))` })
+      .where(and(eq(tools.attemptId, attemptId), eq(tools.turn, turn), eq(tools.status, "failed"),
+        importBatch ? eq(tools.importBatch, importBatch) : sql`${tools.importBatch} is null`,
+        inArray(tools.toolId, recovered))).run();
+  }
   const summary = toolSummary(call);
   const insert = tx.insert(tools).values({ attemptId, toolId, turn, name, status, summary, importBatch: importBatch ?? null });
   if (importBatch) return insert.onConflictDoNothing().run().changes;

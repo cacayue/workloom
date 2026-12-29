@@ -68,7 +68,7 @@ export const externalMessages = sqliteTable("external_messages", {
 }, t => [primaryKey({ columns: [t.batch, t.id] })]);
 
 export const conversationTools = sqliteTable("conversation_tools", {
-  summary: text("summary", { mode: "json" }).$type<Pick<ThreadToolCall, "actionKind" | "title" | "detail">>(),
+  summary: text("summary", { mode: "json" }).$type<Pick<ThreadToolCall, "actionKind" | "title" | "detail" | "readRecovered">>(),
   importBatch: text("import_batch"),
   attemptId: text("attempt_id").notNull().references((): AnySQLiteColumn => attempts.id, { onDelete: "cascade" }),
   toolId: text("tool_id").notNull(),

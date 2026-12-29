@@ -1,16 +1,16 @@
 /* Limit prose only: tables and fenced code keep the full transcript width. */
 .reply-prose {
   font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.625;
 
-  & :is(p, li) { text-wrap: pretty; font-weight: 420; }
-  & strong { font-weight: 600; }
+  & :is(p, li) { text-wrap: wrap; font-weight: 400; color: color-mix(in srgb, currentColor 90%, transparent); }
+  & strong { font-weight: 700; color: var(--color-primary); }
   & code { font-weight: 400; }
 
   & > div > * { margin-block: 0; }
   /* Streaming chunks are siblings; recorded replies have one Markdown root. */
   & > div + div,
-  & > div > * + * { margin-block-start: var(--reply-paragraph, 10px); }
+  & > div > * + * { margin-block-start: var(--reply-paragraph, 12px); }
   & > div > div:has(> p),
   & > div > :is(p, ul, ol, blockquote, h2, h3, h4, h5, h6) { max-inline-size: var(--reply-measure, 46ic); }
   & > div > :is(h2, h3, h4, h5, h6) {
@@ -18,8 +18,8 @@
     text-wrap: balance;
     line-height: 1.45;
   }
-  & > div > h2 { font-size: 20px; }
-  & > div > h3 { font-size: 17px; }
+  & > div > h2 { font-size: 18px; }
+  & > div > h3 { font-size: 16px; }
   & > div + div:has(> :is(h2, h3):first-child),
   & > div > * + :is(h2, h3) { margin-block-start: var(--reply-chapter, 20px); }
   & > div + div:has(> :is(h4, h5, h6):first-child),
