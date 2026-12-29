@@ -45,7 +45,7 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
   const files = chips.filter(chip => chip.kind === "file").map(chip => String(chip.value));
   const references = chips.filter(chip => chip.kind === "thread").map(chip => String(chip.value));
   const selected = chips.filter(chip => chip.kind === "skill");
-  const { target, key, query, snapshot, skills } = useWorkspaceTarget({ selection, cwd, checkout, isolated }, files, references);
+  const { target, key, query, snapshot, skills } = useWorkspaceTarget({ selection, cwd, checkout, isolated }, isolated ? [] : files, references);
   const commands: ComposerSlashCommand[] = [...defaultSlashCommands(t)];
   for (const command of snapshot?.slashCommands ?? []) {
     if (!commands.some(item => item.name === command.name)) commands.push({
@@ -64,7 +64,7 @@ export function useComposerTarget({ selection, cwd, checkout, isolated, threadId
   } else if (needsCheck && !snapshot && !checking) {
     reasons.push(t(paused ? "targetWaitingOnline" : "targetUnavailable"));
   } else if (snapshot) {
-    for (const file of isolated ? files : snapshot.invalidFiles) reasons.push(t("invalidFile", { file }));
+    for (const file of snapshot.invalidFiles) reasons.push(t("invalidFile", { file }));
     for (const chip of selected) {
       if (!skills.some(skill => skill.name === chip.value && (!chip.skillPath || skill.path === chip.skillPath)))
         reasons.push(t("invalidSkill", { name: chip.value }));
