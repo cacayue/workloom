@@ -6,7 +6,8 @@ import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import type { HistoryImports, ImportJob } from "../../shared/ports/history-import.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { withReadTx, withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
-import { attempts, conversationDeletions, conversationImportBlocks as blocks, conversationImports as jobs,
+import { publishThreadState, threadSummary } from "./thread-read-store.ts";
+import { projects, attempts, conversationDeletions, conversationImportBlocks as blocks, conversationImports as jobs,
   conversationMessages as messages, conversationTools as tools, externalMessages, runs, threadEvents, threads, threadProviderBindings as bindings } from "./schema.ts";
 import { writeMessage, writeTool } from "./conversation-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
@@ -151,7 +152,17 @@ function rollback(tx: WriteTxDb, job: ImportJob) {
   }
   tx.delete(tools).where(eq(tools.importBatch, job.id)).run();
   tx.delete(externalMessages).where(eq(externalMessages.batch, job.id)).run();
-  appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, new Date().toISOString());
+  const at = new Date().toISOString();
+  appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, at);
+  // Only an untouched standalone import belongs to this rollback. Never archive a legacy target.
+  if (job.external && job.threadId.startsWith("import-") &&
+      !tx.select({ id: runs.id }).from(runs).where(eq(runs.threadId, job.threadId)).get() &&
+      !tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.threadId, job.threadId), ne(jobs.id, job.id))).get()) {
+    const archived = tx.update(threads).set({ archivedAt: at, updatedAt: at })
+      .where(and(eq(threads.id, job.threadId), eq(threads.createdAt, threads.updatedAt), sql`${threads.archivedAt} IS NULL`))
+      .returning({ id: threads.id }).get();
+    if (archived) publishThreadState(tx, archived.id, at);
+  }
 }
 
 function lookupBatch(db: SqliteDb, threadId: string, command: HistoryImportCommand) {
@@ -165,6 +176,35 @@ function lookupBatch(db: SqliteDb, threadId: string, command: HistoryImportComma
 
 export function createHistoryImports(db: SqliteDb): HistoryImports {
   return {
+    projectBatches: projectId => db.select({ job: jobs, title: threads.title }).from(jobs)
+      .innerJoin(threads, eq(threads.id, jobs.threadId))
+      .where(and(eq(jobs.projectId, projectId), eq(threads.projectId, projectId), ne(jobs.state, "rolled_back")))
+      .orderBy(desc(sql`${jobs}.rowid`)).all().map(({ job, title }) => ({ ...job, title })),
+    disposition: binding => {
+      if (db.select().from(blocks).where(eq(blocks.key, key(binding))).get()) return "hidden";
+      for (const table of [bindings, attempts, jobs]) {
+        if (db.select({ id: table.instanceId }).from(table).where(and(eq(table.instanceId, binding.instanceId),
+          eq(table.providerThreadId, binding.providerThreadId), table === jobs ? ne(jobs.state, "rolled_back") : undefined)).get())
+          return "imported";
+      }
+      return "available";
+    },
+    saveExternal: (projectId, cwd, binding, title, snapshot) => withWriteTx(db, tx => {
+      const project = tx.select().from(projects).where(eq(projects.id, projectId)).get();
+      if (project?.workspaceRoot !== cwd || project.status !== "active" || snapshot.providerThreadId !== binding.providerThreadId)
+        throw new RuntimeError("Thread:NotFound");
+      const at = new Date().toISOString();
+      const row = tx.insert(threads).values({ id: snapshot.threadId, title, projectId, createdAt: at, updatedAt: at }).returning().get();
+      requireThread(tx, row.id, binding);
+      const job = tx.insert(jobs).values({ id: randomUUID(), threadId: row.id, projectId, instanceId: binding.instanceId,
+        providerThreadId: binding.providerThreadId, external: true, state: "completed" }).returning().get();
+      const counts = importExternal(tx, job, snapshot);
+      if (!counts.imported) throw new RuntimeError("Thread:NotFound");
+      tx.update(jobs).set(counts).where(eq(jobs.id, job.id)).run();
+      const thread = threadSummary(tx, row);
+      appendThreadEvent(tx, row.id, { kind: "threadUpdated", thread }, at);
+      return thread;
+    }),
     history: (threadId, includeExternal) => withReadTx(db.$client, () => readImports(db, threadId, includeExternal)),
     pending: () => db.select().from(jobs).where(inArray(jobs.state, ["pending", "reading"])).orderBy(sql`rowid`).all(),
     command: (threadId, command) => command.action === "status" ? withReadTx(db.$client, () => {

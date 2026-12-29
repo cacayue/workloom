@@ -18,6 +18,7 @@ export interface ProviderAdapter {
     input: ProviderSelectionTransitionInput,
   ) => Effect.Effect<ProviderSelectionTransitionPlan, ProviderSessionError>;
   /** Local history with binding validation; no model selection or executable session required. */
+  readonly localSessions?: (cwd: string) => { providerThreadId: string; title: string; updatedAt: string }[];
   readonly readLocalHistory?: (cwd: string) => ProviderSessionRuntime["readThreadSnapshot"];
   readonly openSession: (
     input: ProviderOpenSessionInput,

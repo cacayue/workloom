@@ -26,6 +26,7 @@ import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
 import { CollapsiblePanel } from "../ui/collapsible-panel";
 import { Tooltip } from "../ui/tooltip";
+import { ProjectImportDialog } from "./project-import-dialog";
 import { SidebarProjectGroup } from "./sidebar-project-group";
 import { ProjectDialogs } from "./project-dialogs";
 import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
@@ -96,6 +97,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pinnedProjects = useUiStore(state => state.pinnedProjectIds);
   const setCollapsed = useUiStore(state => state.setProjectCollapsed);
   const setPinned = useUiStore(state => state.setProjectPinned);
+  const [importProject, setImportProject] = useState<Project>();
   const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
   const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
@@ -265,6 +267,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   function projectAction(project: Project, action: ProjectAction) {
     setCopyError(false);
     switch (action) {
+      case "import": setImportProject(project); break;
       case "newThread": openForProject(project.id); break;
       case "settings": useUiStore.getState().openSettings({ section: "workspace", projectId: project.id }); break;
       case "pin": setPinned(project.id, !pinnedProjects.includes(project.id)); break;
@@ -387,6 +390,8 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
         error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={closeRename}
         onRename={title => mutation.mutate({ id: rename.id, title })} />}
+      {importProject && <ProjectImportDialog key={importProject.id} project={importProject}
+        onImported={index.seedThreadIfAbsent} onClose={() => setImportProject(undefined)} />}
       {dialog && <ProjectDialogs
         projects={index.projectList.data ?? []} onSettings={projectId => { setDialog(false); useUiStore.getState().openSettings({ section: "workspace", projectId }); }}
         onClose={() => setDialog(false)} onAdded={id => {

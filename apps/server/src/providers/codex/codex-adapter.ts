@@ -90,7 +90,7 @@ function readNativeHistory(client: ReadClient, input: ProviderReadThreadSnapshot
   return Effect.gen(function* () {
     const { thread } = yield* client.request("thread/read", { threadId: input.providerThreadId, includeTurns: true })
       .pipe(Effect.mapError(toProviderSessionError));
-    if (thread.id !== input.providerThreadId) {
+    if (thread.id !== input.providerThreadId || (input.expectedCwd !== undefined && thread.cwd !== input.expectedCwd)) {
       return yield* Effect.fail(codexSessionError("codex.history_mismatch", { message: "Unexpected history thread" }));
     }
     return mapThreadSnapshot(input, thread, yield* pendingRequests);

@@ -1,3 +1,4 @@
+import { importStatus, threadSummarySchema } from "../runtime/thread-read.ts";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { errorEnvelopeSchema } from "../shared/error.ts";
@@ -43,6 +44,15 @@ export const projectsContract = {
     .input(z.object({ params })).output(branchList),
   checkoutBranch: procedure.route({ method: "POST", path: "/api/projects/{projectId}/branches/checkout" })
     .input(z.object({ params, body: z.object({ branch: z.string().min(1), create: z.boolean().exactOptional() }) })).output(overview),
+  localSessions: procedure.route({ method: "GET", path: "/api/projects/{projectId}/local-sessions" })
+    .input(z.object({ params })).output(z.object({ sessions: z.array(z.object({
+      instanceId: z.string(), providerThreadId: z.string(), title: z.string(), updatedAt: z.string(), imported: z.boolean(),
+    })), batches: z.array(importStatus.extend({
+      threadId: z.string(), title: z.string(), instanceId: z.string(), providerThreadId: z.string(),
+    })) })),
+  importSession: procedure.route({ method: "POST", path: "/api/projects/{projectId}/local-sessions" })
+    .input(z.object({ params, body: z.object({ instanceId: z.string().min(1), providerThreadId: z.string().min(1) }) }))
+    .output(threadSummarySchema),
   searchFiles: procedure.route({ method: "GET", path: "/api/projects/{projectId}/files" })
     .input(z.object({ params, query: z.object({ worktreeId: z.string().min(1).exactOptional(),
       query: z.string().exactOptional(), limit: z.string().regex(/^[1-9]\d*$/).exactOptional() }) }))

@@ -51,6 +51,7 @@ export interface ProviderResumeThreadInput extends ProviderEnsureThreadInput {
 }
 
 export interface ProviderReadThreadSnapshotInput extends ProviderResumeThreadInput {
+  readonly expectedCwd?: string;
   readonly purpose?: "import";
 }
 
