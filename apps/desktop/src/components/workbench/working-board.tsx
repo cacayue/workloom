@@ -314,7 +314,7 @@ function BoardReader({ view, retry, readSource, offline, readOnly, onRespondProp
     return () => node?.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return <aside ref={panel} aria-label={t("boardTitle")} className="flex h-full min-w-0 flex-col bg-canvas">
+  return <aside ref={panel} aria-label={t("boardTitle")} className="workspace-inspector flex h-full min-w-0 flex-col bg-canvas">
     <header className="flex min-h-10 shrink-0 items-center justify-between border-b border-hairline px-4">
       <h2 className="text-sm font-semibold">{t("boardTitle")}</h2>
       <Button ref={close} size="icon" id="board-close" aria-label={t("boardClose")} onClick={onClose}><X aria-hidden="true" /></Button>
