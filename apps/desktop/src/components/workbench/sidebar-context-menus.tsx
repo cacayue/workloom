@@ -36,12 +36,12 @@ export function ProjectContextMenu({ children, pinned, onAction }: {
     <Menu.Separator className="my-1 border-t border-hairline" />
     <Menu.SubmenuRoot>
       <Menu.SubmenuTrigger className={item}><Settings />{t("projectManagement")}<ChevronRight className="ml-auto" /></Menu.SubmenuTrigger>
-      <Menu.Portal><Menu.Positioner className="z-40" sideOffset={3}>
+      <MaterialPortal as={Menu.Portal}><Menu.Positioner className="z-40" sideOffset={3}>
         <Menu.Popup aria-label={t("projectManagement")} className={popup}>
           <Action onClick={() => onAction("settings")}><Settings />{t("projectSettings")}</Action>
           <Action onClick={() => onAction("import")}><Download />{t("importLocalSessions")}</Action>
         </Menu.Popup>
-      </Menu.Positioner></Menu.Portal>
+      </Menu.Positioner></MaterialPortal>
     </Menu.SubmenuRoot>
   </>}>{children}</ContextActions>;
 }
