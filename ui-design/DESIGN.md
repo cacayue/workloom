@@ -380,6 +380,9 @@ themes:
   dark:
     --bg-canvas: "#121110"
     --bg-surface: "#171615"
+    --workspace-reflection: "#FFF8E9"
+    --workspace-reading: "var(--bg-canvas)"
+    --workspace-shadow: "var(--border-recessed)"
     --bg-elevated: "#1E1D1B"
     --bg-subtle: "#1E1D1B"
     --bg-hover: "#272623"
@@ -422,6 +425,9 @@ themes:
   light:
     --bg-canvas: "#F4F1EA"
     --bg-surface: "#FCFBF8"
+    --workspace-reflection: "#FFFFFF"
+    --workspace-reading: "#FFFFFFED"
+    --workspace-shadow: "rgba(80, 75, 67, 0.14)"
     --bg-elevated: "#EFECE4"
     --bg-subtle: "#EFECE4"
     --bg-hover: "#E7E3D9"
@@ -464,6 +470,9 @@ themes:
 themeInline:
   --color-canvas: "var(--bg-canvas)"
   --color-surface: "var(--bg-surface)"
+  --color-workspace-reflection: "var(--workspace-reflection)"
+  --color-workspace-reading: "var(--workspace-reading)"
+  --color-workspace-shadow: "var(--workspace-shadow)"
   --color-elevated: "var(--bg-elevated)"
   --color-subtle: "var(--bg-subtle)"
   --color-hover: "var(--bg-hover)"

@@ -1,6 +1,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
 @import "./tokens.css";
+@import "../components/workbench/workspace-material.css";
 @import "../components/workbench/short-window-reading.css" layer(short-window);
 @import "../components/workbench/short-window-settings.css" layer(short-window);
 

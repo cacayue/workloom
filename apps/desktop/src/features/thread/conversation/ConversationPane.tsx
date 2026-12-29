@@ -92,7 +92,7 @@ export function ConversationPane({
 
           active
             ? "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-6 pb-6 sm:px-6 "
-            : "relative z-20 shrink-0 bg-canvas px-4 pt-2 pb-3 sm:px-6",
+            : "workspace-clear relative z-20 shrink-0 bg-canvas px-4 pt-2 pb-3 sm:px-6",
           active && "sm:pb-[10vh]",
         )}
       >

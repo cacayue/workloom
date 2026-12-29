@@ -335,12 +335,12 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       )}
     </section>
   );
-  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
+  return <div ref={container} className={`workspace-clear relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
     {props.showHeader && !props.titleInBar && narrow && (showingMember || reading) && <h1 className="sr-only">{title}</h1>}
     <section ref={parent} onClickCapture={props.decisionSurface ? event => {
       if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
     } : undefined} tabIndex={-1} aria-label={title} className={((showingMember && !outlet) || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !!outlet) || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !!outlet) || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="workspace-clear flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
         {(!showingMember || !narrow) && pendingButton}
         {(narrow || !floating) && board && board.entry(true)}

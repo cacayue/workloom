@@ -23,7 +23,7 @@ export function WorkbenchTopBar({ threadTitle, onOutlineTarget, threadKey, onLif
   const Title = threadTitle ? "h1" : "span";
   const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
   return (
-    <header className="@container/thread-header flex min-h-10 min-w-0 shrink-0 items-center border-b border-hairline bg-surface max-[300px]:flex-wrap max-[300px]:justify-end">
+    <header className="workspace-clear @container/thread-header flex min-h-10 min-w-0 shrink-0 items-center border-b border-hairline bg-surface max-[300px]:flex-wrap max-[300px]:justify-end">
       {!sidebarOpen && <div className="flex self-stretch shrink-0 items-center border-r border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut={workbenchShortcuts.sidebar.join("+")}>
           <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}

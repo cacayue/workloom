@@ -88,7 +88,7 @@ const IconRail = memo(function IconRail({ openUsage, running, returnToConversati
   const themeLabel = theme === "dark" ? t("light") : t("dark");
 
   return (
-    <nav aria-label={t("workbench")} className="flex w-11 shrink-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-r border-hairline bg-canvas py-2">
+    <nav aria-label={t("workbench")} className="workspace-nav flex w-11 shrink-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-r border-hairline bg-canvas py-2">
       <Tooltip content={t("home")}>
         <Button size="icon" className="mb-1 text-primary" aria-label={t("home")} onClick={returnToConversation}>
           <Weave size={16} />
@@ -96,7 +96,7 @@ const IconRail = memo(function IconRail({ openUsage, running, returnToConversati
       </Tooltip>
       <Tooltip content={running ? t("activeRuns") : t("runs")}>
         <Button size="icon" aria-current="page" aria-label={running ? t("activeRuns") : t("runs")}
-          className="relative rounded-md bg-active text-primary" onClick={returnToConversation}>
+          className="workspace-item relative rounded-md bg-active text-primary" onClick={returnToConversation}>
           <MessageSquare aria-hidden="true" />
           {running && <span className="absolute top-1 right-1 flex"><StatusDot tone="sage" pulse /></span>}
         </Button>
@@ -394,7 +394,7 @@ export function WorkbenchShell() {
   const running = index.rows.some(row => row.activeRun?.status === "running" || (row.activeDelegationCount ?? 0) > 0);
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
   return (
-    <div onClickCapture={event => {
+    <div data-workspace-material="" onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
       if (!drawerOpen && !targetEl?.closest('[data-draft-return="history"]')) cancelHistoryFocus();
       const reportLink = targetEl?.closest<HTMLElement>("[data-member-report-link]");
@@ -403,14 +403,14 @@ export function WorkbenchShell() {
       }
       const link = targetEl?.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights], article [data-member-row], [data-reading-viewport] [data-file-link], [data-reading-viewport] [data-member-row]");
       if (link) source.current = link;
-    }} className="paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
+    }} className="workspace-ambient paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <ComposerSkipLink blocked={drawerOpen || surfaceModal} />
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div
           aria-hidden="true"
           onClick={dismissDrawer}
-          className="motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
+          className="workspace-scrim motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
         />
       )}
       <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} cancelHistoryFocus={cancelHistoryFocus} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
@@ -434,13 +434,13 @@ export function WorkbenchShell() {
       <ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
         <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey,
           binding: id => index.byId.get(id), projectHint: id => index.contexts[id]?.projectHint, openThread: id => selectFromSidebar(`thread:${id}`) }}>
-          <div inert={drawerOpen} className="isolate flex min-w-0 flex-1 flex-col">
+          <div inert={drawerOpen} className="workspace-reading isolate flex min-w-0 flex-1 flex-col">
             <div inert={surfaceModal}><WorkbenchTopBar onOutlineTarget={setOutlineHeader} threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
               title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : activeBinding?.title ?? null}
               sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
             {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
             <div className="relative flex min-h-0 flex-1">
-              <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas inert:isolate">
+              <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 inert:isolate">
                 {(admission.pending || admission.error) && <div className="mx-auto max-w-[760px] p-4">
                   <ConversationReadFeedback state={!admission.error ? { kind: "reading" }
                     : isThreadRevoked(admission.error.cause) ? { kind: "revoked" }
