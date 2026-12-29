@@ -40,7 +40,7 @@ import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.t
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { relative, resolve } from "node:path";
-import { isInsideRoot, verifyDriverSkills } from "./workspace-skills-refs.ts";
+import { isInsideRoot, verifyDriverSkills, verifyWorkspaceFiles } from "./workspace-skills-refs.ts";
 import { createHistoryImporter } from "./history-import.ts";
 import { createThreadTitles } from "./thread-title.ts";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
@@ -581,6 +581,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         ({ checkout, cwd } = await prepareWorkspace(policy.runtimeMode));
       }
 
+      if (isolated) {
+        const files = command.promptFragments?.flatMap(fragment => fragment.kind === "file" ? [fragment.path] : []);
+        if (files?.length) {
+          const checked = await verifyWorkspaceFiles(cwd, files);
+          const invalid = checked.results.find(item => !item.ok);
+          if (invalid) throw new ExecutionPresetError("conflict", "Runtime:TargetBlocked",
+            `隔离工作树无法读取 @${invalid.file}，请确认文件已提交到起点分支，或改用已有目录。`);
+        }
+      }
       const sourceRoot = isolated ? checkedBinding.project?.workspaceRoot : undefined;
       const promptFragments = command.promptFragments?.map(fragment => {
         if (fragment.kind !== "skill" || !fragment.path || !sourceRoot || !isInsideRoot(sourceRoot, fragment.path)) return fragment;
