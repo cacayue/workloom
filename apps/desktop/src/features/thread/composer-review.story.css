@@ -1,0 +1,21 @@
+[data-composer-original] .field-frame:has([data-composer-footer]) {
+  & > :first-child { padding-block: 14px 8px; }
+  @media (width >= 40rem) {
+    & > :first-child { padding-block: 16px 8px; }
+  }
+  & [data-composer-tray] { margin-bottom: 10px; }
+  & .field-editor {
+    min-height: calc(45.5px + 0.5rem);
+    max-height: 13rem;
+    line-height: 1.6;
+  }
+  & .field-editor .react-renderer { max-width: none; }
+  & .flow-root > span[aria-hidden] {
+    display: -webkit-box;
+    overflow: hidden;
+    white-space: normal;
+    text-overflow: clip;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}

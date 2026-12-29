@@ -5,7 +5,7 @@ import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-
 import type { ComposerSubmission } from "./tiptap-composer";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, executionTargetKey, extractExecutionRefsFromFragments, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, executionTargetKey, extractExecutionRefsFromFragments, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type PromptFragment, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { withSendClick, type SendClick } from "@/api/send-measurement";
 import { presetsApi, threads, type FollowUpCommand } from "./api";
@@ -62,6 +62,7 @@ export interface ThreadInput extends SendDraft {
     runId: string;
     text: string;
     chipDoc?: JSONContent | undefined;
+    promptFragments?: readonly PromptFragment[] | undefined;
     attachments?: AttachmentRef[];
     executionMentions?: readonly ExecutionMentionMarkerEntry[];
     mainPresetName?: string | undefined;
@@ -386,6 +387,7 @@ export function commitAcceptedSend(id: string, receipt: {
   readonly snapshot?: ThreadSnapshotWithHistory | undefined;
   readonly terminalRunId?: string | undefined;
   readonly executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
+  readonly promptFragments?: readonly PromptFragment[] | undefined;
 }) {
   setState(state => {
     const input = state.threadInputs[id];
@@ -398,6 +400,7 @@ export function commitAcceptedSend(id: string, receipt: {
         runId: receipt.runId,
         text: command.prompt,
         chipDoc: originalDoc(input),
+        ...(command.promptFragments?.length && { promptFragments: command.promptFragments }),
         attachments: command.attachments,
         ...(receipt.executionMentions?.length && { executionMentions: receipt.executionMentions }),
       };
@@ -528,6 +531,7 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
           inputId: receipt.inputId,
           runId: receipt.runId,
           chipDoc: originalDoc(current),
+          ...(pending.promptFragments?.length && { promptFragments: pending.promptFragments }),
           attachments: [...(pending.attachments ?? [])],
           text: pending.prompt,
           ...(optimisticMentions?.length && { executionMentions: optimisticMentions }),

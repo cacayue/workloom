@@ -26,11 +26,12 @@ import { DelegationConversation, TaskRows } from "./delegation-inline-card";
 import { useContext, Fragment, memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
+import { resolveExactPromptFragments } from "./composer-review";
 import { RunChangedFilesCard } from "./turn-changed-files-card";
 import type { TurnDiffTreeCardProps } from "./turn-diff-tree-card";
 import { aggregateChanges } from "./aggregate-changes";
 import { AssistantTurnFooter, MessageActions, RevealFold } from "./assistant-turn-footer";
-import type { AttachmentRef, ThreadInput, ThreadToolCall } from "@workloom/contracts";
+import type { AttachmentRef, PromptFragment, ThreadInput, ThreadToolCall } from "@workloom/contracts";
 import type { Attempt, ModelSelection, Run, ServerProvider, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { FindHit } from "./thread-find";
 import { Banner } from "@/components/ui/banner";
@@ -90,15 +91,16 @@ type PendingMessage = {
   threadId: string;
   runId: string;
   text: string;
+  promptFragments?: readonly PromptFragment[] | undefined;
   attachments?: readonly AttachmentRef[] | undefined;
   executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
   mainPresetName?: string | undefined;
 };
 
-function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
+function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, promptFragments, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
   return (
     <div className="space-y-1.5">
-      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, attachments, threadId })}
+      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, promptFragments, attachments, threadId })}
       <ExecutionTurnBadges mainPresetName={mainPresetName} executionMentions={executionMentions} />
     </div>
   );
@@ -323,12 +325,33 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     ? skillReceiptSchema.safeParse(run.result).data : undefined;
   const suffix = turn.target && "\n\n@Agent " + JSON.stringify({ target: turn.target });
   const visiblePrompt = (text: string) => suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+  const turnInputsById = new Map<string, ThreadInput>();
+  if (input) turnInputsById.set(input.id, input);
+  for (const steer of turn.steers ?? []) {
+    if (steer.sourceKind === "user" && steer.status === "dispatched" && steer.targetRunId === run.id) {
+      turnInputsById.set(steer.id, steer);
+    }
+  }
+  const recordedFor = (message: DisplayMessage) =>
+    message.role === "user"
+      ? resolveExactPromptFragments(turnInputsById.get(message.messageId), message.text, message.source === "external")
+      : undefined;
   const sentText = input ? visiblePrompt(input.prompt) : pendingMessage?.text;
+  const sentFragments = input
+    ? resolveExactPromptFragments(input, sentText ?? "")
+    : pendingMessage && sentText !== undefined
+      ? resolveExactPromptFragments({ sourceKind: "user", prompt: pendingMessage.text, promptFragments: pendingMessage.promptFragments }, sentText)
+      : undefined;
   const echo = messages.findIndex(message => message.role === "user");
   if (echo >= 0) {
     const message = messages[echo]!;
     if (turn.input?.sourceKind === "delegation_result" && message.text === turn.input.prompt) messages.splice(echo, 1);
     else messages[echo] = { ...message, entryId: "user:" + entryRunId, text: visiblePrompt(message.text) };
+  }
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i]!;
+    const fragments = recordedFor(message);
+    if (fragments) messages[i] = { ...message, promptFragments: fragments };
   }
   const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
   const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
@@ -547,13 +570,16 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const created = new Date(run.createdAt);
   const previousTime = turn.previousTime && new Date(turn.previousTime);
   const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
-  // Provider history can arrive after the Host confirms a steer. Match each echo only once.
+  // Provider history can arrive after the Host confirms a steer. Prefer exact input IDs before text matching legacy echoes.
   const hasPromptEcho = turn.input?.sourceKind !== "delegation_result" && promptIndex < 0;
-  const userEchoes = !turn.steers?.length ? [] : messages.filter(message => message.role === "user").slice(hasPromptEcho ? 1 : 0).map(message => message.text);
-  const confirmedSteers = turn.steers?.filter(input => {
-    const echo = userEchoes.indexOf(input.prompt);
-    if (echo < 0) return true;
-    userEchoes.splice(echo, 1);
+  const userMessages = !turn.steers?.length ? [] : messages.filter(message => message.role === "user").slice(hasPromptEcho ? 1 : 0);
+  const echoedSteerIds = new Set(turn.steers?.filter(steer => userMessages.some(message => message.messageId === steer.id)).map(steer => steer.id));
+  const unmatchedEchoTexts = userMessages.filter(message => !echoedSteerIds.has(message.messageId)).map(message => message.text);
+  const confirmedSteers = turn.steers?.filter(steer => {
+    if (echoedSteerIds.has(steer.id)) return false;
+    const textMatch = unmatchedEchoTexts.indexOf(steer.prompt);
+    if (textMatch < 0) return true;
+    unmatchedEchoTexts.splice(textMatch, 1);
     return false;
   });
   const trace = (!hasRunReview || !finished || processEntries.length > 0 || turn.deferred) && <ProcessTrace
@@ -610,7 +636,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       </CollapsiblePanel>
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
-    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} promptFragments={sentFragments} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
@@ -642,7 +668,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       {delegation && <TaskRows {...delegation} tasks={[...unmatched]
         .filter(task => !delegation.managesDecisions || !task.resultReady)
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))} />}
-      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} attachments={item.attachments} />)}
+      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} attachments={item.attachments} />)}
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       {historicalTasks}
     </div>

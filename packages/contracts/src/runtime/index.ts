@@ -73,7 +73,7 @@ export type * from "./send-command.ts";
 export * from "./thread-live.ts";
 export type * from "./thread-read.ts";
 export { launchRecovery, matchesLaunchReceipt } from "./thread-promotion.ts";
-export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./thread.ts";
+export { DEFAULT_THREAD_TITLE, deriveRawThreadTitle, deriveThreadTitle } from "./thread.ts";
 export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { threadSegmentQuerySchema } from "./thread-read.ts";
@@ -99,6 +99,11 @@ export {
   toExecutionMentionRef,
   executionMentionKey,
   findMentionTokenMatches,
+  shortestUniqueSuffixes,
+  computeRecordedFileLabels,
+  formatPromptFragmentLabel,
+  formatPromptFragmentsText,
+  summarizePromptFragmentsTitle,
   validatePromptFragmentsConsistency,
   type PromptFragment,
 } from "./prompt-fragments.ts";

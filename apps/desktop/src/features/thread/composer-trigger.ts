@@ -106,7 +106,7 @@ export function detectComposerTrigger(
   cursorPos: number,
   isAtDocumentStartLine: boolean,
 ): ComposerTriggerMatch | null {
-  const match = /(?:^|[\s\p{Script=Han}，。！？：；、（“])([@/$])([^\s]*)$/u.exec(textBeforeCursor);
+  const match = /(?:^|[\s\0\p{Script=Han}，。！？：；、（“])([@/$])([^\s]*)$/u.exec(textBeforeCursor);
   if (!match) return null;
 
   const [, prefix, query] = match;

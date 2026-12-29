@@ -19,5 +19,5 @@
   scroll-padding-block: 4px;
 
   /* Scroll long drafts in the editor first, leaving room for the toolbar and permissions. */
-  & :is(#message-input, #member-message-input) { max-height: clamp(3.5rem, 100dvh - 20rem, 13rem); }
+  & :is(#message-input, #member-message-input) { max-height: clamp(3.5rem, 100dvh - 20rem, 8lh); }
 }

@@ -5,7 +5,7 @@ import { composerChips, extractPromptFragments, promptFragmentsEqual, setEditorP
 import type { SendDraft } from "./send-draft";
 
 export function useEditorContent(editor: Editor | null, value: string | undefined, chipDoc: JSONContent | undefined,
-  draft: SendDraft | undefined) {
+  draft: SendDraft | undefined, onReset?: () => void) {
   const submitted = draft?.submitted;
   const edited = draft?.editedSinceSend;
   const previous = useRef({ submitted, edited });
@@ -18,6 +18,7 @@ export function useEditorContent(editor: Editor | null, value: string | undefine
       // transaction alone would let Undo bring back the message just sent.
       const { schema, plugins } = editor.state;
       editor.view.updateState(EditorState.create({ schema, plugins }));
+      onReset?.();
       return;
     }
     const currentText = editor.getText({ blockSeparator: "\n" });
@@ -33,5 +34,5 @@ export function useEditorContent(editor: Editor | null, value: string | undefine
     }
     if (chipDoc) editor.commands.setContent(chipDoc, { emitUpdate: false });
     else setEditorPlainContent(editor, value);
-  }, [editor, value, chipDoc, submitted, edited]);
+  }, [editor, value, chipDoc, submitted, edited, onReset]);
 }

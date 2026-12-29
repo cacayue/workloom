@@ -25,13 +25,14 @@ import {
   type TargetResolutionResult,
 } from "@workloom/contracts";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { UnifiedComposer } from "@/features/thread/composer";
+import { LegacyComposerMode } from "@/features/thread/inline-reference-chip";
 import {
   appendExecutionMentionChips,
   extractExecutionMentionRefs,
@@ -125,6 +126,7 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
 
 export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps) {
   const { t } = useTranslation("workbench");
+  const legacyComposer = useContext(LegacyComposerMode);
   const container = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1024);
   useLayoutEffect(() => {
@@ -295,7 +297,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
           status: p.available ? "active" as const : "unavailable" as const,
           ...(p.unavailableReason && { reason: p.unavailableReason }),
         }));
-    const updated = appendExecutionMentionChips(draft.doc, draft.text, chips);
+    const updated = appendExecutionMentionChips(draft.doc, draft.text, chips, { trailingSpace: legacyComposer });
     setDrafts(prev => ({ ...prev, root: { text: updated.text, doc: updated.doc } }));
   }
 

@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import type { ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ThreadInput, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { threads } from "./api";
+import { formatPromptFragmentsText, resolveExactPromptFragments } from "./composer-review";
 
 export type FindHit = { runId: string; item: string; occurrence: number; query: string; excerpt: string };
 
@@ -17,21 +18,37 @@ function matches(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot |
   };
   const echoed = new Set<string>();
   const branched = snapshot.systemMarkers?.some(e => e.marker.markerKind === "branchOrigin");
+  const inputs = new Map(snapshot.inputs?.map(i => [i.id, i]));
+  const runsById = new Map(snapshot.runs.map(run => [run.id, run]));
+  const inputForTurnMessage = (runId: string, messageId: string): ThreadInput | undefined => {
+    const candidate = inputs.get(messageId);
+    if (!candidate || candidate.sourceKind !== "user") return undefined;
+    const run = runsById.get(runId);
+    if (!run) return undefined;
+    if (run.inputId === candidate.id) return candidate;
+    if (candidate.deliveryMode === "steer" && candidate.status === "dispatched" && candidate.targetRunId === run.id) return candidate;
+    return undefined;
+  };
   for (const h of snapshot.history ?? []) {
     if (h.status !== "available") continue;
     for (const m of h.value.messages) {
       const id = resolve(h.binding, m)?.runId ?? "";
       if (m.role === "user") echoed.add(id);
-      add(id, m.role + "_message:" + m.messageId, m.text);
+      const fragments = m.role === "user" && id
+        ? resolveExactPromptFragments(inputForTurnMessage(id, m.messageId), m.text, m.source === "external")
+        : undefined;
+      add(id, m.role + "_message:" + m.messageId, fragments ? formatPromptFragmentsText(fragments) : m.text);
     }
     for (const r of h.value.reasonings ?? []) add(resolve(h.binding, r)?.runId ?? "", "reasoning:" + r.reasoningId, r.text);
     for (const c of h.value.toolCalls) add(resolve(h.binding, c)?.runId ?? "", "tool_call:" + c.toolCallId,
       [c.title ?? c.name, c.target, c.detail?.command, c.detail?.inputSummary, c.detail?.output, c.detail?.diff].filter(Boolean).join("\n"));
   }
-  const inputs = new Map(snapshot.inputs?.map(i => [i.id, i]));
   for (const run of snapshot.runs) {
     const input = inputs.get(run.inputId);
-    if (!echoed.has(run.id) && input?.sourceKind === "user") add(run.id, "input:" + input.id, input.prompt);
+    if (!echoed.has(run.id) && input?.sourceKind === "user") {
+      const fragments = resolveExactPromptFragments(input, input.prompt);
+      add(run.id, "input:" + input.id, fragments ? formatPromptFragmentsText(fragments) : input.prompt);
+    }
   }
   if (live) {
     for (const m of live.streamingMessages) add(live.runId, "assistant_message:" + m.messageId, m.text);
@@ -153,29 +170,48 @@ export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: Fi
       const run = runId ? el.querySelector('[data-run-id="' + CSS.escape(runId) + '"]') : el;
       const item = run?.querySelector<HTMLElement>('[data-find-item="' + CSS.escape(itemId) + '"]');
       if (!item || !item.getClientRects().length) return;
-      const walker = document.createTreeWalker(item.querySelector("[data-find-body]") ?? item, NodeFilter.SHOW_TEXT);
+      const root = item.querySelector("[data-find-body]") ?? item;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       const needle = query.toLowerCase();
-      let occurrence = 0;
+      const textNodes: { node: Text; start: number; end: number }[] = [];
+      let combined = "";
       while (walker.nextNode()) {
-        const node = walker.currentNode;
-        const value = node.textContent?.toLowerCase() ?? "";
-        for (let at = value.indexOf(needle); at >= 0; at = value.indexOf(needle, at + needle.length)) {
-          if (occurrence++ !== wanted || at + needle.length > (node.textContent?.length ?? 0)) continue;
-          const range = new Range();
-          range.setStart(node, at); range.setEnd(node, at + needle.length);
-          const rect = range.getBoundingClientRect();
-          if (!rect.height) continue;
-          CSS.highlights.set("thread-find", new Highlight(range));
-          observer.disconnect();
-          const output = item.querySelector("pre");
-          if (output?.contains(node)) {
-            const box = output.getBoundingClientRect();
-            output.scrollBy({ top: rect.top - box.top - box.height / 2, left: rect.left - box.left - box.width / 2, behavior: "instant" });
+        const node = walker.currentNode as Text;
+        const value = node.textContent ?? "";
+        if (!value) continue;
+        textNodes.push({ node, start: combined.length, end: combined.length + value.length });
+        combined += value;
+      }
+      const lower = combined.toLowerCase();
+      const locateBoundary = (offset: number, isEnd: boolean) => {
+        for (const entry of textNodes) {
+          if (isEnd ? offset <= entry.end : offset < entry.end) {
+            return { node: entry.node, offset: Math.max(0, Math.min(entry.node.length, offset - entry.start)) };
           }
-          el.scrollBy({ top: range.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3, behavior: "instant" });
-          recordFind(item);
-          return;
         }
+        return undefined;
+      };
+      let occurrence = 0;
+      for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
+        if (occurrence++ !== wanted) continue;
+        const startPos = locateBoundary(at, false);
+        const endPos = locateBoundary(at + needle.length, true);
+        if (!startPos || !endPos) continue;
+        const range = new Range();
+        range.setStart(startPos.node, startPos.offset);
+        range.setEnd(endPos.node, endPos.offset);
+        const rect = range.getBoundingClientRect();
+        if (!rect.height) continue;
+        CSS.highlights.set("thread-find", new Highlight(range));
+        observer.disconnect();
+        const output = item.querySelector("pre");
+        if (output?.contains(startPos.node)) {
+          const box = output.getBoundingClientRect();
+          output.scrollBy({ top: rect.top - box.top - box.height / 2, left: rect.left - box.left - box.width / 2, behavior: "instant" });
+        }
+        el.scrollBy({ top: range.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3, behavior: "instant" });
+        recordFind(item);
+        return;
       }
       observer.disconnect();
       item.scrollIntoView({ block: "center", behavior: "instant" });

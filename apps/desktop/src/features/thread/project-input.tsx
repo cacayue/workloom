@@ -1,14 +1,23 @@
 import { useEffect, useRef } from "react";
-import type { AttachmentRef, ModelSelection, RuntimeMode, ServerProvider } from "@workloom/contracts";
+import { DEFAULT_THREAD_TITLE, type AttachmentRef, type ModelSelection, type RuntimeMode, type ServerProvider } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/stores/ui-store";
+import { reviewDraftLabel } from "./composer-review";
 import { draftTitle, type DraftSession } from "./draft-store";
 
 export function useDraftLabel() {
   const { t } = useTranslation("workbench");
-  return (draft: DraftSession | undefined) =>
-    draft && /^\s*\/[^\s/]*$/.test(draft.prompt) ? t("untitled") : draftTitle(draft);
+  const formatMore = (name: string, count: number) => t("draftTitleMoreRefs", { name, count });
+  return (draft: DraftSession | undefined) => {
+    if (!draft) return t("untitled");
+    const rawPrompt = draft.pending ? draft.pending.prompt : draft.prompt;
+    if (/^\s*\/[^\s/]*$/.test(rawPrompt)) return t("untitled");
+    const refined = reviewDraftLabel(draft, formatMore);
+    if (refined) return refined;
+    const fallback = draftTitle(draft);
+    return fallback === DEFAULT_THREAD_TITLE ? t("untitled") : fallback;
+  };
 }
 
 export function ProviderSetup({ instance, onConfigure }: { instance?: ServerProvider | undefined; onConfigure?: (() => void) | undefined }) {

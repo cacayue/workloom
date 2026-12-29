@@ -6,7 +6,7 @@ import { attachmentRefSchema, presetsContract, runDetailsContract } from "@workl
 import { projectResponses, type WorkspaceFixture } from "./story-projects";
 import { themeStorageKey } from "@/stores/theme-key";
 import { THREAD_INDEX_STREAM_PATH, defaultServerSettings, settingsContract, workspaceFileReadResponseSchema, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
-  type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+  type PromptFragment, type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { threadViews } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
 import { useUiStore } from "@/stores/ui-store";
@@ -34,11 +34,13 @@ interface Options {
   team?: boolean;
   preflight?: boolean;
   workspaceCatalog?: boolean;
+  reviewTitle?: string;
+  composerReview?: "ready" | "waiting" | "missing" | "switch";
   surface?: boolean;
   inspectorFile?: boolean;
   replyText?: string;
   reviewFiles?: Record<string, string>;
-  exchange?: { prompt: string; followUp: string; answer: string };
+  exchange?: { prompt: string; promptFragments?: readonly PromptFragment[]; followUp: string; answer: string };
   settings?: boolean;
   providers?: readonly ServerProvider[];
   history?: boolean;
@@ -122,7 +124,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   let failed = scene === "failure";
   let healthChecks = 0;
   let attemptStep = 0;
-  const rows: ThreadSummary[] = workspace ? [...workspace.rows] : scene === "draft" ? [] : [{ ...row, title: options.exchange?.prompt ?? row.title, activeRun: activeId ? busy : null },
+  const rows: ThreadSummary[] = workspace ? [...workspace.rows] : scene === "draft" ? [] : [{ ...row, title: options.reviewTitle ?? options.exchange?.prompt ?? row.title, activeRun: activeId ? busy : null },
     { ...row, id: "pinned", title: "订单状态变更的验收清单", createdAt: earlier, updatedAt: earlier },
     { ...row, id: "worker", title: "排查重复记账", createdAt: "2026-11-29T08:00:00Z", updatedAt: "2026-11-29T08:00:00Z", activeRun: busy },
     { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
@@ -168,6 +170,22 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       lastPreflightError: options.preflight ? { code: "Provider:Unavailable", message: "所选模型不可用，请编辑队首消息。" } : null, status: "queued" });
   }
   if (options.jointReview) inputs.push({ ...inputs[0]!, id: "review-next", position: 1, prompt: "C · 导出明细" });
+  if (options.exchange?.promptFragments?.length) {
+    inputs.push({
+      id: "input-1", threadId: row.id, prompt: options.exchange.prompt, promptFragments: options.exchange.promptFragments,
+      deliveryMode: "auto", createdAt: earlier, updatedAt: earlier, targetRunId: null, position: 0,
+      sourceKind: "user", continuation: null, policy: context("gpt-5.4").policy, selection: context("gpt-5.4").selection,
+      attachments: [], lastPreflightError: null, status: "dispatched",
+    });
+    if (options.history) {
+      inputs.push({
+        id: "input-2", threadId: row.id, prompt: options.exchange.followUp,
+        deliveryMode: "auto", createdAt: at, updatedAt: at, targetRunId: null, position: 0,
+        sourceKind: "user", continuation: null, policy: context("gpt-5.4").policy, selection: context("gpt-5.4").selection,
+        attachments: [], lastPreflightError: null, status: "dispatched",
+      });
+    }
+  }
   if (options.pagedReview) inputs.push({
     id: "input-1", threadId: row.id, prompt: "部分退款的金额如何校验？", deliveryMode: "auto",
     createdAt: earlier, updatedAt: earlier, targetRunId: null, position: 0, sourceKind: "user", continuation: null,
@@ -314,6 +332,17 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     if ((method === "GET" && path === "/api/providers") || (method === "POST" && path === "/api/providers/refresh"))
       return json(providersContract[method === "GET" ? "list" : "refresh"]["~orpc"].outputSchema,
         { providers: options.providers ?? [{ ...provider, supportsSteer: true, status: scene === "degraded" ? "warning" : "ready" }] });
+    if (options.composerReview && method === "POST" && path === "/api/providers/workspace") {
+      const review = options.composerReview;
+      const missing = (body.files as string[]).filter(path => path.startsWith("archive/"));
+      if (review === "waiting" || (review === "switch" && body.cwd === project.workspaceRoot && missing.length))
+        await new Promise(resolve => setTimeout(resolve, review === "waiting" ? 4500 : 5500));
+      return json(providersContract.workspace["~orpc"].outputSchema, {
+        cwd: body.cwd, instanceId: body.instanceId, checkedAt: at, slashCommands: [],
+        skills: [{ name: "build", path: ".agents/skills/build/SKILL.md", enabled: true, scope: "project" }],
+        invalidFiles: review === "ready" || body.cwd === "/workspace/notes" ? [] : missing, invalidReferences: [],
+      });
+    }
     if (options.workspaceCatalog && method === "POST" && path === "/api/providers/workspace")
       return json(providersContract.workspace["~orpc"].outputSchema, {
         cwd: body.cwd, instanceId: body.instanceId, checkedAt: at, skills: [], slashCommands: [], invalidFiles: [], invalidReferences: [],
@@ -337,6 +366,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         return json(threadsContract[patch ? "gitDiffPatch" : "gitDiffSummary"]["~orpc"].outputSchema,
           reviewDiff(search, patch, options.replyFooter === "failed" || options.replyFooter === "cancelled" ? "partial" : options.replyFooter ? "empty" : undefined));
       }
+      if (options.composerReview && options.history && options.exchange?.promptFragments?.length && path.endsWith("/diff/summary"))
+        return json(threadsContract.gitDiffSummary["~orpc"].outputSchema, { kind: "not_git" });
       if (path.endsWith("/diff/summary")) return json(threadsContract.gitDiffSummary["~orpc"].outputSchema, { kind: "unavailable" });
       if (path.endsWith("/board")) return json(threadsContract.board["~orpc"].outputSchema,
         { cursor: 0, blocks: [], removedBlockIds: [] });
@@ -553,7 +584,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const schema = threadsContract[launch ? "launch" : "send"]["~orpc"].outputSchema;
       if (fault === "commandConflict") return json(schema, { kind: "commandConflict" });
       const threadId = launch ? body.threadId : decodeURIComponent(path.split("/")[3]!);
-      const thread = { ...(options.projectInput ? rows.find(item => item.id === threadId) ?? row : row), ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), activeRun: busy };
+      const thread = { ...(options.projectInput ? rows.find(item => item.id === threadId) ?? row : row), ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt, body.promptFragments), activeRun: busy };
       const receipt = { scope: LOCAL_COMMAND_SCOPE, commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         throughSeq++;
@@ -579,19 +610,32 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const resumed = options.restartContinuation && thread.id === row.id;
       const extended = (resumed || options.history) && thread.id === row.id;
       const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: (options.liveClock || options.projectInput || options.plan) && running ? liveStartedAt : at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
-      const steps = options.attempts ?? [];
+      const hasRecordedExchange = Boolean(options.exchange?.promptFragments?.length && thread.id === row.id);
+      const hasRecordedFollowUp = Boolean(hasRecordedExchange && options.history && !resumed);
+      const steps = options.attempts ?? (hasRecordedExchange ? [[
+        {
+          ...binding, id: "attempt-1", runId: "run-1", dispatchedAt: earlier,
+          dispatch: { kind: "possiblyDelivered" as const, loss: null },
+          native: { kind: "terminal" as const, turnId: "turn-1", startedAt: earlier, endedAt: earlier, observedAt: earlier, outcome: "completed" as const },
+        },
+        ...(hasRecordedFollowUp ? [{
+          ...binding, id: "attempt-2", runId: "run-2", dispatchedAt: at,
+          dispatch: { kind: "possiblyDelivered" as const, loss: null },
+          native: { kind: "terminal" as const, turnId: "turn-2", startedAt: at, endedAt: at, observedAt: at, outcome: "completed" as const },
+        }] : []),
+      ]] : []);
       const queued = queuedRun && thread.id === row.id;
       const snapshot: ThreadSnapshotWithHistory = { ...(delegations && thread.id === row.id && { delegations }), inputs: threadInputs, thread: { ...thread, activeRun: queued ? { ...busy, status: "queued" } : running ? busy : thread.activeRun }, throughSeq: cursors.get(thread.id) ?? 2,
         pendingRequests: running ? pending : [], bindings: [binding], attempts: thread.id === row.id ? steps[Math.min(attemptStep++, steps.length - 1)] ?? [] : [],
         ...(resumed && { systemMarkers: [{ seq: 2, marker: { markerKind: "continuation_notice", inputId: "input-2", continuation: { kind: "restart_auto", sourceRunId: "run-1" } } }] }),
-        runs: [...(extended ? [{ inputId: "input-1", id: "run-1", threadId: thread.id, ...(resumed ? { status: "cancelled" as const } : { status: "succeeded" as const, result: null }), createdAt: earlier, startedAt: earlier, finishedAt: earlier, firstContext: context(resumed || options.pagedReview ? "gpt-5.4" : "gpt-5.3") }] : []),
+        runs: [...(extended ? [{ inputId: "input-1", id: "run-1", threadId: thread.id, ...(resumed ? { status: "cancelled" as const } : { status: "succeeded" as const, result: null }), createdAt: earlier, startedAt: earlier, finishedAt: earlier, firstContext: context(resumed || options.pagedReview || options.composerReview ? "gpt-5.4" : "gpt-5.3") }] : []),
           ...(cancelled && thread.id === row.id ? [{ ...run, status: "cancelled" as const, finishedAt: at }] : failed && thread.id === row.id ? [{ ...run, status: "failed" as const, finishedAt: at, error: { code: "Provider:Unavailable", message: storyRunError } }]
-            : queued ? [{ id: run.id, inputId: run.inputId, threadId: run.threadId, createdAt: at, status: "queued" as const }] : options.settledReview && thread.id === row.id ? [{ ...run, status: "succeeded" as const, result: null, finishedAt: at }] : running ? [{ ...run, status: "running" as const }] : [])],
+            : queued ? [{ id: run.id, inputId: run.inputId, threadId: run.threadId, createdAt: at, status: "queued" as const }] : options.settledReview && thread.id === row.id ? [{ ...run, status: "succeeded" as const, result: null, finishedAt: at }] : running ? [{ ...run, status: "running" as const }] : hasRecordedFollowUp ? [{ ...run, status: "succeeded" as const, result: null, finishedAt: at }] : [])],
         history: [{ status: "available", binding, value: { threadId: thread.id, providerThreadId: binding.providerThreadId, capturedAt: at,
           title: thread.title, latestTurn: null, pendingRequests: [], toolCalls: [], messages: thread.id === row.id ? [
-            { providerTurnId: "turn-1", messageId: "u1", role: "user", text: options.exchange?.prompt ?? "部分退款的金额如何校验？" },
+            { providerTurnId: "turn-1", messageId: hasRecordedExchange ? "input-1" : "u1", ...(hasRecordedExchange && { attemptId: "attempt-1" }), role: "user", text: options.exchange?.prompt ?? "部分退款的金额如何校验？" },
             { providerTurnId: "turn-1", messageId: "a1", role: "assistant", text: options.replyText ?? (options.inspectorFile ? "[退款规则文件](./refund.md)" : "**退款规则**以分为单位，不能超过实际支付额。\n\n```ts\nconst remaining = paid - refunded;\n```") },
-            { providerTurnId: "turn-2", messageId: "u2", role: "user", text: resumed ? "Continue where you left off. Check the previous action before repeating it." : options.exchange?.followUp ?? "请对照入账凭证复核这条规则。" },
+            { providerTurnId: "turn-2", messageId: hasRecordedFollowUp ? "input-2" : "u2", ...(hasRecordedFollowUp && { attemptId: "attempt-2" }), role: "user", text: resumed ? "Continue where you left off. Check the previous action before repeating it." : options.exchange?.followUp ?? "请对照入账凭证复核这条规则。" },
             ...(options.exchange ? [{ providerTurnId: "turn-2", messageId: "a2", role: "assistant" as const, text: options.exchange.answer }] : []),
           ] : [] } }] };
       if (options.pagedReview && (thread.id === row.id || branches.has(thread.id))) {

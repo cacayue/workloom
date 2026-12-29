@@ -201,3 +201,141 @@ export function findMentionTokenMatches(
   }
   return hits;
 }
+
+type NonTextPromptFragment = Exclude<PromptFragment, { readonly kind: "text" }>;
+
+function splitPathParts(rawPath: string): { clean: string; parts: string[]; isDir: boolean } {
+  const isDir = rawPath.endsWith("/");
+  const clean = isDir ? rawPath.replace(/\/+$/, "") : rawPath;
+  const parts = clean.split("/").filter(Boolean);
+  return { clean, parts, isDir };
+}
+
+export function shortestUniqueSuffixes(paths: readonly string[]): Map<string, string> {
+  const result = new Map<string, string>();
+  const unique = Array.from(new Set(paths));
+  const parsed = unique.map(raw => ({ raw, ...splitPathParts(raw) }));
+  const groups = new Map<string, typeof parsed>();
+
+  for (const item of parsed) {
+    const base = item.parts.at(-1) ?? item.raw;
+    const list = groups.get(base);
+    if (list) list.push(item);
+    else groups.set(base, [item]);
+  }
+
+  for (const [base, items] of groups) {
+    if (items.length === 1) {
+      result.set(items[0]!.raw, base);
+      continue;
+    }
+    for (const item of items) {
+      let depth = 1;
+      let candidate = base;
+      while (depth < item.parts.length) {
+        candidate = item.parts.slice(-depth).join("/");
+        const collision = items.some(
+          other => other.raw !== item.raw && other.parts.slice(-depth).join("/") === candidate,
+        );
+        if (!collision) break;
+        depth += 1;
+      }
+      if (depth >= item.parts.length) {
+        candidate = item.parts.length > 0 ? item.parts.join("/") : item.raw;
+      }
+      result.set(item.raw, candidate);
+    }
+  }
+  return result;
+}
+
+function fallbackFileLabel(path: string): string {
+  const clean = path.endsWith("/") ? path.replace(/\/+$/, "") : path;
+  return clean.split("/").filter(Boolean).at(-1) || path;
+}
+
+function recordedBaseLabel(part: NonTextPromptFragment): string {
+  switch (part.kind) {
+    case "file":
+      return part.label || fallbackFileLabel(part.path);
+    case "skill":
+      return part.name;
+    case "target":
+      return part.label || `${part.target.instanceId} / ${part.target.model}`;
+    case "preset":
+    case "crew":
+    case "child_thread":
+    case "thread":
+      return part.label;
+  }
+}
+
+/** Disambiguate colliding recorded file labels strictly from this message's own paths. */
+export function computeRecordedFileLabels(parts: readonly PromptFragment[]): Map<string, string> {
+  const pathsByLabel = new Map<string, Set<string>>();
+  for (const part of parts) {
+    if (part.kind !== "file") continue;
+    const label = recordedBaseLabel(part);
+    const set = pathsByLabel.get(label) ?? new Set<string>();
+    set.add(part.path);
+    pathsByLabel.set(label, set);
+  }
+  const result = new Map<string, string>();
+  for (const [label, paths] of pathsByLabel) {
+    if (paths.size <= 1) {
+      for (const path of paths) result.set(path, label);
+      continue;
+    }
+    const suffixes = shortestUniqueSuffixes(Array.from(paths));
+    for (const path of paths) {
+      result.set(path, suffixes.get(path) ?? label);
+    }
+  }
+  return result;
+}
+
+export function formatPromptFragmentLabel(
+  part: PromptFragment,
+  fileLabels?: ReadonlyMap<string, string>,
+): string {
+  if (part.kind === "text") return part.text;
+  if (part.kind === "skill") return `$${part.name}`;
+  if (part.kind === "file") return fileLabels?.get(part.path) ?? recordedBaseLabel(part);
+  if (part.kind === "thread") return part.label;
+  const base = recordedBaseLabel(part);
+  return base ? `@${base}` : "";
+}
+
+function formatPromptFragmentSummaryName(
+  part: NonTextPromptFragment,
+  fileLabels?: ReadonlyMap<string, string>,
+): string {
+  if (part.kind === "skill") return `$${part.name}`;
+  if (part.kind === "file") return fileLabels?.get(part.path) ?? recordedBaseLabel(part);
+  return recordedBaseLabel(part);
+}
+
+/** Readable plain-text projection in inline order with no internal IDs or portable links. */
+export function formatPromptFragmentsText(parts: readonly PromptFragment[]): string {
+  const fileLabels = computeRecordedFileLabels(parts);
+  return parts.map(part => formatPromptFragmentLabel(part, fileLabels)).join("");
+}
+
+/** Derive a readable title excerpt from structured fragments, omitting leading refs when prose exists. */
+export function summarizePromptFragmentsTitle(
+  parts: readonly PromptFragment[],
+  formatMore: (name: string, remaining: number) => string = (name, remaining) => `${name} +${remaining}`,
+): string | undefined {
+  const refs = parts.filter((part): part is NonTextPromptFragment => part.kind !== "text");
+  const first = refs[0];
+  if (!first) return undefined;
+  const fileLabels = computeRecordedFileLabels(parts);
+  const start = parts.findIndex(part => part.kind === "text" && part.text.trim());
+  const summary = start < 0 ? "" : parts.slice(start).map(part =>
+    part.kind === "text" ? part.text : formatPromptFragmentSummaryName(part, fileLabels),
+  ).join("").trim();
+  if (summary) return summary;
+  const name = formatPromptFragmentSummaryName(first, fileLabels);
+  if (!name) return undefined;
+  return refs.length > 1 ? formatMore(name, refs.length - 1) : name;
+}
