@@ -4,7 +4,10 @@ import { useTranslation } from "react-i18next";
 import { MarkdownLinks } from "./markdown-links";
 import { threads } from "./api";
 import { useReference } from "./verified-thread-link";
-import { Node, mergeAttributes } from "@tiptap/core";
+import { Node, mergeAttributes, type Editor } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { executionTargetKey, threadMarkdown, type ThreadReferenceResult } from "@workloom/contracts";
@@ -13,6 +16,14 @@ import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { formatFileMentionToken, type ComposerAgentCandidate } from "./composer-trigger";
+import { InlineReferenceChip, InlineReferenceContext, isInlineReferenceKind } from "./inline-reference-chip";
+
+const composerChipKeyboardKey = new PluginKey("composerChipKeyboard");
+const twoStepBackspaceViews = new WeakMap<EditorView, boolean>();
+
+export function setComposerTwoStepBackspace(editor: Editor, enabled: boolean) {
+  twoStepBackspaceViews.set(editor.view, enabled);
+}
 
 type ExecutionChipKind = "preset" | "crew" | "child_thread" | "target";
 const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
@@ -109,7 +120,9 @@ function ExecutionMentionChip({
 
 export const ThreadPreviewContext = createContext<ReadonlyMap<string, ThreadReferenceResult> | null>(null);
 
-function ComposerChipNodeView({ node, deleteNode, editor }: NodeViewProps) {
+function ComposerChipNodeView(props: NodeViewProps) {
+  const { node, deleteNode, editor } = props;
+  const inlineRefCtx = useContext(InlineReferenceContext);
   const { threadKey } = useContext(MarkdownLinks);
   const previews = useContext(ThreadPreviewContext);
   const rawKind = node.attrs.kind;
@@ -118,6 +131,8 @@ function ComposerChipNodeView({ node, deleteNode, editor }: NodeViewProps) {
   const meta = node.attrs.meta ? String(node.attrs.meta) : undefined;
   const status = node.attrs.status ? String(node.attrs.status) : "active";
   const reason = node.attrs.reason ? String(node.attrs.reason) : undefined;
+
+  if (inlineRefCtx.enabled && isInlineReferenceKind(rawKind)) return <InlineReferenceChip {...props} />;
 
   if (isExecutionChipKind(rawKind)) {
     return (
@@ -165,7 +180,7 @@ function ComposerChipNodeView({ node, deleteNode, editor }: NodeViewProps) {
         animate={{ opacity: 1, scale: 1 }}
         transition={MOTION_FAST}
         title={value || label}
-        className="inline-flex max-w-[240px] items-center gap-1 rounded border border-hairline bg-subtle px-1.5 py-px font-mono-code text-[12px]/5 text-primary select-none"
+        className="inline-flex max-w-[240px] items-center gap-1 rounded border border-hairline bg-subtle px-1.5 py-0 font-mono-code text-[12px]/5 text-primary select-none"
       >
         <Icon className="size-3 shrink-0 text-secondary" aria-hidden="true" />
         <span className="truncate">{kind === "skill" ? `$${label}` : label}</span>
@@ -359,38 +374,89 @@ const ComposerChipExtension = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(ComposerChipNodeView);
+    return ReactNodeViewRenderer(ComposerChipNodeView, {
+      stopEvent: ({ event }) => {
+        // Default NodeView.stopEvent only checks target.tagName, letting clicks on inner spans/icons leak to ProseMirror.
+        if (event.type.startsWith("drag") || event.type === "drop") return false;
+        const target = event.target;
+        if (target instanceof Element && target.closest("button, input, select, textarea")) return true;
+        if (target instanceof HTMLElement && target.isContentEditable) return true;
+        if (event.type === "copy" || event.type === "paste" || event.type === "cut" || event.type === "mousedown") {
+          return false;
+        }
+        return true;
+      },
+    });
   },
 
-  addKeyboardShortcuts() {
-    return {
-      Backspace: () => {
-        const { state } = this.editor;
-        const { selection } = state;
-        if (!selection.empty) return false;
-        const { $from } = selection;
-        const before = $from.nodeBefore;
-        if (before?.type.name === this.name) {
-          return this.editor.commands.deleteRange({
-            from: $from.pos - before.nodeSize,
-            to: $from.pos,
-          });
-        }
-        // Delete trailing single space + preceding chip in one Backspace press.
-        if (before?.isText && before.text === " ") {
-          const prevPos = $from.pos - 1;
-          const resolved = state.doc.resolve(prevPos);
-          const chip = resolved.nodeBefore;
-          if (chip?.type.name === this.name) {
-            return this.editor.commands.deleteRange({
-              from: prevPos - chip.nodeSize,
-              to: $from.pos,
-            });
-          }
-        }
-        return false;
-      },
-    };
+  addProseMirrorPlugins() {
+    const nodeName = this.name;
+    return [
+      new Plugin({
+        key: composerChipKeyboardKey,
+        props: {
+          handleKeyDown: (view, event) => {
+            if (event.key !== "Backspace") return false;
+            if (view.composing || event.isComposing || event.keyCode === 229) return false;
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+            if (!view.editable) return false;
+
+            const { state } = view;
+            const { selection } = state;
+            const twoStep = twoStepBackspaceViews.get(view) === true;
+
+            if (!selection.empty) {
+              if (twoStep && selection instanceof NodeSelection && selection.node.type.name === nodeName) {
+                view.dispatch(closeHistory(state.tr.deleteSelection()).scrollIntoView());
+                view.dispatch(closeHistory(view.state.tr));
+                return true;
+              }
+              if (twoStep) {
+                let hasChip = false;
+                state.doc.nodesBetween(selection.from, selection.to, node => {
+                  if (node.type.name === nodeName) hasChip = true;
+                });
+                if (hasChip) {
+                  view.dispatch(closeHistory(state.tr.deleteSelection()).scrollIntoView());
+                  view.dispatch(closeHistory(view.state.tr));
+                  return true;
+                }
+              }
+              return false;
+            }
+
+            const { $from } = selection;
+            const before = $from.nodeBefore;
+
+            if (twoStep) {
+              if (before?.type.name === nodeName) {
+                const chipPos = $from.pos - before.nodeSize;
+                view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, chipPos)).scrollIntoView());
+                return true;
+              }
+              // Let a trailing space inserted after a chip be deleted alone instead of deleting the chip.
+              return false;
+            }
+
+            if (before?.type.name === nodeName) {
+              view.dispatch(state.tr.delete($from.pos - before.nodeSize, $from.pos).scrollIntoView());
+              return true;
+            }
+            // Delete trailing single space + preceding chip in one Backspace press for legacy callers.
+            if (before?.isText && before.text === " ") {
+              const prevPos = $from.pos - 1;
+              const resolved = state.doc.resolve(prevPos);
+              const chip = resolved.nodeBefore;
+              if (chip?.type.name === nodeName) {
+                view.dispatch(state.tr.delete(prevPos - chip.nodeSize, $from.pos).scrollIntoView());
+                return true;
+              }
+            }
+            return false;
+          },
+        },
+      }),
+    ];
   },
 });
 

@@ -457,6 +457,7 @@ export function useConversationController({ model, actions, stream }: {
       const message = {
         ...optimisticMessage(command.commandId, command.prompt),
         attachments: command.attachments,
+        ...(command.promptFragments?.length && { promptFragments: command.promptFragments }),
         ...(optimisticMentions.length > 0 && { executionMentions: optimisticMentions }),
       };
       if (!saveBeforeSend(() => updateThreadInput(id, input => ({ ...input,
@@ -476,7 +477,8 @@ export function useConversationController({ model, actions, stream }: {
           if (runId && entrance) entries.set("user:" + runId, entrance);
           const latest = getView(id);
           commitAcceptedSend(id, { commandId: command.commandId, inputId: result.receipt.inputId, deliveryMode: command.deliveryMode,
-            runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions });
+            runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions,
+            promptFragments: command.promptFragments });
         } else {
           updateThreadInput(id, input => withoutCommand(recoverSubmission(input, command, true)));
           setFailure({ kind: "sendCommandConflict" });

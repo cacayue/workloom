@@ -11,7 +11,10 @@ import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
   ACTIVE_RUN_STATUSES,
-  delegationPermissions, threadChangeSchema,
+  delegationPermissions,
+  formatPromptFragmentsText,
+  serializePromptFragments,
+  threadChangeSchema,
   type Run,
   type ThreadChange,
   type ThreadSummary,
@@ -360,14 +363,23 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const outline = window && db.select({
         runId: runs.id, createdAt: runs.createdAt,
         status: sql<"running" | "completed">`case when ${runs.finishedAt} is null then 'running' else 'completed' end`,
-        promptSummary: sql<string>`coalesce(substr(ltrim(${threadInputs.prompt}), 1, 50), '')`,
+        prompt: threadInputs.prompt,
+        sourceKind: threadInputs.sourceKind,
+        promptFragmentsJson: threadInputs.promptFragmentsJson,
         answerSnippet: sql<string>`coalesce((select substr(ltrim(m.body), 1, 90) from ${conversationMessages} m
           join ${attempts} a on a.id = m.attempt_id where a.run_id = ${runs.id} and m.kind = 'answer'
           and m.integrity = 'confirmed' order by m.order_seq desc limit 1), '')`,
         steps: sql<number>`(select count(*) from ${conversationTools} t join ${attempts} a on a.id = t.attempt_id
           where a.run_id = ${runs.id})`.mapWith(Number),
       }).from(runs).leftJoin(threadInputs, eq(threadInputs.id, runs.inputId))
-        .where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, sql`${runs}.rowid`).all();
+        .where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, sql`${runs}.rowid`).all()
+        .map(({ prompt, sourceKind, promptFragmentsJson, ...item }) => {
+          const raw = prompt ?? "";
+          const exact = sourceKind === "user" && promptFragmentsJson?.length && serializePromptFragments(promptFragmentsJson) === raw
+            ? formatPromptFragmentsText(promptFragmentsJson)
+            : raw;
+          return { ...item, promptSummary: [...exact.trimStart()].slice(0, 50).join("") };
+        });
       const limit = Math.min(window?.limit ?? 100, 100);
       const offset = outline ? Math.min(outline.length, window?.offset ?? Math.max(0, outline.length - limit)) : 0;
       const ids = outline?.slice(offset, offset + limit).map(item => item.runId);

@@ -6,7 +6,7 @@ import { MemberDecisions, type DecisionProps } from "./member-decisions";
 import { queuedInputs } from "@/features/thread/queue-actions";
 import { currentRequests } from "@/features/thread/use-conversation-controller";
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
-import { type ComponentProps, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { type ComponentProps, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
@@ -22,6 +22,7 @@ import {
 } from "@/features/thread/composer-ergonomics";
 import type { ComposerFileCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 import { DelegationContext } from "@/features/thread/delegation-context";
+import { LegacyComposerMode } from "@/features/thread/inline-reference-chip";
 import type { MemberView } from "@/features/thread/delegation-member";
 import { TeamPicker } from "./team-picker";
 import { defaultCrew, useThreadSettings } from "@/features/thread/thread-settings";
@@ -48,6 +49,7 @@ import {
 
 export function ManagedConversation(props: Omit<ComponentProps<typeof Conversation>, "stream">) {
   const { threadId, draftId, active, providers, projectList } = props.model;
+  const legacyComposer = useContext(LegacyComposerMode);
   const client = useQueryClient();
   const stream = useThreadStream(threadId, active);
   const restricted = useRightPanelStore(state => (threadId && state.restrictedReads[threadId]) || noRestrictedReads);
@@ -492,7 +494,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           crewMix={ctx.crewMix}
           onCrewMixChange={next => {
             if (next.selectedPresetIds.length === 0 && ctx.crewMix.selectedPresetIds.length > 0) {
-              const updated = replaceCrewExecutionChips(ctx.chipDoc, ctx.prompt, mixRemovalKeys(ctx.crewMix), []);
+              const updated = replaceCrewExecutionChips(ctx.chipDoc, ctx.prompt, mixRemovalKeys(ctx.crewMix), [], { trailingSpace: legacyComposer });
               ctx.setPrompt(updated.text, updated.doc);
             }
             ctx.setCrewMix(next);
@@ -522,8 +524,8 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
                 ...(p.unavailableReason && { reason: p.unavailableReason }),
               }));
             const updated = meta?.fromCrew
-              ? replaceCrewExecutionChips(ctx.chipDoc, ctx.prompt, mixRemovalKeys(meta.previousMix ?? ctx.crewMix), chips)
-              : appendExecutionMentionChips(ctx.chipDoc, ctx.prompt, chips);
+              ? replaceCrewExecutionChips(ctx.chipDoc, ctx.prompt, mixRemovalKeys(meta.previousMix ?? ctx.crewMix), chips, { trailingSpace: legacyComposer })
+              : appendExecutionMentionChips(ctx.chipDoc, ctx.prompt, chips, { trailingSpace: legacyComposer });
             ctx.setPrompt(updated.text, updated.doc);
           }}
         />

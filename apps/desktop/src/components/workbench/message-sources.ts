@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
+import { formatPromptFragmentsText, resolveExactPromptFragments } from "@/features/thread/composer-review";
 import { historyOwner } from "@/features/thread/history-owner";
 
 export type MessageSource = { id: string; projectId: string | null; project: string; title: string };
@@ -12,6 +13,17 @@ async function readRounds(source: MessageSource, signal: AbortSignal) {
   const resolve = historyOwner(snapshot.attempts);
   const rounds = new Map<string, Message[]>();
   const branched = snapshot.systemMarkers?.some(e => e.marker.markerKind === "branchOrigin");
+  const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
+  const runsById = new Map(snapshot.runs.map(run => [run.id, run]));
+  const inputForTurnMessage = (runId: string | undefined, messageId: string) => {
+    if (!runId) return undefined;
+    const candidate = inputs.get(messageId);
+    const run = runsById.get(runId);
+    if (!candidate || !run || candidate.sourceKind !== "user") return undefined;
+    if (run.inputId === candidate.id) return candidate;
+    if (candidate.deliveryMode === "steer" && candidate.status === "dispatched" && candidate.targetRunId === run.id) return candidate;
+    return undefined;
+  };
   let incomplete = false;
   for (const entry of snapshot.history ?? []) {
     if (entry.status !== "available") { incomplete = true; continue; }
@@ -20,16 +32,19 @@ async function readRounds(source: MessageSource, signal: AbortSignal) {
       if (!run && branched) continue;
       const key = run ?? JSON.stringify([entry.binding.instanceId, entry.binding.providerThreadId, message.providerTurnId]);
       const messages = rounds.get(key) ?? [];
-      messages.push({ role: message.role, messageId: message.messageId, text: message.text });
+      const fragments = message.role === "user"
+        ? resolveExactPromptFragments(inputForTurnMessage(run, message.messageId), message.text, message.source === "external")
+        : undefined;
+      messages.push({ role: message.role, messageId: message.messageId, text: fragments ? formatPromptFragmentsText(fragments) : message.text });
       rounds.set(key, messages);
     }
   }
-  const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
   for (const run of snapshot.runs) {
     const input = inputs.get(run.inputId);
     const messages = rounds.get(run.id) ?? [];
     if (input?.sourceKind === "user" && !messages.some(message => message.role === "user")) {
-      messages.unshift({ role: "user", messageId: input.id, text: input.prompt });
+      const fragments = resolveExactPromptFragments(input, input.prompt);
+      messages.unshift({ role: "user", messageId: input.id, text: fragments ? formatPromptFragmentsText(fragments) : input.prompt });
       rounds.set(run.id, messages);
     }
   }

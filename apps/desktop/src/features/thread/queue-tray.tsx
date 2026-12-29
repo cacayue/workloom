@@ -13,12 +13,14 @@ import type {
   ContinuationMeta,
   ErrorInfo,
   InputSourceKind,
+  PromptFragment,
   QueuePauseReason,
   QueueState,
 } from "@workloom/contracts";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { formatPromptFragmentsText, resolveExactPromptFragments } from "./composer-review";
 import { formatPreflightError } from "./thread-failure";
 import { canReviseQueued } from "./queue-actions";
 import { cn } from "@/lib/cn";
@@ -26,6 +28,7 @@ import { cn } from "@/lib/cn";
 export interface QueueTrayItem {
   readonly id: string;
   readonly prompt: string;
+  readonly promptFragments?: readonly PromptFragment[] | undefined;
   readonly steerDisabledReason?: string;
   readonly needsModel?: boolean;
   readonly sourceKind: InputSourceKind;
@@ -255,6 +258,8 @@ export function QueueTray({
             const isHeadError = isPreflightFailed && index === 0;
             const isFirst = index === 0;
             const isLast = index === items.length - 1;
+            const fragments = resolveExactPromptFragments(item, item.prompt);
+            const displayPrompt = fragments ? formatPromptFragmentsText(fragments) : item.prompt;
             const visibleDiffs = item.configDiffLabels?.slice(0, 2) ?? [];
             const extraDiffCount = Math.max(0, (item.configDiffLabels?.length ?? 0) - visibleDiffs.length);
 
@@ -273,8 +278,8 @@ export function QueueTray({
                     <span className="shrink-0 font-medium text-amber">
                       {t("queueEditingInComposer")}
                     </span>
-                    <span className="hidden min-w-0 truncate text-secondary sm:inline" title={item.prompt}>
-                      · {item.prompt}
+                    <span className="hidden min-w-0 truncate text-secondary sm:inline" title={displayPrompt}>
+                      · {displayPrompt}
                     </span>
                   </div>
                   <Button
@@ -310,8 +315,8 @@ export function QueueTray({
                   )}
                   {unknownSteer && item.sourceKind === "user" && (uncertain || item.targetRunId == null) &&
                     <Badge tone={uncertain ? "amber" : "neutral"}>{t(uncertain ? "queueUnconfirmedSteer" : "queueEnqueued")}</Badge>}
-                  <span className="min-w-0 flex-1 truncate text-primary" title={item.prompt}>
-                    {item.prompt}
+                  <span className="min-w-0 flex-1 truncate text-primary" title={displayPrompt}>
+                    {displayPrompt}
                   </span>
                   {item.attachmentCount != null && item.attachmentCount > 0 && (
                     <span

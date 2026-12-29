@@ -1,4 +1,4 @@
-import { deriveThreadTitle, parseThreadPaste, serializePromptFragments, threadMarkdown, type PromptFragment } from "@workloom/contracts";
+import { deriveRawThreadTitle, deriveThreadTitle, parseThreadPaste, serializePromptFragments, threadMarkdown, type PromptFragment } from "@workloom/contracts";
 import { and, eq, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { appendThreadEvent } from "./thread-events.ts";
 import type { WriteTxDb } from "../sqlite.ts";
@@ -25,10 +25,13 @@ export function removeDerivedRecords(tx: WriteTxDb, ids: string[]) {
         : deleted.has(part.threadId) ? removed : threadMarkdown(part)).join("");
     if (prompt === input.prompt && mentions?.length === input.executionMentionsJson?.length) continue;
     changed.add(input.threadId);
-    // Older excerpts include the Markdown link. Scrub either exact derivative.
+    // Older excerpts include the Markdown link or unrefined leading tokens. Scrub any exact derivative.
     const title = deriveThreadTitle(prompt, fragments);
-    const oldTitles = [deriveThreadTitle(input.prompt), deriveThreadTitle(input.prompt, input.promptFragmentsJson ?? undefined)]
-      .filter(old => old !== title);
+    const oldTitles = Array.from(new Set([
+      deriveThreadTitle(input.prompt),
+      deriveRawThreadTitle(input.prompt, input.promptFragmentsJson ?? undefined),
+      deriveThreadTitle(input.prompt, input.promptFragmentsJson ?? undefined),
+    ])).filter(old => old !== title);
     if (oldTitles.length) {
       tx.update(threads).set({ title }).where(and(eq(threads.id, input.threadId), inArray(threads.title, oldTitles))).run();
       tx.update(threadEvents).set({ payloadJson: sql`json_set(${threadEvents.payloadJson}, '$.thread.title', ${title})` })

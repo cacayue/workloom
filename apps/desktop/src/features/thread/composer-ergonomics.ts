@@ -1,4 +1,5 @@
 import type { Editor, JSONContent } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import type { EditorView } from "@tiptap/pm/view";
 import {
   delegationTargetSchema,
@@ -56,11 +57,17 @@ export function insertComposerChip(editor: Editor, trigger: ComposerTriggerMatch
     skillPath?: string | undefined;
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
-  }) {
-  editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).insertContent([
-    { type: "composerChip", attrs },
-    { type: "text", text: " " },
-  ]).run();
+  },
+  options?: { readonly trailingSpace?: boolean | undefined }) {
+  const content: JSONContent[] = [{ type: "composerChip", attrs }];
+  if (options?.trailingSpace !== false) content.push({ type: "text", text: " " });
+  editor.chain().focus()
+    .command(({ tr }) => { closeHistory(tr); return true; })
+    .deleteRange({ from: trigger.from, to: trigger.to })
+    .insertContent(content)
+    .run();
+  // Separate a follow-up edit (typing, Backspace, paste) from chip insertion.
+  editor.view.dispatch(closeHistory(editor.state.tr));
 }
 
 export function extractPromptFragments(doc?: JSONContent): PromptFragment[] {
@@ -150,8 +157,10 @@ export function appendExecutionMentionChips(
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
   }[],
+  options?: { readonly trailingSpace?: boolean | undefined },
 ): { text: string; doc: JSONContent | undefined } {
   if (!chips.length) return { text, doc };
+  const trailingSpace = options?.trailingSpace !== false;
   const baseBlocks: JSONContent[] = doc?.content?.length
     ? structuredClone(doc.content)
     : text.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] }));
@@ -165,7 +174,8 @@ export function appendExecutionMentionChips(
   const appended: JSONContent[] = [];
   for (const chip of chips) {
     if (existingKeys.has(`${chip.kind}:${chip.value}`)) continue;
-    appended.push({ type: "composerChip", attrs: { status: "active", ...chip } }, { type: "text", text: " " });
+    appended.push({ type: "composerChip", attrs: { status: "active", ...chip } });
+    if (trailingSpace) appended.push({ type: "text", text: " " });
   }
   if (!appended.length) return { text, doc };
   baseBlocks[0] = { ...first, content: [...appended, ...existing] };
@@ -253,7 +263,9 @@ export function replaceCrewExecutionChips(
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
   }[],
+  options?: { readonly trailingSpace?: boolean | undefined },
 ): { text: string; doc: JSONContent | undefined } {
+  const trailingSpace = options?.trailingSpace !== false;
   let currentDoc = doc;
   let currentText = text;
   if (removeKeys.size > 0 && currentDoc?.content?.length) {
@@ -268,7 +280,7 @@ export function replaceCrewExecutionChips(
           typeof node.attrs?.value === "string" &&
           removeKeys.has(`${node.attrs.kind}:${node.attrs.value}`)
         ) {
-          if (content[i + 1]?.type === "text" && content[i + 1]?.text === " ") i++;
+          if (trailingSpace && content[i + 1]?.type === "text" && content[i + 1]?.text === " ") i++;
           continue;
         }
         filtered.push(node);
@@ -280,7 +292,7 @@ export function replaceCrewExecutionChips(
     currentText = serializeComposerDocText(prunedDoc);
     currentDoc = hasChips ? prunedDoc : undefined;
   }
-  return appendExecutionMentionChips(currentDoc, currentText, chips);
+  return appendExecutionMentionChips(currentDoc, currentText, chips, options);
 }
 
 export function removeExecutionMentionChip(

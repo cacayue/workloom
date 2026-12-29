@@ -1,4 +1,4 @@
-import { deriveThreadTitle, parseThreadPaste } from "@workloom/contracts";
+import { deriveRawThreadTitle, parseThreadPaste } from "@workloom/contracts";
 import { z } from "zod";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { SendCommandStore } from "../shared/ports/runtime-stores.ts";
@@ -31,7 +31,7 @@ export function createThreadTitles(store: SendCommandStore, composer: (typeof Pr
       failure = "invalid_response";
       const { title } = reply.parse(JSON.parse(output));
       const generated = new Set(issueNumbers(title));
-      const excerpt = deriveThreadTitle(prompt, promptFragments);
+      const excerpt = deriveRawThreadTitle(prompt, promptFragments);
       if (!signal.aborted && issueNumbers(excerpt).every(number => generated.has(number))) {
         failure = "write_failed";
         store.applyGeneratedTitle(inputId, prompt, title, now());

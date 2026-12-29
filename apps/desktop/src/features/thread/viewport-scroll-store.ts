@@ -1,5 +1,6 @@
 import { isActiveRunStatus } from "./run-activity";
 import { clearReadingSelection } from "./reading-selection";
+import { formatPromptFragmentsText, resolveExactPromptFragments } from "./composer-review";
 import { historyOwner } from "./history-owner";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -334,7 +335,7 @@ export function useReadingViewport(
 export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined, live: ThreadLiveSnapshot | null) {
   const turns = useMemo(() => {
     if (!snapshot) return [];
-    const prompts = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
+    const inputs = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input]));
     const resolve = historyOwner(snapshot.attempts);
     const echoes = new Map<string, string>();
     const answers = new Map<string, string>();
@@ -347,11 +348,16 @@ export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined
         else if (!echoes.has(runId)) echoes.set(runId, message.text);
       }
     }
-    const loaded = snapshot.runs.map((run, index) => ({
-      runId: run.id, index: (snapshot.runsOffset ?? 0) + index + 1, status: isActiveRunStatus(run.status) ? "running" as const : "completed" as const,
-      promptSummary: (prompts.get(run.inputId) ?? echoes.get(run.id))?.trimStart().slice(0, 100).split(/[。！？!?\n]/u, 1)[0] || run.id,
-      answerSnippet: answers.get(run.id)?.trimStart().slice(0, 180) ?? "",
-    }));
+    const loaded = snapshot.runs.map((run, index) => {
+      const input = inputs.get(run.inputId);
+      const fragments = input ? resolveExactPromptFragments(input, input.prompt) : undefined;
+      const prompt = fragments ? formatPromptFragmentsText(fragments) : (input?.prompt ?? echoes.get(run.id));
+      return {
+        runId: run.id, index: (snapshot.runsOffset ?? 0) + index + 1, status: isActiveRunStatus(run.status) ? "running" as const : "completed" as const,
+        promptSummary: prompt?.trimStart().slice(0, 100).split(/[。！？!?\n]/u, 1)[0] || run.id,
+        answerSnippet: answers.get(run.id)?.trimStart().slice(0, 180) ?? "",
+      };
+    });
     if (!snapshot.outline) return loaded;
     const items = new Map(snapshot.outline.map((item, i) => [item.runId, { runId: item.runId, index: i + 1, status: item.status, promptSummary: item.promptSummary || item.runId, answerSnippet: item.answerSnippet }]));
     return [...items.values()].map(item => loaded.find(r => r.runId === item.runId) ?? item)

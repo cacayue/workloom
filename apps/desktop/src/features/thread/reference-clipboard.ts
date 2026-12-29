@@ -1,4 +1,7 @@
-import type { JSONContent } from "@tiptap/core";
+import { getTextBetween, getTextSerializersFromSchema, type JSONContent } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import { Slice, type Schema } from "@tiptap/pm/model";
+import type { EditorView } from "@tiptap/pm/view";
 import {
   executionTargetKey,
   extractThreadRefsFromFragments,
@@ -14,8 +17,177 @@ import {
 import { extractPromptFragments } from "./composer-ergonomics";
 
 const webMime = "web " + THREAD_CONTEXT_MIME;
+const INTERNAL_COPY_MIME = "application/x-workloom-internal-copy";
+const INTERNAL_COPY_TTL_MS = 5 * 60 * 1000;
+
+interface InternalComposerCopyRecord {
+  readonly token: string;
+  readonly slice: Slice;
+  readonly expiresAt: number;
+  readonly timerId: ReturnType<typeof setTimeout>;
+}
+
+// Ephemeral same-window proof: keeps one immutable PM Slice + nonce, never EditorView, raw text copy, or persistence.
+let lastInternalCopy: InternalComposerCopyRecord | null = null;
+
+function clearInternalComposerCopy() {
+  if (lastInternalCopy) {
+    clearTimeout(lastInternalCopy.timerId);
+    lastInternalCopy = null;
+  }
+}
+
+function setInternalComposerCopy(token: string, slice: Slice) {
+  clearInternalComposerCopy();
+  const timerId = setTimeout(clearInternalComposerCopy, INTERNAL_COPY_TTL_MS);
+  lastInternalCopy = {
+    token,
+    slice,
+    expiresAt: Date.now() + INTERNAL_COPY_TTL_MS,
+    timerId,
+  };
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", clearInternalComposerCopy);
+  window.addEventListener("beforeunload", clearInternalComposerCopy);
+}
+
+function makeCopyToken(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
+function sliceContainsChip(slice: Slice): boolean {
+  let found = false;
+  slice.content.descendants(node => {
+    if (found) return false;
+    if (node.type.name === "composerChip") {
+      found = true;
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
+function resolveSliceForSchema(slice: Slice, schema: Schema): Slice | null {
+  const firstChild = slice.content.firstChild;
+  if (!firstChild) return null;
+  if (firstChild.type.schema === schema) return slice;
+  try {
+    return Slice.fromJSON(schema, slice.toJSON());
+  } catch {
+    return null;
+  }
+}
+
+function slicePlainText(slice: Slice, schema: Schema): string | null {
+  const firstChild = slice.content.firstChild;
+  if (!firstChild) return null;
+  const wrapper = firstChild.isBlock
+    ? schema.topNodeType.create(null, slice.content)
+    : schema.nodes.paragraph?.create(null, slice.content);
+  if (!wrapper) return null;
+  return getTextBetween(wrapper, { from: 0, to: wrapper.content.size }, {
+    textSerializers: getTextSerializersFromSchema(schema),
+  });
+}
+
+export function handleInternalComposerCopy(view: EditorView, event: ClipboardEvent): boolean {
+  const isCut = event.type === "cut";
+  if (isCut && !view.editable) return false;
+  const { selection } = view.state;
+  if (selection.empty) return false;
+  const rawSlice = selection.content();
+  if (!sliceContainsChip(rawSlice)) {
+    clearInternalComposerCopy();
+    return false;
+  }
+  const data = event.clipboardData;
+  if (!data) {
+    clearInternalComposerCopy();
+    return false;
+  }
+  const { text, slice: copiedSlice } = view.serializeForClipboard(rawSlice);
+  if (!sliceContainsChip(copiedSlice)) {
+    clearInternalComposerCopy();
+    return false;
+  }
+  const token = makeCopyToken();
+  event.preventDefault();
+  try {
+    data.clearData();
+  } catch {
+    // Still attempt to write readable plain text even if clearing fails.
+  }
+  let plainWritten = false;
+  try {
+    data.setData("text/plain", text);
+    plainWritten = data.types.includes("text/plain");
+  } catch {
+    plainWritten = false;
+  }
+  let customWritten = false;
+  if (plainWritten) {
+    try {
+      data.setData(INTERNAL_COPY_MIME, token);
+      customWritten = data.types.includes(INTERNAL_COPY_MIME);
+    } catch {
+      customWritten = false;
+    }
+  }
+  if (plainWritten && customWritten) {
+    setInternalComposerCopy(token, copiedSlice);
+  } else {
+    clearInternalComposerCopy();
+  }
+  // Keep the selection intact on cut unless both plain text and token were safely written.
+  if (isCut && plainWritten && customWritten) {
+    view.dispatch(closeHistory(view.state.tr.deleteSelection()).scrollIntoView().setMeta("uiEvent", "cut"));
+    view.dispatch(closeHistory(view.state.tr));
+  }
+  return true;
+}
+
+export function pasteInternalComposerSlice(view: EditorView, data: DataTransfer): boolean {
+  if (!view.editable) return false;
+  const record = lastInternalCopy;
+  if (!record) return false;
+  if (Date.now() >= record.expiresAt) {
+    clearInternalComposerCopy();
+    return false;
+  }
+  const token = data.getData(INTERNAL_COPY_MIME);
+  if (!token || token !== record.token) return false;
+  if (data.files.length > 0) return false;
+  const plain = data.getData("text/plain");
+  if (!plain) return false;
+  const targetSlice = resolveSliceForSchema(record.slice, view.state.schema);
+  if (!targetSlice) return false;
+  const expectedPlain = slicePlainText(targetSlice, view.state.schema);
+  if (expectedPlain === null || normalizeLineEndings(plain) !== normalizeLineEndings(expectedPlain)) return false;
+
+  const singleNode =
+    targetSlice.openStart === 0 && targetSlice.openEnd === 0 && targetSlice.content.childCount === 1
+      ? targetSlice.content.firstChild
+      : null;
+  const tr = singleNode
+    ? view.state.tr.replaceSelectionWith(singleNode, false)
+    : view.state.tr.replaceSelection(targetSlice);
+  view.dispatch(closeHistory(tr).scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
+  view.dispatch(closeHistory(view.state.tr));
+  return true;
+}
 
 export async function copyThreadReference({ id: threadId, title, projectId }: Pick<ThreadSummary, "id" | "title" | "projectId">, projectName?: string) {
+  clearInternalComposerCopy();
   if (projectName) title = projectName + " · " + title;
   const record = { kind: "thread", threadId, title, projectId };
   const text = threadMarkdown(record);

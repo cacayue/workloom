@@ -39,6 +39,8 @@ import type {
   ComposerPresetMentionCandidate,
   ComposerSkillCandidate,
 } from "./composer-trigger";
+import { LegacyComposerMode } from "./inline-reference-chip";
+import { ReferenceScope } from "./reference-scope";
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
@@ -467,6 +469,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
     selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, doc: chipDoc,
     // A repaired checkout may have the same path, branch and HEAD. Suspend the probe until it returns.
     cwd: workspaceInvalid ? undefined : cwd,
+    workspaceInvalid,
     checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
     isolated: !!branchControl?.isolateInWorktree,
   });
@@ -535,8 +538,14 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
 
   const recoveryShown = !!recovery && (workspaceInvalid || keepWorkspaceRecovery || target.workspaceFailed);
   const sameWorkspaceFailure = (workspaceInvalid && !target.failed) || target.workspaceFailed;
-  const visibleReasons = sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed) ? target.referenceReasons : target.reasons;
-  const visibleReadFailure = target.failed && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));
+  const inlineActive = !useContext(LegacyComposerMode);
+  const visibleReadFailure = (target.failed || target.paused) && !(sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed));
+  const bannerReasons = sameWorkspaceFailure && (recoveryShown || workspaceInvalid || unconfirmed)
+    ? target.referenceReasons
+    : inlineActive && target.fileStatus === "ready" && !visibleReadFailure && !sameWorkspaceFailure
+      ? [...target.workspaceReasons, ...target.readFailureReasons, ...target.uncoveredFileReasons, ...target.skillReasons, ...target.referenceReasons]
+      : target.reasons;
+  const referenceScopeKey = JSON.stringify([project?.id ?? "", thread?.worktreeId ?? null, cwd ?? "", historyKey ?? ""]);
   const primary = action(invert, undefined, !!blockedReason);
   const keepPrimary = primary.mode === "stop" || primary.mode === "stop_cooldown" || (!!blockedReason && primary.mode === "queued");
   const primaryControl = runControl?.mode === primary.mode ? runControl : undefined;
@@ -546,9 +555,9 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
-      {(visibleReasons.length > 0 || visibleReadFailure) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
-        {visibleReasons.join(" · ") || t("targetUnavailable")}
-        {visibleReadFailure && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
+      {(bannerReasons.length > 0 || visibleReadFailure) && <p role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
+        <span className="min-w-0 break-words">{bannerReasons.join(" · ") || t("targetUnavailable")}</span>
+        {visibleReadFailure && <Button size="xs" variant="outline" disabled={target.retrying} onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
       </p>}
       {recoveryShown && <div id={issueId} className="mb-2">{recovery}</div>}
       {/* Focus refetch clears the error while the native picker returns. Keep its owner mounted. */}
@@ -563,6 +572,19 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
         }) : t("permissionUnavailable")}</output>
       )}
       {execution?.headerLead}
+      <ReferenceScope.Provider value={inlineActive ? {
+        enabled: true,
+        status: target.validationStatus,
+        fileStatus: target.fileStatus,
+        invalidFiles: target.invalidFiles,
+        invalidSkillKeys: target.invalidSkillKeys,
+        projectId: project?.id,
+        slot: thread?.worktreeId,
+        cwd,
+        scopeKey: referenceScopeKey,
+        retrying: target.retrying,
+        onRetry: () => { void target.retry(); },
+      } : null}>
       <UnifiedComposer
         configure={configure}
         teamPicker={execution?.teamPicker}
@@ -608,6 +630,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           providerState: providersLoading ? "pending" : retryProviders ? "failed" : undefined,
         }}
       />
+      </ReferenceScope.Provider>
       {execution?.renderPortal?.({
         skills: target.skills,
         files: presetFiles.data?.items ?? [],
@@ -629,7 +652,7 @@ export interface UnifiedComposerTeamTrigger {
 
 export function UnifiedComposer({ editor, picker, primary, context, delivery, team, teamPicker, configure, inputFeedback }: {
   configure?: () => void;
-  editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft">;
+  editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft" | "compact" | "inlineReferences">;
   picker: ComponentProps<typeof ModelPicker>;
   primary: ComposerPrimaryActionProps;
   context: ComposerContextStripProps;
@@ -639,6 +662,7 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
   inputFeedback?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
+  const legacyComposer = useContext(LegacyComposerMode);
   const editorDomRef = useRef<ComposerFocusHandle | null>(null);
   const resolvedEditorRef = editor.editorRef ?? editorDomRef;
   const resolvedReturnFocusTarget = picker.returnFocusTarget ?? (() => resolvedEditorRef.current);
@@ -684,6 +708,8 @@ export function UnifiedComposer({ editor, picker, primary, context, delivery, te
         resolvedEditorRef.current?.focus();
       }} />}
     <TiptapComposer {...editor}
+      compact
+      inlineReferences={!legacyComposer}
       editorRef={resolvedEditorRef}
       footerLeft={<>{teamPicker ?? teamButton}{inputFeedback}</>}
       footerRight={<>{delivery}{setup ? <ProviderSetup
