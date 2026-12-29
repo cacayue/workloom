@@ -22,6 +22,9 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
   return attempt.native.kind === "unobserved" ? "unknown" : "delivered";
 }
 
+export const visibleInput = sql`not exists (select 1 from runs r where r.thread_id = ${inputs.threadId}
+  and r.rewound_at is not null and (r.input_id = ${inputs.id} or r.id = ${inputs.targetRunId}))`;
+
 function inputReadFilter(threadId: string, options?: ThreadHistoryReadOptions) {
   const cutoff = options?.maxEventRowId !== undefined
     ? sql`${inputs.id} in (
@@ -34,7 +37,7 @@ function inputReadFilter(threadId: string, options?: ThreadHistoryReadOptions) {
   const excludeDelegation = options?.excludeDelegationResults
     ? ne(inputs.sourceKind, "delegation_result")
     : undefined;
-  return and(cutoff, excludeDelegation);
+  return and(visibleInput, cutoff, excludeDelegation);
 }
 
 function readAnchors(db: SqliteDb, threadId: string) {
@@ -247,11 +250,11 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const rawInputs = db.select({ rowid: ordinal, row: getColumns(inputs) })
         .from(inputs)
-        .where(eq(inputs.threadId, threadId))
+        .where(and(eq(inputs.threadId, threadId), visibleInput))
         .orderBy(ordinal)
         .all();
       const inputModels = rawInputs.map(entry => toThreadInput(entry.row));
-      const runRows = db.select({ id: runs.id }).from(runs).where(eq(runs.threadId, threadId)).all();
+      const runRows = db.select({ id: runs.id }).from(runs).where(and(eq(runs.threadId, threadId), sql`${runs.rewoundAt} is null`)).all();
       const runIds = runRows.map(run => run.id);
       const tasks = inputModels.length ? historyTasks(db, threadId, inputModels, runIds) : { instruction: new Map(), byId: new Map() };
 

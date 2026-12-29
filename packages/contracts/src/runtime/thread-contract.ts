@@ -139,6 +139,11 @@ const changesInput = z.object({ params, query: z.object({
   afterSeq: decimal(0, Number.MAX_SAFE_INTEGER).exactOptional(),
   limit,
 }) });
+const rewindInput = z.object({ params: params.extend({ runId: nonBlank }), body: z.object({
+  throughSeq: z.int().nonnegative(), mode: z.enum(["preview", "unsent", "conversation", "files"]),
+  files: z.array(z.string()).exactOptional(),
+}) });
+const rewindResult = z.object({ kind: z.enum(["blocked", "ready", "done", "files_failed"]), files: z.array(z.string()), conflict: z.boolean() });
 const forkInput = z.object({ params: params.extend({ runId: nonBlank }), body: z.object({ targetThreadId: z.uuid() }) });
 const forkResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("created"), thread: threadSummarySchema }),
@@ -273,6 +278,7 @@ export const threadsContract: {
   readonly gitDiffSummary: ThreadProcedure<z.infer<typeof diffInput>, z.infer<typeof diffSummaryResultSchema>>;
   readonly gitDiffPatch: ThreadProcedure<z.infer<typeof diffInput>, z.infer<typeof diffPatchResponseSchema>>;
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
+  readonly rewind: ThreadProcedure<z.infer<typeof rewindInput>, z.infer<typeof rewindResult>, ConflictErrors>;
   readonly forkFromRun: ThreadProcedure<z.infer<typeof forkInput>, DeepReadonly<z.infer<typeof forkResult>>, ConflictErrors>;
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
   readonly historyImport: ThreadProcedure<z.infer<typeof importInput>, HistoryImportStatus, ConflictErrors>;
@@ -309,6 +315,7 @@ export const threadsContract: {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
   gitDiffPatch: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/patch" }).input(diffInput).output(diffPatchResponseSchema),
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
+  rewind: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/rewind" }).input(rewindInput).output(rewindResult),
   forkFromRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/fork" }).input(forkInput).output(forkResult),
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
   historyImport: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/history-import" }).input(importInput).output(importStatus),

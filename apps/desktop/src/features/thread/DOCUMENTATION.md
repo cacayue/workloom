@@ -136,3 +136,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 [对话流](conversation-stream.tsx)保留各段正文和搜索锚点。[实时状态行](latest-process.tsx)在回复下方显示阶段、当前步骤或工具动作和耗时，展开可查计划和调用。新运行等待启动显示「准备中」，与等待上一轮结束的后续消息分开。停止操作由输入框提供；翻阅历史时保留返回和停止入口。
 
 展开[命令步骤](command-reading.tsx)可分别复制命令和输出，视觉折行不改变原文。只收到末尾时，复制范围也仅限末尾。错误摘要在可滚动的输出中有原文时，「定位原文」跳到最后一处匹配，并把输出框滚入正文可见区。已展开的实时输出可读到本轮结束；收起再打开时，只显示历史实际保留的详情。
+
+## 消息撤销
+
+用户消息后的 [撤销入口](thread-rewind.tsx) 复用 [V1 确认框](rewind-action.tsx)。先持久化待恢复草稿，再请求 Host；期间有新草稿则保留两份。未派发末轮不依赖模型选择，已执行轮需先核对范围。historyChanged 触发重新读取。

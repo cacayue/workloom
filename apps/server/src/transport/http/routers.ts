@@ -174,6 +174,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         limit: integerQuery(query.limit, 100),
         ...(query.afterUpdatedAt && query.afterId && { after: { updatedAt: query.afterUpdatedAt, threadId: query.afterId } }),
       }))),
+      rewind: threads.rewind.handler(({ input: { params, body } }) => runtimeResponse(() => host.rewind(params.threadId, params.runId, body))),
       forkFromRun: threads.forkFromRun.handler(({ input: { params, body } }) => runtimeResponse(() => host.forkFromRun(params.threadId, params.runId, body.targetThreadId))),
       launch: threads.launch.handler(({ input: { body }, context }) => {
         context.validated?.();

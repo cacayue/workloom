@@ -2,7 +2,7 @@ import { usageReport } from "./usage-report.ts";
 import { attemptTrace } from "./attempt-trace.ts";
 import { createHistoryImports } from "./import-store.ts";
 import { createConversationStore } from "./conversation-store.ts";
-import { createThreadHistory } from "./thread-history.ts";
+import { createThreadHistory, visibleInput } from "./thread-history.ts";
 import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
@@ -67,7 +67,7 @@ export function toRun(row: typeof runs.$inferSelect): Run {
 
 function readAttempts(db: SqliteDb, threadId: string, ids?: string[]) {
   return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
-    .where(and(eq(runs.threadId, threadId), ids && inArray(runs.id, ids)))
+    .where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt), ids && inArray(runs.id, ids)))
     .orderBy(sql`${attempts}.rowid`).all().map(({ attempt }) => rowToAttempt(attempt));
 }
 
@@ -124,7 +124,7 @@ function getReadStoreStmts(client: DatabaseSync) {
       `SELECT thread_id, id, status FROM runs WHERE thread_id = ? AND status IN ('queued', 'running')`,
     ),
     runsDescByThread: client.prepare(
-      `SELECT id, status, finished_at, error_code, error_message, first_context_json FROM runs WHERE thread_id = ? ORDER BY created_at DESC, id DESC`,
+      `SELECT id, status, finished_at, error_code, error_message, first_context_json FROM runs WHERE thread_id = ? AND rewound_at IS NULL ORDER BY created_at DESC, id DESC`,
     ),
     latestBindingByThread: client.prepare(
       `SELECT instance_id FROM thread_provider_bindings WHERE thread_id = ? ORDER BY updated_at DESC, instance_id DESC LIMIT 1`,
@@ -334,7 +334,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     // Assistant timeline entries contain IDs only; never open native sessions for a preview.
     referencePreview: id => records.blocked(id) ? null : db.select({ text: sql<string>`substr(${threadInputs.prompt}, 1, 160)` })
-      .from(threadInputs).where(and(eq(threadInputs.threadId, id), eq(threadInputs.sourceKind, "user"),
+      .from(threadInputs).where(and(eq(threadInputs.threadId, id), visibleInput, eq(threadInputs.sourceKind, "user"),
         eq(threadInputs.status, "dispatched"), isNull(threadInputs.delegationId)))
       .orderBy(desc(sql`rowid`)).limit(1).get()?.text ?? null,
     referenceSource: id => records.blocked(id) ? null : referenceSource(db, id),
@@ -372,7 +372,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         steps: sql<number>`(select count(*) from ${conversationTools} t join ${attempts} a on a.id = t.attempt_id
           where a.run_id = ${runs.id})`.mapWith(Number),
       }).from(runs).leftJoin(threadInputs, eq(threadInputs.id, runs.inputId))
-        .where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, sql`${runs}.rowid`).all()
+        .where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt))).orderBy(runs.createdAt, sql`${runs}.rowid`).all()
         .map(({ prompt, sourceKind, promptFragmentsJson, ...item }) => {
           const raw = prompt ?? "";
           const exact = sourceKind === "user" && promptFragmentsJson?.length && serializePromptFragments(promptFragmentsJson) === raw
@@ -383,17 +383,18 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const limit = Math.min(window?.limit ?? 100, 100);
       const offset = outline ? Math.min(outline.length, window?.offset ?? Math.max(0, outline.length - limit)) : 0;
       const ids = outline?.slice(offset, offset + limit).map(item => item.runId);
-      const threadRuns = db.select().from(runs).where(and(eq(runs.threadId, threadId), ids && inArray(runs.id, ids)))
+      const threadRuns = db.select().from(runs).where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt), ids && inArray(runs.id, ids)))
         .orderBy(runs.createdAt, sql`${runs}.rowid`).all().map(toRun);
-      const evidence = readAttempts(db, threadId, ids);
-      const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId, ids)).map(([id, items]) => [id, [...items.values()]]));
-      const plansByAttempt = planProjection(db, threadId, ids);
+      const visibleIds = ids ?? threadRuns.map(run => run.id);
+      const evidence = readAttempts(db, threadId, visibleIds);
+      const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId, visibleIds)).map(([id, items]) => [id, [...items.values()]]));
+      const plansByAttempt = planProjection(db, threadId, visibleIds);
       const pendingForks = db.select({ runId: forkIntents.runId, targetId: forkIntents.targetId,
         failed: sql<boolean>`${forkIntents.failure} is not null`.mapWith(Boolean) })
         .from(forkIntents).where(and(eq(forkIntents.sourceId, threadId), isNull(forkIntents.recordedAt)))
         .orderBy(sql`rowid`).all();
-      const requestDecisions = requestDecisionProjection(db, threadId, ids);
-      const requestReviews = requestReviewProjection(db, threadId, ids);
+      const requestDecisions = requestDecisionProjection(db, threadId, visibleIds);
+      const requestReviews = requestReviewProjection(db, threadId, visibleIds);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all()
         .map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }))
@@ -406,8 +407,14 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         const { marker } = JSON.parse(fact.basisJson);
         systemMarkers.push({ seq: fact.seq, marker });
       }
+      const rewound = new Set(db.select({ id: runs.id }).from(runs)
+        .where(and(eq(runs.threadId, threadId), sql`${runs.rewoundAt} is not null`)).all().map(run => run.id));
+      for (let i = systemMarkers.length - 1; i >= 0; i--) {
+        const marker = systemMarkers[i]!.marker;
+        if ("runId" in marker && marker.runId && rewound.has(marker.runId)) systemMarkers.splice(i, 1);
+      }
       systemMarkers.sort((a, b) => a.seq - b.seq);
-      const inputs = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId),
+      const inputs = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), visibleInput,
         ids && or(eq(threadInputs.status, "queued"), inArray(threadInputs.id, threadRuns.map(run => run.inputId)),
           inArray(threadInputs.targetRunId, ids))))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);

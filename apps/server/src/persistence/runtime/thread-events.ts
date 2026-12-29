@@ -9,7 +9,7 @@ import { boardAccessCursors, delegations, runs, threadClocks, threadEvents, cont
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
 export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime, basis?: NonNullable<HistoryRound["continuity"]>["basis"]) {
   if (change.kind === "runUpdated" && change.run.status === "queued" && change.run.firstContext) {
-    const previous = db.select().from(runs).where(and(eq(runs.threadId, threadId), ne(runs.id, change.run.id)))
+    const previous = db.select().from(runs).where(and(eq(runs.threadId, threadId), ne(runs.id, change.run.id), sql`${runs.rewoundAt} is null`))
       .orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
     if (previous && (!isDeepStrictEqual(previous.firstContextJson.selection, change.run.firstContext.selection)
       || !isDeepStrictEqual(previous.firstContextJson.policy, change.run.firstContext.policy))) {
