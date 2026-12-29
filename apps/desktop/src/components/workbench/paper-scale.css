@@ -24,7 +24,6 @@
   :root:has(.paper-scale) .motion-popover, :root:has(.paper-scale) .motion-backdrop, .paper-scale *, .paper-scale *::before, .paper-scale *::after { animation: none !important; transition: none !important; }
 }
 
-.paper-scale article [data-file-link] { color: var(--accent-blue); border-color: transparent; background: none; padding-inline: 0; }
 .paper-scale article [data-file-link]:focus { scroll-margin-block: 5px; outline: 2px solid var(--accent-blue); outline-offset: 2px; }
 .paper-scale article [data-i18n-preserve]:not(:where(.reply-prose > *)):has(> h3) { padding-top: 8px; }
 

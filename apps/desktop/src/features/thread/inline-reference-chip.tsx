@@ -7,7 +7,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewWrapper } from "@tiptap/react";
 import { executionTargetKey, shortestUniqueSuffixes } from "@workloom/contracts";
-import { CircleAlert, Cpu, FileText, Folder, User, Users } from "lucide-react";
+import { ReferenceIcon, referenceAppearance, referenceClass } from "@/components/ui/inline-reference";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -451,34 +451,9 @@ export function InlineReferenceChip({
 
   const showPresetUserIcon = kind === "preset" && ctx.displayMeta.presetCollidesWithCrew.has(label);
 
-  const Icon = invalid
-    ? CircleAlert
-    : isDirectory
-      ? Folder
-      : isFile
-        ? FileText
-        : kind === "crew"
-          ? Users
-          : kind === "target"
-            ? Cpu
-            : showPresetUserIcon
-              ? User
-              : null;
-
+  const { Icon, toneClass } = referenceAppearance(kind, value, showPresetUserIcon, invalid);
   const useWarningTone = invalid && (isFile || isSkill);
   const useDangerTone = invalid && isExecution;
-
-  const toneClass = useWarningTone
-    ? "bg-amber-soft text-amber hover:bg-amber-soft"
-    : useDangerTone
-      ? "bg-danger-soft text-danger hover:bg-danger-soft"
-      : kind === "crew" || kind === "preset"
-        ? "text-amber hover:bg-amber-soft"
-        : kind === "skill"
-          ? "font-mono-code text-stale hover:bg-stale-soft"
-          : kind === "target"
-            ? "text-blue hover:bg-blue-soft"
-            : "bg-active text-primary hover:bg-hover";
 
   const selectedClass = selected
     ? useWarningTone
@@ -671,7 +646,8 @@ export function InlineReferenceChip({
             if (!open && (event.key === "Enter" || event.key === " ")) captureCursor();
           }}
           className={cn(
-            "inline-flex max-w-full cursor-pointer items-baseline gap-1 rounded-sm px-1 py-0 text-[1em]/[1.45] font-medium select-none motion-interactive hover:underline focus-visible:outline-2 focus-visible:outline-offset-0",
+            referenceClass,
+            "cursor-pointer py-0 select-none motion-interactive hover:underline focus-visible:outline-2 focus-visible:outline-offset-0",
             useWarningTone
               ? "focus-visible:outline-amber"
               : useDangerTone
@@ -681,7 +657,7 @@ export function InlineReferenceChip({
             selectedClass,
           )}
         >
-          {Icon && <Icon className="size-3 shrink-0 self-center" aria-hidden="true" />}
+          <ReferenceIcon icon={Icon} />
           {split ? (
             <span data-i18n-preserve className="flex min-w-0 items-baseline">
               <span className="min-w-0 truncate">{split.head}</span>

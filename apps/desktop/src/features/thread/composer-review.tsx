@@ -6,7 +6,7 @@ import {
   serializePromptFragments,
   type PromptFragment,
 } from "@workloom/contracts";
-import { CornerDownRight, Cpu, FileText, Folder, MessageSquare, User, Users } from "lucide-react";
+import { ReferenceIcon, referenceAppearance, referenceClass } from "@/components/ui/inline-reference";
 import { cn } from "@/lib/cn";
 import { extractPromptFragments } from "./composer-ergonomics";
 import type { DraftSession } from "./draft-store";
@@ -40,37 +40,11 @@ export function RecordedReferenceChip({
   fileLabels: ReadonlyMap<string, string>;
   crewLabels: ReadonlySet<string>;
 }) {
-  const isFile = part.kind === "file";
-  const isDirectory = isFile && part.path.endsWith("/");
   const display = formatPromptFragmentLabel(part, fileLabels);
   if (!display) return null;
 
   const showPresetUserIcon = part.kind === "preset" && crewLabels.has(part.label);
-  const Icon = isDirectory
-    ? Folder
-    : isFile
-      ? FileText
-      : part.kind === "crew"
-        ? Users
-        : part.kind === "target"
-          ? Cpu
-          : part.kind === "child_thread"
-            ? CornerDownRight
-            : part.kind === "thread"
-              ? MessageSquare
-              : showPresetUserIcon
-                ? User
-                : null;
-
-  const toneClass = part.kind === "crew" || part.kind === "preset"
-    ? "bg-elevated text-amber"
-    : part.kind === "skill"
-      ? "bg-elevated font-mono-code text-stale"
-      : part.kind === "target"
-        ? "bg-elevated text-blue"
-        : part.kind === "thread"
-          ? "bg-accent/10 text-accent"
-          : "bg-elevated text-primary";
+  const { Icon, toneClass } = referenceAppearance(part.kind, part.kind === "file" ? part.path : "", showPresetUserIcon);
 
   const title = part.kind === "file"
     ? part.path
@@ -85,7 +59,7 @@ export function RecordedReferenceChip({
       data-recorded-ref-kind={part.kind}
       title={title}
       className={cn(
-        "mx-0.5 inline rounded-sm px-1 py-px font-medium [overflow-wrap:anywhere]",
+        referenceClass, "mx-0.5 inline [overflow-wrap:anywhere]",
         display.length <= 24 && "whitespace-nowrap",
         toneClass,
       )}
@@ -93,13 +67,13 @@ export function RecordedReferenceChip({
       {Icon ? (
         display.length <= 24 ? (
           <>
-            <Icon className="mr-1 inline size-3 shrink-0 -translate-y-[0.06em] align-middle" aria-hidden="true" />
+            <ReferenceIcon icon={Icon} inline />
             <span data-i18n-preserve>{display}</span>
           </>
         ) : (
           <span data-i18n-preserve>
             <span className="whitespace-nowrap">
-              <Icon className="mr-1 inline size-3 shrink-0 -translate-y-[0.06em] align-middle" aria-hidden="true" />
+              <ReferenceIcon icon={Icon} inline />
               {Array.from(display)[0]}
             </span>
             {Array.from(display).slice(1).join("")}
