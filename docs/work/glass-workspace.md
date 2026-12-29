@@ -40,4 +40,4 @@ ref: https://github.com/cacayue/workloom/issues/733
 ## 验收证据
 
 - Storybook → Design-Only / Glass Workspace，第四版：工作区、弹窗和菜单沿用 Loom Vellum 与 Loom Obsidian 原色及玻璃材质，已获用户版本签字。
-- [场景](../../apps/desktop/src/components/workbench/glass-workspace.stories.tsx) · [候选样式](../../apps/desktop/src/components/workbench/glass-workspace.story.css)。深色增强后已复看会话、团队、Crew、设置、引用、窄窗及浅色会话；增强前完整截图不替代最终矩阵。正式入口与真实 Host 待验。
+- [场景](../../apps/desktop/src/components/workbench/glass-workspace.stories.tsx) · [正式材质](../../apps/desktop/src/components/workbench/workspace-material.css)。评审专用样式已撤除，签字原稿可在 `5afb00bd` 同目录的 `glass-workspace.story.css` 回看。深色增强后已复看会话、团队、Crew、设置、引用、窄窗及浅色会话；增强前完整截图不替代最终矩阵。正式入口与真实 Host 待验。
