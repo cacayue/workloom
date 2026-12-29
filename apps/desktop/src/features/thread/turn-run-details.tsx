@@ -86,11 +86,6 @@ export function RunTechnicalDetails({ run, attempts }: { run: Run | MemberRunAtt
             {adoption.actualRuntimeMode ? ` [${adoption.actualRuntimeMode}]` : ""}
           </p>
         )}
-        {adoption?.skills.map(skill => (
-          <p key={`${skill.source ?? "unknown"}:${skill.name}`} data-i18n-preserve>
-            ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
-          </p>
-        ))}
         {attempts.map(attempt => <p key={attempt.id}>
           {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
         </p>)}

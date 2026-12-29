@@ -8,7 +8,7 @@ import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
 import { useDraftStore } from "./draft-store";
 import type { RetryInput } from "./use-turn-retry";
-import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
+import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, executionMentionKey, extractExecutionRefsFromFragments } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery, type UseQueryResult } from "@tanstack/react-query";
@@ -38,12 +38,15 @@ import { Banner } from "@/components/ui/banner";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { SelectionDivider } from "./selection-divider";
 
-function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
+function ExecutionTurnBadges({ mainPresetName, executionMentions, fragments }: {
+  fragments?: readonly PromptFragment[] | undefined;
   mainPresetName?: string | undefined;
   executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  if (!mainPresetName && !executionMentions?.length) return null;
+  const inline = new Set(extractExecutionRefsFromFragments(fragments ?? []).map(executionMentionKey));
+  const remaining = executionMentions?.filter(entry => !inline.has(executionMentionKey(entry)));
+  if (!mainPresetName && !remaining?.length) return null;
   return (
     <div className="ml-auto flex max-w-[85%] flex-wrap items-center justify-end gap-1.5 text-[11px] text-secondary">
       {mainPresetName && (
@@ -54,7 +57,7 @@ function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
           </span>
         </Badge>
       )}
-      {executionMentions?.map(entry => {
+      {remaining?.map(entry => {
         const id = entry.kind === "preset"
           ? entry.presetId
           : entry.kind === "crew"
@@ -101,7 +104,7 @@ function PendingConversationMessage({ threadId, runId, inputId, entryRunId = run
   return (
     <div className="space-y-1.5">
       {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, promptFragments, attachments, threadId })}
-      <ExecutionTurnBadges mainPresetName={mainPresetName} executionMentions={executionMentions} />
+      <ExecutionTurnBadges fragments={promptFragments} mainPresetName={mainPresetName} executionMentions={executionMentions} />
     </div>
   );
 }
@@ -321,8 +324,6 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const retryPending = useDraftStore(state =>
     Boolean(input && state.threadInputs[threadId]?.pendingRetries?.[input.id]),
   );
-  const receipt = run.status === "succeeded" && run.result && typeof run.result === "object" && "skills" in run.result
-    ? skillReceiptSchema.safeParse(run.result).data : undefined;
   const suffix = turn.target && "\n\n@Agent " + JSON.stringify({ target: turn.target });
   const visiblePrompt = (text: string) => suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
   const turnInputsById = new Map<string, ThreadInput>();
@@ -639,13 +640,11 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} promptFragments={sentFragments} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
     {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
       <ExecutionTurnBadges
+        fragments={messages.find(message => message.role === "user")?.promptFragments ?? (echo < 0 ? sentFragments : undefined)}
         mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
         executionMentions={turn.executionMentions ?? pendingMessage?.executionMentions}
       />
     )}
-    {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
-      ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
-    </p>)}
     {/* Reordering the trace with two JSX slots remounts every open tool on settlement.
         Keep both the trace and the answer in place; only the live visual order differs. */}
     <div className={liveLine ? "grid grid-cols-1 gap-3 [&>[data-process-trace]]:order-last" : "space-y-3 empty:hidden"}>
