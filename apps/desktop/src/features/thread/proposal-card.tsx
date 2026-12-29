@@ -8,6 +8,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { ApiClientError } from "@/api/orpc-client";
+import { useThreadView } from "./thread-store";
+
+function ExecutionStatus({ threadId, inputId }: { threadId: string; inputId: string }) {
+  const { t } = useTranslation("workbench");
+  const run = useThreadView(threadId)?.snapshot.runs.find(item => item.inputId === inputId);
+  const labels = {
+    accepted: t("proposalExecutionAccepted"),
+    queued: t("proposalExecutionQueued"),
+    running: t("proposalExecutionRunning"),
+    succeeded: t("proposalExecutionSucceeded"),
+    failed: t("proposalExecutionFailed"),
+    cancelled: t("proposalExecutionCancelled"),
+  };
+  return <output className="text-xs text-muted">{labels[run?.status ?? "accepted"]}</output>;
+}
 
 export type RespondProposalFn = (
   blockId: string,
@@ -51,6 +66,7 @@ function proposalMarkdown(markdown: string, muted: boolean) {
  * Plain Markdown is never upgraded into this card, and confirming never triggers execution.
  */
 export function ProposalCard({
+  threadId,
   block,
   history,
   responses = [],
@@ -60,6 +76,7 @@ export function ProposalCard({
   onConflictRefresh,
   footer,
 }: {
+  readonly threadId: string;
   readonly block: BoardBlock;
   readonly history?: readonly BoardBlock[] | undefined;
   readonly responses?: readonly ProposalResponseRecord[] | undefined;
@@ -77,7 +94,7 @@ export function ProposalCard({
   const [prevLatestRevision, setPrevLatestRevision] = useState<number>(latest.revision);
   const [editingRevision, setEditingRevision] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [submitting, setSubmitting] = useState<"confirm" | "revise" | null>(null);
+  const [submitting, setSubmitting] = useState<"confirm" | "execute" | "revise" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [localConfirmed, setLocalConfirmed] = useState<ProposalResponseRecord | null>(null);
   const [localRevisions, setLocalRevisions] = useState<readonly ProposalResponseRecord[]>([]);
@@ -110,7 +127,10 @@ export function ProposalCard({
     }
   }
   const blockResponses = [...byRequestKey.values()];
-  const confirmedForViewed = blockResponses.find(
+  const execution = blockResponses.find(
+    item => item.revision === viewed.revision && item.action === "execution_requested",
+  );
+  const confirmedForViewed = execution ?? blockResponses.find(
     item => item.revision === viewed.revision && item.action === "confirmed",
   );
   const revisionsForViewed = blockResponses.filter(
@@ -118,9 +138,10 @@ export function ProposalCard({
   );
 
   const isReadOnly = !isLatest || viewed.superseded || Boolean(confirmedForViewed) || readOnly || !onRespond;
-  const canAct = isLatest && !confirmedForViewed && !readOnly && !offline && Boolean(onRespond) && submitting === null;
+  const canExecute = isLatest && !execution && !readOnly && !offline && Boolean(onRespond) && submitting === null;
+  const canAct = canExecute && !confirmedForViewed;
 
-  function describeError(error: unknown) {
+  function describeError(error: unknown, executing = false) {
     if (error instanceof ApiClientError) {
       switch (error.errorInfo.code) {
         case "Board:already_confirmed":
@@ -130,9 +151,9 @@ export function ProposalCard({
         case "Board:request_key_conflict":
           return { message: t("proposalActionConflict"), refresh: true, clearKey: true };
         case "Runtime:PendingRequestBlocksAction":
-          return { message: t("proposalRevisionPendingRequest"), refresh: false, clearKey: false };
+          return { message: t(executing ? "proposalExecutionBlocked" : "proposalRevisionPendingRequest"), refresh: false, clearKey: false };
         case "Runtime:PolicyNotAllowed":
-          return { message: t("proposalRevisionPolicyBlocked"), refresh: false, clearKey: false };
+          return { message: t(executing ? "proposalExecutionPolicy" : "proposalRevisionPolicyBlocked"), refresh: false, clearKey: false };
         default:
           if (error.status === 409) {
             return { message: t("proposalActionConflict"), refresh: true, clearKey: true };
@@ -150,23 +171,23 @@ export function ProposalCard({
     return key;
   }
 
-  async function handleConfirm() {
-    if (!onRespond || !canAct) return;
-    const signature = `confirm:${block.blockId}:${latest.revision}`;
+  async function handleConfirm(execute = false) {
+    if (!onRespond || !(execute ? canExecute : canAct)) return;
+    const signature = `${execute ? "execute" : "confirm"}:${block.blockId}:${latest.revision}`;
     const requestKey = requestKeyFor(signature);
-    setSubmitting("confirm");
+    setSubmitting(execute ? "execute" : "confirm");
     setErrorMsg(null);
     try {
       const record = await onRespond(block.blockId, {
         requestKey,
         revision: latest.revision,
-        action: "confirmed",
+        action: execute ? "execution_requested" : "confirmed",
       });
       pendingKeyRef.current = null;
       setLocalConfirmed(record);
       setEditingRevision(false);
     } catch (error) {
-      const info = describeError(error);
+      const info = describeError(error, execute);
       if (info.clearKey) pendingKeyRef.current = null;
       setErrorMsg(info.message);
       if (info.refresh) onConflictRefresh?.();
@@ -318,8 +339,17 @@ export function ProposalCard({
           </div>
         )}
 
-        {confirmedForViewed && (
-          <p className="text-xs text-muted">{t("proposalConfirmedNotExecuted")}</p>
+        {execution?.delivery ? (
+          <ExecutionStatus threadId={threadId} inputId={execution.delivery.inputId} />
+        ) : confirmedForViewed && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted">{t("proposalConfirmedNotExecuted")}</p>
+            {isLatest && !readOnly && onRespond && (
+              <Button type="button" size="xs" variant="primary" disabled={!canExecute} onClick={() => void handleConfirm(true)}>
+                {t(submitting === "execute" ? "proposalConfirming" : "proposalStart")}
+              </Button>
+            )}
+          </div>
         )}
 
         {isLatest && !confirmedForViewed && (
@@ -349,11 +379,14 @@ export function ProposalCard({
                     <Button
                       type="button"
                       size="xs"
-                      variant="primary"
+                      variant="outline"
                       disabled={!canAct}
                       onClick={() => void handleConfirm()}
                     >
                       {t(submitting === "confirm" ? "proposalConfirming" : "proposalConfirmButton")}
+                    </Button>
+                    <Button type="button" size="xs" variant="primary" disabled={!canExecute || editingRevision} onClick={() => void handleConfirm(true)}>
+                      {t(submitting === "execute" ? "proposalConfirming" : "proposalExecute")}
                     </Button>
                   </div>
                 </div>
@@ -396,14 +429,9 @@ export function ProposalCard({
                 )}
               </>
             )}
-            {errorMsg && (
-              <p role="alert" className="text-xs text-danger">
-                {errorMsg}
-              </p>
-            )}
           </div>
         )}
-
+        {isLatest && errorMsg && <p role="alert" className="text-xs text-danger">{errorMsg}</p>}
         {footer}
       </div>
     </section>

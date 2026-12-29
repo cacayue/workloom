@@ -118,6 +118,7 @@ function BoardDocument({ view, readSource, reading, offline, readOnly, onRespond
       if (block.kind === "proposal") {
         return (
           <ProposalCard
+            threadId={directory.parentThreadId}
             key={block.blockId}
             block={block}
             history={view.proposalHistory?.[block.blockId]}

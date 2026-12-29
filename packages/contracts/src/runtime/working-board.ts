@@ -43,7 +43,7 @@ const block = z.object({
   sources: z.array(source), supersedes: reference.exactOptional(),
   superseded: z.boolean(),
 });
-export const PROPOSAL_RESPONSE_KINDS = ["confirmed", "revision_requested"] as const;
+export const PROPOSAL_RESPONSE_KINDS = ["confirmed", "revision_requested", "execution_requested"] as const;
 export type ProposalResponseKind = (typeof PROPOSAL_RESPONSE_KINDS)[number];
 
 export const proposalResponseBodySchema = z.strictObject({
@@ -51,7 +51,7 @@ export const proposalResponseBodySchema = z.strictObject({
   revision,
   action: z.enum(PROPOSAL_RESPONSE_KINDS),
   note: z.string().trim().min(1).max(2000).exactOptional(),
-}).refine(v => v.action === "confirmed" || v.note !== undefined, {
+}).refine(v => v.action !== "revision_requested" || v.note !== undefined, {
   path: ["note"],
   message: "Revision request requires feedback note",
 });

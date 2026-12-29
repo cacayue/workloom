@@ -126,8 +126,10 @@ function checkProposalTarget(
   const current = requireBlock(scope, all, blockId);
   if (current.kind !== "proposal") throw new BoardError("invalid_arguments");
   if (current.superseded || current.revision !== input.revision) throw new BoardError("revision_conflict");
-  // Once a proposal revision is confirmed, reject any new confirm or revision request on that revision.
-  if (existing.some(item => item.blockId === blockId && item.revision === input.revision && item.action === "confirmed")) {
+  const decisions = existing.filter(item => item.blockId === blockId && item.revision === input.revision);
+  const execution = decisions.find(item => item.action === "execution_requested");
+  if (execution && input.action === "execution_requested") return { kind: "replay", record: execution, scope };
+  if (execution || (input.action !== "execution_requested" && decisions.some(item => item.action === "confirmed"))) {
     throw new BoardError("already_confirmed");
   }
   return { kind: "ready", block: current, scope };
@@ -215,7 +217,7 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
         requestKey: input.requestKey,
         ...(input.note !== undefined ? { note: input.note } : {}),
         decidedAt: at,
-        ...(input.action === "revision_requested" && delivery ? { delivery } : {}),
+        ...(input.action !== "confirmed" && delivery ? { delivery } : {}),
       };
       appendThreadEvent(tx, checked.scope.rootId, { kind: "proposalResponded", response: record }, at);
       appendThreadEvent(tx, checked.scope.rootId, { kind: "boardChanged" }, at);

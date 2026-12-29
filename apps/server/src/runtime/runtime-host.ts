@@ -1130,8 +1130,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const selection =
           snap.runs.find(run => run.id === block.authorRunId)?.firstContext?.selection ??
           snap.runs.findLast(run => run.firstContext !== undefined)?.firstContext?.selection;
-        const commandId = `proposal-revision:${createHash("sha256").update(JSON.stringify([threadId, blockId, input.requestKey])).digest("hex")}`;
-        const prompt = [
+        const executing = input.action === "execution_requested";
+        const latestContext = snap.runs.findLast(run => run.firstContext !== undefined)?.firstContext;
+        const commandId = executing
+          ? `proposal-execute:${createHash("sha256").update(JSON.stringify([threadId, blockId, input.revision])).digest("hex")}`
+          : `proposal-revision:${createHash("sha256").update(JSON.stringify([threadId, blockId, input.requestKey])).digest("hex")}`;
+        const prompt = executing ? [
+          `请执行已确认的方案《${block.title}》v${input.revision}，完成后报告结果和验证情况。`,
+          `先调用 board_read({ blockId: ${JSON.stringify(blockId)} }) 核对版本。若无法读取、版本已改变或已被替代，停止并说明原因。仅执行该版本，遵守原有权限和审批要求。`,
+        ].join("\n") : [
           "请仅修订以下方案，不得执行方案、不得修改工作区文件、不得派发或转交子线程、不得代为确认。",
           "",
           `- 方案块 ID：${block.blockId}`,
@@ -1155,7 +1162,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             throw replaySignal;
           }
         };
-        const submitRevision = createSendMessageUseCase({
+        const submitProposal = createSendMessageUseCase({
           hasPendingRequests: id => executor.listPendingRequests(id).length > 0,
           now,
           authorizeThreadAccess,
@@ -1191,12 +1198,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           threadId,
           prompt,
           deliveryMode: "queue",
-          policy: { runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" },
+          policy: {
+            runtimeMode: executing ? latestContext?.policy.runtimeMode ?? THREAD_RUNTIME_MODE : THREAD_RUNTIME_MODE,
+            interactionMode: "default",
+          },
           ...(selection && { selection }),
         };
         let result;
         try {
-          result = await guarded(1, () => submitRevision(command));
+          result = await guarded(1, () => submitProposal(command));
         } catch (error) {
           if (error === replaySignal && recorded) return recorded;
           throw error;

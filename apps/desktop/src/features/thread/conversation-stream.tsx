@@ -654,6 +654,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       {content}
       {turnProposals.map(block => (
         <ProposalCard
+          threadId={threadId}
           key={block.blockId}
           block={block}
           history={boardView?.proposalHistory?.[block.blockId]}
