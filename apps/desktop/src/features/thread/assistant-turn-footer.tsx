@@ -74,7 +74,7 @@ export function CollapsibleUserBubble({
 
   return (
     <div className="@container/prompt">
-      <div ref={useMessageEntry(entryId)} className="motion-enter ml-auto flex w-fit max-w-[82%] @max-[480px]/prompt:max-w-[88%] flex-col items-end gap-1.5">
+      <div ref={useMessageEntry(entryId)} className="motion-enter motion-enter-still ml-auto flex w-fit max-w-[82%] @max-[480px]/prompt:max-w-[88%] flex-col items-end gap-1.5">
         {attachments}
         <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
           <div className={cn(clipped && "overflow-hidden", clipped && (multiline ? "max-h-[8lh]" : "max-h-[var(--prompt-limit,176px)]"))}>

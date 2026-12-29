@@ -180,8 +180,14 @@
 
       @starting-style {
         opacity: 0;
-        translate: 0 6px;
+        translate: var(--entry-offset, 0 6px);
       }
+    }
+
+    .motion-enter-still {
+      --entry-offset: none;
+      transition-property: opacity;
+      transition-timing-function: ease-in-out;
     }
   }
 
