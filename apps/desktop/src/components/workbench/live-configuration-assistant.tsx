@@ -40,7 +40,11 @@ export function useConfigurationAssistant({
     const cwd = catalog?.cwd ?? skillCwd ?? "";
     const selection = model ?? currentSelection;
     const requestScope = JSON.stringify([activeProjectId, cwd, selection, catalog?.source, catalog?.skills.map(s => [s.name, s.path, s.scope])]);
-    return <ConfigurationAssistant suspended={reading} requestScope={requestScope} session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
+    return <ConfigurationAssistant
+      source={(reading || !!sourceThreads?.length) && <ConfigurationSource nested={nested} reading={reading} read={read}>
+        <ConversationSource sources={sourceThreads ?? []} />
+      </ConfigurationSource>}
+      suspended={reading} requestScope={requestScope} session={nested ? undefined : parent} embedded title={title} expanded={expanded} exit={exit}
       initial={nested ? role : ""} draft={draft} write={write} history={turns}
       record={turn => (nested ? reply : record)(prev => [...prev, turn])}
       presets={presets} crews={teams} skills={skillsForTarget}
@@ -88,9 +92,6 @@ export function useConfigurationAssistant({
           ...(ambiguous.length && { note: t("assistAmbiguousSkills", { names: ambiguous.join(", ") }) }),
         };
       }}>
-      {(reading || !!sourceThreads?.length) && <ConfigurationSource nested={nested} reading={reading} read={read}>
-        <ConversationSource sources={sourceThreads ?? []} />
-      </ConfigurationSource>}
       {editor}
     </ConfigurationAssistant>;
   };

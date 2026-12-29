@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { CrewMemberRow } from "./crew-member-row";
 import { FormField } from "@/components/ui/form-field";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { formatApiFailure } from "@/features/thread/thread-failure";
@@ -420,22 +421,24 @@ export function CrewEditorView({
           </p>
         )}
 
-        <FormField
-          id="crew-editor-desc"
-          label={t("crewSaveAsDesc")}
-          placeholder={t("crewSaveAsDescPlaceholder")}
-          value={description}
-          onValueChange={setDescription}
-        />
+        <label className="grid gap-1.5 text-xs font-medium text-secondary">
+          {t("crewSaveAsDesc")}
+          <textarea id="crew-editor-desc" rows={2} placeholder={t("crewSaveAsDescPlaceholder")}
+            className="field-sizing-content min-h-16 resize-y rounded-md border border-hairline bg-canvas px-2.5 py-2 text-sm text-primary placeholder:text-muted focus:border-strong"
+            value={description} onChange={event => setDescription(event.target.value)} />
+        </label>
 
-        <section aria-label={t("pickerMembers")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <h3 className="text-[11px] font-medium text-muted">{t("pickerMembers")}</h3>
-            <span className="text-[11px] text-secondary">
-              {t("crewEditorMembersCount", { count: validPresets.length })}
-            </span>
+        <section aria-label={t("pickerMembers")} className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold">{t("pickerMembers")}</h3>
+            <output className="mr-auto text-xs text-secondary">
+              {t("crewSelection", { selected: validPresets.length, total: presets.length })}
+            </output>
+            {!unknown && onCreatePresetForMissing && <Button disabled={saving} variant="ghost" size="sm"
+              onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
+              <Plus className="size-4" aria-hidden="true" />{t("inputNewPreset")}
+            </Button>}
           </div>
-
           {missingIds.length > 0 && (
             <div className="space-y-1.5">
               {missingIds.map(id => {
@@ -514,36 +517,26 @@ export function CrewEditorView({
             </div>
           )}
 
-          {(
-            <div className="divide-y divide-hairline">
-              {presets.map(preset => {
-                const checked = selectedIds.includes(preset.id);
-                return (
-                  <label key={preset.id} className="flex items-center gap-3 py-3 text-sm">
-                    <input className="size-4 shrink-0 accent-primary" type="checkbox" checked={checked} disabled={saving || (!checked && !preset.available)}
-                      onChange={() => checked ? removeMember(preset.id) : addMember(preset.id)} />
-                    <span className="min-w-0 break-words">
-                      {preset.name}
-                      <span className="block text-xs text-secondary">{preset.available ? preset.description : preset.unavailableReason}</span>
-                    </span>
-                  </label>
-                );
-              })}
-              {renderAssistant && onCreatePresetForMissing && <p className="py-2 text-xs text-secondary">{t("assistSeparate")}</p>}
-              {!unknown && onCreatePresetForMissing && <Button disabled={saving} variant="outline"
-                onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
-                <Plus className="size-3.5" aria-hidden="true" />{t("inputNewPreset")}
-              </Button>}
-            </div>
-          )}
-
+          <div>
+            {presets.map(preset => {
+              const checked = selectedIds.includes(preset.id);
+              return <CrewMemberRow key={preset.id} name={preset.name} checked={checked}
+                description={preset.available ? preset.description : preset.unavailableReason}
+                disabled={saving || (!checked && !preset.available)}
+                onChange={() => checked ? removeMember(preset.id) : addMember(preset.id)} />;
+            })}
+          </div>
         </section>
-
-        <p className="text-[11px] text-muted">{t("pickerNote")}</p>
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
+          <output className="text-xs text-secondary">
+            {unknown || needsDetail || !catalogConfirmed || missingIds.length || saving ? t("pickerNote")
+              : !name.trim() ? t("crewNameNeeded")
+              : !validPresets.length ? t(mode === "edit" ? "crewEditorEmptyMembers" : "crewMemberNeeded")
+              : t("pickerNote")}
+          </output>
           {!unknown && mode === "edit" && editingCrewId && onDeleteCrew && (
             <Button
               id="crew-delete-btn"

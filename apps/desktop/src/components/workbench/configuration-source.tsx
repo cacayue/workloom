@@ -11,9 +11,9 @@ export function ConfigurationSource({ nested, reading, read, children }: {
   const { t } = useTranslation("workbench");
   const returnTo = useRef<HTMLButtonElement>(null);
   return <>
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-2">
-      <span className="text-xs text-secondary">{t(nested ? "consultBothDirty" : "consultCrewDirty")}</span>
-      <Button ref={returnTo} size="sm" variant="outline" onClick={() => read(true)}>{t("consultAction")}</Button>
+    <div className={nested ? "flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-2" : "flex"}>
+      {nested && <span className="text-xs text-secondary">{t("consultBothDirty")}</span>}
+      <Button ref={returnTo} size="sm" variant={nested ? "outline" : "ghost"} onClick={() => read(true)}>{t("consultAction")}</Button>
     </div>
     <Dialog size="md" open={reading} onOpenChange={read} title={t("consultTitle")}
       description={t("consultDescription")} closeLabel={t(nested ? "consultMember" : "consultCrew")}
