@@ -307,7 +307,9 @@ function OpenSettings({
           projectGit: branches.overview.data,
           ...(project.id === id && {
             slotsStatus: removal?.isSuccess
-              ? t(removal.data.branchPreservedReason === "unmerged" ? "workspaceKeptBranch" : "workspaceCleanSucceeded")
+              ? "removed" in removal.data
+                ? t("missingRemoved", { total: removal.data.removed })
+                : t(removal.data.branchPreservedReason === "unmerged" ? "workspaceKeptBranch" : "workspaceCleanSucceeded")
               : branches.slots.isFetching && !branches.slots.isError && !branches.slots.data ? t("worktreesLoading") : undefined,
             slotsPending: branches.slots.isError || !!removal?.isPending || (!!removal?.isSuccess && branches.slots.isFetching),
             slotsReadFailure: branches.slots.isError && !offline

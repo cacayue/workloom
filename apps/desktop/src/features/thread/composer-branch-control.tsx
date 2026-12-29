@@ -129,6 +129,7 @@ export function ComposerBranchControl({
         <ComposerPopupContent>{() => {
           const needle = query.trim().toLowerCase();
           const matchingSlots = slots.filter(slot => {
+            if (!usableSlot(slot, project)) return false;
             const label = slotLabel(slot, t).toLowerCase();
             return !needle || label.includes(needle) || slot.checkoutPath.toLowerCase().includes(needle);
           });
@@ -263,13 +264,11 @@ export function ComposerBranchControl({
                       <p className="px-2 py-1 text-[11px] font-medium text-muted">{t("workspaceSectionWorktrees")}</p>
                       <div className="space-y-0.5">
                         {matchingSlots.map(slot => {
-                          const usable = usableSlot(slot, project);
                           const active = selectedSlotId === slot.id;
                           return (
                             <Button
                               key={slot.id}
                               size="sm"
-                              disabled={!usable}
                               aria-pressed={active}
                               className="h-auto w-full justify-between gap-2 px-2 py-1.5 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
                               onClick={() => {
@@ -287,7 +286,6 @@ export function ComposerBranchControl({
                                     </span>
                                     {branches.some(item => item.occupiedSlotId === slot.id) && <span className="shrink-0 text-xs text-secondary">{t("inputOccupied")}</span>}
                                     {slot.readonly && <span className="shrink-0 text-[11px] text-secondary">· {t("slotReadonly")}</span>}
-                                    {!usable && <span className="shrink-0 text-[11px] text-amber">· {t("slotInvalid")}</span>}
                                   </span>
                                   <span data-i18n-preserve className="block truncate font-mono-code text-[11px] text-muted">
                                     {slot.checkoutPath}

@@ -26,11 +26,14 @@ const branchList = z.object({ currentBranch: z.string().nullable(), dirty: z.boo
 const removal = z.object({ force: z.boolean(), deleteMergedBranch: z.boolean() });
 export type ProjectGitState = z.infer<typeof overview>;
 export type BranchItem = z.infer<typeof branchItem>;
-export type CleanWorktreeRequest = z.infer<typeof removal> & { slotId: string };
+export type CleanWorktreeRequest = z.infer<typeof removal> & { slotId: string } | { staleIds: string[] };
 
 export const projectsContract = {
   gitOverview: procedure.route({ method: "GET", path: "/api/projects/{projectId}/git-overview" })
     .input(z.object({ params })).output(overview),
+  forgetMissingWorktrees: procedure.route({ method: "POST", path: "/api/projects/{projectId}/worktree-slots/forget-missing" })
+    .input(z.object({ params, body: z.object({ staleIds: z.array(z.string().min(1)).min(1) }) }))
+    .output(z.object({ removed: z.number().int().nonnegative() })),
   removeWorktree: procedure.route({ method: "POST", path: "/api/projects/{projectId}/worktree-slots/{worktreeId}/remove" })
     .input(z.object({ params: params.extend({ worktreeId: z.string().min(1) }), body: removal }))
     .output(z.object({ branchDeleted: z.boolean(), branchPreservedReason: z.literal("unmerged").exactOptional() })),
