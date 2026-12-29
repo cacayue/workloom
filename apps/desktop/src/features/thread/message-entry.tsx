@@ -31,7 +31,7 @@ export function useMessageEntry(identity?: string) {
       if (suppressed || !previous.fade) return;
       const { start, duration, easing } = previous.fade;
       if (performance.now() < start + duration) {
-        const animation = node.animate([{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "none" }], { duration, easing });
+        const animation = node.animate([{ opacity: 0, translate: "var(--entry-offset, 0 6px)" }, { opacity: 1, translate: "none" }], { duration, easing });
         animation.startTime = start;
       }
       return;
