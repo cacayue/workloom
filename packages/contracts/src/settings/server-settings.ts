@@ -19,7 +19,7 @@ export function settingsShape(text: z.ZodString, directory: z.ZodString) {
   });
   const preferences = z.object({ defaultModelSelection: model, favoriteModels: z.array(text), hiddenModels: z.array(text) });
   const defaultCrewId = text.nullable().exactOptional();
-  const overrides = z.object({ defaultCrewId, defaultModelSelection: model.exactOptional(), defaultThreadEnvMode: envMode.exactOptional(), defaultRuntimeMode: runtime.nullable().exactOptional() });
+  const overrides = z.object({ defaultBaseBranch: text.min(1).exactOptional(), defaultCrewId, defaultModelSelection: model.exactOptional(), defaultThreadEnvMode: envMode.exactOptional(), defaultRuntimeMode: runtime.nullable().exactOptional() });
   return z.object({
     schemaVersion: z.literal(1), workbench, continueThreadsAfterRestart: z.boolean(),
     worktreesDirectory: directory.max(4096).regex(/^[^\x00\r\n]*$/), defaultModelSelection: model, defaultCrewId,

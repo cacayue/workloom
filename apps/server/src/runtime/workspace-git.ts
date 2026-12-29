@@ -140,7 +140,12 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
   async function gitOverview(projectId: string) {
     const project = store.getProject(projectId);
     const state = await inspectCheckout(project.workspaceRoot, project, "read-only");
-    return { isGit: !!state, branch: state?.branch ?? null, head: state?.head ?? null,
+    // Only locally available branches can be used as worktree bases.
+    const args = ["-C", project.workspaceRoot];
+    const target = state ? (await git([...args, "for-each-ref", "--format=%(symref)", "refs/remotes/origin/HEAD"])).trim() : "";
+    const name = target.startsWith("refs/remotes/origin/") ? target.slice("refs/remotes/origin/".length) : "";
+    const defaultBranch = name && await gitRefExists(args, "refs/heads/" + name) ? name : null;
+    return { ...(defaultBranch && { defaultBranch }), isGit: !!state, branch: state?.branch ?? null, head: state?.head ?? null,
       dirty: state !== null && await isDirty(project.workspaceRoot) };
   }
   async function listBranches(projectId: string, sync = false) {

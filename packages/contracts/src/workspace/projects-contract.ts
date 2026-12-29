@@ -20,7 +20,7 @@ const name = z.string().refine(value => {
   return length > 0 && length <= 80;
 });
 
-const overview = z.object({ isGit: z.boolean(), branch: z.string().nullable(), head: z.string().nullable(), dirty: z.boolean() });
+const overview = z.object({ isGit: z.boolean(), defaultBranch: z.string().exactOptional(), branch: z.string().nullable(), head: z.string().nullable(), dirty: z.boolean() });
 const branchItem = z.object({ name: z.string(), isCurrent: z.boolean(), occupiedSlotId: z.string().nullable() });
 
 const branchList = z.object({ currentBranch: z.string().nullable(), dirty: z.boolean(), items: z.array(branchItem) });
