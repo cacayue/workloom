@@ -9,6 +9,7 @@ function subscribe<T>(channel: string, listener: (value: T) => void) {
 
 if (process.isMainFrame && location.origin === "workloom://app" && location.pathname === "/") {
   const bridge: DesktopBridge = {
+    measurements: process.argv.includes("--a2-measurements"),
     chooseDirectory: () => ipcRenderer.invoke("desktop:choose-directory"),
     revealFile: (id, path) => ipcRenderer.invoke("desktop:reveal", id, path),
     openExternal: url => ipcRenderer.invoke("desktop:open-external", url),

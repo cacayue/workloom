@@ -1,21 +1,21 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 117 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 120 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-12-15。
+更新日期：2026-12-25。
 
 ## 分组一览
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 25 | 编码 Agent 的宿主、客户端与桌面交互参考 |
-| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 36 | Agent 技能及其按需查阅的上游工程资料 |
+| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 26 | 编码 Agent 的宿主、客户端与桌面交互参考 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 37 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 19 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 11 | 设计工具、设计系统与前端审美约束 |
 | 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 12 | 协议标准、架构可视化与项目协作工具 |
 | Yjs 协作编辑 | [`Yjs/`](Yjs/) | 5 | 协作数据、编辑器绑定、持久化与应用参考 |
-| 后端框架 | [`backend/`](backend/) | 2 | .NET Web 与企业应用框架 |
+| 后端框架 | [`backend/`](backend/) | 3 | .NET Web 与企业应用框架 |
 | 独立参考项目 | [`./`](./) | 2 | 保留原路径的独立项目 |
 
 ## Yjs 协作编辑（5）
@@ -30,12 +30,13 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时、客户端与桌面应用（25）
+## Agent 运行时、客户端与桌面应用（26）
 
 包括编码 Agent 的宿主和客户端，也收录桌面应用的交互参考。
 
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
+| [cyberslots](agent-runtimes/cyberslots/) | 集成本地编程 CLI、跨引擎子代理、多模型赛马与手机远控的桌面工作台 | [seeyaSisyphus/cyberslots](https://github.com/seeyaSisyphus/cyberslots) | [参考说明](catalog/agent-runtimes/cyberslots/README.md) | [AGENTS.md](agent-runtimes/cyberslots/AGENTS.md) |
 | [agentscope-java](agent-runtimes/agentscope-java/) | AgentScope Java 的持久执行、工具回执与子任务恢复 | [agentscope-ai/agentscope-java](https://github.com/agentscope-ai/agentscope-java) | [参考说明](catalog/agent-runtimes/agentscope-java/README.md) | [AGENTS.md](agent-runtimes/agentscope-java/AGENTS.md) |
 | [caveman](agent-runtimes/caveman/) | 让编码 Agent 少说少读、节省 token 的提效工具 | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | [参考说明](catalog/agent-runtimes/caveman/README.md) | [AGENTS.md](agent-runtimes/caveman/AGENTS.md) |
 | [codeg](agent-runtimes/codeg/) | 多 Agent 编码工作台，在一个界面运行并协作多个 Agent | [spacering-net/codeg](https://github.com/spacering-net/codeg) | [参考说明](catalog/agent-runtimes/codeg/README.md) | [AGENTS.md](agent-runtimes/codeg/AGENTS.md) |
@@ -62,7 +63,7 @@
 | [paperclip](agent-runtimes/paperclip/) | 以任务、心跳和适配器管理多 Agent 的协作平台 | [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | [参考说明](catalog/agent-runtimes/paperclip/README.md) | [AGENTS.md](agent-runtimes/paperclip/AGENTS.md) |
 | [agent-orchestrator](agent-runtimes/agent-orchestrator/) | 管理并行编码会话、工作区与 PR 反馈的编排工具 | [OrchestratorInc/agent-orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) | [参考说明](catalog/agent-runtimes/agent-orchestrator/README.md) | [AGENTS.md](agent-runtimes/agent-orchestrator/AGENTS.md) |
 
-## 编码技能与方法论（36）
+## 编码技能与方法论（37）
 
 Agent 技能及其按需查阅的上游工程资料。
 
@@ -73,6 +74,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [claude -skills](agent-skills/claude%20-skills/) | Anthropic 官方 Agent Skills 集合与示例 | [anthropics/skills](https://github.com/anthropics/skills) | [参考说明](catalog/agent-skills/claude%20-skills/README.md) | — |
 | [ECC](agent-skills/ECC/) | 面向多种 Agent 的技能、本能、记忆与安全一体化工程系统 | [affaan-m/ECC](https://github.com/affaan-m/ECC) | [参考说明](catalog/agent-skills/ECC/README.md) | [AGENTS.md](agent-skills/ECC/AGENTS.md) |
 | [effect-ts-skills](agent-skills/effect-ts-skills/) | Effect 官方 Agent 技能和版本迁移指南 | [Effect-TS/skills](https://github.com/Effect-TS/skills) | [参考说明](catalog/agent-skills/effect-ts-skills/README.md) | — |
+| [elephant-goldfish-model](agent-skills/elephant-goldfish-model/) | Google 的软件设计与独立评审插件，隔离起草上下文并核对设计与代码偏差 | [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | [参考说明](catalog/agent-skills/elephant-goldfish-model/README.md) | [AGENTS.md](agent-skills/elephant-goldfish-model/AGENTS.md) |
 | [gstack](agent-skills/gstack/) | 把编码 Agent 变成虚拟工程团队的角色化工作流 | [garrytan/gstack](https://github.com/garrytan/gstack) | [参考说明](catalog/agent-skills/gstack/README.md) | [AGENTS.md](agent-skills/gstack/AGENTS.md) |
 | [matt-skills](agent-skills/matt-skills/) | Matt Pocock 的日常工程技能集，拒绝 vibe coding | [mattpocock/skills](https://github.com/mattpocock/skills) | [参考说明](catalog/agent-skills/matt-skills/README.md) | [AGENTS.md](agent-skills/matt-skills/AGENTS.md) |
 | [mcollina-skills](agent-skills/mcollina-skills/) | Matteo Collina 的 Node.js 与 TypeScript 技能集 | [mcollina/skills](https://github.com/mcollina/skills) | [参考说明](catalog/agent-skills/mcollina-skills/README.md) | [AGENTS.md](agent-skills/mcollina-skills/AGENTS.md) |
@@ -180,10 +182,11 @@ Agent 技能及其按需查阅的上游工程资料。
 | [gepa](protocols-tools/gepa/) | 基于执行轨迹反思与帕累托进化搜索的提示词与智能体优化引擎 | [gepa-ai/gepa](https://github.com/gepa-ai/gepa) | [参考说明](catalog/protocols-tools/gepa/README.md) | [AGENTS.md](protocols-tools/gepa/AGENTS.md) |
 | [WrenAI](protocols-tools/WrenAI/) | 开源语义层与 GenBI 引擎，为 Agent 提供可信数据访问指引与取数能力 | [Canner/WrenAI](https://github.com/Canner/WrenAI) | [参考说明](catalog/protocols-tools/WrenAI/README.md) | [AGENTS.md](protocols-tools/WrenAI/AGENTS.md) |
 
-## 后端框架（2）
+## 后端框架（3）
 
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
+| [layerfs](backend/layerfs/) | 为并行 Agent 提供分支工作区、提交、合并与去重存储的文件系统 | [Ephemeral-AI-Lab/layerfs](https://github.com/Ephemeral-AI-Lab/layerfs) | [参考说明](catalog/backend/layerfs/README.md) | [AGENTS.md](backend/layerfs/AGENTS.md) |
 | [abp](backend/abp/) | 在 ASP.NET Core 上构建模块化企业应用的 .NET 框架 | [abpframework/abp](https://github.com/abpframework/abp) | [参考说明](catalog/backend/abp/README.md) | — |
 | [aspnetcore](backend/aspnetcore/) | 用于构建 Web 应用、API 和实时服务的跨平台 .NET 框架 | [dotnet/aspnetcore](https://github.com/dotnet/aspnetcore) | [参考说明](catalog/backend/aspnetcore/README.md) | — |
 
@@ -199,6 +202,8 @@ Agent 技能及其按需查阅的上游工程资料。
 ## 研究资料
 
 `SourceDOC/` 保存研究笔记、工程架构说明和来源包，不计入源码项目总数。
+
+Agent 交付与协作：[01 人离开两小时，回来该接手什么？](SourceDOC/agent-workflows/01-attention-and-loops.md) · [02 Super-Agent 怎样接住中途改口？](SourceDOC/agent-workflows/02-super-agent.md)
 
 ## 阅读与恢复
 

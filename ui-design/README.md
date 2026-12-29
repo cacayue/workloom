@@ -10,7 +10,7 @@
 
 - 想知道成员为何停下：从任务行打开会话，对照过程，在父栏答复。只留一处请求，避免把同一个决定当成两件事。收起详情后接着写主草稿。
 - 窄窗不能并排时：主对话 → 成员会话 → 返回上一对话。进入后只看该成员，回来核对其余待办和原草稿。见[成员操作](../docs/product/README.md#成员协作)。
-- 想核对改了什么：从回复中的文件链接或逐轮差异打开检查器，确认目录与轮次，返回原对话。要换实例则进设置的提供方页，回到输入区再核对所选目标。
+- 想核对改了什么：从回复中的文件链接或逐轮差异打开检查器，确认目录与轮次，返回原对话。要换实例则进设置的服务商页，回到输入区再核对所选目标。
 
 先按[用户动作](../docs/product/README.md)确认后果，再从区域找 Story。下表链接场景源码，名称对应 Storybook 分组。用 [DESIGN.md](DESIGN.md) 查布局、交互与 Token，用[前端总览](../apps/desktop/src/DOCUMENTATION.md)查实际挂载和状态。
 
@@ -22,7 +22,7 @@
 | 阅读与回跳 | [Stream Ergonomics](../apps/desktop/src/stories/workbench/stream-ergonomics.stories.tsx) · [Thread reference](../apps/desktop/src/features/thread/thread-reference.stories.tsx) | 输入框增高后末行仍可见，回看归档只读，返回核对位置和焦点 |
 | 成员区 | [从待办到结果](#成员协作) | 区分只读、待答、审批、异常和未派发 |
 | 检查器 | [Right Inspector Panel](../apps/desktop/src/features/inspector/inspector-panel.stories.tsx) · [Thread Diff Inspector](../apps/desktop/src/stories/workbench/thread-diff-inspector.stories.tsx) · [File links](../apps/desktop/src/components/workbench/inspector-links.stories.tsx) | 文件不可读、逐轮与工作区差异、窄屏返回、改绑后的旧响应 |
-| 设置与用量 | [Settings Page](../apps/desktop/src/components/workbench/settings-page.stories.tsx) · [Model Picker](../apps/desktop/src/features/thread/model-picker.stories.tsx) · [Usage](../apps/desktop/src/features/usage/usage-panel.stories.tsx) | [诊断与实例](#诊断与实例)分开。核对模型不可用、估算与费用未知 |
+| 设置与用量 | [Settings Focus v1](../apps/desktop/src/components/workbench/settings-focus.stories.tsx) · [Settings Page](../apps/desktop/src/components/workbench/settings-page.stories.tsx) · [Model Picker](../apps/desktop/src/features/thread/model-picker.stories.tsx) · [Usage](../apps/desktop/src/features/usage/usage-panel.stories.tsx) | [诊断与实例](#诊断与实例)分开。核对模型不可用、估算与费用未知 |
 | 公共原语 | [UI 组件](../apps/desktop/src/components/ui/) · [设计契约](DESIGN.md#9-设计-token-契约) | 对照双主题、键盘焦点、窄屏和长文本；生成样式不代替实看 |
 
 **判断是否上线**：`Design-Only` 中的 Desktop Window、Right Inspector Panel、Thread Diff Inspector 也复用实际组件。看[工作台调用方](../apps/desktop/src/components/workbench/workbench-shell.tsx)和[桌面入口](../apps/desktop/src/main.tsx)确定哪些操作可达。PM、知识库、画布等设计稿本身不能证明接入。找不到对应版本的签字或实页记录时，向该区域负责人核实，不能由 Story 推定批准。
@@ -30,7 +30,7 @@
 ### 诊断与实例
 
 - 诊断按钮 → 设置「系统与存储」：查 `SystemAndStorage`。独立 [Host Diagnostics](../apps/desktop/src/components/workbench/host.stories.tsx) 不接实页断连。文件损坏查 `CorruptAndEnvLocked`，对照[三处“重新读取”的两种行为](../docs/product/settings-and-recovery.md)。
-- 设置「提供方」→ 实例：查 `Providers`、`ProvidersPending`、`ProvidersFailed`、`ProvidersEmpty` 和 `ProvidersLong`。失败场景只演示检测反馈与重试；旧详情返回、实例移除后的还焦没有等价场景。需复核时由桌面作者在对应版本查实际触发控件与返回焦点，不能用检测重试代验。
+- 设置「服务商」→ 实例：查 `Providers`、`ProvidersPending`、`ProvidersFailed`、`ProvidersEmpty` 和 `ProvidersLong`。失败场景只演示检测反馈与重试；v1 撤下增删和常驻改名。实际接线保留分段主题、Web 导出与桌面导入、配置损坏确认；与[签字稿](../docs/work/settings-focus-story.md)的差异及实页验收见[工作项](../docs/work/settings-focus-build.md)。
 
 ## 成员协作
 
@@ -84,7 +84,7 @@ pnpm ui:inspect --story features-conversation--streaming-timeline --snap --tree 
 人工签字前重点核对（完整判据见 [DESIGN.md §6.4](DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线)）：
 
 - **双主题光学层次**：Loom Obsidian 与 Loom Vellum 下均通过 `pnpm tokens:check` 与 C14 对比度门禁，浅色侧栏无发虚投影，L2/L3 镜面边与边框层次清晰；
-- **窄屏零穿帮（`400x900`）**：侧栏抽屉全高 `inset-y-0` 配遮罩与 `inert`，首焦不误弹 Tooltip；设置页顶部 Tab 栏平滑横向滚动且末项不被硬裁切；右侧 Diff 面板窄宽不挤压截断；
+- **窄屏零穿帮（`400x900`）**：侧栏抽屉全高 `inset-y-0` 配遮罩与 `inert`，首焦不误弹 Tooltip；设置页顶部导航自动换行且末项完整可见；右侧 Diff 面板窄宽不挤压截断；
 - **控件与高危卡完整性**：全工作台零原生 `<select>`；阻塞级审批卡具朱砂铜/琥珀锚点与三级按钮权重；模型三栏浮层不遮挡告警条。
 
 要观察失败后切语、刷新及重试，可用下面的轨迹。刷新会回到新输入框；从侧栏打开原草稿后再发送。逐步 JSON 中的 `requestsDelta`、`controls` 和 `localStorage` 可对照两次请求及冻结状态。

@@ -1,3 +1,4 @@
+import { revealActiveRow } from "@/components/ui/reveal-active-row";
 import type { ComponentProps, PropsWithChildren, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 import { Dialog } from "./dialog";
@@ -45,13 +46,13 @@ export function CommandPaletteHeader({
 }: CommandPaletteHeaderProps) {
   const { className, ...rest } = inputProps;
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2.5">
+    <div className="field-frame flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2.5">
       {startAddon ? <div className="flex shrink-0 items-center text-muted">{startAddon}</div> : null}
       <input
         ref={inputRef}
         {...rest}
         className={cn(
-          "min-w-0 flex-1 bg-transparent text-sm text-primary outline-none placeholder:text-muted",
+          "field-editor min-w-0 flex-1 bg-transparent text-sm text-primary placeholder:text-muted",
           className,
         )}
       />
@@ -68,6 +69,7 @@ export function CommandPaletteBody({
   return (
     <div
       {...props}
+      data-option-scroll=""
       className={cn("min-h-0 flex-1 overflow-y-auto px-2 py-2", className)}
     >
       {children}
@@ -120,6 +122,7 @@ export function CommandPaletteItem({
     <button
       id={id}
       type="button"
+      ref={highlighted ? revealActiveRow : undefined}
       aria-current={highlighted ? "true" : undefined}
       disabled={disabled}
       data-highlighted={highlighted ? "" : undefined}

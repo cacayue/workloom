@@ -1,3 +1,5 @@
+import type { MessageSource } from "./message-sources";
+import { useConfigurationAssistant, type Configure } from "./live-configuration-assistant";
 import type {
   AgentPreset,
   AgentPresetSummary,
@@ -12,7 +14,8 @@ import type {
   ServerProvider,
 } from "@workloom/contracts";
 import { ArrowLeft, Layers, Users, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ConfigurationExit, createExitRegistry, useExitPart } from "./configuration-exit";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
@@ -27,6 +30,8 @@ export type TeamModalTab = "presets" | "crew";
 export type TeamModalSubview = "list" | "preset-editor" | "crew-save-as" | "crew-editor";
 
 export interface ExecutionTeamDialogProps {
+  readonly sourceThreads?: readonly MessageSource[] | undefined;
+  readonly configure?: Configure | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly initialTab?: TeamModalTab | undefined;
@@ -45,6 +50,7 @@ export interface ExecutionTeamDialogProps {
   readonly crews: readonly CrewSummary[];
   readonly crewDetails: Readonly<Record<string, CrewDetail>>;
   readonly onLoadCrew?: ((crewId: string) => Promise<CrewDetail | undefined>) | undefined;
+  readonly catalogConfirmed?: boolean | undefined;
   readonly catalogStatus?: "ready" | "loading" | "error" | undefined;
   readonly catalogError?: string | undefined;
   readonly onRetryCatalog?: (() => void) | undefined;
@@ -56,6 +62,8 @@ export interface ExecutionTeamDialogProps {
   readonly skillCwd?: string | undefined;
   readonly availableSkills: readonly ComposerSkillCandidate[];
   readonly availableFiles: readonly ComposerFileCandidate[];
+  readonly searchFiles?: ((query: string | null) => void) | undefined;
+  readonly initialTeam?: CrewDetail | undefined;
   readonly crewMix: CrewMixSelection;
   readonly onCrewMixChange: (next: CrewMixSelection) => void;
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset | void>;
@@ -75,6 +83,7 @@ export function ExecutionTeamDialog(props: ExecutionTeamDialogProps) {
   const { t } = useTranslation("workbench");
   const sessionKey = [
     props.open ? "1" : "0",
+    props.activeProjectId ?? "",
     props.initialTab ?? "presets",
     props.initialSubview ?? "list",
     props.initialCrewAdjusting ? "adj" : "lite",
@@ -85,22 +94,31 @@ export function ExecutionTeamDialog(props: ExecutionTeamDialogProps) {
     props.repairContext?.presetId ?? "",
   ].join(":");
 
+  const [registry] = useState(createExitRegistry);
   return (
     <Dialog
       open={props.open}
-      onOpenChange={props.onOpenChange}
-      size="lg"
+      onOpenChange={open => {
+        if (!open && registry.parts.back) registry.parts.back();
+        else props.onOpenChange(open);
+      }}
+      size={props.configure ? "adaptive" : "md"}
       chrome="centered"
       title={t("teamModalTitle")}
       description={t("teamModalDesc")}
       closeLabel={t("closePanel")}
     >
-      <ExecutionTeamDialogBody key={sessionKey} {...props} />
+      <ConfigurationExit.Provider value={registry}>
+        <ExecutionTeamDialogBody key={sessionKey} {...props} registry={registry} />
+      </ConfigurationExit.Provider>
     </Dialog>
   );
 }
 
 function ExecutionTeamDialogBody({
+  registry,
+  sourceThreads,
+  configure,
   onOpenChange,
   initialTab = "presets",
   initialSubview = "list",
@@ -119,6 +137,7 @@ function ExecutionTeamDialogBody({
   crewDetails,
   onLoadCrew,
   catalogStatus = "ready",
+  catalogConfirmed = catalogStatus === "ready",
   catalogError,
   onRetryCatalog,
   providers,
@@ -129,7 +148,9 @@ function ExecutionTeamDialogBody({
   skillCwd,
   availableSkills,
   availableFiles,
+  searchFiles,
   crewMix,
+  initialTeam,
   onCrewMixChange,
   onSavePreset,
   onDeletePreset,
@@ -137,7 +158,7 @@ function ExecutionTeamDialogBody({
   onDeleteCrew,
   onApplyToMainThread,
   onApplyToMessage,
-}: ExecutionTeamDialogProps) {
+}: ExecutionTeamDialogProps & { registry: ReturnType<typeof createExitRegistry> }) {
   const { t } = useTranslation("workbench");
   const [tab, setTab] = useState<TeamModalTab>(initialTab);
   const [subview, setSubview] = useState<TeamModalSubview>(initialSubview);
@@ -165,8 +186,15 @@ function ExecutionTeamDialogBody({
     deleteOrigin: initialCrewConfirmDelete ? "list" : "editor",
   });
   const [savedCrewDraft, setSavedCrewDraft] = useState<CrewEditorDraftSnapshot | undefined>();
-  const [localMix, setLocalMix] = useState<CrewMixSelection>(crewMix);
+  const [localMix, setLocalMix] = useState<CrewMixSelection>(() =>
+    !crewMix.selectedPresetIds.length && initialTeam && initialTeam.members.every(member => member.status === "available")
+      ? { baseCrewId: initialTeam.id, selectedPresetIds: initialTeam.presetIds }
+      : crewMix);
   const [focusReturnHint, setFocusReturnHint] = useState<"none" | "crew-save-as" | "crew-first">("none");
+
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const picked = pickedIds.flatMap(id => presetSummaries.filter(item => item.id === id && item.available));
+  const [saveFromPicker, setSaveFromPicker] = useState(false);
 
   function openCreateCrew() {
     setReturnTab("crew");
@@ -196,16 +224,16 @@ function ExecutionTeamDialogBody({
   function openCreatePresetFromCrewEditor(draft: CrewEditorDraftSnapshot, missingId: string) {
     setSavedCrewDraft(draft);
     setReturnTab("crew");
-    setReturnSubview("crew-editor");
+    setReturnSubview(subview);
     setTab("presets");
     setEditorTarget({
       create: true,
-      repair: {
+      repair: missingId ? {
         kind: "open_settings_presets",
         presetId: missingId,
         ...(draft.crewId ? { crewId: draft.crewId } : {}),
         reason: t("crewMissingPresetLabel", { id: missingId }),
-      },
+      } : undefined,
     });
     setSubview("preset-editor");
     setFocusReturnHint("none");
@@ -252,7 +280,7 @@ function ExecutionTeamDialogBody({
     if (subview === "crew-save-as") {
       setSavedCrewDraft(undefined);
       setSubview("list");
-      setTab("crew");
+      setTab(saveFromPicker ? "presets" : "crew");
       setFocusReturnHint("crew-save-as");
       return;
     }
@@ -267,10 +295,10 @@ function ExecutionTeamDialogBody({
       setFocusReturnHint("crew-first");
       return;
     }
-    if (returnSubview === "crew-editor") {
+    if (returnSubview === "crew-editor" || returnSubview === "crew-save-as") {
       setReturnSubview("list");
       setTab("crew");
-      setSubview("crew-editor");
+      setSubview(returnSubview);
       return;
     }
     setSubview("list");
@@ -290,46 +318,73 @@ function ExecutionTeamDialogBody({
         : editorTarget.repair
           ? t("teamEditorRepairTitle")
           : editorTarget.create
-            ? t("teamEditorCreateTitle")
-            : t("teamEditorEditTitle");
+            ? t("presetCreateButton")
+            : t("pickerEdit");
 
+  const nested = subview === "preset-editor" && returnSubview !== "list";
+  const [discard, setDiscard] = useState<{ name: string; reason: string }>();
+  const resume = useRef<HTMLButtonElement>(null);
+  const confirmingEnter = useRef(false);
+  function leave(closeWindow = false) {
+    const { form, assistant } = registry.parts;
+    if (discard || form?.saving) return;
+    if (subview === "list") return onOpenChange(false);
+    if (subview === "crew-editor" && crewEditorTarget.confirmDelete) return handleBackFromSubview();
+    if (!form?.dirty && !assistant?.dirty && !form?.unknown) {
+      if (closeWindow && !nested) return onOpenChange(false);
+      return handleBackFromSubview();
+    }
+    const reason = form?.unknown ? t("discardUnknown") : nested ? t("discardChild")
+      : subview === "preset-editor" ? t("discardPreset") : t("discardCrew");
+    setDiscard({ name: form?.name.trim() || subviewTitle, reason: assistant?.pending ? reason + t("discardPending") : reason });
+  }
+  useExitPart("back", () => leave(true));
+
+  const { renderAssistant, completed } = useConfigurationAssistant({
+    providers,
+    configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
+    sourceThreads: nested || subview === "crew-editor" || subview === "crew-save-as" ? sourceThreads : undefined,
+    title: subviewTitle, exit: () => leave(), listing: subview === "list",
+    nested,
+    expanded: subview === "preset-editor" ? Boolean(editorTarget.create) : subview === "crew-save-as" || crewEditorTarget.mode === "create",
+  });
+  const assistantHeader = renderAssistant && subview !== "list" && !(subview === "crew-editor" && crewEditorTarget.confirmDelete);
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-surface text-primary">
-      <header className="shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3">
+    <div className="workspace-clear flex min-h-0 flex-1 flex-col bg-surface text-primary"
+      onKeyDownCapture={event => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        // Focus returns before keyup. A held confirmation must not activate the restored control.
+        if (!event.repeat) confirmingEnter.current = !!discard;
+        else if (confirmingEnter.current || discard) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onKeyUpCapture={event => { if (event.key === "Enter") confirmingEnter.current = false; }}>
+      {discard && <Dialog open initialFocus={resume} onOpenChange={open => { if (!open) setDiscard(undefined); }}
+        title={t("discardTitle", { name: discard.name })} description={discard.reason} closeLabel={t("closePanel")}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="danger"
+            onClick={() => { setDiscard(undefined); handleBackFromSubview(); }}>{t("discardChanges")}</Button>
+          <Button variant="ink" ref={resume} onClick={() => setDiscard(undefined)}>{t("continueEditing")}</Button>
+        </div>
+      </Dialog>}
+      {!assistantHeader && <header className={subview !== "list" ? "shrink-0 border-b border-hairline px-4 py-2 [@media(max-height:420px)]:py-1" : "workspace-pane shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3"}>
         <div className="flex items-center justify-between gap-2">
           {subview === "list" ? (
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-semibold text-primary">{t("teamModalTitle")}</h2>
+              <h2 className="truncate text-base font-semibold text-primary">{t("teamModalTitle")}</h2>
             </div>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <Button id="team-modal-back-btn" size="xs" variant="ghost" onClick={handleBackFromSubview}>
+              <Button id="team-modal-back-btn" aria-label={t("teamModalBack")} title={t("teamModalBack")} size="iconSm" variant="ghost" onClick={() => leave()}>
                 <ArrowLeft className="size-3.5" aria-hidden="true" />
-                {t("teamModalBack")}
               </Button>
-              <h2 className="min-w-0 truncate text-sm font-semibold text-primary">{subviewTitle}</h2>
+              <h2 className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{subviewTitle}</h2>
             </div>
           )}
 
           <div className="flex shrink-0 items-center gap-2">
-            {subview === "list" && (
-              <div className="hidden sm:block">
-                <SegmentedControl<TeamModalTab>
-                  aria-label={t("teamModalTitle")}
-                  size="sm"
-                  layoutId="execution-team-tab"
-                  value={tab}
-                  onValueChange={next => {
-                    setTab(next);
-                    setFocusReturnHint("none");
-                  }}
-                  options={[
-                    { value: "presets", label: t("teamTabPresets"), icon: <Layers className="size-3.5" /> },
-                    { value: "crew", label: t("teamTabCrew"), icon: <Users className="size-3.5" /> },
-                  ]}
-                />
-              </div>
-            )}
             <DialogClose render={<Button size="iconSm" variant="ghost" aria-label={t("closePanel")} />}>
               <X className="size-4" aria-hidden="true" />
             </DialogClose>
@@ -337,11 +392,11 @@ function ExecutionTeamDialogBody({
         </div>
 
         {subview === "list" && (
-          <div className="sm:hidden">
+          <div className="flex">
             <SegmentedControl<TeamModalTab>
               aria-label={t("teamModalTitle")}
               size="sm"
-              fullWidth
+              fullWidth={false}
               layoutId="execution-team-tab-narrow"
               value={tab}
               onValueChange={next => {
@@ -350,15 +405,26 @@ function ExecutionTeamDialogBody({
               }}
               options={[
                 { value: "presets", label: t("teamTabPresets"), icon: <Layers className="size-3.5" /> },
-                { value: "crew", label: t("teamTabCrew"), icon: <Users className="size-3.5" /> },
+                { value: "crew", label: t("pickerSaved"), icon: <Users className="size-3.5" /> },
               ]}
             />
           </div>
         )}
-      </header>
+      </header>}
 
       {subview === "list" && tab === "presets" && (
         <PresetListView
+          picked={picked}
+          onTogglePick={id => setPickedIds(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])}
+          onInsertPicked={() => {
+            onApplyToMessage({ kind: "presets", presets: picked });
+            onOpenChange(false);
+          }}
+          onSavePicked={() => {
+            setSavedCrewDraft(undefined);
+            setSaveFromPicker(true);
+            setSubview("crew-save-as");
+          }}
           presets={presets}
           presetSummaries={presetSummaries}
           providers={providers}
@@ -394,7 +460,6 @@ function ExecutionTeamDialogBody({
                 }
               : undefined
           }
-          onCancel={() => onOpenChange(false)}
         />
       )}
 
@@ -415,6 +480,7 @@ function ExecutionTeamDialogBody({
           onChange={setLocalMix}
           onOpenSaveAs={() => {
             setSavedCrewDraft(undefined);
+            setSaveFromPicker(false);
             setSubview("crew-save-as");
             setFocusReturnHint("none");
           }}
@@ -445,6 +511,8 @@ function ExecutionTeamDialogBody({
 
       {subview === "preset-editor" && (
         <PresetEditorView
+          liveSkills={!!configure}
+          {...(renderAssistant && { renderAssistant })}
           presets={presets}
           presetSummaries={presetSummaries}
           providers={providers}
@@ -454,14 +522,30 @@ function ExecutionTeamDialogBody({
           skillCwd={skillCwd}
           availableSkills={availableSkills}
           availableFiles={availableFiles}
+          searchFiles={searchFiles}
           initialPresetId={editorTarget.presetId}
           initialCreate={editorTarget.create}
           initialDuplicateFromId={editorTarget.duplicateFromId}
           repairContext={editorTarget.repair}
           onSavePreset={onSavePreset}
           onDeletePreset={onDeletePreset}
-          onBack={handleBackFromSubview}
-          onSaved={() => handleBackFromSubview()}
+          onDeleted={handleBackFromSubview}
+          nested={nested}
+          onBack={() => leave()}
+          onSaved={saved => {
+            if (savedCrewDraft && returnSubview !== "list") {
+              completed();
+              const missing = editorTarget.repair?.presetId;
+              const ids = savedCrewDraft.selectedIds;
+              setSavedCrewDraft({
+                ...savedCrewDraft,
+                selectedIds: missing && ids.includes(missing)
+                  ? ids.map(id => id === missing ? saved.id : id)
+                  : [...ids, saved.id],
+              });
+            }
+            handleBackFromSubview();
+          }}
           autoFocusName={subview === "preset-editor"}
         />
       )}
@@ -477,6 +561,7 @@ function ExecutionTeamDialogBody({
         );
         return (
           <CrewEditorView
+            {...(renderAssistant && { renderAssistant })}
             key={isEdit
               ? `edit:${editingCrew?.id ?? ""}:${savedCrewDraft ? "restored" : "fresh"}`
               : `${subview}:${savedCrewDraft ? "restored" : "fresh"}`}
@@ -484,13 +569,15 @@ function ExecutionTeamDialogBody({
             editingCrew={editingCrew}
             crewDetail={editingDetail}
             restoredDraft={savedCrewDraft}
+            catalogConfirmed={catalogConfirmed}
+            onRetryCatalog={onRetryCatalog}
             onLoadCrew={onLoadCrew}
             presets={presetSummaries}
             initialPresetIds={
               isEdit
                 ? (editingDetail?.presetIds ?? [])
                 : subview === "crew-save-as"
-                  ? localMix.selectedPresetIds
+                  ? saveFromPicker ? picked.map(item => item.id) : localMix.selectedPresetIds
                   : []
             }
             projects={projects}
@@ -533,7 +620,7 @@ function ExecutionTeamDialogBody({
               setTab("crew");
               setFocusReturnHint("crew-first");
             }}
-            onCancel={handleBackFromSubview}
+            onCancel={() => leave()}
           />
         );
       })()}

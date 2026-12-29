@@ -2,11 +2,12 @@ import { runExecutionResultSchema, toExecutionMentionRef, type Attempt, type Exe
 import { and, desc, eq, getColumns, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { LedgerSourceKind, ThreadContinuityLedger, ThreadHistory, ThreadHistoryReadOptions } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
+import { createConversationStore, messageCutoff } from "./conversation-store.ts";
 import { historyTasks } from "./history-tasks.ts";
 import { timelineProjection } from "./thread-events.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { toThreadInput } from "./input-row.ts";
-import { attempts, runs, threadEvents as events, threadInputs as inputs, threads } from "./schema.ts";
+import { attempts, conversationMessages, runs, continuityAnchors, continuityFacts, threadInputs as inputs, threads } from "./schema.ts";
 
 type HistoryEntry = HistoryRound["first"];
 
@@ -21,20 +22,36 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
   return attempt.native.kind === "unobserved" ? "unknown" : "delivered";
 }
 
-function inputReadFilter(options?: ThreadHistoryReadOptions) {
+export const visibleInput = sql`not exists (select 1 from runs r where r.thread_id = ${inputs.threadId}
+  and r.rewound_at is not null and (r.input_id = ${inputs.id} or r.id = ${inputs.targetRunId}))`;
+
+function inputReadFilter(threadId: string, options?: ThreadHistoryReadOptions) {
   const cutoff = options?.maxEventRowId !== undefined
-    ? sql`exists (
-        select 1 from thread_events te
-        where te.thread_id = ${inputs.threadId}
+    ? sql`${inputs.id} in (
+        select json_extract(te.payload_json, '$.input.id') from thread_events te
+        where te.thread_id = ${threadId}
           and te.event_type = 'inputUpdated'
-          and json_extract(te.payload_json, '$.input.id') = ${inputs.id}
           and te.rowid <= ${options.maxEventRowId}
       )`
     : undefined;
   const excludeDelegation = options?.excludeDelegationResults
     ? ne(inputs.sourceKind, "delegation_result")
     : undefined;
-  return and(cutoff, excludeDelegation);
+  return and(visibleInput, cutoff, excludeDelegation);
+}
+
+function readAnchors(db: SqliteDb, threadId: string) {
+  const anchorById = new Map<string, { accepted: number | null; latest: number | null; steered: number | null }>();
+  const attemptDispatchSeq = new Map<string, number>();
+  for (const row of db.select().from(continuityAnchors).where(and(
+    eq(continuityAnchors.threadId, threadId), inArray(continuityAnchors.version, [0, 1]),
+  )).all()) {
+    if (row.kind === "inputUpdated") anchorById.set(row.subjectId, {
+      accepted: row.firstSeq, latest: row.lastSeq || null, steered: row.steerSeq,
+    });
+    if (row.kind === "attemptUpdated" && row.firstSeq !== null) attemptDispatchSeq.set(row.subjectId, row.firstSeq);
+  }
+  return { anchorById, attemptDispatchSeq };
 }
 
 function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" | "expand", options?: ThreadHistoryReadOptions) {
@@ -52,42 +69,35 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
   const rows = db.select({ ...getColumns(inputs), prompt }).from(inputs).where(and(
     eq(inputs.threadId, threadId),
     or(inArray(inputs.id, ids), inArray(inputs.targetRunId, runIds)),
-    inputReadFilter(options),
+    inputReadFilter(threadId, options),
   )).orderBy(sql`rowid`).all().map(toThreadInput);
   const tasks = historyTasks(db, threadId, rows, runIds);
   const byId = new Map(rows.map(input => [input.id, input]));
   const attemptRows = db.select().from(attempts).where(inArray(attempts.runId, runIds))
     .orderBy(sql`rowid`).all().map(rowToAttempt);
 
-  // Input events carry state, not prompt text. Only the confirmed steer transition
-  // denotes delivery; a first input is marked dispatched before provider startup.
-  const eventInput = sql<string>`json_extract(${events.payloadJson}, '$.input.id')`;
-  const anchors = db.select({
-    id: eventInput,
-    accepted: sql<number>`min(${events.seq})`.mapWith(Number),
-    steered: sql<number | null>`min(case when json_extract(${events.payloadJson}, '$.input.status') = 'dispatched'
-      and json_extract(${events.payloadJson}, '$.input.deliveryMode') = 'steer' then ${events.seq} end)`.mapWith(Number),
-  }).from(events).where(and(eq(events.threadId, threadId), eq(events.eventType, "inputUpdated"),
-    inArray(eventInput, [...byId.keys()]))).groupBy(eventInput).all();
-  const anchor = new Map(anchors.map(row => [row.id, row]));
-  const dispatched = db.select({ id: events.attemptId, seq: sql<number>`min(${events.seq})`.mapWith(Number) }).from(events)
-    .where(and(eq(events.threadId, threadId), eq(events.eventType, "attemptUpdated"), inArray(events.runId, runIds)))
-    .groupBy(events.attemptId).all();
-  const dispatchSeq = new Map(dispatched.map(row => [row.id, row.seq]));
+  const messages = db.select({ messageId: conversationMessages.id, attempt: conversationMessages.attemptId, kind: conversationMessages.kind,
+    integrity: conversationMessages.integrity }).from(conversationMessages).where(and(
+    inArray(conversationMessages.attemptId, attemptRows.map(a => a.id)),
+    ne(conversationMessages.integrity, "conflict"), messageCutoff(threadId, options?.maxEventRowId),
+  )).all();
+  const { anchorById: anchor, attemptDispatchSeq: dispatchSeq } = readAnchors(db, threadId);
   const continuityByRun = new Map<string, NonNullable<HistoryRound["continuity"]>>();
   if (runIds.length) {
-    const handoffRows = db.select({ payloadJson: events.payloadJson }).from(events)
+    const handoffRows = db.select({ payloadJson: continuityFacts.basisJson }).from(continuityFacts)
       .where(and(
-        eq(events.threadId, threadId),
-        eq(events.eventType, "systemMarkerRecorded"),
-        sql`json_extract(${events.payloadJson}, '$.marker.markerKind') = 'context_handoff'`,
-        inArray(sql<string>`json_extract(${events.payloadJson}, '$.marker.runId')`, runIds),
-      )).orderBy(events.seq).all();
+        eq(continuityFacts.threadId, threadId),
+        inArray(continuityFacts.version, [0, 1]),
+        sql`json_extract(${continuityFacts.basisJson}, '$.marker.markerKind') = 'context_handoff'`,
+        inArray(sql<string>`json_extract(${continuityFacts.basisJson}, '$.marker.runId')`, runIds),
+      )).orderBy(continuityFacts.seq).all();
     for (const row of handoffRows) {
       try {
-        const marker = JSON.parse(row.payloadJson)?.marker;
+        const { marker, basis } = JSON.parse(row.payloadJson);
         if (marker?.markerKind === "context_handoff" && typeof marker.runId === "string" && marker.materialMode && typeof marker.sessionReused === "boolean") {
           continuityByRun.set(marker.runId, {
+            ...(!options?.excludeDelegationResults && options?.maxEventRowId === undefined && basis && { basis }),
+            ...(marker.attemptId && { attemptId: marker.attemptId }),
             materialMode: marker.materialMode,
             sessionReused: marker.sessionReused,
             ...(marker.previousRunId && { previousRunId: marker.previousRunId }),
@@ -136,7 +146,7 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
       if (input.sourceKind === "continuation")
         return { ...fields, sourceKind: input.sourceKind, continuation: input.continuation };
       const instruction = tasks.instruction.get(input.id);
-      if (!instruction) return { ...fields, sourceKind: "user" };
+      if (!instruction) return { ...fields, sourceKind: "user", ...(input.retryOfInputId && { retryOfInputId: input.retryOfInputId }) };
       linked.add(instruction.delegationId);
       return { ...fields, ...instruction };
     }
@@ -144,8 +154,10 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     const extra = run ? rows.filter(row => row.targetRunId === run.id && row.id !== id) : [];
     const firstEntry = entry(first);
     const supplements = extra.map(entry);
-    const resultAccess: HistoryRound["resultAccess"] = history.some(a => a.native.kind !== "unobserved")
-      ? "native_lookup" : "unavailable";
+    const evidence = messages.filter(m => history.some(a => a.id === m.attempt));
+    const resultAccess: HistoryRound["resultAccess"] = !evidence.length ? "unavailable"
+      : evidence.some(m => m.integrity !== "confirmed") || !evidence.some(m => m.kind === "answer")
+        ? "partial_history" : "available";
     let adoption: ExecutionAdoptionRecord | undefined;
     if (run?.resultJson) {
       try {
@@ -170,17 +182,20 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
         ({ id, instanceId, providerThreadId, native, dispatch })),
       ...(adoption && { adoption }),
       ...(continuity && { continuity }),
+      visible: view === "expand" && options?.maxEventRowId !== undefined ? new Set(evidence.map(m => m.messageId)) : undefined,
       first: firstEntry, supplements, inputs: [first, ...extra],
     };
   });
 }
 
 export function createThreadHistory(db: SqliteDb): ThreadHistory {
+  const { blocked } = createConversationStore(db);
   const ordinal = sql<number>`${inputs}.rowid`;
   const locate = (threadId: string, id: string, options?: ThreadHistoryReadOptions) => db.select({ ordinal, id: inputs.id, target: inputs.targetRunId })
-    .from(inputs).where(and(eq(inputs.threadId, threadId), eq(inputs.id, id), inputReadFilter(options))).get();
+    .from(inputs).where(and(eq(inputs.threadId, threadId), eq(inputs.id, id), inputReadFilter(threadId, options))).get();
   return {
     page: (threadId, limit, beforeInputId, options) => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new RangeError("Invalid history page size");
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const cursor = beforeInputId === undefined ? undefined : locate(threadId, beforeInputId, options);
@@ -188,37 +203,40 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       const keys = db.select({ id: inputs.id }).from(inputs)
         .leftJoin(runs, and(eq(runs.threadId, threadId), eq(runs.id, inputs.targetRunId)))
         .where(and(eq(inputs.threadId, threadId), or(isNull(inputs.targetRunId), eq(runs.inputId, inputs.id)),
-          inputReadFilter(options),
+          inputReadFilter(threadId, options),
           cursor && lt(ordinal, cursor.ordinal))).orderBy(desc(ordinal)).limit(limit + 1).all();
       const ids = keys.slice(0, limit).map(key => key.id);
-      const rounds = readRounds(db, threadId, ids, "page", options).map(({ inputs: _, ...round }) => round);
+      const rounds = readRounds(db, threadId, ids, "page", options).map(({ inputs: _, visible: _visible, ...round }) => round);
       return { rounds, nextBeforeInputId: keys.length > limit ? ids.at(-1)! : null };
     }),
     expand: (threadId, inputId, options) => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       const input = locate(threadId, inputId, options);
       if (!input) return null;
       const root = input.target === null ? input : db.select({ id: runs.inputId }).from(runs)
         .where(and(eq(runs.threadId, threadId), eq(runs.id, input.target))).get();
       if (!root || !locate(threadId, root.id, options)) return null;
-      const round = readRounds(db, threadId, [root.id], "expand", options)[0]!;
+      const { visible, ...round } = readRounds(db, threadId, [root.id], "expand", options)[0]!;
       const cwd = round.run && db.select({ cwd: sql<string>`json_extract(${runs.firstContextJson}, '$.policy.cwd')` })
         .from(runs).where(and(eq(runs.threadId, threadId), eq(runs.id, round.run.id))).get()?.cwd;
       const timeline = round.run && timelineProjection(db, threadId, round.run.id)[round.run.id];
       const assistantMessageIds = timeline ? [...timeline.values()]
-        .filter(item => item.kind === "assistant_message").map(item => item.refId) : [];
+        .filter(item => item.kind === "assistant_message").map(item => item.refId)
+        .filter(id => !visible || visible.has(id)) : [];
       return { ...round, assistantMessageIds, cwd: cwd ?? undefined };
     }),
     authorizedInputIdsThrough: (threadId, options) => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const allAuthorized = db.select({ id: inputs.id }).from(inputs)
-        .where(and(eq(inputs.threadId, threadId), inputReadFilter(options)))
+        .where(and(eq(inputs.threadId, threadId), inputReadFilter(threadId, options)))
         .orderBy(desc(ordinal)).all();
       const rootRows = db.select({ id: inputs.id }).from(inputs)
         .leftJoin(runs, and(eq(runs.threadId, threadId), eq(runs.id, inputs.targetRunId)))
         .where(and(
           eq(inputs.threadId, threadId),
           or(isNull(inputs.targetRunId), eq(runs.inputId, inputs.id)),
-          inputReadFilter(options),
+          inputReadFilter(threadId, options),
         ))
         .orderBy(desc(ordinal)).all();
       return {
@@ -228,48 +246,19 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
       };
     }),
     continuityLedger: (threadId): ThreadContinuityLedger | null => withReadTx(db.$client, () => {
+      if (blocked(threadId)) return null;
       if (!db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()) return null;
       const rawInputs = db.select({ rowid: ordinal, row: getColumns(inputs) })
         .from(inputs)
-        .where(eq(inputs.threadId, threadId))
+        .where(and(eq(inputs.threadId, threadId), visibleInput))
         .orderBy(ordinal)
         .all();
       const inputModels = rawInputs.map(entry => toThreadInput(entry.row));
-      const runRows = db.select({ id: runs.id }).from(runs).where(eq(runs.threadId, threadId)).all();
+      const runRows = db.select({ id: runs.id }).from(runs).where(and(eq(runs.threadId, threadId), sql`${runs.rewoundAt} is null`)).all();
       const runIds = runRows.map(run => run.id);
       const tasks = inputModels.length ? historyTasks(db, threadId, inputModels, runIds) : { instruction: new Map(), byId: new Map() };
 
-      const eventInput = sql<string>`json_extract(${events.payloadJson}, '$.input.id')`;
-      const inputIds = inputModels.map(item => item.id);
-      const anchors = inputIds.length
-        ? db.select({
-          id: eventInput,
-          accepted: sql<number>`min(${events.seq})`.mapWith(Number),
-          latest: sql<number>`max(${events.seq})`.mapWith(Number),
-          steered: sql<number | null>`min(case when json_extract(${events.payloadJson}, '$.input.status') = 'dispatched'
-            and json_extract(${events.payloadJson}, '$.input.deliveryMode') = 'steer' then ${events.seq} end)`.mapWith(Number),
-        }).from(events).where(and(
-          eq(events.threadId, threadId),
-          eq(events.eventType, "inputUpdated"),
-          inArray(eventInput, inputIds),
-        )).groupBy(eventInput).all()
-        : [];
-      const anchorById = new Map(anchors.map(row => [row.id, row]));
-
-      const dispatched = runIds.length
-        ? db.select({ id: events.attemptId, seq: sql<number>`min(${events.seq})`.mapWith(Number) })
-          .from(events)
-          .where(and(
-            eq(events.threadId, threadId),
-            eq(events.eventType, "attemptUpdated"),
-            inArray(events.runId, runIds),
-          )).groupBy(events.attemptId).all()
-        : [];
-      const attemptDispatchSeq = new Map<string, number>();
-      for (const row of dispatched) {
-        if (row.id !== null) attemptDispatchSeq.set(row.id, row.seq);
-      }
-
+      const { anchorById, attemptDispatchSeq } = readAnchors(db, threadId);
       const ledgerInputs = rawInputs.map((entry, idx) => {
         const inputModel = inputModels[idx]!;
         const anchor = anchorById.get(inputModel.id);
@@ -293,7 +282,17 @@ export function createThreadHistory(db: SqliteDb): ThreadHistory {
         };
       });
 
-      return { inputs: ledgerInputs, attemptDispatchSeq };
+      // A confirmed dispatch covers only the excerpts actually retained after budgeting.
+      const briefedByAttempt = new Map<string, Set<string>>();
+      const choices = db.select({ json: continuityFacts.basisJson }).from(continuityFacts).where(and(
+        eq(continuityFacts.threadId, threadId), eq(continuityFacts.version, 1),
+        sql`json_extract(${continuityFacts.basisJson}, '$.basis.version') = 1`,
+      )).all();
+      for (const row of choices) {
+        const { marker, basis } = JSON.parse(row.json);
+        briefedByAttempt.set(marker.attemptId, new Set(basis.inputs.map((item: HistoryEntry) => item.inputId)));
+      }
+      return { inputs: ledgerInputs, attemptDispatchSeq, briefedByAttempt };
     }),
   };
 }

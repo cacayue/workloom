@@ -1,10 +1,13 @@
-import { DELEGATION_ACTIVE_STATUSES, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { steerExecution } from "./steer-execution.ts";
+import { endNotification, enqueueNotification, recordResultAction, readDelegationHistory } from "./delegation-history.ts";
+import { DELEGATION_ACTIVE_STATUSES, type ActiveDelegationCounts, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
 import { matchesDelegation, toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type RequestedPolicy, type Run, type RuntimeMode } from "@workloom/contracts";
+import { isRuntimeModeAbove, deriveThreadTitle, type DelegationDeliverable, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type RequestedPolicy, type Run, type RuntimeMode } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
   buildRunAdoptionAndReceipt,
@@ -12,7 +15,7 @@ import {
   readDelegationAdoptions,
   readDelegationAdoptionSnapshot,
 } from "./adoption-record.ts";
-import { extractSkillMentions } from "./skill-receipt.ts";
+import { extractSkillMentions, skillMentionText } from "./skill-receipt.ts";
 import {
   isMemberCancelled,
   readMemberCanFollowUpTx,
@@ -21,10 +24,9 @@ import {
 } from "./member-projection.ts";
 import {
   attempts,
-  boardRevisions,
   delegationAuditEvents,
+  conversationDeletions,
   delegations,
-  deliverableAssociations,
   runs,
   threadInputs,
   worktreeSlots,
@@ -32,20 +34,43 @@ import {
 } from "./schema.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import {
-  bindDeliverableAssociation,
-  checkDelegationResponsibilityStale,
-  checkDeliverableAssociationStale,
-  readDirectInputAssociation,
-  reconcileQueuedDelegationNotifications,
-  recordLateTransferredDelegation,
-  resolveInputAssociation,
-  type StaleResponsibilityCheck,
-} from "./responsibility-store.ts";
 import { readActiveRun, toRun, threadSummary } from "./thread-read-store.ts";
 import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
 
 const DEFAULT_DELEGATION_MAX_ACTIVE_SLOTS = 3;
+
+const activeStatusesSql = DELEGATION_ACTIVE_STATUSES.map(status => `'${status}'`).join(", ");
+const activeCountsStmts = new WeakMap<DatabaseSync, {
+  single: StatementSync;
+  batch: StatementSync;
+}>();
+
+function getActiveCountsStmts(client: DatabaseSync) {
+  let cached = activeCountsStmts.get(client);
+  if (cached) return cached;
+  const visibleFilter = `NOT EXISTS (SELECT 1 FROM conversation_deletions d WHERE d.thread_id IN (delegations.parent_thread_id, delegations.child_thread_id))`;
+  cached = {
+    single: client.prepare(
+      `SELECT parent_thread_id AS parentThreadId, child_thread_id AS childThreadId, status, bound_attempt_id AS boundAttemptId
+       FROM delegations
+       WHERE parent_thread_id = ? AND status IN (${activeStatusesSql}) AND ${visibleFilter}`,
+    ),
+    batch: client.prepare(
+      `SELECT parent_thread_id AS parentThreadId, child_thread_id AS childThreadId, status, bound_attempt_id AS boundAttemptId
+       FROM delegations
+       WHERE parent_thread_id IN (SELECT value FROM json_each(?)) AND status IN (${activeStatusesSql}) AND ${visibleFilter}`,
+    ),
+  };
+  activeCountsStmts.set(client, cached);
+  return cached;
+}
+
+type RawActiveDelegationCountRow = {
+  parentThreadId: string;
+  childThreadId: string;
+  status: string;
+  boundAttemptId: string | null;
+};
 
 export type DelegationAdmissionErrorCode =
   | "scope_not_enforceable"
@@ -106,6 +131,51 @@ function toRecord(row: typeof delegations.$inferSelect): DelegationRecord {
   return toDelegationRecord(row);
 }
 
+function buildRegisteredDeliverables(
+  row: Row,
+  events: readonly { readonly payloadJson: string; readonly attemptId: string | null; readonly createdAt: string }[],
+  boundRunId: string,
+): DelegationDeliverable[] {
+  let turnId: string | undefined;
+  if (row.resultRefJson) {
+    try {
+      const ref = JSON.parse(row.resultRefJson) as Partial<DelegationResultMeta> & { turnId?: unknown };
+      if (ref.delegationId === row.id && ref.boundRunId === boundRunId && ref.boundAttemptId === row.boundAttemptId && typeof ref.turnId === "string" && ref.turnId) {
+        turnId = ref.turnId;
+      }
+    } catch {
+      // Ignore malformed legacy ref payloads.
+    }
+  }
+  const items: DelegationDeliverable[] = [];
+  for (const event of events) {
+    try {
+      const parsed = JSON.parse(event.payloadJson) as {
+        items?: readonly { kind?: unknown; ref?: unknown }[];
+        registeredAt?: unknown;
+      };
+      const registeredAt = typeof parsed.registeredAt === "string" ? parsed.registeredAt : event.createdAt;
+      for (const entry of parsed.items ?? []) {
+        if ((entry.kind !== "file" && entry.kind !== "pr_link") || typeof entry.ref !== "string" || !entry.ref) continue;
+        items.push({
+          kind: entry.kind,
+          ref: entry.ref,
+          source: "registered",
+          delegationId: row.id,
+          childThreadId: row.childThreadId,
+          boundRunId,
+          boundAttemptId: event.attemptId ?? row.boundAttemptId,
+          ...(turnId ? { turnId } : {}),
+          registeredAt,
+        });
+      }
+    } catch {
+      // Ignore malformed audit entries.
+    }
+  }
+  return items;
+}
+
 function readLatestDispositions(db: SqliteDb, delegationIds: readonly string[]): Map<string, DelegationResultDispositionRecord> {
   const result = new Map<string, DelegationResultDispositionRecord>();
   if (!delegationIds.length) return result;
@@ -117,7 +187,7 @@ function readLatestDispositions(db: SqliteDb, delegationIds: readonly string[]):
       inArray(delegationAuditEvents.delegationId, [...delegationIds]),
       eq(delegationAuditEvents.eventKind, "result_disposition"),
     ))
-    .orderBy(delegationAuditEvents.createdAt, delegationAuditEvents.id)
+    .orderBy(delegationAuditEvents.createdAt, sql`${delegationAuditEvents}.rowid`)
     .all();
   for (const row of rows) {
     try {
@@ -140,24 +210,6 @@ function summarizeTaskPrompt(prompt: string | null | undefined): string | undefi
   if (!normalized) return undefined;
   if (normalized.length <= MAX_TASK_SUMMARY_CHARS) return normalized;
   return normalized.slice(0, MAX_TASK_SUMMARY_CHARS - 1).trimEnd() + "…";
-}
-
-function readDeliverableRefs(db: SqliteDb, delegationIds: readonly string[]): Map<string, string> {
-  const result = new Map<string, string>();
-  if (!delegationIds.length) return result;
-  const rows = db.select({
-    entityId: deliverableAssociations.entityId,
-    deliverableRef: deliverableAssociations.deliverableRef,
-  }).from(deliverableAssociations)
-    .where(and(
-      eq(deliverableAssociations.entityKind, "delegation"),
-      inArray(deliverableAssociations.entityId, [...delegationIds]),
-    ))
-    .all();
-  for (const row of rows) {
-    if (row.deliverableRef) result.set(row.entityId, row.deliverableRef);
-  }
-  return result;
 }
 
 function readDelegationTaskSummaries(db: SqliteDb, rows: readonly Row[]): Map<string, string> {
@@ -195,16 +247,13 @@ export function enrichDelegationRecords(db: SqliteDb, rows: readonly Row[]): Del
   const delegationIds = rows.map(row => row.id);
   const adoptions = readDelegationAdoptions(db, rows);
   const dispositions = readLatestDispositions(db, delegationIds);
-  const deliverableRefs = readDeliverableRefs(db, delegationIds);
   const taskSummaries = readDelegationTaskSummaries(db, rows);
   return rows.map(row => {
     const meta = adoptions.get(row.id);
     const resultDisposition = dispositions.get(row.id);
-    const deliverableRef = deliverableRefs.get(row.id);
     const taskSummary = taskSummaries.get(row.id);
     return {
       ...toDelegationRecord(row),
-      ...(deliverableRef && { deliverableRef }),
       ...(taskSummary && { taskSummary }),
       ...(meta?.presetId && { presetId: meta.presetId }),
       ...(meta?.presetSource && { presetSource: meta.presetSource }),
@@ -266,7 +315,13 @@ function members(tx: WriteTxDb, input: typeof threadInputs.$inferSelect, exclude
   if (!keys.length) return [];
   const rows = tx.select().from(delegations).where(inArray(delegations.id, keys.map(key => key.delegationId))).all();
   const byId = new Map(rows.map(row => [row.id, row]));
-  return keys.map(key => byId.get(key.delegationId)!);
+  return keys.flatMap(key => {
+    const row = byId.get(key.delegationId);
+    return row && row.parentThreadId === input.threadId && row.notifiedInputId === input.id &&
+      row.boundRunId === key.boundRunId && row.boundAttemptId === key.boundAttemptId &&
+      !row.consumedAt && row.status !== "cancelled" && (row.settledAt || row.status === "blocked")
+      ? [row] : [];
+  });
 }
 
 function resolveEffectiveParentContext(tx: WriteTxDb, parentThreadId: string, fallbackRunId: string) {
@@ -300,63 +355,11 @@ function stricterInteractionMode(
   return b ?? a;
 }
 
-export function settleStaleDelegation(
-  tx: WriteTxDb,
-  row: Row,
-  stale: Extract<StaleResponsibilityCheck, { readonly stale: true }>,
-  at: string,
-) {
-  const errorMessage = `交付物 ${stale.deliverableRef} 责任已移交或结案，已终止旧责任委派执行。`;
-  if (row.boundRunId) {
-    settleDelegationCas(tx, {
-      delegationId: row.id,
-      boundRunId: row.boundRunId,
-      boundAttemptId: row.boundAttemptId,
-    }, {
-      status: "interrupted",
-      errorCode: "staleResponsibility",
-      errorMessage,
-      actualTargetJson: null,
-    }, at);
-    return;
-  }
-  const settled = tx.update(delegations).set({
-    status: "interrupted",
-    errorCode: "staleResponsibility",
-    errorMessage,
-    actualTargetJson: null,
-    settledAt: at,
-    updatedAt: at,
-  }).where(and(eq(delegations.id, row.id), active)).returning().get();
-  if (!settled) return;
-  recordLateTransferredDelegation(tx, settled, stale, at);
-  publishDelegationEvent(tx, settled, at);
-}
-
 function notify(tx: WriteTxDb, row: Row, at: string) {
-  const stale = checkDelegationResponsibilityStale(tx, row);
-  if (stale.stale) {
-    // Responsibility for this deliverable has moved or closed:
-    // keep delegation ownership intact, remove only this delegation from any queued parent batch,
-    // never wake old owner with write authority, and idempotently record read-only late notice for current owner.
-    withdraw(tx, row, at);
-    tx.update(delegations).set({ notifiedInputId: null, updatedAt: at })
-      .where(and(eq(delegations.id, row.id), isNotNull(delegations.notifiedInputId))).run();
-    recordLateTransferredDelegation(tx, row, stale, at);
-    return;
-  }
   const effective = resolveEffectiveParentContext(tx, row.parentThreadId, row.parentRunId);
-  let input = tx.select().from(threadInputs).where(and(eq(threadInputs.threadId, row.parentThreadId),
+  const input = tx.select().from(threadInputs).where(and(eq(threadInputs.threadId, row.parentThreadId),
     eq(threadInputs.sourceKind, "delegation_result"), eq(threadInputs.status, "queued")))
     .orderBy(threadInputs.position, threadInputs.id).get();
-  if (input) {
-    const reconciled = reconcileQueuedDelegationNotifications(tx, { inputId: input.id }, at);
-    if (reconciled.cancelledInputIds.includes(input.id)) {
-      input = undefined;
-    } else if (reconciled.changed) {
-      input = tx.select().from(threadInputs).where(eq(threadInputs.id, input.id)).get();
-    }
-  }
   const id = input?.id ?? randomUUID();
   if (input) {
     const rows = members(tx, input, row.id);
@@ -401,10 +404,12 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
       createdAt: at, updatedAt: at,
     }).run();
   }
+  enqueueNotification(tx, row, id, at);
   tx.update(delegations).set({ notifiedInputId: id }).where(eq(delegations.id, row.id)).run();
 }
 
-function withdraw(tx: WriteTxDb, row: Row, at: string) {
+function withdraw(tx: WriteTxDb, row: Row, at: string, reason: Parameters<typeof endNotification>[2] = "invalidated") {
+  endNotification(tx, row, reason, at);
   const id = row.notifiedInputId;
   if (!id) return;
   const input = tx.select().from(threadInputs).where(and(eq(threadInputs.id, id), eq(threadInputs.status, "queued"))).get();
@@ -505,7 +510,8 @@ export function markDelegationConsumed(tx: WriteTxDb, key: DelegationResultMeta,
     .where(and(matches(key), eq(delegations.parentThreadId, consumer.threadId),
       isNotNull(delegations.readAt), eq(delegations.readByRunId, runId), isNull(delegations.consumedAt))).returning().get();
   if (!updated) return false;
-  withdraw(tx, updated, at);
+  recordResultAction(tx, updated, "consume", runId, at);
+  withdraw(tx, updated, at, "consumed");
   publishDelegationEvent(tx, updated, at);
   return true;
 }
@@ -552,13 +558,14 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   const inheritedTitle = [...existing].reverse().find(item => item.title?.trim())?.title ?? undefined;
   if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
     throw new DelegationAdmissionError("scope_not_enforceable");
-  const inputRow = tx.select({ prompt: threadInputs.prompt }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
+  const inputRow = tx.select({ prompt: threadInputs.prompt, fragments: threadInputs.promptFragmentsJson }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
   const childCwd = input.runId
     ? tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.id, input.runId)).get()?.firstContextJson.policy.cwd
     : tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.threadId, childThreadId)).orderBy(desc(runs.createdAt)).get()?.firstContextJson.policy.cwd;
   const followUpCwd = childCwd ?? "";
-  const followUpSkills = extractSkillMentions(inputRow?.prompt ?? "").map(name => ({ name, source: "prompt" as const }));
+  const followUpSkills = extractSkillMentions(skillMentionText(inputRow?.prompt ?? "", inputRow?.fragments)).map(name => ({ name, source: "prompt" as const }));
   const row = tx.insert(delegations).values({
+    historyVersion: 1,
     runtimeMode: input.runtimeMode,
     id: randomUUID(), parentThreadId, parentRunId, childThreadId, depth: 1,
     ...(inheritedRole && { role: inheritedRole }),
@@ -577,11 +584,6 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   if (input.agentFollowUp) {
     audit(tx, { delegationId: row.id, boundRunId: row.boundRunId!, boundAttemptId: row.boundAttemptId }, "agent_follow_up", at, { inputId });
   }
-  const explicitAssoc = readDirectInputAssociation(tx, inputId);
-  const inheritedAssoc = explicitAssoc ?? resolveInputAssociation(tx, source.inputId);
-  if (inheritedAssoc) {
-    bindDeliverableAssociation(tx, "delegation", row.id, inheritedAssoc.deliverableRef, parentThreadId, at, inheritedAssoc.deliverableVersion);
-  }
   publishDelegationEvent(tx, row, at);
 }
 
@@ -597,11 +599,11 @@ function cancelTask(tx: WriteTxDb, id: string, at: string) {
   if (!row) {
     const current = tx.select().from(delegations).where(eq(delegations.id, id)).get();
     if (!current) return null;
-    withdraw(tx, current, at);
+    withdraw(tx, current, at, "cancelled");
     if (current.status !== "cancelled" && current.boundRunId) audit(tx, binding(current), "late_cancel", at, {});
     return enrichDelegationRecord(tx, current);
   }
-  withdraw(tx, row, at);
+  withdraw(tx, row, at, "cancelled");
   if (row.boundRunId) withdrawRestart(tx, row.childThreadId, row.boundRunId, at);
   const inputId = row.boundRunId
     ? tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get()?.inputId : row.followUpInputId;
@@ -624,7 +626,7 @@ function cancelTask(tx: WriteTxDb, id: string, at: string) {
       const built = buildRunAdoptionAndReceipt(tx, run, "cancelled", undefined, { boundAttemptId: row.boundAttemptId });
       const attemptRow = row.boundAttemptId
         ? tx.select({ dispatchKind: attempts.dispatchKind, providerTurnId: attempts.providerTurnId })
-          .from(attempts).where(eq(attempts.id, row.boundAttemptId)).get()
+          .from(attempts).where(and(eq(attempts.id, row.boundAttemptId), eq(attempts.runId, row.boundRunId))).get()
         : undefined;
       const confirmed = attemptRow !== undefined && isAttemptRowConfirmed(attemptRow);
       const nextActualTargetJson = confirmed ? JSON.stringify(run.firstContextJson.selection) : null;
@@ -712,14 +714,18 @@ export function createDelegationStore(db: SqliteDb) {
         if (!row.boundRunId) continue;
         if (row.status === "awaiting_restart_continuation" && tx.select().from(threadInputs)
           .where(and(eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.sourceKind, "continuation"),
-            eq(threadInputs.status, "queued"))).get()) continue;
+            eq(threadInputs.status, "queued"),
+            sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
+            sql`json_extract(${threadInputs.continuationJson}, '$.sourceRunId') = ${row.boundRunId}`)).get()) continue;
         const run = tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get();
+        // Execution recovery leaves only proven undelivered Runs queued.
+        if (row.status === "queued" && run?.status === "queued" && !row.boundAttemptId && !row.cancelRequestedAt) continue;
         const built = run
           ? buildRunAdoptionAndReceipt(tx, run, "cancelled", undefined, { boundAttemptId: row.boundAttemptId })
           : undefined;
         const attemptRow = row.boundAttemptId
           ? tx.select({ dispatchKind: attempts.dispatchKind, providerTurnId: attempts.providerTurnId })
-            .from(attempts).where(eq(attempts.id, row.boundAttemptId)).get()
+            .from(attempts).where(and(eq(attempts.id, row.boundAttemptId), eq(attempts.runId, row.boundRunId))).get()
           : undefined;
         const confirmed = attemptRow !== undefined && isAttemptRowConfirmed(attemptRow);
         settleDelegationCas(tx, binding(row), {
@@ -771,12 +777,14 @@ export function createDelegationStore(db: SqliteDb) {
       return withReadTx(db.$client, () => readDelegationAdoptionSnapshot(db, runId, inputId));
     },
 
-    readDelegationResult: (key: DelegationResultMeta, at: string, runId: string) => withWriteTx(db, tx => {
+    readDelegationResult: (key: DelegationResultMeta, at: string, runId: string, parentAttemptId?: string, readKey?: string) => withWriteTx(db, tx => {
       const row = tx.select().from(delegations).where(matches(key)).get();
-      if (!row?.settledAt) return null;
+      if (!row?.settledAt || tx.select().from(conversationDeletions)
+        .where(inArray(conversationDeletions.threadId, [row.parentThreadId, row.childThreadId])).get()) return null;
       const reader = tx.select().from(runs).where(and(eq(runs.id, runId),
         eq(runs.threadId, row.parentThreadId), eq(runs.status, "running"))).get();
       if (!reader) return null;
+      recordResultAction(tx, row, "read", runId, at, parentAttemptId, readKey);
       if (row.consumedAt || row.readByRunId === runId) return enrichDelegationRecord(tx, row);
       const updated = tx.update(delegations).set({ readAt: row.readAt ?? at, readByRunId: runId })
         .where(matches(key)).returning().get()!;
@@ -915,6 +923,7 @@ export function createDelegationStore(db: SqliteDb) {
         };
 
         const inserted = tx.insert(delegations).values({
+          historyVersion: 1,
           id: delegationId, runtimeMode,
           parentThreadId: input.parentThreadId,
           parentRunId: input.parentRunId,
@@ -947,32 +956,15 @@ export function createDelegationStore(db: SqliteDb) {
           settledAt: null,
         }).returning().get()!;
 
-        if (input.deliverableRef) {
-          bindDeliverableAssociation(tx, "delegation", delegationId, input.deliverableRef, input.parentThreadId, input.at);
-        } else {
-          const parentRunRow = tx.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, input.parentRunId)).get();
-          const inherited = parentRunRow ? resolveInputAssociation(tx, parentRunRow.inputId) : null;
-          if (inherited) {
-            if (input.requestedRuntimeMode !== "read-only") {
-              const stale = checkDeliverableAssociationStale(tx, inherited, input.parentThreadId);
-              if (stale.stale) {
-                throw new RuntimeError(
-                  "Runtime:PolicyNotAllowed",
-                  `交付物 ${stale.deliverableRef} 责任已移交或结案，禁止派生旧责任可写成员。`,
-                );
-              }
-            }
-            bindDeliverableAssociation(tx, "delegation", delegationId, inherited.deliverableRef, input.parentThreadId, input.at, inherited.deliverableVersion);
-          }
-        }
-
         appendThreadEvent(tx, childThreadId, { kind: "threadUpdated", thread: threadSummary(tx, childThreadRow) }, input.at);
         appendThreadEvent(tx, childThreadId, { kind: "runUpdated", run }, input.at);
         publishDelegationEvent(tx, inserted, input.at);
 
         return { kind: "admitted", delegation: enrichDelegationRecord(tx, inserted) } as const;
-      });
+      }, { source: "host", stage: "admit_delegation_tx" });
     },
+
+    readHistory: (id: string) => readDelegationHistory(db, id),
 
     getById(id: string): DelegationRecord | null {
       return withReadTx(db.$client, () => {
@@ -1016,6 +1008,41 @@ export function createDelegationStore(db: SqliteDb) {
       );
     },
 
+    listActiveCountsByParents(parentThreadIds: readonly string[]): Map<string, ActiveDelegationCounts> {
+      const result = new Map<string, ActiveDelegationCounts>();
+      if (!parentThreadIds.length) return result;
+      const uniqueIds = [...new Set(parentThreadIds)];
+      const stmts = getActiveCountsStmts(db.$client);
+      const rows = (uniqueIds.length === 1
+        ? stmts.single.all(uniqueIds[0]!)
+        : stmts.batch.all(JSON.stringify(uniqueIds))) as unknown as RawActiveDelegationCountRow[];
+      if (!rows.length) return result;
+      const grouped = new Map<string, {
+        activeChildIds: Set<string>;
+        blockedAttempts: { childThreadId: string; boundAttemptId: string }[];
+      }>();
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i]!;
+        let bucket = grouped.get(row.parentThreadId);
+        if (!bucket) {
+          bucket = { activeChildIds: new Set(), blockedAttempts: [] };
+          grouped.set(row.parentThreadId, bucket);
+        }
+        bucket.activeChildIds.add(row.childThreadId);
+        if (row.status === "blocked" && row.boundAttemptId !== null) {
+          // Match baseline/detail pending request summation per delegation row (exclude only stale attempts and deletions).
+          bucket.blockedAttempts.push({ childThreadId: row.childThreadId, boundAttemptId: row.boundAttemptId });
+        }
+      }
+      for (const [parentId, bucket] of grouped) {
+        result.set(parentId, {
+          activeDelegationCount: bucket.activeChildIds.size,
+          blockedAttempts: bucket.blockedAttempts,
+        });
+      }
+      return result;
+    },
+
     countActiveByParent(parentThreadId: string): number {
       return withReadTx(db.$client, () =>
         db.select({ value: count() }).from(delegations)
@@ -1041,6 +1068,14 @@ export function createDelegationStore(db: SqliteDb) {
 
     projectMembers(query: MemberDirectoryQuery, currentParentRunId?: string) {
       return readMemberDirectoryProjection(db, query, currentParentRunId);
+    },
+
+    steerExecutionRunId(row: DelegationRecord) {
+      const id = db.$client.prepare(`SELECT (${steerExecution}) execution FROM delegations d
+        WHERE d.id=? AND d.parent_thread_id=? AND d.child_thread_id=?
+          AND d.bound_run_id=? AND d.bound_attempt_id=?`)
+        .get(row.id, row.parentThreadId, row.childThreadId, row.boundRunId, row.boundAttemptId)?.execution;
+      return typeof id === "string" ? id : undefined;
     },
 
     projectMemberDetail(parentThreadId: string, childThreadId: string, currentParentRunId?: string) {
@@ -1138,36 +1173,8 @@ export function createDelegationStore(db: SqliteDb) {
             `委派 ${row.shortHandle} 尚未结算，不可标记为已否决。`,
           );
         }
-        if (input.basisInputId !== undefined) {
-          const basis = tx.select({ id: threadInputs.id, status: threadInputs.status })
-            .from(threadInputs)
-            .where(and(eq(threadInputs.threadId, row.parentThreadId), eq(threadInputs.id, input.basisInputId)))
-            .get();
-          if (!basis || basis.status === "cancelled") {
-            throw new RuntimeError(
-              "Runtime:PolicyNotAllowed",
-              `依据输入 ${input.basisInputId} 在当前主线程不存在或已取消，无法作为处置依据。`,
-            );
-          }
-        }
-        if (input.boardBlockId !== undefined) {
-          const block = tx.select({ blockId: boardRevisions.blockId })
-            .from(boardRevisions)
-            .where(and(eq(boardRevisions.rootId, row.parentThreadId), eq(boardRevisions.blockId, input.boardBlockId)))
-            .limit(1)
-            .get();
-          if (!block) {
-            throw new RuntimeError(
-              "Runtime:PolicyNotAllowed",
-              `底稿块 ${input.boardBlockId} 在当前主线程不存在，无法作为处置依据。`,
-            );
-          }
-        }
         const record: DelegationResultDispositionRecord = {
           disposition: input.disposition,
-          ...(input.basisInputId && { basisInputId: input.basisInputId }),
-          ...(input.boardBlockId && { boardBlockId: input.boardBlockId }),
-          ...(input.candidateRef && { candidateRef: input.candidateRef }),
           ...(input.note && { note: input.note }),
           recordedAt: at,
           ...(recordedByRunId && { recordedByRunId }),
@@ -1183,6 +1190,101 @@ export function createDelegationStore(db: SqliteDb) {
         }).run();
         publishDelegationEvent(tx, row, at);
         return record;
+      });
+    },
+
+    listRegisteredDeliverables(delegationId: string, boundRunId: string): DelegationDeliverable[] {
+      return withReadTx(db.$client, () => {
+        const row = db.select().from(delegations).where(eq(delegations.id, delegationId)).get();
+        if (!row) return [];
+        const events = db.select({
+          payloadJson: delegationAuditEvents.payloadJson,
+          attemptId: delegationAuditEvents.attemptId,
+          createdAt: delegationAuditEvents.createdAt,
+        }).from(delegationAuditEvents)
+          .where(and(
+            eq(delegationAuditEvents.delegationId, delegationId),
+            eq(delegationAuditEvents.eventKind, "deliverable_registered"),
+            eq(delegationAuditEvents.runId, boundRunId),
+          ))
+          .orderBy(asc(delegationAuditEvents.createdAt), sql`${delegationAuditEvents}.rowid`)
+          .all();
+        return buildRegisteredDeliverables(row, events, boundRunId);
+      });
+    },
+
+    registerDeliverables(
+      delegationId: string,
+      input: {
+        readonly requestKey: string;
+        readonly boundRunId: string;
+        readonly items: readonly { readonly kind: "file" | "pr_link"; readonly ref: string }[];
+      },
+      at: string,
+    ): DelegationDeliverable[] | null {
+      return withWriteTx(db, tx => {
+        const row = tx.select().from(delegations).where(eq(delegations.id, delegationId)).get();
+        if (!row) return null;
+        if (row.boundRunId !== input.boundRunId) {
+          throw new RuntimeError("Runtime:QueueConflict", "boundRunId 与当前委派运行不匹配");
+        }
+        if (row.status === "cancelled") {
+          throw new RuntimeError("Runtime:PolicyNotAllowed", "已取消的委派不可登记产出");
+        }
+        const payloadHash = createHash("sha256")
+          .update(JSON.stringify({ boundRunId: input.boundRunId, items: input.items }))
+          .digest("hex");
+        const existingEvents = tx.select({
+          payloadJson: delegationAuditEvents.payloadJson,
+          attemptId: delegationAuditEvents.attemptId,
+          createdAt: delegationAuditEvents.createdAt,
+        }).from(delegationAuditEvents)
+          .where(and(
+            eq(delegationAuditEvents.delegationId, row.id),
+            eq(delegationAuditEvents.eventKind, "deliverable_registered"),
+            eq(delegationAuditEvents.runId, input.boundRunId),
+          ))
+          .orderBy(asc(delegationAuditEvents.createdAt), sql`${delegationAuditEvents}.rowid`)
+          .all();
+        for (const event of existingEvents) {
+          try {
+            const parsed = JSON.parse(event.payloadJson) as {
+              requestKey?: unknown;
+              payloadHash?: unknown;
+            };
+            if (parsed.requestKey === input.requestKey) {
+              if (parsed.payloadHash !== payloadHash) {
+                throw new DelegationAdmissionError("request_key_conflict", "Request key reused with different deliverables payload");
+              }
+              return buildRegisteredDeliverables(row, existingEvents, input.boundRunId);
+            }
+          } catch (error) {
+            if (error instanceof DelegationAdmissionError) throw error;
+          }
+        }
+        const newEvent = {
+          payloadJson: JSON.stringify({
+            requestKey: input.requestKey,
+            boundRunId: input.boundRunId,
+            payloadHash,
+            items: input.items,
+            registeredAt: at,
+          }),
+          attemptId: row.boundAttemptId,
+          createdAt: at,
+        };
+        tx.insert(delegationAuditEvents).values({
+          id: randomUUID(),
+          delegationId: row.id,
+          eventKind: "deliverable_registered",
+          runId: input.boundRunId,
+          attemptId: row.boundAttemptId,
+          payloadJson: newEvent.payloadJson,
+          createdAt: at,
+        }).run();
+        const updated = tx.update(delegations).set({ updatedAt: at }).where(eq(delegations.id, row.id)).returning().get() ?? row;
+        publishDelegationEvent(tx, updated, at);
+        return buildRegisteredDeliverables(updated, [...existingEvents, newEvent], input.boundRunId);
       });
     },
   };

@@ -9,6 +9,8 @@ import type {
   ServerProviderAuth,
 } from "@workloom/contracts";
 import { isReasoningOptionId } from "@workloom/contracts";
+import { resolveExecutable } from "../../executable-identity.ts";
+import { buildCodexClientOptions } from "./launch.ts";
 import { resolveRuntimePaths } from "./settings.ts";
 import type { ProviderDriverCreateInput, ProviderHost, ManagedServerProvider } from "@workloom/provider-core";
 import { CODEX_DRIVER_KIND, type CodexStatusProbeInput, type CodexStatusProbeResult } from "./status-probe.ts";
@@ -48,6 +50,7 @@ function buildServerProviderSnapshot(options: {
     readonly input: ProviderDriverCreateInput<CodexSettings>;
     readonly effectiveEnabled: boolean;
     readonly continuationKey: string;
+    readonly executablePath?: string;
     readonly runtimePaths: NonNullable<ServerProvider["runtimePaths"]>;
     readonly checkedAt: IsoDateTime;
     readonly installed: boolean;
@@ -77,6 +80,7 @@ function buildServerProviderSnapshot(options: {
         supportsSteer: CODEX_CAPABILITIES.supportsSteer,
         supportsTextGeneration: false,
         runtimePaths: options.runtimePaths,
+        ...(options.executablePath && { executablePath: options.executablePath }),
         enabled: options.effectiveEnabled,
         installed: options.installed,
         version: options.version,
@@ -124,7 +128,10 @@ export function makeManagedCodexSnapshot(options: {
             const result = yield* options.probeStatus({
                 instanceId: options.input.instanceId, settings: options.settings, env: options.env, host: options.host,
             });
-            return buildServerProviderSnapshot({ ...base, ...result, skills: result.status === "ready" ? yield* Effect.promise(options.userSkills) : [], checkedAt: nowIso(),
+            const cwd = options.host.paths.cwd;
+            const launch = buildCodexClientOptions(options.settings, options.env, cwd);
+            const executable = yield* Effect.promise(() => resolveExecutable(launch.binaryPath, launch.env.PATH ?? "", cwd));
+            return buildServerProviderSnapshot({ ...base, ...result, ...(executable && { executablePath: executable.file }), skills: result.status === "ready" ? yield* Effect.promise(options.userSkills) : [], checkedAt: nowIso(),
                 models: mergeProviderModels(result.models ?? [], options.settings.customModels, mapCustomModelSetting),
             });
         }));

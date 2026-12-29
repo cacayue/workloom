@@ -488,11 +488,17 @@ describe("context-continuity C1 invariants", () => {
     ]);
   });
 
-  it("enforces the unified 12,000-char budget with explicit truncation and projects read/consumed/disposition independently", () => {
-    expect(classifyDelegationRecoveryPhase({ status: "completed", settledAt: "2026-12-18T00:00:01.000Z", boundRunId: "r1", readAt: null, consumedAt: null })).toBe("completed_unread");
-    expect(classifyDelegationRecoveryPhase({ status: "completed", settledAt: "2026-12-18T00:00:01.000Z", boundRunId: "r1", readAt: "2026-12-18T00:00:02.000Z", consumedAt: null })).toBe("completed_rereadable");
-    expect(classifyDelegationRecoveryPhase({ status: "completed", settledAt: "2026-12-18T00:00:01.000Z", boundRunId: "r1", readAt: "2026-12-18T00:00:02.000Z", consumedAt: "2026-12-18T00:00:03.000Z" })).toBe("technically_consumed");
+  it.each([
+    [null, null, "completed_unread"],
+    ["2026-12-18T00:00:02.000Z", null, "completed_rereadable"],
+    ["2026-12-18T00:00:02.000Z", "2026-12-18T00:00:03.000Z", "technically_consumed"],
+  ] as const)("classifies readAt=%s consumedAt=%s as %s", (readAt, consumedAt, phase) => {
+    expect(classifyDelegationRecoveryPhase({
+      status: "completed", settledAt: "2026-12-18T00:00:01.000Z", boundRunId: "r1", readAt, consumedAt,
+    })).toBe(phase);
+  });
 
+  it("bounds the final block to 12,000 chars and preserves disposition when space permits", () => {
     const hugePrompt = "X".repeat(6000);
     const i1 = makeInput("i1", hugePrompt);
     const i2 = makeInput("i2", "switch");
@@ -556,7 +562,7 @@ describe("context-continuity C1 invariants", () => {
     expect(Number(collab.omittedDelegations)).toBeGreaterThan(0);
     expect(collab.paginationHint).toContain("agent_ps");
 
-    // Verify independent projection of rereadable + disposition + candidateRefNote on smaller set.
+    // Verify independent projection of rereadable + disposition + historical reference on smaller set.
     const smallPlan = buildContinuityPlan({
       snapshot: makeSnapshot({ inputs: [i1, i2], runs: [r1, r2], attempts: [a1] }),
       currentRunId: "r2",
@@ -574,7 +580,7 @@ describe("context-continuity C1 invariants", () => {
         readState: expect.objectContaining({ read: true, consumptionState: "interrupted_rereadable" }),
         technicalConsumption: expect.objectContaining({ consumed: false }),
         businessDisposition: "adopted",
-        candidateRefNote: expect.stringContaining("not proof of actual implementation"),
+        resultDisposition: expect.objectContaining({ candidateRef: "commit:1234" }),
       }),
     ]);
     expect(smallCollab.completedUnread).toEqual([

@@ -249,6 +249,7 @@ export function AddProjectPalette({
     }
     if (e.key === "Enter") {
       e.preventDefault();
+      if (e.repeat || pending) return;
       if (isPrimaryMod(e)) {
         if (view === "browse") confirmBrowseTarget();
         else if (view === "new-project") confirmCreateProject();

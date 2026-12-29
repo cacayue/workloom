@@ -14,6 +14,14 @@ Workloom 当前由「一个桌面端（Web SPA + 可选 Electron 壳）+ 一个�
 | **共享跨端契约** | [packages/contracts/src/index.ts](../../packages/contracts/src/index.ts) | 浏览器安全、无 Effect/Node 依赖的 Zod + oRPC 线协议契约（`runtime/`、`provider/`、`workspace/`、`settings/`、`shared/`） | [packages/contracts/DOCUMENTATION.md](../../packages/contracts/DOCUMENTATION.md) |
 | **驱动共享抽象** | [packages/provider-core/src/index.ts](../../packages/provider-core/src/index.ts) | 驱动/实例接口、能力快照、统一会话事件、工具归一化、Skill 扫描与宿主指令拼装（以及 `specs/*.tla` 形式化模型） | [01 技术栈](01-technology-stack.md) |
 
+### 启动与首次派发
+
+[Host 装配](../../apps/server/src/host-program.ts) → [运行恢复与后台消费](../../apps/server/src/runtime/runtime-host.ts) → [HTTP 监听及地址发布](../../apps/server/src/transport/http/http-server.ts)。消费可与监听交错；按 [02](02-runtime-and-providers.md#发送原生回合与中断恢复) 区分两种领取，查[本次派发](../../apps/server/src/runtime/run-dispatch.ts)而非用启动耗时推断工具已挂载。
+
+### 从原消息查运行详情
+
+[原消息或排队输入](../../apps/desktop/src/features/thread/live-run-inspection.tsx)与开发 CLI 走 HTTP；[含客户端的 Linux deb](01-technology-stack.md#本机客户端接入)走[独立连接](../../apps/server/src/transport/run-details/server.ts)；[MCP](../../apps/server/src/mcp/orchestration-handlers.ts)另绑定活动尝试。三者汇入[查询](../../apps/server/src/persistence/runtime/run-query.ts)，读取[业务事实与限期测量](11-facts.md)，不创建 Run。按[每页权限](11-observability.md#查询与运行详情)返回；[桌面](../../apps/desktop/src/features/thread/run-inspection.tsx)失权清空，返回原消息不重发。查看原成员不等于[父级读取结果](09-collaboration.md#消费与采纳)。
+
 ## 2. 按排障场景定位实现
 
 ### 运行与恢复

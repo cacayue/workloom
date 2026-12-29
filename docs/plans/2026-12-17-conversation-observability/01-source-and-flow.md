@@ -1,5 +1,7 @@
 # 源码案例与采集链路
 
+> 2026-12-23 范围更新：原正式责任、移交和看板裁决相关描述仅用于理解旧版本及迁移，不再作为建设或验收目标。以[五批完全清理计划](08-collaboration-simplification.md)为准。
+
 [返回计划](PLAN.md) · 上游链接对应本地 Reference 快照：DSH `841f76d3`、Codex `39e7013b`、T3 Code `66cc44d7`。以下是源码核查与设计建议，社区插件仅作公开案例参考，不代表已安装或兼容实测。
 
 ## 三套源码，分别解决三个问题
@@ -41,12 +43,12 @@
 |---|---|---|
 | Collector · 采集 | 接收公共边界提供的起止、结果和关联标识，形成受控测量 | 不读业务私有状态，不接收任意正文，不执行存储 I/O |
 | Projector · 投影 | 将已确认事实与测量按版本映射为阶段、关联和证据来源 | 不访问数据库、界面或时钟；同样输入产生同样结果 |
-| Recorder · 记录 | 有界缓冲、批量写入、保留及删除；分别管理 A 和获准的 C | 不裁决业务结果，不自行扩大内容权限 |
-| Capture Policy · 录制策略 | 核验对象、类别、代次、撤权与敏感字段，决定哪些内容可以暂存及查看 | 不参与调度；默认关闭，不能证明授权时拒绝 |
+| Recorder · 记录 | 有界缓冲、批量写入、保留及删除；仅保存 A 的脱敏测量 | 不裁决业务结果，不自行扩大内容权限 |
+| Capture Policy · 原录制策略（已撤项） | 核验对象、类别、代次、撤权与敏感字段，决定哪些内容可以暂存及查看 | 不参与调度；默认关闭，不能证明授权时拒绝 |
 | Query · 查询 | 按权限读取业务事实与限期测量，借助同一投影合并、分页和标注缺口 | 只依赖读接口，不发业务命令，不以诊断库替代账本 |
 | Viewer · 展示 | 展示实时和历史时间轴、筛选异常、跳回原记录 | 消费查询结果；不直接读库，不自己推断状态 |
 
-**接线方式。** Host 装配时注入可选的单向测量接口。调用方只交出阶段、操作 ID、可验证的业务键、时间和受控结果，不传执行器对象、事务、异常对象或任意字典。调用不等待写盘，接收端缺失、繁忙或异常都不改变原返回值。已提交的业务事实由查询端读取，不为监控再写一份。Collector 的新增测量由 Recorder 保存，Query 通过 Projector 解释，Viewer 只读 Query。正文另走[录制策略](02-recording.md#所有驱动共用一条录制路径)，不混入 A。
+**接线方式。** Host 装配时注入可选的单向测量接口。调用方只交出阶段、操作 ID、可验证的业务键、时间和受控结果，不传执行器对象、事务、异常对象或任意字典。调用不等待写盘，接收端缺失、繁忙或异常都不改变原返回值。已提交的业务事实由查询端读取，不为监控再写一份。Collector 的新增测量由 Recorder 保存，Query 通过 Projector 解释，Viewer 只读 Query。不向监控传入正文。
 
 ## 五处公共采集边界
 
@@ -64,8 +66,8 @@
 
 - **请求和响应。** 现有客户端 fetch 接收过程路径，尚未显式传入观测上下文。拟由类型化调用层传入请求 ID 和已有命令键，Host 只按已验证的身份与业务结果补齐关联。oRPC 在过程返回处、MCP 在协议返回处分离业务结果与 HTTP 状态。不要靠截取请求体或响应正文解析错误。桌面观测批次沿用写保护并排除自身。
 - **出站调用。** [prepare](../../../apps/server/src/runtime/runtime-host.ts#L417)、[执行前检查点](../../../apps/server/src/runtime/run-dispatch.ts#L54)和[结算检查点](../../../apps/server/src/runtime/attempt-state.ts#L123)各自计时。会话获取单列；[ProviderSessionRuntime](../../../packages/provider-core/src/session/session-runtime.ts#L20) 包装只测调用耗时与结果。不把工作区准备算作模型等待，也不在包装层复制活动尝试状态。
-- **入站事件。** [handleSessionEvent](../../../apps/server/src/runtime/attempt-events.ts#L122) 在没有匹配尝试时也可能通知订阅者，且对回合事件先通知、后调用 [applyTurn](../../../apps/server/src/runtime/attempt-events.ts#L94)。原始回调不能证明归属。只有 Runtime 在回合分支校验会话、尝试、终态和原生回合后，才可把[标准事件](../../../packages/provider-core/src/session/events.ts#L12)计入该轮或交给 C 判断。锁内只确定归属与必要标识，不等写入。迟到、错回合事件不改首响应，不能进入 C。
-- **共享尝试。** [ProviderTurnRef](../../../packages/provider-core/src/session/session-types.ts#L53) 没有 inputId。若[插话](../../../apps/server/src/runtime/attempt-control.ts#L128)将使授权输入和其他输入不可区分，在发出插话前停止该段录制并使旧代次失效，不等驱动回执。A 仍按尝试计量，不能把其余输出归给某条输入。录制不得阻止插话。
+- **入站事件。** [handleSessionEvent](../../../apps/server/src/runtime/attempt-events.ts#L122) 在没有匹配尝试时也可能通知订阅者，且对回合事件先通知、后调用 [applyTurn](../../../apps/server/src/runtime/attempt-events.ts#L94)。原始回调不能证明归属。只有 Runtime 在回合分支校验会话、尝试、终态和原生回合后，才可把[标准事件](../../../packages/provider-core/src/session/events.ts#L12)计入该轮。锁内只确定归属与必要标识，不等写入。迟到、错回合事件不改首响应。
+- **共享尝试。** [ProviderTurnRef](../../../packages/provider-core/src/session/session-types.ts#L53) 没有 inputId。若[插话](../../../apps/server/src/runtime/attempt-control.ts#L128)使输入归属不可区分，只按尝试计量，不将输出推定给某条输入。
 - **桌面恢复。** 连接代次与线程游标一起标记来源，按稳定的运行和消息身份归并。流式终态到达、原生历史经快照补齐、前台真正可见分开记录。回答行折叠或位置变化不重置第一次可见时间。
 
 ### 四条用户旅程，共用上面的采集点
@@ -105,7 +107,11 @@
 
 ### 交付责任以回执为准
 
-[用户入口](../../../apps/server/src/transport/http/routers.ts#L264)与 [Agent 的 handoff_transfer](../../../apps/server/src/mcp/orchestration-handlers.ts#L211)都进入 [Host 的移交用例](../../../apps/server/src/runtime/runtime-host.ts#L887)。在用例输出处识别[业务结果](../../../packages/contracts/src/runtime/responsibility.ts#L143)，协议入口补充各自结果。不要从响应正文二次解析，也不把调用者自报身份作为授权依据。
+以下为 39d739a3 旧版本迁移依据，入口已退役。
+
+### 交付责任以回执为准
+
+[用户入口](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/transport/http/routers.ts#L264)与 [Agent 的 handoff_transfer](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/mcp/orchestration-handlers.ts#L211)都进入 [Host 的移交用例](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/runtime/runtime-host.ts#L887)。在用例输出处识别[业务结果](https://github.com/cacayue/workloom/blob/39d739a3/packages/contracts/src/runtime/responsibility.ts#L143)，协议入口补充各自结果。不要从响应正文二次解析，也不把调用者自报身份作为授权依据。
 
 | 返回值 | 本次操作如何展示 | 责任是否改变 |
 |---|---|---|
@@ -114,7 +120,7 @@
 | conflict | 版本、责任方、请求键或关联冲突 | 不新增版本 |
 | blocked | 显示受控阻止原因，如候选已变化 | 不新增版本，不计为模型失败 |
 
-[责任账本](../../../apps/server/src/persistence/runtime/schema.ts#L303)提供当前责任方和状态；[交接回执](../../../apps/server/src/persistence/runtime/schema.ts#L326)按交付物与版本唯一，请求幂等按交付物与 requestKey 判断。操作计数看请求，正式变化按回执 ID 去重。[两端线程都可能收到标记](../../../apps/server/src/persistence/runtime/responsibility-store.ts#L1597)，因此不能累加线程事件。执行中断、换模型、授权意图、旧版 [responsibility_authorization](../../../packages/contracts/src/runtime/thread-read.ts#L210) 都不能代替正式回执。
+[责任账本](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/schema.ts#L303)提供当前责任方和状态；[交接回执](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/schema.ts#L326)按交付物与版本唯一，请求幂等按交付物与 requestKey 判断。操作计数看请求，正式变化按回执 ID 去重。[两端线程都可能收到标记](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/responsibility-store.ts#L1597)，因此不能累加线程事件。执行中断、换模型、授权意图、旧版 [responsibility_authorization](https://github.com/cacayue/workloom/blob/39d739a3/packages/contracts/src/runtime/thread-read.ts#L210) 都不能代替正式回执。
 
 ### 新语义只在投影里解释一次
 
@@ -141,7 +147,7 @@
 
 **分开读取三种证据。** [技术消费](../../../packages/contracts/src/runtime/delegation.ts#L32)有等待读取、处理中、已消费、中断后可重读四态。[成果处置](../../../apps/server/src/persistence/runtime/delegation-store.ts#L1028)已有 `result_disposition` 审计，按记录区分 pending_review、adopted、rejected；未记录不等于待审。读取已有处置，不重复造表。执行配置的 [adoption](../../../apps/server/src/persistence/runtime/adoption-record.ts#L95) 也不代表成果已采用。人工验收只认对应版本的签字依据。
 
-**P0-A 提案。** 编排模块在改变业务事实的同一事务中，复用[委派审计记录](../../../apps/server/src/persistence/runtime/delegation-store.ts#L177)追加下表中的最小关联，不保存正文。保留现有当前值供业务使用；读回的历史不参与重新调度。监控停用时这些业务记录仍然成立。
+**P0-A 实现。** 编排模块在业务事务内写入[委派历史](../../../apps/server/src/persistence/runtime/delegation-history.ts)。通知的领取、退出更新同一成员项，读取和消费分别追加，原审计继续保存成果处置。读取按委派与挂载会话、父运行、尝试、RPC ID 组成的请求身份去重，不保存原始请求号和正文。保留现有当前值供业务使用；读回的历史不参与重新调度。监控停用时这些业务记录仍然成立。
 
 | 事实 | 需要保留的证据 | 重放规则 |
 |---|---|---|
@@ -150,11 +156,11 @@
 | 父运行读取结果 | 委派及结果批次、读取运行 ID、读取时刻，尝试明确时附其 ID | 同一运行重放同一次读取不重复计；另一运行重读另留一条 |
 | 父运行成功消费 | 同一结果对应的消费运行 ID 和消费时刻 | 以成功状态转换为准；失败沿用该运行的失败事实，不生成消费 |
 
-**合批与迟到。** [责任变更后的队列核对](../../../apps/server/src/persistence/runtime/responsibility-store.ts#L505)可以撤出部分结果，保留其他项；全部失效才取消这一批。[迟到结果](../../../apps/server/src/persistence/runtime/responsibility-store.ts#L410)已有 late_transferred_result 审计，新责任方收到提示不代表任务被重派或结果被消费。旧责任执行被阻止时单列 stale_responsibility_blocked。
+**合批与迟到。** [责任变更后的队列核对](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/responsibility-store.ts#L505)可以撤出部分结果，保留其他项；全部失效才取消这一批。[迟到结果](https://github.com/cacayue/workloom/blob/39d739a3/apps/server/src/persistence/runtime/responsibility-store.ts#L410)已有 late_transferred_result 审计，新责任方收到提示不代表任务被重派或结果被消费。旧责任执行被阻止时单列 stale_responsibility_blocked。
 
 结果批次由原委派及其绑定的子运行、尝试等已有身份限定，避免追问后串轮。验收时按同一委派还原“甲读后失败，乙重读并消费”；采用成果另需明确决定。跨轮关系可借鉴 [Span Link](https://opentelemetry.io/docs/concepts/signals/traces/#span-links)，不强制组成一棵调用树。
 
-**实时和历史共用一种读法。** [thread-read-store.ts:178,208](../../../apps/server/src/persistence/runtime/thread-read-store.ts#L178) 取时间线和同一快照游标。每个线程分别从 throughSeq 补读；倒挂、缺口或超过 500 条时按现有协议重读。[桌面刷新委派](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L30)、[终态后重读](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L229)和[责任提示](../../../apps/desktop/src/features/thread/responsibility-readback.tsx#L51)分别反映不同视图进度。delegationSeq 是本地刷新信号，不是业务变更数；原生历史按当前权限取回。恢复时只重建视图，不触发工具或派发。
+**实时和历史共用一种读法。** [thread-read-store.ts:178,208](../../../apps/server/src/persistence/runtime/thread-read-store.ts#L178) 取时间线和同一快照游标。每个线程分别从 throughSeq 补读；倒挂、缺口或超过 500 条时按现有协议重读。[桌面刷新委派](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L30)、[终态后重读](../../../apps/desktop/src/features/thread/use-thread-stream.ts#L229)和[责任提示](https://github.com/cacayue/workloom/blob/39d739a3/apps/desktop/src/features/thread/responsibility-readback.tsx#L51)分别反映不同视图进度。delegationSeq 是本地刷新信号，不是业务变更数；原生历史按当前权限取回。恢复时只重建视图，不触发工具或派发。
 
 ## 驱动用量不能用一个加法公式
 

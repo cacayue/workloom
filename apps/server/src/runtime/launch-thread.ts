@@ -1,17 +1,18 @@
-import type { AttachmentRef } from "@workloom/contracts";
+import { admit, replayReceipt } from "./send-measurement.ts";
+import type { AttachmentStore } from "./attachment-store.ts";
 import type { FirstExecutionContext, IsoDateTime, LaunchThreadResult, ThreadId } from "@workloom/contracts";
 import type { LaunchCommand, ResolvedExecutionMetadata, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 import { fingerprintCommand } from "./send-message.ts";
 
 export function createLaunchThreadUseCase(deps: {
   isolate?: (projectId: string, base: string) => Promise<{ slot: { id: string; projectId: string }; unlock: () => Promise<string>; rollback: () => Promise<void> }>;
-  claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
+  claim?: AttachmentStore["claim"];
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  prepare: (command: LaunchCommand) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
+  prepare: (command: LaunchCommand, isolated: boolean) => Promise<{ promptFragments?: LaunchCommand["promptFragments"]; checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
   store: Pick<SendCommandStore, "replayLaunch" | "acceptLaunch">;
   now: () => IsoDateTime;
 }) {
-  return async (command: LaunchCommand): Promise<LaunchThreadResult> => {
+  return (command: LaunchCommand): Promise<LaunchThreadResult> => admit("launch", command, async () => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const { binding, threadId, prompt, selection } = command;
     const payloadFingerprint = fingerprintCommand([
@@ -24,9 +25,12 @@ export function createLaunchThreadUseCase(deps: {
       prompt,
       ...(command.promptFragments?.length ? [["promptFragments", command.promptFragments]] : []),
       ...(command.attachments?.length ? [command.attachments] : []),
-      ...(command.deliverableRef !== undefined ? [["deliverableRef", command.deliverableRef]] : []),
     ], selection, command.policy, command.references, command.collaborationEnabled, command.executionMentions);
-    const replay = () => deps.store.replayLaunch(command, payloadFingerprint);
+    const replay = () => {
+      const existing = deps.store.replayLaunch(command, payloadFingerprint);
+      if (existing?.kind === "accepted") replayReceipt("launch", existing.receipt);
+      return existing;
+    };
     const existing = replay();
     if (existing) return existing;
 
@@ -36,8 +40,10 @@ export function createLaunchThreadUseCase(deps: {
     if (created) command = { ...command, binding: { projectId: created.slot.projectId, worktreeId: created.slot.id } };
     let result: LaunchThreadResult;
     try {
-      workspace = await deps.prepare(command);
-      if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
+      workspace = await deps.prepare(command, !!created);
+      if (workspace.promptFragments) command = { ...command, promptFragments: workspace.promptFragments };
+      using batch = command.attachments?.length ? await deps.claim?.(command.threadId, command.attachments) : undefined;
+      if (batch) command = { ...command, attachments: batch.refs };
       result = deps.store.acceptLaunch({ command, payloadFingerprint, ...workspace, at: deps.now() });
     } catch (error) {
       if (created) await created.rollback();
@@ -50,5 +56,5 @@ export function createLaunchThreadUseCase(deps: {
       else await created.rollback();
     }
     return result;
-  };
+  });
 }

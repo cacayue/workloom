@@ -1,6 +1,16 @@
 import { isReasoningOptionId, type ModelSelection, type PresetSkillRef, type RuntimeMode, type ServerProvider } from "@workloom/contracts";
 import type { useTranslation } from "react-i18next";
-import { findReasoningDescriptor } from "@/features/thread/composer-options";
+import { findReasoningDescriptor, formatOptionLabel, formatOptionValue, readyModels, resolveOptions } from "@/features/thread/composer-options";
+import { inputPermissionLabel } from "@/features/thread/permission-copy";
+
+function selectionModel(selection: ModelSelection, providers: readonly ServerProvider[]) {
+  const provider = providers.find(item => item.instanceId === selection.instanceId);
+  return provider && readyModels(provider).find(item => item.slug === selection.model);
+}
+
+export function normalizeSelectionForCompare(selection: ModelSelection, providers: readonly ServerProvider[]) {
+  return resolveOptions(selection, selectionModel(selection, providers));
+}
 
 export function optionEffort(selection: ModelSelection, providers: readonly ServerProvider[]) {
   const provider = providers.find(item => item.instanceId === selection.instanceId);
@@ -37,14 +47,23 @@ export function describeSelectionOverride(
     const toLabel = baseline.instanceId !== current.instanceId ? `${current.instanceId}/${current.model}` : current.model;
     parts.push(t("presetOverrideModel", { from: fromLabel, to: toLabel }));
   } else {
-    const baseEffort = optionEffort(baseline, providers) ?? t("optionDefault");
-    const curEffort = optionEffort(current, providers) ?? t("optionDefault");
-    if (baseEffort !== curEffort) {
-      parts.push(t("presetOverrideEffort", { from: baseEffort, to: curEffort }));
+    const model = selectionModel(baseline, providers);
+    const before = resolveOptions(baseline, model).options ?? [];
+    const after = resolveOptions(current, model).options ?? [];
+    for (const id of new Set([...before, ...after].map(option => option.id))) {
+      const from = before.find(option => option.id === id)?.value;
+      const to = after.find(option => option.id === id)?.value;
+      if (from === to) continue;
+      const descriptor = model?.capabilities?.optionDescriptors?.find(option => option.id === id);
+      parts.push(t("presetOverrideOption", {
+        label: descriptor ? formatOptionLabel(descriptor, t) : id,
+        from: from === undefined ? t("optionDefault") : formatOptionValue(id, from, descriptor, t),
+        to: to === undefined ? t("optionDefault") : formatOptionValue(id, to, descriptor, t),
+      }));
     }
   }
   if (baselineMode !== currentMode) {
-    parts.push(t("presetOverrideMode", { from: baselineMode, to: currentMode }));
+    parts.push(t("presetOverrideMode", { from: t(inputPermissionLabel(baselineMode)), to: t(inputPermissionLabel(currentMode)) }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }

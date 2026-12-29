@@ -9,11 +9,11 @@ export function RenameThreadDialog({ title, onClose, onRename, pending, error }:
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(title);
   const valid = !!value.trim() && [...value.trim()].length <= 80;
-  return <Dialog open title={t("renameThread")} initialFocus={input} onOpenChange={open => { if (!open && !pending) onClose(); }}>
+  return <Dialog open title={t("renameThread")} initialFocus={input} finalFocus={false} onOpenChange={open => { if (!open && !pending) onClose(); }}>
     <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (valid && !pending) onRename(value.trim()); }}>
       <FormField ref={input} label={t("threadTitle")} required value={value} onFocus={event => event.currentTarget.select()} onValueChange={setValue} />
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
-      <div className="flex justify-end gap-2"><Button type="button" disabled={pending} onClick={onClose}>{t("cancelArchive")}</Button><Button variant="ink" type="submit" disabled={pending || !valid || value.trim() === title}>{t("saveProject")}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" disabled={pending} onClick={onClose}>{t("cancelArchive")}</Button><Button variant="ink" type="submit" disabled={pending || !valid}>{t("saveProject")}</Button></div>
     </form>
   </Dialog>;
 }

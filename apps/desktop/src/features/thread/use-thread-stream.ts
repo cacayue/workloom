@@ -1,14 +1,17 @@
-import { ApiClientError } from "@/api/orpc-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
+import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
-import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
-import { threads } from "./api";
+import { ThreadAccessRecheckError, checkedHistory, onHistoryDenied, threads } from "./api";
+import { hasThreadGrant, takeThreadGrant } from "./thread-admission";
 import { settleThreadInputFromSnapshot } from "./draft-store";
-import { isThreadNotFound } from "./thread-failure";
+import { isThreadRevoked } from "./thread-failure";
 
-import { getView, putView, useThreadView } from "./thread-store";
+import { clearView, acceptsDetail, getView, onViewCleared, putView, touchView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
+
+export class ThreadStreamDisconnected extends Error {}
 
 function isDelegationRelevantChange(
   previous: ThreadSnapshotWithHistory,
@@ -45,19 +48,25 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
 }
 
 export function useThreadStream(id: string | undefined, active: boolean) {
-  const view = useThreadView(id);
+  const client = useQueryClient();
+  const cachedView = useThreadView(id);
+  const [retrySession, setRetrySession] = useState(0);
   const [liveThread, setLiveThread] = useState<string>();
   const streamScope = active && id ? id : null;
-  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1 }));
+  const permitted = hasThreadGrant(id, cachedView?.snapshot);
+  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1, permitted }));
   if (sessionState.scope !== streamScope) {
-    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
+    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1, permitted }));
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
+  const view = active && (sessionState.scope === streamScope ? sessionState.permitted : permitted) ? cachedView : undefined;
   const [board, setBoard] = useState<{ session: number; value: BoardView | "error" }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
     ? { cause: errorState.cause }
     : null;
+  const [delegationFailure, setDelegationFailure] = useState<{ session: number; cause: unknown }>();
+  const retryDelegations = useRef<() => void>(() => {});
   const retryBoard = useRef<() => void>(() => {});
   const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
   useEffect(() => {
@@ -65,7 +74,8 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const setError = (value: { cause: unknown } | null) => {
       setErrorState(value ? { scope: id, session: activeSession, cause: value.cause } : null);
     };
-    const controller = new AbortController();
+    const initial = takeThreadGrant(id);
+    const controller = initial?.controller ?? new AbortController();
     const signal = controller.signal;
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
@@ -89,9 +99,11 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     }
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
     function accept(snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
+      setSessionState(prev => prev.session !== activeSession || prev.permitted ? prev : { ...prev, permitted: true });
       settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
-    async function read(force = false) {
+    async function read(admission?: Promise<ThreadSnapshotWithHistory>) {
+      if (signal.aborted) return;
       clearTimeout(session.timer);
       // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
       if (!current()?.settling) clearBoard();
@@ -99,9 +111,13 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
       try {
-        const value = await ((!force ? claimThreadPrefetch(id!) : undefined) ?? threads.snapshot(id!, signal));
+        const value = await (admission ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
         const previous = current();
+        if (!acceptsDetail(id!, previous, value.thread.id, value.throughSeq, "snapshot")) {
+          throw new Error("Unexpected or outdated thread snapshot");
+        }
+        snapshotReceived(value);
         const target = previous?.settling;
         const targetRun = target ? value.runs.find(r => r.id === target.runId) : undefined;
         const expectHistory = !!target && targetRun?.status !== "failed" && targetRun?.status !== "cancelled" &&
@@ -128,6 +144,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           delegationSeq: (previous?.delegationSeq ?? 0) + 1,
           ...(previous?.notices && { notices: previous.notices }),
         });
+        setDelegationFailure(undefined);
         accept(value);
         setError(null);
         connect();
@@ -135,10 +152,27 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (!signal.aborted && request === session.generation) {
           clearBoard();
           setError({ cause });
-          if (!isThreadNotFound(cause) && !(cause instanceof ApiClientError && cause.status === 403)) retry(read);
+          if (isThreadRevoked(cause)) clearView(id, client);
+          else if (!(cause instanceof ThreadAccessRecheckError)) retry(read);
         }
       }
     }
+    async function readDelegations() {
+      const generation = session.generation;
+      try {
+        await refreshDelegations(id!, signal);
+        if (!signal.aborted && generation === session.generation) setDelegationFailure(undefined);
+      } catch (cause) {
+        if (signal.aborted) return;
+        if (isThreadRevoked(cause)) {
+          setError({ cause });
+          clearView(id, client);
+          return;
+        }
+        if (generation === session.generation) setDelegationFailure({ session: activeSession, cause });
+      }
+    }
+    retryDelegations.current = () => void readDelegations();
     function connect() {
       const cached = current();
       if (!cached || signal.aborted) return;
@@ -149,8 +183,9 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         clearBoard();
         stream.close(); delete session.source;
         setLiveThread(undefined);
-        setError({ cause: new Error("Thread stream disconnected") });
-        retry(connect);
+        setError({ cause: new ThreadStreamDisconnected("Thread stream disconnected") });
+        // EventSource hides 403/404. Recheck access on the local snapshot before reconnecting.
+        retry(read);
       };
       let ready = false;
       let buffered: ThreadLiveSnapshot | null = null;
@@ -162,6 +197,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         try { event = decodeSseFrame(threadStreamEventSchema, frame.data); }
         catch (cause) { setError({ cause }); void read(); return; }
         if ("threadId" in event && event.threadId !== id || event.type === "live.snapshot" && event.snapshot && event.snapshot.threadId !== id) return;
+        receiveFrame(event);
         const activeRunId = previous.snapshot.thread.activeRun?.runId;
         const incomingRunId = event.type === "live.snapshot" ? event.snapshot?.runId : "runId" in event ? event.runId : undefined;
         if (event.type === "live.snapshot" && event.snapshot && activeRunId !== incomingRunId &&
@@ -184,9 +220,20 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           return;
         }
         if (event.type === "sync.event") {
-          if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
+          if (!acceptsDetail(id!, previous, event.entry.threadId, event.entry.seq, "delta")) return;
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
+          if (change.kind === "historyChanged") {
+            void client.invalidateQueries({ queryKey: ["transcript-page", id] });
+            void client.invalidateQueries({ queryKey: ["transcript-find", id] });
+            void read();
+            return;
+          }
+          if (change.kind === "timelineItemRecorded" && change.item.kind === "assistant_message" &&
+              change.item.finishedAt && previous.snapshot.runs.some(run => run.id === change.runId && "finishedAt" in run)) {
+            void read();
+            return;
+          }
           if (ready && change.kind === "boardChanged") {
             refreshBoard();
           }
@@ -203,6 +250,9 @@ export function useThreadStream(id: string | undefined, active: boolean) {
               ? (previous.delegationSeq ?? 0) + 1
               : previous.delegationSeq ?? 0;
             const restored = buffered && buffered.runId === snapshot.thread.activeRun?.runId ? buffered : null;
+            if (!ready && change.kind === "runUpdated") replayReceived(id!, change.run.inputId, change.run.id);
+            if (!ready && change.kind === "inputUpdated") replayReceived(id!, change.input.id);
+            if (restored) liveReceived(snapshot, restored);
             putView({ ...previous, delegationSeq, snapshot, ...(restored && { live: restored, notices: restored.notices ?? previous.notices ?? [] }) });
             if (restored) {
               buffered = null;
@@ -226,26 +276,52 @@ export function useThreadStream(id: string | undefined, active: boolean) {
                 snapshot.inputs?.some(input => input.id === change.run.inputId && input.executionMentions?.some(entry => entry.kind === "target")) ||
                 snapshot.systemMarkers?.some(({ marker }) => marker.markerKind === "delegation_requested" && marker.inputId === change.run.inputId)
               )) {
-              void refreshDelegations(id!, signal).catch(() => { if (!signal.aborted) void read(true); });
+              void readDelegations();
             }
           }
         } else if (event.type === "live.terminal") {
           putView({ ...previous, settling: event }); accept(previous.snapshot, event.runId); void read();
         } else if (event.type === "live.snapshot") {
+          // A reconnected idle thread already has an authoritative empty live state.
+          // Keep the first null: undefined still exposes the snapshot's pending requests.
+          if (event.snapshot === null && previous.live === null) return;
+          if (event.snapshot) liveReceived(previous.snapshot, event.snapshot);
           putView({ ...previous, live: event.snapshot, ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
-          setLiveThread(id);
+          setLiveThread(event.snapshot ? id : undefined);
         } else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
-        else if (event.type !== "live.heartbeat") putView({ ...previous, live: reduceLive(previous.live ?? null, event) });
+        else if (event.type !== "live.heartbeat") {
+          const live = reduceLive(previous.live ?? null, event);
+          if (event.type === "live.message" && live && live !== previous.live) liveReceived(previous.snapshot, live, event.message);
+          putView({ ...previous, live });
+        }
       };
       for (const schema of threadStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
-    refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(force); };
+    refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(); };
     const cached = current();
-    if (!cached || cached.seeded || cached.settling) void read();
-    else { putView(cached); accept(cached.snapshot); connect(); }
-    return () => {
+    if (!cached || cached.seeded || cached.settling) void read(initial?.result);
+    else if (initial?.authorized === cached.snapshot) {
+      touchView(id);
+      accept(cached.snapshot);
+      connect();
+    } else {
+      const validated = initial?.result ?? checkedHistory(id, signal, cached.snapshot);
+      void validated.then(() => {
+        if (signal.aborted || session.generation) return;
+        touchView(id);
+        accept(cached.snapshot);
+        connect();
+      }, cause => {
+        if (signal.aborted || session.generation) return;
+        setError({ cause });
+        if (isThreadRevoked(cause)) clearView(id, client);
+        else if (!(cause instanceof ThreadAccessRecheckError)) retry(read);
+      });
+    }
+    const close = () => {
       retryBoard.current = () => {};
       refreshRef.current = () => {};
+      retryDelegations.current = () => {};
       session.boardRequest?.abort();
       controller.abort();
       session.source?.close();
@@ -253,11 +329,29 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       clearTimeout(session.timer);
       setLiveThread(undefined);
     };
-  }, [id, active, activeSession]);
+    const unsubscribe = onViewCleared(id, () => {
+      close();
+      clearBoard();
+      // An explicit access retry must acquire a new signal, never reuse the revoked reader.
+      refreshRef.current = (threadId, force) => {
+        if (force && threadId === id) setRetrySession(value => value + 1);
+      };
+    });
+    const stopDenied = onHistoryDenied((threadId, cause) => {
+      if (threadId === id) {
+        setSessionState(prev => prev.session !== activeSession ? prev : { ...prev, permitted: false });
+        setError({ cause });
+        if (!signal.aborted) clearView(id, client);
+      }
+    });
+    return () => { stopDenied(); unsubscribe(); close(); };
+  }, [id, active, activeSession, client, retrySession]);
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
     retryBoard: useCallback(() => retryBoard.current(), []),
-    snapshot: view?.snapshot, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
+    delegationError: active && view && delegationFailure?.session === activeSession ? delegationFailure.cause : undefined,
+    retryDelegations: useCallback(() => retryDelegations.current(), []),
+    snapshot: view?.snapshot, seeded: !!view?.seeded, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
   };

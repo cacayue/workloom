@@ -1,27 +1,20 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
+import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
+import { useThreadSettings } from "./thread-settings";
+import { PermissionMenu } from "./permission-toolbar";
 import { Menu } from "@base-ui/react/menu";
-import { Popover } from "@base-ui/react/popover";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
-import { Check, ChevronDown, Folder, Shield } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronDown, Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { ComposerBranchControl } from "./composer-branch-control";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
 const itemStyle =
   "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
-
-const permissionCopy = {
-  "read-only": ["runtimeRead", "runtimeReadHint"],
-  "approval-required": ["runtimeAsk", "runtimeAskHint"],
-  "auto-accept-edits": ["runtimeEdit", "runtimeEditHint"],
-  auto: ["runtimeAuto", "runtimeAutoHint"],
-  "full-access": ["runtimeFull", "runtimeFullHint"],
-} as const;
 
 interface MinimalBranchControl {
   readonly bindOnly?: boolean | undefined;
@@ -31,17 +24,21 @@ interface MinimalBranchControl {
   readonly isolateBaseBranch: string | null;
   readonly locked?: boolean | undefined;
   readonly loading?: boolean | undefined;
+  readonly rootUnavailable?: boolean | undefined;
   readonly error?: string | undefined;
   readonly onSetIsolate: (isolated: boolean, baseBranch?: string) => void;
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 export interface ComposerContextStripProps {
   project: Project | undefined;
   projects: readonly Project[];
   projectsRead: boolean;
+  projectsFailed?: boolean | undefined;
+  projectsWaiting?: boolean | undefined;
   selectedProjectId: string | null | undefined;
   slots: readonly WorktreeSlotView[];
   slotsLoading: boolean;
@@ -49,62 +46,70 @@ export interface ComposerContextStripProps {
   contextDisabled: boolean;
   sending: boolean;
   describedBy?: string | undefined;
+  previousMode?: RuntimeMode | undefined;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
+  policyState?: "pending" | "failed" | undefined;
+  providerState?: "pending" | "failed" | undefined;
   onProject: (projectId: string | null) => void;
   onSlot: (worktreeId: string | null) => void;
   onMode: (mode: RuntimeMode) => void;
   branchControl?: MinimalBranchControl | undefined;
 }
 
-export function ComposerContextStrip({
-  project,
-  projects,
-  projectsRead,
-  selectedProjectId,
-  slots,
-  selectedSlotId,
-  contextDisabled,
-  sending,
-  mode,
-  supported,
-  allowed,
-  onProject,
-  onSlot,
-  onMode,
-  branchControl,
-}: ComposerContextStripProps) {
-  const { t } = useTranslation("workbench");
-  const [policyOpen, setPolicyOpen] = useState(false);
+export function ComposerContextStrip(props: ComposerContextStripProps) {
+  const settings = useThreadSettings();
+  const override = props.selectedProjectId ? settings?.projectOverrides[props.selectedProjectId]?.defaultRuntimeMode : undefined;
+  return <ContextRow {...props} baseline={override ?? settings?.defaultRuntimeMode} projectDefault={!!override} />;
+}
 
-  const chosen = slots.find(slot => slot.id === selectedSlotId);
+export function ContextRow(props: ComposerContextStripProps & { baseline?: RuntimeMode | undefined; projectDefault?: boolean }) {
+  const {
+    project, projects, projectsRead, projectsFailed = false, projectsWaiting = false, selectedProjectId, slots, selectedSlotId,
+    contextDisabled, sending, onProject, onSlot, branchControl,
+  } = props;
+  const { t } = useTranslation("workbench");
+  const unknownProjectLabel = useUnknownProjectLabel(projectsRead, projectsFailed, projectsWaiting);
+  const { labels, hints } = useProjectLabels(projects);
+  const projectLabel = project ? labels.get(project.id) ?? project.name : selectedProjectId ? unknownProjectLabel : t("chooseProject");
+  const projectText = (
+    <span data-i18n-preserve={project ? true : undefined} className="flex min-w-0 gap-1 truncate @max-[218px]/context:flex-col @max-[218px]/context:gap-0 @max-[218px]/context:text-left">
+      {project && hints.has(project.id) ? <>
+        <span className="truncate">{project.name}</span>
+        <span className="max-w-[70%] shrink-0 truncate @max-[218px]/context:max-w-full">· {hints.get(project.id)}</span>
+      </> : projectLabel}
+    </span>
+  );
   const projectLocked = !!project && (branchControl?.locked || contextDisabled);
   const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
 
   return (
-    <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[12px] text-secondary">
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
+    <div className="@container/context flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[12px] text-secondary">
+      <div className="flex min-w-0 flex-[1_1_218px] items-center gap-1 [&>button]:shrink
+        @min-[218px]/context:[&>button:first-child]:max-w-[45%]
+        @max-[218px]/context:flex-col @max-[218px]/context:items-start
+        @max-[218px]/context:[&>*]:h-auto @max-[218px]/context:[&>*]:min-h-6
+        @max-[218px]/context:[&>*]:max-w-full @max-[218px]/context:[&>*]:gap-1 @max-[218px]/context:[&>*]:px-1">
         {projectLocked ? (
-          <span className="inline-flex h-6 max-w-[180px] min-w-0 items-center gap-1.5 px-1.5 text-[12px] text-secondary">
+          <span title={project.workspaceRoot} className="inline-flex h-6 max-w-[180px] min-w-0 items-center gap-1.5 px-1.5 text-[12px] text-secondary">
             <Folder className="size-3.5 shrink-0" aria-hidden="true" />
-            <span data-i18n-preserve className="truncate">{project.name}</span>
+            {projectText}
           </span>
         ) : (
           <Menu.Root>
             <Menu.Trigger
-              aria-label={t("switchProject")}
+              title={project?.workspaceRoot}
+              aria-label={projectLabel ? t("switchProject") + " · " + projectLabel : t("switchProject")}
               disabled={contextDisabled}
               render={<ComposerControl size="xs" className="max-w-[200px]" />}
             >
               <Folder className="shrink-0" aria-hidden="true" />
-              <span data-i18n-preserve={project ? true : undefined} className="truncate">
-                {project?.name ?? (selectedProjectId ? t("projectMissing") : t("chooseProject"))}
-              </span>
+              {projectText}
               <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
             </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
+            <MaterialPortal as={Menu.Portal}>
+              <ComposerPopupContent>{() => <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
                 <Menu.Popup
                   aria-label={t("switchProject")}
                   className={cn(popupStyle, "w-[min(304px,calc(100vw-24px))] p-1")}
@@ -118,7 +123,7 @@ export function ComposerContextStrip({
                       .filter(item => item.status === "active")
                       .map(option => (
                         <Menu.RadioItem key={option.id} closeOnClick className={itemStyle} value={option.id}>
-                          <span data-i18n-preserve className="truncate">{option.name}</span>
+                          <span data-i18n-preserve className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{labels.get(option.id)}</span>
                           {selectedProjectId === option.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
                         </Menu.RadioItem>
                       ))}
@@ -127,8 +132,8 @@ export function ComposerContextStrip({
                     <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>
                   )}
                 </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
+              </Menu.Positioner>}</ComposerPopupContent>
+            </MaterialPortal>
           </Menu.Root>
         )}
 
@@ -145,44 +150,19 @@ export function ComposerContextStrip({
             disabled={contextDisabled || sending || project.status !== "active"}
             branches={branchControl.branches}
             loading={branchControl.loading}
+            rootUnavailable={branchControl.rootUnavailable}
             error={branchControl.error}
             onSelectSlot={onSlot}
             onSetIsolate={branchControl.onSetIsolate}
             onSelectBranch={branchControl.onSelectBranch}
             onCreateBranch={branchControl.onCreateBranch}
             onRetry={branchControl.onRetry}
+            onOpenChange={branchControl.onOpenChange}
           />
         ) : null}
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
-        <Popover.Trigger disabled={contextDisabled || sending} render={<ComposerControl size="xs" />}>
-          <Shield className="shrink-0" aria-hidden="true" />
-          <span>{t("selectedPermission", { mode: t(permissionCopy[mode][0]) })}</span>
-          <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner side="top" align="end" sideOffset={6} className="z-20">
-            <Popover.Popup className={cn(popupStyle, "w-[min(280px,calc(100vw-24px))] p-2")}>
-              <Popover.Title className="px-2 py-1 text-xs text-secondary">{t("runPermissions")}</Popover.Title>
-              {chosen?.readonly && <p className="px-2 py-1 text-xs text-secondary">{t("readOnlySlot")}</p>}
-              {supported.map(option => (
-                <Button key={option} disabled={!allowed.includes(option)} aria-pressed={mode === option}
-                  className="h-auto w-full justify-between px-2 py-1.5 text-left aria-pressed:bg-active"
-                  onClick={() => { if (!chosen?.readonly) onMode(option); setPolicyOpen(false); }}>
-                  <span>
-                    <span className="block">{t(permissionCopy[option][0])}</span>
-                    <span className="block text-xs font-normal text-secondary">{t(permissionCopy[option][1])}</span>
-                  </span>
-                  {mode === option && <Check aria-hidden="true" />}
-                </Button>
-              ))}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-      </div>
+      <div className="ml-auto min-w-0 max-w-full"><PermissionMenu {...props} /></div>
     </div>
   );
 }

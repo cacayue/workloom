@@ -13,7 +13,7 @@
 | **对话与内容呈现** | 结构化上下文输入与纯文本源码审查分离，避免 Markdown 富文本往返损坏 | Composer 采用 Tiptap/ProseMirror（支持 `@文件`、`@Agent`、`/命令`、`$技能`、线程引用胶囊与附件）；消息展示用 `react-markdown` + 代码高亮/Mermaid/静态 HTML 预览；检查器支持文件预览、源码只读查看与逐轮/工作区 Diff | Later Knowledge 补齐轻量源码/Diff 微调编辑器（CodeMirror 6 或 Monaco 二选一，不接 LSP/IDE）与 `[[` 双链补全；画布补 `@Node` 选区胶囊 |
 | **后端与组合根** | 前后端共享 TypeScript 契约，资源生命周期与并发需要显式作用域管理 | `apps/server` 运行于 Node.js 24 + TypeScript；组合根 [host-program.ts](../../apps/server/src/host-program.ts) 用 Effect Layer 装配子进程锁、设置、三驱动注册、`HostStateDb`、`RuntimeHost` 与 HTTP/SSE/MCP 服务 | 保持单 Host 进程；多宿主复用驱动时再按真实消费者拆分 `packages/providers/` |
 | **跨端协议与流** | 命令请求强校验、读流轻量化，且线协议可直接在浏览器运行 | `packages/contracts` 使用浏览器安全的 `zod` + `@orpc/contract`（[ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)）；命令/快照走 oRPC HTTP，增量同步走两条单向 SSE（`/api/threads/stream` 与 `/api/threads/:threadId/stream`）；协作用 Host 本地 MCP Server | 后续按需为交互终端（`node-pty` + `xterm.js`）与局域网协作增加专用 WebSocket 通道 |
-| **本地数据库** | 单机零外置数据库依赖，强事务保证命令幂等与因果事件有序 | Node 24 内置 `node:sqlite`（`DatabaseSync`）+ `drizzle-orm/node-sqlite` 管理 `host-state.db`；[sqlite.ts](../../apps/server/src/persistence/sqlite.ts) 启用 WAL、`foreign_keys = ON`、`BEGIN IMMEDIATE` 写事务与 `input_updated_payload` 触发器校验；迁移 SQL 归 `apps/server/drizzle/` | Later Knowledge 增加物理隔离的派生索引库 `knowledge-index.db`（FTS5 + 轻量 JS 中文分词，见 [ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）；多 Host 写并发真实出现前不迁 PostgreSQL |
+| **本地数据库** | 单机零外置数据库依赖，强事务保证命令幂等与因果事件有序 | Node 24 内置 `node:sqlite`（`DatabaseSync`）+ `drizzle-orm/node-sqlite` 管理 `host-state.db`；[sqlite.ts](../../apps/server/src/persistence/sqlite.ts) 启用 WAL、`foreign_keys = ON`、`BEGIN IMMEDIATE` 写事务与 `input_updated_payload` 触发器校验；迁移 SQL 归 `apps/server/drizzle/` | M1.11 规划增加物理隔离的派生索引库 `knowledge-index.db`（FTS5 + 轻量 JS 中文分词，见 [ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）；多 Host 写并发真实出现前不迁 PostgreSQL |
 | **成果、代码与工具** | 脱离 Workloom 仍可直接读写与审阅，不锁死专有格式 | 代码隔离基于本机 Git + Worktree；附件两阶段落盘于 Host 状态目录；执行器原生会话留存各自存储 | Later 按需接入 `node-pty` + `xterm.js` 交互终端、Playwright/Chromium 受控浏览器、CodeGraph 产品检索与独立 `tools/design-studio/` |
 | **测试与验证** | 核心协议与并发状态机需确定性回归，桌面界面重视觉、交互与真机流 | `apps/server`、`packages/contracts`、`packages/provider-core`、`scripts/` 使用 Vitest 与回放夹具；`apps/desktop` 永久 4A 无断言套件（[ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)），采用静态护栏 + 同构 Story + `pnpm ui:inspect` + 实页验收 | 延续同一分工；新增跨包或并发内核语义时显式申请核心包写测授权 |
 
@@ -24,8 +24,7 @@
 Workloom 客户端由单一 React + TypeScript + Vite + TanStack Router 应用构成；桌面安装版（M1.6.1 已交付 deb）由 `apps/desktop/electron/` 外包本地窗口、菜单与 Host 托管，不改变渲染层架构。
 
 - **视图与状态边界**：Host 持有线程、队列、Run/Attempt 与委派事实；客户端通过 oRPC HTTP 拉取快照，经 `/api/threads/stream` 与 `/api/threads/:threadId/stream` 两条单向 SSE 同步增量与热流（[ADR 0010](../decisions/0010-provider-policy-live-stream-and-host-instructions.md)）。
-  - `threadViews`（[thread-store.ts](../../apps/desktop/src/features/thread/thread-store.ts)）作为独立 `QueryClient` 存放按 `threadId` 索引的快照、实时热流与系统提示，切换线程时保留最近 12 条未观察视图以实现热切换；它不持久化到磁盘，刷新后从 Host 重建。
-  - `localStorage` 仅用于客户端草稿及未确认续发请求（`useDraftStore`）、主题键 `workloom-theme`（`'dark' | 'light'`）、语言偏好、侧栏访问时间戳/分组折叠与按线程的右侧检查器标签（`workloom:right-panel:v1`）。它不存储 Provider 密钥，也不能覆盖 Host 的运行终态。
+  - [Desktop](../../apps/desktop/src/DOCUMENTATION.md)维护视图缓存、草稿和偏好。缓存不能覆盖 Host 终态、证明授权或保存 Provider 密钥。
 - **与 T3 Code 参考实现的区别**：前端工程结构与 Tiptap Composer / `react-markdown` 分工参考 T3 Code 固定提交 `90a098bb4b`，但 Workloom 不引入 Effect Atom React、不照搬上游 Web 断言套件（见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)），并采用自有 Loom Atelier 设计体系（[DESIGN.md](../../ui-design/DESIGN.md)）与离线打包字体（`Inter Variable`、`JetBrains Mono Variable`）。
 - **验证边界**：打开已有对话、切换成员或检查器再刷新，必须恢复同一 Thread 状态并从原生历史读回消息，不得触发第二次发送；具体客户端恢复链路见 [apps/desktop/src/features/thread/DOCUMENTATION.md](../../apps/desktop/src/features/thread/DOCUMENTATION.md)。
 
@@ -50,6 +49,18 @@ Effect 限定在服务端基础设施与资源编排层：
 - **安全与恢复边界（遵循 [INV-01](README.md#全局架构公理architectural-invariants)）**：
   - 浏览器与渲染进程不持有 Provider 密钥，不直接访问工作目录或执行 Shell；
   - 关闭窗口、切换页面或刷新浏览器不向 Provider 发送停止指令；重开仅按游标补读状态。
+
+### 本机客户端接入
+
+**当前实现**：[打包入口](../../apps/server/src/main.ts)由 Electron 经私有 IPC 传入会话，Host 在随机回环端口监听。开发版 [CLI](../../apps/server/scripts/run-details.mts) 访问已运行的回环 Host。知道端口不等于持有桌面会话。
+
+**含 CLI 的 Linux deb 候选**：[打包脚本](../../apps/desktop/electron/package.mts)随候选加入客户端。[启动入口](../../apps/server/src/main.ts)仅在 Linux、存在构建标识且带客户端时公布独立连接。未带客户端的构建没有这条路径。只发现原实例并核对协议及构建，离线不代启、不转连；断开不停止业务。
+
+[连接](../../apps/server/src/transport/run-details/server.ts)仅授权读取一页[运行详情](11-observability.md#查询与运行详情)，最长两分钟，连接结束失效。续页重新认证。Desktop 私有会话不交给 CLI；Agent 仍走活动 MCP 会话。
+
+[#455](../work/m1.10-f3b.md) 的安装版读回与服务端集成测试分开：后者在 `0159116f` 验证本机和 MCP 凭据双向互拒。没有外层沙箱；同 UID 进程若能使用相同授权材料，仍可能以 CLI 身份操作。不能据此认定是人发起，或让 Agent 经 Shell 取得本机范围。
+
+[组合根](../../apps/server/src/host-program.ts)显式提供依赖，Effect Layer 构造共享资源，Scope 负责退出时反向释放。启动与恢复归原宿主，客户端不另建 Host。
 
 ## 目标代码边界
 
@@ -104,4 +115,4 @@ tools/
 
 未来接入 `knowledge-index.db` 时，首选 Node.js `Intl.Segmenter` 中文分词与 FTS5，另保留路径、工具名等标识符的精确匹配，写入与查询采用一致的 NFKC 和大小写归一化，仅作用于派生索引而不改写 Markdown。FTS5 内置 `trigram` 不匹配少于 3 个 Unicode 字符的短词（如两字中文词），不能单独承担中文搜索。接入前须核验 `node:sqlite` 内置 SQLite 的 FTS5 支持并在真实中文/中英混合语料上实测，不引入需本机 C/C++ 编译的原生分词扩展或独立搜索服务。
 
-[项目记忆](07-knowledge-memory.md)以 Host 本地 MCP 提供搜索、分段读取、条件保存。复用 Effect Layer 装配文件、索引与运行端口；手动和空闲 Dream 共用普通 Agent 执行路径。Host 提供批次内来源，按[来源版本](../decisions/0034-memory-scope-and-dream-recovery.md)记录处理结果；重启按需重排，不引入独立调度服务。
+[项目记忆目标](07-knowledge-memory.md)以 Host 本地 MCP 提供搜索、分段读取、条件保存。复用 Effect Layer 装配文件、索引与运行端口；手动和空闲 Dream 共用普通 Agent 执行路径。Host 提供批次内来源，按[来源版本](../decisions/0034-memory-scope-and-dream-recovery.md)记录处理结果；重启按需重排，不引入独立调度服务。

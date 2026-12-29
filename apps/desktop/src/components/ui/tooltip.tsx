@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Tooltip as Base } from "@base-ui/react/tooltip";
 import { useEffect, type PropsWithChildren, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -81,9 +82,11 @@ export interface TooltipProps {
   readonly children: ReactElement;
   readonly content: ReactNode;
   readonly shortcut?: string | undefined;
+  readonly positioning?: Pick<Base.Positioner.Props, "anchor" | "collisionAvoidance"> | undefined;
   readonly side?: "left" | "right" | "bottom" | "top" | undefined;
   readonly align?: "start" | "center" | "end" | undefined;
   readonly sideOffset?: number | undefined;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
 }
@@ -92,9 +95,11 @@ export function Tooltip({
   children,
   content,
   shortcut,
+  positioning,
   side = "right",
   align = "center",
   sideOffset = 8,
+  onOpenChange,
   disabled = false,
   className,
 }: TooltipProps) {
@@ -110,12 +115,15 @@ export function Tooltip({
           !isExplicitKeyboardFocus(eventDetails.trigger)
         ) {
           eventDetails.cancel();
+          return;
         }
+        onOpenChange?.(nextOpen);
       }}
     >
       <Base.Trigger render={children} />
-      <Base.Portal>
+      <MaterialPortal as={Base.Portal}>
         <Base.Positioner
+          {...positioning}
           side={side}
           align={align}
           sideOffset={sideOffset}
@@ -124,7 +132,7 @@ export function Tooltip({
         >
           <Base.Popup
             className={cn(
-              "motion-popover relative flex items-center gap-2 overflow-hidden rounded-md border border-hairline bg-elevated px-2 py-1 text-meta text-primary shadow-popover",
+              "workspace-popup workspace-tooltip motion-popover relative flex items-center gap-2 overflow-hidden rounded-md border border-hairline bg-elevated px-2 py-1 text-meta text-primary shadow-popover",
               "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-specular",
               className,
             )}
@@ -133,7 +141,7 @@ export function Tooltip({
             {shortcut ? <Kbd>{shortcut}</Kbd> : null}
           </Base.Popup>
         </Base.Positioner>
-      </Base.Portal>
+      </MaterialPortal>
     </Base.Root>
   );
 }

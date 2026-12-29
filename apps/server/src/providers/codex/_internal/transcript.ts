@@ -151,6 +151,10 @@ export function mapThreadSnapshot(
           providerTurnId: turn.id,
           role: "assistant",
           text: item.text,
+          ...(input.purpose === "import" && {
+            stage: item.type === "plan" ? "plan" : item.phase === "final_answer" ? "answer" : item.phase ? "process" : "unknown",
+            complete: turn.status === "completed",
+          }),
         });
         continue;
       }

@@ -1,13 +1,14 @@
+import { cancelNotificationBatch } from "./delegation-history.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { pendingQueuedInput } from "./queue-store.ts";
+import { canClaimCheckout, pendingQueuedInput } from "./queue-store.ts";
 import { buildRunAdoptionAndReceipt } from "./adoption-record.ts";
 import { settleDelegationCas } from "./delegation-store.ts";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { CancellationStore, CancelTarget } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, delegations, runs, threadInputs, threads } from "./schema.ts";
+import { attempts, delegations, runs, threadInputs, threads, threadClocks, threadProviderBindings as bindings } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 
 function matches(target: CancelTarget) {
@@ -33,11 +34,28 @@ export function recoverPendingCancellations(db: WriteTxDb, at: string) {
 export function createCancellationStore(db: SqliteDb): CancellationStore {
   const runScope = (threadId: string, runId: string) => and(eq(runs.id, runId), eq(runs.threadId, threadId));
   return {
+    checkoutAvailable: (threadId, runId) => withWriteTx(db, tx =>
+      !!tx.select({ id: runs.id }).from(runs).where(and(runScope(threadId, runId), canClaimCheckout(tx))).get()),
+    rewind: (threadId, ids, throughSeq, at, binding) => withWriteTx(db, tx => {
+      const clock = tx.select().from(threadClocks).where(eq(threadClocks.threadId, threadId)).get();
+      if (!ids.length || clock?.highWater !== throughSeq) return false;
+      if (binding) {
+        const match = and(eq(bindings.threadId, threadId), eq(bindings.instanceId, binding.instanceId));
+        if (binding.nativeId === null) tx.delete(bindings).where(match).run();
+        else tx.update(bindings).set({ providerThreadId: binding.nativeId, updatedAt: at }).where(match).run();
+      }
+      tx.update(runs).set({ rewoundAt: at }).where(and(eq(runs.threadId, threadId), inArray(runs.id, ids))).run();
+      tx.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
+      appendThreadEvent(tx, threadId, { kind: "historyChanged" }, at);
+      publishThreadState(tx, threadId, at);
+      return true;
+    }),
     cancelQueued: (threadId, runId, at) => withWriteTx(db, db => {
       const run = db.select().from(runs).where(and(runScope(threadId, runId), eq(runs.status, "queued"))).get();
       if (!run || db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, runId)).get()) return false;
       db.update(runs).set({ status: "cancelled", finishedAt: at }).where(eq(runs.id, runId)).run();
       db.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, run.inputId)).run();
+      cancelNotificationBatch(db, run.inputId, at);
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
       if (child && !child.settledAt) {
         const built = buildRunAdoptionAndReceipt(db, run, "cancelled", undefined, { boundAttemptId: null });
@@ -49,7 +67,10 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
           ...(built.adoption && { adoption: built.adoption }),
         }, at);
       }
-      db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
+      const remaining = db.select({ id: threadInputs.id }).from(threadInputs)
+        .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get();
+      db.update(threads).set({ updatedAt: at, ...(!remaining && { queueState: "active" as const, queuePauseReason: null }) })
+        .where(eq(threads.id, threadId)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run: { id: runId, inputId: run.inputId, threadId,
         createdAt: run.createdAt, firstContext: run.firstContextJson, status: "cancelled", finishedAt: at } }, at);
       publishThreadState(db, threadId, at);

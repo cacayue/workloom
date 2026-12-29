@@ -3,6 +3,11 @@ import type { ModelSelection } from "@workloom/contracts";
 import type { ProvidersSettingsState } from "./settings-types";
 
 export interface SavedPreferences {
+  teams?: {
+    global: string | null;
+    projects: Record<string, string | null | undefined>;
+    change: (projectId: string | null, value: string | null | undefined) => void;
+  };
   values: Record<string, ModelSelection | null>;
   favorites: Record<string, boolean>;
   hidden: Record<string, boolean>;
@@ -19,17 +24,11 @@ export function usePreferences(
 ) {
   const [values, setValues] = useState<Record<string, ModelSelection | null>>({
     global: state.defaultModel,
-    ...Object.fromEntries(
-      state.instances.map((i) => [
-        "provider:" + i.instanceId,
-        i.defaultModel ?? null,
-      ]),
-    ),
   });
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [modes, setModes] = useState<Record<string, string>>({});
-  const models = state.instances
+  const models = state.instances.filter(instance => instance.enabled)
     .flatMap((instance) => [
       ...state.availableModels.filter(
         (m) => m.instanceId === instance.instanceId,
@@ -40,7 +39,8 @@ export function usePreferences(
           key: instance.instanceId + ":" + m.slug,
           instanceId: instance.instanceId,
           model: m.slug,
-          label: instance.displayName + " · " + (m.name ?? m.slug),
+          isDefault: false,
+          label: m.name ?? m.slug,
           descriptors: m.capabilities?.optionDescriptors ?? [],
         };
       }),

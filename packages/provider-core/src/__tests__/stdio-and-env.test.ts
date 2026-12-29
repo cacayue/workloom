@@ -293,6 +293,31 @@ describe("P6: makeJsonlReader chunking & overflow properties", () => {
     )
     .map((parts) => parts.join("").replace(/\n/g, " "));
 
+  it("preserves CRLF frames and the unterminated UTF-8 tail", async () => {
+    const lines: string[] = [];
+    const reader = makeJsonlReader<string>(1024, () => "overflow", line => Effect.sync(() => { lines.push(line); }));
+    const bytes = new TextEncoder().encode("1\r\n2\n\"尾\"");
+    await Effect.runPromise(Stream.fromIterable(Array.from(bytes, byte => Uint8Array.of(byte))).pipe(
+      Stream.decodeText(), Stream.runForEach(reader.push), Effect.andThen(reader.finish()),
+    ));
+    expect(lines).toEqual(["1", "2", '"尾"']);
+  });
+
+  it("counts a split surrogate pair once at the byte limit and resets after overflow", async () => {
+    const lines: string[] = [];
+    const reader = makeJsonlReader(4, () => "overflow", line => Effect.sync(() => { lines.push(line); }));
+    await Effect.runPromise(Effect.gen(function* () {
+      yield* reader.push("\uD83D");
+      yield* reader.push("\uDE80\n");
+      expect(lines).toEqual(["🚀"]);
+      yield* reader.push("🚀");
+      const error = yield* Effect.flip(reader.push("x\n"));
+      expect(error).toBe("overflow");
+      yield* reader.push("next\n");
+    }));
+    expect(lines).toEqual(["🚀", "next"]);
+  });
+
   it("produces identical frames regardless of arbitrary chunk cut points (incl. CRLF and surrogate pairs)", async () => {
     await fc.assert(
       fc.asyncProperty(

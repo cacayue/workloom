@@ -201,7 +201,7 @@ function ExecutionPresetsStory(args: StoryArgs) {
                 },
               }));
             }
-            return true;
+            return { inputId: body.commandId };
           }}
           onRespond={async () => {}}
           onRetry={() => {}}
@@ -457,4 +457,8 @@ export const LongTextAndNarrow: Story = {
     initialMainPresetId: "preset-long-name",
     initialText: "核对超长预设与窄屏布局",
   },
+};
+
+export const EmptyPicker: Story = {
+  args: { emptyData: true, initialTeamModalOpen: true, initialTeamModalTab: "presets" },
 };

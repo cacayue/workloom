@@ -1,8 +1,8 @@
-import { delegationSummarySchema, errorEnvelopeSchema, threadChangeSchema, threadsContract, threadStreamEventSchema, type BoardBlock, type BoardSourceQuery, type BoardView } from "@workloom/contracts";
+import { delegationSummarySchema, errorEnvelopeSchema, proposalResponseBodySchema, proposalResponseRecordSchema, threadChangeSchema, threadsContract, threadStreamEventSchema, type BoardBlock, type BoardSourceQuery, type BoardView, type ProposalResponseBody, type ProposalResponseRecord } from "@workloom/contracts";
 import type { DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { createStoryMemberData } from "./execution-presets-fixtures";
 
-export type BoardScene = "long-name" | "same-chat" | "missing-time" | "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
+export type BoardScene = "long-name" | "same-chat" | "missing-time" | "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long" | "proposal";
 const parent = "thread-main";
 const child = "child-timezone";
 const filename = "child-filename";
@@ -123,12 +123,64 @@ export function boardFixture(en: boolean, scene: BoardScene) {
     });
   }
 
+  if (scene === "proposal") {
+    blocks.push({
+      ...shared,
+      blockId: "export-proposal",
+      kind: "proposal",
+      revision: 1,
+      authorRunId: "run-parent-proposal-1",
+      sources: [current],
+      updatedAt: "2026-12-16T07:57:00Z",
+      title: en ? "Filename migration plan" : "导出文件名改造方案",
+      markdown: en
+        ? "1. Switch export filenames to the store’s local date.\n2. Keep row timestamps unchanged.\n3. Truncate only the store name when over length."
+        : "1. 导出文件名改为门店当地日期。\n2. 表内时间戳保持不变。\n3. 长度超限时仅截短门店名，保留日期与 `.csv`。",
+    });
+  }
+
+  let proposalResponses: ProposalResponseRecord[] = [];
+  let proposalRevision = 1;
+  let proposalNote = "";
+
+  function proposalHistory(): Record<string, BoardBlock[]> | undefined {
+    if (scene !== "proposal") return undefined;
+    const base = blocks.find(block => block.blockId === "export-proposal");
+    if (!base) return undefined;
+    if (proposalRevision === 1) return { [base.blockId]: [base] };
+    return {
+      [base.blockId]: [
+        { ...base, superseded: true },
+        {
+          ...base,
+          revision: 2,
+          authorRunId: "run-parent-proposal-2",
+          updatedAt: "2026-12-16T07:59:00Z",
+          superseded: false,
+          markdown: (en
+            ? "1. Switch export filenames to the store’s local date.\n2. Keep row timestamps unchanged.\n3. Include batch ID for cross-region reconciliation.\n"
+            : "1. 导出文件名改为门店当地日期。\n2. 表内时间戳保持不变。\n3. 增加批次号便于跨地区对账。\n")
+            + (proposalNote ? `\n> ${en ? "Revised per feedback" : "已按意见修订"}：${proposalNote}` : ""),
+        },
+      ],
+    };
+  }
+
   function projection(restricted = false): BoardView {
+    const history = proposalHistory();
+    const viewBlocks = scene === "empty" ? [] : blocks.map(block => {
+      if (scene === "proposal" && block.blockId === "export-proposal" && history) {
+        return history[block.blockId]!.at(-1)!;
+      }
+      return restricted && block.blockId === "midnight" ? { ...block, sources: [] } : block;
+    });
     threadsContract.board["~orpc"].inputSchema!.parse({ params: { threadId: parent } });
     return threadsContract.board["~orpc"].outputSchema!.parse({
-      cursor: scene === "empty" ? 0 : blocks.length + Number(scene === "edited"), removedBlockIds: [], checkedThrough: [],
-      blocks: scene === "empty" ? [] : blocks.map(block =>
-        restricted && block.blockId === "midnight" ? { ...block, sources: [] } : block),
+      cursor: scene === "empty" ? 0 : blocks.length + Number(scene === "edited") + Number(proposalRevision > 1),
+      removedBlockIds: [],
+      blocks: viewBlocks,
+      ...(history && { proposalHistory: history }),
+      ...(proposalResponses.length > 0 && { proposalResponses }),
     });
   }
 
@@ -194,6 +246,34 @@ export function boardFixture(en: boolean, scene: BoardScene) {
         throw errorEnvelopeSchema.parse({ error: { message: "Board request timed out" } });
       }
       return projection((scene === "revoked" || scene === "pending-revocation") && attempt > 0);
+    },
+    respondProposal(blockId: string, rawBody: ProposalResponseBody) {
+      const body = proposalResponseBodySchema.parse(rawBody);
+      const record = proposalResponseRecordSchema.parse({
+        blockId,
+        revision: body.revision,
+        action: body.action,
+        requestKey: body.requestKey,
+        ...(body.note !== undefined ? { note: body.note } : {}),
+        decidedAt: "2026-12-16T07:58:00Z",
+        ...(body.action === "revision_requested" ? {
+          delivery: {
+            status: "queued",
+            commandId: `story-proposal-${body.requestKey}`,
+            inputId: `story-input-${body.requestKey}`,
+            runId: "run-parent-proposal-2",
+            queuedAt: "2026-12-16T07:58:00Z",
+          },
+        } : {}),
+      });
+      proposalResponses = [...proposalResponses, record];
+      if (body.action === "revision_requested") {
+        proposalNote = body.note ?? "";
+      }
+      return record;
+    },
+    advanceProposalRevision() {
+      if (scene === "proposal" && proposalRevision === 1) proposalRevision = 2;
     },
     change: threadChangeSchema.parse({ kind: "boardChanged" }),
   };

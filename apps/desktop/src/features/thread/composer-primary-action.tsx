@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowUp,
@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
+import type { ComposerRunControl } from "./composer-action";
 
 export type ComposerPrimaryActionMode =
   | "send"
@@ -26,17 +27,20 @@ export type ComposerPrimaryActionMode =
 
 export interface ComposerPrimaryActionProps {
   mode: ComposerPrimaryActionMode;
+  controlTarget?: string | undefined;
   motionSuppressed?: boolean;
   /** When true in `send` mode, tooltip indicates appending to the tail of a paused queue. */
   pausedQueueAppend?: boolean;
   /** When true, `queue` mode tooltip advertises modifier inversion to Steer. */
   canSteer?: boolean;
+  alternateHeld?: boolean;
   /** In `stop_cooldown` mode, true shows spinning LoaderCircle; false shows post-stop 500ms cooldown. */
   stopping?: boolean;
   /** Shows a spinner while submitting `send`, `steer`, `queue`, `resume`, or `edit_save`. */
   submitting?: boolean;
   /** When true in `resume` mode, label reflects manual continuation of an interrupted run. */
   manualResume?: boolean;
+  cancelHeld?: boolean;
   /** Optional custom tooltip/aria reason when `mode === "blocked"`. */
   blockedReason?: string | undefined;
   /** Override platform modifier label (defaults to `⌘` on macOS, `Ctrl` otherwise). */
@@ -48,6 +52,8 @@ export interface ComposerPrimaryActionProps {
   className?: string | undefined;
 }
 
+export const ConversationMotionSuppressed = createContext(false);
+
 function defaultModifierKey() {
   return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⌘" : "Ctrl";
 }
@@ -56,14 +62,56 @@ function isSubmitMode(mode: ComposerPrimaryActionMode) {
   return mode === "send" || mode === "steer" || mode === "queue" || mode === "edit_save";
 }
 
+// A disappearing action must not hand a held key to Send.
+function releaseActionFocus(button: HTMLButtonElement | null) {
+  if (!button) return;
+  return () => {
+    if (button === document.activeElement) {
+      button.closest<HTMLElement>("[data-composer-footer]")?.focus({ preventScroll: true });
+    }
+  };
+}
+
+export function RunningDraftStop({ control }: { control: ComposerRunControl }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <Tooltip content={t(control.cancelHeld ? "cancelHeldHint" : "stopCurrentHint")} side="top">
+      <Button type="button" variant="ghost" size="iconSm" className="rounded-full text-danger hover:bg-danger-soft"
+        ref={releaseActionFocus} key={control.target} data-run-control="" aria-label={t(control.cancelHeld ? "cancelHeld" : "stopCurrent")}
+        onMouseDown={event => event.preventDefault()} onClick={control.invoke}>
+        <Square className="size-3 fill-current" aria-hidden />
+      </Button>
+    </Tooltip>
+  );
+}
+
+export function DraftResumeControl({ control }: { control: ComposerRunControl }) {
+  const { t } = useTranslation("workbench");
+  const hint = useId();
+  const instruction = control.manual === "instruction";
+  return <>
+    <Button key={control.target} data-run-control="" ref={releaseActionFocus} variant="outline" size="sm"
+      className="h-auto min-h-[26px] max-w-full py-1 leading-tight"
+      aria-describedby={hint}
+      onMouseDown={event => event.preventDefault()} onClick={control.invoke}>
+      <Play className="size-3 fill-current" aria-hidden />
+      {t(instruction ? "continueInstruction" : "resumeRun")}
+    </Button>
+    <span id={hint} className="min-w-0 text-xs text-secondary">{t(instruction ? "continueInstructionHint" : "resumeWithDraft")}</span>
+  </>;
+}
+
 export function ComposerPrimaryAction({
   mode,
-  motionSuppressed = false,
+  controlTarget,
+  motionSuppressed: override,
   pausedQueueAppend = false,
   canSteer = false,
+  alternateHeld = false,
   stopping = true,
   submitting = false,
   manualResume = false,
+  cancelHeld = false,
   blockedReason,
   modifierKey,
   type,
@@ -71,6 +119,8 @@ export function ComposerPrimaryAction({
   className,
 }: ComposerPrimaryActionProps) {
   const { t } = useTranslation("workbench");
+  const suppressed = useContext(ConversationMotionSuppressed);
+  const motionSuppressed = override ?? suppressed;
   const mod = modifierKey ?? defaultModifierKey();
   const disabled = mode === "queued" || mode === "stop_cooldown" || mode === "blocked" || submitting;
   const resolvedType = type ?? (isSubmitMode(mode) ? "submit" : "button");
@@ -90,8 +140,8 @@ export function ComposerPrimaryAction({
         };
       case "stop":
         return {
-          label: t("stopRun"),
-          tooltip: t("stopRun"),
+          label: t(cancelHeld ? "cancelHeld" : "stopRun"),
+          tooltip: t(cancelHeld ? "cancelHeldHint" : "stopRun"),
           variant: "ink" as const,
           icon: <Square className="size-3 fill-current" aria-hidden="true" />,
         };
@@ -111,7 +161,7 @@ export function ComposerPrimaryAction({
       case "steer":
         return {
           label: t("steer"),
-          tooltip: t("steerHint", { mod }),
+          tooltip: alternateHeld ? t("steer") : t("steerHint", { mod }),
           variant: "ink" as const,
           icon: submitting ? (
             <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -122,7 +172,7 @@ export function ComposerPrimaryAction({
       case "queue":
         return {
           label: t("queueAction"),
-          tooltip: canSteer ? t("queueHintSteerable", { mod }) : t("queueHint"),
+          tooltip: canSteer && alternateHeld ? t("queueAction") : canSteer ? t("queueHintSteerable", { mod }) : t("queueHint"),
           variant: "ink" as const,
           icon: submitting ? (
             <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -169,6 +219,10 @@ export function ComposerPrimaryAction({
   }
   const button = (
     <Button
+      key={controlTarget ?? "compose"}
+      data-run-control={controlTarget && ""}
+      ref={releaseActionFocus}
+      onMouseDown={controlTarget ? event => event.preventDefault() : undefined}
       type={resolvedType}
       variant={meta.variant}
       size="icon"
@@ -179,6 +233,7 @@ export function ComposerPrimaryAction({
       className={cn(
         "size-8 rounded-full",
         (mode === "blocked" || mode === "stop_cooldown") && "bg-elevated text-muted",
+        (mode === "stop" || (mode === "stop_cooldown" && stopping)) && "bg-danger text-white hover:bg-danger hover:brightness-110",
         className,
       )}
     >
@@ -194,7 +249,8 @@ export function ComposerPrimaryAction({
 
   return (
     <Tooltip content={meta.tooltip} side="top">
-      {disabled ? <span className="inline-flex">{button}</span> : button}
+      {/* Keep the hover target mounted when the run-specific button key changes. */}
+      <span className="inline-flex">{button}</span>
     </Tooltip>
   );
 }

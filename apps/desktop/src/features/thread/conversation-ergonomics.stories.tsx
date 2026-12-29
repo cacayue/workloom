@@ -72,14 +72,14 @@ const BASE_TURNS: readonly PreviewTurn[] = [
     },
     processSteps: [
       { id: "p2-1", kind: "read", summary: "核对 T3 TimelineMinimap 与 Codeg useConversationOutline" },
-      { id: "p2-2", kind: "thinking", summary: "按左侧自然空位宽度做三档自适应（>=216px 博客目录，48-215px 横杠+悬停预览，<48px 隐藏）" },
+      { id: "p2-2", kind: "thinking", summary: "按左侧自然空位宽度做三档自适应（>=216px 博客目录，48-215px 横杠+悬停预览，<48px 紧凑横杠）" },
     ],
     assistantMarkdown: `利用居中 \`760px\` 正文列左侧的自然空位做三档自适应：
 
 - **宽屏（左侧空位 ≥ 216px）**：直接常驻显示博客式目录，零挤压正文。
 - **中屏（48–215px）**：显示 T3 风格极简横杠，悬停弹出「加粗提问标题 + 3 行回答摘要」预览卡。
-- **窄屏（< 48px）**：自动隐藏，同时活跃对话底栏移除冗余的项目/工作树/权限行，彻底消除遮挡。`,
-    answerSnippet: "利用居中 760px 正文列左侧的自然空位做三档自适应：宽屏显式博客目录，中屏横杠 + 悬停双层预览卡，窄屏自动隐藏。",
+- **窄屏（< 48px）**：显示紧贴左缘的紧凑横杠，仍可定位对话轮次。`,
+    answerSnippet: "利用居中 760px 正文列左侧的自然空位做三档自适应：宽屏显式博客目录，中屏横杠 + 悬停双层预览卡，窄屏显示紧凑横杠。",
     forkSupported: true,
   },
 ];
@@ -88,7 +88,7 @@ const LONG_USER_PROMPT = `下面是完整的报错堆栈与复现步骤，请帮
 
 1. 在 1440x900 窗口下打开一条包含 3000 字表格的长回复。
 2. 点击「展开」按钮后，向上滚动查看前文。
-3. 此时底部输入区（DraftHeroLayout 的 absolute 浮层）没有任何背景遮罩。
+3. 此时底部输入区（ConversationPane 的 absolute 浮层）没有任何背景遮罩。
 4. 导致底栏的「MyAgent / 项目主目录 / 权限·完全访问」直接叠在正文文字上面。
 5. 同时「回到底部」按钮直接盖住了输入框上方两行正文。
 
@@ -187,8 +187,8 @@ export const LongUserPromptAndStreaming: Story = {
           checkoutRoot: "/home/cacayue/Workspaces/MyAgent/.worktrees/thread-stream-nav-branch",
         },
         processSteps: [
-          { id: "s1", kind: "thinking", summary: "分析 DraftHeroLayout 的绝对定位层叠上下文" },
-          { id: "s2", kind: "read", summary: "读取 apps/desktop/src/features/thread/draft-hero-layout.tsx" },
+          { id: "s1", kind: "thinking", summary: "分析 ConversationPane 的绝对定位层叠上下文" },
+          { id: "s2", kind: "read", summary: "读取 apps/desktop/src/features/thread/conversation/ConversationPane.tsx" },
         ],
         assistantMarkdown: "正在整理修改方案：首先将对话态输入区从 `absolute` 改为常规 Flex 下栏，并移除活跃会话下方的冗余上下文栏……",
         answerSnippet: "正在整理修改方案：首先将对话态输入区从 absolute 改为常规 Flex 下栏，并移除活跃会话下方的冗余上下文栏。",
@@ -216,7 +216,7 @@ export const ForkedThreadBanner: Story = {
 export const NarrowViewport: Story = {
   args: {
     projectName: "MyAgent",
-    threadTitle: "窄屏自动隐藏目录与底栏零遮挡验证",
+    threadTitle: "窄屏紧凑目录与底栏零遮挡验证",
     turns: BASE_TURNS,
     outlineMode: "auto",
   },
@@ -228,3 +228,26 @@ export const NarrowViewport: Story = {
     ),
   ],
 };
+
+const readingPrompts = [
+  "这个效果怎么优化", "这个也有问题", "继续分析", "目录收起后放在哪里？",
+  "提供新的样式查看", "窄屏时不要挡住正文", "长对话如何快速找到之前讨论过的设计方案？",
+  "保留当前阅读位置", "对比浅色和深色主题", "整理最终方案",
+];
+const readingArgs = {
+  projectName: "MyAgent",
+  threadTitle: "主工作区 · 对话阅读与导航",
+  turns: MANY_TURNS.map((turn, index) => ({
+    ...turn,
+    userText: readingPrompts[index] ?? turn.userText,
+    status: index === 9 ? "running" as const : turn.status,
+  })),
+  initialActiveRunId: "run-01",
+};
+
+export const ReadingOutlineOpen: Story = { args: { ...readingArgs, readingOutline: "open" } };
+export const ReadingOutlineClosed: Story = { args: { ...readingArgs, readingOutline: "closed" } };
+export const ReadingOutlineSingle: Story = {
+  args: { ...readingArgs, turns: readingArgs.turns.slice(0, 1), readingOutline: "closed" },
+};
+export const ReadingOutlineOriginal: Story = { args: readingArgs };

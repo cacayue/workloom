@@ -1,14 +1,16 @@
+import { databaseMeasurements, type HostMeasurement } from "./host-measurement.ts";
 import { copyFileSync, existsSync, mkdtempSync, unlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Context, Effect, Layer } from "effect";
 import { openSqliteDatabaseScoped, type SqliteDb } from "./sqlite.ts";
+import { openDeletionEvidence } from "./runtime/deletion-evidence.ts";
 import { hostResources } from "../shared/runtime-paths.ts";
 
 export class HostStateDb extends Context.Service<HostStateDb, SqliteDb>()("HostStateDb") {}
 const defaultFolder = fileURLToPath(new URL("drizzle/", hostResources));
-export const HOST_STATE_BASELINE_USER_VERSION = 16;
+export const HOST_STATE_BASELINE_USER_VERSION = 17;
 
 /**
  * Archive pre-baseline test databases before Drizzle opens and recreates the clean M1.4 baseline.
@@ -51,6 +53,12 @@ function archiveLegacyDatabase(path: string) {
   }
 }
 
-export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder) {
-  return Layer.effect(HostStateDb, Effect.sync(() => archiveLegacyDatabase(dbPath)).pipe(Effect.andThen(openSqliteDatabaseScoped({ dbPath, migrationsFolder }))));
+export function makeHostStateDbLayer(dbPath: string, migrationsFolder = defaultFolder, measurement?: HostMeasurement, baseDir?: string) {
+  return Layer.effect(HostStateDb, Effect.gen(function* () {
+    archiveLegacyDatabase(dbPath);
+    const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+    if (baseDir && dbPath !== ":memory:") openDeletionEvidence(db, baseDir);
+    if (measurement) databaseMeasurements.set(db.$client, measurement);
+    return db;
+  }));
 }

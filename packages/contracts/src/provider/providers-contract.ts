@@ -20,7 +20,7 @@ const snapshot = workspaceSnapshotSchema.extend({
   instanceId: z.string(), invalidFiles: z.array(z.string()), invalidReferences: z.array(z.string()),
 });
 const command = z.object({ body: target.extend({ name: z.string().min(1) }) });
-const refreshInstance = z.object({ body: z.object({ instanceId: z.string().min(1) }) });
+const refreshInstance = z.object({ body: z.object({ instanceId: z.string().min(1), model: z.string().min(1).exactOptional() }) });
 const auth = z.object({body:z.object({
   instanceId:z.string().min(1), owner:z.uuid(), flow:z.uuid(),
   action:z.enum(["url","code","status","submit","cancel"]), response:z.string().max(16384).exactOptional(),

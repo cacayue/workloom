@@ -39,6 +39,8 @@ export type EditableConfigParseResult<T = Record<string, unknown>> =
 
 export interface ProviderDriver<Config, R = never> {
   readonly driverKind: ProviderDriverKind;
+  /** Project-scoped by default. Instance-wide readers can import after a worktree disappears. */
+  readonly historyScope?: "instance" | "project";
   readonly metadata: ProviderDriverMetadata;
   readonly parseEditableConfig?: (raw: unknown) => EditableConfigParseResult;
   readonly parseConfig?: (raw: unknown) => Config;

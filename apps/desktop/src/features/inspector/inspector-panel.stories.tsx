@@ -3,11 +3,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { PanelRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { DiffPatchPayload, RunDiffSummary } from "@/lib/diff-tree";
+import { DiffTabView } from "./diff-tab-view";
 import { FileLinkChip } from "./file-link-chip";
 import { InspectorPanel } from "./inspector-panel";
 import {
   inferInspectorFileFormat,
   supportsPreviewToggle,
+  type InspectorDiffTab,
   type InspectorFileContent,
   type InspectorFileViewMode,
   type InspectorTab,
@@ -144,6 +147,19 @@ const FILE_TITLES: Record<string, string> = {
   "apps/desktop/src/features/inspector/flaky.ts": "flaky.ts",
 };
 
+const WORKING_DIFF_TAB: InspectorDiffTab = {
+  id: "diff:working", kind: "diff", title: "Diff", scope: "working", viewMode: "unified", revealRequestId: 1,
+};
+const DIFF_SOURCE_PATH = "apps/desktop/src/features/thread/message-markdown.tsx";
+const WORKING_DIFF_SUMMARY: RunDiffSummary = {
+  source: "git-working",
+  files: [{ path: DIFF_SOURCE_PATH, status: "modified", additions: 1, deletions: 1 }],
+  total: { fileCount: 1, additions: 1, deletions: 1, truncated: false },
+};
+const WORKING_DIFF_PATCHES: Readonly<Record<string, DiffPatchPayload>> = {
+  [DIFF_SOURCE_PATH]: { status: "ready", patch: "@@ -5,1 +5,1 @@\n-export function MarkdownBody() {\n+export function MessageMarkdown() {" },
+};
+
 interface SceneProps {
   readonly initialTabs: readonly InspectorTab[];
   readonly initialActiveTabId: string | null;
@@ -169,6 +185,17 @@ function InspectorReviewWorkbench({ initialTabs, initialActiveTabId, panelWidth 
   const [tabs, setTabs] = useState<readonly InspectorTab[]>(initialTabs);
   const [activeTabId, setActiveTabId] = useState<string | null>(initialActiveTabId);
   const [contents, setContents] = useState<Record<string, InspectorFileContent>>(INITIAL_CONTENTS);
+  const activeTab = tabs.find(tab => tab.id === activeTabId);
+  const activeDiff = activeTab?.kind === "diff" ? activeTab : undefined;
+
+  const openWorkingDiff = () => {
+    setTabs(prev => [...prev, WORKING_DIFF_TAB]);
+    setActiveTabId(WORKING_DIFF_TAB.id);
+  };
+
+  const updateDiff = (change: Partial<Pick<InspectorDiffTab, "scope" | "viewMode">>) => {
+    setTabs(prev => prev.map(tab => tab.id === activeTabId && tab.kind === "diff" ? { ...tab, ...change } : tab));
+  };
 
   const openFile = (path: string, line?: number) => {
     const id = `file:${path}` as const;
@@ -286,10 +313,21 @@ function InspectorReviewWorkbench({ initialTabs, initialActiveTabId, panelWidth 
             onClosePanel={() => setOpen(false)}
             onChangeViewMode={changeViewMode}
             onRetryFile={retryFile}
-            onQuickLaunch={action => {
-              if (action === "files") openFile("docs/plans/active/2026-12-09-issue-257-right-inspector-preview/design.md");
-              if (action === "diff") openFile("apps/desktop/src/features/thread/message-markdown.tsx", 15);
-            }}
+            onQuickLaunch={openWorkingDiff}
+            diffContent={activeDiff && (
+              <DiffTabView
+                allowTurn={false}
+                scope={activeDiff.scope}
+                viewMode={activeDiff.viewMode}
+                summaryStatus="ready"
+                summary={activeDiff.scope === "working" ? WORKING_DIFF_SUMMARY : undefined}
+                patches={WORKING_DIFF_PATCHES}
+                onChangeScope={scope => updateDiff({ scope })}
+                onChangeViewMode={viewMode => updateDiff({ viewMode })}
+                onRefresh={() => {}}
+                onOpenSourceFile={openFile}
+              />
+            )}
             renderMarkdown={content => (
               <div className="space-y-3 text-sm leading-relaxed text-primary">
                 <h1 className="text-base font-semibold">右侧工作面交互说明</h1>

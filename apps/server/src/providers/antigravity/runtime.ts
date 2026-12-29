@@ -1,4 +1,4 @@
-import { STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
+import { STATIC_ORCHESTRATION_PREFIXES } from "../../shared/orchestration-instructions.ts";
 import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { outlivesPrompt, projectUsage } from "./policy.ts";
 import { realpath } from "node:fs/promises";
@@ -17,8 +17,10 @@ import {
 import { checkBinding } from "./paths.ts";
 import { nativeRoot, authenticated, type Launch } from "./profile.ts";
 import { failure } from "../acp/session.ts";
+import { makeAcpInsights } from "../acp/insights.ts";
+import type { SessionUpdate } from "../acp/protocol/compat.ts";
 import { begin } from "../acp/turn.ts";
-import { approvalMode, configure } from "./models.ts";
+import { isCompatibleSessionMode, configure } from "./models.ts";
 import { observe } from "./outcome.ts";
 function userPrompt(content: string) {
   const start = "<USER_REQUEST>\n";
@@ -54,15 +56,14 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     const { cwd, runtimeMode } = policy;
     if (
       !isAbsolute(cwd) ||
-      !["read-only", "approval-required"].includes(runtimeMode) ||
       isRuntimeModeAbove(runtimeMode, policy.maxRuntimeMode)
     )
-      return yield* Effect.fail(failure("需要有效的工作目录和逐次审批模式"));
+      return yield* Effect.fail(failure("工作目录无效或权限超过当前上限"));
     const scope = yield* Effect.scope;
     const connection =
       runtimeMode === "read-only"
         ? undefined
-        : yield* authenticated(config, cwd);
+        : yield* authenticated(config, cwd, runtimeMode);
     const client = connection?.client,
       hello = connection?.hello;
     const providerSessionId = crypto.randomUUID();
@@ -75,6 +76,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
       Queue.offerUnsafe(events, event);
       if (event.type === "turn.terminal") Queue.endUnsafe(events);
     };
+    const insights = makeAcpInsights(hello, providerSessionId, publish);
+    let initialWindow: { sessionId: string; update: Extract<SessionUpdate, { sessionUpdate: "usage_update" }>; at: string } | undefined;
     let binding: string | undefined,
       owner: string | undefined,
       active: ReturnType<typeof begin> | undefined;
@@ -82,6 +85,10 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     if (client)
       yield* client.handleSessionUpdate(({ sessionId, update }) =>
         Effect.sync(() => {
+          if (insights && update.sessionUpdate === "usage_update") {
+            if (latestTurn && sessionId === binding) insights.window(sessionId, selection.model, update);
+            else if (!binding || sessionId === binding) initialWindow = { sessionId, update, at: new Date().toISOString() };
+          }
           if (sessionId === binding) active?.update(update);
         }),
       );
@@ -110,6 +117,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           });
         if (previous && !hello.agentCapabilities?.sessionCapabilities?.resume)
           return yield* Effect.fail(failure("当前 CLI 不支持恢复原会话"));
+        if (input.orchestrationMcp && hello.agentCapabilities?.mcpCapabilities?.http !== true)
+          return yield* Effect.fail(failure("当前 CLI 不支持 HTTP MCP"));
         const mcpServers = mcpServersFor(input.orchestrationMcp);
         const session = yield* (
           previous
@@ -127,8 +136,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             ),
           ),
         );
-        if (!approvalMode(session))
-          return yield* Effect.fail(failure("无法确认原生审批模式"));
+        if (!isCompatibleSessionMode(session))
+          return yield* Effect.fail(failure("原生 ACP 会话模式不兼容"));
         yield* configure(
           client,
           session.sessionId,
@@ -142,6 +151,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
               checkBinding(config.root, session.sessionId, threadId, cwd, true),
             catch: () => failure("无法保存原生绑定，未发送"),
           });
+        if (previous) initialWindow = undefined;
         binding = session.sessionId;
         owner = threadId;
         publish({
@@ -219,6 +229,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             runId: turn.runId,
             providerTurnId,
           };
+          if (initialWindow?.sessionId === sessionId) insights?.window(sessionId, null, initialWindow.update, initialWindow.at);
+          initialWindow = undefined;
           latestTurn = { providerTurnId, status: "running" };
           const current = begin(
             providerSessionId,
@@ -240,7 +252,10 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             .prompt({ sessionId, prompt: [{ type: "text", text: orchestrationPrompt(text, input.orchestrationMcp) }] })
             .pipe(
               Effect.tap((result) =>
-                Effect.sync(() => current.recordPrompt(result)),
+                Effect.sync(() => {
+                  insights?.prompt(ref, selection.model, result);
+                  current.recordPrompt(result);
+                }),
               ),
               Effect.flatMap((result) => current.settle(result, read)),
               Effect.raceFirst(
@@ -285,58 +300,70 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             ? Effect.void
             : Effect.fail(failure("审批已失效或不支持此决定")),
         ),
-      readThreadSnapshot: (thread) =>
-        Effect.tryPromise({
-          try: async () => {
-            await checkBinding(
-              config.root,
-              thread.providerThreadId,
-              thread.threadId,
-              cwd,
-            );
-            const steps = await transcript(
-              await realpath(nativeRoot),
-              thread.providerThreadId,
-              false,
-            );
-            if (!steps) throw Error();
-            let ordinal = 0,
-              index = 0;
-            const messages: ProviderThreadSnapshot["messages"][number][] = [];
-            for (const step of steps) {
-              if (step.type === "USER_INPUT") {
-                ordinal++;
-                index = 0;
-              }
-              if (
-                !ordinal ||
-                !step.content ||
-                !["USER_INPUT", "PLANNER_RESPONSE"].includes(step.type)
-              )
-                continue;
-              const providerTurnId = thread.providerThreadId + ":" + ordinal;
-              const role = step.type === "USER_INPUT" ? "user" : "assistant";
-              messages.push({
-                providerTurnId,
-                messageId:
-                  providerTurnId + ":" + (role === "user" ? "user" : index++),
-                role,
-                text: role === "user" ? userPrompt(step.content) : step.content,
-              });
-            }
-            return {
-              ...thread,
-              title: null,
-              capturedAt: new Date().toISOString(),
-              latestTurn,
-              messages,
-              pendingRequests: [...(active?.pending.values() ?? [])],
-              toolCalls: [],
-            };
-          },
-          catch: () => failure("原生会话历史不可用"),
-        }),
+      readThreadSnapshot: readLocalHistory(config, cwd, () => ({
+        latestTurn, pendingRequests: [...(active?.pending.values() ?? [])],
+      })),
     };
     return runtime;
+  });
+}
+
+export function readLocalHistory(
+  config: Launch,
+  cwd: string,
+  current?: () => Pick<ProviderThreadSnapshot, "latestTurn" | "pendingRequests">,
+): ProviderSessionRuntime["readThreadSnapshot"] {
+  return (thread) => Effect.tryPromise({
+    try: async () => {
+      if (!isAbsolute(cwd)) throw Error();
+      await checkBinding(
+        config.root,
+        thread.providerThreadId,
+        thread.threadId,
+        cwd,
+      );
+      const steps = await transcript(
+        await realpath(nativeRoot),
+        thread.providerThreadId,
+        false,
+      );
+      if (!steps) throw Error();
+      let ordinal = 0,
+        index = 0;
+      const messages: ProviderThreadSnapshot["messages"][number][] = [];
+      for (const step of steps) {
+        if (step.type === "USER_INPUT") {
+          ordinal++;
+          index = 0;
+        }
+        if (
+          !ordinal ||
+          !step.content ||
+          !["USER_INPUT", "PLANNER_RESPONSE"].includes(step.type)
+        )
+          continue;
+        const providerTurnId = thread.providerThreadId + ":" + ordinal;
+        const role = step.type === "USER_INPUT" ? "user" : "assistant";
+        messages.push({
+          providerTurnId,
+          messageId:
+            providerTurnId + ":" + (role === "user" ? "user" : index++),
+          role,
+          text: role === "user" ? userPrompt(step.content) : step.content,
+          ...(thread.purpose === "import" && { weakId: true, stage: "unknown" as const }),
+        });
+      }
+      const live = current?.();
+      return {
+        ...thread,
+        title: null,
+        capturedAt: new Date().toISOString(),
+        latestTurn: live?.latestTurn ?? null,
+        messages,
+        pendingRequests: live?.pendingRequests ?? [],
+        toolCalls: [],
+      };
+    },
+    catch: () => failure("原生会话历史不可用"),
   });
 }

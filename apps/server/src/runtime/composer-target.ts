@@ -42,8 +42,9 @@ export function checkComposerTarget(
   authorize: (scope: string, id: string) => void | Promise<void>,
   targetDeps?: Omit<TargetResolutionDeps, "verifyCwd">,
 ) {
-  const check = async ({ cwd, files = [], references = [] }: { cwd: string; files?: string[]; references?: string[] }) => {
+  const check = async ({ cwd, projectId, files = [], references = [] }: { cwd: string; projectId?: string | null; files?: string[]; references?: string[] }) => {
     const binding = bindingFor(store, cwd);
+    if (projectId !== undefined && binding.projectId !== projectId) throw new RuntimeError("Workspace:InvalidPath");
     await prepare(store.resolveBinding(binding), "read-only");
     const checked = files.length
       ? await verifyWorkspaceFiles(cwd, files, { allowSymlinkInsideRoot: false })
@@ -53,7 +54,7 @@ export function checkComposerTarget(
     for (const id of references) {
       try {
         await authorize(LOCAL_COMMAND_SCOPE, id);
-        if (reads.referenceSource(id, binding)) continue;
+        if (reads.referenceSource(id)) continue;
       } catch { /* Do not disclose inaccessible sources. */ }
       invalidReferences.push(id);
     }

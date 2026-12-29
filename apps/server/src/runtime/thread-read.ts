@@ -1,32 +1,56 @@
+import { recordedHistory } from "./record-history.ts";
 import { withChildRequests } from "./child-decisions.ts";
 import type { ThreadHistoryEntry, ThreadId, ThreadProviderBinding, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 
-import { windowTranscript, type HistoryWindow } from "./thread-history-window.ts";
+type HistoryWindow = { limit: number; offset?: number; details?: boolean };
 
-function groupBy<T, K>(items: readonly T[], key: (item: T) => K) {
-  const groups = new Map<K, T[]>();
-  for (const item of items) {
-    const k = key(item), group = groups.get(k);
-    if (group) group.push(item);
-    else groups.set(k, [item]);
+// Project the source on demand. A branch never owns copies of its parent's records.
+export function readBranchHistory(store: ThreadReadStore, boundary: { sourceId: string; runId: string; maxEventRowId: number }) {
+  const { sourceId, runId, maxEventRowId } = boundary;
+  const source = store.snapshot(sourceId);
+  const end = source?.runs.findIndex(run => run.id === runId) ?? -1;
+  const allowed = store.history.authorizedInputIdsThrough?.(sourceId, { maxEventRowId, excludeDelegationResults: true })?.allowedInputIds;
+  if (!source || end < 0 || !allowed || !store.records) return;
+  const runs = source.runs.slice(0, end + 1);
+  const byRun = new Map(runs.map(run => [run.id, { inputs: [] as string[], answers: [] as string[] }]));
+  const rootRuns = new Map(runs.map(run => [run.inputId, run.id]));
+  for (const input of source.inputs ?? []) {
+    if (!allowed.has(input.id) || input.status !== "dispatched") continue;
+    const runId = rootRuns.get(input.id) ?? (input.deliveryMode === "steer" && input.targetRunId);
+    if (runId) byRun.get(runId)?.inputs.push(input.prompt);
   }
-  return groups;
+  const turns = new Map(source.attempts.filter(a => byRun.has(a.runId)).map(a => [a.id, a.runId]));
+  for (const row of store.records.read(sourceId, [...turns.keys()], maxEventRowId)) {
+    if (row.kind === "answer" || row.kind === "unknown") byRun.get(turns.get(row.attemptId)!)?.answers.push(row.body);
+  }
+  const messages = [...byRun.values()].flatMap(({ inputs, answers }) => [
+    ...inputs.map(text => ({ role: "user" as const, text })),
+    ...answers.map(text => ({ role: "assistant" as const, text })),
+  ]);
+  return { messages, incomplete: [...byRun.values()].some(row => !row.inputs.length || !row.answers.length) };
 }
-
-type HistoryValue = Extract<ThreadHistoryEntry, { status: "available" }>["value"];
 
 export function createThreadRead(
   store: ThreadReadStore,
-  readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) => Promise<HistoryValue | null>,
   listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],
   threadCounts = (id: ThreadId) => ({ pendingRequestCount: listPendingRequests(id).length }),
+  threadCountsBatch?: (ids: readonly ThreadId[]) => Map<ThreadId, { pendingRequestCount: number; activeDelegationCount?: number }>,
 ) {
   return {
-    list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, ...threadCounts(row.id) })),
+    list: (input: Parameters<typeof store.list>[0]) => {
+      const rows = store.list(input);
+      if (!rows.length) return [];
+      if (threadCountsBatch) {
+        const counts = threadCountsBatch(rows.map(row => row.id));
+        return rows.map(row => ({ ...row, ...counts.get(row.id) }));
+      }
+      return rows.map(row => ({ ...row, ...threadCounts(row.id) }));
+    },
     changes: store.changes,
+    blocked: (id: ThreadId) => store.records?.blocked(id) ?? false,
     async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal, window?: HistoryWindow): Promise<ThreadSnapshotWithHistory | null> {
-      const snapshot = store.snapshot(threadId);
+      const snapshot = store.snapshot(threadId, includeHistory ? window : undefined);
       if (!snapshot) return null;
       const pendingState = () => {
         const pendingRequests = listPendingRequests(threadId);
@@ -36,8 +60,6 @@ export function createThreadRead(
           thread: { ...snapshot.thread, pendingRequestCount: pendingRequests.length + childCount } };
       };
       if (!includeHistory || signal?.aborted) return { ...snapshot, ...pendingState(), history: null };
-      const runById = new Map(snapshot.runs.map(run => [run.id, run]));
-      const inputById = new Map(snapshot.inputs?.map(input => [input.id, input]));
       // Preserve historical native sessions from prior Attempts even when (threadId, instanceId)
       // has since been rebound to a newer native session (F1-B / G1).
       const historyBindings: ThreadProviderBinding[] = [];
@@ -51,46 +73,17 @@ export function createThreadRead(
       for (const attempt of snapshot.attempts) {
         pushBinding({ instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId });
       }
-      for (const binding of snapshot.bindings) {
+      if (!window || !snapshot.totalRuns) for (const binding of snapshot.bindings) {
         pushBinding(binding);
       }
-      const history = await Promise.all(historyBindings.map(async binding => {
-        try {
-          const attempt = snapshot.attempts.findLast(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
-          const matchedCwd = attempt && runById.get(attempt.runId)?.firstContext?.policy.cwd;
-          const value = await readHistory(binding, threadId, signal, matchedCwd);
-          if (value?.threadId === threadId && value.providerThreadId === binding.providerThreadId) {
-            const inputs = snapshot.inputs ?? [];
-            const byMessage = new Map<string, typeof inputs[number]>();
-            const turns = groupBy(value.messages.filter(m => m.role === "user"), m => m.providerTurnId);
-            const steersByRun = groupBy(inputs.filter(i => i.status === "dispatched" && i.deliveryMode === "steer"), i => i.targetRunId);
-            for (const attempt of snapshot.attempts) {
-              if (attempt.instanceId !== binding.instanceId || attempt.providerThreadId !== binding.providerThreadId || attempt.native.kind === "unobserved") continue;
-              const turnId = attempt.native.turnId;
-              const run = runById.get(attempt.runId);
-              const first = run && inputById.get(run.inputId);
-              if (!first) continue;
-              const steers = (steersByRun.get(attempt.runId) ?? []).filter(item => item.id !== first.id)
-                .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-              const sent = [first, ...steers];
-              const messages = turns.get(turnId) ?? [];
-              if (messages.length !== sent.length) continue;
-              messages.forEach((message, index) => {
-                if (sent[index]?.attachments.length) byMessage.set(message.messageId, sent[index]!);
-              });
-            }
-            return { binding, status: "available" as const, value: { ...value, messages: value.messages.map(message => {
-              const input = byMessage.get(message.messageId);
-              return input ? { ...message, text: input.prompt, attachments: input.attachments } : message;
-            }) } };
-          }
-          return { binding, status: "unavailable" as const, message: "Native history unavailable" };
-        } catch (error) {
-          return { binding, status: "unavailable" as const, message: error instanceof Error ? error.message : String(error) };
-        }
-      }));
-      const result = { ...snapshot, ...pendingState(), history };
-      return window ? windowTranscript(result, window) : result;
+      const history: ThreadHistoryEntry[] = historyBindings.map(binding =>
+        (store.records && recordedHistory(store.records, snapshot, binding)) ??
+        { binding, status: "unavailable", message: "Local history unavailable" });
+      // External messages precede Run zero. Batch controls remain available on every page.
+      const imports = store.imports?.history(threadId, !snapshot.runsOffset || !snapshot.totalRuns);
+      if (imports) history.push(...imports.entries);
+      return { ...snapshot, ...pendingState(), history,
+        ...(imports?.batches.length && { importBatches: imports.batches }) };
     },
   };
 }

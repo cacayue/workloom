@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="paper" data-mode="auto" data-style="80">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-youm9qaFambH7q3iYwDKrM/nhO/PaMoJO9LhcE+OCbQ=' 'sha256-vjQfZ+oX05M1l9ERqRkMpxLi1EZh23JhiYF5QAjG6aA='; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qwC2biNEcgyecbiltRqW7IRXKbRzrNXGQNfjQpxbiXs=' 'sha256-vjQfZ+oX05M1l9ERqRkMpxLi1EZh23JhiYF5QAjG6aA='; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="Answer me with HTML 0.5.5">
 <title>Workloom · Agent 工作连续性与执行可观测性</title>
@@ -325,7 +325,7 @@ code, pre, kbd { font-family: var(--font-mono); }
 .am-md tbody tr:nth-child(even) td { background: var(--fill); }
 .am-table-wrap { overflow-x: auto; }
 /* Images scale down to the panel and never past 70% of the window height, keeping their shape. */
-.am-md img { max-width: 100%; max-height: 700px; height: auto; }
+.am-md img { max-width: 100%; max-height: 70vh; height: auto; }
 .am-figure { margin: 0; text-align: center; }
 .am-figure img { display: block; margin: 0 auto; border: 1px solid var(--line-2); border-radius: var(--radius); }
 .am-figure figcaption { margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
@@ -372,7 +372,7 @@ code, pre, kbd { font-family: var(--font-mono); }
 .am-reply .am-btn:disabled { opacity: .5; cursor: default; }
 /* The sheet shows the reply drawn (src/runtime/reply-view.js), each line in its own direction; the Markdown that Copy copies sits under a fold. */
 .am-reply-view {
-  max-height: min(600px, 26em); overflow: auto; padding: 10px 12px; font: 14px/1.6 var(--font-sans); color: var(--ink);
+  max-height: min(60vh, 26em); overflow: auto; padding: 10px 12px; font: 14px/1.6 var(--font-sans); color: var(--ink);
   background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--radius); overflow-wrap: anywhere;
 }
 .am-reply-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -778,6 +778,36 @@ table.am-mark { background: none; }
 @media print { .am-remark-pop { display: none !important; } }
 
 
+/* New-version button and popover (src/render.js adds this file only to a page that has the button). The popover sits under the
+   toolbar and stays hidden unless open, so a browser without native popovers never shows it. */
+.am-btn--update { color: var(--ok); border-color: var(--ok); white-space: nowrap; }
+.am-update { display: none; }
+.am-update:popover-open {
+  display: block; position: fixed; inset-block: 52px auto; inset-inline: auto 12px; margin: 0; width: min(380px, calc(100vw - 24px));
+  padding: 14px 16px; font-size: 13px; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 12px 40px rgba(0,0,0,.25);
+}
+.am-update p { margin: 0 0 8px; }
+.am-update-title { font-weight: 600; color: var(--ok); }
+.am-update-label { color: var(--ink-2); font-size: 12px; }
+.am-update-notes { margin: 0 0 12px; padding-inline-start: 18px; }
+.am-update-notes li { margin: 2px 0; }
+.am-update-notes code { font-size: 12px; }
+.am-update-row { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.am-update-row > :first-child {
+  flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 12px; padding: 6px 8px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.am-update a { color: var(--accent); font-size: 12px; }
+/* A phone has no room for the words: the button keeps only its dot, and its aria-label still names the version. */
+@media (max-width: 760px) {
+  .am-btn--update .am-update-text { display: none; }
+}
+@media print {
+  .am-update { display: none !important; }
+}
+
+
 html[data-theme="blueprint"] .am-frame { border: 1px solid var(--line); padding: 30px; }
 html[data-theme="blueprint"] .am-frame::before {
   content: ""; position: absolute; inset: 18px; border: 1px solid var(--line); pointer-events: none;
@@ -806,20 +836,32 @@ html[data-theme="paper"] .am-md table { font-family: var(--font-sans); }
 </head>
 <body>
 <div class="am-toolbar" data-am-root-lang="zh-CN" data-am-root-theme="paper" data-am-root-mode="auto" data-am-root-style="80">
+<button class="am-btn am-btn--update" type="button" data-am="update" popovertarget="am-update" aria-label="新版本 0.6.5" hidden>● <span class="am-update-text">新版本 <bdi>0.6.5</bdi></span></button>
 <label class="am-pick">主题<select data-am="theme"><option value="blueprint">图纸</option><option value="shadcn">卡片</option><option value="paper" selected>纸张</option></select></label>
 <label class="am-pick">明暗<select data-am="mode"><option value="auto" selected>跟随系统</option><option value="light">亮</option><option value="dark">暗</option></select></label>
 <button class="am-btn am-btn--reply" type="button" data-am="reply" data-ui="{&quot;button&quot;:&quot;回复&quot;,&quot;comment&quot;:&quot;评论&quot;,&quot;commentHint&quot;:&quot;对这个面板的意见&quot;,&quot;title&quot;:&quot;你的回复&quot;,&quot;hint&quot;:&quot;复制后粘贴回和 Agent 的对话，它会按你的选择和意见继续。&quot;,&quot;copy&quot;:&quot;复制回复&quot;,&quot;copyFailed&quot;:&quot;复制失败 — 请按 Cmd/Ctrl+C&quot;,&quot;close&quot;:&quot;关闭&quot;,&quot;suggested&quot;:&quot;建议&quot;,&quot;empty&quot;:&quot;先选择选项，或在面板上写评论。&quot;,&quot;decisions&quot;:&quot;决定&quot;,&quot;comments&quot;:&quot;评论&quot;,&quot;confirmed&quot;:&quot;确认了建议&quot;,&quot;untouched&quot;:&quot;未作答，保留建议&quot;,&quot;was&quot;:&quot;原为&quot;,&quot;typed&quot;:&quot;以 \&quot;&gt;\&quot; 开头的行是读者输入的文字。&quot;,&quot;raw&quot;:&quot;查看将复制的文本&quot;,&quot;preview&quot;:&quot;预览&quot;,&quot;count&quot;:{&quot;answered&quot;:&quot;已作答 {n} 项&quot;,&quot;comments&quot;:&quot;评论 {n} 条&quot;,&quot;remarks&quot;:&quot;标注 {n} 处&quot;},&quot;done&quot;:&quot;已复制 ✓&quot;,&quot;remarks&quot;:&quot;标注&quot;,&quot;kinds&quot;:{&quot;suggestion&quot;:&quot;建议&quot;,&quot;keep&quot;:&quot;保留&quot;,&quot;question&quot;:&quot;疑问&quot;,&quot;concern&quot;:&quot;关注&quot;}}">回复</button>
 <button class="am-btn am-btn--remark" type="button" data-am="remark" data-ui="{&quot;button&quot;:&quot;标注&quot;,&quot;hint&quot;:&quot;批注（可选）&quot;,&quot;save&quot;:&quot;保存&quot;,&quot;remove&quot;:&quot;删除&quot;,&quot;clear&quot;:&quot;清除所有标注&quot;,&quot;clearConfirm&quot;:&quot;再次点击以清除 {n} 条标注&quot;,&quot;section&quot;:&quot;标注&quot;,&quot;kinds&quot;:{&quot;suggestion&quot;:&quot;建议&quot;,&quot;keep&quot;:&quot;保留&quot;,&quot;question&quot;:&quot;疑问&quot;,&quot;concern&quot;:&quot;关注&quot;}}">标注</button>
 <button class="am-btn" type="button" data-am="copy" data-done="已复制 ✓">复制源稿</button>
 </div>
+<div class="am-update" id="am-update" popover>
+<p class="am-update-title">新版本 <bdi>0.6.5</bdi></p>
+<p>当前 <bdi>0.5.5</bdi>。生成此页时检测到新版本。</p>
+<p class="am-update-label">这次更新：</p>
+<ul class="am-update-notes"><li>新增 explorer 模板：能一层层点进去的架构浏览页</li><li>打开 resize 后，读者能调页面宽度，下一页沿用</li><li>diff 块标出改动的词，图片可以点开看大图</li></ul>
+<p class="am-update-label">在终端运行：</p>
+<div class="am-update-row"><code dir="ltr">npx skills update answer-me-with-html -y</code><button class="am-btn" type="button" data-am="copy-text" data-text="npx skills update answer-me-with-html -y" data-done="已复制 ✓">复制</button></div>
+<p class="am-update-label">或者告诉 Agent：</p>
+<div class="am-update-row"><span>更新 answer-me-with-html</span><button class="am-btn" type="button" data-am="copy-text" data-text="更新 answer-me-with-html" data-done="已复制 ✓">复制</button></div>
+<a href="https://github.com/QingYunA/answer-me-with-html/releases" target="_blank" rel="noopener">查看更新内容</a>
+</div>
 <main class="am-sheet">
-<header class="am-head"><p class="am-colophon">Generated by <a href="https://github.com/QingYunA/answer-me-with-html" target="_blank" rel="noopener">Answer me with HTML</a> 0.5.5 · 2026-12-18 20:01 · <a href="https://github.com/QingYunA/answer-me-with-html" target="_blank" rel="noopener">★ Star on GitHub</a></p><h1>Workloom · Agent 工作连续性与执行可观测性</h1><p class="am-sub">对话全链路监控 · 2026-12-18 修订 · 规划评审稿，尚未授权开发</p><div class="am-intro am-md"><div class="am-md"><p><strong>从发送追踪到交付。</strong> 换模型不换负责人，读取结果不等于采用。<a href="PLAN.md">完整计划</a></p>
+<header class="am-head"><p class="am-colophon">Generated by <a href="https://github.com/QingYunA/answer-me-with-html" target="_blank" rel="noopener">Answer me with HTML</a> 0.5.5 · 2026-12-23 10:33 · <a href="https://github.com/QingYunA/answer-me-with-html" target="_blank" rel="noopener">★ Star on GitHub</a></p><h1>Workloom · Agent 工作连续性与执行可观测性</h1><p class="am-sub">对话全链路监控 · 2026-12-23 · F3B、F4A 独立验收通过</p><div class="am-intro am-md"><div class="am-md"><p><strong>从发送追踪到交付。</strong> 迟到结果归原委派，读取结果不等于采用。<a href="PLAN.md">完整计划</a></p>
 </div></div></header>
 <div class="am-frame">
 <div class="am-ruler am-ruler--top" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="am-ruler am-ruler--bottom" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="am-ruler am-ruler--left" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div><div class="am-ruler am-ruler--right" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
 <div class="am-grid" style="--cols: 2">
 <section class="am-panel am-span-wide" id="panel-A" style="grid-column: span 2" data-span="2">
-<header class="am-panel-head"><span class="am-panel-id">A</span><h2>同一项工作，四个观察视角</h2></header>
+<header class="am-panel-head"><span class="am-panel-id">A</span><h2>同一项工作，三个观察视角</h2></header>
 <div class="am-panel-body"><div class="am-md"><div class="am-table-wrap"><table>
 <thead>
 <tr>
@@ -843,17 +885,12 @@ html[data-theme="paper"] .am-md table { font-family: var(--font-sans); }
 <td>Agent 协作：通知、读取、消费、处置</td>
 <td>技术消费、成果采用、人工签字分别判断</td>
 </tr>
-<tr>
-<td>现在谁负责？</td>
-<td>交付责任：回执、版本、移交与结案</td>
-<td>双端提示或重放不增加责任版本</td>
-</tr>
 </tbody></table></div>
 </div></div>
 </section>
 <section class="am-panel" id="panel-B">
 <header class="am-panel-head"><span class="am-panel-id">B</span><h2>用一批通知检验计时</h2></header>
-<div class="am-panel-body"><div class="am-md"><p>示意：甲在第 10 秒入队，乙在第 14 秒并入同一通知。甲的交付责任随后转移。</p>
+<div class="am-panel-body"><div class="am-md"><p>示意：甲在第 10 秒入队，乙在第 14 秒并入同一通知。</p>
 <div class="am-table-wrap"><table>
 <thead>
 <tr>
@@ -873,20 +910,19 @@ html[data-theme="paper"] .am-md table { font-family: var(--font-sans); }
 <td>12 秒，计入消费统计</td>
 </tr>
 </tbody></table></div>
-<p>移交是否生效，以正式回执为准。<a href="01-source-and-flow.md">源码与链路</a></p>
+<p>撤出不等于消费。<a href="01-source-and-flow.md">源码与链路</a></p>
 </div></div>
 </section>
 <section class="am-panel" id="panel-C">
-<header class="am-panel-head"><span class="am-panel-id">C</span><h2>本轮授权不覆盖全部上下文</h2></header>
+<header class="am-panel-head"><span class="am-panel-id">C</span><h2>只保留排障所需的测量</h2></header>
 <div class="am-panel-body"><div class="am-md"><p><strong>A 默认本机记录</strong>：只留脱敏测量。诊断存储不可用时，业务仍能执行和恢复。</p>
-<p><strong>C 按需录制</strong>：先选输入、来源和字段。默认排除历史、底稿、审批和其他成员材料。工具输入、输出分开授权。</p>
-<p>无法隔离插话时先停录，对话继续。可停止、查看和清除，重启不续录。<a href="02-recording.md">数据与授权</a></p>
+<p>需要原文时按当前权限回查原对话。F5A、F5B 已撤项，不额外保存正文，也不转入下一里程碑。<a href="02-recording.md">历史设计</a></p>
 </div></div>
 </section>
 <section class="am-panel am-span-wide" id="panel-D" style="grid-column: span 2" data-span="2">
 <header class="am-panel-head"><span class="am-panel-id">D</span><h2>先验证历史复盘与故障隔离，再做视图</h2></header>
-<div class="am-panel-body"><div class="am-md"><p>P0-A 检查裁剪同步事件后能否还原接续依据、两次读取与一次消费。P0-B 区分恢复准备、压缩和真实响应，验证诊断慢写不阻断发送。独立诊断库仍待架构评审。</p>
-<p>P1 展示单轮与上下文，P2 展示协作与责任。C 可独立交付，告警和导出后置。<a href="03-delivery.md">分期与验收矩阵</a></p>
+<div class="am-panel-body"><div class="am-md"><p>P0-A 检查裁剪同步事件后能否还原接续依据、两次读取与一次消费。P0-B 区分恢复准备、压缩和真实响应，验证诊断慢写不阻断发送。</p>
+<p>P1 展示单轮与上下文，P2 展示协作与成果去向，告警和导出后置。<a href="03-delivery.md">分期与验收矩阵</a></p>
 </div></div>
 </section>
 </div>
@@ -897,39 +933,36 @@ template: sheet
 theme: paper
 cols: 2
 title: Workloom · Agent 工作连续性与执行可观测性
-subtitle: 对话全链路监控 · 2026-12-18 修订 · 规划评审稿，尚未授权开发
+subtitle: 对话全链路监控 · 2026-12-23 · F3B、F4A 独立验收通过
 ---
-**从发送追踪到交付。** 换模型不换负责人，读取结果不等于采用。[完整计划](PLAN.md)
+**从发送追踪到交付。** 迟到结果归原委派，读取结果不等于采用。[完整计划](PLAN.md)
 
-## A 同一项工作，四个观察视角 {span=2}
+## A 同一项工作，三个观察视角 {span=2}
 | 想知道什么 | 从哪里看 | 容易误判的地方 |
 |---|---|---|
 | 这轮为什么慢？ | 执行时间轴：排队、准备、执行、桌面呈现 | 执行结束不等于答案已显示 |
 | 切回原模型后接上了吗？ | 上下文连续性：继续、增量、重建与覆盖位置 | 材料已准备不证明已送达 |
 | 成员结果用上了吗？ | Agent 协作：通知、读取、消费、处置 | 技术消费、成果采用、人工签字分别判断 |
-| 现在谁负责？ | 交付责任：回执、版本、移交与结案 | 双端提示或重放不增加责任版本 |
 
 ## B 用一批通知检验计时
-示意：甲在第 10 秒入队，乙在第 14 秒并入同一通知。甲的交付责任随后转移。
+示意：甲在第 10 秒入队，乙在第 14 秒并入同一通知。
 
 | 结果 | 终点 | 等待时间 |
 |---|---|---|
 | 甲 | 第 20 秒撤出 | 10 秒，不算消费 |
 | 乙 | 第 26 秒消费 | 12 秒，计入消费统计 |
 
-移交是否生效，以正式回执为准。[源码与链路](01-source-and-flow.md)
+撤出不等于消费。[源码与链路](01-source-and-flow.md)
 
-## C 本轮授权不覆盖全部上下文
+## C 只保留排障所需的测量
 **A 默认本机记录**：只留脱敏测量。诊断存储不可用时，业务仍能执行和恢复。
 
-**C 按需录制**：先选输入、来源和字段。默认排除历史、底稿、审批和其他成员材料。工具输入、输出分开授权。
-
-无法隔离插话时先停录，对话继续。可停止、查看和清除，重启不续录。[数据与授权](02-recording.md)
+需要原文时按当前权限回查原对话。F5A、F5B 已撤项，不额外保存正文，也不转入下一里程碑。[历史设计](02-recording.md)
 
 ## D 先验证历史复盘与故障隔离，再做视图 {span=2}
-P0-A 检查裁剪同步事件后能否还原接续依据、两次读取与一次消费。P0-B 区分恢复准备、压缩和真实响应，验证诊断慢写不阻断发送。独立诊断库仍待架构评审。
+P0-A 检查裁剪同步事件后能否还原接续依据、两次读取与一次消费。P0-B 区分恢复准备、压缩和真实响应，验证诊断慢写不阻断发送。
 
-P1 展示单轮与上下文，P2 展示协作与责任。C 可独立交付，告警和导出后置。[分期与验收矩阵](03-delivery.md)
+P1 展示单轮与上下文，P2 展示协作与成果去向，告警和导出后置。[分期与验收矩阵](03-delivery.md)
 </textarea>
 <script>
 (() => {
@@ -2204,6 +2237,32 @@ if (panels.length > 1) {
   document.querySelector('[data-am="theme"]')?.addEventListener('click', later);
 }
 })();
+})();
+// Pages with a new-version button only: src/render.js adds this script after the page script.
+// The button shows where the browser has native popovers (they open and close the popover with no script). A page that am serve
+// sends to another device has no button (src/serve.js), so this script does not look at the address.
+(() => {
+  const button = document.querySelector('[data-am="update"]');
+  if (!button || !Object.hasOwn(HTMLElement.prototype, 'popover')) return;
+  button.hidden = false;
+  // Each copy button copies its data-text and reads data-done for a moment, then comes back to the label it started from. That
+  // label is read once, here: a second click inside the moment would otherwise read the copied label off the button and restore
+  // that instead, and the label would never come back. The moment starts again on each click: the timer of the previous one is
+  // left to fire and does nothing.
+  for (const copy of document.querySelectorAll('[data-am="copy-text"]')) {
+    const idle = copy.textContent;
+    let clicks = 0;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(copy.dataset.text);
+      } catch {
+        return;
+      }
+      copy.textContent = copy.dataset.done;
+      const mine = ++clicks;
+      setTimeout(() => { if (mine === clicks) copy.textContent = idle; }, 1400);
+    });
+  }
 })();
 </script>
 </body>

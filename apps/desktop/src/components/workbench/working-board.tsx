@@ -6,6 +6,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { ProposalCard, type RespondProposalFn } from "@/features/thread/proposal-card";
 import { type BoardReading, sourceKey, useBoardReading } from "./use-board-reading";
 import { DelegationWorkbench } from "./delegation-workbench";
 
@@ -17,10 +18,14 @@ type BoardProps = SourceProps & {
   parentThreadId: string;
   view: BoardView | "loading" | "error";
   retry: () => void;
+  offline?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  onRespondProposal?: RespondProposalFn | undefined;
 };
 
-export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> & {
-  board: BoardProps;
+export function WorkingBoardWorkbench({ board, jobs, ...workbench }: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> & {
+  board?: BoardProps | undefined;
+  jobs?: ComponentProps<typeof DelegationWorkbench>["board"];
 }) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
@@ -33,17 +38,18 @@ export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentPro
     }
   }, [open]);
 
+  if (!board) return <DelegationWorkbench {...workbench} {...(jobs && { board: jobs })} />;
   return <DelegationWorkbench {...workbench} board={{
-    close: () => setOpen(false),
-    entry: compact => <div className={compact ? "" : "border-b border-hairline p-2"}>
+    close: () => { setOpen(false); jobs?.close(); },
+    entry: compact => <><div className={compact ? "" : "border-b border-hairline p-2"}>
       <Button ref={trigger} id="board-open" size="sm" aria-expanded={open}
         className={compact ? "" : "h-8 w-full justify-start gap-2 text-[13px] text-primary"}
-        onClick={() => setOpen(true)}>
+        onClick={() => { jobs?.close(); setOpen(true); }}>
         <BookOpen aria-hidden="true" />{t(compact ? "boardShort" : "boardTitle")}
         {!compact && <ChevronRight aria-hidden="true" className="ml-auto size-3.5 text-secondary" />}
       </Button>
-    </div>,
-    panel: open && <BoardReader key={board.parentThreadId} {...board} members={workbench.members ?? []} onClose={() => { restore.current = true; setOpen(false); }} />,
+    </div>{jobs?.entry(compact)}</>,
+    panel: jobs?.panel || (open && <BoardReader key={board.parentThreadId} {...board} members={workbench.members ?? []} onClose={() => { restore.current = true; setOpen(false); }} />),
   }} />;
 }
 
@@ -92,13 +98,17 @@ const arrow = cn(
   "group-focus-visible/disclosure:outline-2 group-focus-visible/disclosure:outline-offset-2 group-focus-visible/disclosure:outline-sage",
 );
 
-function BoardDocument({ view, readSource, reading, ...directory }: Directory & SourceProps & {
-  view: BoardView; reading: BoardReading;
+function BoardDocument({ view, readSource, reading, offline, readOnly, onRespondProposal, retry, ...directory }: Directory & SourceProps & {
+  view: BoardView;
+  reading: BoardReading;
+  offline?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  onRespondProposal?: RespondProposalFn | undefined;
+  retry?: (() => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const names = useBoardNames(directory);
-  const current = (block: BoardBlock) => block.kind === "decision" && !block.superseded;
-  const blocks = [...view.blocks].sort((a, b) => Number(current(b)) - Number(current(a)));
+  const blocks = view.blocks;
   if (!blocks.length) return <div className="space-y-2 py-8">
     <h3 className="font-semibold">{t("boardEmpty")}</h3>
     <p className="text-sm text-secondary">{t("boardEmptyHint")}</p>
@@ -106,6 +116,22 @@ function BoardDocument({ view, readSource, reading, ...directory }: Directory & 
 
   return <article className="space-y-5 [overflow-wrap:anywhere]">
     {blocks.map(block => {
+      if (block.kind === "proposal") {
+        return (
+          <ProposalCard
+            threadId={directory.parentThreadId}
+            key={block.blockId}
+            block={block}
+            history={view.proposalHistory?.[block.blockId]}
+            responses={view.proposalResponses}
+            offline={offline}
+            readOnly={readOnly}
+            onRespond={onRespondProposal}
+            onConflictRefresh={retry}
+            footer={<References reading={reading} block={block} names={names} readSource={readSource} />}
+          />
+        );
+      }
       const content = <>
         <div data-i18n-preserve className={cn("space-y-2 text-[15px] leading-7 [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3",
           "[&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_pre]:whitespace-pre-wrap",
@@ -135,10 +161,10 @@ function BoardDocument({ view, readSource, reading, ...directory }: Directory & 
         </details>;
       }
       return <section key={block.blockId}>
-        <p className={cn("mb-1 text-[13px] font-medium", current(block) ? "text-sage" : "text-secondary")}>
+        <p className="mb-1 text-[13px] font-medium text-secondary">
           {t(labels[block.kind])}
         </p>
-        <h3 data-i18n-preserve className={cn("mb-1.5 font-semibold", current(block) ? "text-xl" : "text-base")}>{block.title}</h3>
+        <h3 data-i18n-preserve className="mb-1.5 font-semibold text-base">{block.title}</h3>
         {content}
       </section>;
     })}
@@ -271,7 +297,7 @@ function Original({ source, blockId, readSource, onRetry }: OriginalProps) {
   </blockquote>;
 }
 
-function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
+function BoardReader({ view, retry, readSource, offline, readOnly, onRespondProposal, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
   const { t } = useTranslation("workbench");
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -288,7 +314,7 @@ function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardPr
     return () => node?.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return <aside ref={panel} aria-label={t("boardTitle")} className="flex h-full min-w-0 flex-col bg-canvas">
+  return <aside ref={panel} aria-label={t("boardTitle")} className="workspace-inspector flex h-full min-w-0 flex-col bg-canvas">
     <header className="flex min-h-10 shrink-0 items-center justify-between border-b border-hairline px-4">
       <h2 className="text-sm font-semibold">{t("boardTitle")}</h2>
       <Button ref={close} size="icon" id="board-close" aria-label={t("boardClose")} onClick={onClose}><X aria-hidden="true" /></Button>
@@ -298,7 +324,7 @@ function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardPr
         : view === "error" ? <div className="space-y-3 text-sm">
           <p role="alert">{t("boardFailed")}</p>
           <Button id="board-retry" variant="secondary" onClick={() => { close.current?.focus(); retry(); }}>{t("delegationResultRetry")}</Button>
-        </div> : <BoardDocument {...directory} reading={reading} view={view} readSource={readSource} />}
+        </div> : <BoardDocument {...directory} reading={reading} view={view} readSource={readSource} offline={offline} readOnly={readOnly} onRespondProposal={onRespondProposal} retry={retry} />}
     </section>
   </aside>;
 }

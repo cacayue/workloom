@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { classifySkillRequest, loadSkillInvocations } from '../skill-invocation.mts'
 import { linkProblems, relativeMarkdownLinks } from '../lib/markdown.mts'
 import { buildToolArgs } from '../check-refactor-metrics.mts'
-import { checkDesktopFile, checkTestManifest } from '../test-policy.mts'
+import { checkTestManifest } from '../test-policy.mts'
 import { terminalEvidence } from '../ui-inspect-state.mts'
 
 const options={seed:27704,numRuns:48}
@@ -23,14 +23,16 @@ it('P4: only an affirmative write clause grants tests; reference stubs cannot be
     expect(classify('不要改代码'+split+request).gates).toMatchObject({read_only:true,test_auth:false})
     for (const denial of ['未授权','不允许','没有让你','只跑现有的，不要']) expect(classify(denial+verb+'测试').gates.test_auth).toBe(false)
     expect(classify('不要讨论 wait-what'+split+'继续').interrupted).toBe(false)
-    expect(classifySkillRequest('请使用 /'+stub.shortName,withStub).direct).toBeUndefined()
-    expect(classify('/workloom-test').direct).toBeUndefined()
   }),options)
+  expect(classifySkillRequest('请使用 /'+stub.shortName,withStub).direct).toBeUndefined()
+  expect(classify('/workloom-test').direct).toBeUndefined()
   const cases=JSON.parse(readFileSync('.agents/servers/decision-router/bench-cases.json','utf8')) as {id:string;text:string;expect:Record<string,unknown>}[]
   for (const c of cases) {
     const result=classify(c.text)
-    const expected=Object.fromEntries(Object.entries(c.expect).filter(([k])=>Object.hasOwn(result.gates,k)))
-    expect(result.gates).toMatchObject(expected)
+    for (const key of ['read_only','needs_issue','test_auth','ui_signoff'] as const) {
+      if (!Object.hasOwn(c.expect,key)) continue
+      expect(result.gates).toHaveProperty(key,c.expect[key])
+    }
   }
   for (const c of cases.filter(c=>c.expect.mode==='wait_what')) expect(classify(c.text).interrupted).toBe(true)
 })
@@ -43,6 +45,9 @@ it('P7: terminal snapshot needs an earlier message for that run and its visible 
     const rejection='目标动作窗口缺少同一 Run 的消息、可见消息锚点或终态'
     const validFrames=[message,terminal], validAnchors=[{item:'assistant_message:'+id,runId}]
     expect(terminalEvidence(validFrames,'one',validAnchors,validAnchors,runId)).toMatchObject({terminal,messages:[message]})
+    const wrongMessage=[{item:'assistant_message:other',runId}]
+    expect(()=>terminalEvidence(validFrames,'one',wrongMessage,validAnchors,runId)).toThrow(rejection)
+    expect(()=>terminalEvidence(validFrames,'one',validAnchors,validAnchors,'other')).toThrow(rejection)
     const wrongThread=before && matches ? 'another' : 'one'
     expect(()=>terminalEvidence(frames,wrongThread,anchors,anchors,runId)).toThrow(rejection)
     expect(()=>terminalEvidence(validFrames,'one',validAnchors,[],runId)).toThrow(rejection)
@@ -75,22 +80,18 @@ it('P11: metric tools cannot change their root or follow a target outside it', (
   } finally {rmSync(dir,{recursive:true,force:true})}
 })
 
-it('P12: runner imports are blocked as code, including node/tsx eval, not as comments or strings', () => {
-  const modules=['vitest','@vitest/runner','@effect/vitest','@playwright/test','playwright-core','@testing-library/dom',
-    'jest','@jest/core','mocha','chai','cypress','node:test','@storybook/addon-vitest','@storybook/test-runner']
-  const file=(source:string)=>checkDesktopFile('apps/desktop/src/probe.ts',source)
+it.each(['vitest','@vitest/runner','@effect/vitest','@playwright/test','playwright-core','@testing-library/dom',
+    'jest','@jest/core','mocha','chai','cypress','node:test','@storybook/addon-vitest','@storybook/test-runner'])('P12: blocks %s in eval and preload but permits inert text', id => {
   const script=(verify:string)=>checkTestManifest('apps/desktop',{scripts:{verify}},false)
-  fc.assert(fc.property(fc.constantFrom(...modules),fc.constantFrom('node','tsx'),fc.constantFrom('-e','--eval','-p','--print'),(id,bin,flag)=>{
-    for (const code of ["import '"+id+"'","export * from '"+id+"'","require('"+id+"')","await import('"+id+"')","type A = import('"+id+"').X"]) {
-      expect(file(code).length).toBeGreaterThan(0)
-      expect(file('// '+code+'\nconst hint = '+JSON.stringify(code))).toEqual([])
+  for (const bin of ['node','tsx']) {
+    for (const flag of ['-e','--eval','-p','--print']) {
+      expect(script(bin+' '+flag+' "require(\''+id+'\')"')).toHaveLength(1)
+      expect(script(bin+' '+flag+' "// require(\''+id+'\')"')).toEqual([])
+      expect(script(bin+' '+flag+' "\'require('+id+')\'"')).toEqual([])
     }
-    expect(script(bin+' '+flag+' "require(\''+id+'\')"')).toHaveLength(1)
-    expect(script(bin+' '+flag+' "// require(\''+id+'\')"')).toEqual([])
-    expect(script(bin+' '+flag+' "\'require('+id+')\'"')).toEqual([])
     expect(script(bin+' --eval='+JSON.stringify("require('"+id+"')"))).toHaveLength(1)
     expect(script(bin+" -e '"+JSON.stringify('require("'+id+'")')+"'")).toEqual([])
     expect(script(bin+' --import='+id)).toHaveLength(1)
-    expect(script('echo '+id)).toEqual([])
-  }),options)
+  }
+  expect(script('echo '+id)).toEqual([])
 })

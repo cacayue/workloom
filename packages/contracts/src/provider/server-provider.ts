@@ -43,6 +43,7 @@ const modelsSchema = z.array(z.object({
   isLegacy: optionalFlag,
   // Absent means the model supports application text generation.
   supportsTextGeneration: optionalFlag,
+  optionsPending: optionalFlag,
   capabilities: modelCapabilitiesSchema.nullable(),
 }));
 
@@ -106,6 +107,7 @@ export const serverProviderSchema = z.object({
     canDelete: optionalFlag,
   }).exactOptional(),
   configurableProviders: optionalFlag,
+  executablePath: z.string().exactOptional(),
   runtimePaths: z.object({ homePath: z.string(), shadowHomePath: nullableText }).exactOptional(),
   enabled: z.boolean(),
   installed: z.boolean(),

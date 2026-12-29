@@ -1,6 +1,8 @@
+import { codexTurnOptions } from "./_internal/model-options.ts";
 import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { isCodexAppServerError } from "./errors.ts";
 import type {
+  PendingRequest,
   ProviderInstanceId,
   ProviderDriverKind,
   CodexSettings,
@@ -10,36 +12,37 @@ import type {
   ProviderTurnId,
 } from "@workloom/contracts";
 import type { ChildProcessSpawner } from "effect/process";
-import {
-  type ProviderOpenSessionInput,
-  type ProviderSessionRuntime,
-  type ProviderEnsureThreadInput,
-  type ProviderResumeThreadInput,
-  type ProviderTurnInput,
-  selectionReasoningEffort,
-  type ProviderTurnRef,
-  type ProviderInterruptInput,
-  type ProviderReadThreadSnapshotInput,
-  type ProviderAdapter,
+import type {
+  ProviderOpenSessionInput,
+  ProviderSessionRuntime,
+  ProviderEnsureThreadInput,
+  ProviderResumeThreadInput,
+  ProviderTurnInput,
+  ProviderTurnRef,
+  ProviderInterruptInput,
+  ProviderReadThreadSnapshotInput,
+  ProviderAdapter,
 } from "@workloom/provider-core";
-import { type CodexExecutionPolicy, buildAdditionalContext, mapRuntimeModeToCodexPolicy } from "./_internal/turn-options.ts";
+import { type CodexExecutionPolicy, buildAdditionalContext, executionModes, mapRuntimeModeToCodexPolicy } from "./_internal/turn-options.ts";
 import type { CodexAppServerClient } from "./app-server-client.ts";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import { makeSessionEvents, nowIso } from "./_internal/session-events.ts";
 import { canonicalizeSelectionOptions, makeDriverTurnRegistry } from "@workloom/provider-core";
 import { makeRuntimeRequests } from "./_internal/runtime-requests.ts";
+import { makeCodexInsights } from "./_internal/insights.ts";
 import { makeNotificationHandler } from "./_internal/notifications.ts";
 import * as Stream from "effect/Stream";
 import { codexSessionError, toProviderSessionError } from "./_internal/session-error.ts";
 import { mapThreadSnapshot } from "./_internal/transcript.ts";
 import { randomUUID } from "node:crypto";
-import { openClient, type AcquireClient } from "./_internal/client-lease.ts";
+import { openClient, type AcquireClient, type AcquireReadClient, type ReadClient } from "./_internal/client-lease.ts";
 
 import type { V2TurnStartParams__UserInput } from "./_generated/schema.gen.ts";
 
-function turnItems(input: Pick<ProviderTurnInput, "prompt" | "attachments">) {
+function turnItems(input: Pick<ProviderTurnInput, "prompt" | "attachments" | "skills">) {
   const items: V2TurnStartParams__UserInput[] = [];
+  for (const skill of input.skills ?? []) items.push({ type: "skill", ...skill });
   const text = input.prompt ? [input.prompt] : [];
   for (const ref of input.attachments ?? []) {
     if (ref.kind === "image") items.push({ type: "localImage", path: ref.absPath });
@@ -57,6 +60,7 @@ export interface CreateCodexAdapterOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readonly acquireClient?: AcquireClient;
+  readonly acquireReadClient?: AcquireReadClient;
   readonly clientInfo?: {
     readonly name: string;
     readonly title?: string;
@@ -78,14 +82,20 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default", "plan"],
-  supportedRuntimeModes: [
-    "read-only",
-    "approval-required",
-    "auto-accept-edits",
-    "auto",
-    "full-access",
-  ],
+  supportedRuntimeModes: executionModes,
 };
+
+function readNativeHistory(client: ReadClient, input: ProviderReadThreadSnapshotInput,
+  pendingRequests: Effect.Effect<readonly PendingRequest[]> = Effect.succeed([])) {
+  return Effect.gen(function* () {
+    const { thread } = yield* client.request("thread/read", { threadId: input.providerThreadId, includeTurns: true })
+      .pipe(Effect.mapError(toProviderSessionError));
+    if (thread.id !== input.providerThreadId || (input.expectedCwd !== undefined && thread.cwd !== input.expectedCwd)) {
+      return yield* Effect.fail(codexSessionError("codex.history_mismatch", { message: "Unexpected history thread" }));
+    }
+    return mapThreadSnapshot(input, thread, yield* pendingRequests);
+  });
+}
 
 const makeSessionRuntime = (options: {
   readonly applyUsageLimits?: ((limits: ServerProviderUsageLimits) => Effect.Effect<void>) | undefined;
@@ -95,6 +105,8 @@ const makeSessionRuntime = (options: {
   readonly openInput: ProviderOpenSessionInput;
   readonly policy: CodexExecutionPolicy;
   readonly client: CodexAppServerClient;
+  readonly canDispatch: Effect.Effect<boolean>;
+  readonly version: string | null;
 }): Effect.Effect<ProviderSessionRuntime, never, Scope.Scope> =>
   Effect.gen(function* () {
     const sessionEvents = yield* makeSessionEvents(options.providerSessionId);
@@ -105,8 +117,10 @@ const makeSessionRuntime = (options: {
       turnRegistry,
       events: sessionEvents,
     });
+    const insights = makeCodexInsights(options.version, options.providerSessionId, sessionEvents.publish);
     const handleNotification = makeNotificationHandler({
-        applyUsageLimits: options.applyUsageLimits,
+      insights,
+      applyUsageLimits: options.applyUsageLimits,
       providerSessionId: options.providerSessionId,
       turnRegistry,
       runtimeRequests,
@@ -138,12 +152,14 @@ const makeSessionRuntime = (options: {
     const baseInstructions = "Reference source files using paths relative to the current workspace or absolute paths inside it. Write previewable HTML and other artifacts inside that workspace. Do not use sandbox:/mnt/data/ links.";
     const instructions = options.openInput.orchestrationMcp?.staticInstructions;
     const developerInstructions = instructions ? baseInstructions + "\n\n" + instructions : baseInstructions;
+    const threadConfig = { "tools.update_plan.enabled": true };
     let activeSelection = options.openInput.selection;
     const ensureThread: ProviderSessionRuntime["ensureThread"] = (
       _input: ProviderEnsureThreadInput,
     ) =>
       options.client
         .request("thread/start", {
+          config: threadConfig,
           developerInstructions,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,
@@ -152,7 +168,10 @@ const makeSessionRuntime = (options: {
           sandbox: options.policy.sandbox,
         })
         .pipe(
-          Effect.map((res): ProviderThreadId => res.thread.id),
+          Effect.map((res): ProviderThreadId => {
+            insights?.bind(res.thread.id, res.model, true);
+            return res.thread.id;
+          }),
           Effect.mapError((error) => toProviderSessionError(error)),
         );
 
@@ -161,6 +180,7 @@ const makeSessionRuntime = (options: {
     ) =>
       options.client
         .request("thread/resume", {
+          config: threadConfig,
           developerInstructions,
           threadId: input.providerThreadId,
           cwd: options.openInput.policy.cwd,
@@ -170,14 +190,20 @@ const makeSessionRuntime = (options: {
           sandbox: options.policy.sandbox,
         })
         .pipe(
+          Effect.tap(res => Effect.sync(() => insights?.bind(res.thread.id, res.model, false))),
           Effect.asVoid,
           Effect.mapError((error) => toProviderSessionError(error)),
         );
 
+    // Session acquisition may precede a long context build or a busy intent write.
+    const checkProcess = options.canDispatch.pipe(Effect.flatMap(valid => valid ? Effect.void :
+      Effect.fail(codexSessionError("codex.process_changed", {
+        message: "Codex 进程或可执行文件已变化，本次请求未发送。请重试。",
+        dispatchDecision: "notSent",
+      }))));
+
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
-      const effort = selectionReasoningEffort(activeSelection);
-      const tier = activeSelection.options?.find((option) => option.id === "serviceTier")?.value;
-      const fast = activeSelection.options?.find((option) => option.id === "fast")?.value;
+      const turnOptions = codexTurnOptions(activeSelection);
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
         threadId: input.threadId,
         providerThreadId: input.providerThreadId,
@@ -194,7 +220,7 @@ const makeSessionRuntime = (options: {
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
-        (ticket) => turnItems(input).pipe(Effect.flatMap(items =>
+        (ticket) => turnItems(input).pipe(Effect.tap(() => checkProcess), Effect.flatMap(items =>
           options.client
             .request("turn/start", {
               threadId: input.providerThreadId,
@@ -207,14 +233,9 @@ const makeSessionRuntime = (options: {
               // Omitting the mode retains the previous turn's mode on a resumed native thread.
               collaborationMode: {
                 mode: planning ? "plan" : "default",
-                settings: { model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null },
+                settings: { model: activeSelection.model, reasoning_effort: turnOptions.effort ?? null, developer_instructions: null },
               },
-              ...(typeof tier === "string"
-                ? { serviceTier: tier === "default" ? null : tier }
-                : typeof fast === "boolean"
-                  ? { serviceTier: fast ? "fast" : null }
-                  : {}),
-              ...(effort === undefined ? {} : { effort }),
+              ...turnOptions,
               ...(additionalContext === undefined ? {} : { additionalContext }),
             })
             .pipe(
@@ -241,21 +262,7 @@ const makeSessionRuntime = (options: {
 
     const readThreadSnapshot: ProviderSessionRuntime["readThreadSnapshot"] = (
       input: ProviderReadThreadSnapshotInput,
-    ) =>
-      Effect.gen(function* () {
-        const res = yield* options.client
-          .request("thread/read", {
-            threadId: input.providerThreadId,
-            includeTurns: true,
-          })
-          .pipe(Effect.mapError((error) => toProviderSessionError(error)));
-        if (res.thread.id !== input.providerThreadId)
-          return yield* Effect.fail(codexSessionError("codex.history_mismatch", { message: "Unexpected history thread" }));
-        const pendingRequests = yield* runtimeRequests.listForThread(
-          input.providerThreadId,
-        );
-        return mapThreadSnapshot(input, res.thread, pendingRequests);
-      });
+    ) => readNativeHistory(options.client, input, runtimeRequests.listForThread(input.providerThreadId));
 
     return {
       instanceId: options.instanceId,
@@ -264,16 +271,20 @@ const makeSessionRuntime = (options: {
       ensureThread,
       resumeThread,
       forkThread: ({ providerThreadId, keepThroughTurnId }) => options.client.request("thread/fork", {
+        config: threadConfig,
         threadId: providerThreadId, ...(keepThroughTurnId !== undefined && { lastTurnId: keepThroughTurnId }), cwd: options.openInput.policy.cwd,
         approvalsReviewer: options.policy.approvalsReviewer,
         approvalPolicy: options.policy.approvalPolicy, sandbox: options.policy.sandbox, model: activeSelection.model,
       }).pipe(Effect.mapError(toProviderSessionError), Effect.flatMap(({ thread }) =>
-        thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
+        thread.id.trim().length > 0 && thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
           ? Effect.succeed(thread.id)
           : Effect.fail(codexSessionError("codex.fork_boundary", { message: "Fork did not confirm the requested last turn" })))),
-      applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
+      applyModelSelection: ({ selection }) => Effect.sync(() => {
+        if (activeSelection.model !== selection.model) insights?.setModel(selection.model);
+        activeSelection = selection;
+      }),
       startTurn,
-      steerTurn: (input) => turnItems(input).pipe(Effect.flatMap(items => options.client.request("turn/steer", {
+      steerTurn: (input) => turnItems(input).pipe(Effect.tap(() => checkProcess), Effect.flatMap(items => options.client.request("turn/steer", {
         threadId: input.providerThreadId,
         expectedTurnId: input.providerTurnId,
         input: items,
@@ -289,6 +300,12 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
   const driverKind: ProviderDriverKind = options.driverKind ?? "codex";
   const getCapabilities: ProviderAdapter["getCapabilities"] = () =>
     Effect.succeed(CODEX_CAPABILITIES);
+  const acquire = (cwd: string) => options.acquireClient
+    ? options.acquireClient(cwd) : openClient(options.settings, options.env, cwd, options);
+  const acquireRead: AcquireReadClient = options.acquireReadClient ?? acquire;
+  const normalizeConnectionError = (error: Effect.Error<ReturnType<typeof acquire>>) =>
+    isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause)
+      : codexSessionError("codex.session_error", { message: error.message, cause: error });
 
   const planSelectionTransition: NonNullable<ProviderAdapter["planSelectionTransition"]> = (
     input,
@@ -311,20 +328,22 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
       const providerSessionId: ProviderSessionId = `codex:${randomUUID()}`;
       const policy = mapRuntimeModeToCodexPolicy(openInput.policy.runtimeMode);
       const mount = openInput.orchestrationMcp;
-      const connection = !mount && options.acquireClient
-        ? options.acquireClient(openInput.policy.cwd)
-        : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
-      const { client } = yield* connection.pipe(
-          Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
-      return yield* makeSessionRuntime({
+      const connection = mount ? openClient(options.settings, options.env, openInput.policy.cwd, options, mount)
+        : acquire(openInput.policy.cwd);
+      const { client, initialize, alive, canDispatch, canReuse } = yield* connection.pipe(
+        Effect.mapError(normalizeConnectionError));
+      const runtime = yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,
         instanceId: options.instanceId,
         driverKind,
         providerSessionId,
         openInput,
         policy,
+        canDispatch: canDispatch ?? Effect.sync(alive),
+        version: initialize.userAgent.match(/\b\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?\b/u)?.[0] ?? null,
         client,
       });
+      return canReuse ? { ...runtime, canReuse } : runtime;
     });
 
   return {
@@ -332,6 +351,10 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     driverKind,
     getCapabilities,
     planSelectionTransition,
+    readLocalHistory: cwd => thread => Effect.scoped(acquireRead(cwd).pipe(
+      Effect.mapError(normalizeConnectionError),
+      Effect.flatMap(({ client }) => readNativeHistory(client, thread)),
+    )),
     openSession,
   };
 }

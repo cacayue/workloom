@@ -1,4 +1,5 @@
-import { parseCodexEditableConfig } from "./_internal/editable-config.ts";
+import { codexConfiguration } from "./_internal/configuration.ts";
+import { parseCodexEditableConfig } from "./editable-config.ts";
 import { makeCodexLease } from "./_internal/client-lease.ts";
 import type { ChildProcessSpawner } from "effect/process";
 import { type CreateCodexAdapterOptions, createCodexAdapter } from "./codex-adapter.ts";
@@ -17,8 +18,9 @@ import {
   defaultProviderContinuationIdentity,
   type ProviderInstance,
 } from "@workloom/provider-core";
-import { defaultCodexSettings, parseCodexSettings } from "./_internal/settings.ts";
-import { codexSkills, executeCodexCommand } from "./_internal/composer.ts";
+import { codexLocalSessions } from "./local-sessions.ts";
+import { defaultCodexSettings, parseCodexSettings, resolveRuntimePaths } from "./_internal/settings.ts";
+import { codexSkills, executeCodexCommand, workspaceCodexSkills } from "./_internal/composer.ts";
 import { makeManagedCodexSnapshot } from "./_internal/managed-snapshot.ts";
 
 export { defaultCodexSettings, parseCodexSettings } from "./_internal/settings.ts";
@@ -57,6 +59,7 @@ export function createCodexDriver(
 ): ProviderDriver<CodexSettings> {
     return {
         driverKind: CODEX_DRIVER_KIND,
+        historyScope: "instance",
         metadata: {
             displayName: "Codex",
             supportsMultipleInstances: true,
@@ -81,8 +84,8 @@ export function createCodexDriver(
                     instanceId: input.instanceId,
                 });
 
-                const acquireClient = yield* makeCodexLease(input.instanceId, effectiveSettings, env, options);
-                const probeStatus = options.probeStatus ?? makeDefaultCodexStatusProbe(options.spawner, acquireClient);
+                const { acquireClient, acquireReadClient } = yield* makeCodexLease(input.instanceId, effectiveSettings, env, options);
+                const probeStatus = options.probeStatus ?? makeDefaultCodexStatusProbe(options.spawner, acquireReadClient);
                 const snapshot = yield* makeManagedCodexSnapshot({
                     input,
                     settings: effectiveSettings,
@@ -99,11 +102,12 @@ export function createCodexDriver(
                     applyUsageLimits: snapshot.applyUsageLimits,
                     instanceId: input.instanceId,
                     driverKind: CODEX_DRIVER_KIND,
-                    settings: effectiveSettings, acquireClient,
+                    settings: effectiveSettings, acquireClient, acquireReadClient,
                     env,
                     spawner: options.spawner,
                     ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),
                 });
+                const { homePath } = resolveRuntimePaths(effectiveSettings, env);
 
                 return {
                     instanceId: input.instanceId,
@@ -113,10 +117,12 @@ export function createCodexDriver(
                     ...(input.accentColor === undefined ? {} : { accentColor: input.accentColor }),
                     enabled: effectiveEnabled,
                     snapshot,
-                    workspaceSkills: (cwd: string) => codexSkills(effectiveSettings, env, cwd),
+                    generateThreadTitle: codexConfiguration(effectiveSettings, env, options, "title"),
+                    generateConfiguration: codexConfiguration(effectiveSettings, env, options),
+                    workspaceSkills: (cwd: string) => cwd ? workspaceCodexSkills(acquireClient, cwd) : codexSkills(effectiveSettings, env, ""),
                     executeCommand: (cwd: string, name: string, signal: AbortSignal) =>
                         executeCodexCommand(acquireClient, cwd || host.paths.cwd, name, signal),
-                    adapter,
+                    adapter: { ...adapter, localSessions: cwd => codexLocalSessions(homePath, cwd) },
                 } satisfies ProviderInstance
             })
     }

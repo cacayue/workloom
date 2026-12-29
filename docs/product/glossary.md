@@ -4,6 +4,8 @@
 
 | 标准术语 | 定义 | 详细规则 |
 | --- | --- | --- |
+| 项目经验 / 主题（规划） | 经验保存可复用结论；主题按问题组织引用，二者均为本机项目原件。 | [知识与记忆](knowledge-workbench.md) |
+| Dream（规划） | 按授权批次补漏和整理的临时 Agent 任务，手动与空闲入口共用。 | [整理计划](../plans/2026-12-19-project-memory/03-dream.md) |
 | 项目（Project） | 用户在 Workloom 登记的工作范围，可以关联多个工作树槽位。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
 | 工作树槽位（WorktreeSlot） | 项目下登记的一个可供线程绑定的检出目录。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
 | 线程（Thread） | 可持续进行的一段对话，可以包含多次执行，同一时间最多绑定一个工作树槽位。 | [领域对象与身份](../architecture/02-runtime-and-providers.md#领域对象与身份) |

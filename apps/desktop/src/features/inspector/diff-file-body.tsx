@@ -11,11 +11,16 @@ import {
   type DiffViewMode,
 } from "@/lib/diff-tree";
 
+import { inferInspectorFileFormat } from "@/lib/workspace-links";
+import { HistoricalImageDiff } from "./diff-image-body";
+
 export interface DiffFileBodyProps {
   readonly file: DiffFileStat;
   readonly payload?: DiffPatchPayload | undefined;
   readonly viewMode: DiffViewMode;
-  readonly onOpenSourceFile: (path: string) => void;
+  readonly threadId?: string | undefined;
+  readonly runId?: string | undefined;
+  readonly onOpenSourceFile?: ((path: string) => void) | undefined;
   readonly onRetryPatch?: ((path: string, retry?: boolean) => void) | undefined;
 }
 
@@ -23,11 +28,20 @@ export const DiffFileBody = memo(function DiffFileBody({
   file,
   payload,
   viewMode,
+  threadId,
+  runId,
   onOpenSourceFile,
   onRetryPatch,
 }: DiffFileBodyProps) {
   const { t } = useTranslation("workbench");
   const lines = useMemo(() => parseUnifiedDiff(payload?.patch ?? ""), [payload?.patch]);
+  const metadataLines = useMemo(
+    () =>
+      (payload?.patch ?? "")
+        .split("\n")
+        .filter(line => line.startsWith("rename ") || line.startsWith("similarity ")),
+    [payload?.patch],
+  );
   const scrollRef = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
     const measure = () => el.toggleAttribute("data-more-right", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
@@ -70,12 +84,15 @@ export const DiffFileBody = memo(function DiffFileBody({
   }
 
   if (payload.skipReason === "binary" || file.isBinary) {
+    if (threadId && runId && inferInspectorFileFormat(file.path) === "image") {
+      return <HistoricalImageDiff threadId={threadId} runId={runId} file={file} />;
+    }
     return (
       <div className="flex items-center justify-between gap-3 bg-subtle/50 px-3 py-3 text-xs text-secondary">
         <span>{t("diffBinaryHint")}</span>
-        <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
+        {onOpenSourceFile && <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
           {t("diffOpenFile")}
-        </Button>
+        </Button>}
       </div>
     );
   }
@@ -84,9 +101,9 @@ export const DiffFileBody = memo(function DiffFileBody({
     return (
       <div className="flex items-center justify-between gap-3 bg-amber-soft/50 px-3 py-3 text-xs text-secondary">
         <span>{t("diffLarge")}</span>
-        <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
+        {onOpenSourceFile && <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
           {t("diffSource")}
-        </Button>
+        </Button>}
       </div>
     );
   }
@@ -104,12 +121,19 @@ export const DiffFileBody = memo(function DiffFileBody({
       {payload.truncated && (
         <div className="flex items-center justify-between gap-2 border-b border-hairline bg-amber-soft/50 px-3 py-1.5 text-[11px] text-secondary">
           <span>{t("diffTruncated")}</span>
-          <Button size="sm" variant="ghost" onClick={() => onOpenSourceFile(file.path)}>
+          {onOpenSourceFile && <Button size="sm" variant="ghost" onClick={() => onOpenSourceFile(file.path)}>
             {t("diffFullFile")}
-          </Button>
+          </Button>}
         </div>
       )}
 
+      {metadataLines.length > 0 && (
+        <div className="border-b border-hairline bg-subtle/70 px-3 py-1 font-mono text-[11px] text-secondary">
+          {metadataLines.map(line => (
+            <div key={line}>{line}</div>
+          ))}
+        </div>
+      )}
       <div ref={scrollRef} className="diff-code-scroll max-w-full overflow-x-auto motion-safe:scroll-smooth">
       {viewMode === "unified" ? (
         <table className="w-full border-collapse">
@@ -185,7 +209,7 @@ export const DiffFileBody = memo(function DiffFileBody({
                       row.left?.kind === "del" && "bg-danger-soft/60",
                     )}
                   >
-                    {row.left?.text ?? ""}
+                    {row.left && (row.left.text || <br />)}
                   </td>
                   <td
                     className={cn(
@@ -201,7 +225,7 @@ export const DiffFileBody = memo(function DiffFileBody({
                       row.right?.kind === "add" && "bg-sage-soft/60",
                     )}
                   >
-                    {row.right?.text ?? ""}
+                    {row.right && (row.right.text || <br />)}
                   </td>
                 </tr>
               );

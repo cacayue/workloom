@@ -26,7 +26,7 @@ it("creates the isolated slot only on launch and replays the receipt without a s
     const next = await readFrames(url + "/api/threads/first/stream?afterSeq=" + initial.throughSeq, abort.signal);
     const ref = { ...turn, providerSessionId: "session", providerTurnId: "turn-" + turn.runId, at: new Date().toISOString() };
     await Effect.runPromise(Queue.offerAll(provider.events, [
-      { ...ref, type: "message.updated", message: { messageId: "answer", role: "assistant", text: "done", providerTurnId: ref.providerTurnId } },
+      { ...ref, type: "message.updated", lifecycle: { complete: true, stage: "answer" }, message: { messageId: "answer", role: "assistant", text: "done", providerTurnId: ref.providerTurnId } },
       { ...ref, type: "turn.terminal", status: "completed" },
     ]));
     while ((await next()).type !== "live.terminal") { /* read until the committed terminal */ }
@@ -40,8 +40,12 @@ it("creates the isolated slot only on launch and replays the receipt without a s
   const changes = await fetch(url + "/api/threads/first/changes?afterSeq=" + initial.throughSeq).then(r => r.json());
   expect(changes.events.map((entry: { seq: number }) => entry.seq)).toEqual(
     Array.from({ length: snapshot.throughSeq - initial.throughSeq }, (_, i) => initial.throughSeq + i + 1));
+  const reopened = await fetch(url + "/api/threads/first?includeHistory=true").then(r => r.json());
+  const answer = reopened.history[0].value.messages.find((message: { role: string }) => message.role === "assistant");
+  expect(answer).toMatchObject({ text: "done", complete: true });
+  expect(JSON.parse(answer.messageId)).toEqual([turn.attemptId, "turn-" + turn.runId, "answer"]);
   expect(changes.events).toContainEqual(expect.objectContaining({ change: expect.objectContaining({
-    kind: "timelineItemRecorded", item: expect.objectContaining({ refId: "answer" }),
+    kind: "timelineItemRecorded", item: expect.objectContaining({ refId: answer.messageId }),
   }) }));
 }));
 
@@ -50,8 +54,8 @@ it.each([false, true])("serializes three lock owners even when the extra waiter 
   const open = Deferred.makeUnsafe<void>(), opened = Deferred.makeUnsafe<void>();
   const closing = Deferred.makeUnsafe<void>(), close = Deferred.makeUnsafe<void>();
   const order: string[] = [];
-  const gated = { ...adapter, openSession: (...args: Parameters<typeof adapter.openSession>) => Effect.gen(function* () {
-    order.push("open");
+  const gated = (id: string) => ({ ...adapter, openSession: (...args: Parameters<typeof adapter.openSession>) => Effect.gen(function* () {
+    order.push("open:" + id);
     yield* Deferred.succeed(opened, undefined);
     yield* Deferred.await(open);
     yield* Effect.addFinalizer(() => Effect.gen(function* () {
@@ -59,10 +63,10 @@ it.each([false, true])("serializes three lock owners even when the extra waiter 
       yield* Deferred.await(close); order.push("closed");
     }));
     return yield* adapter.openSession(...args);
-  }) };
+  }) });
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const manager = makeProviderSessionManager({ onEvent: () => Effect.void });
-    const acquire = (id: string) => manager.acquireForAttempt({ adapter: gated, threadId: "t", runId: id, attemptId: id,
+    const acquire = (id: string) => manager.acquireForAttempt({ adapter: gated(id), threadId: "t", runId: id, attemptId: id,
       selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto", interactionMode: "default", cwd: "/repo" } });
     const first = yield* Effect.forkChild(acquire("first"));
     yield* Deferred.await(opened);
@@ -78,11 +82,11 @@ it.each([false, true])("serializes three lock owners even when the extra waiter 
     yield* Deferred.await(closing);
     const third = yield* Effect.forkChild(acquire("third"));
     yield* Effect.yieldNow;
-    expect(order).toEqual(["open", "closing"]);
+    expect(order).toEqual(["open:first", "closing"]);
     yield* Deferred.succeed(close, undefined);
     yield* Fiber.join(second);
     yield* Fiber.join(third);
-    expect(order).toEqual(["open", "closing", "closed", "open"]);
+    expect(order).toEqual(["open:first", "closing", "closed", "open:third"]);
     yield* manager.closeAll;
   })));
 });

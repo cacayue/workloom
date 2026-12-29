@@ -39,6 +39,7 @@ export interface SettingsDiagnosticState {
 export interface GeneralSettingsState {
   readonly localePreference: LocalePreference;
   readonly theme: SettingsTheme;
+  readonly crewRouting?: "free" | "prefer" | "only";
   readonly followUpBehavior: SettingsFollowUpBehavior;
   readonly continueThreadsAfterRestart: boolean;
   readonly collapseLongResponses: boolean;
@@ -49,6 +50,7 @@ export interface GeneralSettingsState {
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsState = {
   localePreference: "system",
   theme: "dark",
+  crewRouting: "prefer",
   followUpBehavior: "steer",
   continueThreadsAfterRestart: true,
   collapseLongResponses: false,
@@ -68,7 +70,7 @@ export interface GeneralSettingsEnvLocks {
 
 export interface ProviderInstanceFormItem {
   readonly supportedRuntimeModes?: readonly RuntimeMode[];
-  readonly defaultModel?: ModelSelection;
+  readonly executablePath?: string | undefined;
   readonly instanceId: string;
   readonly driver: string;
   readonly displayName: string;
@@ -77,7 +79,8 @@ export interface ProviderInstanceFormItem {
   readonly providerMessage?: string;
   readonly version?: ServerProvider["version"];
   readonly enabled: boolean;
-  readonly reserved?: boolean | undefined;
+  readonly installed?: boolean;
+  readonly runtimeHome?: string | undefined;
   readonly binaryPath: string;
   readonly homePath: string;
   readonly launchArgs: string;
@@ -94,6 +97,7 @@ export interface ProviderInstanceFormItem {
 }
 
 interface DefaultModelOption {
+  readonly isDefault?: boolean | undefined;
   readonly descriptors: readonly ProviderOptionDescriptor[];
   readonly key: string;
   readonly instanceId: string;
@@ -117,7 +121,7 @@ export interface ProvidersSettingsState {
 export interface WorkspacePolicyState {
   readonly defaultThreadEnvMode: ThreadEnvMode | null;
   readonly worktreesDirectory: string;
-  readonly worktreesDirectoryError?: string | undefined;
+  readonly worktreesDirectoryError?: { value: string; message: string } | undefined;
   readonly newWorktreesStartFromOrigin: boolean;
   readonly envLocks?: {
     readonly defaultThreadEnvMode?: SettingsEnvLock | undefined;
@@ -135,6 +139,8 @@ export interface WorkspaceProjectAsset {
   readonly dirtySlots?: ReadonlySet<string> | undefined;
   readonly projectGit?: ProjectGitState | undefined;
   readonly slotsStatus?: string | undefined;
+  readonly slotsPending?: boolean | undefined;
+  readonly slotsReadFailure?: { hasPrevious: boolean; retry: () => void } | undefined;
   readonly actionError?: string | undefined;
 }
 
@@ -149,6 +155,7 @@ interface StorageDirectoryEntry {
 
 export interface SystemSettingsState {
   readonly transfer?: TransferTargets;
+  readonly transferMode?: "import" | "export";
   readonly envLocks?: Record<string,string>;
   readonly hostStatus: "online" | "offline" | "checking";
   readonly hostEndpoint: string;

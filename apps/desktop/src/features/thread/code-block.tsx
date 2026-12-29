@@ -10,7 +10,7 @@ export function CopyText({ text, label, showLabel = false }: { text: string; lab
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return <span className="inline-flex items-center gap-1"><Button size={showLabel ? "sm" : "iconSm"} title={label} aria-label={label} onClick={async () => {
+  return <span className="inline-flex items-center gap-1"><Button native size={showLabel ? "sm" : "iconSm"} title={label} aria-label={label} onClick={async () => {
     window.clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(text);
@@ -35,6 +35,6 @@ export function CodeBlock({ source, language, viewToggle, children, expanded, on
   const visible = long && !open ? lines.slice(0, 6).join("\n") : source;
   return <CardFrame title={<code>{language || t("streamCode")}</code>} actions={<div className="flex items-center gap-2">{viewToggle}
     <CopyText text={source} label={t("streamCopyCode")} />
-    {long && <Button size="xs" aria-expanded={open} onClick={() => { setLocal(!open); onExpandedChange?.(!open); }}>{t(open ? "streamLess" : "streamMore")}</Button>}
+    {long && <Button native size="xs" aria-expanded={open} onClick={() => { setLocal(!open); onExpandedChange?.(!open); }}>{t(open ? "streamLess" : "streamMore")}</Button>}
   </div>}>{typeof children === "function" ? children(visible) : children ?? <pre className="overflow-x-auto p-3 text-xs"><code>{visible}</code></pre>}</CardFrame>;
 }

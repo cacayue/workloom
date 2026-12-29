@@ -1,11 +1,16 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
+import { MemberNotice } from "./member-notice";
+import { Popover } from "@base-ui/react/popover";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { matchTask } from "./delegation-match";
 import type { DelegationNotDispatched, DelegationSummary, DelegationResultView, ThreadToolCall } from "@workloom/contracts";
 import { ChevronDown, ChevronRight, CircleStop, TriangleAlert } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { StatusDot } from "@/components/ui/badge";
+import { Badge, StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
+import type { MemberIdentityMeta } from "./member-projection";
 import {
   formatDelegationElapsed, formatDelegationTarget,
   isDelegationActive, resolveDelegationDisplayState, type DelegationRequests,
@@ -44,8 +49,11 @@ export interface TaskControls {
   requests: DelegationRequests;
   results: Readonly<Record<string, DelegationResultView>>;
   cancellingIds: ReadonlySet<string>;
-  onCancel: (id: string) => void;
+  onCancel?: ((id: string) => void) | undefined;
   onInspect: (id: string) => void;
+  identityByChild?: ReadonlyMap<string, MemberIdentityMeta> | undefined;
+  unreadByChild?: Readonly<Record<string, number>> | undefined;
+  activeMemberChildId?: string | null | undefined;
 }
 
 function TaskElapsed({ task }: { task: DelegationSummary }) {
@@ -58,33 +66,88 @@ function TaskElapsed({ task }: { task: DelegationSummary }) {
     return () => window.clearInterval(id);
   }, [ticking]);
   const elapsed = ticking ? Math.max(task.elapsedMs, now - Date.parse(task.createdAt)) : task.elapsedMs;
-  return <span className="shrink-0 text-xs text-muted tabular-nums">{formatDelegationElapsed(elapsed, t)}</span>;
+  return <span className="hidden shrink-0 text-xs text-muted tabular-nums @[400px]:inline">{formatDelegationElapsed(elapsed, t)}</span>;
 }
 
-function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }: TaskControls & { task: DelegationSummary }) {
+function TaskRow({
+  task,
+  requests,
+  cancellingIds,
+  onInspect,
+  onCancel,
+  identityByChild,
+  unreadByChild,
+  activeMemberChildId,
+}: TaskControls & { task: DelegationSummary }) {
   const { t } = useTranslation("workbench");
-  const title = task.title ?? task.role ?? task.handle;
+  const identity = identityByChild?.get(task.childThreadId);
+  const title = identity?.displayName ?? task.title ?? task.role ?? task.handle;
+  const disambiguator = identity?.disambiguator;
+  const stopTitle = identity?.duplicated ? `${task.handle} · ${title}` : title;
+  const unread = unreadByChild?.[task.childThreadId] ?? 0;
+  const isOpen = activeMemberChildId === task.childThreadId;
   const busy = cancellingIds.has(task.id);
   const display = resolveDelegationDisplayState(task, t, "task", requests, busy);
-  const preview = task.errorMessage ?? results[task.id]?.body;
   return (
-    <div className="rounded-lg px-2.5 py-2 hover:bg-hover">
+    <div
+      className={cn(
+        "@container rounded-lg border px-2.5 py-2 transition-colors hover:bg-hover",
+        isOpen
+          ? "border-strong bg-active/70"
+          : isDelegationActive(task.status)
+            ? "border-hairline bg-subtle/80"
+            : "border-transparent bg-subtle/30",
+      )}
+    >
       <div className="flex items-center gap-2">
-        <button type="button" title={t("delegationOpen", { title })}
-          className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left"
-          onClick={() => onInspect(task.id)}>
+        <button
+          type="button"
+          data-member-row={task.childThreadId}
+          aria-current={isOpen ? "true" : undefined}
+          title={t("delegationOpen", { title: identity?.tabTitle ?? title })}
+          className="flex min-h-7 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-sm text-left focus-visible:outline-1 focus-visible:outline-offset-1"
+          onClick={() => onInspect(task.id)}
+        >
           <StatusDot tone={display.dotTone} pulse={display.pulse} />
-          <span data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium text-primary" title={title}>{title}</span>
+          <span className="flex min-w-0 flex-1 basis-24 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span data-i18n-preserve className="truncate text-sm font-medium text-primary" title={title}>{title}</span>
+            {disambiguator && (
+              <Badge tone={isDelegationActive(task.status) ? "sage" : "neutral"}>
+                <span data-i18n-preserve>{disambiguator}</span>
+              </Badge>
+            )}
+            {unread > 0 && (
+              <Badge tone="amber" data-unread-badge={task.childThreadId}>
+                {t("delegationUnreadCount", { count: unread })}
+              </Badge>
+            )}
+          </span>
           <span className={cn("shrink-0 text-xs", display.textClass)}>{display.label}</span>
           <TaskElapsed task={task} />
           <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
         </button>
-        {isDelegationActive(task.status) && (
-          <Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title })} title={t("delegationCancel")}
-            onClick={() => onCancel(task.id)}><CircleStop aria-hidden="true" /></Button>
+        {onCancel && isDelegationActive(task.status) && (
+          <Popover.Root>
+            <Popover.Trigger render={<Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title: stopTitle })} />}>
+              <CircleStop aria-hidden="true" />
+            </Popover.Trigger>
+            <MaterialPortal as={Popover.Portal}>
+              <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-40">
+                <Popover.Popup className={popoverSurfaceClass("max-w-[min(280px,90vw)] space-y-2 p-3 text-sm")}>
+                  <p className="break-words">{t("memberConfirmCancel", { name: stopTitle })}</p>
+                  <Popover.Close render={<Button size="sm" disabled={busy} className="text-danger" />} onClick={() => onCancel(task.id)}>
+                    {t("delegationCancel")}
+                  </Popover.Close>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </MaterialPortal>
+          </Popover.Root>
         )}
       </div>
-      {preview && <p data-i18n-preserve title={preview} className="truncate pl-4 text-xs leading-5 text-secondary">{preview}</p>}
+      <MemberNotice task={task} />
+      {task.status === "failed" && task.errorMessage && (
+        <p data-i18n-preserve title={task.errorMessage} className="truncate pl-4 text-xs leading-5 text-secondary">{task.errorMessage}</p>
+      )}
       {task.status === "failed" && task.errorCode && <p className="pl-4 text-xs leading-5 text-danger">{t("delegationRetryHint")}</p>}
     </div>
   );
@@ -92,15 +155,18 @@ function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }
 
 export function TaskRows({ tasks, ...controls }: TaskControls & { tasks: readonly DelegationSummary[] }) {
   const { t } = useTranslation("workbench");
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  if (!tasks.length) return null;
+  const pending = tasks.filter(task => controls.requests?.some(item => item.task.id === task.id));
+  const rows = expanded || tasks.length === 1 ? tasks : pending.length ? pending : tasks.slice(0, 1);
   return <div className="space-y-1">
     {tasks.length > 1 && <Button size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
       <ChevronDown className={cn("size-3.5 motion-chevron", !expanded && "-rotate-90")} aria-hidden="true" />
       {t("delegationGroup", { count: tasks.length })}
     </Button>}
-    {(expanded || tasks.length === 1) && <div className="space-y-1 border-l border-tree-guide pl-2">
-      {tasks.map(task => <TaskRow key={task.id} task={task} {...controls} />)}
-    </div>}
+    <div className="space-y-1 border-l border-tree-guide pl-2">
+      {rows.map(task => <TaskRow key={task.id} task={task} {...controls} />)}
+    </div>
   </div>;
 }
 

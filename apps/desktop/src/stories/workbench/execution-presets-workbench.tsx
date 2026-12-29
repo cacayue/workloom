@@ -25,22 +25,23 @@ import {
   type TargetResolutionResult,
 } from "@workloom/contracts";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { UnifiedComposer } from "@/features/thread/composer";
+import { LegacyComposerMode } from "@/features/thread/inline-reference-chip";
 import {
   appendExecutionMentionChips,
   extractExecutionMentionRefs,
-  extractPromptFragments,
   findBrokenExecutionChips,
   removeExecutionMentionChip,
   serializeComposerDocText,
   type BrokenExecutionChipInfo,
 } from "@/features/thread/composer-ergonomics";
+import type { ComposerSubmission } from "@/features/thread/tiptap-composer";
 import type {
   ComposerAgentCandidate,
   ComposerCrewMentionCandidate,
@@ -51,7 +52,7 @@ import type {
   ComposerSkillCandidate,
 } from "@/features/thread/composer-trigger";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
-import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedMember } from "@/features/thread/member-projection";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
@@ -125,6 +126,7 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
 
 export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps) {
   const { t } = useTranslation("workbench");
+  const legacyComposer = useContext(LegacyComposerMode);
   const container = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1024);
   useLayoutEffect(() => {
@@ -295,7 +297,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
           status: p.available ? "active" as const : "unavailable" as const,
           ...(p.unavailableReason && { reason: p.unavailableReason }),
         }));
-    const updated = appendExecutionMentionChips(draft.doc, draft.text, chips);
+    const updated = appendExecutionMentionChips(draft.doc, draft.text, chips, { trailingSpace: legacyComposer });
     setDrafts(prev => ({ ...prev, root: { text: updated.text, doc: updated.doc } }));
   }
 
@@ -322,18 +324,17 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     }
   }
 
-  function handleSubmit(invert: boolean, promptText = draft.text) {
-    if (!promptText.trim()) return;
+  function handleSubmit({ prompt, chipDoc, promptFragments }: ComposerSubmission, invert: boolean) {
+    if (!prompt.trim()) return;
     if (selectedTask) {
-      void props.onFollowUp({ commandId: crypto.randomUUID(), childThreadId: selectedTask.childThreadId, prompt: promptText, deliveryMode: invert ? "steer" : mode });
+      void props.onFollowUp({ commandId: crypto.randomUUID(), childThreadId: selectedTask.childThreadId, prompt, deliveryMode: invert ? "steer" : mode });
       setDrafts(prev => ({ ...prev, [threadKey]: { text: "" } }));
       return;
     }
     if (!canSendMain) return;
-    const mentions = extractExecutionMentionRefs(draft.doc);
-    const promptFragments = draft.doc ? extractPromptFragments(draft.doc) : undefined;
+    const mentions = extractExecutionMentionRefs(chipDoc);
     props.onSendMessage({
-      prompt: promptText,
+      prompt,
       selection,
       runtimeMode,
       ...(mainPresetId && { mainPresetId }),
@@ -430,7 +431,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
               presetSummaries={props.presetSummaries}
             />
           )}
-          <DraftHeroLayout
+          <ConversationPane
             active={isDraft}
             continuityId="presets-main"
             projectName={props.project?.name}
@@ -522,14 +523,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                       </div>
                     ) : undefined,
                     onChange: (text, doc) => setDrafts(prev => ({ ...prev, root: { text, doc } })),
-                    onSubmit: (_, invert) => handleSubmit(!!invert),
+                    onSubmit: handleSubmit,
                   }}
                   picker={{
                     providers: props.providers, selection, open: modelOpen, setOpen: setModelOpen,
                     onChange: setSelection, disabled: false, loading: false,
                     capabilities: { preference: mode, changePreference: setMode, restore: v => v },
                   }}
-                  primary={{ mode: canSendMain ? "send" : "blocked", canSteer: false, onAction: handleSubmit }}
+                  primary={{ mode: canSendMain ? "send" : "blocked", canSteer: false }}
                   context={{
                     project: props.project, projects: props.projects, projectsRead: true,
                     selectedProjectId: props.project?.id ?? null, slots: [], slotsLoading: false,
@@ -574,7 +575,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                 inputId: "member-message-input", value: draft.text, initialText: draft.text,
                 disabled: memberLocked, fileState: props.fileState,
                 onChange: text => setDrafts(prev => ({ ...prev, [threadKey]: { text } })),
-                onSubmit: (text, invert) => handleSubmit(!!invert, text),
+                onSubmit: handleSubmit,
               }}
               picker={{
                 providers: props.providers, selection: selectedTask.actualTarget ?? undefined,
@@ -583,7 +584,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
               }}
               delivery={<SegmentedControl aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
                 options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", label: t("delegationSteer") }]} />}
-              primary={{ mode: memberLocked || !draft.text.trim() ? "blocked" : mode, canSteer: true, onAction: handleSubmit }}
+              primary={{ mode: memberLocked || !draft.text.trim() ? "blocked" : mode, canSteer: true }}
               context={{
                 project: props.project, projects: props.projects, projectsRead: true,
                 selectedProjectId: props.project?.id ?? null, slots: [], slotsLoading: false,

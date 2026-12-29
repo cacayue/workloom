@@ -17,9 +17,10 @@ export type RequestedPolicy = DeepReadonly<z.infer<typeof requestedPolicySchema>
 export const LOCAL_COMMAND_SCOPE = "local";
 
 const nonBlank = z.string().regex(/\S/);
-export const sendCommandBodySchema = z.object({
+export const sendCommandBodySchema = z.strictObject({
   scope: z.literal(LOCAL_COMMAND_SCOPE).exactOptional(),
   commandId: nonBlank,
+  retryOfInputId: nonBlank.exactOptional(),
   // The receipt fingerprints the original prompt, including whitespace.
   prompt: z.string(),
   promptFragments: promptFragmentsSchema.exactOptional(),
@@ -30,7 +31,6 @@ export const sendCommandBodySchema = z.object({
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
-  deliverableRef: nonBlank.exactOptional(),
 }).refine(hasMessageContent).superRefine((body, ctx) => {
   const issue = validatePromptFragmentsConsistency({
     prompt: body.prompt,
@@ -44,7 +44,7 @@ export const sendCommandBodySchema = z.object({
 });
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "collaborationEnabled" | "deliverableRef"> & {
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "retryOfInputId" | "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "collaborationEnabled"> & {
   threadId: string;
   /** Only the managed follow-up route accepts a pinned steer target. */
   expectedRunId?: string;

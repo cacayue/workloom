@@ -39,12 +39,6 @@ export const RUNTIME_ERROR_CODES = {
 } as const;
 export type RuntimeErrorCode = typeof RUNTIME_ERROR_CODES[keyof typeof RUNTIME_ERROR_CODES];
 
-export const POLICY_NOT_ALLOWED_REASONS = {
-  DeliverableResponsibilityStale: "deliverable_responsibility_stale",
-} as const;
-export type PolicyNotAllowedReason =
-  typeof POLICY_NOT_ALLOWED_REASONS[keyof typeof POLICY_NOT_ALLOWED_REASONS];
-
 export const errorInfoSchema = z.object({
   // A stable, namespaced code when the failure has a known classification.
   code: z.string().exactOptional(),

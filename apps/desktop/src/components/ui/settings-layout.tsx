@@ -23,28 +23,28 @@ export function SettingsSection({
     <section
       id={id}
       aria-labelledby={id ? `${id}-heading` : undefined}
-      className={cn("space-y-2.5", className)}
+      className={cn("space-y-1", className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <h2
             id={id ? `${id}-heading` : undefined}
-            className="flex items-center gap-2 text-section font-semibold text-primary"
+            className="flex items-center gap-2 text-page-title font-semibold text-primary"
           >
             {icon ? (
               <span className="flex shrink-0 items-center text-secondary [&_svg]:size-4">
                 {icon}
               </span>
             ) : null}
-            <span className="truncate">{title}</span>
+            <span className="min-w-0 text-balance [word-break:keep-all] [overflow-wrap:anywhere]">{title}</span>
           </h2>
           {description ? (
-            <p className="text-xs leading-relaxed text-secondary">{description}</p>
+            <p className="text-xs leading-[18px] text-secondary">{description}</p>
           ) : null}
         </div>
         {headerAction ? <div className="flex shrink-0 items-center gap-2">{headerAction}</div> : null}
       </div>
-      <div className="divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-surface material-specular">
+      <div className="divide-y divide-hairline">
         {children}
       </div>
     </section>
@@ -78,7 +78,7 @@ export function SettingsRow({
         variant="ghost"
         aria-label={resetLabel}
         onClick={onReset}
-        className="text-muted hover:text-primary"
+        className="settings-reset text-secondary hover:text-primary"
       >
         <RotateCcw className="size-3.5" aria-hidden="true" />
       </Button>
@@ -89,28 +89,28 @@ export function SettingsRow({
     <div
       id={id}
       data-slot="settings-row"
-      className={cn("@container/settings-row px-4 py-3.5", className)}
+      className={cn("@container/settings-row py-2", className)}
     >
       <div
         className={cn(
-          "flex gap-3",
+          "flex min-h-8 gap-2",
           inlineControl
             ? "flex-row items-center justify-between gap-4"
             : "flex-col @[30rem]/settings-row:flex-row @[30rem]/settings-row:items-center @[30rem]/settings-row:justify-between @[30rem]/settings-row:gap-6",
         )}
       >
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {titleFor ? (
               <label
                 id={titleId}
                 htmlFor={titleFor}
-                className="cursor-pointer text-[13px] font-medium text-primary"
+                className="cursor-pointer text-sm font-medium text-primary"
               >
                 {title}
               </label>
             ) : (
-              <h3 id={titleId} className="text-[13px] font-medium text-primary">
+              <h3 id={titleId} className="text-sm font-medium text-primary">
                 {title}
               </h3>
             )}
@@ -127,7 +127,7 @@ export function SettingsRow({
           {description ? (
             <p
               id={descriptionId}
-              className="text-xs leading-relaxed text-secondary [overflow-wrap:anywhere]"
+              className="text-xs leading-[18px] text-secondary [overflow-wrap:anywhere]"
             >
               {description}
             </p>
@@ -137,10 +137,10 @@ export function SettingsRow({
           ) : null}
         </div>
         {control || resetAction ? (
-          <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 @[30rem]/settings-row:max-w-[58%]">
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 @[30rem]/settings-row:max-w-[58%] @[30rem]/settings-row:has-[.settings-reset]:w-72">
             {resetAction}
             {control ? (
-              <div className={cn("min-w-0 flex-1 @[30rem]/settings-row:flex-initial", locked && "opacity-60")}>
+              <div className={cn("min-w-0 flex-1 @[30rem]/settings-row:flex-initial @[30rem]/settings-row:ml-auto", locked && "opacity-60")}>
                 {locked ? <div inert>{control}</div> : control}
               </div>
             ) : null}

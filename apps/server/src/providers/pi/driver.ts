@@ -1,20 +1,25 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolveExecutable } from "../executable-identity.ts";
+import { generateConfiguration } from "./configuration.ts";
+import { instanceProbeTimeoutMs } from "../probe-timeout.ts";
+import { discover } from "./models.ts";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
 import {
   editableProviderConfigSchema,
   type ProviderCapabilities,
   type ServerProvider,
-  type ServerProviderModel,
 } from "@workloom/contracts";
 import {
   defaultProviderContinuationIdentity,
   makeManagedProviderSnapshot,
   ProviderDriverError,
-  ProviderSessionError,
   type ProviderDriver,
 } from "@workloom/provider-core";
-import { connect, list, record, task, type Launch, type Rpc } from "./rpc.ts";
-import { openSession } from "./session.ts";
+import type { ResolveTools } from "./orchestration-extension.ts";
+import { connect, failure, list, record, task, type Launch, type Rpc } from "./rpc.ts";
+import { executionModes, openSession, readLocalHistory } from "./session.ts";
 
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
@@ -30,7 +35,7 @@ export const capabilities: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedInteractionModes: ["default"],
-  supportedRuntimeModes: ["read-only", "approval-required", "full-access"],
+  supportedRuntimeModes: executionModes,
 };
 
 async function skills(rpc: Rpc, cwd: string): Promise<ServerProvider["skills"]> {
@@ -54,64 +59,14 @@ async function skills(rpc: Rpc, cwd: string): Promise<ServerProvider["skills"]> 
   });
 }
 
-async function discover(rpc: Rpc) {
-  const models: ServerProviderModel[] = [];
-  for (const model of list((await rpc.call("get_available_models")).models)) {
-    if (typeof model.provider !== "string" || typeof model.id !== "string")
-      continue;
-    const slug = model.provider + "/" + model.id;
-    const entry = {
-      slug,
-      name: model.provider + " · " + String(model.name ?? model.id),
-      isCustom: false,
-    };
-    if (!model.reasoning) {
-      models.push({ ...entry, capabilities: null });
-      continue;
-    }
-    try {
-      await rpc.call("set_model", {
-        provider: model.provider,
-        modelId: model.id,
-      });
-    } catch (error) {
-      if (
-        !(error instanceof ProviderSessionError) ||
-        error.code !== "pi.modelUnavailable"
-      )
-        throw error;
-      continue;
-    }
-    const { levels } = await rpc.call("get_available_thinking_levels");
-    const options = Array.isArray(levels)
-      ? levels.map(String).map((id) => ({ id, label: id }))
-      : [];
-    models.push({
-      ...entry,
-      capabilities: {
-        optionDescriptors: [
-          {
-            type: "select",
-            id: "thinking",
-            role: "reasoning",
-            label: "Thinking",
-            options,
-          },
-        ],
-      },
-    });
-  }
-  return models;
-}
-
 const configSchema = editableProviderConfigSchema.pick({
   binaryPath: true,
   homePath: true,
 });
-export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
-  const catalogs = new Map<string, ServerProvider["models"]>();
+export function piDriver(spawner: Launch["spawner"], resolveTools: ResolveTools): ProviderDriver<unknown> {
   return {
     driverKind: "pi",
+    historyScope: "project",
     metadata: {
       displayName: "Pi",
       hasDefaultInstance: false,
@@ -172,27 +127,33 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
           setup: { canAuthenticate: true, canInstall: false },
           auth: { status: "unknown" },
           checkedAt: new Date().toISOString(),
-          models: enabled ? (catalogs.get(instanceId) ?? []) : [],
+          models: [],
           skills: [],
           slashCommands: [],
         };
         let last = initial;
         const probe = Effect.scoped(
           Effect.gen(function* () {
+            const executable = yield* Effect.promise(() => resolveExecutable(launch.binary, launch.env.PATH ?? process.env.PATH ?? "", host.paths.cwd));
             const rpc = yield* connect(launch, host.paths.cwd, "read-only");
             const models = yield* task(() => discover(rpc));
-            catalogs.set(instanceId, models);
-            last = {
+            return {
               ...initial,
+              ...(executable && { executablePath: executable.file }),
               installed: true,
               models,
               checkedAt: new Date().toISOString(),
               status: models.length ? "ready" : "warning",
               message: "在 Pi 中使用 /login 配置认证，实际连接以模型请求为准。",
-            };
-            return last;
+            } satisfies ServerProvider;
           }),
         ).pipe(
+          // The first check owns the snapshot permit even when a manual refresh stops waiting.
+          Effect.timeoutOrElse({
+            duration: instanceProbeTimeoutMs(),
+            orElse: () => Effect.fail(failure("Provider status probe timed out.")),
+          }),
+          Effect.tap((snapshot) => Effect.sync(() => { last = snapshot; })),
           Effect.catch((error) =>
             Effect.succeed<ServerProvider>({
               ...last,
@@ -222,6 +183,7 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
           enabled,
           continuationIdentity,
           snapshot,
+          generateConfiguration: generateConfiguration(launch),
           workspaceSkills: (cwd) =>
             Effect.runPromise(
               Effect.scoped(
@@ -241,7 +203,22 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
             getCapabilities: () => Effect.succeed(capabilities),
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
-            openSession: (open) => openSession(launch, open),
+            readLocalHistory: cwd => readLocalHistory(launch, cwd),
+            openSession: (open) => Effect.gen(function* () {
+              let evidence = "";
+              if (open.readOnlyWindows?.length && open.policy.runtimeMode !== "read-only") {
+                const dir = yield* Effect.acquireRelease(
+                  task(() => mkdtemp(join(tmpdir(), "workloom-pi-history-"))),
+                  path => Effect.promise(() => rm(path, { recursive: true, force: true })),
+                );
+                evidence = join(dir, "intervals.json");
+                yield* task(() => writeFile(evidence, JSON.stringify(open.readOnlyWindows), { mode: 0o400 }));
+              }
+              return yield* openSession({
+                ...launch,
+                env: { ...launch.env, WORKLOOM_PI_READ_ONLY_HISTORY: evidence },
+              }, open, resolveTools);
+            }),
           },
         };
       }),

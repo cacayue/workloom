@@ -1,5 +1,7 @@
 # ADR 0010：统一 Provider 权限裁决、SSE 实时对话流、标准化活动模型与宿主指令注入边界
 
+> 会话正文归属以 [ADR 0036](0036-conversation-records.md) 为准。以下保留历史决定。
+
 日期：2026-11-29。所属任务：[Issue #76](https://github.com/cacayue/workloom/issues/76)。
 状态：已接受的目标架构（策略裁决、Codex 宿主指令与 SSE 热流已落地；后续 ACP 接入仍属目标，见[实施计划](../plans/archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)）。
 

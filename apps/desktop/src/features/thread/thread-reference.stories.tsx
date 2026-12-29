@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
+import { COMPOSER_EDITOR_EXTENSIONS, ThreadPreviewContext } from "./composer-chip-extension";
 import { ThreadReferenceLink } from "./thread-reference";
 
 const activeSource = { status: "active" as const, threadId: "t-replay", title: "skill体系的审查安排" };
@@ -14,17 +14,30 @@ const activeRef = threadReferenceResultSchema.parse(activeSource);
 const archivedRef = threadReferenceResultSchema.parse(archivedSource);
 const unavailableRef = threadReferenceResultSchema.parse({ status: "unavailable" });
 
-function InlineComposerPreview({ mode }: { mode: "conversation" | "edge" }) {
+const previews = new Map([
+  [activeSource.threadId, threadReferenceResultSchema.parse({
+    ...activeSource,
+    messages: [{ role: "user", text: "请核对技能发现入口和项目级覆盖规则，给我一份能复现问题的配置。" }],
+  })],
+  [archivedSource.threadId, threadReferenceResultSchema.parse({ ...archivedSource, messages: [] })],
+  ["missing", unavailableRef],
+  ["long", threadReferenceResultSchema.parse({
+    status: "settled", threadId: "long", title: "OAuth callback recovery · 登录回调恢复与跨窗口会话一致性检查",
+    messages: [{ role: "user", text: "redirect_uri".repeat(13) }],
+  })],
+]);
+
+function InlineComposerPreview({ mode }: { mode: "conversation" | "edge" | "long" }) {
   const { t } = useTranslation("workbench");
   const initialContent =
-    mode === "conversation"
+    mode !== "edge"
       ? {
           type: "doc",
           content: [
             {
               type: "paragraph",
               content: [
-                { type: "composerChip", attrs: { kind: "thread", label: activeSource.title, value: activeSource.threadId, status: "active" } },
+                { type: "composerChip", attrs: { kind: "thread", label: activeSource.title, value: mode === "long" ? "long" : activeSource.threadId, status: "active" } },
                 { type: "text", text: " 顺便核对一下里面的结论，确认当前优先级。" },
               ],
             },
@@ -105,7 +118,9 @@ function InlineComposerPreview({ mode }: { mode: "conversation" | "edge" }) {
           </div>
 
           <div className="rounded-composer border border-hairline bg-elevated px-3.5 pt-3 pb-2.5 shadow-composer focus-within:border-strong">
-            <EditorContent editor={editor} />
+            <ThreadPreviewContext.Provider value={previews}>
+              <EditorContent editor={editor} />
+            </ThreadPreviewContext.Provider>
             <div className="mt-2 flex items-center justify-between">
               <Button size="iconSm" variant="ghost" aria-label={t("composer")}>
                 <Paperclip className="size-4 text-secondary" aria-hidden="true" />
@@ -134,3 +149,5 @@ type Story = StoryObj<typeof meta>;
 
 export const InConversation: Story = { args: { mode: "conversation" } };
 export const UnavailableAndArchived: Story = { args: { mode: "edge" } };
+
+export const LongPreview: Story = { args: { mode: "long" } };

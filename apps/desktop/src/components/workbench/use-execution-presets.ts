@@ -1,4 +1,4 @@
-import { optionEffort } from "./preset-selection";
+import { normalizeSelectionForCompare, optionEffort } from "./preset-selection";
 import {
   executionTargetKey,
   type AgentPreset,
@@ -19,7 +19,6 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { presetsApi, threads, wireSelection } from "@/features/thread/api";
-import { readyModels, resolveOptions } from "@/features/thread/composer-options";
 import { clearDeletedCrewMix } from "@/features/thread/draft-store";
 import type {
   ComposerCrewMentionCandidate,
@@ -32,12 +31,6 @@ import { type DelegationRequests, resolveDelegationDisplayState } from "@/lib/de
 import type { JSONContent } from "@tiptap/core";
 
 const EMPTY_CREW_IDS: readonly string[] = [];
-
-function normalizeSelectionForCompare(selection: ModelSelection, providers: readonly ServerProvider[]): ModelSelection {
-  const provider = providers.find(item => item.instanceId === selection.instanceId);
-  const model = provider && readyModels(provider).find(item => item.slug === selection.model);
-  return resolveOptions(selection, model);
-}
 
 export function useExecutionPresetsCatalog({
   scopeProjectId,
@@ -144,9 +137,6 @@ export function useExecutionPresetsCatalog({
 
   function retryCatalog() {
     void catalogQuery.refetch();
-    for (const q of crewDetailQueries) {
-      if (q.isError) void q.refetch();
-    }
   }
 
   const savePresetMutation = useMutation({
@@ -293,6 +283,7 @@ export function useExecutionPresetsCatalog({
     crewDetails,
     loadCrewDetail,
     catalogStatus,
+    catalogConfirmed: catalogQuery.isSuccess && !catalogQuery.isFetching && !catalogQuery.isPlaceholderData,
     catalogError,
     retryCatalog,
     presetMentions,

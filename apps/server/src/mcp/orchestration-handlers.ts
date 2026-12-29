@@ -1,14 +1,14 @@
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { startJobSchema, type BackgroundJobs } from "../process/background-jobs.ts";
+import { publishSchema, type JobPreviews } from "../runtime/job-previews.ts";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { agentRequests } from "../runtime/child-decisions.ts";
 import { classifyDelegationRecoveryPhase } from "../runtime/context-continuity.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
-import { boardReadSchema, boardWriteSchema, handoffReadQuerySchema, handoffTransferBodySchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema, type HandoffReadQuery, type HandoffReadResponse, type HandoffTransferBody, type HandoffTransferResult } from "@workloom/contracts";
+import { boardReadSchema, boardWriteSchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import {
-  isMcpReachable,
   OrchestrationFacadeError,
   type OrchestrationFacade,
   type OrchestrationFacadeDiagnostics,
@@ -16,39 +16,20 @@ import {
 } from "../runtime/orchestration-facade.ts";
 import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
+import { runDetailsQuerySchema } from "@workloom/contracts";
+import type { ReadAsAgent } from "../shared/ports/run-details.ts";
 
 const text = z.string().min(1);
 const nonBlankText = z.string().regex(/\S/);
-function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
-  if (!cwd) return null;
-  try {
-    return realpathSync(cwd);
-  } catch {
-    return resolve(cwd);
-  }
-}
-
 const PARENT_CHECKOUT_QUEUE_NOTICE =
   "Shared writable child is queued behind your active write turn on this checkout; end this turn so it can start, or use isolation:'worktree' for parallel writes.";
 const OTHER_WRITER_QUEUE_NOTICE =
   "Queued behind another active writer on the same checkout directory.";
 
-function describeCheckoutQueueWait(
-  status: string,
-  runtimeMode: string | undefined,
-  childCwd: string | null,
-  parentRuntimeMode: string,
-  parentCwd: string | null,
-  activeSiblingWriterCwds?: ReadonlySet<string>,
-): { readonly waitingForCheckout: "parent_turn" | "other_writer"; readonly queueNotice: string } | undefined {
-  if (status !== "queued" || runtimeMode === "read-only" || !childCwd) return undefined;
-  if (parentRuntimeMode !== "read-only" && parentCwd && childCwd === parentCwd) {
-    return { waitingForCheckout: "parent_turn", queueNotice: PARENT_CHECKOUT_QUEUE_NOTICE };
-  }
-  if (activeSiblingWriterCwds?.has(childCwd)) {
-    return { waitingForCheckout: "other_writer", queueNotice: OTHER_WRITER_QUEUE_NOTICE };
-  }
-  return undefined;
+function queueNotice(waitingForCheckout: "parent_turn" | "other_writer" | undefined) {
+  if (!waitingForCheckout) return undefined;
+  return { waitingForCheckout, queueNotice: waitingForCheckout === "parent_turn"
+    ? PARENT_CHECKOUT_QUEUE_NOTICE : OTHER_WRITER_QUEUE_NOTICE };
 }
 
 const targetQuerySchema = z.strictObject({
@@ -57,15 +38,13 @@ const targetQuerySchema = z.strictObject({
   offset: z.number().int().min(0).exactOptional(),
 });
 const argumentHints: Record<string, string> = {
-  agent_spawn: 'Use {"prompt":"...","presetId":"...","deliverableRef":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
+  agent_spawn: 'Use {"prompt":"...","presetId":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
   agent_ps: 'Use {} to list tasks or {"requestKey":"..."} for an exact lookup in this parent thread.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
-  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."},"deliverableRef":"..."}.',
+  agent_follow_up: 'Use {"childThreadId":"...","commandId":"...","prompt":"...","deliveryMode":"queue|steer","expectedRunId":"...","selection":{"instanceId":"...","model":"..."}}.',
   agent_read_thread: 'Use {"threadId":"...","view":"rounds","limit":10} or {"threadId":"...","view":"input","inputId":"..."} or omit view for runs.',
-  agent_interrupt: 'First verify handle, title/taskSummary/deliverableRef, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
-  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","basisInputId":"...","boardBlockId":"...","candidateRef":"...","note":"..."}.',
-  handoff_read: 'Use {} to list responsibilities, or pass {"deliverableRef":"..."}, {"ownerThreadId":"..."} or {"includeCandidate":true} to inspect the authoritative candidate.',
-  handoff_transfer: 'Use {"deliverableRef":"...","expectedVersion":0,"requestKey":"...","authorizationBasis":"...","fromThreadId":"...","toThreadId":"...","candidateBaseline":{...},"associatedDelegationIds":[...]}. Omit shared parent inputs from associatedInputIds when transferring only a subset of delegations.',
+  agent_interrupt: 'First verify handle, title/taskSummary, and boundRunId via agent_ps; then use {"handle":"d1","expectedRunId":"...","requestKey":"...","reason":"..."} to interrupt only that active Run.',
+  agent_record_disposition: 'Use {"handle":"d1","disposition":"adopted|rejected|pending_review","note":"..."}.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
@@ -97,7 +76,6 @@ const spawnArgsSchema = z.strictObject({
   interactionMode: z.enum(["default", "plan"]).exactOptional(),
   prompt: text,
   refs: z.array(text).exactOptional(),
-  deliverableRef: text.exactOptional(),
   requestKey: text.exactOptional(),
 });
 const answerArgsSchema = z.object({
@@ -133,33 +111,16 @@ const psArgsSchema = z.strictObject({
 });
 
 type Dependencies = {
+  jobs?: BackgroundJobs;
+  previews?: JobPreviews;
+  runDetails?: ReadAsAgent;
   board: WorkingBoardStore;
   now: () => string;
   sessions: McpSessionRegistry;
   store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
   facade: OrchestrationFacade;
-  presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
-  handoff?: {
-    readonly read: (
-      threadId: string,
-      query: HandoffReadQuery,
-      caller?: { readonly callerKind: "agent" | "user"; readonly callerRunId?: string; readonly recheck?: () => void },
-    ) => Promise<HandoffReadResponse>;
-    readonly transfer: (
-      threadId: string,
-      body: HandoffTransferBody,
-      caller?: {
-        readonly callerKind: "agent" | "user";
-        readonly callerRunId?: string;
-        readonly verifiedDelegationIds?: ReadonlySet<string>;
-        readonly onTargetsPresented?: (delegationIds: readonly string[]) => void;
-        readonly recheck?: () => void;
-      },
-    ) => Promise<HandoffTransferResult>;
-  };
+  presets?: Pick<ExecutionPresetsService, "discoverCatalog"> & Partial<Pick<ExecutionPresetsService, "routing">>;
 };
-
-export const reachable = isMcpReachable;
 
 const detailedFacadeErrorCodes = new Set<OrchestrationFacadeErrorCode>([
   "skill_missing",
@@ -194,27 +155,66 @@ export class ToolError extends Error {
 
 export function createOrchestrationHandler(deps: Dependencies) {
   const { sessions, store, facade } = deps;
-  const MAX_VERIFIED_RUNS = 256;
-  const verifiedDelegationsByRun = new Map<string, Set<string>>();
-  const verificationKey = (threadId: string, runId: string) => `${threadId}:${runId}`;
-  const recordVerifiedDelegations = (threadId: string, runId: string, ids: Iterable<string>) => {
-    const collected = [...ids];
-    if (!collected.length) return;
-    const key = verificationKey(threadId, runId);
-    let set = verifiedDelegationsByRun.get(key);
-    if (!set) {
-      if (verifiedDelegationsByRun.size >= MAX_VERIFIED_RUNS) {
-        const oldest = verifiedDelegationsByRun.keys().next().value;
-        if (oldest !== undefined) verifiedDelegationsByRun.delete(oldest);
-      }
-      set = new Set<string>();
-      verifiedDelegationsByRun.set(key, set);
-    }
-    for (const id of collected) set.add(id);
-  };
-  return async (token: string, name: string, args: unknown) => {
+  return async (token: string, name: string, args: unknown, rpcId?: string | number) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
+    if (sessions.excludes(session.scope, name)) reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
+    if (["job_start", "job_list", "job_logs", "job_stop", "job_restart", "preview_list", "preview_publish"].includes(name)) {
+      const jobs = deps.jobs;
+      const previews = deps.previews;
+      if (!jobs || !previews || !providerSessionId) return reject("caller_not_authorized");
+      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+      if (!caller || caller.context.selection.instanceId !== instanceId ||
+          caller.context.policy.runtimeMode !== "full-access" || caller.context.policy.interactionMode !== "default") {
+        return reject("caller_not_authorized");
+      }
+      const check = () => {
+        if (sessions.lookup(token) !== session ||
+            store.activeCaller(parentThreadId, providerSessionId, instanceId)?.runId !== caller.runId) reject("caller_not_authorized");
+      };
+      const cwd = caller.context.policy.cwd;
+      try {
+        if (name === "job_start") return jobs.start(parentThreadId, caller.runId, cwd, startJobSchema.parse(args));
+        if (name === "preview_publish") return await previews.publish(parentThreadId, caller.runId, cwd, publishSchema.parse(args), check);
+        if (name === "preview_list" || name === "job_list") {
+          z.strictObject({}).parse(args);
+          if (name === "job_list") return jobs.list(parentThreadId).map(({ log: _log, ...item }) => item);
+          const list = await previews.list(parentThreadId);
+          check();
+          return list;
+        }
+        const { id } = z.strictObject({ id: text }).parse(args);
+        if (name === "job_logs") return jobs.list(parentThreadId).find(job => job.id === id) ?? reject("not_found");
+        return await jobs.control(parentThreadId, { id, action: name === "job_stop" ? "stop" : "restart" }, async original => {
+          check();
+          if (cwd !== original) reject("caller_not_authorized");
+        });
+      } catch (error) {
+        if (error instanceof ToolError) throw error;
+        if (error instanceof z.ZodError) reject("invalid_arguments");
+        if (error instanceof RuntimeError && error.code === "Run:NotFound") reject("not_found");
+        throw new ToolError("job_failed", "Check the directory, task state and request key.");
+      }
+    }
+    if (name === "agent_query_run_details") {
+      const access = deps.runDetails;
+      if (!access || !providerSessionId) reject("caller_not_authorized");
+      const query = runDetailsQuerySchema.safeParse(args);
+      if (!query.success) throw new ToolError("invalid_arguments",
+        'Use {"by":"command|thread|input|run","id":"...","limit":100} with optional cursor, limit 1–500.');
+      try {
+        return await access({
+          sessionKey: session.sessionKey, scope: session.scope, threadId: parentThreadId, instanceId, providerSessionId,
+          assertLive() {
+            if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          },
+        }, query.data);
+      } catch (cause) {
+        if (cause instanceof BoardError) reject("caller_not_authorized");
+        if (cause instanceof RuntimeError && cause.code === "Run:NotFound") reject("not_found");
+        throw cause;
+      }
+    }
     if (name === "board_read" || name === "board_write") {
       if (providerSessionId === undefined) reject("caller_not_authorized");
       const caller = { threadId: parentThreadId, instanceId, providerSessionId };
@@ -232,60 +232,6 @@ export function createOrchestrationHandler(deps: Dependencies) {
         throw error;
       }
     }
-    if (name === "handoff_read" || name === "handoff_transfer") {
-      if (session.scope !== "root" && session.scope !== "parent") reject("caller_not_authorized");
-      if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
-      if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
-      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
-      if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
-      if (!deps.handoff) reject("not_found");
-      const recheck = () => {
-        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
-        if (store.rootCollaborationEnabled(parentThreadId) === undefined) reject("caller_not_authorized");
-        const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
-        if (!current || current.runId !== caller.runId || current.context.selection.instanceId !== instanceId) {
-          reject("caller_not_authorized");
-        }
-      };
-      const agentCaller = { callerKind: "agent" as const, callerRunId: caller.runId, recheck };
-      try {
-        if (name === "handoff_read") {
-          const parsed = handoffReadQuerySchema.safeParse(args ?? {});
-          if (!parsed.success) {
-            throw new ToolError("invalid_arguments", argumentHints.handoff_read, zodIssueField(parsed.error));
-          }
-          const result = await deps.handoff.read(parentThreadId, parsed.data, agentCaller);
-          recheck();
-          return result;
-        }
-        const parsed = handoffTransferBodySchema.safeParse(args);
-        if (!parsed.success) {
-          throw new ToolError("invalid_arguments", argumentHints.handoff_transfer, zodIssueField(parsed.error));
-        }
-        const presentedDelegationIds: string[] = [];
-        const verifiedDelegationIds = verifiedDelegationsByRun.get(verificationKey(parentThreadId, caller.runId));
-        const result = await deps.handoff.transfer(parentThreadId, parsed.data, {
-          ...agentCaller,
-          ...(verifiedDelegationIds && { verifiedDelegationIds }),
-          onTargetsPresented: ids => { presentedDelegationIds.push(...ids); },
-        });
-        recheck();
-        if (presentedDelegationIds.length > 0) {
-          recordVerifiedDelegations(parentThreadId, caller.runId, presentedDelegationIds);
-        }
-        return result;
-      } catch (error) {
-        if (error instanceof RuntimeError) {
-          const code = error.code === "Thread:NotFound"
-            ? "not_found"
-            : error.code === "Thread:ReadOnly"
-              ? "caller_not_authorized"
-              : error.code;
-          throw new ToolError(code);
-        }
-        throw error;
-      }
-    }
     if (name === "agent_read_thread" && (session.scope === "board" || session.scope === "root")) {
       if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
       if (session.scope === "root" && store.rootCollaborationEnabled(parentThreadId) === undefined) {
@@ -297,14 +243,8 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (!parsed.success) {
         throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
       }
-      const targetThreadId = parsed.data.threadId;
-      if (session.scope === "board") {
-        // Managed child members may strictly self-read only; cross-thread reads are always forbidden.
-        if (targetThreadId !== parentThreadId) reject("caller_not_authorized");
-      } else if (targetThreadId !== parentThreadId && !facade.isAuthorizedReference(parentThreadId, targetThreadId)) {
-        reject("caller_not_authorized");
-      }
       const scopedCaller = {
+        scope: session.scope,
         parentThreadId,
         parentRunId: caller.runId,
         recheck() {
@@ -340,7 +280,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
       return caller;
     }
-    const { runId: parentRunId, context } = authorize();
+    const { runId: parentRunId, attemptId, context } = authorize();
     function recheck() {
       if (authorize().runId !== parentRunId) reject("caller_not_authorized");
     }
@@ -349,7 +289,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         const { instanceId: filter, model, offset } = targetQuerySchema.parse(args);
         if ((!filter && (model || offset !== undefined)) || (model && offset !== undefined))
           throw new ToolError("invalid_arguments", argumentHints.agent_targets, filter ? "offset" : "instanceId");
-        const targets = await facade.listTargets(false, context.policy.runtimeMode);
+        const targets = await facade.listTargets(false, context.policy.runtimeMode, filter && model ? { instanceId: filter, model } : undefined);
         recheck();
         const start = offset ?? 0;
         const end = start + (filter ? 20 : 3);
@@ -368,16 +308,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
           input,
         );
         const childRuntimeMode = input.runtimeMode ?? context.policy.runtimeMode;
-        const childCwd = normalizeCheckoutCwd(
-          receipt.checkout?.root ?? receipt.adoption?.cwd ?? (input.isolation === "worktree" ? null : context.policy.cwd),
-        );
-        const queueWait = describeCheckoutQueueWait(
-          receipt.status,
-          childRuntimeMode,
-          childCwd,
-          context.policy.runtimeMode,
-          normalizeCheckoutCwd(context.policy.cwd),
-        );
+        const waitReason = facade.checkoutWaitReason(context.policy);
+        const queueWait = queueNotice(waitReason(receipt.status, childRuntimeMode,
+          receipt.checkout?.root ?? receipt.adoption?.cwd ?? (input.isolation === "worktree" ? null : context.policy.cwd)));
         return {
           ...receipt,
           ...(queueWait && queueWait),
@@ -390,6 +323,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (!parsed.success) {
           throw new ToolError("invalid_arguments", argumentHints.agent_follow_up, zodIssueField(parsed.error));
         }
+        if (parsed.data.references !== undefined) reject("caller_not_authorized");
         return await facade.sendFollowUp(parent, parsed.data);
       }
       if (name === "agent_read_thread") {
@@ -397,18 +331,11 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (!parsed.success) {
           throw new ToolError("invalid_arguments", argumentHints.agent_read_thread, zodIssueField(parsed.error));
         }
-        const segment = await facade.readThreadSegment(parent, parsed.data);
-        if (parsed.data.threadId !== parentThreadId && !parsed.data.view && facade.ownsChild(parentThreadId, parsed.data.threadId)) {
-          const detail = await facade.readMemberDetail(parent, parsed.data.threadId);
-          if (!detail.readable) reject("caller_not_authorized");
-          return { ...segment, member: detail.member, memberRuns: detail.runs };
-        }
-        return segment;
+        return await facade.readThreadSegment({ ...parent, scope: "parent" }, parsed.data);
       }
       if (name === "agent_ps") {
         const query = psArgsSchema.parse(args);
-        const { items } = facade.list(parentThreadId, query);
-        const match = query.requestKey !== undefined ? items[0] : undefined;
+        const match = query.requestKey !== undefined ? facade.list(parentThreadId, query).items[0] : undefined;
         if (query.requestKey !== undefined && !match) {
           await facade.recheckParent(parent);
           return [];
@@ -420,29 +347,16 @@ export function createOrchestrationHandler(deps: Dependencies) {
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
         if (match && !membersByChild.has(match.childThreadId)) return [];
         recheck();
-        recordVerifiedDelegations(parentThreadId, parentRunId, items.map(row => row.id));
-        const parentCwd = normalizeCheckoutCwd(context.policy.cwd);
-        const checkoutsById = new Map(items.map(row => [row.id, facade.checkout(row.childThreadId, row.boundRunId)]));
-        const activeSiblingWriterCwds = new Set<string>();
-        for (const row of items) {
-          if (row.runtimeMode === "read-only") continue;
-          if (row.status !== "starting" && row.status !== "running" && row.status !== "blocked") continue;
-          const cwd = normalizeCheckoutCwd(checkoutsById.get(row.id)?.root ?? row.adoption?.cwd);
-          if (cwd) activeSiblingWriterCwds.add(cwd);
-        }
+        // A queued Run may start while member access is checked. Read its status
+        // and the active writers together after the last asynchronous boundary.
+        const { items } = facade.list(parentThreadId, query);
+        if (match && items[0]?.id !== match.id) return [];
+        const waitReason = facade.checkoutWaitReason(context.policy, parentThreadId);
         return items.map(row => {
           const member = membersByChild.get(row.childThreadId);
           const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
-          const rowCheckout = checkoutsById.get(row.id);
-          const rowCwd = normalizeCheckoutCwd(rowCheckout?.root ?? row.adoption?.cwd);
-          const queueWait = describeCheckoutQueueWait(
-            row.status,
-            row.runtimeMode,
-            rowCwd,
-            context.policy.runtimeMode,
-            parentCwd,
-            activeSiblingWriterCwds,
-          );
+          const rowCheckout = facade.checkout(row.childThreadId, row.boundRunId);
+          const queueWait = queueNotice(waitReason(row.status, row.runtimeMode, rowCheckout?.root ?? row.adoption?.cwd));
           const checkoutWriterBlocked = row.runtimeMode !== "read-only" && facade.isWriterBlocked(rowCheckout?.root ?? row.adoption?.cwd);
           return {
             ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
@@ -452,7 +366,6 @@ export function createOrchestrationHandler(deps: Dependencies) {
             consumedAt: row.consumedAt,
             ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
             handle: row.handle, role: row.role, title: row.title,
-            ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
             ...(row.taskSummary && { taskSummary: row.taskSummary }),
             status: row.status,
             ...(checkoutWriterBlocked && { checkoutWriterBlocked: true }),
@@ -510,6 +423,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (!deps.presets) reject("not_found");
         const catalog = await deps.presets.discoverCatalog(parsed.data, context.projectId);
         recheck();
+        if (catalog.view === "catalog" && deps.presets.routing) {
+          return { ...catalog, routing: deps.presets.routing(context.projectId) };
+        }
         return catalog;
       }
       if (name !== "agent_read_result") reject("invalid_arguments");
@@ -517,7 +433,13 @@ export function createOrchestrationHandler(deps: Dependencies) {
       return await facade.readResult(
         parentThreadId,
         { handle, ...(boundRunId !== undefined && { boundRunId }) },
-        { parentRunId, recheck },
+        {
+          parentRunId, recheck,
+          ...(attemptId && { parentAttemptId: attemptId }),
+          // Scope replay to this mount; never persist bearer tokens or client-supplied RPC strings.
+          ...(rpcId !== undefined && { readKey: createHash("sha256")
+            .update(JSON.stringify([session.sessionKey, parentRunId, attemptId, rpcId])).digest("hex") }),
+        },
       );
     } catch (error) {
       if (error instanceof z.ZodError && Object.hasOwn(argumentHints, name)) {

@@ -1,0 +1,24 @@
+/* Only the old summary needs overrides. Both panels use the production run view. */
+[data-run-summary] > div > :not(:first-child) { display: none; }
+
+[data-run-summary="优化前"] > div > section:first-child {
+  & h3 {
+    font-size: var(--text-section);
+    font-weight: var(--text-section--font-weight);
+    line-height: var(--text-section--line-height);
+    text-wrap: wrap;
+  }
+
+  & .text-page-title { font-size: var(--text-heading); line-height: var(--text-heading--line-height); }
+  & .font-mono { font-size: var(--text-page-title); line-height: var(--text-page-title--line-height); }
+
+  & > .line-clamp-3,
+  & > .text-danger {
+    font-size: inherit;
+    line-height: inherit;
+    text-wrap: wrap;
+  }
+
+  & .line-clamp-3 > span { white-space: normal; }
+  & > p.text-meta:last-child { margin-top: 0; }
+}

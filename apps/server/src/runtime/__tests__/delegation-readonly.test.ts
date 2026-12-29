@@ -21,17 +21,6 @@ describe("F1-A two-step read-only policy resolver", () => {
     });
   });
 
-  it("refuses any requested mode broader than read-only", () => {
-    expect(() =>
-      resolveDelegationPolicy({
-        parentRuntimeMode: "read-only",
-        requestedMode: "auto",
-        capabilities: { supportedRuntimeModes: ["read-only", "auto", "full-access"], canEnforceReadOnly: true },
-        cwd: "/tmp/repo",
-      }),
-    ).toThrowError(DelegationScopeError);
-  });
-
   it("refuses when driver does not prove canEnforceReadOnly", () => {
     try {
       resolveDelegationPolicy({
@@ -46,25 +35,17 @@ describe("F1-A two-step read-only policy resolver", () => {
     }
   });
 
-  it("refuses provider-private session mode options that could bypass read-only", () => {
-    expect(() =>
-      resolveDelegationPolicy({
-        parentRuntimeMode: "full-access", requestedMode: "read-only",
-        capabilities: { supportedRuntimeModes: ["read-only"], canEnforceReadOnly: true },
-        selectedOptions: [{ id: "session_mode", value: "bypassPermissions" }],
-        cwd: "/tmp/repo",
-      }),
-    ).toThrowError(DelegationScopeError);
-
-    expect(() =>
-      resolveDelegationPolicy({
-        parentRuntimeMode: "full-access", requestedMode: "read-only",
-        capabilities: { supportedRuntimeModes: ["read-only"], canEnforceReadOnly: true },
-        selectedOptions: [{ id: "custom_mode_flag", value: "write" }],
-        modeOptionIds: ["custom_mode_flag"],
-        cwd: "/tmp/repo",
-      }),
-    ).toThrowError(DelegationScopeError);
+  it.each([
+    { id: "session_mode", value: "bypassPermissions", modeOptionIds: undefined },
+    { id: "custom_mode_flag", value: "write", modeOptionIds: ["custom_mode_flag"] },
+  ])("rejects $id only when selected", ({ id, value, modeOptionIds }) => {
+    const base = {
+      parentRuntimeMode: "full-access", requestedMode: "read-only",
+      capabilities: { supportedRuntimeModes: ["read-only"], canEnforceReadOnly: true },
+      ...(modeOptionIds && { modeOptionIds }), cwd: "/tmp/repo",
+    } as const;
+    expect(() => resolveDelegationPolicy({ ...base, selectedOptions: [{ id, value }] })).toThrowError(DelegationScopeError);
+    expect(resolveDelegationPolicy(base).runtimeMode).toBe("read-only");
   });
 });
 
@@ -83,16 +64,21 @@ describe("delegated runtime modes", () => {
     expect(resolveDelegationPolicy({ ...input, requestedInteraction: "default" }).interactionMode).toBe("default");
   });
 
-  it("rejects escalation, unsupported explicit modes, unsupported interactions and empty intersections", () => {
-    for (const request of [
-      { ...input, requestedMode: "full-access" },
-      { ...input, requestedMode: "auto" },
-      { ...input, requestedMode: "read-only" },
-      { ...input, capabilities: { ...input.capabilities, supportedInteractionModes: ["default"] } },
-      { ...input, parentRuntimeMode: "read-only" },
-    ] as const) {
-      expect(() => resolveDelegationPolicy(request)).toThrowError(DelegationScopeError);
-    }
+  const ceiling = {
+    parentRuntimeMode: "read-only", requestedMode: "auto", cwd: "/tmp/repo",
+    capabilities: { supportedRuntimeModes: ["read-only", "auto", "full-access"], canEnforceReadOnly: true },
+  } as const;
+  const defaultOnly = { ...input, capabilities: { ...input.capabilities, supportedInteractionModes: ["default"] } } as const;
+  it.each([
+    ["parent ceiling", ceiling, { ...ceiling, parentRuntimeMode: "auto" }, "auto"],
+    ["escalation", { ...input, requestedMode: "full-access" }, { ...input, requestedMode: "full-access", parentRuntimeMode: "full-access" }, "full-access"],
+    ["unsupported auto", { ...input, requestedMode: "auto" }, { ...input, requestedMode: "approval-required" }, "approval-required"],
+    ["unsupported read-only", { ...input, requestedMode: "read-only" }, { ...input, requestedMode: "approval-required" }, "approval-required"],
+    ["unsupported plan", defaultOnly, { ...defaultOnly, parentInteractionMode: "default" }, "approval-required"],
+    ["empty intersection", { ...input, parentRuntimeMode: "read-only" }, input, "approval-required"],
+  ] as const)("rejects %s until the conflicting field changes", (_, request, repaired, mode) => {
+    expect(() => resolveDelegationPolicy(request)).toThrowError(DelegationScopeError);
+    expect(resolveDelegationPolicy(repaired)).toMatchObject({ runtimeMode: mode, interactionMode: "parentInteractionMode" in repaired ? repaired.parentInteractionMode : "default" });
   });
 
   it("rejects an unreachable parent and an explicitly read-only Antigravity child before admission", async () => {

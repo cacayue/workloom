@@ -1,8 +1,13 @@
+import { WorkspacePreviewRegistry } from "./workspace-files.ts";
+import { usageSummary } from "../../runtime/usage-summary.ts";
+import { configure } from "../../runtime/configuration-assistant.ts";
+import type { TransportMeasurement } from "../../shared/measurement.ts";
+import type { QueryRunDetails } from "../../shared/ports/run-details.ts";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, runDetailsContract, threadsContract, traceContract, usageContract, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -11,6 +16,7 @@ import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { booleanQuery, integerQuery } from "./query.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
+import { BoardError } from "../../shared/ports/working-board.ts";
 import { runtimeResponse } from "./error-mapper.ts";
 
 function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
@@ -30,7 +36,7 @@ function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
   });
 }
 
-type RequestContext = { signal: AbortSignal };
+type RequestContext = { signal: AbortSignal; validated?: (() => void) | undefined };
 
 function providerResponse(read: Effect.Effect<readonly ServerProvider[], unknown>, drivers: readonly ProviderDriverInfo[], signal: AbortSignal) {
   return runtimeResponse(() => Effect.runPromise(Effect.gen(function* () {
@@ -43,7 +49,7 @@ function providerResponse(read: Effect.Effect<readonly ServerProvider[], unknown
   }), { signal }));
 }
 
-export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service) {
+export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service, queryRunDetails: QueryRunDetails, measurement?: TransportMeasurement, previews = new WorkspacePreviewRegistry()) {
   const resolver: EditableConfigResolver = drivers;
   const validate = drivers.validateSettings.bind(drivers);
   const settings = implement(settingsContract).$context<RequestContext>();
@@ -53,8 +59,16 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   const projects = implement(projectsContract).$context<RequestContext>();
   const presets = implement(presetsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
+  const trace = implement(traceContract).$context<RequestContext>();
   const usage = implement(usageContract).$context<RequestContext>();
+  const runDetails = implement(runDetailsContract).$context<RequestContext>();
   return {
+    runDetails: {
+      insights: runDetails.insights.handler(({ input: { body } }) =>
+        runtimeResponse(() => host.readConversationInsights(body))),
+      query: runDetails.query.handler(({ input: { body } }) =>
+        runtimeResponse(() => queryRunDetails(body, body.cursor, body.limit))),
+    },
     settings: {
       get: settings.get.handler(() => service.get(resolver)),
       update: settings.update.handler(async ({ input }) => {
@@ -95,51 +109,38 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       list: providers.list.handler(({ context }) => providerResponse(registry.listSnapshots, drivers.listDrivers(), context.signal)),
       refresh: providers.refresh.handler(({ context }) => providerResponse(registry.refreshAll, drivers.listDrivers(), context.signal)),
       refreshInstance: providers.refreshInstance.handler(({ input: { body }, context }) =>
-        providerResponse(registry.refreshOne(body.instanceId), drivers.listDrivers(), context.signal)),
+        providerResponse(registry.refreshOne(body.instanceId, body.model), drivers.listDrivers(), context.signal)),
     },
     usage: {
+      trace: trace.handler(({ input: { body } }) => runtimeResponse(() => host.trace(body))),
       summary: usage.summary.handler(({ input: { query }, context }) => runtimeResponse(async () => {
-        const snapshots = await Effect.runPromise(registry.listSnapshots, { signal: context.signal });
-        const snapById = new Map(snapshots.map(item => [item.instanceId, item]));
-        const summary = host.usageSummary({
+        const snapshots = registry.cachedSnapshots ? await Effect.runPromise(registry.cachedSnapshots, { signal: context.signal }) : [];
+        const summary = await host.usageSummary({
           ...query,
           limit: integerQuery(query.limit, 50),
         });
-        const providersFor = (entries: typeof summary.byInstance) => [...entries].map(([instanceId, agg]) => {
-          const snap = snapById.get(instanceId);
-          return {
-            instanceId,
-            driver: snap?.driver ?? instanceId,
-            displayName: snap?.displayName ?? instanceId,
-            usage: agg,
-          };
-        });
-        const providerLimits = snapshots.filter(snap => !query.instanceId || query.instanceId === snap.instanceId).map(snap => ({
-          instanceId: snap.instanceId,
-          driver: snap.driver,
-          displayName: snap.displayName ?? snap.instanceId,
-          status: snap.status,
-          auth: snap.auth,
-          ...(snap.usageLimits ? { usageLimits: snap.usageLimits } : {}),
-        }));
-        return usageSummaryResponseSchema.parse({
-          totals: summary.totals, byProvider: providersFor(summary.byInstance), byRun: summary.byRun, providerLimits,
-          byModel: summary.byModel.map(row => ({ ...row, driver: snapById.get(row.instanceId)?.driver ?? row.instanceId })),
-          byDay: summary.byDay.map(({ date, totals, byInstance }) => ({ date, totals, byProvider: providersFor(byInstance) })),
-        });
+        return usageSummary(summary, snapshots, query.instanceId);
       })),
     },
     projects: {
+      forgetMissingWorktrees: projects.forgetMissingWorktrees.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.projects.forgetMissingWorktrees(params.projectId, body.staleIds))),
       removeWorktree: projects.removeWorktree.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.removeWorktree(params.projectId, params.worktreeId, body))),
       checkoutBranch: projects.checkoutBranch.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.checkoutBranch(params.projectId, body))),
       syncBranches: projects.syncBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.syncBranches(params.projectId))),
       listBranches: projects.listBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.listBranches(params.projectId))),
       gitOverview: projects.gitOverview.handler(({ input: { params } }) => runtimeResponse(() => host.projects.gitOverview(params.projectId))),
+      localSessions: projects.localSessions.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.projects.localSessions(params.projectId))),
+      importSession: projects.importSession.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.projects.importSession(params.projectId, body))),
       searchFiles: projects.searchFiles.handler(({ input: { params, query } }) => runtimeResponse(() => host.projects.searchFiles(params.projectId, query))),
       list: projects.list.handler(() => runtimeResponse(() => host.projects.list())),
       register: projects.register.handler(({ input: { body } }) => runtimeResponse(() => host.projects.register(body))),
       create: projects.create.handler(({ input: { body } }) => runtimeResponse(() => host.projects.create(body))),
-      update: projects.update.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.update(params.projectId, body.name))),
+      update: projects.update.handler(({ input: { params, body } }) => runtimeResponse(() =>
+        "name" in body ? host.projects.update(params.projectId, body.name)
+          : host.projects.relocate(params.projectId, body.expectedRoot, body.workspaceRoot))),
       archive: projects.archive.handler(({ input: { params } }) => runtimeResponse(() => host.projects.archive(params.projectId))),
       restore: projects.restore.handler(({ input: { params } }) => runtimeResponse(() => host.projects.restore(params.projectId))),
       listWorktreeSlots: projects.listWorktreeSlots.handler(({ input: { params } }) =>
@@ -148,6 +149,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     presets: {
+      configure: presets.configure.handler(({ input, context }) => runtimeResponse(() => configure(host, registry, input.body, context.signal))),
       getCatalog: presets.getCatalog.handler(({ input }) =>
         runtimeResponse(() => host.presets.getCatalog(input.query?.projectId))),
       listPresets: presets.listPresets.handler(({ input }) =>
@@ -177,11 +179,16 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         limit: integerQuery(query.limit, 100),
         ...(query.afterUpdatedAt && query.afterId && { after: { updatedAt: query.afterUpdatedAt, threadId: query.afterId } }),
       }))),
+      rewind: threads.rewind.handler(({ input: { params, body } }) => runtimeResponse(() => host.rewind(params.threadId, params.runId, body))),
       forkFromRun: threads.forkFromRun.handler(({ input: { params, body } }) => runtimeResponse(() => host.forkFromRun(params.threadId, params.runId, body.targetThreadId))),
-      launch: threads.launch.handler(({ input: { body } }) =>
-        runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }))),
+      launch: threads.launch.handler(({ input: { body }, context }) => {
+        context.validated?.();
+        return runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }));
+      }),
+      historyImport: threads.historyImport.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.historyImport(params.threadId, body))),
       reference: threads.reference.handler(({ input: { params, query }, context }) =>
-        runtimeResponse(() => host.readReference(params.threadId, query.sourceId, query.inputId, context.signal))),
+        runtimeResponse(() => host.readReference(params.threadId, query.sourceId, query.inputId, context.signal, query.preview === "true"))),
       snapshot: threads.snapshot.handler(({ input: { params, query }, context }) => runtimeResponse(async () => {
         const snapshot = await host.threadRead.snapshot(params.threadId, booleanQuery(query.includeHistory), context.signal, query.runsLimit ? { limit: integerQuery(query.runsLimit, 100), details: booleanQuery(query.details), ...(query.runsOffset !== undefined && { offset: integerQuery(query.runsOffset, 0) }) } : undefined);
         if (!snapshot) throw new RuntimeError("Thread:NotFound");
@@ -193,13 +200,22 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       })),
       changes: threads.changes.handler(({ input: { params, query } }) => runtimeResponse(() => host.threadRead.changes({ threadId: params.threadId, afterSeq: integerQuery(query.afterSeq, 0), limit: integerQuery(query.limit, 100) }))),
       respondRequest: threads.respondRequest.handler(({ input: { params, body }, context }) =>
-        runtimeResponse(() => host.respondRequest(params.threadId, params.requestId, body, context.signal))),
+        runtimeResponse(async () => {
+          const end = body.kind === "approval" ? measurement?.start({ source: "host", stage: "approval" }) : undefined;
+          try {
+            return await host.respondRequest(params.threadId, params.requestId, body, context.signal);
+          } finally {
+            end?.();
+          }
+        })),
       setBinding: threads.setBinding.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.setBinding(params.threadId, body))),
       rename: threads.rename.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.rename(params.threadId, body.title))),
-      send: threads.send.handler(({ input: { params, query, body }, context }) =>
-        runtimeResponse(() => host.sendMessage({ ...params, ...body, ...query, scope: LOCAL_COMMAND_SCOPE }, context.signal))),
+      send: threads.send.handler(({ input: { params, query, body }, context }) => {
+        context.validated?.();
+        return runtimeResponse(() => host.sendMessage({ ...params, ...body, ...query, scope: LOCAL_COMMAND_SCOPE }, context.signal));
+      }),
       deleteThread: threads.deleteThread.handler(({ input: { params } }) => runtimeResponse(() => host.deleteThread(params.threadId))),
       archive: threads.archive.handler(({ input: { params } }) => runtimeResponse(() => host.archive(params.threadId))),
       restore: threads.restore.handler(({ input: { params } }) => runtimeResponse(() => host.restore(params.threadId))),
@@ -207,21 +223,47 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.settle(params.threadId))),
       unsettle: threads.unsettle.handler(({ input: { params } }) =>
         runtimeResponse(() => host.unsettle(params.threadId))),
-      resumeThread: threads.resumeThread.handler(({ input: { params, body } }) => runtimeResponse(() => host.resumeThread(params.threadId, body.commandId))),
+      resumeThread: threads.resumeThread.handler(({ input: { params, body } }) => runtimeResponse(() => host.resumeThread(params.threadId, body.commandId, body.expectedTarget))),
       queueAction: threads.queueAction.handler(({ input: { params, body }, context }) =>
         runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body, context.signal))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
-      sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body } }) =>
-        facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
+      sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body }, context }) => {
+        context.validated?.();
+        return facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body));
+      }),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
+      jobs: threads.jobs.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.jobView(params.threadId, previews.issue.bind(previews)))),
+      controlJob: threads.controlJob.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.jobView(params.threadId, previews.issue.bind(previews), body))),
       boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),
       board: threads.board.handler(({ input: { params } }) => runtimeResponse(() => host.readBoard(params.threadId))),
+      respondProposal: threads.respondProposal.handler(({ input: { params, body } }) => runtimeResponse(async () => {
+        try {
+          return await host.respondProposal(params.threadId, params.blockId, body);
+        } catch (error) {
+          if (error instanceof BoardError) {
+            const status = error.code === "caller_not_authorized" ? "FORBIDDEN"
+              : error.code === "not_found" ? "NOT_FOUND"
+              : error.code === "invalid_arguments" ? "BAD_REQUEST"
+              : "CONFLICT";
+            throw new ORPCError(status, { data: { error: { code: `Board:${error.code}`, message: error.code } } });
+          }
+          throw error;
+        }
+      })),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
-        runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
-          ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
-        }))),
+        runtimeResponse(async () => {
+          await host.threadRead.authorizeLocalRead(params.threadId);
+          const list = host.orchestration.facade.list(params.threadId, {
+            ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
+          });
+          const allowed = await host.threadRead.readableIds(list.items.map(item => item.childThreadId));
+          await host.threadRead.authorizeLocalRead(params.threadId);
+          return { ...list, items: list.items.filter(item => allowed.has(item.childThreadId)) };
+        })),
       listMembers: threads.listMembers.handler(({ input: { params, query } }) =>
         facadeResponse(() => host.orchestration.facade.listMembers(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
@@ -259,10 +301,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         facadeResponse(() => host.orchestration.facade.interrupt(params.threadId, { delegationId: params.delegationId }, body))),
       recordDelegationDisposition: threads.recordDelegationDisposition.handler(({ input: { params, body } }) =>
         facadeResponse(() => host.orchestration.facade.recordDisposition(params.threadId, { delegationId: params.delegationId }, body))),
-      readHandoff: threads.readHandoff.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.readHandoff(params.threadId, body, { callerKind: "user" }))),
-      transferHandoff: threads.transferHandoff.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.transferHandoff(params.threadId, body, { callerKind: "user" }))),
+      registerDelegationDeliverables: threads.registerDelegationDeliverables.handler(({ input: { params, body } }) =>
+        facadeResponse(() => host.orchestration.facade.registerDeliverables(params.threadId, { delegationId: params.delegationId }, body))),
       resolveTarget: threads.resolveTarget.handler(({ input: { body } }) =>
         runtimeResponse(() => host.resolvePresetTarget(body))),
     },

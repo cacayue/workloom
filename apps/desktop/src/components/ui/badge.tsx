@@ -10,7 +10,14 @@ const styles = cva("inline-flex shrink-0 items-center whitespace-nowrap rounded-
   stale: "text-stale bg-stale-soft border-stale/25",
   blue: "text-blue bg-blue-soft border-blue/25",
 } }, defaultVariants: { tone: "neutral" } });
-export function Badge({ tone, children }: PropsWithChildren<VariantProps<typeof styles>>) {
+export function Badge({ tone, children, truncate = false }: PropsWithChildren<VariantProps<typeof styles> & { truncate?: boolean }>) {
+  if (truncate && typeof children === "string") {
+    return (
+      <span className={cn(styles({ tone }), "max-w-full")}>
+        <span className="truncate" title={children}>{children}</span>
+      </span>
+    );
+  }
   return <span className={styles({ tone })}>{children}</span>;
 }
 const dots = { sage: "bg-sage", amber: "bg-amber", danger: "bg-danger", stale: "bg-stale", muted: "bg-muted" };

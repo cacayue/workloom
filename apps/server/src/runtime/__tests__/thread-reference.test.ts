@@ -45,7 +45,7 @@ it.live("replays launch and send, projects only accepted references and leaves a
     expect(refBlock?.text).not.toContain('"messages"');
     const path = "/api/threads/t-replay";
     const read = (suffix = "") => fetch(url + path + "/reference?sourceId=t" + suffix).then(r => r.json());
-    expect(await read()).toEqual({ status: "active", threadId: "t", title: "first" });
+    expect(await read()).toEqual({ projectName: "Demo", grantedAt: accepted.receipt.acceptedAt, status: "active", threadId: "t", title: "first" });
     for (const [action, status] of [["settle", "settled"], ["archive", "archived"]]) {
       expect((await fetch(url + "/api/threads/t/" + action, { method: "POST" })).ok).toBe(true);
       expect(await read()).toMatchObject({ status });
@@ -58,7 +58,7 @@ it.live("replays launch and send, projects only accepted references and leaves a
     expect((await post(url, path + "/send", { ...send, references: [{ kind: "thread", threadId: "missing" }] })).kind).toBe("commandConflict");
     expect(await read("&inputId=wrong")).toEqual({ status: "unavailable" });
     expect(await read("&inputId=" + accepted.receipt.inputId)).toEqual({
-      status: "archived", threadId: "t", title: "first",
+      status: "archived", threadId: "t", title: "first", projectName: "Demo", grantedAt: accepted.receipt.acceptedAt,
     });
     expect((await snapshot("t-replay")).inputs).toEqual([expect.objectContaining({ references }), expect.objectContaining({ references })]);
     expect(await snapshot("t")).toEqual(archived);
@@ -68,7 +68,26 @@ it.live("replays launch and send, projects only accepted references and leaves a
     expect((await post(url, path + "/send", send)).receipt).toEqual(result.receipt);
   })));
 
-it.live("rejects missing, foreign project and isolated checkout references without creating a target", () =>
+for (const isolatedSource of [false, true]) {
+  it.live(`accepts same-project references on launch from ${isolatedSource ? "isolated" : "main"} to the other checkout`, () =>
+    Effect.promise(() => withHost(async ({ url, repo, provider }) => {
+      const { thread } = await projectThread(url, repo, isolatedSource);
+      await finishTurn(provider, await Effect.runPromise(Queue.take(provider.started)));
+      const binding = { projectId: thread.projectId, worktreeId: null,
+        ...(!isolatedSource && { isolateWorktree: { baseBranch: "main" } }) };
+      const result = await post(url, "/api/threads/launch", { ...send, threadId: "target", binding });
+      expect(result.thread.worktreeId).not.toBe(thread.worktreeId);
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      const block = turn.hostInstructions?.find(item => item.key === "thread_references");
+      expect(block?.text).toContain('"authorizedRoundCount":1');
+      expect(block?.text).not.toContain('"messages"');
+      const response = await fetch(url + "/api/threads/target/reference?sourceId=t");
+      expect(await response.json()).toMatchObject({ status: "active", threadId: "t" });
+      await finishTurn(provider, turn);
+    })));
+}
+
+it.live("rejects missing and self references but keeps explicit grants across projects, free chat and rebinding", () =>
   Effect.promise(() => withHost(async ({ url, repo, provider }) => {
     const { thread } = await projectThread(url, repo, true);
     const turn = await Effect.runPromise(Queue.take(provider.started));
@@ -77,19 +96,34 @@ it.live("rejects missing, foreign project and isolated checkout references witho
     mkdirSync(workspaceRoot);
     const foreign = await post(url, "/api/projects", { name: "Other", workspaceRoot });
     for (const projectId of [null, foreign.id, thread.projectId]) {
-      for (const threadId of ["t", "missing"]) {
+      for (const threadId of ["missing", "target"]) {
         await expect(post(url, "/api/threads/launch", { ...send, threadId: "target", binding: { projectId, worktreeId: null },
           references: [{ kind: "thread", threadId }] })).rejects.toThrow("Thread:NotFound");
       }
     }
     expect((await fetch(url + "/api/threads/target")).status).toBe(404);
-    const binding = { projectId: foreign.id, worktreeId: null };
-    await post(url, "/api/threads/launch", { commandId: "plain", threadId: "target", prompt: "plain", binding, selection });
-    const path = "/api/threads/target";
-    await expect(post(url, path + "/send", send)).rejects.toThrow("Thread:NotFound");
-    for (const id of ["t", "missing"]) {
-      const response = await fetch(url + path + "/reference?sourceId=" + id);
-      expect(await response.json()).toEqual({ status: "unavailable" });
+    for (const [id, projectId] of [["free", null], ["foreign", foreign.id]] as const) {
+      const result = await post(url, "/api/threads/launch", { ...send, commandId: id, threadId: id,
+        binding: { projectId, worktreeId: null } });
+      const next = await Effect.runPromise(Queue.take(provider.started));
+      expect(next.hostInstructions?.find(b => b.key === "thread_references")?.text).toContain('"authorizedRoundCount":1');
+      const path = "/api/threads/" + id;
+      const abort = new AbortController();
+      try {
+        const snapshot = await fetch(url + path).then(r => r.json());
+        const frame = await readFrames(url + path + "/stream?afterSeq=" + snapshot.throughSeq, abort.signal);
+        await finishTurn(provider, next);
+        while ((await frame()).type !== "live.terminal") { /* wait for commit */ }
+      } finally { abort.abort(); }
+      if (projectId) renameSync(workspaceRoot, workspaceRoot + "-moved");
+      const rebound = await fetch(url + path + "/binding", { method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ projectId: projectId ? null : foreign.id, worktreeId: null }) });
+      expect(rebound.status, await rebound.text()).toBe(200);
+      const response = await fetch(url + path + "/reference?sourceId=t&inputId=" + result.receipt.inputId);
+      expect(await response.json()).toMatchObject({ status: "active", threadId: "t" });
+      const page = await post(url, path + "/segment", { threadId: "t", view: "rounds" });
+      expect(page.rounds).toHaveLength(1);
     }
   })));
 
@@ -195,8 +229,9 @@ it.live("round-trips structured promptFragments across queued send, edit, reopen
     ]);
   })));
 
-it.live("keeps partial edit fragments consistent across same-name preset swap, SSE, mixed file+thread refs, conflicts, and dispatch", () =>
-  Effect.promise(() => withHost(async ({ url, repo, provider }) => {
+it.live("keeps partial edit fragments consistent across same-name preset swap, SSE, mixed file+thread refs, conflicts, and dispatch", () => {
+  const frameDeadline = AbortSignal.timeout(4_000);
+  return Effect.promise(() => withHost(async ({ url, repo, provider }) => {
     const project = await post(url, "/api/projects", { name: "Demo", workspaceRoot: repo });
     // Launch, finish, and settle source thread first so its session closes and does not contend on provider.events.
     await post(url, "/api/threads/launch", {
@@ -251,7 +286,10 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
     const initialSnap = await fetch(url + "/api/threads/t").then(r => r.json());
     const abort = new AbortController();
     try {
-      const nextFrame = await readFrames(url + "/api/threads/t/stream?afterSeq=" + initialSnap.throughSeq, abort.signal);
+      const signal = AbortSignal.any([abort.signal, frameDeadline]);
+      const nextFrame = await readFrames(url + "/api/threads/t/stream?afterSeq=" + initialSnap.throughSeq, signal).catch(cause => {
+        throw new Error(`Missing stream thread=t seq>${initialSnap.throughSeq} expected preset B:${presetB.id}; last=none; lastTarget=none`, { cause });
+      });
 
       // 1. Enqueue `普通 @Amber；真正 @Amber` where only the 2nd @Amber is bound to presetA.
       const queuedA = await post(url, "/api/threads/t/send", {
@@ -266,20 +304,39 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
       });
       const inputId = queuedA.receipt.inputId as string;
 
-      // Partial content or mention edits without whole-package promptFragments must reject 409.
-      const partialMentionRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "edit", executionMentions: [{ kind: "preset", presetId: presetBob.id }] }),
+      const readQueued = async () => {
+        const snap = await fetch(url + "/api/threads/t").then(r => r.json());
+        const input = snap.inputs.find((item: { id: string }) => item.id === inputId);
+        const { first } = await post(url, "/api/threads/t/segment", { threadId: "t", view: "input", inputId });
+        return {
+          throughSeq: snap.throughSeq, position: input?.position, prompt: input?.prompt,
+          promptFragments: input?.promptFragments, inputId: first.inputId, acceptedSeq: first.acceptedSeq,
+          deliverySeq: first.deliverySeq, executionMentions: first.executionMentions,
+        };
+      };
+      const before = await readQueued();
+      expect(presetA.id).not.toBe(presetB.id);
+      expect(before).toMatchObject({
+        inputId, prompt: "普通 @Amber；真正 @Amber",
+        promptFragments: [
+          { kind: "text", text: "普通 @Amber；真正 " },
+          { kind: "preset", presetId: presetA.id, label: "Amber" },
+        ],
+        executionMentions: [{ kind: "preset", presetId: presetA.id }],
       });
-      expect(partialMentionRes.status).toBe(409);
-
-      const partialPromptRes = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "edit", prompt: "普通 @Amber；真正 @Amber!" }),
+      const rejectPartial = async (label: string, edit: object) => {
+        const response = await fetch(url + `/api/threads/t/inputs/${inputId}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "edit", ...edit }),
+        });
+        const after = await readQueued();
+        expect({ [label]: { status: response.status, after } }).toEqual({ [label]: { status: 409, after: before } });
+      };
+      await rejectPartial("executionMentions only: Amber → Bob", {
+        executionMentions: [{ kind: "preset", presetId: presetBob.id }],
       });
-      expect(partialPromptRes.status).toBe(409);
+      await rejectPartial("prompt only: append !", { prompt: "普通 @Amber；真正 @Amber!" });
 
       // Whole-package promptFragments edit swaps A -> B cleanly and derives executionMentions on the server.
       const expectedSwapped = [
@@ -292,21 +349,36 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
         promptFragments: expectedSwapped,
       });
 
-      // Verify SSE stream delivers consistent hydrated inputUpdated with promptFragments & executionMentions.
-      let sawHydratedSwap = false;
-      for (let i = 0; i < 20; i++) {
-        const frame = await nextFrame();
-        if (frame.type === "sync.event" && frame.entry.change.kind === "inputUpdated" && frame.entry.change.input.id === inputId) {
-          if (JSON.stringify(frame.entry.change.input.promptFragments) === JSON.stringify(expectedSwapped) &&
-            frame.entry.change.input.executionMentions?.length === 1 &&
-            frame.entry.change.input.executionMentions[0]?.kind === "preset" &&
-            frame.entry.change.input.executionMentions[0].presetId === presetB.id) {
-            sawHydratedSwap = true;
-            break;
-          }
+      // The first fresh target update must already contain both identities.
+      let last = "none";
+      let lastTarget = "none";
+      const context = () => `inputUpdated target=${inputId} seq>${before.throughSeq} expected fragments/mentions=B:${presetB.id}; last=${last}; lastTarget=${lastTarget}`;
+      const readSwap = async () => {
+        for (let i = 0; i < 20; i++) {
+          const frame = await nextFrame();
+          const change = frame.entry?.change;
+          const input = change?.input;
+          last = `${frame.type}/${change?.kind ?? "-"} seq=${frame.entry?.seq ?? frame.throughSeq ?? "-"} input=${input?.id ?? change?.inputId ?? "-"}`;
+          if (frame.type !== "sync.event" || change.kind !== "inputUpdated" || input.id !== inputId) continue;
+          const fragment = input.promptFragments?.find((part: { kind: string }) => part.kind === "preset");
+          lastTarget = `seq=${frame.entry.seq} fragment=${fragment?.presetId ?? "missing"} mention=${input.executionMentions?.[0]?.presetId ?? "missing"}`;
+          if (frame.entry.seq > before.throughSeq) return input;
         }
+        throw new Error("20-frame limit reached");
+      };
+      let swapped;
+      try {
+        swapped = await readSwap();
+      } catch (cause) {
+        throw new Error(`Missing fresh ${context()}`, { cause });
       }
-      expect(sawHydratedSwap).toBe(true);
+      const update = context();
+      expect({ [update]: {
+        promptFragments: swapped.promptFragments, executionMentions: swapped.executionMentions,
+      } }).toEqual({ [update]: {
+        promptFragments: expectedSwapped,
+        executionMentions: [expect.objectContaining({ kind: "preset", presetId: presetB.id })],
+      } });
 
       const snapAfterSwap = await fetch(url + "/api/threads/t").then(r => r.json());
       expect(snapAfterSwap.inputs.find((i: { id: string }) => i.id === inputId)?.promptFragments).toEqual(expectedSwapped);
@@ -389,7 +461,8 @@ it.live("keeps partial edit fragments consistent across same-name preset swap, S
     } finally {
       abort.abort();
     }
-  }, false, true)));
+  }, false, true));
+});
 
 it("strips host context blocks in any order including legacy and new thread_references formats", () => {
   const realPrompt = "用户真实原话：只研究导出隐私，不改动代码。";

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CommandPaletteGroup, CommandPaletteItem } from "@/components/ui/command-palette";
+import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import {
   ensureTrailingSeparator,
   type DirectoryBrowseEntry,
@@ -120,7 +121,11 @@ export function BrowsePanel({
 }) {
   const { t } = useTranslation("workbench");
   if (isStale) {
-    return <output className="block px-3 py-4 text-xs text-muted">{t("paletteLoadingDirs")}</output>;
+    return (
+      <DelayedFeedback>
+        <output className="block px-3 py-4 text-xs text-muted">{t("paletteLoadingDirs")}</output>
+      </DelayedFeedback>
+    );
   }
   if (failed) {
     return (
@@ -228,8 +233,8 @@ export function NewProjectPanel({
     <>
       <div className="mx-1 mb-2 flex min-w-0 items-center gap-2 rounded-md border border-hairline bg-subtle px-2.5 py-2 text-xs text-secondary">
         <Folder className="size-4 shrink-0 text-muted" />
-        <output aria-label={t("projectPathPreview")} className="min-w-0 flex-1 truncate font-mono-code">
-          {previewPath || (projectsRoot ? ensureTrailingSeparator(projectsRoot, separator) : t("projectPathPreview"))}
+        <output dir="rtl" title={previewPath} aria-label={t("projectPathPreview")} className="min-w-0 flex-1 truncate font-mono-code">
+          {previewPath ? <bdi>{previewPath}</bdi> : (projectsRoot ? ensureTrailingSeparator(projectsRoot, separator) : t("projectPathPreview"))}
         </output>
       </div>
       <CommandPaletteGroup label={t("paletteOptionsGroup")}>

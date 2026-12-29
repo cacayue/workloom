@@ -1,7 +1,7 @@
 import { createCancellationStore } from "../runtime/cancellation-store.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validatePromptFragmentsConsistency, toExecutionMentionRef, type FirstExecutionContext } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
@@ -146,9 +146,12 @@ it("claims a validated head once and records Stop and promotion atomically", asy
     const at = "2026-12-02T00:00:00.000Z";
     const base = { at, firstContext, checkedBinding: checkedGeneral };
     const command = { threadId: "t", scope: "local", prompt: "start", commandId: "launch" };
-    commands.acceptLaunch({ ...base, command: { ...command, binding: generalBinding }, payloadFingerprint: "launch" });
+    const launched = commands.acceptLaunch({ ...base, command: { ...command, binding: generalBinding }, payloadFingerprint: "launch" });
+    if (launched.kind !== "accepted" || !launched.receipt.runId) throw Error("Expected launch");
     commands.accept({ ...base, command: { ...command, prompt: "drain", commandId: "queue" }, payloadFingerprint: "queue" });
     store.recoverPreviousProcess(at);
+    createCancellationStore(db).cancelQueued("t", launched.receipt.runId, at);
+    store.resumeThread("t", "resume", "", at, false);
     const head = store.nextInput()!;
     const checked = { firstContext, binding: checkedGeneral };
     db.$client.exec("CREATE TEMP TRIGGER reject_run BEFORE INSERT ON runs BEGIN SELECT RAISE(ABORT, 'run rejected'); END");
@@ -226,25 +229,54 @@ it("delivers steer only on initial acceptance", async () => {
   });
 });
 
-it("rejects invalid writes and awards one active head to only one connection", async () => {
+function launchHead(a: SqliteDb, b: SqliteDb) {
+  const at = new Date().toISOString();
+  const command = { scope: "local", commandId: "launch", threadId: "t", binding: generalBinding, prompt: "first" };
+  const input = { at, command, firstContext, checkedBinding: checkedGeneral, payloadFingerprint: "first" };
+  const store = createSendCommandStore(a);
+  const result = store.acceptLaunch(input);
+  expect(result.kind).toBe("accepted");
+  const left = createRuntimeExecutionStore(a), right = createRuntimeExecutionStore(b);
+  return { at, command, input, store, result, left, right };
+}
+
+it("replays launch receipts and rejects changed payloads", async () => {
   const dbPath = createTempDbPath();
   await withTempDb(dbPath, a => withTempDb(dbPath, b => {
-    const at = new Date().toISOString();
-    const command = { scope: "local", commandId: "launch", threadId: "t", binding: generalBinding, prompt: "first" };
-    const input = { at, command, firstContext, checkedBinding: checkedGeneral, payloadFingerprint: "first" };
-    const store = createSendCommandStore(a);
-    const result = store.acceptLaunch(input);
-    expect(result.kind).toBe("accepted");
+    const { command, input, store, result } = launchHead(a, b);
     expect(createSendCommandStore(b).acceptLaunch(input)).toEqual(result);
     expect(store.acceptLaunch({ ...input, command: { ...command, prompt: "changed" }, payloadFingerprint: "changed" })).toEqual({ kind: "commandConflict" });
+  }));
+});
+
+it("rejects invalid run writes", async () => {
+  const dbPath = createTempDbPath();
+  await withTempDb(dbPath, a => withTempDb(dbPath, b => {
+    launchHead(a, b);
     const sql = a.$client;
     expect(() => sql.exec("UPDATE runs SET status='running'")).toThrow(/CHECK constraint/);
     expect(() => sql.exec("INSERT INTO runs (id,input_id,thread_id,status,first_context_json,created_at) SELECT 'other',input_id,thread_id,status,first_context_json,created_at FROM runs")).toThrow(/UNIQUE constraint failed: runs.thread_id/);
     expect(() => sql.exec("UPDATE runs SET thread_id='absent'")).toThrow(/FOREIGN KEY constraint/);
+  }));
+});
+
+it("awards only one active head after unpausing", async () => {
+  const dbPath = createTempDbPath();
+  await withTempDb(dbPath, a => withTempDb(dbPath, b => {
+    const { at, left, right } = launchHead(a, b);
     a.update(threads).set({ queueState: "paused", queuePauseReason: "user_stop" }).run();
-    const left = createRuntimeExecutionStore(a), right = createRuntimeExecutionStore(b);
     expect(left.claimNext(at)).toBeNull();
     a.update(threads).set({ queueState: "active", queuePauseReason: null }).run();
+    const winner = right.claimNext(at)!;
+    expect(winner.threadId).toBe("t");
+    expect(left.claimNext(at)).toBeNull();
+  }));
+});
+
+it("requires the writer lock even after claiming", async () => {
+  const dbPath = createTempDbPath();
+  await withTempDb(dbPath, a => withTempDb(dbPath, b => {
+    const { at, left, right } = launchHead(a, b);
     // A competing writer owns admission, even when no eligible head remains.
     b.$client.exec("BEGIN IMMEDIATE");
     a.$client.exec("PRAGMA busy_timeout=0");
@@ -252,61 +284,68 @@ it("rejects invalid writes and awards one active head to only one connection", a
     finally { b.$client.exec("ROLLBACK"); }
     const winner = right.claimNext(at)!;
     expect(winner.threadId).toBe("t");
-    expect(left.claimNext(at)).toBeNull();
-    left.recordTimelineItem!(winner.runId, { kind: "reasoning", refId: "a", seq: 1, startedAt: at });
-    left.recordTimelineItem!(winner.runId, { kind: "tool_call", refId: "b", seq: 2, startedAt: at });
-    left.recordTimelineItem!(winner.runId, { kind: "reasoning", refId: "a", seq: 9, startedAt: at, finishedAt: at });
-    const snapshot = createThreadReadStore(b).snapshot("t")!;
-    expect(snapshot.timelineByRun?.[winner.runId]?.map(i => i.seq)).toEqual([1, 2]);
     b.$client.exec("BEGIN IMMEDIATE");
     try { expect(() => left.claimNext(at)).toThrow(/locked/); }
     finally { b.$client.exec("ROLLBACK"); }
   }));
 });
 
-it("persists, updates, hydrates, and invalidates queued promptFragments across edits", async () => {
+it("preserves original timeline sequence across connections", async () => {
+  const dbPath = createTempDbPath();
+  await withTempDb(dbPath, a => withTempDb(dbPath, b => {
+    const { at, left, right } = launchHead(a, b);
+    const winner = right.claimNext(at)!;
+    expect(winner.threadId).toBe("t");
+    left.recordTimelineItem!(winner.runId, { kind: "reasoning", refId: "a", seq: 1, startedAt: at });
+    left.recordTimelineItem!(winner.runId, { kind: "tool_call", refId: "b", seq: 2, startedAt: at });
+    left.recordTimelineItem!(winner.runId, { kind: "reasoning", refId: "a", seq: 9, startedAt: at, finishedAt: at });
+    const snapshot = createThreadReadStore(b).snapshot("t")!;
+    expect(snapshot.timelineByRun?.[winner.runId]?.map(i => i.seq)).toEqual([1, 2]);
+  }));
+});
+
+function queuePrompt(db: SqliteDb) {
+  const commands = createSendCommandStore(db);
+  const store = createRuntimeExecutionStore(db);
+  const readStore = createThreadReadStore(db);
+  const eventSource = createThreadEventSource(db);
+  const at = "2026-12-16T01:00:00.000Z";
+  const fragments = [
+    { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
+    { kind: "preset" as const, presetId: "preset-amber", label: "Amber" },
+  ];
+  const prompt = "普通文本 @Amber；真正点名 @Amber";
+
+  commands.acceptLaunch({
+    command: { scope: "local", commandId: "launch-1", threadId: "t", binding: generalBinding, prompt: "active" },
+    payloadFingerprint: "launch-1",
+    firstContext,
+    checkedBinding: checkedGeneral,
+    at,
+  });
+  const queued = commands.accept({
+    command: {
+      scope: "local",
+      commandId: "q-1",
+      threadId: "t",
+      prompt,
+      promptFragments: fragments,
+      executionMentions: [{ kind: "preset", presetId: "preset-amber" }],
+    },
+    payloadFingerprint: "q-1",
+    firstContext,
+    checkedBinding: checkedGeneral,
+    at,
+  });
+  if (queued.kind !== "accepted") throw new Error("Expected accepted");
+  const inputId = queued.receipt.inputId;
+  return { commands, store, readStore, eventSource, at, fragments, prompt, inputId };
+}
+
+it("rejects partial edits and preserves chips on metadata changes", async () => {
   await withTempDb(createTempDbPath(), db => {
-    const commands = createSendCommandStore(db);
-    const store = createRuntimeExecutionStore(db);
-    const readStore = createThreadReadStore(db);
-    const eventSource = createThreadEventSource(db);
-    const at = "2026-12-16T01:00:00.000Z";
-    const fragments = [
-      { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
-      { kind: "preset" as const, presetId: "preset-amber", label: "Amber" },
-    ];
-    const prompt = "普通文本 @Amber；真正点名 @Amber";
-
-    commands.acceptLaunch({
-      command: { scope: "local", commandId: "launch-1", threadId: "t", binding: generalBinding, prompt: "active" },
-      payloadFingerprint: "launch-1",
-      firstContext,
-      checkedBinding: checkedGeneral,
-      at,
-    });
-    const queued = commands.accept({
-      command: {
-        scope: "local",
-        commandId: "q-1",
-        threadId: "t",
-        prompt,
-        promptFragments: fragments,
-        executionMentions: [{ kind: "preset", presetId: "preset-amber" }],
-      },
-      payloadFingerprint: "q-1",
-      firstContext,
-      checkedBinding: checkedGeneral,
-      at,
-    });
-    if (queued.kind !== "accepted") throw new Error("Expected accepted");
-    const inputId = queued.receipt.inputId;
-
+    const { store, readStore, fragments, inputId, at } = queuePrompt(db);
     expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual(fragments);
-    const hydratedBefore = eventSource.hydrate("t", 999, {
-      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
-    });
-    expect(hydratedBefore?.promptFragments).toEqual(fragments);
-
     // Mismatched fragments on edit must fail with Runtime:QueueConflict.
     expect(() => store.mutateInput("t", inputId, {
       kind: "edit",
@@ -327,8 +366,56 @@ it("persists, updates, hydrates, and invalidates queued promptFragments across e
       kind: "edit",
       prompt: "普通文本 @Amber；真正点名 @Amber!",
     }, undefined, at)).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
+  });
+});
 
-    // Whole-package promptFragments edit derives executionMentions cleanly and updates snapshot/hydration/expand.
+it("expands edited fragments from history", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const { store, readStore, inputId, at, prompt } = queuePrompt(db);
+    const swappedFragments = [
+      { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
+      { kind: "preset" as const, presetId: "preset-amber-b", label: "Amber" },
+    ];
+    store.mutateInput("t", inputId, {
+      kind: "edit",
+      prompt,
+      promptFragments: swappedFragments,
+    }, undefined, at, [{ kind: "preset", presetId: "preset-amber-b", label: "Amber" }]);
+    expect(readStore.history.expand("t", inputId)?.first.promptFragments).toEqual(swappedFragments);
+  });
+});
+
+it("hydrates edited and cleared fragments", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const { store, eventSource, inputId, at, prompt, fragments } = queuePrompt(db);
+    const hydratedBefore = eventSource.hydrate("t", 999, {
+      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
+    });
+    expect(hydratedBefore?.promptFragments).toEqual(fragments);
+    const swappedFragments = [
+      { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
+      { kind: "preset" as const, presetId: "preset-amber-b", label: "Amber" },
+    ];
+    store.mutateInput("t", inputId, {
+      kind: "edit",
+      prompt,
+      promptFragments: swappedFragments,
+    }, undefined, at, [{ kind: "preset", presetId: "preset-amber-b", label: "Amber" }]);
+    expect(eventSource.hydrate("t", 999, {
+      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
+    })?.promptFragments).toEqual(swappedFragments);
+    store.mutateInput("t", inputId, { kind: "edit", prompt: "rewritten plain text @Amber", promptFragments: [] }, undefined, at, []);
+    const cleared = eventSource.hydrate("t", 999, {
+      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
+    });
+    expect(cleared).toBeDefined();
+    expect(cleared?.promptFragments).toBeUndefined();
+  });
+});
+
+it("updates and clears snapshot fragments", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const { store, readStore, inputId, at, prompt } = queuePrompt(db);
     const swappedFragments = [
       { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
       { kind: "preset" as const, presetId: "preset-amber-b", label: "Amber" },
@@ -339,20 +426,18 @@ it("persists, updates, hydrates, and invalidates queued promptFragments across e
       promptFragments: swappedFragments,
     }, undefined, at, [{ kind: "preset", presetId: "preset-amber-b", label: "Amber" }]);
     expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual(swappedFragments);
-    expect(eventSource.hydrate("t", 999, {
-      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
-    })?.promptFragments).toEqual(swappedFragments);
-    expect(readStore.history.expand("t", inputId)?.first.promptFragments).toEqual(swappedFragments);
 
     // Whole-package clear with promptFragments: [] clears fragments and mentions while keeping plain text prompt.
     store.mutateInput("t", inputId, { kind: "edit", prompt: "rewritten plain text @Amber", promptFragments: [] }, undefined, at, []);
     expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.prompt).toBe("rewritten plain text @Amber");
     expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toBeUndefined();
     expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.executionMentions).toBeUndefined();
-    expect(eventSource.hydrate("t", 999, {
-      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
-    })?.promptFragments).toBeUndefined();
+  });
+});
 
+it("edits legacy mentions without fragments", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const { commands, store, readStore, at } = queuePrompt(db);
     // Legacy queued row (no promptFragments): metadata edit and mention clear succeed without requiring fragments.
     const legacyQueued = commands.accept({
       command: {
@@ -553,7 +638,7 @@ describe("SQLite v14 to v15 structured column backfill", () => {
         Effect.gen(function* () {
           const db = yield* HostStateDb;
           expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(16);
+          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(17);
           expect(Number((db.$client.prepare("SELECT count(*) AS n FROM thread_events").get() as { n: number }).n)).toBe(v14SeqCount);
 
           const readStore = createThreadReadStore(db);
@@ -649,6 +734,12 @@ describe("SQLite v14 to v15 structured column backfill", () => {
 });
 
 describe("SQLite v16 deliverable responsibilities migration", () => {
+  function historicalFolder(dir: string) {
+    const folder = join(dir, "v16");
+    if (!existsSync(folder)) cpSync(migrationsFolder, folder, { recursive: true,
+      filter: path => !/^\d{14}_/.test(basename(path)) || basename(path) <= "20261221061606_delegation_read_identity" });
+    return folder;
+  }
   const expectedTables = ["deliverable_responsibilities", "responsibility_handoffs", "deliverable_associations"];
   const expectedIndexes = [
     "deliverable_associations_ref",
@@ -722,7 +813,7 @@ describe("SQLite v16 deliverable responsibilities migration", () => {
           const journal = db.$client.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
           if (boot === 0) firstJournal = journal;
           else expect(journal).toEqual(firstJournal);
-        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, historicalFolder(dir)))),
       );
     }
     expect(readdirSync(dir).filter(entry => entry.startsWith("empty.sqlite.backup-"))).toHaveLength(0);
@@ -759,7 +850,7 @@ describe("SQLite v16 deliverable responsibilities migration", () => {
           const journal = db.$client.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
           if (boot === 0) firstJournal = journal;
           else expect(journal).toEqual(firstJournal);
-        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, historicalFolder(dir)))),
       );
     }
     expect(readdirSync(dir).filter(entry => entry.startsWith("formal-v15.sqlite.backup-"))).toHaveLength(0);
@@ -911,7 +1002,7 @@ describe("SQLite v16 deliverable responsibilities migration", () => {
           const journal = raw.prepare("SELECT * FROM __drizzle_migrations ORDER BY id").all();
           if (boot === 0) firstJournal = journal;
           else expect(journal).toEqual(firstJournal);
-        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, historicalFolder(dir)))),
       );
     }
     expect(readdirSync(dir).filter(entry => entry.startsWith("bypass-v15.sqlite.backup-"))).toHaveLength(0);

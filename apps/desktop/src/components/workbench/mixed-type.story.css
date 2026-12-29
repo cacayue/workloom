@@ -1,0 +1,11 @@
+/* Freeze the previous typography in the reference column only. */
+[data-mixed-type="当前"] {
+  & .settings-center, & .reply-prose { text-autospace: no-autospace; line-break: auto; }
+  & .settings-center > h2 {
+    text-wrap: wrap;
+    & > span { display: inline; word-break: normal; }
+  }
+  & .reply-prose :is(p, li) { text-wrap: wrap; font-weight: 400; }
+  & .reply-prose strong { font-weight: bolder; }
+  & .reply-prose code { font-weight: inherit; }
+}

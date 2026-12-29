@@ -62,6 +62,18 @@ export async function codexSkills(settings: CodexSettings, env: Readonly<Record<
   return [...result.values()];
 }
 
+export function workspaceCodexSkills(acquire: AcquireClient, cwd: string) {
+  return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const { client } = yield* acquire(cwd);
+    const { data } = yield* client.request("skills/list", { cwds: [cwd], forceReload: true });
+    const listing = data.find(item => resolve(item.cwd) === resolve(cwd));
+    if (!listing) throw new Error("Codex did not return the requested workspace");
+    return listing.skills.map(skill => ({
+      ...skill, scope: skill.scope === "repo" ? "project" : "user",
+    }));
+  })).pipe(Effect.timeout("15 seconds")));
+}
+
 export async function executeCodexCommand(acquire: AcquireClient, cwd: string, name: string, signal: AbortSignal) {
   if (name !== "/status") throw new Error("Unsupported Codex command");
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {

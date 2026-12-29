@@ -1,0 +1,218 @@
+/* The shell paints the environment once. Portal surfaces can carry the same
+   scope without painting another copy of the workspace behind them. */
+[data-workspace-material] {
+  --workspace-edge: inset 0 1px 1px var(--border-specular),
+    inset 1px 0 color-mix(in srgb, var(--workspace-reflection) 50%, transparent);
+  --workspace-raised: linear-gradient(115deg,
+    color-mix(in srgb, var(--workspace-reflection) 76%, transparent),
+    color-mix(in srgb, var(--bg-surface) 92%, transparent) 52%,
+    color-mix(in srgb, var(--bg-canvas) 80%, transparent));
+  --workspace-filter: blur(22px) saturate(1.12);
+
+  /* Keep the project hue, but don't stack a translucent tint on selected rows. */
+  & .workspace-project-badge {
+    background-color: color-mix(in srgb, currentColor 10%, var(--bg-surface));
+  }
+
+  & .workspace-lifecycle:disabled {
+    opacity: 1;
+    color: var(--text-muted);
+  }
+
+  &.workspace-ambient {
+    background:
+      radial-gradient(ellipse at 0 100%, var(--accent-amber-soft), transparent 46%),
+      radial-gradient(ellipse at 100% 95%, var(--border-hairline), transparent 50%),
+      linear-gradient(130deg, var(--bg-hover), var(--bg-surface) 53%, var(--bg-canvas));
+  }
+
+  & .workspace-nav {
+    border: 0;
+    background: light-dark(color-mix(in srgb, var(--workspace-reflection) 21%, transparent), transparent);
+  }
+
+  & .workspace-sidebar {
+    padding-inline: 6px;
+
+    @media (width < 48rem) {
+      background: var(--bg-canvas);
+    }
+  }
+
+  & .workspace-scrim, & .workspace-backdrop {
+    background: light-dark(color-mix(in srgb, var(--text-primary) 15%, transparent), var(--border-recessed));
+    backdrop-filter: blur(5px);
+  }
+
+  /* Blur the workspace once. Nested Base dialogs share that backdrop;
+     their own opaque underlay keeps the parent text out of the reading surface. */
+  & .workspace-dialog {
+    --dialog-glow: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    --dialog-shade: color-mix(in srgb, var(--bg-canvas) 80%, transparent);
+    --dialog-depth: 0 20px 64px var(--workspace-shadow);
+    border-radius: 18px;
+    border-color: light-dark(var(--border-hairline), var(--border-specular));
+    background: linear-gradient(120deg, var(--dialog-shade), var(--dialog-glow) 48%, var(--bg-canvas));
+    box-shadow: var(--workspace-edge), var(--dialog-depth);
+
+    &[data-nested] {
+      background-color: var(--bg-surface);
+      box-shadow: var(--dialog-depth), 0 0 0 100vmax light-dark(color-mix(in srgb, var(--overlay) 48%, transparent), var(--overlay));
+    }
+
+    & .workspace-pane {
+      background: color-mix(in srgb, var(--bg-surface) 44%, transparent);
+    }
+
+    & .workspace-composer {
+      backdrop-filter: none;
+    }
+
+    & :is(input, textarea)::placeholder {
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    & :is(button:not([role="switch"]), input, textarea):disabled {
+      opacity: 1;
+      color: var(--text-muted);
+      background-color: var(--bg-subtle);
+    }
+  }
+
+  & .workspace-item[aria-current], & .workspace-item-actions {
+    border-radius: 10px;
+    background: light-dark(color-mix(in srgb, var(--workspace-reflection) 75%, transparent), var(--bg-active));
+  }
+
+  & .workspace-reading {
+    border-left: 1px solid var(--border-hairline);
+    background: radial-gradient(ellipse at center, var(--workspace-reading),
+      light-dark(color-mix(in srgb, var(--workspace-reflection) 38%, transparent),
+        color-mix(in srgb, var(--bg-canvas) 27%, transparent)));
+  }
+
+  /* Overlay inspectors stay opaque. File source, patches and code cards
+     keep their own solid reading surfaces even when docked. */
+  @media (width >= 64rem) {
+    & .workspace-inspector {
+      background: color-mix(in srgb, var(--bg-surface) 38%, transparent);
+    }
+  }
+
+  & .workspace-clear {
+    background: transparent;
+  }
+
+  & .workspace-popup, & .workspace-float, & .workspace-composer {
+    border-color: light-dark(var(--border-hairline), var(--border-specular));
+    background: var(--workspace-raised);
+    backdrop-filter: var(--workspace-filter);
+    box-shadow: var(--workspace-edge), 0 7px 24px var(--workspace-shadow);
+  }
+
+  & .workspace-popup {
+    border-radius: 14px;
+
+    & :is([role="menuitem"], [role="menuitemradio"], [role="option"], .motion-menu-highlight) {
+      border-radius: 8px;
+    }
+
+    & :is([data-disabled], button:disabled) {
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    &.workspace-run-actions {
+      max-height: var(--available-height);
+      overflow-y: auto;
+      scroll-padding-block: 8px;
+
+      /* One scrollport for summary actions and expanded diagnostics. */
+      & details {
+        max-height: none;
+        overflow: visible;
+      }
+    }
+
+    & .workspace-team-options {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    &.workspace-tooltip {
+      border-radius: 8px;
+    }
+
+    &.workspace-suggestions {
+      --suggestion-inset: 14px;
+      padding: 6px;
+      border-radius: 18px;
+
+      & button {
+        border-radius: 8px;
+      }
+    }
+
+    & .workspace-select-list {
+      max-height: min(16rem, calc(var(--available-height) - 2px));
+    }
+  }
+
+  /* In-flow choices share the dialog backdrop, without a second blur. */
+  & .workspace-inline-picker {
+    background: var(--workspace-raised);
+    box-shadow: var(--workspace-edge);
+  }
+
+  & .workspace-float:hover {
+    background: var(--bg-hover);
+  }
+
+  & .workspace-composer {
+    border-radius: 18px;
+
+    &:focus-within {
+      border-color: light-dark(var(--border-strong), var(--text-muted));
+    }
+  }
+}
+
+[data-theme="dark"] [data-workspace-material] {
+  --workspace-edge: inset 0 1px color-mix(in srgb, var(--workspace-reflection) 22%, transparent),
+    inset 1px 0 var(--border-specular), inset 0 -1px color-mix(in srgb, var(--workspace-reflection) 4%, transparent);
+  --workspace-raised:
+    linear-gradient(125deg, color-mix(in srgb, var(--workspace-reflection) 10%, transparent), transparent 38%,
+      color-mix(in srgb, var(--workspace-reflection) 3%, transparent) 78%, transparent),
+    linear-gradient(115deg, color-mix(in srgb, var(--bg-hover) 82%, transparent),
+      color-mix(in srgb, var(--bg-elevated) 72%, transparent));
+  --workspace-filter: blur(28px) saturate(1.25);
+
+  /* Resolve against the theme before rebinding ink on translucent surfaces. */
+  --workspace-secondary: color-mix(in srgb, var(--text-secondary) 82%, var(--text-primary));
+  --workspace-warning: color-mix(in srgb, var(--accent-amber) 75%, var(--text-primary));
+  --workspace-error: color-mix(in srgb, var(--accent-danger) 75%, var(--text-primary));
+
+  & .workspace-backdrop {
+    background: color-mix(in srgb, var(--overlay) 78%, transparent);
+  }
+
+  & .workspace-dialog {
+    --dialog-glow: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+    --dialog-shade: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+    background-image: linear-gradient(120deg, var(--border-strong), var(--dialog-glow) 32%, var(--dialog-shade));
+  }
+
+  & .workspace-dialog, & .workspace-sidebar, & .workspace-composer, & .workspace-popup, & .workspace-float, & .workspace-inline-picker {
+    --text-secondary: var(--workspace-secondary);
+    --text-muted: var(--text-secondary);
+    --accent-amber: var(--workspace-warning);
+    --accent-danger: var(--workspace-error);
+  }
+
+  &.workspace-ambient {
+    background:
+      radial-gradient(ellipse 50% 40% at 36% 112%, color-mix(in srgb, var(--accent-amber) 38%, transparent), transparent),
+      radial-gradient(ellipse at 95% 100%, var(--border-strong), transparent 48%),
+      linear-gradient(135deg, var(--border-strong), var(--bg-surface) 35%, var(--bg-canvas));
+  }
+}

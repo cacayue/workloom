@@ -19,7 +19,6 @@ export function savedModelPreferences(
     hidden: Record<string, boolean> = {},
     modes: Record<string, string> = {};
   for (const [id, p] of Object.entries(prefs)) {
-    values["provider:" + id] = p.defaultModelSelection;
     for (const slug of p.favoriteModels) favorites[id + ":" + slug] = true;
     for (const slug of p.hiddenModels) hidden[id + ":" + slug] = true;
   }
@@ -35,6 +34,20 @@ export function savedModelPreferences(
       hiddenModels: [],
     };
   return {
+    teams: {
+      global: s.defaultCrewId ?? null,
+      projects: Object.fromEntries(Object.entries(overrides).map(([id, project]) => [id, project.defaultCrewId])),
+      change(id, value) {
+        if (!id) return update({ defaultCrewId: value ?? null });
+        const projectOverrides = { ...overrides };
+        const project = { ...overrides[id] };
+        if (value === undefined) delete project.defaultCrewId;
+        else project.defaultCrewId = value;
+        if (Object.keys(project).length) projectOverrides[id] = project;
+        else delete projectOverrides[id];
+        update({ projectOverrides });
+      },
+    },
     values,
     favorites,
     hidden,
@@ -53,13 +66,6 @@ export function savedModelPreferences(
           projectOverrides: {
             ...overrides,
             [id]: { ...overrides[id], defaultModelSelection: value },
-          },
-        });
-      else
-        update({
-          providerModelPreferences: {
-            ...prefs,
-            [id]: { ...pref(id), defaultModelSelection: value },
           },
         });
     },
@@ -90,17 +96,15 @@ export function savedModelPreferences(
     },
     mode(key, v) {
       const id = key.slice(0, key.lastIndexOf(":"));
-      update({
-        projectOverrides: {
-          ...overrides,
-          [id]: {
-            ...overrides[id],
-            ...(key.endsWith(":env")
-              ? { defaultThreadEnvMode: (v as ThreadEnvMode) || null }
-              : { defaultRuntimeMode: (v as RuntimeMode) || null }),
-          },
-        },
-      });
+      const project = { ...overrides[id] };
+      if (key.endsWith(":env")) project.defaultThreadEnvMode = (v as ThreadEnvMode) || null;
+      else if (v) project.defaultRuntimeMode = v as RuntimeMode;
+      else delete project.defaultRuntimeMode;
+
+      const projectOverrides = { ...overrides };
+      if (Object.keys(project).length) projectOverrides[id] = project;
+      else delete projectOverrides[id];
+      update({ projectOverrides });
     },
   };
 }

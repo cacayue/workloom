@@ -1,6 +1,6 @@
 import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
-import type { CodexAppServerClient } from "../app-server-client.ts";
+import type { ReadClient } from "./client-lease.ts";
 import type { ClientRequestResponsesByMethod } from "../protocol.ts";
 import { nowIso } from "./session-events.ts";
 
@@ -23,7 +23,7 @@ export function mapLimits({ rateLimits, rateLimitsByLimitId }: ClientRequestResp
   return { checkedAt: nowIso(), windows };
 }
 
-export function readLimits(client: CodexAppServerClient) {
+export function readLimits(client: ReadClient) {
   return client.request("account/rateLimits/read", {}).pipe(
     Effect.timeout("1 second"),
     Effect.match({

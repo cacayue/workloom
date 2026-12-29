@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { baseGitEnv } from "./git-env.ts";
-import { checkpointPrefix, gitDiffSummary } from "./git-diff-summary.ts";
+import { checkpointPrefix, summarizeRange } from "./git-diff-summary.ts";
 
 const exec = promisify(execFile);
 
@@ -32,8 +32,10 @@ export async function captureCheckpoint(root: string, threadId: string, runId: s
     }
     await git("update-ref", prefix + "/" + phase, commit, "");
     if (phase === "after") {
-      const result = await gitDiffSummary(root, { scope: "turn", runId }, threadId, signal);
-      if (result.kind === "ready") {
+      // update-ref just created the immutable after ref. Only before needs resolving.
+      const before = await git("rev-parse", "--verify", prefix + "/before^{commit}").catch(() => "");
+      if (before) {
+        const result = await summarizeRange(root, { scope: "turn", runId }, [before, commit], signal);
         temp ??= await mkdtemp(join(tmpdir(), "workloom-checkpoint-"));
         const file = join(temp, "summary.json");
         await writeFile(file, JSON.stringify(result.summary));

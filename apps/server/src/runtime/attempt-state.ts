@@ -1,3 +1,6 @@
+import type { ReadRecovery } from "../shared/read-recovery.ts";
+import type { PendingMessage } from "./message-recording.ts";
+import { attemptLinks, measureRun, type measureAttempt } from "./run-measurement.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
@@ -5,6 +8,7 @@ import {
   type PendingRequest,
   type ThreadId,
   type RunId,
+  type RuntimeMode,
   type AttemptId,
   type CompactionObservationCapability,
   type ModelSelection,
@@ -26,8 +30,12 @@ import * as Effect from "effect/Effect";
 import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
 export interface ActiveAttempt {
+  readRecovery?: ReadRecovery;
+  readonly observation?: ReturnType<typeof measureAttempt>;
   lastAnswer?: string;
+  messages?: Map<string, PendingMessage>;
   checkpointRoot?: string;
+  readonly managedMode?: RuntimeMode;
   readonly supportsSteer: boolean;
   readonly compactionObservation?: CompactionObservationCapability;
   timeline: Map<string, RunTimelineEntry>;
@@ -94,23 +102,26 @@ export function promoteToRunningLocked(state: ExecutorState, active: ActiveAttem
   });
 }
 
-export function projectItem(state: ExecutorState, active: ActiveAttempt, kind: RunTimelineEntry["kind"], refId: string, at: string, done: boolean) {
+export function projectItem(state: ExecutorState, active: ActiveAttempt, kind: RunTimelineEntry["kind"], refId: string, at: string, done: boolean,
+  wait?: "tool" | "approval" | "user_input") {
   const key = timelineItemKey({ kind, refId });
   const old = active.timeline.get(key);
-  if (old && (!done || old.finishedAt)) return;
+  if (old?.finishedAt) return;
+  if (wait) active.observation?.wait(key, wait, done, at);
+  if (old && !done) return;
   const entry = { ...(old ?? { kind, refId, seq: active.timeline.size + 1, startedAt: at }), ...(done && { finishedAt: at }) };
   active.timeline.set(key, state.options.store.recordTimelineItem?.(active.runId, entry) ?? entry);
   state.options.liveHub?.updateTimeline(active, [...active.timeline.values()]);
 }
 
-export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt) {
+export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt, refresh = false) {
   const awaiting = active.requests.size > 0;
   const ids = new Set([...active.requests.values()].filter(request =>
     request.kind === "user_input" && !request.questions.some(question => question.isSecret)).map(request => request.id));
   const added = [...ids].some(id => !active.answerableIds?.has(id));
   const cleared = !ids.size && active.answerableIds?.size;
-  if (active.awaitingRequest === awaiting && !added && !cleared) return;
-  state.options.store.setAwaitingRequest?.({ runId: active.runId, at: state.now(), awaiting, answerable: ids.size > 0 });
+  if (!refresh && active.awaitingRequest === awaiting && !added && !cleared) return;
+  state.options.store.setAwaitingRequest?.({ runId: active.runId, at: state.now(), awaiting, answerable: ids.size > 0, refresh });
   active.awaitingRequest = awaiting;
   active.answerableIds = ids;
 }
@@ -118,24 +129,31 @@ export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt)
 export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
   return Effect.gen(function* () {
     if (active.status === "terminal") return;
+    const { measurement } = state.options;
+    const links = attemptLinks(active);
+    if (fact.kind === "terminal") {
+      measurement?.observe({ source: "runtime", stage: "terminal" }, { ...links, reason: fact.outcome },
+        fact.endedAt ? Date.parse(fact.endedAt) : undefined);
+    } else {
+      const reason = fact.kind === "possiblyDelivered" ? "outcome_unknown" : fact.kind === "notSent" ? "not_sent" : "rejected";
+      measurement?.observe({ source: "runtime", stage: "backfill" }, { ...links, reason });
+    }
+    const settled = measurement?.begin({ source: "runtime", stage: "settlement" }, links);
+    active.observation?.backfill();
     for (const e of active.timeline.values()) if (!e.finishedAt)
       projectItem(state, active, e.kind, e.refId, at, true);
-    if (active.checkpointRoot) yield* Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after"));
+    if (active.checkpointRoot) yield* measureRun(measurement, "checkpoint_after", links,
+      Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after")));
     if (active.requests.size) {
       active.requests.clear();
       state.options.onPendingRequestsChanged?.(active.threadId);
     }
     active.awaitingRequest = false;
     const delegated = fact.kind === "terminal" && state.options.delegations?.activePolicyForRun(active.runId);
-    let resultBody = delegated ? active.lastAnswer : undefined;
-    if (delegated && !resultBody && fact.kind === "terminal") {
-      const snapshot = yield* active.lease.runtime.readThreadSnapshot({
-        threadId: active.threadId, providerThreadId: active.providerThreadId,
-      }).pipe(Effect.timeout("5 seconds"), Effect.catch(() => Effect.succeed(null)));
-      resultBody = snapshot?.messages.findLast(m => m.role === "assistant" && m.providerTurnId === fact.turnId)?.text;
-    }
+    const resultBody = delegated ? active.lastAnswer : undefined;
     yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact,
       ...(resultBody && { resultBody }) }));
+    settled?.();
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);

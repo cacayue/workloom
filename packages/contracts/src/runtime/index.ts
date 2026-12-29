@@ -1,30 +1,22 @@
+export { traceContract, type TraceQuery, type AttemptTrace } from "./trace.ts";
 export {
-  DELIVERABLE_RESPONSIBILITY_STATUSES,
-  RESPONSIBILITY_TRANSFER_ACTIONS,
-  RESPONSIBILITY_BLOCK_REASONS,
-  responsibilityAuthorizationSchema,
-  deliverableCandidateBaselineSchema,
-  deliverableResponsibilitySchema,
-  responsibilityHandoffReceiptSchema,
-  lateDelegationEvidenceSchema,
-  handoffReadQuerySchema,
-  handoffReadResponseSchema,
-  handoffTransferBodySchema,
-  handoffTransferResultSchema,
-  type DeliverableResponsibilityStatus,
-  type ResponsibilityTransferAction,
-  type ResponsibilityAuthorization,
-  type ResponsibilityBlockReason,
-  type DeliverableCandidateBaseline,
-  type DeliverableResponsibility,
-  type ResponsibilityHandoffReceipt,
-  type LateDelegationEvidence,
-  type HandoffReadQuery,
-  type HandoffReadResponse,
-  type HandoffTransferBody,
-  type HandoffTransferResult,
-} from "./responsibility.ts";
-export { boardReadSchema, boardWriteSchema, type BoardRead, type BoardWrite, type BoardBlock, type BoardView, type BoardSourceQuery, type BoardQuote } from "./working-board.ts";
+  PROPOSAL_RESPONSE_KINDS,
+  boardReadSchema,
+  boardWriteSchema,
+  proposalResponseBodySchema,
+  proposalResponseRecordSchema,
+  proposalRevisionDeliverySchema,
+  type BoardRead,
+  type BoardWrite,
+  type BoardBlock,
+  type BoardView,
+  type BoardSourceQuery,
+  type BoardQuote,
+  type ProposalResponseBody,
+  type ProposalResponseKind,
+  type ProposalResponseRecord,
+  type ProposalRevisionDelivery,
+} from "./working-board.ts";
 export { canSteerPrompt, isMaintenanceCommand, normalizeDeliveryMode } from "./send-eligibility.ts";
 export {
   DELEGATION_ACTIVE_STATUSES,
@@ -32,7 +24,11 @@ export {
   DELEGATION_STATUSES,
   DELEGATION_CONSUMPTION_STATES,
   DELEGATION_RESULT_DISPOSITIONS,
+  DELEGATION_DELIVERABLE_SOURCES,
   DELEGATION_INTERRUPT_OUTCOMES,
+  delegationDeliverableSchema,
+  registerDelegationDeliverablesBodySchema,
+  registerDelegationDeliverablesResultSchema,
   delegationStatusSchema,
   delegationConsumptionStateSchema,
   delegationResultDispositionRecordSchema,
@@ -45,6 +41,10 @@ export {
   cancelDelegationResultSchema,
   interruptDelegationBodySchema,
   interruptDelegationResultSchema,
+  type DelegationDeliverableSource,
+  type DelegationDeliverable,
+  type RegisterDelegationDeliverablesBody,
+  type RegisterDelegationDeliverablesResult,
   type DelegationStatus,
   type DelegationConsumptionState,
   type DelegationResultDisposition,
@@ -66,17 +66,18 @@ export type * from "./run.ts";
 export { attachmentRefSchema, type AttachmentRef, SUPPORTED_IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, MAX_FILE_BYTES, MAX_MESSAGE_ATTACHMENTS, MAX_TOTAL_IMAGE_BYTES, type ContinuationMeta, delegationResultMetaSchema, type DelegationResultMeta, type DeliveryMode, type InputSourceKind, type QueuePauseReason, type QueueState, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS } from "./thread-input.ts";
 export { skillReceiptSchema, runExecutionResultSchema, ACTIVE_RUN_STATUSES, RUN_STATUSES } from "./run.ts";
 export { ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES } from "./attempt.ts";
+export { RUNTIME_REQUEST_DECISION_OUTCOMES, runtimeRequestDecisionRecordSchema } from "./runtime-request.ts";
 export type * from "./runtime-request.ts";
 export { LOCAL_COMMAND_SCOPE } from "./send-command.ts";
 export type * from "./send-command.ts";
 export * from "./thread-live.ts";
 export type * from "./thread-read.ts";
 export { launchRecovery, matchesLaunchReceipt } from "./thread-promotion.ts";
-export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./thread.ts";
+export { DEFAULT_THREAD_TITLE, deriveRawThreadTitle, deriveThreadTitle } from "./thread.ts";
 export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { threadSegmentQuerySchema } from "./thread-read.ts";
-export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
+export { followUpBodySchema, type FollowUpBody, type ResumeTarget, type ResumeResult, type QueueAction, type HistoryImportCommand, type HistoryImportStatus, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
 export {
   THREAD_CONTEXT_MIME,
   threadReferencesSchema,
@@ -98,6 +99,11 @@ export {
   toExecutionMentionRef,
   executionMentionKey,
   findMentionTokenMatches,
+  shortestUniqueSuffixes,
+  computeRecordedFileLabels,
+  formatPromptFragmentLabel,
+  formatPromptFragmentsText,
+  summarizePromptFragmentsTitle,
   validatePromptFragmentsConsistency,
   type PromptFragment,
 } from "./prompt-fragments.ts";
@@ -134,6 +140,9 @@ export {
   executionMentionRefSchema,
   executionMentionsSchema,
   executionMentionMarkerEntrySchema,
+  configurationEventSchema,
+  configurationReplySchema,
+  type ConfigurationRequest,
   presetsContract,
   type PresetSkillRef,
   type PresetRepairPath,
@@ -195,3 +204,7 @@ export {
   type MemberDirectoryResponse,
   type MemberDetailResponse,
 } from "./member-projection.ts";
+export * from "./run-details.ts";
+export * from "./conversation-insights.ts";
+
+export { jobListSchema, type JobView, type BackgroundJob, type JobControl } from "./background-jobs.ts";

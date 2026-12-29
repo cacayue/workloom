@@ -1,0 +1,39 @@
+/* Match the selected dialog width, not the width of the comparison canvas. */
+[data-usage-proof] { container-type: inline-size; }
+@container (width < 670px) {
+  [data-usage-proof] > div > .grid { grid-template-columns: minmax(0, 1fr); }
+  [data-usage-proof] dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (width >= 670px) {
+  [data-usage-proof] > div > .grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  [data-usage-proof] dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Freeze the former typography. The other window uses production styles. */
+[data-usage-proof="优化前"] {
+  & .grid > .space-y-3 > div:first-child {
+    display: block;
+    font-size: 30px;
+    line-height: 36px;
+    letter-spacing: -0.025em;
+    font-weight: 600;
+  }
+
+  & .grid > .space-y-3 > div:nth-child(2),
+  & h3, & figcaption, & strong { font-size: inherit; line-height: inherit; }
+
+  & .grid > .space-y-3 > div:nth-child(2) { color: var(--text-secondary); font-weight: 400; }
+  & strong { color: var(--text-primary); font-weight: 700; }
+  & dd { color: var(--text-primary); font-size: 16px; line-height: 24px; font-weight: 600; }
+  & figcaption { font-weight: 500; }
+  & figure { display: block; }
+  & figure > div { display: grid; height: 128px; place-items: center; }
+
+  & table { table-layout: fixed; }
+  & th:first-child { width: 24px; }
+  & td:first-child { padding-right: 0; white-space: normal; }
+  & th[scope="row"] { padding-right: 8px; }
+  & th:nth-child(3) { width: 23%; }
+  & tr > :nth-child(3) { overflow-wrap: anywhere; }
+  & tr > :nth-child(n+4) { padding-inline-start: 0; white-space: normal; }
+}

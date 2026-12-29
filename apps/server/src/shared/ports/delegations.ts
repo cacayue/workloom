@@ -1,6 +1,7 @@
 import {
   DELEGATION_ACTIVE_STATUSES,
   DELEGATION_STATUSES,
+  type DelegationDeliverable,
   type DelegationResultDispositionRecord,
   type DelegationResultMeta,
   type DelegationStatus,
@@ -39,7 +40,6 @@ export interface FrozenDelegationAdoptionSnapshot {
 export interface DelegationRecord {
   readonly role?: string;
   readonly title?: string;
-  readonly deliverableRef?: string;
   readonly taskSummary?: string;
   readonly runtimeMode: FirstExecutionContext["policy"]["runtimeMode"];
   readonly id: string;
@@ -98,7 +98,6 @@ export interface AdmitDelegationInput {
     readonly path?: string;
   }[];
   readonly refs?: readonly string[];
-  readonly deliverableRef?: string;
   readonly reselectionReason?: string;
   readonly maxActiveSlots?: number;
   readonly at: string;
@@ -116,18 +115,28 @@ export interface DelegationFilters {
   readonly boundRunId?: string;
 }
 
+export interface ActiveDelegationCounts {
+  readonly activeDelegationCount: number;
+  readonly blockedAttempts: readonly {
+    readonly childThreadId: string;
+    readonly boundAttemptId: string;
+  }[];
+}
+
 export interface DelegationStore {
   managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
   rootCollaborationEnabled(threadId: string): boolean | undefined;
   activeCaller(threadId: string, sessionId: string, instanceId: string): {
-    runId: string; context: FirstExecutionContext;
+    runId: string; attemptId?: string; context: FirstExecutionContext;
   } | undefined;
   admit(input: AdmitDelegationInput): AdmitDelegationResult;
   getById(id: string): DelegationRecord | null;
   getByHandle(parent: string, handle: string): DelegationRecord | null;
   getByRequestKey(parent: string, requestKey: string, filters?: DelegationFilters): DelegationRecord | null;
   ownsChild(parent: string, child: string): boolean;
+  steerExecutionRunId?(row: DelegationRecord): string | undefined;
   listByParent(parent: string, childThreadId?: string): DelegationRecord[];
+  listActiveCountsByParents?(parentThreadIds: readonly string[]): Map<string, ActiveDelegationCounts>;
   hasPendingWork(threadId: string): boolean;
   hasActiveDelegations(parent: string): boolean;
   cancelForThread(threadId: string, at: string, deleting: boolean): DelegationRecord[];
@@ -135,7 +144,7 @@ export interface DelegationStore {
   finishCleanup(id: string, at: string): void;
   pendingCleanup(): { delegation: DelegationRecord; cwd: string }[];
   recoverDelegations(at: string): void;
-  readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
+  readDelegationResult(key: DelegationResultMeta, at: string, runId: string, parentAttemptId?: string, readKey?: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
   activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
   getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
@@ -143,4 +152,14 @@ export interface DelegationStore {
   findInterruptReceipt?(delegationId: string, requestKey: string): InterruptDelegationResult | null;
   recordInterruptReceipt?(result: InterruptDelegationResult, at: string, reason?: string): void;
   recordResultDisposition?(delegationId: string, input: RecordDelegationDispositionBody, at: string, recordedByRunId?: string): DelegationResultDispositionRecord | null;
+  listRegisteredDeliverables?(delegationId: string, boundRunId: string): DelegationDeliverable[];
+  registerDeliverables?(
+    delegationId: string,
+    input: {
+      readonly requestKey: string;
+      readonly boundRunId: string;
+      readonly items: readonly { readonly kind: "file" | "pr_link"; readonly ref: string }[];
+    },
+    at: string,
+  ): DelegationDeliverable[] | null;
 }

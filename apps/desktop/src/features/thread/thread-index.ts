@@ -1,13 +1,18 @@
-import { getView, seedThreadView } from "./thread-store";
+import { invalidateUsage } from "@/api/usage-query";
+import { useRightPanelStore } from "@/stores/right-panel-store";
+import { clearReading } from "./viewport-scroll-store";
+import { clearView, currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
+import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
+import { FEEDBACK_DELAY_MS } from "@/components/ui/use-delayed-feedback";
 import { useTranslation } from "react-i18next";
-import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
+import { discardThreadInput, reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
 import { apiQuery } from "@/api/orpc-client";
-import { projectsQuery, slotsQuery, threads } from "./api";
+import { onHistoryDenied, projectsQuery, slotsQuery, threads } from "./api";
 
 type Lifecycle = "settle" | "unsettle" | "archive" | "restore" | "delete";
 export interface ThreadLifecycleError {
@@ -15,6 +20,25 @@ export interface ThreadLifecycleError {
   readonly action: Lifecycle;
   readonly error: unknown;
 }
+// Keep membership, permissions and lifecycle from the index. A location hint
+// from a previous checkout is not a fallback for the new one.
+function withTarget(row: ThreadSummary, target: ThreadSummary): ThreadSummary {
+  if (row.projectId === target.projectId && row.worktreeId === target.worktreeId) return row;
+  return {
+    ...row, ...(target.projectId === null ? { projectId: null, worktreeId: null }
+      : { projectId: target.projectId, worktreeId: target.worktreeId }),
+    ...(row.sidebarMeta && { sidebarMeta: { ...row.sidebarMeta, branch: null, path: null } }),
+  };
+}
+
+function resolveTarget(row: ThreadSummary) {
+  if (row.archivedAt) return row;
+  const view = getView(row.id);
+  if (!view || view.seeded || view.snapshot.thread.id !== row.id) return row;
+  const current = currentThread(view.snapshot, row);
+  return current && !current.archivedAt ? withTarget(row, current) : row;
+}
+
 function mergeThreads(rows: readonly ThreadSummary[]) {
   const sorted = [...rows].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id));
   const unique = new Map<string, ThreadSummary>();
@@ -22,10 +46,23 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
   return [...unique.values()];
 }
 
+function receiveSummary(row: ThreadSummary, previous: ThreadSummary | undefined) {
+  return resolveTarget(previous && previous.updatedAt > row.updatedAt ? previous : row);
+}
+
 export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSummary) => void) {
   const { t } = useTranslation("workbench");
   const [listedThreads, setThreads] = useState<readonly ThreadSummary[]>();
   const [error, setError] = useState<Error | null>(null);
+  const client = useQueryClient();
+  const listed = useRef(new Set<string>());
+  const forget = useCallback((id: string) => {
+    clearView(id, client);
+    clearReading(id);
+    useRightPanelStore.getState().removeThread(id);
+    listed.current.delete(id);
+    void invalidateUsage(client);
+  }, [client]);
   const pendingLifecycle = useRef(new Set<string>());
   const lifecycleSeq = useRef(new Map<string, number>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -37,13 +74,58 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       return rest;
     });
   }, []);
-  const projectList = useQuery(projectsQuery());
-  const projects = projectList.data ?? [];
-  const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent) => {
+  const [slowProjectRequest, setSlowProjectRequest] = useState<number | null>(null);
+  const projectListStarted = useCallback(() => {
+    // Query pending can precede fetch and span the idle time between retry attempts.
+    const timer = window.setTimeout(() => setSlowProjectRequest(timer), FEEDBACK_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSlowProjectRequest(current => current === timer ? null : current);
+    };
+  }, []);
+  const projectList = useQuery(projectsQuery(projectListStarted));
+  const projectsWaiting = projectList.isPending && slowProjectRequest !== null;
+  const projects = useMemo(() => projectList.data ?? [], [projectList.data]);
+  useEffect(() => subscribeThreadTargets(id => {
+    setThreads(rows => {
+      const row = rows?.find(item => item.id === id);
+      if (!rows || !row) return rows;
+      const next = resolveTarget(row);
+      return next === row ? rows : rows.map(item => item.id === id ? next : item);
+    });
+  }), []);
+  const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent, revoked: Set<string>) => {
     if (event.type === "threads.snapshot") {
-      setThreads(mergeThreads(event.threads));
+      setThreads(rows => {
+        const previous = new Map(rows?.map(row => [row.id, row]));
+        return mergeThreads(event.threads.map(row => receiveSummary(row, previous.get(row.id))));
+      });
       setError(null);
       const byId = new Map(event.threads.map(row => [row.id, row]));
+      for (const id of listed.current) if (!byId.has(id)) {
+        revoked.add(id);
+        forget(id);
+      }
+      // The full index includes archived threads. A previous window may have closed during cleanup.
+      const panels = useRightPanelStore.getState();
+      const invalidated = new Set(event.invalidated);
+      for (const id of invalidated) {
+        // The index reports the readable parent, never the denied child. Drop stale data before rechecking access.
+        for (const kind of ["delegation-members", "delegation-member-detail", "delegation-result", "original-member"]) {
+          void client.resetQueries({ queryKey: [kind, id] });
+        }
+        client.removeQueries({ queryKey: ["workspace-file", id] });
+        client.removeQueries({ queryKey: ["inspector-member-binding", id] });
+      }
+      for (const [key, panel] of Object.entries(panels.byThreadId)) {
+        for (const tab of panel?.tabs ?? []) {
+          if (tab.kind !== "file" || !invalidated.has(key)) continue;
+          if (tab.sourceThreadId) client.removeQueries({ queryKey: ["workspace-file", tab.sourceThreadId] });
+          panels.closeTab(key, tab.id);
+        }
+        if (key !== "__draft__" && !byId.has(key)) panels.removeThread(key);
+      }
+      listed.current = new Set(byId.keys());
       setLifecycleErrors(prev => {
         let changed = false;
         const next: Record<string, ThreadLifecycleError> = {};
@@ -58,7 +140,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         return changed ? next : prev;
       });
     } else if (event.type === "thread.upserted") {
-      setThreads(rows => mergeThreads([event.thread, ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
+      listed.current.add(event.thread.id);
+      setThreads(rows => mergeThreads([receiveSummary(event.thread, rows?.find(row => row.id === event.thread.id)), ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
       if (!event.thread.archivedAt) {
         setLifecycleErrors(prev => {
           if (prev[event.thread.id]?.action !== "delete") return prev;
@@ -67,13 +150,12 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         });
       }
     }
-  }, []);
+  }, [client, forget]);
   const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
     setThreads(rows => rows && mergeThreads(rows.map(row => {
       if (row.id !== thread.id) return row;
-      if (kind === "lifecycle" && row.updatedAt > thread.updatedAt) return row;
-      if (kind === "binding") return { ...row, ...(thread.projectId === null ? { projectId: null, worktreeId: null }
-        : { projectId: thread.projectId, worktreeId: thread.worktreeId }), updatedAt: thread.updatedAt };
+      if (row.updatedAt > thread.updatedAt) return row;
+      if (kind === "binding") return { ...withTarget(row, thread), updatedAt: thread.updatedAt };
       return { ...row, title: thread.title, settledAt: thread.settledAt, ...(thread.archivedAt !== undefined && { archivedAt: thread.archivedAt }), updatedAt: thread.updatedAt };
     })));
   }, []);
@@ -82,6 +164,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
 
   useEffect(() => {
+    const denied = new Set<string>();
     let source: EventSource | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function connect() {
@@ -90,6 +173,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         if (stream !== source) return;
         stream.onerror = null;
         stream.close();
+        source = undefined;
         setError(error);
         clearTimeout(timer);
         timer = setTimeout(connect, 1000);
@@ -99,25 +183,51 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         if (stream !== source) return;
         try {
           const event = decodeSseFrame(threadIndexStreamEventSchema, frame.data);
-          applyIndexEvent(event);
+          applyIndexEvent(event, denied);
         } catch (cause) { reconnect(cause instanceof Error ? cause : new Error(String(cause))); }
       };
       for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
     connect();
+    const restored = subscribeThreadTargets(id => {
+      if (!denied.has(id) || getView(id)?.seeded) return;
+      denied.delete(id);
+      clearTimeout(timer);
+      source?.close();
+      connect();
+    });
+    const unsubscribe = onHistoryDenied(id => {
+      denied.add(id);
+      forget(id);
+      setThreads(rows => rows?.filter(row => row.id !== id));
+      // Drop buffered upserts from the former grant and get a fresh authorized index.
+      clearTimeout(timer);
+      source?.close();
+      connect();
+    });
     return () => {
+      unsubscribe();
+      restored();
       const current = source;
       source = undefined;
       if (current) { current.onerror = null; current.close(); }
       clearTimeout(timer);
     };
-  }, [applyIndexEvent]);
+  }, [applyIndexEvent, forget]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
+    if (thread.projectId && thread.worktreeId) {
+      const { queryKey } = slotsQuery(thread.projectId);
+      // Launch can create a worktree after the draft's last successful read.
+      // Invalidation alone would still expose the old list during refetch.
+      if (!client.getQueryData(queryKey)?.some(slot => slot.id === thread.worktreeId)) {
+        void client.resetQueries({ queryKey, exact: true });
+      }
+    }
     seedThreadView(thread);
     seedThreadIfAbsent(thread);
     onPromoted(draftId, thread);
-  }, [onPromoted, seedThreadIfAbsent]);
+  }, [client, onPromoted, seedThreadIfAbsent]);
 
   const drafts = useDraftStore(state => state.drafts);
   const reclaimKeys = listedThreads
@@ -171,6 +281,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     clearLifecycleError(id);
     try {
       await threads.deleteThread(id);
+      forget(id);
+      discardThreadInput(id);
       setThreads(rows => rows?.filter(row => row.id !== id));
       lifecycleSeq.current.delete(id);
       clearLifecycleError(id);
@@ -186,35 +298,43 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }
   }
 
-  const allRows = listedThreads ?? [];
-  const rows = allRows.filter(row => !row.archivedAt);
-  const projectsById = new Map(projects.map(project => [project.id, project]));
+  const allRows = useMemo(() => listedThreads ?? [], [listedThreads]);
+  const rows = useMemo(() => allRows.filter(row => !row.archivedAt), [allRows]);
+  const projectsById = useMemo(() => new Map(projects.map(project => [project.id, project])), [projects]);
+  const unknownProjectLabel = useUnknownProjectLabel(projectList.isSuccess, projectList.isError, projectsWaiting);
+  const { labels, hints: projectHints } = useProjectLabels(projects);
+  const noProject = t("noProject");
+  const projectLabel = (id: string | null | undefined) =>
+    id ? labels.get(id) ?? unknownProjectLabel : noProject;
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
-  const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
-  const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
+  const byProject = useQueries({ queries: projectIds.map(slotsQuery),
+    combine: reads => Object.fromEntries(projectIds.map((id, i) => [id, reads[i]?.data])),
+  });
   const mainIds = [...new Set(rows.flatMap(row => row.projectId && !row.worktreeId ? [row.projectId] : []))];
-  const mainReads = useQueries({ queries: mainIds.map(projectId => apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } })) });
-  const mainByProject = new Map(mainIds.map((id, i) => [id, mainReads[i]?.data]));
-  const contexts = Object.fromEntries(rows.map(row => {
+  const mainByProject = useQueries({ queries: mainIds.map(projectId => apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } })),
+    combine: reads => Object.fromEntries(mainIds.map((id, i) => [id, reads[i]?.data])),
+  });
+  const contexts = useMemo(() => Object.fromEntries(rows.map(row => {
     const meta = row.sidebarMeta;
     const project = row.projectId ? projectsById.get(row.projectId) : undefined;
-    const slots = row.projectId ? byProject.get(row.projectId) : undefined;
+    const slots = row.projectId ? byProject[row.projectId] : undefined;
     const slot = slots?.find(slot => slot.id === row.worktreeId);
     return [row.id, {
       ...meta, attention: (row.pendingRequestCount ?? 0) > 0, branch: row.worktreeId ? (slot?.git ? slot.git.branch : meta?.branch ?? null)
-        : (project && mainByProject.get(project.id) ? mainByProject.get(project.id)!.branch : meta?.branch ?? null),
+        : (project && mainByProject[project.id] ? mainByProject[project.id]!.branch : meta?.branch ?? null),
       path: row.worktreeId ? slot?.checkoutPath ?? meta?.path ?? null : project?.workspaceRoot ?? meta?.path ?? null,
       warning: meta?.failure?.message || (row.worktreeId && slots && (!slot || project && !usableSlot(slot, project)) ? t("slotStale") : undefined),
-      projectName: project?.name ?? t(row.projectId ? "projectMissing" : "noProject"),
+      projectName: project?.name,
+      projectHint: project && projectHints.get(project.id),
     }] as const;
-  }));
+  })), [rows, projectsById, projectHints, byProject, mainByProject, t]);
   return {
     allRows,
     rows,
     archivedRows: allRows.filter(row => row.archivedAt),
     byId: new Map(allRows.map(row => [row.id, row])),
     contexts,
-    projectList, projectsById,
+    projectList, projectsById, projectLabel, projectHints, projectsWaiting,
     recordPromotion,
     seedThreadIfAbsent, mergeCommandThread,
     archive: (id: string) => changeLifecycle(id, "archive"),

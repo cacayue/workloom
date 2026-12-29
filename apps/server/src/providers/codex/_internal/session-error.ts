@@ -29,7 +29,7 @@ export function toProviderSessionError(
     case "CodexAppServerRequestError":
       return codexSessionError(error.method === "turn/steer" ? "codex.steer_rejected" : `codex.rpc.${error.code}`, {
         ...(error.method === "turn/interrupt" ? { interruptRejected: true as const } : {}),
-        ...((error.method === "turn/start" || error.method === "turn/steer") ? { dispatchDecision: "rejected" as const } : {}),
+        ...((error.method === "thread/fork" || error.method === "turn/start" || error.method === "turn/steer") ? { dispatchDecision: "rejected" as const } : {}),
         message: error.message,
         cause: error,
       });

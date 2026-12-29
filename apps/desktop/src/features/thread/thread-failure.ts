@@ -1,4 +1,5 @@
-import { POLICY_NOT_ALLOWED_REASONS, RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
+import { isAccessDenied } from "@/api/member-access";
+import { RUNTIME_ERROR_CODES, type ErrorInfo, type RuntimeErrorCode } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
 
@@ -19,6 +20,7 @@ export type ThreadFailureKind =
 
 export interface ThreadFailure {
   kind: ThreadFailureKind;
+  commandId?: string;
   code?: string;
   detail?: string;
   params?: Readonly<Record<string, string | number>>;
@@ -71,42 +73,54 @@ const codeKeys = {
 function resolveErrorCodeKey(
   code: string,
   params?: Readonly<Record<string, string | number>>,
-): (typeof codeKeys)[keyof typeof codeKeys] | "codePolicyDeliverableResponsibilityStale" | undefined {
-  if (
-    code === RUNTIME_ERROR_CODES.PolicyNotAllowed &&
-    params?.reason === POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale
-  ) {
-    return "codePolicyDeliverableResponsibilityStale";
+) {
+  if (code === RUNTIME_ERROR_CODES.WorktreeUnavailable) {
+    switch (params?.reason) {
+      case "directory": return "codeDirectoryInaccessible" as const;
+      case "pathChanged": return "codeProjectPathChanged" as const;
+      case "repositoryMismatch": return "codeRepositoryMismatch" as const;
+      case "unverifiedRepository": return "codeUnverifiedRepository" as const;
+    }
   }
+  if (code === RUNTIME_ERROR_CODES.ModelUnavailable && params?.reason === "unauthenticated") return "codeProviderLoginRequired" as const;
   return Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
 }
 
-export function formatApiFailure(error: Error, t: TFunction<"errors">, action?: "memberFollowUp"): string {
+export function formatPreflightError({ code, message, params }: ErrorInfo, t: TFunction<"errors">): string | null {
+  if (code === RUNTIME_ERROR_CODES.OutcomeUnknown) return null;
+  const key = code && resolveErrorCodeKey(code, params);
+  if (key) return t(key, { replace: params });
+  const detail = message.trim();
+  return detail && detail !== code ? detail : null;
+}
+
+export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   if (!(error instanceof ApiClientError)) return error.message;
   const { code, message, params } = error.errorInfo;
   if (!code) return message;
   if (code === RUNTIME_ERROR_CODES.WorkspaceBusy) {
-    if (typeof params?.deliverableTitles === "string" && typeof params?.deliverableCount === "number") {
-      return t("deleteDeliverablesBlocked", {
-        count: params.deliverableCount,
-        titles: params.deliverableTitles,
-      });
-    }
     if (typeof params?.referenceId === "string" && params.referenceId.trim()) {
       return params.referenceId.trim();
     }
   }
   const key = resolveErrorCodeKey(code, params);
-  if (action === "memberFollowUp" && key === "codePolicyDeliverableResponsibilityStale") {
-    return `${t("codeMemberFollowUpStale")} (${code})`;
-  }
   const reason = key ? t(key, { replace: params }) : message;
+  if (code === RUNTIME_ERROR_CODES.WorktreeUnavailable) return reason;
   return `${reason} (${code})`;
 }
 
 export function isSendRejected(error: unknown) {
   return error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500
     && error.status !== 408 && error.errorInfo.code !== RUNTIME_ERROR_CODES.OutcomeUnknown;
+}
+
+// A scoped detail can be missing even when the thread itself remains readable.
+export function isDetailUnavailable(error: unknown) {
+  return isAccessDenied(error) || (error instanceof ApiClientError && error.status === 404);
+}
+
+export function isThreadRevoked(error: unknown) {
+  return isAccessDenied(error) || isThreadNotFound(error);
 }
 
 export function isThreadNotFound(error: unknown) {
@@ -130,4 +144,9 @@ export function formatThreadFailure({ kind, code, detail, params }: ThreadFailur
   const reason = resolveErrorCodeKey(code, params);
   const translated = reason ? t(reason, { replace: params }) : detail;
   return translated ? t("withCodeReason", { action, code, reason: translated }) : t("withCode", { action, code });
+}
+
+
+export function isWorkspaceUnavailable(error: unknown) {
+  return error instanceof ApiClientError && error.errorInfo.code === RUNTIME_ERROR_CODES.WorktreeUnavailable;
 }

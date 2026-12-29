@@ -1,10 +1,14 @@
+import { isAccessDenied } from "@/api/member-access";
+import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
+import { groupRuns } from "./stream-merge";
 import type {
-  BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
+  JobControl, BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
-  InterruptDelegationBody,
+  InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
 } from "@workloom/contracts";
-import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
+import { api, apiQuery, ApiClientError, recheckThreadAccess } from "@/api/orpc-client.ts";
+import { measureSend, type SendClick } from "@/api/send-measurement";
 
 export function wireSelection({ instanceId, model, options }: ModelSelection) {
   return { instanceId, model, ...(options && { options: [...options] }) };
@@ -12,6 +16,7 @@ export function wireSelection({ instanceId, model, options }: ModelSelection) {
 
 export interface FollowUpCommand {
   commandId: string;
+  retryOfInputId?: string;
   prompt: string;
   selection: ModelSelection;
   policy: RequestedPolicy;
@@ -19,12 +24,62 @@ export interface FollowUpCommand {
   references?: NonNullable<LaunchThreadBody["references"]>;
   executionMentions?: readonly ExecutionMentionRef[];
   promptFragments?: readonly PromptFragment[];
-  deliverableRef?: string;
   attachments: AttachmentRef[];
 }
 
 export const HISTORY_PAGE = 24;
+const deniedReaders = new Set<(threadId: string, error: unknown) => void>();
+export function onHistoryDenied(listener: (threadId: string, error: unknown) => void) {
+  deniedReaders.add(listener);
+  return () => { deniedReaders.delete(listener); };
+}
+
+function reportReadDenied(threadId: string, signal: AbortSignal, error: unknown) {
+  if (!signal.aborted) for (const listener of deniedReaders) listener(threadId, error);
+}
+
+export class ThreadAccessRecheckError extends Error {
+  constructor(cause: unknown) { super("Could not recheck thread access", { cause }); }
+}
+
+// The body can outlive its grant in transit. Check the same local cursor before publishing it.
+export async function checkedHistory<T extends { throughSeq: number }>(threadId: string, signal: AbortSignal, result: Promise<T> | T) {
+  let checkingAccess = false;
+  try {
+    const page = result instanceof Promise ? await result : result;
+    signal.throwIfAborted();
+    checkingAccess = true;
+    await recheckThreadAccess(threadId, page.throughSeq, signal);
+    signal.throwIfAborted();
+    return page;
+  } catch (error) {
+    if (isThreadRevoked(error)) reportReadDenied(threadId, signal, error);
+    else if (checkingAccess && !signal.aborted) throw new ThreadAccessRecheckError(error);
+    throw error;
+  }
+}
+
 export const threads = {
+  jobs: (threadId: string, signal: AbortSignal) => api.threads.jobs({ params: { threadId } }, { signal }),
+  controlJob: (threadId: string, body: JobControl) => api.threads.controlJob({ params: { threadId }, body }),
+  async insights(body: ConversationInsightsQuery, signal: AbortSignal) {
+    try {
+      return await api.runDetails.insights({ body }, { signal });
+    } catch (error) {
+      // A project mismatch is also a 404 here; only an explicit denial revokes the thread view.
+      if (isAccessDenied(error)) reportReadDenied(body.threadId, signal, error);
+      if (isDetailUnavailable(error)) return "unavailable" as const;
+      throw error;
+    }
+  },
+  async runDetails(body: RunDetailsQuery, signal: AbortSignal) {
+    try {
+      return await api.runDetails.query({ body }, { signal });
+    } catch (error) {
+      if (isDetailUnavailable(error)) return "unavailable" as const;
+      throw error;
+    }
+  },
   async boardSource(threadId: string, body: BoardSourceQuery, signal: AbortSignal) {
     try {
       return await api.threads.boardSource({ params: { threadId }, body }, { signal });
@@ -34,6 +89,8 @@ export const threads = {
     }
   },
   board: (threadId: string, signal: AbortSignal) => api.threads.board({ params: { threadId } }, { signal }),
+  respondProposal: (threadId: string, blockId: string, body: ProposalResponseBody) =>
+    api.threads.respondProposal({ params: { threadId, blockId }, body }),
   delegations: (threadId: string, signal: AbortSignal) =>
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
   members: (threadId: string, signal: AbortSignal) =>
@@ -46,26 +103,32 @@ export const threads = {
     api.threads.cancelDelegation({ params: { threadId, delegationId } }),
   interruptDelegation: (threadId: string, delegationId: string, body: InterruptDelegationBody) =>
     api.threads.interruptDelegation({ params: { threadId, delegationId }, body }),
-  followUp: (threadId: string, body: FollowUpBody) => api.threads.sendFollowUp({ params: { threadId }, body }),
-  reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
-    api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
-  launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
-    body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
-  }),
-  snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) =>
-    api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
-      ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
+  followUp: (threadId: string, body: FollowUpBody, click?: SendClick) =>
+    measureSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
+  referencePreview: (threadId: string, sourceId: string, signal: AbortSignal) =>
+    api.threads.reference({ params: { threadId }, query: { sourceId, preview: "true" } }, { signal }),
+  reference: (threadId: string, sourceId: string, signal: AbortSignal, inputId?: string) =>
+    api.threads.reference({ params: { threadId }, query: { sourceId, ...(inputId && { inputId }) } }, { signal }),
+  launch: ({ selection, ...body }: LaunchThreadBody, click?: SendClick) =>
+    measureSend(body.threadId, body.commandId, click, options => api.threads.launch({
+      body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
+    }, options)),
+  snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) => {
+    const result = api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
+      ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal });
+    return includeHistory ? checkedHistory(id, signal, result) : result;
+  },
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (threadId: string, { selection, executionMentions, promptFragments, deliverableRef, ...body }: FollowUpCommand, intent?: "retry") =>
-    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
+  send: (threadId: string, { selection, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry", click?: SendClick) =>
+    measureSend(threadId, body.commandId, click, options => api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
       ...body,
       ...(promptFragments?.length && { promptFragments: [...promptFragments] }),
       ...(executionMentions?.length && { executionMentions: [...executionMentions] }),
-      ...(deliverableRef !== undefined && { deliverableRef }),
       selection: wireSelection(selection),
-    } }),
+    } }, options)),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
-  resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
+  resumeThread: (threadId: string, commandId: string, expectedTarget: ResumeTarget) =>
+    api.threads.resumeThread({ params: { threadId }, body: { commandId, expectedTarget } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
   bind: (id: string, body: ThreadBinding) =>
     api.threads.setBinding({ params: { threadId: id }, body }),
@@ -80,11 +143,27 @@ export const threads = {
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),
 };
 
+export async function readTurnProcess(threadId: string, runId: string, offset: number, signal: AbortSignal) {
+  const result = await threads.snapshot(threadId, signal, true, { offset, limit: 1, details: true });
+  if (result.runs[0]?.id !== runId || result.history?.some(entry => entry.status === "unavailable")) {
+    throw new Error("Turn history unavailable");
+  }
+  const group = groupRuns(result);
+  return {
+    tools: [...group.toolsByRun.get(runId)?.values() ?? []],
+    toolEntries: [...group.toolEntriesByRun.get(runId)?.values() ?? []],
+    reasons: [...group.reasoningsByRun.get(runId)?.values() ?? []],
+  };
+}
+
 export const presetsApi = {
+  configure: api.presets.configure,
   getCatalog: (projectId: string | null, signal?: AbortSignal) =>
     api.presets.getCatalog({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   getPreset: (presetId: string, projectId: string | null, signal: AbortSignal) =>
     api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "preset", presetId } }, { signal }),
+  listCrews: (projectId: string | null, signal: AbortSignal) =>
+    api.presets.listCrews({ query: projectId ? { projectId } : {} }, { signal }),
   getCrew: (crewId: string, projectId: string | null, signal?: AbortSignal) =>
     api.presets.getCrew({ params: { crewId }, query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   savePreset: (body: SaveAgentPresetBody) => api.presets.savePreset({
@@ -112,13 +191,16 @@ export const presetsApi = {
   deleteCrew: (crewId: string) => api.presets.deleteCrew({ params: { crewId } }),
 };
 
-export const projectsQuery = () => apiQuery.projects.list.queryOptions();
+export const projectsQuery = (projectListStarted?: () => () => void) =>
+  apiQuery.projects.list.queryOptions(projectListStarted ? { context: { projectListStarted } } : {});
 export const slotsQuery = (projectId: string) => apiQuery.projects.listWorktreeSlots.queryOptions({ input: { params: { projectId } } });
 
 export const projectCommands = {
   browseDirectories: (path?: string) => api.filesystem.browseDirectories({ query: path ? { path } : {} }),
   register: (body: { name: string; workspaceRoot: string }) => api.projects.register({ body }),
   create: (body: { name: string; parentDir: string; initGit: boolean }) => api.projects.create({ body }),
+  relocate: (projectId: string, expectedRoot: string, workspaceRoot: string) =>
+    api.projects.update({ params: { projectId }, body: { expectedRoot, workspaceRoot } }),
   rename: (projectId: string, name: string) => api.projects.update({ params: { projectId }, body: { name } }),
   archive: (projectId: string) => api.projects.archive({ params: { projectId } }),
   restore: (projectId: string) => api.projects.restore({ params: { projectId } }),

@@ -1,3 +1,6 @@
+import { saveUnconfirmed, useExitPart } from "./configuration-exit";
+import { UnconfirmedSave } from "./unconfirmed-save";
+import type { AssistantRenderer } from "./configuration-assistant";
 import {
   saveCrewBodySchema,
   type AgentPresetSummary,
@@ -23,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { CrewMemberRow } from "./crew-member-row";
 import { FormField } from "@/components/ui/form-field";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { formatApiFailure } from "@/features/thread/thread-failure";
@@ -37,6 +41,9 @@ export interface CrewEditorDraftSnapshot {
 }
 
 export interface CrewEditorViewProps {
+  readonly catalogConfirmed?: boolean;
+  readonly onRetryCatalog?: (() => void) | undefined;
+  readonly renderAssistant?: AssistantRenderer;
   readonly mode: "create" | "edit";
   readonly editingCrew?: CrewSummary | undefined;
   readonly crewDetail?: CrewDetail | undefined;
@@ -59,9 +66,11 @@ export interface CrewEditorViewProps {
 }
 
 export function CrewEditorView({
+  catalogConfirmed = true, onRetryCatalog,
   mode,
   editingCrew,
   crewDetail,
+  renderAssistant,
   restoredDraft,
   onLoadCrew,
   presets,
@@ -132,10 +141,11 @@ export function CrewEditorView({
   }, [crewDetail, editingCrewId, loadError, onLoadCrew, tErr]);
 
   const presetById = useMemo(() => new Map(presets.map(p => [p.id, p])), [presets]);
-  const missingIds = useMemo(
+  const unresolvedIds = useMemo(
     () => selectedIds.filter(id => !presetById.has(id)),
     [presetById, selectedIds],
   );
+  const missingIds = catalogConfirmed ? unresolvedIds : [];
   const validPresets = useMemo(
     () => selectedIds.map(id => presetById.get(id)).filter((p): p is AgentPresetSummary => Boolean(p)),
     [presetById, selectedIds],
@@ -154,6 +164,14 @@ export function CrewEditorView({
     [validPresets],
   );
   const effectiveProjectId = forcedProjectId ?? projectId;
+  const [unknown, setUnknown] = useState<SaveCrewBody>();
+  const initialProject = mode === "edit" ? editingCrew?.projectId :
+    presets.find(p => initialPresetIds.includes(p.id) && p.projectId != null)?.projectId;
+  useExitPart("form", {
+    name, saving, unknown: !!unknown,
+    dirty: name !== (editingCrew?.name ?? "") || description !== (editingCrew?.description ?? "") ||
+      effectiveProjectId !== (initialProject ?? null) || JSON.stringify(selectedIds) !== JSON.stringify(initialPresetIds),
+  });
 
   const activeProjectName = useMemo(
     () => projects.find(p => p.id === (effectiveProjectId ?? activeProjectId))?.name ?? effectiveProjectId ?? activeProjectId ?? "",
@@ -210,7 +228,7 @@ export function CrewEditorView({
   }
 
   async function submitSave() {
-    if (validPresets.length === 0 || missingIds.length > 0) return;
+    if (unknown || saving || !catalogConfirmed || validPresets.length === 0 || unresolvedIds.length > 0) return;
     setSaveError(undefined);
     const body: SaveCrewBody = {
       ...(mode === "edit" && editingCrewId ? { id: editingCrewId } : {}),
@@ -229,6 +247,11 @@ export function CrewEditorView({
       const saved = await onSaveCrew(parsed.data);
       onSaved(saved);
     } catch (error) {
+      if (saveUnconfirmed(error)) {
+        setUnknown(parsed.data);
+        bodyRef.current?.scrollTo(0, 0);
+        return;
+      }
       setSaveError(error instanceof Error ? formatApiFailure(error, tErr) : tErr("reconnect"));
     } finally {
       setSaving(false);
@@ -277,7 +300,7 @@ export function CrewEditorView({
           )}
         </div>
 
-        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
+        <footer className="workspace-pane flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
           <Button
             ref={cancelDeleteRef}
             id="crew-delete-cancel-btn"
@@ -308,11 +331,12 @@ export function CrewEditorView({
     );
   }
 
-  const canSubmit = !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
+  const canSubmit = !unknown && catalogConfirmed && !saving && !needsDetail && Boolean(name.trim()) && validPresets.length > 0 && missingIds.length === 0;
 
-  return (
+  const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-xs">
+        {unknown && <UnconfirmedSave body={unknown} scope={activeProjectId} projects={projects} />}
         {needsDetail && (
           <output className="flex items-center gap-2 rounded-md border border-hairline bg-canvas px-3 py-3 text-secondary">
             <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
@@ -335,6 +359,15 @@ export function CrewEditorView({
         {saveError && (
           <Banner tone="danger" role="alert">
             <span className="text-xs break-words">{saveError}</span>
+          </Banner>
+        )}
+
+        {!catalogConfirmed && (
+          <Banner tone="amber" role="alert">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>{t("crewEditorUnconfirmedPresets")}</span>
+              {onRetryCatalog && <Button size="xs" variant="outline" onClick={onRetryCatalog}>{t("crewCatalogRetry")}</Button>}
+            </div>
           </Banner>
         )}
 
@@ -365,7 +398,7 @@ export function CrewEditorView({
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField
             id="crew-editor-name"
-            label={mode === "create" ? t("crewSaveAsName") : t("crewEditorName")}
+            label={t("presetFieldName")}
             placeholder={t("crewSaveAsNamePlaceholder")}
             value={name}
             onValueChange={setName}
@@ -388,22 +421,24 @@ export function CrewEditorView({
           </p>
         )}
 
-        <FormField
-          id="crew-editor-desc"
-          label={t("crewSaveAsDesc")}
-          placeholder={t("crewSaveAsDescPlaceholder")}
-          value={description}
-          onValueChange={setDescription}
-        />
+        <label className="grid gap-1.5 text-xs font-medium text-secondary">
+          {t("crewSaveAsDesc")}
+          <textarea id="crew-editor-desc" rows={2} placeholder={t("crewSaveAsDescPlaceholder")}
+            className="field-sizing-content min-h-16 resize-y rounded-md border border-hairline bg-canvas px-2.5 py-2 text-sm text-primary placeholder:text-muted focus:border-strong"
+            value={description} onChange={event => setDescription(event.target.value)} />
+        </label>
 
-        <section aria-label={t("crewEditorMembersHeading")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <h3 className="text-[11px] font-medium text-muted">{t("crewEditorMembersHeading")}</h3>
-            <span className="text-[11px] text-secondary">
-              {t("crewEditorMembersCount", { count: validPresets.length })}
-            </span>
+        <section aria-label={t("pickerMembers")} className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold">{t("pickerMembers")}</h3>
+            <output className="mr-auto text-xs text-secondary">
+              {t("crewSelection", { selected: validPresets.length, total: presets.length })}
+            </output>
+            {!unknown && onCreatePresetForMissing && <Button disabled={saving} variant="ghost" size="sm"
+              onClick={() => onCreatePresetForMissing(captureDraft(), "")}>
+              <Plus className="size-4" aria-hidden="true" />{t("inputNewPreset")}
+            </Button>}
           </div>
-
           {missingIds.length > 0 && (
             <div className="space-y-1.5">
               {missingIds.map(id => {
@@ -439,7 +474,7 @@ export function CrewEditorView({
                     </div>
 
                     {isReplacing && (
-                      <div className="space-y-2 rounded-md border border-hairline bg-surface p-2.5 text-primary">
+                      <div className="workspace-inline-picker space-y-2 rounded-md border border-hairline bg-surface p-2.5 text-primary">
                         <p className="text-[11px] text-secondary">{t("crewEditorReplaceHeading")}</p>
                         {replacementCandidates.length === 0 ? (
                           <p className="text-[11px] text-secondary">{t("crewEditorReplaceEmpty")}</p>
@@ -461,7 +496,7 @@ export function CrewEditorView({
                             ))}
                           </div>
                         )}
-                        {onCreatePresetForMissing && (
+                        {!unknown && onCreatePresetForMissing && (
                           <div className="pt-0.5">
                             <Button
                               size="xs"
@@ -482,68 +517,27 @@ export function CrewEditorView({
             </div>
           )}
 
-          {validPresets.length === 0 ? (
-            <p className="rounded-md border border-dashed border-hairline px-3 py-2.5 text-center text-[11px] text-secondary">
-              {t("crewEditorEmptyMembers")}
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {validPresets.map(preset => (
-                <Badge key={preset.id} tone={preset.available ? "neutral" : "amber"}>
-                  <span className="inline-flex max-w-[240px] items-center gap-1 py-0.5" title={preset.name}>
-                    <Sparkles className="size-3 shrink-0" aria-hidden="true" />
-                    <span data-i18n-preserve className="truncate">{preset.name}</span>
-                    <button
-                      type="button"
-                      aria-label={t("crewEditorRemoveMember", { name: preset.name })}
-                      disabled={saving}
-                      onClick={() => removeMember(preset.id)}
-                      className="inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded hover:text-primary disabled:opacity-45"
-                    >
-                      <X className="size-3" aria-hidden="true" />
-                    </button>
-                  </span>
-                </Badge>
-              ))}
-            </div>
-          )}
+          <div>
+            {presets.map(preset => {
+              const checked = selectedIds.includes(preset.id);
+              return <CrewMemberRow key={preset.id} name={preset.name} checked={checked}
+                description={preset.available ? preset.description : preset.unavailableReason}
+                disabled={saving || (!checked && !preset.available)}
+                onChange={() => checked ? removeMember(preset.id) : addMember(preset.id)} />;
+            })}
+          </div>
         </section>
-
-        <section aria-label={t("crewEditorAddPresetHeading")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
-          <h3 className="text-[11px] font-medium text-muted">{t("crewEditorAddPresetHeading")}</h3>
-          {availableToAdd.length === 0 ? (
-            <p className="text-[11px] text-secondary">{t("teamEmptyExtraPresets")}</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {availableToAdd.map(preset => {
-                const pillTitle = !preset.available
-                  ? `${preset.name}${preset.unavailableReason ? ` · ${preset.unavailableReason}` : ""}`
-                  : `${preset.name}${preset.description ? ` · ${preset.description}` : ""}`;
-                return (
-                  <Button
-                    key={preset.id}
-                    size="xs"
-                    variant="outline"
-                    disabled={saving || !preset.available}
-                    title={pillTitle}
-                    onClick={() => addMember(preset.id)}
-                    className="max-w-full"
-                  >
-                    <Plus className="size-3 shrink-0" aria-hidden="true" />
-                    <span data-i18n-preserve className="max-w-44 truncate">{preset.name}</span>
-                  </Button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <p className="text-[11px] text-muted">{t("crewEditorSaveNote")}</p>
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
+      <footer className="workspace-pane flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          {mode === "edit" && editingCrewId && onDeleteCrew && (
+          <output className="text-xs text-secondary">
+            {unknown || needsDetail || !catalogConfirmed || missingIds.length || saving ? t("pickerNote")
+              : !name.trim() ? t("crewNameNeeded")
+              : !validPresets.length ? t(mode === "edit" ? "crewEditorEmptyMembers" : "crewMemberNeeded")
+              : t("pickerNote")}
+          </output>
+          {!unknown && mode === "edit" && editingCrewId && onDeleteCrew && (
             <Button
               id="crew-delete-btn"
               size="sm"
@@ -574,4 +568,9 @@ export function CrewEditorView({
       </footer>
     </div>
   );
+  return renderAssistant ? renderAssistant(editor, { name, description, selectedIds }, patch => {
+    if (patch.name !== undefined) setName(patch.name);
+    if (patch.description !== undefined) setDescription(patch.description);
+    if (patch.selectedIds) setEditedIds(patch.selectedIds);
+  }) : editor;
 }

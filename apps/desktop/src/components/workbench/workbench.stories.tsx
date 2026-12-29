@@ -2,7 +2,7 @@ import { i18n } from "@/i18n/start";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { StoryWorkspace } from "@/stories/workbench/story-workspace";
-import { providersByState } from "@/stories/workbench/story-data";
+import { project, providersByState } from "@/stories/workbench/story-data";
 import { storyTransport, type Scene } from "@/stories/workbench/story-transport";
 
 const meta = {
@@ -33,7 +33,7 @@ export const SettledDrawer: Story = { play: async () => {
 export const SearchNoResults: Story = { play: async () => {
   const ui = await showSidebar(); await userEvent.type(ui.getByRole("searchbox"), "找不到的会话"); await ui.findByText(i18n.t("noMatches"));
 } };
-export const EmptySidebar: Story = { parameters: { scene: "draft" }, play: async () => { const ui = await showSidebar(); await ui.findByText(i18n.t("noThreads")); } };
+export const EmptySidebar: Story = { parameters: { scene: "draft" }, play: async () => { const ui = await showSidebar(); await ui.findByRole("button", { name: i18n.t("newInProject", { project: project.name }) }); } };
 export const SidebarCollapsed: Story = { play: async ({ canvas }) => {
   const toggle = await canvas.findByRole("button", { name: i18n.t("sidebar") });
   if (toggle.getAttribute("aria-expanded") === "false") await userEvent.click(toggle);
@@ -45,7 +45,7 @@ export const InspectorOpen: Story = {
   args: { path: "/?threadId=refund" }, parameters: { scene: "conversation", inspectorFile: true },
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "退款规则文件" }));
-    await canvas.findByRole("tab", { name: "refund.md", selected: true });
+    await canvas.findByRole("button", { name: "refund.md", pressed: true });
     await canvas.findByText("预览中的退款说明");
   },
 };

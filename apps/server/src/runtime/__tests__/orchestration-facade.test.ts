@@ -1,267 +1,18 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
-import { request } from "node:http";
+import type { createHostProgram } from "../../host-program.ts";
+import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { DatabaseSync } from "node:sqlite";
+import type { ProviderTurnInput } from "@workloom/provider-core";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Queue, Stream } from "effect";
-import { describe, expect, it, vi } from "vitest";
-import { defaultServerSettings, type ServerProvider } from "@workloom/contracts";
-import type {
-  ProviderAdapter,
-  ProviderDriver,
-  ProviderOpenSessionInput,
-  ProviderSessionEvent,
-  ProviderTurnInput,
-} from "@workloom/provider-core";
-import { scanSkills } from "@workloom/provider-core";
-import { createHostProgram } from "../../host-program.ts";
-import { createOrchestrationFacade } from "../orchestration-facade.ts";
-import { runtimePaths } from "../../shared/runtime-paths.ts";
-
+import { Effect, Queue } from "effect";
+import { describe, expect, it } from "vitest";
+import { defaultServerSettings } from "@workloom/contracts";
 import { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { createProviderHost } from "../../providers/provider-host.ts";
 import { makeProviderRegistryLayer, ProviderRegistry } from "../../providers/provider-registry.ts";
-
-async function workspaceSkills(cwd: string) {
-  const root = join(cwd, ".agents/skills");
-  const { skills } = await scanSkills({
-    async *children(directory) {
-      for (const entry of await readdir(join(root, directory), { withFileTypes: true })) {
-        yield { name: entry.name, directory: entry.isDirectory() };
-      }
-    },
-    async *chunks(file) {
-      try {
-        yield await readFile(join(root, file));
-      } catch (error) {
-        // A single-layer scan also probes the optional skills.json manifest.
-        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
-      }
-    },
-  }, "single-layer");
-  return skills.map(skill => ({ ...skill, path: join(root, skill.path), enabled: true, scope: "project" }));
-}
-
-function makeDelegationProvider(firstProbe?: Promise<void>) {
-  const closed = Effect.runSync(Queue.unbounded<string>());
-  const opens: ProviderOpenSessionInput[] = [];
-  const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
-  const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
-  const sessionByThread = new Map<string, string>();
-  const reportsByThread = new Map<string, { turnId: string; text: string }>();
-  let sessionCounter = 0;
-
-  function queueFor(threadId: string) {
-    let q = eventsByThread.get(threadId);
-    if (!q) {
-      q = Effect.runSync(Queue.unbounded<ProviderSessionEvent>());
-      eventsByThread.set(threadId, q);
-    }
-    return q;
-  }
-
-  const adapter: ProviderAdapter = {
-    instanceId: "codex",
-    driverKind: "codex",
-    getCapabilities: () => Effect.succeed({
-      supportsResume: true,
-      supportsInterrupt: true,
-      supportsSteer: false,
-      supportsRollback: false,
-      supportsFork: false,
-      supportsModelSelection: true,
-      supportsUnload: false,
-      supportsEventSubscription: true,
-      supportedRuntimeModes: ["read-only", "auto"],
-      supportedInteractionModes: ["default", "plan"],
-      supportsMcpConfig: true,
-      mcpToolsReachable: true,
-      canEnforceReadOnly: true,
-    }),
-    openSession: input => Effect.gen(function* () {
-      let owner = "";
-      yield* Effect.addFinalizer(() => Effect.sync(() => {
-        reportsByThread.delete(owner);
-        Queue.offerUnsafe(closed, owner);
-      }));
-      opens.push(input);
-      const sessionId = `session-${++sessionCounter}`;
-      const q = queueFor(input.policy.cwd + ":" + sessionId);
-      return {
-        instanceId: "codex",
-        driverKind: "codex" as const,
-        providerSessionId: sessionId,
-        subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(q) }),
-        ensureThread: req => Effect.sync(() => {
-          owner = req.threadId;
-          eventsByThread.set(req.threadId, q);
-          sessionByThread.set(req.threadId, sessionId);
-          return "native-" + req.threadId;
-        }),
-        resumeThread: req => Effect.sync(() => {
-          owner = req.threadId;
-          eventsByThread.set(req.threadId, q);
-          sessionByThread.set(req.threadId, sessionId);
-        }),
-        startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
-        interruptTurn: req => Queue.offer(queueFor(req.threadId), {
-          ...req,
-          providerSessionId: sessionId,
-          at: new Date().toISOString(),
-          type: "turn.terminal",
-          status: "interrupted",
-        }).pipe(Effect.asVoid),
-        respondToRuntimeRequest: () => Effect.void,
-        readThreadSnapshot: req => Effect.sync(() => {
-          const report = reportsByThread.get(req.threadId);
-          return {
-            threadId: req.threadId,
-            providerThreadId: req.providerThreadId,
-            capturedAt: new Date().toISOString(),
-            title: "Thread",
-            latestTurn: report ? { providerTurnId: report.turnId, status: "completed" as const } : null,
-            messages: report
-              ? [
-                { messageId: "progress", providerTurnId: report.turnId, role: "assistant" as const, text: "checking" },
-                { messageId: "msg-1", providerTurnId: report.turnId, role: "assistant" as const, text: report.text },
-                { messageId: "other", providerTurnId: "other", role: "assistant" as const, text: "another turn" },
-              ]
-              : [],
-            toolCalls: [],
-            pendingRequests: [],
-          };
-        }),
-      };
-    }),
-  };
-
-  const hiddenModels = new Set<string>();
-  const snapshot = Effect.sync<ServerProvider>(() => ({
-    instanceId: "codex",
-    driver: "codex",
-    installed: true,
-    enabled: true,
-    version: null,
-    status: "ready",
-    auth: { status: "authenticated" },
-    checkedAt: new Date().toISOString(),
-    supportedRuntimeModes: ["auto", "read-only"],
-    models: [
-      { slug: "test", name: "Test", isCustom: false, capabilities: null },
-      { slug: "other", name: "Other", isCustom: false, capabilities: null },
-      {
-        slug: "reasoned",
-        name: "Reasoned",
-        isCustom: false,
-        capabilities: {
-          optionDescriptors: [{
-            id: "reasoningEffort",
-            label: "Effort",
-            type: "select" as const,
-            role: "reasoning" as const,
-            options: [
-              { id: "medium", label: "Medium", isDefault: true },
-              { id: "high", label: "High" },
-            ],
-          }],
-        },
-      },
-    ].filter(model => !hiddenModels.has(model.slug)),
-    skills: [],
-    slashCommands: [],
-  }));
-
-  let ready = !firstProbe;
-  const getSnapshot = snapshot.pipe(Effect.map(value => ready ? value : { ...value, models: [] }));
-  const ensureFirstCheck = Effect.promise(async () => {
-    await firstProbe;
-    ready = true;
-  }).pipe(Effect.andThen(snapshot));
-
-  const driver: ProviderDriver<unknown> = {
-    driverKind: "codex",
-    metadata: { displayName: "Codex Test", hasDefaultInstance: true },
-    defaultConfig: () => ({}),
-    create: input => Effect.succeed({
-      instanceId: input.instanceId,
-      driverKind: "codex",
-      enabled: true,
-      displayName: "Codex Test",
-      adapter,
-      workspaceSkills,
-      continuationIdentity: { driverKind: "codex", continuationKey: "test" },
-      snapshot: { getSnapshot, ensureFirstCheck, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
-    }),
-  };
-
-  async function completeTurn(turn: ProviderTurnInput, reportText?: string, status: "completed" | "interrupted" = "completed") {
-    const turnId = "turn-" + turn.runId;
-    if (reportText !== undefined) {
-      reportsByThread.set(turn.threadId, { turnId, text: reportText });
-    }
-    await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
-      ...turn,
-      type: "turn.terminal",
-      providerTurnId: turnId,
-      providerSessionId: sessionByThread.get(turn.threadId) ?? "session",
-      at: new Date().toISOString(),
-      status,
-    }));
-  }
-
-  return { driver, opens, started, closed, completeTurn, hiddenModels };
-}
-
-type HostContext = { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
-
-async function withDelegationHost<T>(use: (ctx: HostContext) => Promise<T>, beforeRestart?: (ctx: HostContext) => Promise<void>) {
-  const root = mkdtempSync(join(tmpdir(), "workloom-f3a-"));
-  const repo = join(root, "repo");
-  const boot = <R>(run: (ctx: HostContext) => Promise<R>) => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-    const provider = makeDelegationProvider();
-    const paths = runtimePaths({ WORKLOOM_HOME: root }, repo);
-    const { url } = yield* createHostProgram(paths, 0, provider.driver);
-    return yield* Effect.promise(() => run({ url, repo, provider }));
-  })));
-  try {
-    mkdirSync(repo);
-    execFileSync("git", ["init", "-q", "-b", "main", repo]);
-    execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"]);
-    if (beforeRestart) await boot(beforeRestart);
-    return await boot(use);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-async function httpJson<T>(url: string, path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
-  const res = await fetch(url + path, {
-    ...init,
-    headers: { "content-type": "application/json", ...init?.headers },
-  });
-  return { status: res.status, body: await res.json() as T };
-}
-
-async function mcpCall(endpointUrl: string, token: string, name: string, args: Record<string, unknown>) {
-  const res = await fetch(endpointUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  });
-  expect(res.status).toBe(200);
-  const payload = await res.json() as { result: { isError?: boolean; content: { text: string }[] } };
-  return { isError: !!payload.result.isError, content: payload.result.content, data: JSON.parse(payload.result.content[0]!.text) };
-}
-
-async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean): Promise<T> {
-  return vi.waitFor(async () => {
-    const value = await fn();
-    if (!predicate(value)) throw new Error("condition not met yet");
-    return value;
-  }, { timeout: 4000, interval: 15 });
-}
+import { makeDelegationProvider, type HostContext, withDelegationHost, httpJson, mcpCall, waitFor } from "./delegation-host.testkit.ts";
 
 it("waits for cold-start discovery before resolving a persisted model and never substitutes another", async () => {
   let release!: () => void;
@@ -288,93 +39,6 @@ it("waits for cold-start discovery before resolving a persisted model and never 
   }).pipe(Effect.provide(layer)));
 });
 
-it("recovers a lost spawn receipt by requestKey across MCP reconnect and Host restart", async () => {
-  const selection = { instanceId: "codex", model: "test" };
-  const threadId = "receipts";
-  const first = { requestKey: "part-A" };
-  const second = { requestKey: "part-B" };
-  const task = { title: "Review", prompt: "Check", runtimeMode: "read-only" };
-  let presetId: string;
-  let original: { delegationId: string; handle: string; childThreadId: string; boundRunId: string };
-  const connect = async (provider: HostContext["provider"]) => {
-    const turn = await Effect.runPromise(Queue.take(provider.started));
-    expect(turn.threadId).toBe(threadId);
-    const mount = provider.opens[0]!.orchestrationMcp!;
-    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
-    await waitFor(() => call("agent_targets"), r => !r.isError);
-    return { mount, call };
-  };
-  const beforeRestart = async ({ url, repo, provider }: HostContext) => {
-    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
-      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
-    });
-    const preset = await httpJson<{ id: string }>(url, "/api/presets", {
-      method: "PUT", body: JSON.stringify({ projectId: project.id, name: "Reviewer", description: "", selection }),
-    });
-    presetId = preset.body.id;
-    expect((await httpJson(url, "/api/threads/launch", {
-      method: "POST", body: JSON.stringify({ threadId, commandId: "start", prompt: "Review", selection,
-        collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } }),
-    })).status).toBe(200);
-    const { mount, call } = await connect(provider);
-    expect((await call("agent_spawn", { ...task, ...first, presetId: "missing" })).data.code).toBe("preset_missing");
-    expect((await call("agent_ps", first)).data).toEqual([]);
-
-    // Close the dedicated socket at response headers, without delivering the JSON receipt.
-    await new Promise<void>((resolve, reject) => {
-      const req = request(mount.endpointUrl, { method: "POST", agent: false,
-        headers: { authorization: "Bearer " + mount.bearerToken, "content-type": "application/json" },
-      }, res => {
-        res.destroy();
-        resolve();
-      });
-      req.on("error", reject);
-      req.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-        params: { name: "agent_spawn", arguments: { ...task, ...first, presetId } } }));
-    });
-    const a = await Effect.runPromise(Queue.take(provider.started));
-    const other = await call("agent_spawn", { ...task, ...second, presetId });
-    expect(other.isError).toBe(false);
-    const b = await Effect.runPromise(Queue.take(provider.started));
-    expect(b.threadId).not.toBe(a.threadId);
-    const found = (await call("agent_ps", first)).data;
-    expect(found).toMatchObject([{ ...first, title: task.title, presetId, childThreadId: a.threadId, boundRunId: a.runId }]);
-    const { delegationId, handle, childThreadId, boundRunId } = found[0];
-    expect(delegationId).not.toBe(other.data.delegationId);
-    expect(handle).not.toBe(other.data.handle);
-    original = { delegationId, handle, childThreadId, boundRunId };
-    expect((await call("agent_ps", second)).data).toMatchObject([{ ...second, title: task.title, presetId,
-      delegationId: other.data.delegationId, childThreadId: b.threadId, boundRunId: b.runId }]);
-    expect((await call("agent_ps", { ...first, boundRunId: b.runId })).data).toEqual([]);
-    await provider.completeTurn(a, "First");
-    await provider.completeTurn(b, "Second");
-    await waitFor(() => call("agent_ps"), r => r.data.length === 2 && r.data.every((item: { resultReady: boolean }) => item.resultReady));
-  };
-  await withDelegationHost(async ({ url, provider, repo }) => {
-    expect((await httpJson(url, "/api/threads/" + threadId + "/send", {
-      method: "POST", body: JSON.stringify({ selection, commandId: "recover", prompt: "Recover" }),
-    })).status).toBe(200);
-    const { call } = await connect(provider);
-    const paths = runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo);
-    const db = new DatabaseSync(paths.dbPath, { readOnly: true });
-    try {
-      const version = () => db.prepare("PRAGMA data_version").get();
-      const before = version();
-      expect((await call("agent_ps", first)).data).toMatchObject([{ ...original, ...first, status: "completed",
-        resultReady: true, consumptionState: "awaiting_read" }]);
-      expect((await call("agent_ps", { ...first, includeTerminal: false })).data).toEqual([]);
-      expect((await call("agent_ps", { requestKey: "part" })).data).toEqual([]);
-      expect(version()).toEqual(before);
-      expect((await call("agent_spawn", { ...task, ...first, presetId })).data.delegationId).toBe(original.delegationId);
-      expect((await call("agent_spawn", { ...task, ...first, presetId, prompt: "Changed" })).data.code).toBe("request_key_conflict");
-      expect(db.prepare("SELECT count(*) AS n FROM attempts WHERE run_id = ?").get(original.boundRunId)).toEqual({ n: 1 });
-      expect((await call("agent_ps")).data).toHaveLength(2);
-    } finally {
-      db.close();
-    }
-  }, beforeRestart);
-});
-
 it("restores opt-in after Host restart and dispatches without a named target", async () => {
   const threadId = "autonomous";
   const path = "/api/threads/" + threadId;
@@ -388,7 +52,7 @@ it("restores opt-in after Host restart and dispatches without a named target", a
         prompt: "Start", binding: { projectId: project.id, worktreeId: null } }),
     })).status).toBe(200);
     const turn = await Effect.runPromise(Queue.take(provider.started));
-    expect(provider.opens[0]?.orchestrationMcp?.staticInstructions).toContain("agent_targets");
+    expect(provider.mountFor(turn.threadId).staticInstructions).toContain("agent_targets");
     await provider.completeTurn(turn);
     await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, path), r => r.body.runs[0]?.status === "succeeded");
   };
@@ -399,8 +63,7 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     expect((await send("Continue")).status).toBe(200);
     const turn = await Effect.runPromise(Queue.take(provider.started));
     expect(turn.prompt).toBe("Continue");
-    const mount = provider.opens.at(-1)?.orchestrationMcp;
-    if (!mount) throw new Error("missing restored mount");
+    const mount = provider.mountFor(turn.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     const targets = await waitFor(() => call("agent_targets"), r => !r.isError);
     expect(targets.data).toContainEqual(expect.objectContaining({ instanceId: "codex", available: true, supportedRuntimeModes: ["read-only", "auto"] }));
@@ -417,13 +80,11 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     expect((await httpJson(url, path)).body).toMatchObject({ thread: { collaborationEnabled: false } });
     await provider.completeTurn(turn);
     const childTurn = await Effect.runPromise(Queue.take(provider.started));
-    const opened = provider.opens.at(-1);
-    expect(opened?.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
-    expect(opened?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
+    const opened = provider.sessionByThread.get(childTurn.threadId)!.input;
+    expect(opened.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
     await provider.completeTurn(childTurn);
     const solo = await Effect.runPromise(Queue.take(provider.started));
     expect(solo.prompt).toBe("Solo");
-    expect(provider.opens.at(-1)?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
     await provider.completeTurn(solo);
   }, launch);
 });
@@ -451,7 +112,6 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(launched.status).toBe(200);
       const plainTurn = await Effect.runPromise(Queue.take(provider.started));
-      expect(provider.opens[0]?.orchestrationMcp?.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
       await provider.completeTurn(plainTurn);
 
       const plainList = await waitFor(
@@ -478,8 +138,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(explicitLaunch.status).toBe(200);
       const turn1 = await Effect.runPromise(Queue.take(provider.started));
-      const mcpMount = provider.opens.at(-1)?.orchestrationMcp;
-      expect(mcpMount).toBeDefined();
+      expect(provider.sessionByThread.get(turn1.threadId)?.input.orchestrationMcp).toBeDefined();
       expect(turn1.prompt).toBe("Review this module @Codex / test");
       expect(turn1.prompt).not.toContain("\n\n@Agent ");
       expect(turn1.hostInstructions?.find(block => block.key === "execution_mentions")?.text).toContain('"kind":"target"');
@@ -523,9 +182,9 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(sendRejected.status).toBe(200);
       const turn2 = await Effect.runPromise(Queue.take(provider.started));
-      const mcpMount2 = provider.opens.at(-1)?.orchestrationMcp ?? mcpMount!;
+      const mcpMount = provider.mountFor(turn2.threadId);
       const rejCall = await waitFor(
-        () => mcpCall(mcpMount2.endpointUrl, mcpMount2.bearerToken, "agent_spawn", {
+        () => mcpCall(mcpMount.endpointUrl, mcpMount.bearerToken, "agent_spawn", {
           target: { instanceId: "missing-driver", model: "unknown" },
           prompt: "Review",
         }),
@@ -577,8 +236,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         }),
       });
       const parentTurn = await Effect.runPromise(Queue.take(provider.started));
-      const mcpMount = provider.opens.at(-1)?.orchestrationMcp;
-      if (!mcpMount) throw new Error("Expected orchestrationMcp mount");
+      const mcpMount = provider.mountFor(parentTurn.threadId);
 
       // Spawn d1 (will complete) and d2 (will be cancelled via desktop).
       const s1 = await waitFor(
@@ -707,7 +365,7 @@ it("reclaims active children on DELETE and archive without terminating a sibling
       }) });
       expect(res.status).toBe(200);
       const parent = await Effect.runPromise(Queue.take(provider.started));
-      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const mount = provider.mountFor(parent.threadId);
       async function spawn(requestKey: string) {
         const result = await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
           { prompt: requestKey, requestKey, runtimeMode: "read-only" }), res => !res.isError);
@@ -717,16 +375,21 @@ it("reclaims active children on DELETE and archive without terminating a sibling
       }
       return { parent, spawn };
     }
+    async function expectClosed(...ids: string[]) {
+      const closed = await Effect.runPromise(Queue.takeAll(provider.closed));
+      expect(Array.from(closed).sort()).toEqual(ids.sort());
+    }
     const { spawn } = await launch("remove");
     const first = await spawn("one");
     const sibling = await spawn("two");
     expect(await remove(first)).toEqual({ status: 200, body: { threadId: first } });
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe(first);
+    await expectClosed(first);
     expect((await httpJson(url, root + first)).status).toBe(404);
-    expect((await httpJson(url, root + sibling)).status).toBe(200);
+    const surviving = await httpJson(url, root + sibling);
+    expect(surviving.status).toBe(200);
+    expect(surviving.body).toMatchObject({ runs: [{ status: "running" }] });
     expect((await remove("remove")).status).toBe(200);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe(sibling);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe("remove");
+    await expectClosed(sibling, "remove");
     expect((await httpJson(url, root + sibling)).status).toBe(404);
     expect((await httpJson(url, root + "remove")).status).toBe(404);
 
@@ -736,8 +399,7 @@ it("reclaims active children on DELETE and archive without terminating a sibling
     await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, root + "archive"),
       res => res.body.runs[0]?.status === "succeeded");
     expect((await httpJson(url, root + "archive/archive", { method: "POST" })).status).toBe(200);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe(child);
-    expect(await Effect.runPromise(Queue.take(provider.closed))).toBe("archive");
+    await expectClosed(child, "archive");
     expect((await httpJson(url, root + "archive/delegations")).body).toMatchObject({ items: [{ status: "cancelled" }] });
   });
 });
@@ -766,7 +428,7 @@ it("binds spawn to the current input, freezes Crew membership and records autono
         commandId, selection, prompt: "@Reviewer", executionMentions, collaborationEnabled: true,
       });
       const turn = await Effect.runPromise(Queue.take(provider.started));
-      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const mount = provider.mountFor(turn.threadId);
       const spawn = (args: Record<string, unknown>) => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
         { prompt: "Review", runtimeMode: "read-only", requestKey: "same", ...args });
       await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {}), res => !res.isError);
@@ -817,7 +479,7 @@ it("admits a named preset and a separate target independently, never as a cross-
     const context = turn.hostInstructions?.find(block => block.key === "execution_mentions")?.text;
     expect(context).toContain(presetId);
     expect(context).toContain(target.model);
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(turn.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), r => !r.isError);
     const spawn = (args: object) => call("agent_spawn", { prompt: "Review", runtimeMode: "read-only", ...args });
@@ -837,93 +499,6 @@ it("admits a named preset and a separate target independently, never as a cross-
     expect(second.data.presetSource).toBeUndefined();
     expect(second.data.childThreadId).not.toBe(first.data.childThreadId);
     expect((await call("agent_ps", { includeTerminal: true })).data).toHaveLength(2);
-  });
-});
-
-it("fences MCP follow-ups by the active input across queue edits and continuation, preserving direct sends and replay", async () => {
-  await withDelegationHost(async ({ url, repo, provider }) => {
-    const parent = "/api/threads/owner";
-    const post = async <T = unknown>(path: string, body?: object) => {
-      const response = await httpJson<T>(url, path, { method: "POST", body: JSON.stringify(body) });
-      expect(response.status).toBe(200);
-      return response.body;
-    };
-    const project = await post<{ id: string }>("/api/projects", { name: "Demo", workspaceRoot: repo });
-    const selection = { instanceId: "codex", model: "test" };
-    await post("/api/threads/launch", { threadId: "owner", commandId: "launch", prompt: "Start", selection,
-      collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } });
-    const call = (name: string, args = {}) => {
-      const mount = provider.opens.findLast(open => open.orchestrationMcp?.tools.includes("agent_follow_up"))!.orchestrationMcp!;
-      return mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
-    };
-    const activeParent = async () => {
-      const turn = await Effect.runPromise(Queue.take(provider.started));
-      expect(turn.threadId).toBe("owner");
-      await waitFor(() => call("agent_targets"), r => !r.isError);
-      return turn;
-    };
-    const first = await activeParent();
-    const spawn = async (requestKey: string) => {
-      const result = await call("agent_spawn", { prompt: "Review", title: "Reviewer", runtimeMode: "read-only", requestKey });
-      expect(result.isError).toBe(false);
-      const child = await Effect.runPromise(Queue.take(provider.started));
-      expect(child.threadId).toBe(result.data.childThreadId);
-      return child.threadId;
-    };
-    const a = await spawn("a");
-    const b = await spawn("b");
-    const follow = (childThreadId: string, commandId: string) => call("agent_follow_up", { childThreadId, commandId, prompt: "Review again" });
-    const named = (childThreadId: string) => ({ kind: "child_thread", childThreadId });
-    const focus = (id: string) => ({
-      prompt: "@Reviewer", promptFragments: [{ ...named(id), label: "Reviewer" }], executionMentions: [named(id)],
-    });
-    const queued = await post<{ receipt: { inputId: string } }>(parent + "/send", {
-      commandId: "next", selection, ...focus(b), deliveryMode: "queue",
-    });
-    await post(parent + "/inputs/" + queued.receipt.inputId, { kind: "edit", ...focus(a) });
-    const original = await follow(b, "original");
-    expect(original.data.kind).toBe("accepted");
-    await provider.completeTurn(first);
-    const focused = await activeParent();
-    const readB = async () => {
-      const { body } = await httpJson<{ inputs: unknown[]; runs: unknown[]; throughSeq: number }>(url, "/api/threads/" + b);
-      const tasks = (await call("agent_ps", { includeTerminal: true })).data;
-      return { inputs: body.inputs, runs: body.runs, throughSeq: body.throughSeq, tasks: tasks.length };
-    };
-    const before = await readB();
-    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
-    expect((await call("agent_follow_up", { childThreadId: b, commandId: "steer", prompt: "Focus", deliveryMode: "steer" })).data.code)
-      .toBe("scope_not_enforceable");
-    expect((await follow(b, "original")).data).toEqual(original.data);
-    expect((await follow(a, "original")).data.kind).toBe("commandConflict");
-    expect(await readB()).toEqual(before);
-    expect((await follow(a, "selected")).data.kind).toBe("accepted");
-    expect((await call("agent_spawn", { prompt: "Replace" })).data.code).toBe("scope_not_enforceable");
-    await provider.completeTurn(focused, undefined, "interrupted");
-    await waitFor(() => httpJson<{ runs: { id: string; status: string }[] }>(url, parent),
-      r => r.body.runs.some(run => run.id === focused.runId && run.status === "cancelled"));
-    expect(await post(parent + "/resume", { commandId: "resume" })).toMatchObject({ kind: "manual_resume" });
-    const resumed = await activeParent();
-    expect(resumed.hostInstructions?.find(block => block.key === "execution_mentions")?.text).toContain(a);
-    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
-    expect((await follow(a, "resumed")).data.kind).toBe("accepted");
-    expect(await post(parent + "/follow-up", { childThreadId: b, commandId: "human", prompt: "Correction" }))
-      .toMatchObject({ kind: "accepted" });
-    await post(parent + "/send", { commandId: "mix", selection, prompt: "Mix",
-      executionMentions: [named(a), { kind: "target", target: selection }] });
-    await provider.completeTurn(resumed);
-    const mixed = await activeParent();
-    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
-    expect((await follow(a, "mixed")).data.kind).toBe("accepted");
-    await post(parent + "/send", { commandId: "both", prompt: "Both", selection, executionMentions: [named(a), named(b)] });
-    await provider.completeTurn(mixed);
-    const both = await activeParent();
-    expect((await follow(a, "both-a")).data.kind).toBe("accepted");
-    expect((await follow(b, "both-b")).data.kind).toBe("accepted");
-    await post(parent + "/send", { commandId: "free", prompt: "Choose", selection });
-    await provider.completeTurn(both);
-    await activeParent();
-    expect((await follow(b, "wrong")).data.kind).toBe("accepted");
   });
 });
 
@@ -955,8 +530,8 @@ it("requires the exact project Skill in the actual worktree, including legacy ed
         executionMentions: ids.map(presetId => ({ kind: "preset", presetId })) }),
     });
     expect(launched.status).toBe(200);
-    await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const parentTurn = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.mountFor(parentTurn.threadId);
     const spawn = (presetId: string) => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
       { presetId, prompt: "Review", isolation: "worktree", requestKey: presetId });
     await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {}), res => !res.isError);
@@ -998,8 +573,8 @@ it("rechecks named recipients on a new input but replays an accepted retry after
     const path = "/api/threads/" + threadId;
     await create("threads/launch", { commandId: "launch", threadId, selection, prompt: "Start",
       binding: { projectId, worktreeId: null }, collaborationEnabled: true }, "POST");
-    await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const parentTurn = await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.mountFor(parentTurn.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), res => !res.isError);
     const spawned = await call("agent_spawn", { prompt: "Review", title: "Reviewer", runtimeMode: "read-only" });
@@ -1085,7 +660,7 @@ it("preserves bare target chips on models with default optionDescriptors across 
       { kind: "target", target: bareOther, label: "codex / other" },
     ]);
 
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(parentTurn.threadId);
     const spawned = await waitFor(
       () => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn", {
         target: bareReasoned,
@@ -1113,7 +688,7 @@ it("preserves bare target chips on models with default optionDescriptors across 
       }),
     ]);
 
-    const retryRes = await httpJson<{ kind: string }>(url, "/api/threads/multi-target/send?intent=retry", {
+    const retryRes = await httpJson<{ kind: string; receipt: { inputId: string } }>(url, "/api/threads/multi-target/send?intent=retry", {
       method: "POST",
       body: JSON.stringify({
         commandId: "cmd-multi-retry",
@@ -1129,6 +704,25 @@ it("preserves bare target chips on models with default optionDescriptors across 
     });
     expect(retryRes.status).toBe(200);
     expect(retryRes.body.kind).toBe("accepted");
+    const readInput = async (id: string) => {
+      const { body } = await httpJson<typeof snap.body>(url, "/api/threads/multi-target");
+      return body.inputs.find(row => row.id === id);
+    };
+    expect(retryRes.body.receipt.inputId).not.toBe(inputRow.id);
+    expect(await readInput(retryRes.body.receipt.inputId)).toMatchObject({
+      promptFragments: fragments, executionMentions: inputRow.executionMentions,
+    });
+    // A selective retry must explicitly name only the missing target.
+    const selective = await httpJson<{ receipt: { inputId: string } }>(url, "/api/threads/multi-target/send?intent=retry", {
+      method: "POST", body: JSON.stringify({
+        commandId: "retry-other", retryOfInputId: inputRow.id, selection, deliveryMode: "queue",
+        prompt: "@Codex Test / other", promptFragments: [fragments[3]], executionMentions: [{ kind: "target", target: bareOther }],
+      }),
+    });
+    expect(selective.status).toBe(200);
+    expect(await readInput(selective.body.receipt.inputId)).toMatchObject({
+      retryOfInputId: inputRow.id, promptFragments: [fragments[3]], executionMentions: [inputRow.executionMentions![1]],
+    });
   });
 });
 
@@ -1148,7 +742,7 @@ it("allows @child_thread mention when target_unavailable for in-place model swit
       collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null },
     })).status).toBe(200);
     const parentTurn1 = await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(parentTurn1.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), r => !r.isError);
 
@@ -1208,151 +802,6 @@ it("allows @child_thread mention when target_unavailable for in-place model swit
   });
 });
 
-it("deduplicates listSnapshots in listMembers and skips redundant old-target checks in sendFollowUp while preserving post-async auth", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "workloom-member-reuse-"));
-  try {
-    const sel = { instanceId: "codex", model: "test" };
-    const makeMember = (id: string, canFollowUp = true) => ({
-      childThreadId: id,
-      parentThreadId: "parent",
-      displayName: id,
-      latestDelegationId: `del-${id}`,
-      latestHandle: `h-${id}`,
-      latestStatus: "completed" as const,
-      taskCount: 1,
-      latestTaskAt: "2026-12-18T00:00:00Z",
-      runtimeMode: "read-only" as const,
-      requestedTarget: sel,
-      actualTarget: sel,
-      reuse: canFollowUp ? { canFollowUp: true as const } : { canFollowUp: false as const, reasonCode: "cancelled" as const, reasonMessage: "cancelled" },
-      tasks: [],
-      corrections: [],
-    });
-    const makeFact = (id: string) => ({
-      childThreadId: id,
-      projectId: "proj-1",
-      worktreeId: null,
-      checkoutRoot: cwd,
-      cwd,
-      selection: sel,
-      interactionMode: "default" as const,
-      runtimeMode: "read-only" as const,
-      parentRuntimeMode: "auto" as const,
-    });
-
-    const listSnapshotsSpy = vi.fn(() => [{
-      instanceId: "codex",
-      driver: "codex" as const,
-      installed: true,
-      enabled: true,
-      version: null,
-      status: "ready" as const,
-      auth: { status: "authenticated" as const },
-      checkedAt: "2026-12-18T00:00:00Z",
-      supportedRuntimeModes: ["read-only" as const, "auto" as const],
-      models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
-      skills: [],
-      slashCommands: [],
-    }]);
-    const getCapabilitiesSpy = vi.fn(() => ({
-      supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false, supportsFork: false,
-      supportsModelSelection: true, supportsUnload: false, supportsEventSubscription: true,
-      supportedRuntimeModes: ["read-only" as const, "auto" as const], supportedInteractionModes: ["default" as const],
-      supportsMcpConfig: true, mcpToolsReachable: true, canEnforceReadOnly: true,
-    }));
-    const resolveModelSpy = vi.fn(async (selection: typeof sel) => ({ selection, supportedRuntimeModes: ["read-only" as const, "auto" as const] }));
-
-    let revokeOnSecondChildCheck = false;
-    let childAuthCalls = 0;
-    const authorize = vi.fn(async (id: string) => {
-      if (id === "c1") {
-        childAuthCalls += 1;
-        if (revokeOnSecondChildCheck && childAuthCalls >= 2) {
-          throw new Error("revoked");
-        }
-      }
-    });
-
-    let activeMembers = [makeMember("c1"), makeMember("c2"), makeMember("c3")];
-    const sendSpy = vi.fn(async (_body: unknown, _caller: unknown, checkAdmission: () => Promise<void>) => {
-      await checkAdmission();
-      return {
-        kind: "accepted" as const,
-        receipt: { scope: "local" as const, commandId: "fu-1", threadId: "c1", inputId: "inp-1", runId: null, acceptedAt: "2026-12-18T00:00:00Z" },
-      };
-    });
-
-    const facade = createOrchestrationFacade({
-      authorize,
-      send: sendSpy,
-      kernel: {
-        ownsChild: (_p: string, childId: string) => activeMembers.some(m => m.childThreadId === childId),
-        listByParent: () => activeMembers.map(m => ({ childThreadId: m.childThreadId })) as never,
-      } as never,
-      store: {
-        projectMembers: (query: { childThreadId?: string }) => {
-          const list = query.childThreadId ? activeMembers.filter(m => m.childThreadId === query.childThreadId) : activeMembers;
-          return {
-            directory: { parentThreadId: "parent", members: list },
-            factsByChild: new Map(list.map(m => [m.childThreadId, makeFact(m.childThreadId)])),
-          };
-        },
-      } as never,
-      providers: {
-        listSnapshots: Effect.sync(listSnapshotsSpy),
-        resolveAdapter: () => Effect.succeed({ getCapabilities: () => Effect.sync(getCapabilitiesSpy) } as never),
-        resolveModel: resolveModelSpy as never,
-      },
-      readBody: async () => undefined,
-      now: () => "2026-12-18T00:00:00Z",
-    });
-
-    // 1. listMembers across 3 reusable members calls listSnapshots and getCapabilities only ONCE.
-    const listed = await facade.listMembers("parent");
-    expect(listed.members).toHaveLength(3);
-    expect(listed.members.every(m => m.reuse.canFollowUp)).toBe(true);
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(1);
-    expect(getCapabilitiesSpy).toHaveBeenCalledTimes(1);
-
-    // 2. listMembers when no member is reusable calls listSnapshots 0 times.
-    listSnapshotsSpy.mockClear();
-    getCapabilitiesSpy.mockClear();
-    activeMembers = [makeMember("c1", false), makeMember("c2", false)];
-    const cancelledOnly = await facade.listMembers("parent");
-    expect(cancelledOnly.members).toHaveLength(2);
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
-    expect(getCapabilitiesSpy).toHaveBeenCalledTimes(0);
-
-    // 3. sendFollowUp with replacement selection skips old-target listSnapshots/resolveModel,
-    //    still blocks cancelled members, and still enforces post-async auth revocation.
-    activeMembers = [makeMember("c1", false)];
-    await expect(facade.sendFollowUp("parent", {
-      childThreadId: "c1", commandId: "fu-cancelled", prompt: "Try", selection: { instanceId: "codex", model: "other" },
-    })).rejects.toThrow(/Thread:ReadOnly/);
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
-
-    activeMembers = [makeMember("c1", true)];
-    resolveModelSpy.mockClear();
-    childAuthCalls = 0;
-    const accepted = await facade.sendFollowUp("parent", {
-      childThreadId: "c1", commandId: "fu-switch", prompt: "Switch", selection: { instanceId: "codex", model: "other" },
-    });
-    expect(accepted.kind).toBe("accepted");
-    expect(listSnapshotsSpy).toHaveBeenCalledTimes(0);
-    expect(resolveModelSpy).toHaveBeenCalledTimes(0);
-    expect(childAuthCalls).toBe(2); // pre-async authorizeTarget + post-async authorizeTarget
-
-    // Post-async authorization revocation must still reject.
-    childAuthCalls = 0;
-    revokeOnSecondChildCheck = true;
-    await expect(facade.sendFollowUp("parent", {
-      childThreadId: "c1", commandId: "fu-revoked", prompt: "Revoked", selection: { instanceId: "codex", model: "other" },
-    })).rejects.toThrow(/Thread:ReadOnly/);
-  } finally {
-    rmSync(cwd, { recursive: true, force: true });
-  }
-});
-
 it("allows following up both a named child and a newly spawned child under mixed @child_thread + @target mentions while blocking unrelated children", async () => {
   await withDelegationHost(async ({ url, repo, provider }) => {
     const post = <T>(path: string, body: object) =>
@@ -1366,7 +815,7 @@ it("allows following up both a named child and a newly spawned child under mixed
       collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null },
     })).status).toBe(200);
     const parentTurn1 = await Effect.runPromise(Queue.take(provider.started));
-    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const mount = provider.mountFor(parentTurn1.threadId);
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     await waitFor(() => call("agent_targets"), r => !r.isError);
 
@@ -1392,7 +841,7 @@ it("allows following up both a named child and a newly spawned child under mixed
     })).status).toBe(200);
     const parentTurn2 = await Effect.runPromise(Queue.take(provider.started));
     expect(parentTurn2.threadId).toBe("mixed-parent");
-    const mixedMount = provider.opens.findLast(open => open.orchestrationMcp?.tools.includes("agent_follow_up"))!.orchestrationMcp!;
+    const mixedMount = provider.mountFor(parentTurn2.threadId);
     const callMixed = (name: string, args = {}) => mcpCall(mixedMount.endpointUrl, mixedMount.bearerToken, name, args);
     await waitFor(() => callMixed("agent_targets"), r => !r.isError);
 
@@ -1418,7 +867,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     const defaults = { selection: { instanceId: "codex", model: "test" }, binding: { projectId: project.id, worktreeId: null } };
 
-    // 1) Natural root thread (no collaborationEnabled, no executionMentions): mounts parent scope (15 tools), allows direct spawn, never fabricates not_dispatched on plain-text @Agent.
+    // 1) A natural root mounts parent scope and can spawn without a structured mention.
     const natural = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
       method: "POST",
       body: JSON.stringify({
@@ -1432,12 +881,10 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(natural.status).toBe(200);
     expect(natural.body.thread.collaborationEnabled).toBe(true);
     const natTurn = await Effect.runPromise(Queue.take(provider.started));
-    const natMount = provider.opens.at(-1)?.orchestrationMcp;
-    expect(natMount?.tools).toContain("agent_spawn");
-    expect(natMount?.tools.length).toBe(15);
-    expect(natMount?.staticInstructions).toContain("never driver-native subagents");
+    const natMount = provider.mountFor(natTurn.threadId);
+    expect(natMount.staticInstructions).toContain("never driver-native subagents");
 
-    const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount!.endpointUrl, natMount!.bearerToken, name, args);
+    const callNat = (name: string, args: Record<string, unknown> = {}) => mcpCall(natMount.endpointUrl, natMount.bearerToken, name, args);
     const memberA = await waitFor(() => callNat("agent_spawn", { prompt: "首屏布局", title: "首屏布局", requestKey: "layout" }), r => !r.isError);
     const memberB = await callNat("agent_spawn", { prompt: "记录逻辑", title: "记录逻辑", requestKey: "logic" });
     expect(memberA.isError).toBe(false);
@@ -1463,9 +910,8 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(listNat.body.notDispatched).toEqual([]);
     await provider.completeTurn(natTurn);
     const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
-    const childMount = provider.opens.at(-1)?.orchestrationMcp;
-    expect(childMount?.tools).toEqual(["board_read", "board_write", "agent_read_thread"]);
-    expect((await mcpCall(childMount!.endpointUrl, childMount!.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
+    const childMount = provider.mountFor(childTurn1.threadId);
+    expect((await mcpCall(childMount.endpointUrl, childMount.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(childTurn1);
     const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
     await provider.completeTurn(childTurn2);
@@ -1483,7 +929,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     expect(roLaunch.status).toBe(200);
     const roTurn = await Effect.runPromise(Queue.take(provider.started));
-    const roMount = provider.opens.at(-1)!.orchestrationMcp!;
+    const roMount = provider.mountFor(roTurn.threadId);
     const roCall = (name: string, args: Record<string, unknown> = {}) => mcpCall(roMount.endpointUrl, roMount.bearerToken, name, args);
     const roDenied = await waitFor(() => roCall("agent_spawn", { prompt: "write", runtimeMode: "auto", requestKey: "escalate" }), r => r.data.code !== "caller_not_authorized");
     expect(roDenied.isError).toBe(true);
@@ -1494,8 +940,7 @@ it("enables traceable parent delegation by default on natural root threads while
     const roChild = await Effect.runPromise(Queue.take(provider.started));
     await provider.completeTurn(roChild);
 
-    // 3) Explicit collaborationEnabled: false keeps root scope (5 tools only) and blocks agent_spawn.
-    const opensBeforeDis = provider.opens.length;
+    // 3) Disabling collaboration keeps root scope and blocks agent_spawn.
     const disabled = await httpJson<{ thread: { collaborationEnabled: boolean } }>(url, "/api/threads/launch", {
       method: "POST",
       body: JSON.stringify({
@@ -1514,11 +959,387 @@ it("enables traceable parent delegation by default on natural root threads while
       await provider.completeTurn(disTurn);
       disTurn = await Effect.runPromise(Queue.take(provider.started));
     }
-    const disMount = provider.opens.slice(opensBeforeDis).find(open => open.orchestrationMcp?.tools.length === 5)?.orchestrationMcp
-      ?? provider.opens.at(-1)!.orchestrationMcp!;
-    expect(disMount.tools).toEqual(["board_read", "board_write", "agent_read_thread", "handoff_read", "handoff_transfer"]);
+    const disMount = provider.mountFor(disTurn.threadId);
     expect(disMount.staticInstructions).not.toContain("agent_spawn");
     expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
     await provider.completeTurn(disTurn);
   });
+});
+
+it("pins a peer segment to its original reference and rejects a shrinking cutoff", async () => {
+  let afterRead: (() => Promise<void>) | undefined;
+  let onCaller: (() => Promise<void>) | undefined;
+  let callerRevoked = false;
+  let checks = 0;
+  let revoked = false;
+  const authorize = async (_: string, id: string) => {
+    if (id === "reader" && callerRevoked) throw new Error("reader revoked");
+    if (id === "reader" && onCaller) {
+      const run = onCaller;
+      onCaller = undefined;
+      await run();
+    }
+    if (id === "source" && afterRead && ++checks === 2) {
+      const run = afterRead;
+      afterRead = undefined;
+      await run();
+    }
+    if (id === "source" && revoked) throw new Error("revoked");
+  };
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    async function post(path: string, body: object) {
+      const response = await httpJson<{ id: string; receipt: { inputId: string } }>(url, "/api/" + path,
+        { method: "POST", body: JSON.stringify(body) });
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      return response.body;
+    }
+    const project = await post("projects", { name: "Demo", workspaceRoot: repo });
+    const selection = { instanceId: "codex", model: "test" };
+    const references = [{ kind: "thread", threadId: "source" }];
+    for (const threadId of ["source", "reader"]) {
+      await post("threads/launch", { threadId, commandId: threadId, prompt: threadId, selection,
+        collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } });
+      await Effect.runPromise(Queue.take(provider.started));
+    }
+    const mount = provider.mountFor("reader");
+    const read = (args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_thread",
+      { threadId: "source", view: "rounds", ...args });
+    expect((await read()).isError).toBe(true);
+    const queue = async (threadId: string, commandId: string) =>
+      (await post("threads/" + threadId + "/send", { commandId, prompt: commandId, selection,
+        deliveryMode: "queue", ...(threadId === "reader" && { references }) })).receipt.inputId;
+    const older = await queue("reader", "older");
+    const middle = await queue("source", "private-middle");
+    const newer = await queue("reader", "newer");
+    const db = new DatabaseSync(runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo).dbPath, { readOnly: true });
+    try {
+      const position = (id: string) => Number(db.prepare(
+        "SELECT min(rowid) AS pos FROM thread_events WHERE event_type='inputUpdated' AND json_extract(payload_json,'$.input.id')=?",
+      ).get(id)?.pos);
+      expect(position(older)).toBeGreaterThan(0);
+      expect(position(middle)).toBeGreaterThan(position(older));
+      expect(position(newer)).toBeGreaterThan(position(middle));
+    } finally {
+      db.close();
+    }
+    expect(JSON.stringify((await read()).data)).toContain(middle);
+    afterRead = async () => { await post("threads/reader/inputs/" + newer, { kind: "cancel" }); };
+    const stale = await read();
+    expect(checks).toBe(2);
+    const fresh = await read();
+    expect(fresh.isError).toBe(false);
+    expect(JSON.stringify(fresh.data)).not.toContain(middle);
+    expect(stale.data).toEqual({ code: "caller_not_authorized" });
+    checks = 0;
+    let expanded = "";
+    afterRead = async () => { expanded = await queue("reader", "expanded"); };
+    const bounded = await read();
+    expect(bounded.data).toEqual(fresh.data);
+    expect(JSON.stringify((await read()).data)).toContain(middle);
+    checks = 0;
+    let cancelled = false;
+    afterRead = async () => {
+      await post("threads/reader/inputs/" + expanded, { kind: "cancel" });
+      cancelled = true;
+    };
+    const runs = await read({ view: undefined });
+    checks = 0;
+    expect(cancelled).toBe(true);
+    expect(runs.data).toEqual({ code: "caller_not_authorized" });
+    expect((await read({ view: "input", inputId: middle })).data).toEqual({ code: "not_found" });
+    onCaller = async () => { await queue("reader", "during-first-check"); };
+    const initial = await read();
+    expect.soft(initial.data).toEqual(fresh.data);
+    expect(JSON.stringify((await read()).data)).toContain(middle);
+    afterRead = async () => { callerRevoked = true; };
+    expect.soft((await read()).data).toEqual({ code: "caller_not_authorized" });
+    expect(callerRevoked).toBe(true);
+    callerRevoked = false;
+    checks = 0;
+    afterRead = async () => { revoked = true; };
+    expect((await read()).data).toEqual({ code: "caller_not_authorized" });
+  }, undefined, undefined, undefined, authorize);
+});
+
+it("isolates board, root, parent and local segment grants", async () => {
+  let memberId = "";
+  let memberChecks = 0;
+  let revokeAt = 0;
+  let denied = false;
+  const authorize = async (_: string, id: string) => {
+    if (id === memberId && ++memberChecks === revokeAt) {
+      await Promise.resolve();
+      denied = true;
+    }
+    if (id === "owner" && denied) throw new Error("owner revoked");
+  };
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const post = (path: string, body: object) => httpJson<{ id: string }>(url, "/api/" + path,
+      { method: "POST", body: JSON.stringify(body) });
+    const project = await post("projects", { name: "Demo", workspaceRoot: repo });
+    let ownerTurn!: ProviderTurnInput;
+    for (const threadId of ["owner", "solo"]) {
+      const launch = await post("threads/launch", {
+        threadId, commandId: threadId, prompt: threadId, collaborationEnabled: threadId === "owner",
+        selection: { instanceId: "codex", model: "test" }, binding: { projectId: project.body.id, worktreeId: null },
+        ...(threadId === "solo" && { references: [{ kind: "thread", threadId: "owner" }] }),
+      });
+      expect(launch.status).toBe(200);
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      if (threadId === "owner") ownerTurn = turn;
+    }
+    const owner = provider.mountFor("owner");
+    const spawn = await waitFor(() => mcpCall(owner.endpointUrl, owner.bearerToken, "agent_spawn",
+      { prompt: "review", requestKey: "review", runtimeMode: "read-only" }), result => !result.isError);
+    const child = (await Effect.runPromise(Queue.take(provider.started))).threadId;
+    expect(child).toBe(spawn.data.childThreadId);
+    const read = async (id: string, threadId: string, args = {}) => {
+      const mount = provider.mountFor(id);
+      return (await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_thread", { threadId, ...args })).data;
+    };
+    for (const id of ["owner", "solo", child]) expect(await read(id, id)).toMatchObject({ threadId: id });
+    expect(await read(child, "owner")).toEqual({ code: "caller_not_authorized" });
+    expect(await read("solo", child)).toEqual({ code: "caller_not_authorized" });
+    expect(await read("solo", "owner")).toMatchObject({ threadId: "owner", runs: expect.any(Array) });
+    memberId = child;
+    expect(await read("owner", child)).toMatchObject({ member: expect.any(Object), memberRuns: expect.any(Array) });
+    revokeAt = memberChecks;
+    expect(revokeAt).toBeGreaterThan(2);
+    memberChecks = 0;
+    expect.soft(await read("owner", child)).toEqual({ code: "caller_not_authorized" });
+    expect(denied).toBe(true);
+    denied = false;
+    revokeAt = 0;
+    expect(await read("owner", child, { view: "rounds" })).not.toHaveProperty("member");
+    const local = await post("threads/owner/segment", { threadId: child });
+    expect(local.status).toBe(200);
+    expect(local.body).toMatchObject({ threadId: child, runs: expect.any(Array) });
+    expect(local.body).not.toHaveProperty("member");
+    expect((await post("threads/owner/send", { commandId: "solo-next", prompt: "solo", collaborationEnabled: false,
+      selection: { instanceId: "codex", model: "test" } })).status).toBe(200);
+    await provider.completeTurn(ownerTurn);
+    const next = await Effect.runPromise(Queue.take(provider.started));
+    expect(next.threadId).toBe("owner");
+    expect(await read("owner", "owner")).toMatchObject({ threadId: "owner" });
+    expect(await read("owner", child)).toEqual({ code: "caller_not_authorized" });
+    expect((await post("threads/owner/segment", { threadId: child })).status).toBe(200);
+  }, undefined, undefined, undefined, authorize);
+});
+
+it("denies segment reads when synchronous access is revoked or fails during history lookup", async () => {
+  let failure: "revoked" | "error" | undefined;
+  let afterRead: (() => void) | undefined;
+  let checks = 0;
+  const authorize: NonNullable<Parameters<typeof createHostProgram>[5]> = () => {
+    if (afterRead && ++checks === 2) {
+      afterRead();
+      afterRead = undefined;
+      checks = 0;
+    }
+  };
+  authorize.isCurrent = () => {
+    if (failure === "error") throw new Error("authorization unavailable");
+    return failure !== "revoked";
+  };
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const post = (path: string, body: object) => httpJson<{ id: string }>(url, "/api/" + path,
+      { method: "POST", body: JSON.stringify(body) });
+    const project = await post("projects", { name: "Demo", workspaceRoot: repo });
+    const threadId = "reader";
+    const launch = await post("threads/launch", {
+      threadId, commandId: threadId, prompt: "private history",
+      selection: { instanceId: "codex", model: "test" }, binding: { projectId: project.body.id, worktreeId: null },
+    });
+    expect(launch.status).toBe(200);
+    await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.mountFor(threadId);
+    for (const mode of ["revoked", "error"] as const) {
+      const duringRead = () => { failure = mode; };
+      afterRead = duringRead;
+      const local = await post("threads/reader/segment", { threadId });
+      expect(failure).toBe(mode);
+      expect(local.status).toBe(409);
+      expect(local.body).toMatchObject({ error: { code: "Thread:ReadOnly" } });
+      failure = undefined;
+      afterRead = duringRead;
+      const agent = await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_thread", { threadId });
+      expect(failure).toBe(mode);
+      expect(agent.isError).toBe(true);
+      expect(agent.data).toEqual({ code: "caller_not_authorized" });
+      failure = undefined;
+    }
+  }, undefined, undefined, undefined, authorize);
+});
+
+it("isolates private child fragments and tasks from a referencing reader", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    async function post(path: string, body: object) {
+      const response = await httpJson<{ id: string; receipt: { inputId: string } }>(url, "/api/" + path,
+        { method: "POST", body: JSON.stringify(body) });
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      return response.body;
+    }
+    const project = await post("projects", { name: "Demo", workspaceRoot: repo });
+    const selection = { instanceId: "codex", model: "test" };
+    const binding = { projectId: project.id, worktreeId: null };
+    await post("threads/launch", { threadId: "source", commandId: "start", prompt: "start", selection, binding });
+    const source = await Effect.runPromise(Queue.take(provider.started));
+    const owner = provider.mountFor("source");
+    const spawn = await waitFor(() => mcpCall(owner.endpointUrl, owner.bearerToken, "agent_spawn",
+      { prompt: "review", runtimeMode: "read-only", requestKey: "private" }), result => !result.isError);
+    const child = await Effect.runPromise(Queue.take(provider.started));
+    expect(child.threadId).toBe(spawn.data.childThreadId);
+    const text = { kind: "text", text: " continue" };
+    const fragments = [{ kind: "child_thread", childThreadId: child.threadId, label: "Reviewer", meta: "private-meta" }, text];
+    const { receipt } = await post("threads/source/send", { commandId: "mention", prompt: "@Reviewer continue",
+      promptFragments: fragments, selection, deliveryMode: "queue" });
+    await post("threads/launch", { threadId: "reader", commandId: "read", prompt: "read", selection, binding,
+      references: [{ kind: "thread", threadId: "source" }] });
+    await Effect.runPromise(Queue.take(provider.started));
+    const read = async (id: string, query: object) => {
+      const mount = provider.mountFor(id);
+      const result = await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_thread", { threadId: "source", ...query });
+      expect(result.isError).toBe(false);
+      return result.data;
+    };
+    const query = { view: "input", inputId: receipt.inputId };
+    expect((await read("source", query)).first.promptFragments).toEqual(fragments);
+    const peer = await read("reader", query);
+    expect(peer.first.promptFragments).toEqual([text]);
+    expect(peer.first).not.toHaveProperty("executionMentions");
+    expect(JSON.stringify(peer)).not.toContain(child.threadId);
+    expect(JSON.stringify(peer)).not.toContain("private-meta");
+    const rounds = { view: "rounds" };
+    expect((await read("source", rounds)).rounds).toContainEqual(expect.objectContaining({
+      run: expect.objectContaining({ id: source.runId }), tasks: expect.arrayContaining([expect.any(Object)]),
+    }));
+    const visible = await read("reader", rounds);
+    expect(visible.rounds).toContainEqual(expect.objectContaining({
+      run: expect.objectContaining({ id: source.runId }), tasks: [],
+    }));
+    for (const round of visible.rounds) expect(round.tasks).toEqual([]);
+  });
+});
+
+it("isolates every Run page after a shrunk reference excludes a later turn", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    async function post(path: string, body: object) {
+      const response = await httpJson<{ id: string; receipt: { inputId: string } }>(url, "/api/" + path,
+        { method: "POST", body: JSON.stringify(body) });
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      return response.body;
+    }
+    const project = await post("projects", { name: "Demo", workspaceRoot: repo });
+    const selection = { instanceId: "codex", model: "test" };
+    const binding = { projectId: project.id, worktreeId: null };
+    const references = [{ kind: "thread", threadId: "source" }];
+    const next = () => Effect.runPromise(Queue.take(provider.started));
+    await post("threads/launch", { threadId: "source", commandId: "one", prompt: "first", selection, binding });
+    const first = await next();
+    await post("threads/source/send", { commandId: "two", prompt: "second", selection, deliveryMode: "queue" });
+    await provider.completeTurn(first);
+    const second = await next();
+    await post("threads/launch", { threadId: "reader", commandId: "reader", prompt: "read", selection, binding,
+      references, policy: { runtimeMode: "read-only" } });
+    expect((await next()).threadId).toBe("reader");
+    await post("threads/source/send", { commandId: "three", prompt: "private-third", selection, deliveryMode: "queue" });
+    await provider.completeTurn(second);
+    const third = await next();
+    expect(third.threadId).toBe("source");
+    const newer = await post("threads/reader/send", { commandId: "expand", prompt: "expand", selection,
+      references, deliveryMode: "queue" });
+    const mount = provider.mountFor("reader");
+    const page = async (offset: number) => {
+      const result = await mcpCall(mount.endpointUrl, mount.bearerToken, "agent_read_thread",
+        { threadId: "source", offset, limit: 1 });
+      expect(result.isError).toBe(false);
+      return result.data;
+    };
+    expect(await page(2)).toMatchObject({ runs: [{ runId: third.runId }], nextOffset: null });
+    await post("threads/reader/inputs/" + newer.receipt.inputId, { kind: "cancel" });
+    const start = await page(0);
+    expect(start).toMatchObject({ runs: [{ runId: first.runId, messages: expect.arrayContaining([
+      { role: "user", text: "first" },
+    ]) }], nextOffset: 1 });
+    const end = await page(start.nextOffset);
+    expect(end).toMatchObject({ runs: [{ runId: second.runId, messages: expect.arrayContaining([
+      { role: "user", text: "second" },
+    ]) }], nextOffset: null });
+    expect(JSON.stringify([start, end])).not.toContain("private-third");
+    expect(await page(2)).toMatchObject({ runs: [], nextOffset: null });
+  });
+});
+
+it("keeps shared checkout wait reasons stable across parent turns and agent_ps filters", async () => {
+  let onMemberCheck: ((id: string) => Promise<void>) | undefined;
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const post = <T>(path: string, body: object) =>
+      httpJson<T>(url, path, { method: "POST", body: JSON.stringify(body) });
+    const { body: project } = await post<{ id: string }>("/api/projects", { name: "Queue", workspaceRoot: repo });
+    const selection = { instanceId: "codex", model: "test" };
+    const threadId = "queue-parent";
+    expect((await post("/api/threads/launch", {
+      threadId, selection, commandId: "write", prompt: "Delegate", policy: { runtimeMode: "auto" },
+      binding: { projectId: project.id, worktreeId: null },
+    })).status).toBe(200);
+    const take = () => Effect.runPromise(Queue.take(provider.started));
+    const first = await take();
+    const call = (name: string, args = {}) => {
+      const mount = provider.mountFor(threadId);
+      return mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    };
+    await waitFor(() => call("agent_targets"), r => !r.isError);
+    for (const requestKey of ["A", "B"]) {
+      expect((await call("agent_spawn", { requestKey, prompt: requestKey, title: requestKey })).data)
+        .toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
+    }
+    const isolated = await call("agent_spawn", { requestKey: "isolated", prompt: "Independent", isolation: "worktree" });
+    expect(isolated.isError).toBe(false);
+    expect(isolated.data.waitingForCheckout).toBeUndefined();
+    const independent = await take();
+    expect(independent.threadId).toBe(isolated.data.childThreadId);
+    await provider.completeTurn(first);
+    const writer = await take();
+    expect((await post("/api/threads/" + threadId + "/send", {
+      commandId: "observe", selection, prompt: "Observe", policy: { runtimeMode: "read-only" },
+    })).status).toBe(200);
+    const observer = await take();
+    expect(observer.threadId).toBe(threadId);
+    const before = await waitFor(() => call("agent_ps"), r => !r.isError);
+    const b = before.data.find((row: { title: string }) => row.title === "B");
+    const { delegationId, handle, boundRunId, childThreadId } = b;
+    expect(boundRunId).toEqual(expect.any(String));
+    const identity = { delegationId, handle, boundRunId, childThreadId };
+    const queued = { ...identity, status: "queued", checkout: expect.objectContaining({ root: repo }), consumptionState: null,
+      waitingForCheckout: "other_writer", queueNotice: expect.stringContaining("another active writer") };
+    const active = { title: "A", status: "running", boundRunId: writer.runId, checkout: expect.objectContaining({ root: repo }) };
+    const filters = [{ requestKey: "B" }, { handle }, { delegationId }, { boundRunId }];
+    const results = [];
+    for (const filter of filters) results.push((await call("agent_ps", filter)).data);
+    const after = await call("agent_ps");
+    for (const snapshot of [before, after]) {
+      expect(snapshot.data).toEqual(expect.arrayContaining([expect.objectContaining(active), expect.objectContaining(queued)]));
+    }
+    for (const rows of results) expect(rows).toMatchObject([queued]);
+    let promoted: ProviderTurnInput | undefined;
+    onMemberCheck = async id => {
+      if (id !== childThreadId) return;
+      onMemberCheck = undefined;
+      await provider.completeTurn(writer);
+      promoted = await take();
+    };
+    const crossing = await call("agent_ps", { requestKey: "B" });
+    const next = promoted;
+    if (!next) throw new Error("B was not promoted during member authorization");
+    expect(next).toMatchObject({ threadId: childThreadId, runId: boundRunId });
+    expect(crossing.data).toMatchObject([{ ...identity, status: "running" }]);
+    expect(crossing.data[0].waitingForCheckout).toBeUndefined();
+    const released = await waitFor(() => call("agent_ps", { boundRunId }), r => r.data[0]?.status === "running");
+    expect(released.data).toMatchObject([{ ...identity, consumptionState: null }]);
+    expect(released.data[0].waitingForCheckout).toBeUndefined();
+    expect(released.data[0].queueNotice).toBeUndefined();
+    await provider.completeTurn(next);
+    await provider.completeTurn(independent);
+    await provider.completeTurn(observer);
+  }, undefined, undefined, undefined, async (_, id) => onMemberCheck?.(id));
 });

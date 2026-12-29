@@ -13,14 +13,16 @@ export function settingsShape(text: z.ZodString, directory: z.ZodString) {
   const flag = z.boolean().exactOptional();
   const workbench = z.object({
     localePreference: z.enum(["system", "zh-Hans", "en"]), theme: z.enum(["dark", "light"]),
+    crewRouting: z.enum(["free", "prefer", "only"]).exactOptional(),
     followUpBehavior: z.enum(["steer", "queue"]), collapseLongReplies: z.boolean(),
     sidebarProjectSort: z.enum(["pinned_recent", "recent", "name"]), sidebarRunningGroup: z.boolean(),
   });
   const preferences = z.object({ defaultModelSelection: model, favoriteModels: z.array(text), hiddenModels: z.array(text) });
-  const overrides = z.object({ defaultModelSelection: model.exactOptional(), defaultThreadEnvMode: envMode.exactOptional(), defaultRuntimeMode: runtime.nullable().exactOptional() });
+  const defaultCrewId = text.nullable().exactOptional();
+  const overrides = z.object({ defaultCrewId, defaultModelSelection: model.exactOptional(), defaultThreadEnvMode: envMode.exactOptional(), defaultRuntimeMode: runtime.nullable().exactOptional() });
   return z.object({
     schemaVersion: z.literal(1), workbench, continueThreadsAfterRestart: z.boolean(),
-    worktreesDirectory: directory.max(4096).regex(/^[^\x00\r\n]*$/), defaultModelSelection: model,
+    worktreesDirectory: directory.max(4096).regex(/^[^\x00\r\n]*$/), defaultModelSelection: model, defaultCrewId,
     defaultRuntimeMode: runtime, defaultThreadEnvMode: envMode, newWorktreesStartFromOrigin: z.boolean(),
     defaultProjectScripts: z.array(z.object({ id: text, name: text, command: text, runOnWorktreeCreate: z.boolean(), runOnSettle: flag, stopOnSettle: flag, async: flag, previewUrl: text.exactOptional(), autoOpenPreview: flag })),
     providerInstances: z.record(slug, z.object({ driver: slug, displayName: text.exactOptional(), accentColor: text.exactOptional(), enabled: flag, config: z.unknown().exactOptional(),
@@ -35,7 +37,7 @@ export function settingsShape(text: z.ZodString, directory: z.ZodString) {
 // Keep legacy disk normalization outside the JSON transport.
 export const serverSettingsSchema = settingsShape(z.string().trim().min(1), z.string().trim());
 export const defaultServerSettings = {
-  schemaVersion: 1, workbench: { localePreference: "system", theme: "dark", followUpBehavior: "steer", collapseLongReplies: false, sidebarProjectSort: "pinned_recent", sidebarRunningGroup: true },
+  schemaVersion: 1, workbench: { crewRouting: "prefer", localePreference: "system", theme: "dark", followUpBehavior: "steer", collapseLongReplies: false, sidebarProjectSort: "pinned_recent", sidebarRunningGroup: true },
   continueThreadsAfterRestart: false, worktreesDirectory: "", defaultModelSelection: null, defaultRuntimeMode: DEFAULT_RUNTIME_MODE,
   defaultThreadEnvMode: null, newWorktreesStartFromOrigin: true, defaultProjectScripts: [], providerInstances: {}, textGenerators: {}, secretProviders: {},
   providerModelPreferences: {}, projectOverrides: {}, automaticGitFetchInterval: 30000, providerHealthRefreshInterval: 300000,

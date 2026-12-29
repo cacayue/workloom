@@ -1,3 +1,4 @@
+import { SettingsSelect } from "@/components/ui/settings-control-rows";
 import { useTranslation } from "react-i18next";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -27,13 +28,18 @@ import {
   type RunDiffSummary,
 } from "@/lib/diff-tree";
 import { DiffFileHeader } from "./diff-file-header";
+import { diffDirectories } from "./diff-directories";
 import { MiniTree } from "./diff-mini-tree";
 import { DiffFileBody } from "./diff-file-body";
+import { DiffStatusBars } from "./diff-status-bars";
 
 const EMPTY_FILES: readonly DiffFileStat[] = [];
 
 export interface DiffTabViewProps {
   readonly allowTurn?: boolean;
+  readonly threadId?: string | undefined;
+  readonly runId?: string | undefined;
+  readonly switchTurn?: { readonly label: string; readonly onSwitch: () => void } | undefined;
   readonly scope: DiffScope;
   readonly viewMode: DiffViewMode;
   readonly summaryStatus: "loading" | "ready" | "error" | "not_git";
@@ -53,6 +59,9 @@ export interface DiffTabViewProps {
 
 export function DiffTabView({
   scope, allowTurn = true,
+  threadId,
+  runId,
+  switchTurn,
   viewMode,
   summaryStatus,
   summary,
@@ -69,10 +78,16 @@ export function DiffTabView({
   onCopyPath,
 }: DiffTabViewProps) {
   const { t } = useTranslation("workbench");
+  const turnScope = scope === "turn";
+  const Picker = turnScope ? SettingsSelect : Select;
+  const [single, setSingle] = useState(false);
+  const [wrap, setWrap] = useState(false);
+  const [numbers, setNumbers] = useState(true);
+  const [query, setQuery] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(narrowHint);
   useLayoutEffect(() => {
-    const panel = panelRef.current;
+    const panel = panelRef.current?.closest<HTMLElement>("#thread-inspector-panel") ?? panelRef.current;
     if (!panel) return;
     const measure = () => setNarrow(panel.clientWidth < 560);
     measure();
@@ -86,10 +101,14 @@ export function DiffTabView({
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [collapsedAt, setCollapsedAt] = useState<ReadonlyMap<string, number>>(() => new Map());
   const handledRevealRef = useRef<number>(0);
+  const patchViewport = useRef<HTMLDivElement>(null);
+  const pendingReveal = useRef<string | null>(null);
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const files = summary?.files ?? EMPTY_FILES;
-  const tree = useMemo(() => buildTurnDiffTree(files), [files]);
+  const directories = useMemo(() => diffDirectories(files), [files]);
+  const activePath = selectedPath ?? files[0]?.path;
+  const tree = useMemo(() => buildTurnDiffTree(files.filter(file => file.path.toLowerCase().includes(query.toLowerCase()))), [files, query]);
   useEffect(() => {
     if (!onRequestPatch) return;
     const observer = new IntersectionObserver(entries => {
@@ -100,16 +119,41 @@ export function DiffTabView({
     });
     for (const el of sectionRefs.current.values()) if (el.dataset.patchPath) observer.observe(el);
     return () => observer.disconnect();
-  }, [files, collapsedAt, onRequestPatch, revealRequestId, focusPath]);
+  }, [files, collapsedAt, onRequestPatch, revealRequestId, focusPath, single, activePath]);
   const effectiveViewMode: DiffViewMode = narrow ? "unified" : viewMode;
+
+  // A collapsed file at the end cannot scroll past the old bottom. Follow only
+  // this selection until its patch has laid out, never a later manual scroll.
+  useLayoutEffect(() => {
+    if (!selectedPath || summaryStatus !== "ready") return;
+    const section = sectionRefs.current.get(selectedPath);
+    if (!section) return;
+    pendingReveal.current = selectedPath;
+    const cancel = () => { pendingReveal.current = null; };
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"];
+    for (const event of events) window.addEventListener(event, cancel, true);
+    return () => {
+      cancel();
+      for (const event of events) window.removeEventListener(event, cancel, true);
+    };
+  }, [selectedPath, picked, revealRequestId, summaryStatus, threadId, scope, runId]);
+
+  useLayoutEffect(() => {
+    const path = pendingReveal.current;
+    if (!path) return;
+    const section = sectionRefs.current.get(path);
+    const viewport = patchViewport.current;
+    if (!section || !viewport || !section.dataset.patchPath) return;
+    viewport.scrollTop += section.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    const status = patches[path]?.status;
+    if (status === "ready" || status === "error") pendingReveal.current = null;
+  }, [patches, picked, selectedPath, revealRequestId, summaryStatus, threadId, scope, runId]);
 
   useEffect(() => {
     if (!focusPath || revealRequestId <= handledRevealRef.current) return;
-    if (summaryStatus !== "ready" || !files.some(f => f.path === focusPath)) return;
-
+    if (summaryStatus !== "ready" || !files.some(file => file.path === focusPath)) return;
     handledRevealRef.current = revealRequestId;
     onRequestPatch?.(focusPath);
-    sectionRefs.current.get(focusPath)?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, [focusPath, revealRequestId, summaryStatus, files, onRequestPatch]);
 
   const isSectionCollapsed = (path: string) => {
@@ -155,14 +199,18 @@ export function DiffTabView({
       return next;
     });
     onRequestPatch?.(path);
-    sectionRefs.current.get(path)?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
 
   return (
-    <div ref={panelRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-2.5">
+    <div ref={panelRef} className="workspace-clear flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+      <div className="workspace-clear flex h-9 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <fieldset
+          {turnScope ? <>
+            <Button size="sm" aria-pressed={single} onClick={() => setSingle(!single)}>{single ? t("diffAllFiles") : t("diffSingleFile")}</Button>
+            <Button size="sm" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>{t("diffWrap")}</Button>
+            <Button size="sm" aria-pressed={numbers} onClick={() => setNumbers(!numbers)}>{t("diffNumbers")}</Button>
+            <Button size="sm" onClick={() => document.fullscreenElement ? void document.exitFullscreen() : void panelRef.current?.requestFullscreen()}>{t("diffFocus")}</Button>
+          </> : <fieldset
             aria-label={t("diffScope")}
             className="inline-flex items-center rounded-sm border border-hairline bg-canvas p-0.5"
           >
@@ -180,7 +228,7 @@ export function DiffTabView({
                 {t(({ turn: "diffTurn", working: "diffWorking", branch: "diffBranch" } as const)[item])}
               </button>
             ))}
-          </fieldset>
+          </fieldset>}
 
           {!narrow && summary && summaryStatus === "ready" && (
             <span className="hidden items-center gap-1.5 font-mono text-[11px] tabular-nums sm:inline-flex">
@@ -210,7 +258,7 @@ export function DiffTabView({
           )}
 
           {!narrow && (
-            <fieldset
+          <fieldset
               aria-label={t("diffLayout")}
               className="inline-flex items-center rounded-sm border border-hairline bg-canvas p-0.5"
             >
@@ -263,10 +311,11 @@ export function DiffTabView({
         </div>
       </div>
 
+      <DiffStatusBars turnScope={turnScope} summaryStatus={summaryStatus} summary={summary} switchTurn={switchTurn} />
       {narrow && summaryStatus === "ready" && files.length > 0 && (
         <div className="shrink-0 border-b border-hairline px-2.5 py-1">
-          <Select size="sm" aria-label={t("diffTree")} placeholder={t("diffTree")}
-            value={selectedPath ?? ""} onValueChange={revealFile}
+          <Picker size="sm" aria-label={t("diffTree")} placeholder={t("diffTree")}
+            value={(turnScope ? activePath : selectedPath) ?? ""} onValueChange={revealFile}
             options={files.map(file => ({ value: file.path, label: file.path.split("/").at(-1), description: file.path, preserveI18n: true }))} />
         </div>
       )}
@@ -306,7 +355,7 @@ export function DiffTabView({
           <div className="flex max-w-xs flex-col items-center gap-2 rounded-md border border-hairline bg-subtle/40 p-5">
             <GitCompareArrows aria-hidden="true" className="size-5 text-muted" />
             <p className="text-sm font-medium text-primary">{t("diffEmpty")}</p>
-            <p className="text-xs text-secondary">{t("diffSame")}</p>
+            {scope === "working" && <p className="text-xs text-secondary">{t("diffSame")}</p>}
           </div>
         </div>
       ) : (
@@ -316,18 +365,22 @@ export function DiffTabView({
               aria-label={t("diffTree")}
               className="w-44 shrink-0 overflow-y-auto border-r border-hairline bg-canvas/50 p-1.5"
             >
+              {turnScope && <input type="search" aria-label="搜索变更文件" placeholder="搜索文件" value={query}
+                onChange={event => setQuery(event.target.value)} className="mb-2 w-full rounded-md border border-hairline bg-surface px-2 py-1 text-xs" />}
               <MiniTree
                 nodes={tree}
                 depth={0}
-                activePath={selectedPath}
+                activePath={turnScope ? activePath : selectedPath}
                 onSelectFile={revealFile}
               />
             </aside>
           )}
 
-          <div className="min-w-0 flex-1 overflow-y-auto p-2.5">
-            <div className="space-y-2.5">
+          <div ref={patchViewport} className="min-w-0 flex-1 overflow-y-auto p-2.5">
+            <div className={cn("space-y-2.5", wrap && "[&_td.whitespace-pre]:whitespace-pre-wrap [&_td.whitespace-pre]:break-all",
+              !numbers && "[&_td.tabular-nums]:hidden")}>
               {files.map(file => {
+                if (single && file.path !== activePath) return null;
                 const isCollapsed = isSectionCollapsed(file.path);
                 const isFocused = selectedPath === file.path;
 
@@ -345,6 +398,7 @@ export function DiffTabView({
                   >
                     <DiffFileHeader
                       file={file}
+                      directory={directories.get(file.path)}
                       isCollapsed={isCollapsed}
                       copiedPath={copiedPath}
                       toggleSection={toggleSection}
@@ -357,6 +411,8 @@ export function DiffTabView({
                         file={file}
                         payload={patches[file.path]}
                         viewMode={effectiveViewMode}
+                        threadId={threadId}
+                        runId={turnScope ? runId : undefined}
                         onOpenSourceFile={onOpenSourceFile}
                         onRetryPatch={onRequestPatch}
                       />

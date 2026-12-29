@@ -1,4 +1,7 @@
-import type { McpScope, McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
+import { acceptsBinding, rememberBinding } from "../shared/native-bindings.ts";
+import { attemptLinks, measureRun } from "./run-measurement.ts";
+import type { MeasurementRecorder } from "../shared/measurement-context.ts";
+import type { PrepareMount, SessionMount } from "../shared/ports/session-mount.ts";
 import { SESSION_ERROR_CODES, type SessionErrorCode, type ProviderOpenSessionInput, type ProviderAdapter, type ProviderSessionRuntime, ProviderSessionError } from "@workloom/provider-core";
 import type { ThreadId, RunId, AttemptId, ProviderThreadId, CompactionObservationCapability } from "@workloom/contracts";
 import * as Scope from "effect/Scope";
@@ -11,8 +14,8 @@ import * as Stream from "effect/Stream";
 import { isDeepStrictEqual } from "node:util";
 
 export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & {
-  readonly sessions?: McpSessionRegistry;
-  readonly mcpScope?: McpScope;
+  readonly measurement?: MeasurementRecorder;
+  readonly toolMount?: PrepareMount;
   readonly adapter: ProviderAdapter;
   readonly compactionObservation?: CompactionObservationCapability;
   readonly threadId: ThreadId;
@@ -22,7 +25,7 @@ export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & 
 };
 
 interface LiveEntry {
-  readonly mcpToken: string | undefined;
+  readonly toolMount: SessionMount | undefined;
   readonly adapter: ProviderAdapter;
   readonly compactionObservation?: CompactionObservationCapability;
   readonly runtime: ProviderSessionRuntime;
@@ -155,19 +158,25 @@ function openEntry(
 ): Effect.Effect<LiveEntry, ProviderSessionError> {
   return Effect.uninterruptibleMask((restore) =>
     Effect.gen(function*() {
+      if (resumeId !== undefined && !acceptsBinding(input.adapter, input.threadId, resumeId))
+        return yield* fail(SESSION_ERROR_CODES.InstanceMismatch, "Provider 实例已替换，无法恢复原生对话");
       const scope = yield* Scope.make();
 
-      const credential = input.sessions?.issue(input.threadId, input.selection.instanceId, resumeId, input.mcpScope);
+      const mountResource = input.toolMount?.(input.threadId, input.selection.instanceId, resumeId);
       const setup = Effect.gen(function*() {
-        const runtime = yield* input.adapter.openSession({
-          ...(credential && { orchestrationMcp: credential.mount }),
+        const links = attemptLinks(input);
+        const runtime = yield* measureRun(input.measurement, "session_open", links, input.adapter.openSession({
+          ...(resumeId && resumeId === input.providerThreadId && input.readOnlyWindows && {
+            readOnlyWindows: input.readOnlyWindows,
+          }),
+          ...(mountResource && { orchestrationMcp: mountResource.mount }),
           selection: input.selection,
           policy: input.policy,
-        });
+        }));
 
-        if (credential) {
-          yield* Effect.addFinalizer(() => Effect.sync(credential.revoke));
-          credential.bind(runtime.providerSessionId);
+        if (mountResource) {
+          yield* Effect.addFinalizer(() => Effect.sync(mountResource.revoke));
+          mountResource.bind(runtime.providerSessionId);
         }
         yield* startEventPump(state, input.threadId, runtime);
 
@@ -175,14 +184,15 @@ function openEntry(
         let providerThreadId: ProviderThreadId;
         if (resumeId === undefined) {
           providerThreadId = yield* runtime.ensureThread({ threadId });
+          rememberBinding(input.adapter, threadId, providerThreadId);
         } else {
-          yield* runtime.resumeThread({ threadId, providerThreadId: resumeId });
+          yield* measureRun(input.measurement, "session_resume", links, runtime.resumeThread({ threadId, providerThreadId: resumeId }));
           providerThreadId = resumeId;
         }
 
-        credential?.remember(providerThreadId);
+        mountResource?.remember(providerThreadId);
         return {
-          mcpToken: credential?.mount.bearerToken,
+          toolMount: mountResource,
           runtime,
           adapter: input.adapter,
           ...(input.compactionObservation && { compactionObservation: input.compactionObservation }),
@@ -198,7 +208,7 @@ function openEntry(
         Effect.onExit((exit) => {
           if (Exit.isSuccess(exit)) return Effect.void;
           // openSession can fail before the normal scope finalizer is registered.
-          credential?.revoke();
+          mountResource?.revoke();
           return Scope.close(scope, exit);
         }),
       );
@@ -275,11 +285,14 @@ export function prepareEntry(
       return yield* fail(SESSION_ERROR_CODES.ThreadMismatch, "请求恢复的原生对话与当前连接不一");
     }
 
-    const sameMount = input.sessions ? current.mcpToken && input.sessions.lookup(current.mcpToken)?.scope === (input.mcpScope ?? "parent") : !current.mcpToken;
-    if (sameMount && !current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
-      if (isDeepStrictEqual(current.selection, selection)) return current;
-      const entry = yield* transitionSelection(input, current);
-      if (entry) return entry;
+    const sameMount = input.toolMount ? current.toolMount?.canReuse(input.toolMount, current.runtime.providerSessionId) : !current.toolMount;
+    if (sameMount && !current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy) &&
+        (!current.runtime.canReuse || (yield* current.runtime.canReuse))) {
+      const entry = isDeepStrictEqual(current.selection, selection) ? current : yield* transitionSelection(input, current);
+      if (entry) {
+        input.measurement?.observe({ source: "runtime", stage: "session_reuse" }, attemptLinks(input));
+        return entry;
+      }
     }
 
     const resumeId = current.providerThreadId;

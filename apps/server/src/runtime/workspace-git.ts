@@ -180,6 +180,31 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
         return { slot, unlock: created.unlock, async rollback() { await created.rollback(); store.deleteSlot(slot.id); } };
       } catch (error) { await created.rollback(); throw error; }
     },
+    async forgetMissingWorktrees(projectId: string, ids: string[]) {
+      const project = store.getProject(projectId);
+      const root = project.workspaceRoot;
+      if (project.status !== "active" || !project.repositoryIdentity || !await inspectCheckout(root, project, "full-access")) throw unavailable();
+      const records = await readGitWorktrees(["-C", root]);
+      const roots = new Set(store.listProjects().map(item => item.workspaceRoot));
+      const requested = new Set(ids);
+      let removed = 0;
+      for (const slot of store.listSlots(projectId)) {
+        const path = slot.checkoutPath;
+        if (!requested.has(slot.id) || roots.has(path) || records.has(path)) continue;
+        // Only absence is evidence. Keep inaccessible paths and dangling symlinks.
+        const missing = await lstat(path).then(() => false, (error: NodeJS.ErrnoException) => error.code === "ENOENT");
+        if (!missing) continue;
+        try {
+          store.requireCheckoutIdle(projectId, slot.id, path);
+        } catch (error) {
+          if (error instanceof RuntimeError && error.code === "Workspace:Busy") continue;
+          throw error;
+        }
+        store.deleteSlot(slot.id);
+        removed++;
+      }
+      return { removed };
+    },
     async removeWorktree(projectId: string, id: string, body: { force: boolean; deleteMergedBranch: boolean }) {
       const project = store.getProject(projectId);
       const root = project.workspaceRoot;

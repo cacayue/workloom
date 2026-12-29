@@ -1,81 +1,87 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Kbd } from "@/components/ui/kbd";
-import { SettingsRow, SettingsSection } from "@/components/ui/settings-primitives";
+import { workbenchShortcuts } from "./workbench-shortcuts";
 
 const KEYBINDING_GROUPS = [
   {
     id: "nav",
     titleKey: "keybindingsNavGroup",
     items: [
-      { id: "new-thread", titleKey: "kbNewThreadTitle", descKey: "kbNewThreadDesc", combos: [["⌘N"], ["Ctrl+N"]] },
-      { id: "open-settings", titleKey: "kbOpenSettingsTitle", descKey: "kbOpenSettingsDesc", combos: [["⌘,"], ["Ctrl+,"]] },
-      { id: "quick-jump", titleKey: "kbQuickJumpTitle", descKey: "kbQuickJumpDesc", combos: [["⌘K"], ["Ctrl+K"]] },
+      { id: "new-thread", titleKey: "kbNewThreadTitle", combo: workbenchShortcuts.newThread },
+      { id: "open-settings", titleKey: "kbOpenSettingsTitle", combo: workbenchShortcuts.settings },
     ],
   },
   {
     id: "sidebar",
     titleKey: "keybindingsSidebarGroup",
     items: [
-      { id: "toggle-sidebar", titleKey: "kbToggleSidebarTitle", descKey: "kbToggleSidebarDesc", combos: [["⌘B"], ["Ctrl+B"]] },
-      { id: "toggle-surface", titleKey: "kbToggleSurfaceTitle", descKey: "kbToggleSurfaceDesc", combos: [["⌘\\"], ["Ctrl+\\"]] },
-      { id: "toggle-terminal", titleKey: "kbToggleTerminalTitle", descKey: "kbToggleTerminalDesc", combos: [["⌘J"], ["Ctrl+J"]] },
+      { id: "toggle-sidebar", titleKey: "kbToggleSidebarTitle", combo: workbenchShortcuts.sidebar },
+      { id: "toggle-surface", titleKey: "kbToggleSurfaceTitle", combo: workbenchShortcuts.surface },
     ],
   },
   {
     id: "chat",
     titleKey: "keybindingsChatGroup",
     items: [
-      { id: "find-thread", titleKey: "kbFindThreadTitle", descKey: "kbFindThreadDesc", combos: [["⌘F"], ["Ctrl+F"]] },
-      { id: "cycle-reasoning", titleKey: "kbCycleReasoningTitle", descKey: "kbCycleReasoningDesc", combos: [["⌘⇧E"], ["Ctrl+Shift+E"]] },
-      { id: "quick-option", titleKey: "kbQuickOptionTitle", descKey: "kbQuickOptionDesc", combos: [["1–9"]] },
-      { id: "send-message", titleKey: "kbSendMessageTitle", descKey: "kbSendMessageDesc", combos: [["Enter"], ["⇧Enter"]] },
+      { id: "send-message", titleKey: "kbSendMessageTitle", combo: ["Enter"] },
+      { id: "newline", titleKey: "kbNewline", combo: ["Shift", "Enter"] },
+      { id: "find-thread", titleKey: "kbFindThreadTitle", combo: workbenchShortcuts.findThread },
+      { id: "cycle-reasoning", titleKey: "kbCycleReasoningTitle", combo: workbenchShortcuts.cycleReasoning },
+      { id: "quick-option", titleKey: "kbQuickOptionTitle", combo: ["1–9"] },
     ],
   },
   {
     id: "overlay",
     titleKey: "keybindingsOverlayGroup",
     items: [
-      { id: "close-overlay", titleKey: "kbCloseOverlayTitle", descKey: "kbCloseOverlayDesc", combos: [["Esc"]] },
+      { id: "close-overlay", titleKey: "kbCloseOverlayTitle", combo: ["Esc"] },
     ],
   },
 ] as const;
 
-function KeyComboList({ combos }: { readonly combos: readonly (readonly string[])[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {combos.map((combo, index) => (
-        <Fragment key={combo.join("+")}>
-          {index > 0 ? <span className="text-xs text-muted">/</span> : null}
-          <span className="inline-flex items-center gap-1">
-            {combo.map((key) => (
-              <Kbd key={key}>{key}</Kbd>
-            ))}
-          </span>
-        </Fragment>
-      ))}
-    </div>
-  );
+export function useShortcutLabels() {
+  const { t } = useTranslation("settings");
+  return KEYBINDING_GROUPS.flatMap(group => group.items.map(item => t(item.titleKey) + " " + item.combo.join("+")));
 }
 
 export function SettingsKeybindingsSection() {
   const { t } = useTranslation("settings");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       {KEYBINDING_GROUPS.map((group) => (
-        <SettingsSection key={group.id} id={`settings-kb-${group.id}`} title={t(group.titleKey)}>
-          {group.items.map((item) => (
-            <SettingsRow
-              key={item.id}
-              id={`settings-kb-row-${item.id}`}
-              title={t(item.titleKey)}
-              description={t(item.descKey)}
-              inlineControl
-              control={<KeyComboList combos={item.combos} />}
-            />
-          ))}
-        </SettingsSection>
+        <section key={group.id} id={`settings-kb-${group.id}`} aria-labelledby={`settings-kb-${group.id}-heading`}>
+          <h2
+            id={`settings-kb-${group.id}-heading`}
+            className="mb-2 text-page-title font-semibold"
+          >
+            {t(group.titleKey)}
+          </h2>
+          <dl>
+            {group.items.map((item) => {
+              const { combo } = item;
+              return (
+                <div
+                  key={item.id}
+                  id={`settings-kb-row-${item.id}`}
+                  data-slot="settings-row"
+                  className="flex min-h-11 items-center justify-between gap-3 py-2"
+                >
+                  <dt className="text-sm text-primary">{t(item.titleKey)}</dt>
+                  <dd className="flex shrink-0 items-center gap-1 text-xs text-muted [&_kbd]:h-7 [&_kbd]:min-w-7 [&_kbd]:border-strong [&_kbd]:px-1.5 [&_kbd]:text-xs [&_kbd]:text-primary">
+                    {combo.map((key, index) => (
+                      <Fragment key={key}>
+                        {index > 0 && <span>+</span>}
+                        <Kbd>{key}</Kbd>
+                      </Fragment>
+                    ))}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
       ))}
     </div>
   );

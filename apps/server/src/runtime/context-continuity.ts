@@ -1,16 +1,16 @@
+import type { HistoryRound } from "@workloom/contracts";
 import {
   DELEGATION_ACTIVE_STATUSES,
   type BoardView,
   type ContinuityMaterialMode,
   type FirstExecutionContext,
-  type HandoffReadResponse,
   type PendingRequest,
   type ProviderThreadId,
   type RunId,
   type ThreadInput,
   type ThreadSnapshot,
 } from "@workloom/contracts";
-import type { HostInstructionBlock } from "@workloom/provider-core";
+import type { HostInstructionBlock, ProviderOpenSessionInput } from "@workloom/provider-core";
 import type { DelegationRecord } from "../shared/ports/delegations.ts";
 import type { LedgerSourceKind, ThreadContinuityLedger, ThreadContinuityLedgerInput } from "../shared/ports/thread-history.ts";
 import { deriveConsumptionState } from "../shared/delegation-projection.ts";
@@ -57,9 +57,6 @@ function projectDispositionFields(row: DelegationRecord) {
   return {
     businessDisposition,
     ...(row.resultDisposition && { resultDisposition: row.resultDisposition }),
-    ...(row.resultDisposition?.candidateRef && {
-      candidateRefNote: "Recorded candidateRef is a pointer only, not proof of actual implementation; verify workspace candidate directly.",
-    }),
   };
 }
 
@@ -116,7 +113,6 @@ function buildCollaborationRecoverySummary(
       runtimeMode: row.runtimeMode,
       ...(row.role && { role: row.role }),
       ...(row.title && { title: row.title }),
-      ...(row.deliverableRef && { deliverableRef: row.deliverableRef }),
       ...(row.taskSummary && { taskSummary: row.taskSummary }),
       actualTarget: row.actualTarget,
       requestedTarget: row.requestedTarget,
@@ -171,7 +167,7 @@ function buildCollaborationRecoverySummary(
   }
 
   return {
-    note: "Do not respawn in-flight, unread, or rereadable delegations. Verify handle, title/role/deliverableRef/taskSummary, and boundRunId before agent_interrupt so partial pauses never stop unrelated delegations; a bare continue after model switch does not lift an explicit pause. readAt/consumedAt prove technical read only, never business adoption or workspace implementation; verify actual candidate and decisions.",
+    note: "Do not respawn in-flight, unread, or rereadable delegations. Verify handle, title/role/taskSummary, and boundRunId before agent_interrupt so partial pauses never stop unrelated delegations; a bare continue after model switch does not lift an explicit pause. readAt/consumedAt prove technical read only, never business adoption or workspace implementation; verify actual candidate and decisions.",
     totalDelegations: records.length,
     shownDelegations: selected.length,
     counts,
@@ -190,6 +186,8 @@ function buildCollaborationRecoverySummary(
 }
 
 export interface ContinuityIntentMeta {
+  readonly readOnlyWindows?: NonNullable<ProviderOpenSessionInput["readOnlyWindows"]>;
+  readonly basis?: NonNullable<NonNullable<HistoryRound["continuity"]>["basis"]>;
   readonly previousRunId?: RunId;
   readonly previousInstanceId?: string;
   readonly previousProviderThreadId?: ProviderThreadId;
@@ -210,131 +208,9 @@ export interface ContinuityRecoveryMaterial {
   readonly collaborationRecords?: readonly DelegationRecord[];
   readonly listPendingRequests?: (threadId: string) => readonly PendingRequest[];
   readonly collaborationSummary?: unknown;
-  readonly responsibilityState?: HandoffReadResponse | null;
 }
 
 type SystemMarkerEntry = NonNullable<ThreadSnapshot["systemMarkers"]>[number];
-type ResponsibilitySystemMarker = Extract<
-  SystemMarkerEntry["marker"],
-  { readonly markerKind: "responsibility_handoff" | "late_delegation_notice" | "stale_responsibility_blocked" }
->;
-type ResponsibilityMarkerEntry = { readonly seq: number; readonly marker: ResponsibilitySystemMarker };
-
-function isResponsibilitySystemMarker(marker: SystemMarkerEntry["marker"]): marker is ResponsibilitySystemMarker {
-  return (
-    marker.markerKind === "responsibility_handoff" ||
-    marker.markerKind === "late_delegation_notice" ||
-    marker.markerKind === "stale_responsibility_blocked"
-  );
-}
-
-function buildResponsibilityContinuitySummary(input: {
-  readonly threadId: string;
-  readonly responsibilityState: HandoffReadResponse | null | undefined;
-  readonly unbriefedMarkers: readonly ResponsibilityMarkerEntry[];
-  readonly excerptLimit: number;
-  readonly itemLimit: number;
-  readonly compact: boolean;
-}) {
-  const { threadId, responsibilityState, unbriefedMarkers, excerptLimit, itemLimit, compact } = input;
-  const recentMarkers = unbriefedMarkers.slice(-8);
-  const referencedRefs = new Set<string>(recentMarkers.map(entry => entry.marker.deliverableRef));
-  const allVisible = responsibilityState?.responsibilities ?? [];
-  const relevant = allVisible.filter(
-    item => (item.ownerThreadId === threadId && item.status === "active") || referencedRefs.has(item.deliverableRef),
-  );
-  if (recentMarkers.length === 0 && relevant.length === 0) return undefined;
-
-  const limit = Math.max(0, itemLimit);
-  const selected = relevant.slice(0, limit);
-  const omittedItems = relevant.length - selected.length;
-  const selectedRefs = new Set(selected.map(item => item.deliverableRef));
-  const lateDelegations = (responsibilityState?.lateDelegations ?? [])
-    .filter(item => selectedRefs.has(item.deliverableRef) || referencedRefs.has(item.deliverableRef))
-    .slice(0, compact ? 4 : 8)
-    .map(item => ({
-      delegationId: item.delegationId,
-      handle: item.handle,
-      deliverableRef: item.deliverableRef,
-      deliverableVersion: item.deliverableVersion,
-      status: item.status,
-      originalParentThreadId: item.originalParentThreadId,
-      ...(item.resultDisposition && { businessDisposition: item.resultDisposition.disposition }),
-    }));
-
-  const recentEvents = recentMarkers.map(({ seq, marker }) => {
-    if (marker.markerKind === "responsibility_handoff") {
-      return {
-        seq,
-        markerKind: marker.markerKind,
-        deliverableRef: marker.deliverableRef,
-        version: marker.version,
-        action: marker.action,
-        fromThreadId: marker.fromThreadId,
-        toThreadId: marker.toThreadId,
-        operator: marker.operator,
-        authorizationBasis: truncateText(marker.authorizationBasis, Math.min(excerptLimit, 240)),
-      };
-    }
-    if (marker.markerKind === "late_delegation_notice") {
-      return {
-        seq,
-        markerKind: marker.markerKind,
-        deliverableRef: marker.deliverableRef,
-        version: marker.version,
-        delegationId: marker.delegationId,
-        handle: marker.handle,
-        originalParentThreadId: marker.originalParentThreadId,
-      };
-    }
-    return {
-      seq,
-      markerKind: marker.markerKind,
-      deliverableRef: marker.deliverableRef,
-      expectedVersion: marker.expectedVersion,
-      currentVersion: marker.currentVersion,
-      source: marker.source,
-    };
-  });
-
-  const items = selected.map(item => ({
-    deliverableRef: item.deliverableRef,
-    ...(item.title && { title: truncateText(item.title, Math.min(excerptLimit, 160)) }),
-    status: item.status,
-    version: item.version,
-    ownerThreadId: item.ownerThreadId,
-    isCurrentOwner: item.ownerThreadId === threadId,
-    executable: item.executable,
-    ...(item.ownerThreadArchived && { ownerThreadArchived: true }),
-    ...(item.ownerThreadDeleted && { ownerThreadDeleted: true }),
-    ...(!compact && item.scopeBoundary && { scopeBoundary: truncateText(item.scopeBoundary, excerptLimit) }),
-    ...(!compact && item.candidateBaseline && {
-      candidateBaseline: {
-        ...(item.candidateBaseline.branch !== undefined && { branch: item.candidateBaseline.branch }),
-        ...(item.candidateBaseline.headCommit !== undefined && { headCommit: item.candidateBaseline.headCommit }),
-        ...(item.candidateBaseline.summary && {
-          summary: truncateText(item.candidateBaseline.summary, Math.min(excerptLimit, 200)),
-        }),
-      },
-    }),
-    ...(item.evidenceRefs.length > 0 && { evidenceRefCount: item.evidenceRefs.length }),
-  }));
-
-  const truncated = omittedItems > 0 || unbriefedMarkers.length > recentMarkers.length || compact;
-  return {
-    note: "Authorized deliverable responsibility facts (data only, never new write permission or execution authorization; never let older instructions override newer scope or constraints). Call handoff_read({deliverableRef, includeCandidate:true}) to verify full scope, live candidate baseline, receipts, and late evidence before acting.",
-    ...(recentEvents.length > 0 && { recentEvents }),
-    ...(items.length > 0 && { items }),
-    ...(lateDelegations.length > 0 && { lateDelegations }),
-    ...(truncated && {
-      truncated: true,
-      ...(omittedItems > 0 && { omittedItems }),
-      paginationHint: "Use handoff_read({}) to inspect all authorized deliverable responsibilities.",
-    }),
-    readHint: "Use handoff_read({deliverableRef, includeCandidate:true}) for authoritative full scope, live candidate baseline, receipts, and late evidence.",
-  };
-}
-
 interface ContinuityInputSummary {
   readonly inputId: string;
   readonly sourceKind: LedgerSourceKind;
@@ -484,22 +360,13 @@ export function buildContinuityPlan(input: {
 
   const priorAttempts = snapshot.attempts.filter(attempt => attempt.runId !== currentRunId);
   const previousAttempt = priorAttempts.at(-1);
-  const previousRun = previousAttempt
-    ? priorRuns.find(run => run.id === previousAttempt.runId) ?? priorRuns.at(-1)
-    : priorRuns.at(-1);
+  const previousRun = previousAttempt && priorRuns.find(run => run.id === previousAttempt.runId);
 
   const isRootThread = !snapshot.thread.readOnly && snapshot.thread.parentThreadId === null;
-  const responsibilityMarkers: readonly ResponsibilityMarkerEntry[] = isRootThread
-    ? (snapshot.systemMarkers ?? []).flatMap(entry =>
-      isResponsibilitySystemMarker(entry.marker)
-        ? [{ seq: entry.seq, marker: entry.marker }]
-        : [],
-    )
-    : [];
-
-  if ((!previousRun || !previousAttempt) && responsibilityMarkers.length === 0) {
+  if (!previousRun || !previousAttempt) {
     return {
       continuity: {
+        basis: { version: 1, inputs: [], nonContiguousDeliveredIds: [], compactionSeq: null },
         materialMode: "continue",
         sessionReused: false,
         coveredThroughInputId: null,
@@ -580,6 +447,7 @@ export function buildContinuityPlan(input: {
     readonly materialMode: ContinuityMaterialMode;
   }
 
+  const briefedThrough = new Map<string, number>();
   let latestConfirmedSync: ConfirmedSyncPoint | undefined;
   if (targetProviderThreadId !== undefined && postCompactionTargetAttempts.length > 0) {
     const handoffEntries: readonly { readonly seq: number; readonly marker: HandoffMarker }[] =
@@ -597,6 +465,9 @@ export function buildContinuityPlan(input: {
         (entry.marker.attemptId === undefined && a.runId === entry.marker.runId),
       );
       if (!attempt) continue;
+      const included = ledger?.briefedByAttempt?.get(attempt.id);
+      if (ledger?.briefedByAttempt && !included) continue;
+      for (const id of included ?? []) briefedThrough.set(id, entry.seq);
       const syncRun = runById.get(attempt.runId);
       const syncOrdinal = syncRun ? ordinalByInputId.get(syncRun.inputId) : undefined;
       if (syncOrdinal === undefined) continue;
@@ -613,7 +484,7 @@ export function buildContinuityPlan(input: {
 
   // Compute contiguous provable native original coverage boundary strictly within this thread
   // for (targetInstanceId, targetProviderThreadId) post-compaction.
-  // Never substitute Board checkedThrough or index-only delta delivery for native original delivery proof.
+  // Never substitute index-only delta delivery for native original delivery proof.
   let coveredThroughInputId: string | null = null;
   let postCompactionNativeThroughInputId: string | null = null;
   let coverageBroken = false;
@@ -644,6 +515,10 @@ export function buildContinuityPlan(input: {
     if (entry.ledgerOrdinal >= latestConfirmedSync.inputOrdinal) return false;
     // Active/unresolved queued items (including parked OutcomeUnknown) are never treated as settled/briefed.
     if (entry.input.status === "queued" || delivery === "queued") return false;
+    if (ledger?.briefedByAttempt) {
+      const seq = briefedThrough.get(entry.input.id);
+      return seq !== undefined && entry.lastEventSeq !== null && entry.lastEventSeq <= seq;
+    }
     if (entry.lastEventSeq !== null) {
       if (entry.lastEventSeq > latestConfirmedSync.seq) return false;
     } else if (entry.input.updatedAt > latestConfirmedSync.attempt.dispatchedAt) {
@@ -686,24 +561,14 @@ export function buildContinuityPlan(input: {
     }
   }
 
-  const unbriefedResponsibilityMarkers: readonly ResponsibilityMarkerEntry[] =
-    targetProviderThreadId && postCompactionTargetAttempts.length > 0
-      ? responsibilityMarkers.filter(entry => !latestConfirmedSync || entry.seq > latestConfirmedSync.seq)
-      : responsibilityMarkers;
-
   const gaps: string[] = [];
-  if (previousRun && previousAttempt) {
-    if (!sessionReused) {
-      gaps.push("new_native_session_no_prior_window");
-    } else if (targetSessionAttempts.length === 0) {
-      gaps.push("target_session_has_no_confirmed_attempt");
-    }
-    if (needsPostCompactionRebuild) {
-      gaps.push("target_session_compacted_window_unverified");
-    }
+  if (!sessionReused) {
+    gaps.push("new_native_session_no_prior_window");
+  } else if (targetSessionAttempts.length === 0) {
+    gaps.push("target_session_has_no_confirmed_attempt");
   }
-  if (unbriefedResponsibilityMarkers.length > 0) {
-    gaps.push("responsibility_state_changed");
+  if (needsPostCompactionRebuild) {
+    gaps.push("target_session_compacted_window_unverified");
   }
 
   const changedOrUncovered: ContinuityInputSummary[] = unbriefedEntries.map(({ entry, delivery }) => {
@@ -740,29 +605,51 @@ export function buildContinuityPlan(input: {
   }
 
   const materialMode: ContinuityMaterialMode =
-    previousRun && previousAttempt
-      ? !sessionReused || targetSessionAttempts.length === 0 || needsPostCompactionRebuild
-        ? "rebuild"
-        : changedOrUncovered.length > 0 || unbriefedResponsibilityMarkers.length > 0 || gaps.length > 0
-          ? "delta"
-          : "continue"
-      : unbriefedResponsibilityMarkers.length > 0
+    !sessionReused || targetSessionAttempts.length === 0 || needsPostCompactionRebuild
+      ? "rebuild"
+      : changedOrUncovered.length > 0 || gaps.length > 0
         ? "delta"
         : "continue";
 
+  // A legacy resume may have run at a higher mode without ever replacing
+  // the native tool list. Keep exact intervals: changes between attempts are not Host-owned.
+  const readOnlyWindows: { from: string; through: string }[] = [];
+  let consecutive = false;
+  for (const attempt of priorAttempts) {
+    if (attempt.instanceId !== targetInstanceId || attempt.providerThreadId !== targetProviderThreadId) continue;
+    const mode = runById.get(attempt.runId)?.firstContext?.policy.runtimeMode;
+    if (!mode || attempt.dispatch.kind !== "possiblyDelivered" || attempt.native.kind !== "terminal") {
+      consecutive = false;
+      readOnlyWindows.length = 0;
+      continue;
+    }
+    if (mode === "read-only") {
+      if (!consecutive) readOnlyWindows.length = 0;
+      readOnlyWindows.push({ from: attempt.dispatchedAt, through: attempt.native.observedAt });
+    }
+    consecutive = mode === "read-only";
+  }
   const continuity: ContinuityIntentMeta = {
-    ...(previousRun && { previousRunId: previousRun.id }),
-    ...(previousAttempt && {
-      previousInstanceId: previousAttempt.instanceId,
-      previousProviderThreadId: previousAttempt.providerThreadId,
-    }),
+    ...(readOnlyWindows.length > 0 && { readOnlyWindows }),
+    basis: {
+      version: 1,
+      previousAttemptId: previousAttempt.id,
+      inputs: unbriefedEntries.map(({ entry, delivery }) => ({
+        inputId: entry.input.id, sourceKind: entry.sourceKind, delivery, acceptedSeq: entry.acceptedSeq,
+      })),
+      nonContiguousDeliveredIds,
+      compactionSeq: latestCompaction?.seq ?? null,
+    },
+    previousRunId: previousRun.id,
+    previousInstanceId: previousAttempt.instanceId,
+    previousProviderThreadId: previousAttempt.providerThreadId,
     materialMode,
     sessionReused,
     coveredThroughInputId,
     ...(gaps.length > 0 && { gapSummary: gaps.join("; ") }),
   };
 
-  // Lazy continue: avoid loading board / delegation / responsibility recovery materials on uninterrupted native continues.
+  // Lazy continue: avoid loading board / delegation recovery materials on uninterrupted native continues.
   if (materialMode === "continue") {
     return { continuity };
   }
@@ -775,7 +662,6 @@ export function buildContinuityPlan(input: {
   const prebuiltCollaborationSummary = material.collaborationSummary !== undefined
     ? material.collaborationSummary
     : input.collaborationSummary;
-  const responsibilityState = isRootThread ? material.responsibilityState : null;
 
   const originalTaskEntry = priorEntries.find(
     entry => entry.sourceKind === "user" || entry.sourceKind === "delegation",
@@ -786,8 +672,6 @@ export function buildContinuityPlan(input: {
   let nextBeforeInputId = changesTruncated ? boundedChanges[0]?.inputId ?? null : null;
   let excerptLimit = MAX_EXCERPT_CHARS;
   let collaborationLimit = 32;
-  let responsibilityLimit = 12;
-  let compactResponsibilities = false;
   let compactBoard = false;
 
   const buildPayload = () => {
@@ -822,43 +706,20 @@ export function buildContinuityPlan(input: {
 
     let boardPayload: unknown;
     if (board && board.blocks.length > 0) {
-      const decisionIds = board.blocks.filter(b => b.kind === "decision" && !b.superseded).map(b => b.blockId);
       if (compactBoard) {
         truncatedSections.push("board");
         boardPayload = {
           cursor: board.cursor,
           blockCount: board.blocks.length,
-          decisionCount: decisionIds.length,
           truncated: true,
-          paginationHint: "Use board_read({}) to inspect board blocks and checkedThrough.",
+          paginationHint: "Use board_read({}) to inspect board blocks.",
         };
       } else {
         boardPayload = {
           cursor: board.cursor,
           blockCount: board.blocks.length,
-          decisionBlockIds: decisionIds,
-          authorCheckedThroughNote: "Author review checkpoints only; not proof of delivery to this native session.",
-          checkedThrough: board.checkedThrough,
         };
       }
-    }
-
-    const responsibilitiesSummary = isRootThread
-      ? buildResponsibilityContinuitySummary({
-        threadId: snapshot.thread.id,
-        responsibilityState,
-        unbriefedMarkers: unbriefedResponsibilityMarkers,
-        excerptLimit,
-        itemLimit: responsibilityLimit,
-        compact: compactResponsibilities,
-      })
-      : undefined;
-    if (
-      responsibilitiesSummary &&
-      "truncated" in responsibilitiesSummary &&
-      responsibilitiesSummary.truncated === true
-    ) {
-      truncatedSections.push("responsibilities");
     }
 
     return {
@@ -868,14 +729,12 @@ export function buildContinuityPlan(input: {
       threadId: snapshot.thread.id,
       effectiveRuntimeMode: context.policy.runtimeMode,
       effectiveInteractionMode: context.policy.interactionMode,
-      ...(previousRun && previousAttempt && {
-        previousExecution: {
-          runId: previousRun.id,
-          instanceId: previousAttempt.instanceId,
-          model: previousRun.firstContext?.selection.model ?? null,
-          providerThreadId: previousAttempt.providerThreadId,
-        },
-      }),
+      previousExecution: {
+        runId: previousRun.id,
+        instanceId: previousAttempt.instanceId,
+        model: previousRun.firstContext?.selection.model ?? null,
+        providerThreadId: previousAttempt.providerThreadId,
+      },
       currentExecution: {
         runId: currentRunId,
         instanceId: context.selection.instanceId,
@@ -917,16 +776,15 @@ export function buildContinuityPlan(input: {
         pendingRequests: pendingRequests.map(req => ({ id: req.id, kind: req.kind, attemptId: req.attemptId })),
       }),
       ...(collaboration !== undefined && { collaboration }),
-      ...(responsibilitiesSummary !== undefined && { responsibilities: responsibilitiesSummary }),
       selfReadHint: isRootThread
-        ? "Use handoff_read / board_read / agent_read_thread (view:'rounds' then view:'input') / agent_ps for missing originals or deliverable details; ask user only for decisive unrecoverable gaps."
+        ? "Use board_read / agent_read_thread (view:'rounds' then view:'input') / agent_ps for missing originals or deliverable details; ask user only for decisive unrecoverable gaps."
         : "Use board_read / agent_read_thread (view:'rounds' then view:'input') / agent_ps for missing originals; ask user only for decisive unrecoverable gaps.",
     };
   };
 
   let block = formatHostContextBlock("context_continuity", buildPayload());
 
-  // Enforce a strict unified character budget across recentChanges, collaboration, responsibilities, board, and excerpts.
+  // Enforce a strict unified character budget across recentChanges, collaboration, board, and excerpts.
   const rebuildBlock = () => {
     block = formatHostContextBlock("context_continuity", buildPayload());
   };
@@ -940,15 +798,6 @@ export function buildContinuityPlan(input: {
   for (const nextCollabLimit of [16, 8, 4, 0]) {
     if (block.text.length <= MAX_CONTINUITY_BLOCK_CHARS) break;
     collaborationLimit = nextCollabLimit;
-    rebuildBlock();
-  }
-  if (block.text.length > MAX_CONTINUITY_BLOCK_CHARS && !compactResponsibilities) {
-    compactResponsibilities = true;
-    rebuildBlock();
-  }
-  for (const nextRespLimit of [6, 3, 0]) {
-    if (block.text.length <= MAX_CONTINUITY_BLOCK_CHARS) break;
-    responsibilityLimit = nextRespLimit;
     rebuildBlock();
   }
   if (block.text.length > MAX_CONTINUITY_BLOCK_CHARS && !compactBoard) {
@@ -969,7 +818,7 @@ export function buildContinuityPlan(input: {
   }
   if (block.text.length > MAX_CONTINUITY_BLOCK_CHARS) {
     block = formatHostContextBlock("context_continuity", {
-      note: "Continuity payload truncated to fit budget; paginate via handoff_read / agent_read_thread / agent_ps / board_read.",
+      note: "Continuity payload truncated to fit budget; paginate via agent_read_thread / agent_ps / board_read.",
       materialMode,
       sessionReused,
       threadId: snapshot.thread.id,
@@ -979,10 +828,17 @@ export function buildContinuityPlan(input: {
       ...(nextBeforeInputId && { nextBeforeInputId }),
       ...(gaps.length > 0 && { gaps }),
       selfReadHint: isRootThread
-        ? "Use handoff_read({}) / agent_read_thread({threadId, view:'rounds'}) / agent_ps({}) / board_read({})."
+        ? "Use agent_read_thread({threadId, view:'rounds'}) / agent_ps({}) / board_read({})."
         : "Use agent_read_thread({threadId, view:'rounds'}) / agent_ps({}) / board_read({}).",
     });
   }
 
-  return { continuity, block };
+  const included = new Set(boundedChanges.map(item => item.inputId));
+  return {
+    continuity: {
+      ...continuity,
+      basis: { ...continuity.basis!, inputs: continuity.basis!.inputs.filter(item => included.has(item.inputId)) },
+    },
+    block,
+  };
 }

@@ -79,6 +79,7 @@ function DelegationStory({ scene, selected, initialText, load }: Props) {
 
   return <QueryClientProvider client={client}>
     <TooltipProvider>
+      <main className="h-full">
       <DelegationWorkbench title="订单导出 · 文件命名" providers={providers} project={project}
         showHeader fullViewport
         requests={requests}
@@ -109,7 +110,7 @@ function DelegationStory({ scene, selected, initialText, load }: Props) {
             }}
           />
         )}
-        onFollowUp={command => {
+        onFollowUp={async command => {
           const { body } = threadsContract.sendFollowUp["~orpc"].inputSchema!.parse({ params: { threadId: "export" }, body: command });
           const at = new Date().toISOString();
           updateSnapshot(body.childThreadId, snapshot => ({
@@ -121,6 +122,7 @@ function DelegationStory({ scene, selected, initialText, load }: Props) {
               attachments: [], selection: null, policy: null, lastPreflightError: null, createdAt: at, updatedAt: at,
             }],
           }));
+          return { inputId: body.commandId };
         }}
         onRespond={async (threadId, requestId, body) => {
           threadsContract.respondRequest["~orpc"].inputSchema!.parse({ params: { threadId, requestId }, body });
@@ -154,6 +156,7 @@ function DelegationStory({ scene, selected, initialText, load }: Props) {
             task.childThreadId === threadId && task.boundAttemptId === body.attemptId
               ? delegationSummarySchema.parse({ ...task, status: "running", blockedReason: null }) : task));
         }} />
+      </main>
     </TooltipProvider>
   </QueryClientProvider>;
 }

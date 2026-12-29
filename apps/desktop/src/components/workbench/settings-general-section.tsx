@@ -1,10 +1,13 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  SettingsRow,
   SettingsSection,
   SettingsSegmentedRow,
   SettingsSelectRow,
   SettingsSwitchRow,
 } from "@/components/ui/settings-primitives";
+import { Button } from "@/components/ui/button";
 import { isPreference } from "@/i18n/locale";
 import {
   DEFAULT_GENERAL_SETTINGS,
@@ -16,6 +19,7 @@ import {
 } from "./settings-types";
 
 export interface SettingsGeneralSectionProps {
+  readonly pending?: boolean | undefined;
   readonly values: GeneralSettingsState;
   readonly defaults?: GeneralSettingsState | undefined;
   readonly envLocks?: GeneralSettingsEnvLocks | undefined;
@@ -24,14 +28,34 @@ export interface SettingsGeneralSectionProps {
 }
 
 export function SettingsGeneralSection({
+  pending,
   values,
   defaults = DEFAULT_GENERAL_SETTINGS,
   envLocks,
   onChange,
   onResetField,
 }: SettingsGeneralSectionProps) {
-  const { t, i18n } = useTranslation(["settings", "workbench"]);
-  const resolvedLanguage = i18n.language === "en" ? "English" : "简体中文";
+  const { t } = useTranslation(["settings", "workbench"]);
+
+  const info = import.meta.env.WORKLOOM_BUILD;
+  const [copyLabel, setCopyLabel] = useState<"copyVersion" | "versionCopied" | "versionFailed">("copyVersion");
+  async function copyVersion() {
+    try {
+      await navigator.clipboard.writeText(`Workloom ${info.version} · ${info.milestone} · ${info.stage} · ${info.commit}`);
+      setCopyLabel("versionCopied");
+    } catch {
+      setCopyLabel("versionFailed");
+    }
+  }
+
+  const languageChange = useRef(false);
+  useLayoutEffect(() => {
+    if (!languageChange.current || pending) return;
+    languageChange.current = false;
+    if (document.activeElement === document.body) {
+      document.getElementById("settings-ui-language")?.focus();
+    }
+  }, [pending, values.localePreference]);
 
   return (
     <div className="space-y-6">
@@ -40,13 +64,11 @@ export function SettingsGeneralSection({
           id="settings-row-language"
           controlId="settings-ui-language"
           title={t("language")}
-          description={t("generalLanguageDesc")}
-          status={
-            values.localePreference === "system" ? t("currentLanguage", { language: resolvedLanguage }) : undefined
-          }
           value={values.localePreference}
           onValueChange={(next) => {
-            if (isPreference(next)) onChange("localePreference", next);
+            if (!isPreference(next) || next === values.localePreference) return;
+            languageChange.current = true;
+            onChange("localePreference", next);
           }}
           options={[
             { value: "system", label: "跟随系统 / Follow system", preserveI18n: true },
@@ -62,7 +84,6 @@ export function SettingsGeneralSection({
         <SettingsSegmentedRow<SettingsTheme>
           id="settings-row-theme"
           title={t("theme")}
-          description={t("generalThemeDesc")}
           value={values.theme}
           onValueChange={(option) => onChange("theme", option)}
           layoutId="settings-general-theme"
@@ -78,10 +99,24 @@ export function SettingsGeneralSection({
       </SettingsSection>
 
       <SettingsSection id="settings-general-conversation" title={t("generalConversationGroup")}>
+        <SettingsSegmentedRow<"free" | "prefer" | "only">
+          id="settings-row-crew-routing"
+          title={t("crewRoutingTitle")}
+          value={values.crewRouting ?? "prefer"}
+          onValueChange={(option) => onChange("crewRouting", option)}
+          layoutId="settings-general-crew-routing"
+          options={[
+            { value: "free", label: t("crewRoutingFree") },
+            { value: "prefer", label: t("crewRoutingPrefer") },
+            { value: "only", label: t("crewRoutingOnly") },
+          ]}
+          isModified={(values.crewRouting ?? "prefer") !== (defaults.crewRouting ?? "prefer")}
+          resetLabel={t("resetRow")}
+          onReset={() => onResetField("crewRouting")}
+        />
         <SettingsSegmentedRow<SettingsFollowUpBehavior>
           id="settings-row-follow-up"
           title={t("generalFollowUpTitle")}
-          description={t("generalFollowUpDesc")}
           value={values.followUpBehavior}
           onValueChange={(option) => onChange("followUpBehavior", option)}
           layoutId="settings-general-follow-up"
@@ -98,7 +133,6 @@ export function SettingsGeneralSection({
         <SettingsSwitchRow
           id="settings-row-continue-restart"
           title={t("generalContinueRestartTitle")}
-          description={t("generalContinueRestartDesc")}
           checked={values.continueThreadsAfterRestart}
           onCheckedChange={(checked) => onChange("continueThreadsAfterRestart", checked)}
           isModified={values.continueThreadsAfterRestart !== defaults.continueThreadsAfterRestart}
@@ -110,7 +144,6 @@ export function SettingsGeneralSection({
         <SettingsSwitchRow
           id="settings-row-collapse-replies"
           title={t("generalCollapseRepliesTitle")}
-          description={t("generalCollapseRepliesDesc")}
           checked={values.collapseLongResponses}
           onCheckedChange={(checked) => onChange("collapseLongResponses", checked)}
           isModified={values.collapseLongResponses !== defaults.collapseLongResponses}
@@ -125,7 +158,6 @@ export function SettingsGeneralSection({
           id="settings-row-project-sort"
           controlId="settings-project-sort"
           title={t("generalProjectSortTitle")}
-          description={t("generalProjectSortDesc")}
           value={values.sidebarProjectSort}
           onValueChange={(next) => onChange("sidebarProjectSort", next)}
           options={[
@@ -142,7 +174,6 @@ export function SettingsGeneralSection({
         <SettingsSwitchRow
           id="settings-row-group-running"
           title={t("generalGroupRunningTitle")}
-          description={t("generalGroupRunningDesc")}
           checked={values.sidebarGroupRunning}
           onCheckedChange={(checked) => onChange("sidebarGroupRunning", checked)}
           isModified={values.sidebarGroupRunning !== defaults.sidebarGroupRunning}
@@ -151,6 +182,15 @@ export function SettingsGeneralSection({
           envLocked={envLocks?.sidebarGroupRunning}
         />
       </SettingsSection>
+      {info && (
+        <SettingsSection id="settings-general-about" title={t("aboutProduct")}>
+          <SettingsRow
+            title={info.version}
+            control={<Button size="xs" variant="ghost" onClick={copyVersion} aria-live="polite">{t(copyLabel)}</Button>}
+          />
+          <SettingsRow title={<a href="https://github.com/cacayue/workloom/releases" target="_blank" rel="noreferrer">{t("checkUpdates")} ↗</a>} />
+        </SettingsSection>
+      )}
     </div>
   );
 }

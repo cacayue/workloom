@@ -17,6 +17,7 @@ export interface ThreadContinuityLedgerInput {
 
 export interface ThreadContinuityLedger {
   readonly inputs: readonly ThreadContinuityLedgerInput[];
+  readonly briefedByAttempt?: ReadonlyMap<string, ReadonlySet<string>>;
   readonly attemptDispatchSeq: ReadonlyMap<string, number>;
 }
 

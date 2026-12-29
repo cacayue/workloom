@@ -1,19 +1,33 @@
+import { usableSlot } from "@/features/thread/composer-options";
+import { useProjectLabels } from "@/features/thread/project-read-label";
+import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
+import { RUNTIME_MODE_LABEL_KEYS } from "./runtime-mode-labels";
 import { useModelPreferences } from "./model-preferences-context";
+import { SettingsTeam } from "./settings-team";
 import { ModelPicker } from "./settings-model-picker";
-import type { CleanWorktreeRequest, ThreadEnvMode } from "@workloom/contracts";
-import { Check, Copy, Pin } from "lucide-react";
+import {
+  RUNTIME_MODES,
+  type CleanWorktreeRequest,
+  type ThreadEnvMode,
+} from "@workloom/contracts";
+import { Check, Copy, Layers } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { FormField, ToggleField } from "@/components/ui/form-field";
-import { SettingsRow, SettingsSelectRow } from "@/components/ui/settings-primitives";
-import { ProjectBadge } from "./project-badge";
+import { SettingsSwitch } from "@/components/ui/settings-control-rows";
+import { FormField } from "@/components/ui/form-field";
+import {
+  SettingsSelectRow,
+} from "@/components/ui/settings-primitives";
+import { SettingsSelect } from "@/components/ui/settings-control-rows";
 import { ProjectWorktreesSection } from "./project-worktrees-section";
 import type { WorkspaceProjectAsset } from "./settings-types";
 
 const INHERIT_OVERRIDE_VALUE = "__inherit__";
 
 export function SelectedProjectPanel({
+  projects,
+  onSelectProject,
   globalEnv,
   globalMode,
   asset,
@@ -25,10 +39,12 @@ export function SelectedProjectPanel({
   onRestore,
   onCleanWorktree,
 }: {
+  readonly projects: readonly WorkspaceProjectAsset[];
+  readonly onSelectProject: (id: string) => void;
   readonly globalEnv: ThreadEnvMode | null;
   readonly globalMode: string;
   readonly asset: WorkspaceProjectAsset;
-  readonly copiedPath: boolean;
+  readonly copiedPath: string | null;
   readonly onCopy: (path: string) => void;
   readonly onRename: (name: string) => void;
   readonly onPin: (pinned: boolean) => void;
@@ -37,150 +53,217 @@ export function SelectedProjectPanel({
   readonly onCleanWorktree: (request: CleanWorktreeRequest) => void;
 }) {
   const { t } = useTranslation(["workbench", "settings"]);
+  const { labels, hints } = useProjectLabels(projects.map(item => item.project));
   const [name, setName] = useState(asset.project.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const { modes, mode, values, instances } = useModelPreferences();
+  const { modes, mode, values, instances, teams } = useModelPreferences();
   const selection = values["project:" + asset.project.id] ?? values.global;
-  const provider = selection ? instances.find(i => i.instanceId === selection.instanceId) : instances.find(i => i.enabled);
+  const provider = selection
+    ? instances.find((i) => i.instanceId === selection.instanceId)
+    : instances.find((i) => i.enabled);
   const archived = asset.project.status === "archived";
 
+  const [editing, setEditing] = useState(false);
+  const customModel = !!values["project:" + asset.project.id];
+  const count = [
+    customModel,
+    teams?.projects[asset.project.id] !== undefined,
+    modes[asset.project.id + ":env"],
+    modes[asset.project.id + ":mode"],
+  ].filter(Boolean).length;
   return (
-    <div className="space-y-4 rounded-lg border border-hairline bg-surface p-4">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <ProjectBadge projectId={asset.project.id} name={asset.project.name} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <strong className="min-w-0 truncate text-sm text-primary">{asset.project.name}</strong>
-            {asset.pinned ? (
-              <Pin className="size-3 shrink-0 text-muted" aria-hidden="true" />
-            ) : null}
-            {asset.busy ? (
-              <span className="text-xs text-sage">{t("settings:workspaceStatusBusy")}</span>
-            ) : null}
-            {archived ? (
-              <span className="text-xs text-muted">{t("workbench:archivedProject")}</span>
-            ) : null}
+    <div className="min-w-0">
+      <div className="divide-y divide-hairline">
+        <div className="flex flex-wrap items-center gap-3 pb-2 border-b-0">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-active text-primary">
+            <Layers className="size-5" aria-hidden="true" />
+          </span>
+          <SettingsSelect
+            aria-label={t("settings:workspaceSelectProject")}
+            className="min-w-0 w-[calc(100%-3.25rem)] sm:w-60 sm:max-w-[48%]"
+            value={asset.project.id}
+            onValueChange={onSelectProject}
+            options={projects.map(({ project }) => ({
+              value: project.id,
+              textValue: labels.get(project.id) ?? project.name,
+              preserveI18n: true,
+              label: hints.has(project.id) ? (
+                <span className="flex min-w-0 gap-1">
+                  <span className="truncate">{project.name}</span>
+                  <span className="max-w-[70%] shrink-0 truncate">· {hints.get(project.id)}</span>
+                </span>
+              ) : project.name,
+            }))}
+          />
+          {asset.busy && (
+            <span className="text-xs text-sage">
+              {t("settings:workspaceStatusBusy")}
+            </span>
+          )}
+          {!archived && (
+            <div className="ml-auto flex items-center gap-4">
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={editing}
+                onClick={() => {
+                  setName(asset.project.name);
+                  setEditing(!editing);
+                }}
+              >
+                {t("settings:editName")}
+              </Button>
+              <label className="flex cursor-pointer items-center gap-3 text-ui">
+                {t("workbench:pinInSidebar")}
+                <SettingsSwitch checked={asset.pinned} onCheckedChange={onPin} />
+              </label>
+            </div>
+          )}
+        </div>
+        {editing && !archived && (
+          <div className="p-3">
+            <form
+              className="flex flex-wrap items-end gap-2 [&>label]:min-w-[180px] [&>label]:flex-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (name.trim()) {
+                  onRename(name.trim());
+                  setEditing(false);
+                }
+              }}
+            >
+              <FormField
+                label={t("workbench:projectName")}
+                value={name}
+                onValueChange={setName}
+                maxLength={80}
+                required
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={!name.trim() || asset.project.name === name.trim()}
+              >
+                {t("workbench:saveProject")}
+              </Button>
+            </form>
           </div>
-          <code className="block break-all font-mono-code text-xs text-secondary">
+        )}
+        <div className="flex flex-wrap items-center gap-2 pb-5">
+          <code className="min-w-0 break-all font-mono-code text-xs text-secondary">
+            <span className="sr-only">{t("settings:projectDirectory")}: </span>
             {asset.project.workspaceRoot}
           </code>
+          {!archived && <ProjectDirectoryAction key={asset.project.id + asset.project.workspaceRoot} project={asset.project} />}
+          <Button
+            size="iconSm"
+            variant="outline"
+            aria-label={t("workbench:copyProjectPath")}
+            onClick={() => onCopy(asset.project.workspaceRoot)}
+          >
+            {copiedPath === asset.project.workspaceRoot ? (
+              <Check className="size-3.5 text-sage" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
+          </Button>
         </div>
-        <Button
-          size="iconSm"
-          variant="outline"
-          aria-label={t("workbench:copyProjectPath")}
-          onClick={() => onCopy(asset.project.workspaceRoot)}
-        >
-          {copiedPath ? (
-            <Check className="size-3.5 text-sage" aria-hidden="true" />
-          ) : (
-            <Copy className="size-3.5" aria-hidden="true" />
-          )}
-        </Button>
+
+        <fieldset disabled={archived} className="min-w-0 divide-y divide-hairline pb-1">
+          <legend className="float-left flex w-full items-center justify-between pt-6 pb-2 text-page-title border-b-0">
+            {t("settings:projectOverrides")}
+            <span className="text-xs font-normal text-secondary">
+              {count ? t("settings:overrideCount", { total: count }) : t("settings:allInherited")}
+            </span>
+          </legend>
+          <ModelPicker scope={"project:" + asset.project.id} inherit
+            description={customModel ? t("settings:customValue") : undefined} />
+          <SettingsTeam projectId={asset.project.id}/>
+          {[
+            {
+              id: "env",
+              title: t("settings:workspaceDefaultEnvTitle"),
+              base: globalEnv,
+              choices: [
+                ["local", t("settings:workspaceEnvLocal")],
+                ["worktree", t("settings:workspaceEnvWorktree")],
+              ],
+            },
+            {
+              id: "mode",
+              title: t("settings:providersDefaultModeTitle"),
+              base: globalMode,
+              choices: RUNTIME_MODES.map((id) => [
+                id,
+                t(RUNTIME_MODE_LABEL_KEYS[id]),
+              ]),
+            },
+          ].map((row) => {
+            const key = asset.project.id + ":" + row.id;
+            const inheritedLabel = `${
+              row.choices.find((c) => c[0] === row.base)?.[1] ??
+              t("settings:workspaceEnvProjectDecides")
+            }`;
+            return (
+              <SettingsSelectRow
+                key={key}
+                className="py-3"
+                title={row.title}
+                description={modes[key] ? t("settings:customValue") : undefined}
+                isModified={Boolean(modes[key]) && !archived}
+                onReset={() => mode(key, "")}
+                resetLabel={t("settings:inheritGlobal")}
+                value={modes[key] || INHERIT_OVERRIDE_VALUE}
+                onValueChange={(next) =>
+                  mode(key, next === INHERIT_OVERRIDE_VALUE ? "" : next)
+                }
+                options={[
+                  {
+                    value: INHERIT_OVERRIDE_VALUE,
+                    label: inheritedLabel,
+                    description: t("settings:inheritGlobal"),
+                  },
+                  ...row.choices.map(([id, label]) => ({
+                    value: id!,
+                    label: label!,
+                    disabled:
+                      row.id === "mode" &&
+                      !provider?.supportedRuntimeModes?.some(
+                        (supported) => supported === id,
+                      ),
+                  })),
+                ]}
+              />
+            );
+          })}
+        </fieldset>
+        <details className="settings-disclosure py-3">
+          <summary className="settings-fold px-0 text-page-title">
+            {t("settings:manageWorktrees")}{" "}
+            <span className="text-muted">
+              {asset.slotsReadFailure ? "" : asset.slots.filter(slot => usableSlot(slot, asset.project)).length}
+            </span>
+          </summary>
+          <ProjectWorktreesSection
+            project={asset.project}
+            slots={asset.slots}
+            busySlots={asset.busySlots}
+            archived={archived}
+            slotsStatus={asset.slotsStatus}
+            pending={asset.slotsPending}
+            readFailure={asset.slotsReadFailure}
+            copiedPath={copiedPath}
+            onCopy={onCopy}
+            projectGit={asset.projectGit}
+            dirtySlots={asset.dirtySlots}
+            actionError={asset.actionError}
+            onCleanWorktree={onCleanWorktree}
+          />
+        </details>
       </div>
 
-      <fieldset disabled={archived} className="min-w-0 space-y-3">
-        <form
-          className="flex flex-wrap items-end gap-2 [&>label]:min-w-[180px] [&>label]:flex-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (name.trim()) onRename(name.trim());
-          }}
-        >
-          <FormField
-            label={t("workbench:projectName")}
-            value={name}
-            onValueChange={setName}
-            maxLength={80}
-            required
-          />
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={!name.trim() || asset.project.name === name.trim()}
-          >
-            {t("workbench:saveProject")}
-          </Button>
-        </form>
-        <ToggleField
-          label={t("workbench:pinInSidebar")}
-          disabled={archived}
-          checked={asset.pinned}
-          onChange={onPin}
-        />
-      </fieldset>
-
-      <fieldset disabled={archived} className="space-y-3">
-        <legend className="text-sm font-semibold">{t("settings:projectOverrides")}</legend>
-        <SettingsRow title={t("settings:projectModel")}>
-          <ModelPicker scope={"project:" + asset.project.id} inherit />
-        </SettingsRow>
-        {[
-          {
-            id: "env",
-            title: t("settings:workspaceDefaultEnvTitle"),
-            base: globalEnv,
-            choices: [
-              ["local", t("settings:workspaceEnvLocal")],
-              ["worktree", t("settings:workspaceEnvWorktree")],
-            ],
-          },
-          {
-            id: "mode",
-            title: t("settings:providersDefaultModeTitle"),
-            base: globalMode,
-            choices: [
-              ["auto", t("workbench:runtimeAuto")],
-              ["read-only", t("workbench:runtimeRead")],
-              ["approval-required", t("workbench:runtimeAsk")],
-              ["auto-accept-edits", t("workbench:runtimeEdit")],
-              ["full-access", t("workbench:runtimeFull")],
-            ],
-          },
-        ].map((row) => {
-          const key = asset.project.id + ":" + row.id;
-          const inheritedLabel = `${t("settings:inheritGlobal")} · ${
-            row.choices.find((c) => c[0] === row.base)?.[1] ??
-            t("settings:workspaceEnvProjectDecides")
-          }`;
-          return (
-            <SettingsSelectRow
-              key={key}
-              title={row.title}
-              value={modes[key] || INHERIT_OVERRIDE_VALUE}
-              onValueChange={(next) => mode(key, next === INHERIT_OVERRIDE_VALUE ? "" : next)}
-              options={[
-                { value: INHERIT_OVERRIDE_VALUE, label: inheritedLabel },
-                ...row.choices.map(([id, label]) => ({
-                  value: id!,
-                  label: label!,
-                  disabled:
-                    row.id === "mode" &&
-                    !provider?.supportedRuntimeModes?.some((supported) => supported === id),
-                })),
-              ]}
-            />
-          );
-        })}
-      </fieldset>
-      <ProjectWorktreesSection
-        project={asset.project}
-        slots={asset.slots}
-        busySlots={asset.busySlots}
-        archived={archived}
-        slotsStatus={asset.slotsStatus}
-        onCopy={onCopy}
-        projectGit={asset.projectGit}
-        dirtySlots={asset.dirtySlots}
-        actionError={asset.actionError}
-        onCleanWorktree={onCleanWorktree}
-      />
-
-      <div className="flex flex-col gap-2 border-t border-hairline pt-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 px-1 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-0.5">
-          <h3 className="text-xs font-semibold text-primary">
-            {archived ? t("workbench:restoreProject") : t("workbench:archiveProject")}
-          </h3>
           <p className="text-xs text-secondary">
             {archived
               ? t("workbench:restoreProjectHint")
@@ -204,9 +287,13 @@ export function SelectedProjectPanel({
               size="sm"
               variant="danger"
               disabled={asset.busy}
-              onClick={() => (confirmArchive ? onArchive() : setConfirmArchive(true))}
+              onClick={() =>
+                confirmArchive ? onArchive() : setConfirmArchive(true)
+              }
             >
-              {confirmArchive ? t("workbench:confirmArchive") : t("workbench:archiveProject")}
+              {confirmArchive
+                ? t("workbench:confirmArchive")
+                : t("workbench:archiveProject")}
             </Button>
           </div>
         )}

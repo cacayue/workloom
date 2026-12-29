@@ -1,20 +1,21 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
-import { allowedRuntimeModes, type ModelSelection } from "@workloom/contracts";
+import { RUNTIME_MODES, projectsContract, allowedRuntimeModes, type ModelSelection } from "@workloom/contracts";
 import { provider } from "@/stories/workbench/story-data";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ComposerContextStrip } from "./composer-context-strip";
+import { ComposerContextStrip, ContextRow } from "./composer-context-strip";
 import { ModelPicker } from "./composer";
-import { ComposerPrimaryAction, type ComposerPrimaryActionMode } from "./composer-primary-action";
+import { composerAction, STOP_COOLDOWN_MS, useRunClickGuard } from "./composer-action";
+import { RunningDraftStop, ComposerPrimaryAction, type ComposerPrimaryActionMode } from "./composer-primary-action";
 import type {
   ComposerFileCandidate,
   ComposerFileSearchState,
   ComposerSkillCandidate,
   ComposerSlashCommand,
 } from "./composer-trigger";
-import { DraftHeroLayout } from "./draft-hero-layout";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { TiptapComposer } from "./tiptap-composer";
 
 const SAMPLE_SKILLS: readonly ComposerSkillCandidate[] = [
@@ -67,22 +68,24 @@ const SAMPLE_SLOTS: readonly WorktreeSlotView[] = [
 ];
 
 function ComposerHarness({
+  policy,
   initialText = "",
   projectName = "Workloom",
   initialFileState,
   showDemoTrays = false,
   retryRecovers = false,
   layout = "standalone",
-  runningThreads = 0,
   runningMode,
+  reviewActions = false,
 }: {
+  policy?: "default" | "readonly" | "empty" | "previous";
   initialText?: string;
   projectName?: string | undefined;
   initialFileState: ComposerFileSearchState;
   showDemoTrays?: boolean;
   retryRecovers?: boolean;
   layout?: "standalone" | "hero" | "docked";
-  runningThreads?: number;
+  reviewActions?: boolean;
   runningMode?: ComposerPrimaryActionMode;
 }) {
   const [text, setText] = useState(initialText);
@@ -96,13 +99,14 @@ function ComposerHarness({
   );
   const [mainBranch, setMainBranch] = useState("main");
   const [baseBranch, setBaseBranch] = useState<string | null>(null);
-  const [selectedSlotId, setSelectedSlotId] = useState<string | null>("wt-1");
-  const [mode, setMode] = useState<RuntimeMode>("auto");
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(policy === "readonly" ? "wt-audit" : policy ? null : "wt-1");
+  const [mode, setMode] = useState<RuntimeMode>(policy ? "full-access" : "auto");
 
   const activeProject = SAMPLE_PROJECTS.find(item => item.id === selectedProjectId);
 
   const slots = SAMPLE_SLOTS.filter(slot => slot.projectId === selectedProjectId);
-  const supported = provider.supportedRuntimeModes ?? [];
+  const Strip = policy ? ContextRow : ComposerContextStrip;
+  const supported = policy === "empty" ? [] : policy ? RUNTIME_MODES : provider.supportedRuntimeModes ?? [];
   const readOnly = slots.find(slot => slot.id === selectedSlotId)?.readonly;
   const [modelOpen, setModelOpen] = useState(false);
   const [preference, changePreference] = useState<"steer" | "queue">("steer");
@@ -137,9 +141,43 @@ function ComposerHarness({
     setLastEvent("文件检索重试成功，已恢复候选列表");
   };
 
+  const [phase, setPhase] = useState<"running" | "stopping" | "cooldown" | "idle">("running");
+  const [alternate, setAlternate] = useState(false);
+  const guard = useRunClickGuard();
+  useEffect(() => {
+    if (!reviewActions) return;
+    const key = (event: KeyboardEvent) => setAlternate(event.ctrlKey || event.metaKey);
+    const reset = () => setAlternate(false);
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("blur", reset);
+    };
+  }, [reviewActions]);
+  useEffect(() => {
+    if (phase !== "stopping" && phase !== "cooldown") return;
+    const timer = window.setTimeout(() => setPhase(phase === "stopping" ? "cooldown" : "idle"), STOP_COOLDOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+  const action = composerAction({
+    runState: phase === "running" ? "running" : undefined, stopping: phase === "stopping",
+    cooldown: phase === "cooldown", blocked: false, editing: false, prompt: text,
+    steerCompatible: true, preference, pausedQueue: false, interrupted: false, settled: false,
+  }, alternate);
+  const stop = () => setPhase("stopping");
   const composerNode = (
-    <div>
+    <div onClickCapture={reviewActions ? guard : undefined}>
+      {reviewActions && phase === "running" && action.mode !== "stop" && (
+        <div className="mb-2 flex items-center gap-2 text-xs text-secondary">
+          正在运行
+          <RunningDraftStop control={{ mode: "stop", target: "current", invoke: stop }} />
+        </div>
+      )}
       <TiptapComposer
+        compact={reviewActions}
         {...(showDemoTrays && { onAddAttachment: () => setChips(list => [...list, `clip-${list.length + 1}.png`]) })}
         value={text}
         initialText={initialText}
@@ -152,8 +190,12 @@ function ComposerHarness({
         onRetryFiles={retryRecovers ? handleRetry : undefined}
         onSlashCommand={handleCommand}
         onSelectSkill={skill => setLastEvent(`已插入 Skill 胶囊：/${skill.name}（${skill.scope === "project" ? "项目" : "全局"}）`)}
-        onSubmit={submitted => {
-          setLastEvent(`已提交序列化纯文本：${submitted}`);
+        onSubmit={({ prompt }) => {
+          if (reviewActions) {
+            if (!prompt.trim() || phase === "stopping" || phase === "cooldown") return;
+            setPhase("running");
+          }
+          setLastEvent(`已提交序列化纯文本：${prompt}`);
           setText("");
         }}
         queueTray={
@@ -193,15 +235,20 @@ function ComposerHarness({
             onChange={setSelection} disabled={false} loading={false} />
         }
         primaryAction={
-          runningMode ? (
+          reviewActions ? submit => (
+            <ComposerPrimaryAction {...action} type="button"
+              controlTarget={action.mode === "stop" ? "current" : undefined}
+              onAction={action.mode === "stop" ? stop : submit} />
+          ) : runningMode ? (
             <ComposerPrimaryAction mode={runningMode} canSteer type="button" onAction={() => setLastEvent(`trigger:${runningMode}`)} />
           ) : undefined
         }
       />
       {layout !== "standalone" && (
-        <ComposerContextStrip
+        <Strip
+          {...(policy && { baseline: "full-access" as const, projectDefault: !!activeProject, previousMode: policy === "previous" ? "read-only" as const : undefined })}
           project={activeProject}
-          projects={SAMPLE_PROJECTS}
+          projects={policy ? projectsContract.list["~orpc"].outputSchema!.parse(SAMPLE_PROJECTS) : SAMPLE_PROJECTS}
           projectsRead
           selectedProjectId={selectedProjectId}
           slots={slots}
@@ -227,13 +274,11 @@ function ComposerHarness({
     return (
       <TooltipProvider>
         <div className="flex h-dvh flex-col bg-canvas text-primary">
-          <DraftHeroLayout
+          <ConversationPane
             active={layout === "hero"}
-            runningThreads={runningThreads}
             projectName={activeProject?.name}
             fallbackProject={SAMPLE_PROJECTS[0]}
             onSelectProject={selectProject}
-            onStarterPrompt={promptText => setText(promptText)}
             conversation={
               <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 sm:px-6">
                 <div className="mx-auto max-w-[760px] space-y-4">
@@ -297,7 +342,6 @@ export const DraftHeroCentered: Story = {
   },
 };
 
-export const DraftHeroRunning: Story = { args: { ...DraftHeroCentered.args, runningThreads: 2 } };
 
 export const DraftHeroGeneral: Story = {
   args: {
@@ -386,5 +430,18 @@ export const LongPathsAndNarrow: Story = {
   },
   globals: {
     viewport: { value: "narrow", isRotated: false },
+  },
+};
+
+export const PermissionMenu: Story = { args: { ...DraftHeroCentered.args, policy: "default" } };
+export const PermissionReadOnly: Story = { args: { ...PermissionMenu.args, policy: "readonly" } };
+export const PermissionEmpty: Story = { args: { ...PermissionMenu.args, policy: "empty" } };
+export const PermissionPrevious: Story = { args: { ...PermissionMenu.args, policy: "previous" } };
+
+export const RunActions: Story = {
+  args: {
+    layout: "docked",
+    reviewActions: true,
+    initialFileState: { status: "ready", items: SAMPLE_FILES },
   },
 };

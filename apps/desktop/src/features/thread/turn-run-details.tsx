@@ -1,10 +1,11 @@
+import { actionLabel } from "./review-actions";
 import { RevealFold } from "./assistant-turn-footer";
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { TFunction } from "i18next";
 import { Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { runExecutionResultSchema, type Attempt, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
+import { runExecutionResultSchema, type Attempt, type MemberRunAttemptDetail, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
 import { formatDelegationTarget } from "@/lib/delegation-format";
 import { runLabelKeys, waitingLabelKey } from "@/lib/thread-status";
 import { StatusDot } from "@/components/ui/badge";
@@ -14,7 +15,9 @@ const nativeLabelKeys = { completed: "completed", interrupted: "interrupted", ca
 const lossLabelKeys = { ackLost: "lossAckLost", streamLost: "lossStreamLost", hostRestart: "lossHostRestart" } as const;
 const phaseKeys = { preparing: "phasePreparing", thinking: "phaseThinking", tool: "phaseTool", responding: "phaseResponding" } as const;
 
-function attemptLabel(attempt: Attempt, t: TFunction<"workbench">) {
+type DisplayAttempt = Pick<Attempt, "id" | "native" | "dispatch" | "cancellation">;
+
+function attemptLabel(attempt: DisplayAttempt, t: TFunction<"workbench">) {
   if (attempt.native.kind === "terminal") return t(nativeLabelKeys[attempt.native.outcome]);
   if (attempt.dispatch.kind === "notSent") return t("attemptNotSent");
   if (attempt.dispatch.kind === "rejected") return t("attemptRejected");
@@ -32,9 +35,12 @@ function formatDuration(seconds: number, t: TFunction<"workbench">) {
   });
 }
 
-export function runElapsed(run: Run, t: TFunction<"workbench">) {
+export function runElapsed(run: Run, t: TFunction<"workbench">, compact = false) {
   if (!("finishedAt" in run) || !run.startedAt) return null;
   const seconds = Math.max(0, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000));
+  if (compact) return seconds < 60
+    ? t("durationCompactSeconds", { seconds })
+    : t("durationCompactMinutesSeconds", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
   return formatDuration(seconds, t);
 }
 
@@ -46,7 +52,7 @@ function resolveRunStartTime(run: Run, live: ThreadLiveSnapshot | null): string 
   return run.createdAt;
 }
 
-const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
+export const WorkingTime = memo(function WorkingTime({ start, compact }: { start: string; compact?: boolean }) {
   const { t } = useTranslation("workbench");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -54,18 +60,18 @@ const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
-  return <span className="whitespace-nowrap tabular-nums">{t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
+  return <span className="whitespace-nowrap tabular-nums">{compact ? formatDuration(seconds, t) : t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
 });
 
-export function RunDetails({ run, attempts }: { run: Run; attempts: readonly Attempt[] }) {
+export function RunTechnicalDetails({ run, attempts }: { run: Run | MemberRunAttemptDetail; attempts: readonly DisplayAttempt[] }) {
   const { t, i18n } = useTranslation("workbench");
-  const context = run.firstContext;
+  const context = "firstContext" in run ? run.firstContext : undefined;
   const formattedCreatedAt = new Date(run.createdAt).toLocaleString(i18n.language);
-  const adoption = run.status === "succeeded"
+  const adoption = run.status === "succeeded" && "result" in run
     ? runExecutionResultSchema.safeParse(run.result).data?.adoption
     : undefined;
   return <>
-        <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
+        <p>{t("runIdLabel")} <span className="text-primary">{"runId" in run ? run.runId : run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
         {context && <p>{context.selection.instanceId} · {context.selection.model}
           {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
         {context?.checkout && <p>{context.checkout.root}</p>}
@@ -80,18 +86,15 @@ export function RunDetails({ run, attempts }: { run: Run; attempts: readonly Att
             {adoption.actualRuntimeMode ? ` [${adoption.actualRuntimeMode}]` : ""}
           </p>
         )}
-        {adoption?.skills.map(skill => (
-          <p key={`${skill.source ?? "unknown"}:${skill.name}`} data-i18n-preserve>
-            ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
-          </p>
-        ))}
         {attempts.map(attempt => <p key={attempt.id}>
           {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
         </p>)}
   </>;
 }
 
-export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
+export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction, labelOnly }: {
+  labelOnly?: boolean;
+  detailsAction?: ReactNode;
   live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; hasAnswer: boolean;
 }) {
   const { t } = useTranslation("workbench");
@@ -101,6 +104,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
     ? live.phase === "waiting_request" ? waitingLabelKey(live.pendingRequests) : phaseKeys[live.phase]
     : runLabelKeys[run.status];
   const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(phase);
+  if (labelOnly) return <>{label} {elapsed ?? (run.status === "running" && <WorkingTime compact start={resolveRunStartTime(run, live)} />)}</>;
   return (
     <Collapsible.Root>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary">
@@ -116,9 +120,10 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
           <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>}
       </div>
-      {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p data-i18n-preserve className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
-        <RunDetails run={run} attempts={attempts} />
+        <RunTechnicalDetails run={run} attempts={attempts} />
+        {detailsAction}
       </CollapsiblePanel>
     </Collapsible.Root>
   );
@@ -126,22 +131,17 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
 
 const toolIcons = { read: Eye, edit: FilePenLine, command: Terminal, search: Search, web: Globe, mcp: Wrench, other: Wrench };
 
-function toolLabel(call: ThreadToolCall, t: TFunction<"workbench">) {
-  if (!call.actionKind || (call.title && (!call.target || call.actionKind === "other"))) return call.title ?? call.name;
-  const target = call.target ?? (call.name === "commandExecution" ? t("commandTarget") : call.name === "fileChange" ? t("fileTarget") : call.name);
-  return t(`${call.actionKind}Action${call.status === "completed" ? "Completed" : "Active"}`, { target });
-}
-
 export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
   if (!calls.length) return null;
   const rows = calls.map(call => {
     const Icon = toolIcons[call.actionKind ?? "other"];
     const detail = call.detail;
-    const body = [detail?.command, detail?.inputSummary, detail?.output, detail?.diff,
+    const body = [detail?.command, detail?.inputSummary, detail?.errorSummary,
+      detail?.outputTruncated && t("processOutputTail"), detail?.output, detail?.diff,
       detail?.additions !== undefined && `+${detail.additions}`, detail?.deletions !== undefined && `−${detail.deletions}`,
       detail?.exitCode !== undefined && t("exitCode", { code: detail.exitCode })].filter(Boolean).join("\n");
-    const summary = toolLabel(call, t).replace(/\s+/g, " ");
+    const summary = actionLabel(call, t).replace(/\s+/g, " ");
     const content = <>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-pulse text-sage" : ""}`} />
       <span data-i18n-preserve className="min-w-0 truncate" title={summary}>{summary}</span>
@@ -158,7 +158,7 @@ export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; revea
       </CollapsiblePanel>
     </RevealFold> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
   });
-  const failed = calls.filter(call => call.status === "failed" || call.status === "declined").length;
+  const failed = calls.filter(call => call.status === "failed").length;
   return <section aria-label={t("toolOperations")} className="space-y-1 border-l border-tree-guide pl-2.5 text-ui text-secondary">
     {calls.length > 3 && calls.every(call => call.status !== "running")
       ? <Collapsible.Root>

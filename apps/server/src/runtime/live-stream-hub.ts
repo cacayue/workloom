@@ -83,14 +83,19 @@ export class LiveStreamHub {
     this.emit(input.threadId, { type: "live.snapshot", snapshot });
   }
 
-  onSessionEvent({ threadId, runId, attemptId, event, pendingRequests }: Owner & {
-    event: ProviderSessionEvent; pendingRequests: ThreadLiveSnapshot["pendingRequests"];
+  onSessionEvent({ threadId, runId, attemptId, event, pendingRequests, planRevision }: Owner & {
+    event: ProviderSessionEvent; pendingRequests: ThreadLiveSnapshot["pendingRequests"]; planRevision?: number;
   }) {
     const turn = this.turns.get(threadId);
     if (!turn || turn.snapshot.attemptId !== attemptId || turn.snapshot.runId !== runId) return;
     const ids = { threadId, runId, attemptId };
     if (event.type === "runtime_request.updated") {
       this.updateRequests(ids, pendingRequests);
+      return;
+    }
+    if (event.type === "turn.plan") {
+      turn.snapshot = { ...turn.snapshot, plan: event.plan, ...(planRevision !== undefined && { planRevision }) };
+      this.emit(threadId, { type: "live.snapshot", snapshot: turn.snapshot });
       return;
     }
     const queue = (key: string, emit: () => void) => {
@@ -116,8 +121,12 @@ export class LiveStreamHub {
       const aggregate = call.detail?.output;
       const output = event.type === "command_output.delta" ? (streamed ?? "") + event.delta
         : aggregate && (!streamed || aggregate.includes(streamed)) ? aggregate : streamed ?? aggregate;
+      const tail = output !== undefined ? truncateUtf8Tail(output, MAX_TOOL_OUTPUT_TAIL_BYTES) : undefined;
       const merged = { ...old, ...call, ...((old?.detail || call.detail || output !== undefined) && {
-        detail: { ...old?.detail, ...call.detail, ...(output !== undefined && { output: truncateUtf8Tail(output, MAX_TOOL_OUTPUT_TAIL_BYTES) }) },
+        detail: { ...old?.detail, ...call.detail, ...(tail !== undefined && {
+          output: tail, outputTruncated: tail !== output || (event.type === "command_output.delta" || output !== aggregate)
+            && old?.detail?.outputTruncated === true,
+        }) },
       }) };
       if (index < 0) calls.push(merged);
       else calls[index] = merged;

@@ -1,4 +1,4 @@
-import type { SkillAdoptionEntry } from "@workloom/contracts";
+import type { PromptFragment, SkillAdoptionEntry } from "@workloom/contracts";
 
 export interface SelectedSkillInput {
   readonly name: string;
@@ -6,6 +6,13 @@ export interface SelectedSkillInput {
 }
 
 const SKILL_MENTION_RE = /(?:^|\s)\$((?!\d)[\p{L}\p{N}_.-]+)/gu;
+
+// Scan only free text. A chip is neither part of the next word nor a typed mention.
+export function skillMentionText(prompt: string, fragments?: readonly PromptFragment[] | null): string {
+  return fragments?.length
+    ? fragments.map(part => part.kind === "text" ? part.text : "\uFFFC").join("")
+    : prompt;
+}
 
 export function extractSkillMentions(text: string): string[] {
   const names = new Set<string>();

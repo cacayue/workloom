@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { openReadOnly, openWorkspaceFile } from "../../runtime/workspace-file-guard.ts";
+import { readCheckpointFile } from "../../runtime/git-diff-summary.ts";
 import { extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ORPCError } from "@orpc/server";
@@ -32,16 +33,36 @@ export async function serveAttachment(req: IncomingMessage, res: ServerResponse,
       let handle;
       let mime: string;
       if (image) {
-        const bound = await workspaceRoot(decoded(image[1]!));
+        const imageThreadId = decoded(image[1]!);
+        const bound = await workspaceRoot(imageThreadId);
         if (!bound) throw new ORPCError("NOT_FOUND");
-        const rel = new URL(req.url!, "http://localhost").searchParams.get("path");
+        const query = new URL(req.url!, "http://localhost").searchParams;
+        const rel = query.get("path");
         if (!rel || rel.includes("\0")) throw new ORPCError("BAD_REQUEST");
+        const runId = query.get("runId") ?? undefined;
+        const rawPhase = query.get("phase");
+        const phase = rawPhase === "before" ? "before" : "after";
+        if (runId !== undefined) {
+          const snapshot = await readCheckpointFile(bound, imageThreadId, runId, rel, 10 * 1024 * 1024, phase);
+          if (snapshot.kind === "forbidden") throw new ORPCError("FORBIDDEN");
+          if (snapshot.kind === "too_large") throw new ORPCError("PAYLOAD_TOO_LARGE");
+          if (snapshot.kind !== "ready") throw new ORPCError("NOT_FOUND");
+          const ext = extname(snapshot.path).slice(1).toLowerCase();
+          mime = ext === "svg" ? "image/svg+xml" : "image/" + (ext === "jpg" ? "jpeg" : ext);
+          if (mime !== "image/svg+xml" && rasterMime(snapshot.data.subarray(0, 12)) !== mime) {
+            throw new ORPCError("UNSUPPORTED_MEDIA_TYPE");
+          }
+          res.writeHead(200, { "Content-Type": mime, "Content-Length": snapshot.sizeBytes, "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+            "Cache-Control": "private, no-store" }).end(snapshot.data);
+          return true;
+        }
         const opened = await openWorkspaceFile(bound, rel, true);
         handle = opened.handle;
         const ext = extname(opened.path).slice(1).toLowerCase();
         mime = ext === "svg" ? "image/svg+xml" : "image/" + (ext === "jpg" ? "jpeg" : ext);
       } else if (content) {
-        const found = store.content(decoded(content[1]!));
+        const found = await store.readContent(decoded(content[1]!));
         handle = await openReadOnly(found.absPath); mime = found.mimeType;
       } else return false;
       try {
@@ -54,7 +75,7 @@ export async function serveAttachment(req: IncomingMessage, res: ServerResponse,
         }
         res.writeHead(200, { "Content-Type": mime, "Content-Length": info.size, "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
-          "Cache-Control": image ? "private, no-cache" : "private, max-age=31536000, immutable" });
+          "Cache-Control": "private, no-store" });
         await pipeline(handle.createReadStream({ start: 0 }), res);
       } finally { await handle.close(); }
     }

@@ -1,18 +1,12 @@
 import { ListTree, PanelLeftClose } from "lucide-react";
-import { type MouseEvent, useCallback, useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 
-export interface OutlineTurnItem {
-  readonly runId: string;
-  readonly index: number;
-  readonly promptSummary: string;
-  readonly answerSnippet: string;
-  readonly status: "completed" | "running";
-}
+import type { OutlineTurnItem } from "./reading-outline";
 
 function resolveIndexFromPointer(itemCount: number, rect: DOMRect, clientY: number): number {
   if (itemCount <= 1 || rect.height <= 0) return 0;
@@ -23,19 +17,6 @@ function resolveIndexFromPointer(itemCount: number, rect: DOMRect, clientY: numb
 function topPercentOf(index: number, count: number): number {
   if (count <= 1) return 50;
   return (index / (count - 1)) * 100;
-}
-
-export function useOutlineGutter() {
-  const [sideGutter, setSideGutter] = useState(0);
-  const paneRef = useCallback((pane: HTMLElement | null) => {
-    if (!pane) return;
-    const measure = () => setSideGutter((pane.clientWidth - 760) / 2);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(pane);
-    return () => observer.disconnect();
-  }, []);
-  return { paneRef, sideGutter };
 }
 
 export function ProgressiveOutlineRail({
@@ -58,14 +39,12 @@ export function ProgressiveOutlineRail({
   const [collapsed, setCollapsed] = useState(false);
   const [pointerPercent, setPointerPercent] = useState<number | null>(null);
 
-  if (turns.length < 2) return null;
+  if (turns.length === 0) return null;
 
-  const autoMode: "hidden" | "bar" | "blog" =
-    sideGutter >= 216 ? "blog" : sideGutter >= 48 ? "bar" : "hidden";
+  const autoMode = sideGutter >= 216 ? "blog" : "bar";
+  const compact = sideGutter < 48;
 
   const mode = forceMode && forceMode !== "auto" ? forceMode : autoMode === "blog" && collapsed ? "bar" : autoMode;
-
-  if (mode === "hidden") return null;
 
   if (mode === "blog") {
     return (
@@ -135,9 +114,9 @@ export function ProgressiveOutlineRail({
   }
 
   return (
-    <div className="pointer-events-auto absolute top-1/2 left-4 z-20 -translate-y-1/2 select-none">
+    <div className={cn("pointer-events-auto absolute top-1/2 z-20 -translate-y-1/2 select-none", compact ? "left-0" : "left-4")}>
       {autoMode === "blog" && collapsed && <Button size="iconSm" title={t("turnOutline")} aria-label={t("turnOutline")} onClick={() => setCollapsed(false)}><ListTree /></Button>}
-      <div className="relative w-8" style={{ height: railHeightPx }}>
+      <div className={cn("relative", compact ? "w-6" : "w-8")} style={{ height: railHeightPx }}>
         <button
           type="button"
           aria-label={activeItem ? t("jumpToTurn", { index: activeItem.index, prompt: activeItem.promptSummary }) : t("streamTurns")}
@@ -192,7 +171,8 @@ export function ProgressiveOutlineRail({
                 aria-hidden="true"
                 style={{ top }}
                 className={cn(
-                  "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full motion-safe:transition-transform duration-150",
+                  "pointer-events-none absolute h-0.5 origin-left -translate-y-1/2 rounded-full motion-safe:transition-transform duration-150",
+                  compact ? "left-1 w-3 sm:w-4" : "left-0 w-6",
                   scaleClass,
                   isCurrent
                     ? "bg-signal"
@@ -207,7 +187,9 @@ export function ProgressiveOutlineRail({
           {activeItem && resolvedHover !== null && (
             <span
               className="pointer-events-none absolute overflow-hidden"
-              style={sideGutter >= 144
+              style={compact
+                ? { left: 24, width: "min(240px, 75vw)", top: "50%", transform: "translateY(-50%)" }
+                : sideGutter >= 144
                 ? { left: 32, width: Math.min(288, sideGutter - 56), top: `${pointerPercent ?? topPercentOf(resolvedHover, turns.length)}%`, transform: "translateY(-50%)" }
                 : { left: -10, width: sideGutter - 12, top: railHeightPx + 8 }}
             >

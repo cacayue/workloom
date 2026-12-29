@@ -17,8 +17,11 @@
    - 严格区分「已提交（HEAD）」与「未提交修改（Uncommitted）」。
    - 严格区分「设计工作区画板版本」与「开发侧代码候选（`CandidateRef`）」。
    - 外部写入超时或中断时，如实展示「结果未知 / 已中断」，绝不伪装成成功或静默重试。
+   - 写入已确认、随后读取失败时，保留所属对象的操作结果，标明哪些数据未更新。重试只重读；旧数据不足以判断时，暂停依赖它的操作。
 4. **零解释性废话（Clean Product Copy）**：界面只呈现真实业务数据与工程状态，**严禁**将底层实现原理或引导文案漏进 UI（如“SQLite 虚拟节点映射明细”、“零物理目录侵入”、“(点击卡片直达正文)”等）。
 5. **零原生破绽与键盘优先**：所有弹层、菜单、选择器、分段开关与列表导航统一基于 `@base-ui/react` 原语实现，全仓零原生 `<select>`，保证完整的键盘可达性、清晰焦点态与无闪烁物理手感。
+
+从入口走到第一次成功，再挑最容易误判的一步改变条件。用户在操作前能判断对象和后果，等待时知道是否需要介入，返回后能确认结果或继续恢复。按风险查[体验设计问题与术语](ux-reference.md)，无需逐条打分。
 
 ---
 
@@ -148,7 +151,7 @@
 ### 4.3 右侧统一工具面（Surface，默认宽 `400px`，支持 `320px–680px` 拖拽及收起，`border-l`）
 
 [成员协作：场景、组件与签字范围](README.md#成员协作)
-- **当前接线**：[右侧检查器](README.md#界面地图)查看文件和 Diff。[诊断按钮](../apps/desktop/src/components/workbench/workbench-shell.tsx)已改到设置，实例管理在「提供方」。旧「运行概览 / Provider 详情」返回原卡片的焦点要求保留为历史设计依据，不代表现有入口或新签字。
+- **当前接线**：[右侧检查器](README.md#界面地图)查看文件和 Diff。[诊断按钮](../apps/desktop/src/components/workbench/workbench-shell.tsx)已改到设置，实例开关在「服务商」。旧「运行概览 / Provider 详情」返回原卡片的焦点要求保留为历史设计依据，不代表现有入口或新签字。
 - 随工具面能力扩展，在 `对话` 布局未打开具体工具时呈现 **「Open a surface」快捷键启动器**，支持单键瞬切：
   - `B` **UI/UX 预览**：关联视图与设计基线预览；
   - `D` **代码与规则 Diff**：审查变更与单文件回滚；
@@ -166,7 +169,7 @@
   - **主题与二选一偏好**：主题切换（`Loom Obsidian` / `Loom Vellum`）、发送行为等离散选项统一采用 `SegmentedControl`（带凹槽 `--border-recessed` 与 `MotionMenuHighlight` 滑动背板），废除分离方角双按钮拼装感；
   - **零原生下拉**：语言、权限档位、默认模型等下拉统一使用 `@base-ui/react` `Select`（L3 浮层），全设置页零原生 `<select>`；
   - **单项重置退让**：设置项重置动作（`↺`）对齐行尾操作区或仅在偏离默认值时柔和显现，不紧贴标题右侧造成视觉噪音；
-  - **窄屏 Tab 横向滚动**：`< 768px` 下顶部设置 Tab 栏必须支持平滑横向滚动，并在左右边缘呈现基于工作面底色的渐隐指示，禁止硬裁切末项 Tab 图标或文字。
+  - **设置导航**：按[工作台精修 v2](../docs/plans/2026-12-23-workbench-polish/PLAN.md#签字与采用)，设置容器不足 640px 时顶部导航自动换行，末项图标与文字完整可见；达到 640px 时采用左侧纵向导航。
 
 ---
 
@@ -271,7 +274,7 @@
 | 编号 | 缺陷现象 | 强制重构契约（验收判据） |
 | --- | --- | --- |
 | **D1** | 窄屏工作台抽屉无遮罩、高度截断且首焦自动弹 Tooltip 挡住导航 | `< 768px` 抽屉强制全高 `inset-y-0` + `--overlay` 遮罩 + `inert` 锁定背景；自动聚焦首个控件时**严禁自动触发 Tooltip**（§4.2、§7） |
-| **D2** | 窄屏设置页顶部末项 Tab 硬裁切 | `< 768px` 设置页 Tab 栏必须支持平滑横向滚动并附左右边缘渐隐提示，零文字/图标截断（§4.4） |
+| **D2** | 窄屏设置页顶部末项被裁切 | 设置容器不足 640px 时导航自动换行，末项无需横滚即可访问（§4.4） |
 | **D3** | 阻塞级审批卡与普通灰卡无异、三钮权重等同 | 朱砂铜/琥珀脉冲锚点 + 三级权重分层（`ink` 允许本次 `Y` / `outline` 本会话允许 `A` / `danger` 拒绝 `N`）（§6.3） |
 | **D4** | 模型三栏浮层拦腰遮挡告警、搜索框刺眼亮白框、全站清一色 `<Terminal />` | 浮层定位避让告警（或告警收归 Composer 顶内边）；搜索框聚焦统一 `--border-strong`；右栏胶囊对齐；接入 `ProviderGlyph`（§6.1、§6.2） |
 | **D5** | 设置页残留原生 `<select>`、二选一拼装感、竞品主题名 `Orca Dark / T3 Light` | 全仓零原生 `<select>`，切换 Base UI `Select` 与 `SegmentedControl`；重置图标退让；主题文案统一 `Loom Obsidian` / `Loom Vellum`（§2.1、§4.4、§6.1） |
@@ -324,6 +327,8 @@
 
 ### 上下文、确认与恢复
 
+- **异常反馈按 2/8 取舍**：首屏在受影响的操作旁说明影响，只露出一个当前可行的主动作；同一原因只提示一次，诊断与其他选项收进详情。未受影响的内容仍可阅读。没有可行操作时如实说明；上次发送未确认时，主动作是核对原请求。
+
 - 切换工作台沿用当前对话，不重启正在执行的任务。切回设计对话时恢复绑定的设计工作区画板、版本与视口；目标不存在时提示重新选择。
 - 同一设计工作区画板同时只允许一个写入者与单个活跃改稿回合。版本变化后拒绝旧 `baseRevision` 写入并提示重新批注；保存失败保留编辑内容，不导出未确认的交接包。
 - 范围未决时禁用确认并说明原因。版本变化后展示差异，由用户重新确认。权限提示列出操作、资源和范围；设计签字导出 `design-handoff/<feature>/` 属于设计输入冻结，不授权自动写入生产代码。
@@ -375,6 +380,9 @@ themes:
   dark:
     --bg-canvas: "#121110"
     --bg-surface: "#171615"
+    --workspace-reflection: "#FFF8E9"
+    --workspace-reading: "var(--bg-canvas)"
+    --workspace-shadow: "var(--border-recessed)"
     --bg-elevated: "#1E1D1B"
     --bg-subtle: "#1E1D1B"
     --bg-hover: "#272623"
@@ -417,6 +425,9 @@ themes:
   light:
     --bg-canvas: "#F4F1EA"
     --bg-surface: "#FCFBF8"
+    --workspace-reflection: "#FFFFFF"
+    --workspace-reading: "#FFFFFFED"
+    --workspace-shadow: "rgba(80, 75, 67, 0.14)"
     --bg-elevated: "#EFECE4"
     --bg-subtle: "#EFECE4"
     --bg-hover: "#E7E3D9"
@@ -459,6 +470,9 @@ themes:
 themeInline:
   --color-canvas: "var(--bg-canvas)"
   --color-surface: "var(--bg-surface)"
+  --color-workspace-reflection: "var(--workspace-reflection)"
+  --color-workspace-reading: "var(--workspace-reading)"
+  --color-workspace-shadow: "var(--workspace-shadow)"
   --color-elevated: "var(--bg-elevated)"
   --color-subtle: "var(--bg-subtle)"
   --color-hover: "var(--bg-hover)"

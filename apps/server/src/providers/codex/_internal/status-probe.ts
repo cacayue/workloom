@@ -1,16 +1,14 @@
+import { mapCodexModel } from "./model-options.ts";
 import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { readLimits } from "./usage-limits.ts";
-import type { AcquireClient } from "./client-lease.ts";
+import type { AcquireReadClient, ReadClient } from "./client-lease.ts";
 import { resolveProbeBudgetMs, runLayeredProbe, type ProbeStageError } from "@workloom/provider-core";
-import {
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type CodexSettings,
-  type ServerProviderState,
-  type ServerProviderAuth,
-  type ServerProviderModel,
-  type ProviderOptionDescriptor,
-  CODEX_REASONING_OPTION_ID,
+import type {
+  ProviderInstanceId,
+  CodexSettings,
+  ServerProviderState,
+  ServerProviderAuth,
+  ServerProviderModel,
 } from "@workloom/contracts";
 import type { ProviderHost } from "@workloom/provider-core";
 import { type ChildProcessSpawner, ChildProcess } from "effect/process";
@@ -19,13 +17,11 @@ import * as Stream from "effect/Stream";
 import type { CreateCodexDriverOptions } from "../codex-driver.ts";
 import type {
   V2GetAccountResponse,
-  V2ModelListResponse__Model,
 } from "../_generated/schema.gen.ts";
-import type { CodexAppServerClient } from "../app-server-client.ts";
 import { buildCodexClientOptions } from "./launch.ts";
 import { resolveRuntimePaths } from "./settings.ts";
 
-export const CODEX_DRIVER_KIND: ProviderDriverKind = "codex";
+export { CODEX_DRIVER_KIND } from "../editable-config.ts";
 
 const VERSION_PROBE_TIMEOUT = "5 seconds";
 
@@ -155,66 +151,7 @@ function mapCodexAccount({ account, requiresOpenaiAuth }: V2GetAccountResponse):
     }
 }
 
-type ProbeModel = V2ModelListResponse__Model;
-
-function reasoningOption(model: ProbeModel): ProviderOptionDescriptor | undefined {
-    const efforts = model.supportedReasoningEfforts ?? [];
-    const defaultEffort = model.defaultReasoningEffort;
-    if (!efforts.length) return;
-    return {
-        id: CODEX_REASONING_OPTION_ID,
-        label: "Reasoning",
-        type: "select",
-        role: "reasoning",
-        options: efforts.map(({ reasoningEffort, description }) => ({
-            id: reasoningEffort,
-            label: reasoningEffort === "xhigh"
-                ? "Extra High"
-                : reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1),
-            description,
-            ...(reasoningEffort === defaultEffort ? { isDefault: true } : {}),
-        })),
-        ...(defaultEffort ? { currentValue: defaultEffort } : {}),
-    };
-}
-
-function serviceTierOption(model: ProbeModel): ProviderOptionDescriptor | undefined {
-    const tiers = model.serviceTiers?.length ? model.serviceTiers.map(tier => ({ id: tier.id, label: tier.name }))
-        : (model.additionalSpeedTiers ?? []).map(id => ({ id, label: id }));
-    if (tiers.length === 1 && tiers[0]?.id === "fast") {
-        return { type: "boolean", id: "fast", label: "Fast", currentValue: model.defaultServiceTier === "fast" };
-    } else if (tiers.length) {
-        const allTiers = tiers.some(tier => tier.id === "default")
-            ? tiers
-            : [{ id: "default", label: "Standard" }, ...tiers];
-        const defaultTier = model.defaultServiceTier && allTiers.some(tier => tier.id === model.defaultServiceTier)
-            ? model.defaultServiceTier
-            : "default";
-        return {
-            type: "select",
-            id: "serviceTier",
-            label: "Service tier",
-            options: allTiers.map(tier => ({
-                ...tier,
-                ...(tier.id === defaultTier ? { isDefault: true } : {}),
-            })),
-            currentValue: defaultTier,
-        };
-    }
-}
-
-function mapCodexModel(model: ProbeModel): ServerProviderModel {
-    const optionDescriptors = [reasoningOption(model), serviceTierOption(model)].filter(option => option !== undefined);
-    return {
-        slug: model.model,
-        name: model.displayName?.trim() || model.model,
-        isCustom: false,
-        ...(model.isDefault ? { isDefault: true } : {}),
-        capabilities: optionDescriptors.length ? { optionDescriptors } : null,
-    };
-}
-
-function readCodexModels(client: CodexAppServerClient) {
+function readCodexModels(client: ReadClient) {
     return Effect.gen(function* () {
         const models: ServerProviderModel[] = [];
         const seenCursors = new Set<string>();
@@ -238,7 +175,7 @@ function readCodexModels(client: CodexAppServerClient) {
 
 export function makeDefaultCodexStatusProbe(
     spawner: CreateCodexDriverOptions["spawner"],
-    acquire: AcquireClient,
+    acquire: AcquireReadClient,
 ): (input: CodexStatusProbeInput) => Effect.Effect<CodexStatusProbeResult> {
     return ({ settings, env, host }) => Effect.suspend(() => {
         let initialized: { version: string | null } | undefined;

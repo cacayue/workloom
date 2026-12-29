@@ -1,3 +1,4 @@
+import { revealActiveRow } from "@/components/ui/reveal-active-row";
 import { useTranslation } from "react-i18next";
 import { CornerDownRight, SlidersHorizontal, Users } from "lucide-react";
 import { MotionMenuHighlight } from "@/components/ui/motion";
@@ -21,6 +22,7 @@ function mentionStatusLabel(
 }
 
 export function ComposerExecutionMenuSections({
+  presetActionLabel,
   presetMentions,
   crewMentions,
   memberMentions,
@@ -30,6 +32,7 @@ export function ComposerExecutionMenuSections({
   onSelectCrew,
   onSelectMember,
 }: {
+  presetActionLabel?: string;
   presetMentions: readonly ComposerPresetMentionCandidate[];
   crewMentions: readonly ComposerCrewMentionCandidate[];
   memberMentions: readonly ComposerMemberMentionCandidate[];
@@ -57,17 +60,18 @@ export function ComposerExecutionMenuSections({
               const ready = item.status === "ready";
               const readyIdx = ready ? readyPresets.findIndex(entry => entry.id === item.id) : -1;
               const selected = ready && readyIdx >= 0 && activeIndex === readyIdx;
-              const reasonText = ready ? t("executionMentionRolePreset") : mentionStatusLabel(item.status, item.reason, t);
+              const reasonText = ready ? presetActionLabel ?? t("executionMentionRolePreset") : mentionStatusLabel(item.status, item.reason, t);
               return (
                 <li key={item.id}>
                   <button
                     id={readyIdx >= 0 ? `composer-option-${readyIdx}` : undefined}
                     type="button"
                     disabled={!ready}
+                    ref={selected ? revealActiveRow : undefined}
                     aria-pressed={selected}
                     title={`${item.name}${item.modelLabel ? ` · ${item.modelLabel}${item.optionLabel ? ` · ${item.optionLabel}` : ""}` : ""}${item.description ? ` · ${item.description}` : ""} · ${reasonText}`}
                     onMouseDown={event => event.preventDefault()}
-                    onMouseEnter={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
+                    onMouseMove={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
                     onClick={() => { if (ready) onSelectPreset?.(item); }}
                     className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                   >
@@ -119,10 +123,11 @@ export function ComposerExecutionMenuSections({
                     id={globalIdx >= 0 ? `composer-option-${globalIdx}` : undefined}
                     type="button"
                     disabled={!ready}
+                    ref={selected ? revealActiveRow : undefined}
                     aria-pressed={selected}
                     title={`${item.name}${item.description ? ` · ${item.description}` : ""} · ${suffix}`}
                     onMouseDown={event => event.preventDefault()}
-                    onMouseEnter={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
+                    onMouseMove={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
                     onClick={() => { if (ready) onSelectCrew?.(item); }}
                     className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                   >
@@ -166,10 +171,11 @@ export function ComposerExecutionMenuSections({
                     id={globalIdx >= 0 ? `composer-option-${globalIdx}` : undefined}
                     type="button"
                     disabled={!ready}
+                    ref={selected ? revealActiveRow : undefined}
                     aria-pressed={selected}
                     title={`${item.name}${item.modelLabel ? ` · ${item.modelLabel}` : ""} · ${note}`}
                     onMouseDown={event => event.preventDefault()}
-                    onMouseEnter={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
+                    onMouseMove={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
                     onClick={() => { if (ready) onSelectMember?.(item); }}
                     className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                   >

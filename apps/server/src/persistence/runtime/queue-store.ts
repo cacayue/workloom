@@ -1,20 +1,25 @@
-import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas, settleStaleDelegation } from "./delegation-store.ts";
-import { checkInputResponsibilityStale, reconcileQueuedDelegationNotifications, resolveInputAssociation } from "./responsibility-store.ts";
+import { observedWrite } from "./observed-write.ts";
+import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
+import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { ACTIVE_RUN_STATUSES, POLICY_NOT_ALLOWED_REASONS, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency, type PolicyNotAllowedReason } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
-import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
-import type { ExecutionMentionMarkerEntry, PromptFragment, Run, ThreadInput } from "@workloom/contracts";
+import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notInArray, notExists } from "drizzle-orm";
+import type { ExecutionMentionMarkerEntry, PromptFragment, ResumeTarget, Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { agentPresets, attempts, commandReceipts, crews, delegations, runs, threadEvents, threadInputs as inputs, threads } from "./schema.ts";
+import { agentPresets, attempts, commandReceipts, continuityAnchors, crews, delegations, runs, threadEvents, threadInputs as inputs, threads } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
+
+export function activeQueue() {
+  return and(eq(threads.queueState, "active"), isNull(threads.archivedAt));
+}
 
 // The input transition to dispatched reserves the checkout before provider startup.
 // Both claim paths check this predicate and reserve inside the same BEGIN IMMEDIATE.
@@ -36,10 +41,39 @@ export function pendingQueuedInput(db: SqliteDb) {
     notExists(db.select().from(runs).where(eq(runs.inputId, inputs.id))));
 }
 
+// Check the scope the user saw inside the same transaction that releases it.
+// A tail edit need not change the head, its position or even the wall-clock time.
+export function matchesResumeTarget(db: WriteTxDb, expected: ResumeTarget, current: {
+  thread: typeof threads.$inferSelect;
+  latest: Pick<typeof runs.$inferSelect, "id" | "inputId"> | undefined;
+  held: boolean;
+  hasHead: boolean;
+}) {
+  const { thread, latest, held, hasHead } = current;
+  if (thread.projectId !== expected.binding.projectId || thread.worktreeId !== expected.binding.worktreeId) return false;
+  if (expected.kind === "manual_resume") return !held && !hasHead && latest?.id === expected.sourceRunId;
+  if ((!held && !hasHead) || thread.queueState !== "paused" || thread.queuePauseReason !== expected.pauseReason
+    || (held ? latest?.id : null) !== expected.heldRunId) return false;
+
+  const pending = pendingQueuedInput(db);
+  const scope = db.select({ id: inputs.id, lastSeq: continuityAnchors.lastSeq }).from(inputs)
+    .leftJoin(continuityAnchors, and(eq(continuityAnchors.threadId, inputs.threadId),
+      eq(continuityAnchors.kind, "inputUpdated"), eq(continuityAnchors.subjectId, inputs.id)))
+    .where(and(eq(inputs.threadId, thread.id), held && latest ? or(eq(inputs.id, latest.inputId), pending) : pending))
+    .orderBy(inputs.position, inputs.createdAt, inputs.id).all();
+  if (scope.some(item => item.lastSeq === null || item.lastSeq > expected.throughSeq)) return false;
+  const ids = scope.filter(item => !held || item.id !== latest?.inputId).map(item => item.id);
+  return isDeepStrictEqual(ids, expected.pendingInputIds);
+}
+
 export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, at: string) {
   db.update(inputs).set({ deliveryMode: "queue", updatedAt: at, lastPreflightErrorJson: {
     code: "Runtime:OutcomeUnknown", message: "未能确认插话是否送达，请核对后再恢复队列。",
   } }).where(eq(inputs.id, id)).run();
+  pauseForPreflight(db, threadId, at);
+}
+
+function pauseForPreflight(db: WriteTxDb, threadId: string, at: string) {
   db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
   publishThreadState(db, threadId, at);
 }
@@ -108,31 +142,22 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   const updatePositions = (rows: ReturnType<typeof inbox>, at: string) => rows.forEach((entry, position) => {
     if (entry.position !== position) db.update(inputs).set({ position, updatedAt: at }).where(eq(inputs.id, entry.id)).run();
   });
-  const nextInput = (): ThreadInput | null => {
+  const nextInput = (skipThreads?: ReadonlySet<string>): ThreadInput | null => {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
-      .where(and(queued, isNull(threads.archivedAt), isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
+      .where(and(queued, skipThreads?.size ? notInArray(inputs.threadId, [...skipThreads]) : undefined, activeQueue(), isNull(inputs.targetRunId), notExists(db.select().from(runs)
         .where(and(eq(runs.threadId, threads.id), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))))))
       .orderBy(...order).get()?.input;
     return row ? toThreadInput(row) : null;
   };
   return {
     nextInput,
-    finishPreflight: (head, result, at, pending = false, options) => withWriteTx(db, db => {
-      if (!isDeepStrictEqual(nextInput(), head)) return null;
+    finishPreflight: (head, result, at, pending = false, options) => observedWrite(db, (db, decided) => {
+      if (!isDeepStrictEqual(nextInput(options?.skipThreads), head)) return null;
       const { threadId } = head;
-      let prompt = head.prompt;
+      const prompt = head.prompt;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
       const headRow = db.select({ expectedBindingJson: inputs.expectedBindingJson }).from(inputs).where(eq(inputs.id, head.id)).get();
       const currentBinding = normalizeThreadBinding(thread);
-      if (head.sourceKind === "delegation_result") {
-        const reconciled = reconcileQueuedDelegationNotifications(db, { inputId: head.id }, at);
-        if (reconciled.cancelledInputIds.includes(head.id)) return null;
-        if (reconciled.changed) {
-          const refreshed = db.select({ prompt: inputs.prompt }).from(inputs).where(eq(inputs.id, head.id)).get();
-          if (!refreshed) return null;
-          prompt = refreshed.prompt;
-        }
-      }
       if (pending) {
         const { code, message } = new RuntimeError("Runtime:PendingRequestBlocksAction");
         result = { error: { code, message } };
@@ -145,12 +170,14 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       const restart = head.continuation?.kind === "restart_auto";
       const child = thread.readOnly ? db.select().from(delegations).where(and(
+        isNull(delegations.settledAt), isNull(delegations.cancelRequestedAt),
         eq(delegations.childThreadId, threadId), restart
           ? and(eq(delegations.boundRunId, head.continuation.sourceRunId), eq(delegations.status, "awaiting_restart_continuation"))
-          : and(eq(delegations.followUpInputId, head.id), eq(delegations.status, "queued")),
+          : and(eq(delegations.followUpInputId, head.id), isNull(delegations.boundRunId), eq(delegations.status, "queued")),
       )).get() : undefined;
       if (thread.readOnly && !child) {
         db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, head.id)).run();
+        cancelNotificationBatch(db, head.id, at);
         return null;
       }
       if (child && !("error" in result) && result.firstContext.policy.runtimeMode !== child.runtimeMode)
@@ -160,42 +187,10 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           { status: "interrupted", errorCode: "restartPreflightFailed", errorMessage: result.error.message }, at);
         return null;
       }
-      // Guard queued writes against stale/transferred deliverable responsibility without pausing unrelated work on this thread.
-      const effectiveRuntimeMode =
-        ("firstContext" in result ? result.firstContext.policy.runtimeMode : undefined) ??
-        child?.runtimeMode ??
-        head.policy?.runtimeMode;
-      const stale = checkInputResponsibilityStale(db, head.id, threadId, undefined, child ?? null, effectiveRuntimeMode);
-      if (stale.stale) {
-        db.update(inputs).set({
-          status: "cancelled",
-          lastPreflightErrorJson: {
-            code: "Runtime:PolicyNotAllowed",
-            message: `交付物 ${stale.deliverableRef} 责任已移交或结案，已拒绝旧责任写入，未冻结本线程其余工作。`,
-          },
-          updatedAt: at,
-        }).where(eq(inputs.id, head.id)).run();
-        if (child) {
-          settleStaleDelegation(db, child, stale, at);
-        }
-        appendThreadEvent(db, threadId, {
-          kind: "systemMarkerRecorded",
-          marker: {
-            markerKind: "stale_responsibility_blocked",
-            deliverableRef: stale.deliverableRef,
-            expectedVersion: stale.expectedVersion,
-            currentOwnerThreadId: stale.currentOwnerThreadId,
-            currentVersion: stale.currentVersion,
-            source: "queue_preflight",
-            inputId: head.id,
-          },
-        }, at);
-        return null;
-      }
       if ("error" in result) {
         db.update(inputs).set({ lastPreflightErrorJson: result.error, updatedAt: at }).where(eq(inputs.id, head.id)).run();
-        db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
-        publishThreadState(db, threadId, at);
+        pauseForPreflight(db, threadId, at);
+        decided({ source: "runtime", stage: "preflight_paused" }, { threadId, inputId: head.id, reason: result.error.code ?? "unknown" });
         return null;
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
@@ -213,10 +208,10 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       if (!available) return null;
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
+      if (head.sourceKind === "delegation_result") claimNotifications(db, head.id, run.id, at);
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
-    mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => {
-      const outcome = withWriteTx(db, (db): { readonly prompt: string } | { readonly staleError: string; readonly staleReason?: PolicyNotAllowedReason } => {
+    mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => withWriteTx(db, db => {
       const targetThread = db.select({ archivedAt: threads.archivedAt, readOnly: threads.readOnly, collaborationEnabled: threads.collaborationEnabled })
         .from(threads).where(eq(threads.id, threadId)).get();
       if (targetThread?.archivedAt != null) throw new RuntimeError("Thread:Archived");
@@ -228,8 +223,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
       if (managed && row.sourceKind !== "user") throw new RuntimeError("Thread:ReadOnly");
       if (managed && action.kind === "edit" && (
-        action.policy || action.references || action.executionMentions ||
-        action.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target")
+        action.policy || action.executionMentions ||
+        action.promptFragments?.some(f => f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target")
       ))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       if (row.sourceKind === "delegation_result" && (action.kind === "promote_to_steer" || action.kind === "edit"))
@@ -273,7 +268,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
         const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
-        if (expectedBindingJson) checkReferences(db, { threadId, references: nextReferences }, expectedBindingJson);
+        checkReferences(db, { threadId, references: nextReferences });
         db.update(inputs).set({
           referencesJson: action.promptFragments !== undefined ? (nextReferences.length ? [...nextReferences] : null) : action.references,
           prompt: action.prompt,
@@ -298,65 +293,10 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),
             eq(threads.queueState, "active"), notExists(db.select().from(attempts)
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
-        const targetRuntimeMode = target ? target.context.policy.runtimeMode : undefined;
-        const rowStale = checkInputResponsibilityStale(
-          db,
-          row.id,
-          threadId,
-          undefined,
-          null,
-          row.policyJson?.runtimeMode ?? targetRuntimeMode,
-        );
-        const targetStale = target
-          ? checkInputResponsibilityStale(db, target.inputId, threadId, steerRunId, null, targetRuntimeMode)
-          : { stale: false as const };
-        if (rowStale.stale || targetStale.stale) {
-          const activeStale = rowStale.stale ? rowStale : targetStale as Extract<typeof rowStale, { readonly stale: true }>;
-          const message = `交付物 ${activeStale.deliverableRef} 责任已移交或结案，已拒绝转插话。`;
-          if (rowStale.stale) {
-            db.update(inputs).set({
-              status: "cancelled",
-              lastPreflightErrorJson: { code: "Runtime:PolicyNotAllowed", message },
-              updatedAt: at,
-            }).where(eq(inputs.id, id)).run();
-            if (managed) {
-              const pendingChild = db.select().from(delegations)
-                .where(and(eq(delegations.followUpInputId, id), isNull(delegations.boundRunId))).get();
-              if (pendingChild) settleStaleDelegation(db, pendingChild, rowStale, at);
-            }
-            rows.splice(index, 1);
-            updatePositions(rows, at);
-          }
-          appendThreadEvent(db, threadId, {
-            kind: "systemMarkerRecorded",
-            marker: {
-              markerKind: "stale_responsibility_blocked",
-              deliverableRef: activeStale.deliverableRef,
-              expectedVersion: activeStale.expectedVersion,
-              currentOwnerThreadId: activeStale.currentOwnerThreadId,
-              currentVersion: activeStale.currentVersion,
-              source: "steer",
-              inputId: id,
-              ...(steerRunId && { runId: steerRunId }),
-            },
-          }, at);
-          return { staleError: message, staleReason: POLICY_NOT_ALLOWED_REASONS.DeliverableResponsibilityStale };
-        }
-        if (target && targetRuntimeMode !== "read-only") {
-          const rowAssoc = resolveInputAssociation(db, row.id);
-          if (rowAssoc) {
-            const targetAssoc = resolveInputAssociation(db, target.inputId);
-            if (!targetAssoc || targetAssoc.deliverableRef !== rowAssoc.deliverableRef) {
-              return {
-                staleError: `目标运行未绑定同一有效交付物 ${rowAssoc.deliverableRef}，禁止用其他 deliverableRef 对旧运行转插话。`,
-              };
-            }
-          }
-        }
         if (!target || row.referencesJson?.length || hasSteerBlockingTarget(db, threadId, row) || !canSteerPrompt(row.prompt) ||
-          (row.selectionJson && executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||
-          (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.context.policy.runtimeMode) ||
-          (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.context.policy.interactionMode))
+          (!row.selectionJson || executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||
+          row.policyJson?.runtimeMode !== target.context.policy.runtimeMode ||
+          row.policyJson?.interactionMode !== target.context.policy.interactionMode)
           throw new RuntimeError("Runtime:SteerUnavailable");
         db.update(inputs).set({ targetRunId: steerRunId, updatedAt: at }).where(eq(inputs.id, id)).run();
       } else {
@@ -364,25 +304,18 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         if (action.kind === "reorder") rows.splice(action.position, 0, row);
         else {
           db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run();
+          cancelNotificationBatch(db, id, at);
           if (managed) cancelPendingFollowUp(db, id, at);
         }
         updatePositions(rows, at);
-        if (!rows.length) {
+        if (!rows.length && !db.select({ id: runs.id }).from(runs)
+          .where(and(eq(runs.threadId, threadId), eq(runs.status, "queued"))).get()) {
           db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
           publishThreadState(db, threadId, at);
         }
       }
-      return { prompt: row.prompt };
-      });
-      if ("staleError" in outcome) {
-        throw new RuntimeError(
-          "Runtime:PolicyNotAllowed",
-          outcome.staleError,
-          outcome.staleReason ? { reason: outcome.staleReason } : undefined,
-        );
-      }
-      return outcome.prompt;
-    },
+      return row.prompt;
+    }),
     finishSteer: (id, ok, at) => withWriteTx(db, db => {
       const reserved = and(eq(inputs.id, id), eq(inputs.status, "queued"), isNotNull(inputs.targetRunId));
       const row = db.select().from(inputs).where(reserved).get();

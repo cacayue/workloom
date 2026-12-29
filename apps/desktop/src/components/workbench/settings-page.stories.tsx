@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import {
@@ -59,6 +60,7 @@ const validatedProjects: readonly Project[] = projectsSchema.parse([
 ]);
 
 const validatedSlots: readonly WorktreeSlotView[] = slotsSchema.parse([
+  { ...sampleSlot, id: "wt-missing", projectId: "myagent", checkoutPath: "/workspace/archive/old-task", git: null },
   {
     ...sampleSlot,
     id: "wt-255",
@@ -123,7 +125,7 @@ const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
     driver: validatedProviders.providers[0]!.driver,
     displayName: validatedProviders.providers[0]!.displayName ?? "Codex",
     status: validatedProviders.providers[0]!.status,
-    defaultModel: {instanceId:"codex",model:"gpt-5.4"},
+    executablePath: "/usr/local/bin/codex",
     auth: validatedProviders.providers[0]!.auth,
     version: validatedProviders.providers[0]!.version,
     enabled: true,
@@ -143,6 +145,9 @@ const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
 ];
 
 const initialSystemState: SystemSettingsState = {
+  envLocks: { baseDir: "WORKLOOM_HOME" },
+  transferMode: "import",
+  transfer: { projects: validatedProjects, rows: [] },
   hostStatus: "online",
   hostEndpoint: "http://127.0.0.1:3773",
   hostVersion: "v1.5.0-dev",
@@ -225,21 +230,27 @@ function buildInitialProjectAssets(): readonly WorkspaceProjectAsset[] {
 }
 
 interface StorySceneProps {
+  readonly workspaceScene?: "empty" | "long";
   readonly providerScene?: "pending" | "failed" | "empty" | "long";
   readonly initialSection?: SettingsSectionId;
   readonly corrupt?: boolean;
   readonly envLocked?: boolean;
   readonly initialProjectId?: string;
+  readonly recoveryScene?: "worktrees" | "first-worktree-read" | "offline" | "stale";
 }
 
-function SettingsPageStoryScene({
+export function SettingsPageStoryScene({
   providerScene,
+  workspaceScene,
+  recoveryScene,
   initialSection = "general",
   corrupt = false,
   envLocked = false,
   initialProjectId = "myagent",
 }: StorySceneProps) {
   const [open, setOpen] = useState(true);
+  const [recovery, setRecovery] = useState(recoveryScene);
+  const [client] = useState(() => new QueryClient());
   const [section, setSection] = useState<SettingsSectionId>(initialSection);
   const storeTheme = useUiStore((s) => s.theme);
   const storeLocale = useUiStore((s) => s.localePreference);
@@ -260,9 +271,9 @@ function SettingsPageStoryScene({
   }));
 
   const [providers, setProviders] = useState<ProvidersSettingsState>(() => ({
-    defaultModel: {instanceId:"codex", model:"gpt-5.4", options:[{id:"reasoningEffort",value:"high"}]},
-    availableModels: [
-      { key: "codex:gpt-5.4", instanceId: "codex", model: "gpt-5.4", label: "Codex · GPT-5.4", descriptors:[{type:"select",id:"reasoningEffort",label:"推理强度",currentValue:"high",options:[{id:"low",label:"低"},{id:"medium",label:"中"},{id:"high",label:"高"}]},{type:"boolean",id:"fastMode",label:"Fast mode",currentValue:false}] },
+    defaultModel: providerScene === "empty" ? null : {instanceId:"codex", model:"gpt-5.4", options:[{id:"reasoningEffort",value:"high"}]},
+    availableModels: providerScene === "empty" ? [] : [
+      { key: "codex:gpt-5.4", instanceId: "codex", model: "gpt-5.4", label: "GPT-5.4", descriptors:[{type:"select",id:"reasoningEffort",label:"推理强度",currentValue:"high",options:[{id:"low",label:"低"},{id:"medium",label:"中"},{id:"high",label:"高"}]},{type:"boolean",id:"fastMode",label:"Fast mode",currentValue:false}] },
     ],
     defaultRuntimeMode: "auto",
     supportedRuntimeModes: ["read-only", "approval-required", "auto-accept-edits", "auto", "full-access"],
@@ -277,7 +288,6 @@ function SettingsPageStoryScene({
       : {}),
   }));
 
-  const [checked, setChecked] = useState("16:38:21");
   const [feedback, setFeedback] = useState<Record<string, "pending" | "failed" | "success">>(
     providerScene === "pending" || providerScene === "failed" ? { codex: providerScene } : {});
   const [workspacePolicy, setWorkspacePolicy] = useState<WorkspacePolicyState>(() => ({
@@ -293,7 +303,12 @@ function SettingsPageStoryScene({
       : {}),
   }));
 
-  const [projects, setProjects] = useState<readonly WorkspaceProjectAsset[]>(buildInitialProjectAssets);
+  const [projects, setProjects] = useState<readonly WorkspaceProjectAsset[]>(() => {
+    if (workspaceScene === "empty") return [];
+    return buildInitialProjectAssets().map(asset => workspaceScene === "long"
+      ? { ...asset, project: { ...asset.project, name: asset.project.name + "-long-workspace-name".repeat(4) } }
+      : asset);
+  });
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProjectId);
 
   const generalEnvLocks: GeneralSettingsEnvLocks | undefined = envLocked
@@ -339,7 +354,7 @@ function SettingsPageStoryScene({
         ...prev,
         instances: prev.instances.map((item) =>
           item.instanceId === instanceId
-            ? { ...item, enabled, status: enabled ? (item.reserved ? "pending" : "ready") : "disabled" }
+            ? { ...item, enabled, status: enabled ? "ready" : "disabled" }
             : item,
         ),
       }));
@@ -425,20 +440,18 @@ function SettingsPageStoryScene({
           item.project.id === projectId
             ? {
                 ...item,
-                slots: item.slots.filter((s) => s.id !== request.slotId),
+                slots: item.slots.filter((s) => "staleIds" in request ? !request.staleIds.includes(s.id) : s.id !== request.slotId),
                 slotsStatus: "已清理工作树，本地分支与历史对话均保留。",
               }
             : item,
         ),
       );
     },
-    onCopyPath: (path) => {
-      void navigator.clipboard?.writeText(path).catch(() => {});
-    },
+    onCopyPath: (path) => navigator.clipboard.writeText(path),
   };
 
   return (
-    <TooltipProvider>
+    <QueryClientProvider client={client}><TooltipProvider>
       <div className="flex min-h-dvh items-center justify-center bg-canvas p-4 text-primary">
         {!open ? (
           <Button variant="ink" onClick={() => setOpen(true)}>
@@ -446,7 +459,6 @@ function SettingsPageStoryScene({
           </Button>
         ) : null}
         <SettingsModal
-          fullHeightPreview
           open={open}
           onOpenChange={setOpen}
           activeSection={section}
@@ -454,39 +466,38 @@ function SettingsPageStoryScene({
           general={general}
           generalEnvLocks={generalEnvLocks}
           providers={{ ...providers, controls: {
-            drivers: validatedProviders.drivers!, feedback, checked,
-            add: (driver, displayName) => setProviders(prev => {
-              let index = 1;
-              while (prev.instances.some(item => item.instanceId === driver + "-" + index)) index++;
-              const instance = providersSchema.parse({ providers: [{ ...sampleProvider, driver, displayName, instanceId: driver + "-" + index,
-                status: "warning", auth: { status: "unknown" }, models: [] }] }).providers[0]!;
-              return { ...prev, instances: [{ ...instance, displayName, binaryPath: "", homePath: "", launchArgs: "", customModels: [] }, ...prev.instances] };
-            }),
-            remove: id => setProviders(prev => ({ ...prev, instances: prev.instances.filter(item => item.instanceId !== id) })),
-            rename: (id, displayName) => setProviders(prev => ({ ...prev, instances: prev.instances.map(item =>
-              item.instanceId === id ? { ...item, displayName } : item) })),
+            drivers: validatedProviders.drivers!, feedback,
             refresh: id => {
-              const ids = id ? [id] : providers.instances.filter(i => i.enabled).map(i => i.instanceId);
+              const ids = [id];
               function mark(status: "pending" | "success") {
                 setFeedback(prev => ({ ...prev, ...Object.fromEntries(ids.map(key => [key, status])) }));
               }
               mark("pending");
-              setTimeout(() => { mark("success"); setChecked(new Date().toLocaleTimeString()); }, 600);
+              setTimeout(() => { mark("success"); }, 600);
             },
           } }}
           workspacePolicy={workspacePolicy}
-          projects={projects}
+          projects={projects.map(asset => asset.project.id !== initialProjectId ? asset : {
+            ...asset,
+            ...(recoveryScene === "worktrees" && { slotsStatus: i18n.t("workbench:workspaceKeptBranch") }),
+            ...(recovery === "first-worktree-read" && { slots: [] }),
+            ...((recovery === "worktrees" || recovery === "first-worktree-read") && {
+              slotsReadFailure: { hasPrevious: recovery === "worktrees", retry: () => setRecovery(undefined) },
+            }),
+          })}
           selectedProjectId={selectedProjectId}
-          system={initialSystemState}
+          refreshIssue={recovery === "offline" || recovery === "stale" ? { kind: recovery, retry: () => setRecovery(undefined) } : undefined}
+          system={recovery === "offline" ? { ...initialSystemState, hostStatus: "offline" } : initialSystemState}
           callbacks={callbacks}
         />
       </div>
-    </TooltipProvider>
+    </TooltipProvider></QueryClientProvider>
   );
 }
 
 const meta = {
   title: "Workbench/Settings Page",
+  excludeStories: ["SettingsPageStoryScene"],
   component: SettingsPageStoryScene,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof SettingsPageStoryScene>;
@@ -509,6 +520,12 @@ export const Providers: Story = {
     await body.findByText("Pi Coding Agent");
   },
 };
+
+export const WorkspaceReview: Story = {
+  args: { initialSection: "workspace", initialProjectId: "myagent" },
+};
+export const WorkspaceLong: Story = { args: { ...WorkspaceReview.args, workspaceScene: "long" } };
+export const WorkspaceEmpty: Story = { args: { ...WorkspaceReview.args, workspaceScene: "empty" } };
 
 export const Workspace: Story = {
   args: { initialSection: "workspace", initialProjectId: "myagent" },

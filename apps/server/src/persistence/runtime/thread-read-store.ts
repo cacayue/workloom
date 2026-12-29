@@ -1,23 +1,30 @@
-import { createThreadHistory } from "./thread-history.ts";
-import { referenceSource, hasReference, hasAuthorizedReference, authorizedReferenceCutoff } from "./thread-reference.ts";
+import { usageReport } from "./usage-report.ts";
+import { attemptTrace } from "./attempt-trace.ts";
+import { createHistoryImports } from "./import-store.ts";
+import { createConversationStore } from "./conversation-store.ts";
+import { createThreadHistory, visibleInput } from "./thread-history.ts";
+import { referenceSource, hasReference, authorizedReferenceCutoff } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
-import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import { appendThreadEvent, planProjection, requestDecisionProjection, timelineProjection } from "./thread-events.ts";
+import { requestReviewProjection } from "./request-answer-store.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
-  groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
-  delegationPermissions, threadChangeSchema,
+  delegationPermissions,
+  formatPromptFragmentsText,
+  serializePromptFragments,
+  threadChangeSchema,
   type Run,
-  type RunUsageItem,
   type ThreadChange,
   type ThreadSummary,
 } from "@workloom/contracts";
-import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { and, or, desc, eq, getColumns, gt, inArray, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, delegations, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { forkIntents, conversationMessages, conversationTools, conversationDeletions, attempts, delegations, delegationHistory, runs, threadClocks, continuityFacts, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -58,10 +65,10 @@ export function toRun(row: typeof runs.$inferSelect): Run {
   }
 }
 
-function readAttempts(db: SqliteDb, threadId: string) {
+function readAttempts(db: SqliteDb, threadId: string, ids?: string[]) {
   return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
-    .where(and(eq(runs.threadId, threadId)))
-    .orderBy(attempts.dispatchedAt, attempts.id).all().map(({ attempt }) => rowToAttempt(attempt));
+    .where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt), ids && inArray(runs.id, ids)))
+    .orderBy(sql`${attempts}.rowid`).all().map(({ attempt }) => rowToAttempt(attempt));
 }
 
 export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["activeRun"] {
@@ -70,51 +77,212 @@ export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["ac
   return active ? { runId: active.id, status: active.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
 }
 
-export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
-  const thread = projectSummaries(db, [row])[0]!;
+type ThreadRow = typeof threads.$inferSelect;
+type RawThreadRow = {
+  id: string;
+  project_id: string | null;
+  worktree_id: string | null;
+  parent_thread_id: string | null;
+  collaboration_enabled: number;
+  read_only: number;
+  title: string;
+  queue_state: ThreadRow["queueState"];
+  queue_pause_reason: ThreadRow["queuePauseReason"];
+  archived_at: string | null;
+  settled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type RawActiveRunRow = { thread_id: string; id: string; status: string };
+type RawRunSummaryRow = {
+  id: string;
+  status: Run["status"];
+  finished_at: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  first_context_json: string | null;
+};
+type RawBindingRow = { instance_id: string };
+type RawDelegationModeRow = { runtimeMode: ThreadSummary["runtimeMode"] };
+
+const THREAD_COLUMNS =
+  "id, project_id, worktree_id, parent_thread_id, collaboration_enabled, read_only, title, queue_state, queue_pause_reason, archived_at, settled_at, created_at, updated_at";
+
+const readStoreStmts = new WeakMap<DatabaseSync, {
+  activeRunByThread: StatementSync;
+  runsDescByThread: StatementSync;
+  latestBindingByThread: StatementSync;
+  childDelegationMode: StatementSync;
+  listQueries: Map<string, StatementSync>;
+}>();
+
+function getReadStoreStmts(client: DatabaseSync) {
+  let cached = readStoreStmts.get(client);
+  if (cached) return cached;
+  cached = {
+    activeRunByThread: client.prepare(
+      `SELECT thread_id, id, status FROM runs WHERE thread_id = ? AND status IN ('queued', 'running')`,
+    ),
+    runsDescByThread: client.prepare(
+      `SELECT id, status, finished_at, error_code, error_message, first_context_json FROM runs WHERE thread_id = ? AND rewound_at IS NULL ORDER BY created_at DESC, id DESC`,
+    ),
+    latestBindingByThread: client.prepare(
+      `SELECT instance_id FROM thread_provider_bindings WHERE thread_id = ? ORDER BY updated_at DESC, instance_id DESC LIMIT 1`,
+    ),
+    childDelegationMode: client.prepare(
+      `SELECT runtime_mode AS runtimeMode FROM delegations WHERE child_thread_id = ? AND parent_thread_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+    ),
+    listQueries: new Map(),
+  };
+  readStoreStmts.set(client, cached);
+  return cached;
+}
+
+function getListStmt(client: DatabaseSync, includeArchived: boolean, settled: boolean | undefined, hasAfter: boolean) {
+  const stmts = getReadStoreStmts(client);
+  const key = `${includeArchived ? 1 : 0}:${settled === undefined ? "a" : settled ? 1 : 0}:${hasAfter ? 1 : 0}`;
+  let stmt = stmts.listQueries.get(key);
+  if (stmt) return stmt;
+  const clauses = [
+    "NOT EXISTS (SELECT 1 FROM conversation_deletions WHERE thread_id = threads.id)",
+    "parent_thread_id IS NULL",
+    "read_only = 0",
+  ];
+  if (!includeArchived) clauses.push("archived_at IS NULL");
+  if (settled === true) clauses.push("settled_at IS NOT NULL");
+  else if (settled === false) clauses.push("settled_at IS NULL");
+  if (hasAfter) clauses.push("(updated_at, id) < (?, ?)");
+  stmt = client.prepare(
+    `SELECT ${THREAD_COLUMNS} FROM threads WHERE ${clauses.join(" AND ")} ORDER BY updated_at DESC, id DESC LIMIT ?`,
+  );
+  stmts.listQueries.set(key, stmt);
+  return stmt;
+}
+
+function mapThreadRow(raw: RawThreadRow): ThreadRow {
+  return {
+    id: raw.id,
+    projectId: raw.project_id,
+    worktreeId: raw.worktree_id,
+    parentThreadId: raw.parent_thread_id,
+    collaborationEnabled: raw.collaboration_enabled === 1,
+    readOnly: raw.read_only === 1,
+    title: raw.title,
+    queueState: raw.queue_state,
+    queuePauseReason: raw.queue_pause_reason,
+    archivedAt: raw.archived_at,
+    settledAt: raw.settled_at,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+  };
+}
+
+function extractContextAndLocation(
+  rawCtx: string | null,
+  projectId: string | null,
+  worktreeId: string | null,
+  currentCtx: { instanceId: string; model: string | null } | undefined,
+  currentLoc: { branch: string | null; path: string | null } | undefined,
+) {
+  let latestCtx = currentCtx;
+  let matchedLocation = currentLoc;
+  if (rawCtx !== null && (!latestCtx || !matchedLocation)) {
+    const parsed: unknown = JSON.parse(rawCtx);
+    if (isJsonRecord(parsed)) {
+      if (!latestCtx) {
+        const selection = parsed.selection;
+        if (isJsonRecord(selection) && selection.instanceId != null) {
+          latestCtx = {
+            instanceId: selection.instanceId as string,
+            model: selection.model == null ? null : (selection.model as string),
+          };
+        }
+      }
+      if (!matchedLocation) {
+        const ctxProjectId = parsed.projectId ?? null;
+        const ctxWorktreeId = parsed.worktreeId ?? null;
+        if (ctxProjectId === projectId && ctxWorktreeId === worktreeId) {
+          const checkout = isJsonRecord(parsed.checkout) ? parsed.checkout : undefined;
+          const policy = isJsonRecord(parsed.policy) ? parsed.policy : undefined;
+          matchedLocation = {
+            branch: checkout?.branch == null ? null : (checkout.branch as string),
+            path: (checkout?.root ?? policy?.cwd ?? null) as string | null,
+          };
+        }
+      }
+    }
+  }
+  return { latestCtx, matchedLocation };
+}
+
+function buildSummary(
+  row: ThreadRow,
+  activeRun: ThreadSummary["activeRun"],
+  latestRun: RawRunSummaryRow | undefined,
+  latestCtx: { instanceId: string; model: string | null } | undefined,
+  matchedLocation: { branch: string | null; path: string | null } | undefined,
+  stmts: ReturnType<typeof getReadStoreStmts>,
+): ThreadSummary {
+  const latestProvider = latestCtx?.instanceId
+    ?? (stmts.latestBindingByThread.get(row.id) as RawBindingRow | undefined)?.instance_id
+    ?? null;
+  return {
+    ...summary(row, latestProvider, activeRun),
+    sidebarMeta: {
+      completedAt: latestRun && (latestRun.status === "failed" || latestRun.status === "succeeded") ? latestRun.finished_at : null,
+      failure: latestRun?.status === "failed"
+        ? {
+            message: requireRunField(latestRun.error_message, latestRun.id, latestRun.status, "error_message"),
+            ...(latestRun.error_code === null ? {} : { code: latestRun.error_code }),
+          }
+        : null,
+      model: latestCtx?.model ?? null,
+      branch: matchedLocation?.branch ?? null,
+      path: matchedLocation?.path ?? null,
+    },
+  };
+}
+
+export function threadSummary(db: SqliteDb, row: ThreadRow): ThreadSummary {
+  const stmts = getReadStoreStmts(db.$client);
+  const hit = stmts.activeRunByThread.get(row.id) as RawActiveRunRow | undefined;
+  const activeRun = hit ? { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
+  const thread = projectOneSummary(stmts, row, activeRun);
   if (!row.readOnly || !row.parentThreadId) return thread;
-  const child = db.select({ runtimeMode: delegations.runtimeMode }).from(delegations)
-    .where(and(eq(delegations.childThreadId, row.id), eq(delegations.parentThreadId, row.parentThreadId)))
-    .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
+  const child = stmts.childDelegationMode.get(row.id, row.parentThreadId) as RawDelegationModeRow | undefined;
   return { ...thread, canFollowUp: !!child, runtimeMode: child?.runtimeMode ?? "read-only" };
 }
 
-function projectSummaries(db: SqliteDb, page: (typeof threads.$inferSelect)[]) {
-  const ids = page.map(row => row.id);
-  const pageIds = sql`(select value from json_each(${JSON.stringify(ids)}))`;
-  const active = new Map(db.select({ threadId: runs.threadId, runId: runs.id, status: runs.status }).from(runs)
-    .where(and(inArray(runs.threadId, pageIds), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).all()
-    .map(row => [row.threadId, { runId: row.runId, status: row.status as typeof ACTIVE_RUN_STATUSES[number] }]));
-  const rank = sql<number>`row_number() over (partition by ${runs.threadId} order by ${runs.createdAt} desc, ${runs.id} desc)`.as("rank");
-  const latest = db.select({ threadId: runs.threadId, instanceId: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`.as("instance_id"),
-    model: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.model')`.as("model"), rank })
-    .from(runs).where(and(inArray(runs.threadId, pageIds), sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId') is not null`)).as("latest");
-  const contexts = new Map(db.select().from(latest)
-    .where(eq(latest.rank, 1)).all().map(row => [row.threadId, row]));
-  const providers = new Map([...contexts].map(([id, ctx]) => [id, ctx.instanceId]));
-  const missing = ids.filter(id => !providers.has(id));
-  if (missing.length) for (const row of db.select().from(bindings).where(inArray(bindings.threadId, sql`(select value from json_each(${JSON.stringify(missing)}))`))
-    .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).all()) {
-    if (!providers.has(row.threadId)) providers.set(row.threadId, row.instanceId);
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function projectOneSummary(stmts: ReturnType<typeof getReadStoreStmts>, row: ThreadRow, activeRun: ThreadSummary["activeRun"]) {
+  let latestRun: RawRunSummaryRow | undefined;
+  let latestCtx: { instanceId: string; model: string | null } | undefined;
+  let matchedLocation: { branch: string | null; path: string | null } | undefined;
+
+  for (const run of stmts.runsDescByThread.iterate(row.id) as unknown as Iterable<RawRunSummaryRow>) {
+    if (!latestRun) latestRun = run;
+    ({ latestCtx, matchedLocation } = extractContextAndLocation(
+      run.first_context_json,
+      row.projectId,
+      row.worktreeId,
+      latestCtx,
+      matchedLocation,
+    ));
+    if (latestCtx && matchedLocation) break;
   }
-  const last = db.select({ threadId: runs.threadId, status: runs.status, id: runs.id, finishedAt: runs.finishedAt,
-    errorCode: runs.errorCode, errorMessage: runs.errorMessage, rank }).from(runs).where(inArray(runs.threadId, pageIds)).as("last");
-  const latestRuns = new Map(db.select().from(last).where(eq(last.rank, 1)).all().map(run => [run.threadId, run]));
-  const ctx = runs.firstContextJson;
-  const matched = db.select({ threadId: runs.threadId, rank,
-    branch: sql<string | null>`json_extract(${ctx}, '$.checkout.branch')`.as("branch"),
-    path: sql<string | null>`coalesce(json_extract(${ctx}, '$.checkout.root'), json_extract(${ctx}, '$.policy.cwd'))`.as("path"),
-  }).from(runs).innerJoin(threads, eq(threads.id, runs.threadId)).where(and(inArray(runs.threadId, pageIds), isNotNull(ctx),
-    sql`json_extract(${ctx}, '$.projectId') IS ${threads.projectId} AND json_extract(${ctx}, '$.worktreeId') IS ${threads.worktreeId}`)).as("matched");
-  const locations = new Map(db.select().from(matched).where(eq(matched.rank, 1)).all().map(row => [row.threadId, row]));
+
+  return buildSummary(row, activeRun, latestRun, latestCtx, matchedLocation, stmts);
+}
+
+function projectSummaries(db: SqliteDb, page: ThreadRow[]) {
+  const stmts = getReadStoreStmts(db.$client);
   return page.map(row => {
-    const run = latestRuns.get(row.id), location = locations.get(row.id);
-    return { ...summary(row, providers.get(row.id) ?? null, active.get(row.id) ?? null), sidebarMeta: {
-      completedAt: run?.status === "failed" || run?.status === "succeeded" ? run.finishedAt : null,
-      failure: run?.status === "failed" ? { message: requireRunField(run.errorMessage, run.id, run.status, "error_message"),
-        ...(run.errorCode === null ? {} : { code: run.errorCode }) } : null,
-      model: contexts.get(row.id)?.model ?? null, branch: location?.branch ?? null, path: location?.path ?? null,
-    } };
+    const hit = stmts.activeRunByThread.get(row.id) as RawActiveRunRow | undefined;
+    const activeRun = hit ? { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
+    return projectOneSummary(stmts, row, activeRun);
   });
 }
 
@@ -143,47 +311,120 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 }
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
+  const records = createConversationStore(db);
+  const visible = sql`NOT EXISTS (SELECT 1 FROM ${conversationDeletions} WHERE ${conversationDeletions.threadId} = ${threads.id})`;
   return {
+    records,
+    imports: createHistoryImports(db),
     history: createThreadHistory(db),
+    trace: query => withReadTx(db.$client, () => attemptTrace(db, records, query)),
     activeRun: threadId => withReadTx(db.$client, () =>
       db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
         ? readActiveRun(db, threadId) : undefined),
+    activeDelegationWriterRoots: parentThreadId => db.selectDistinct({
+      root: sql<string | null>`coalesce(json_extract(${runs.firstContextJson}, '$.checkout.root'),
+        json_extract(${delegations.adoptionSettledJson}, '$.cwd'),
+        json_extract(${delegations.adoptionSnapshotJson}, '$.cwd'))`,
+    }).from(delegations).innerJoin(runs, eq(runs.id, delegations.boundRunId))
+      .where(and(eq(delegations.parentThreadId, parentThreadId),
+        inArray(delegations.status, ["starting", "running", "blocked"]),
+        sql`json_extract(${runs.firstContextJson}, '$.policy.runtimeMode') <> 'read-only'`))
+      .all().map(row => row.root).filter(root => root !== null),
     runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
       .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
-    referenceSource: (id, target) => referenceSource(db, id, target),
-    hasReference: (...args) => hasReference(db, ...args),
-    hasAuthorizedReference: (...args) => hasAuthorizedReference(db, ...args),
+    // Assistant timeline entries contain IDs only; never open native sessions for a preview.
+    referencePreview: id => records.blocked(id) ? null : db.select({ text: sql<string>`substr(${threadInputs.prompt}, 1, 160)` })
+      .from(threadInputs).where(and(eq(threadInputs.threadId, id), visibleInput, eq(threadInputs.sourceKind, "user"),
+        eq(threadInputs.status, "dispatched"), isNull(threadInputs.delegationId)))
+      .orderBy(desc(sql`rowid`)).limit(1).get()?.text ?? null,
+    referenceSource: id => records.blocked(id) ? null : referenceSource(db, id),
+    hasReference: (...args) => !records.blocked(args[2]) && hasReference(db, ...args),
     authorizedReferenceCutoff: (...args) => {
+      if (records.blocked(args[1])) return null;
       const cut = authorizedReferenceCutoff(db, ...args);
-      return cut ? { maxEventRowId: cut.maxEventRowId } : null;
+      if (!cut) return null;
+      const event = db.select({ grantedAt: threadEvents.createdAt }).from(threadEvents)
+        .where(eq(sql`${threadEvents}.rowid`, cut.maxEventRowId)).get();
+      return event ? { maxEventRowId: cut.maxEventRowId, grantedAt: event.grantedAt } : null;
     },
-    threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
+    threadIds: () => db.select({ id: threads.id }).from(threads).where(visible).all().map(row => row.id),
     list: ({ settled, includeArchived, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
-      const page = db.select().from(threads)
-        .where(and(
-          includeArchived ? undefined : isNull(threads.archivedAt),
-          isNull(threads.parentThreadId),
-          eq(threads.readOnly, false),
-          settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
-          after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`,
-        ))
-        .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all();
-      if (!page.length) return [];
-      return projectSummaries(db, page);
+      const stmt = getListStmt(db.$client, Boolean(includeArchived), settled, after !== undefined);
+      const rawRows = (after
+        ? stmt.all(after.updatedAt, after.threadId, limit)
+        : stmt.all(limit)) as unknown as RawThreadRow[];
+      if (!rawRows.length) return [];
+      return projectSummaries(db, rawRows.map(mapThreadRow));
     }),
-    snapshot: threadId => withReadTx(db.$client, () => {
+    snapshot: (threadId, window) => withReadTx(db.$client, () => {
+      if (records.blocked(threadId)) return null;
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
-      const evidence = readAttempts(db, threadId);
-      const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
+      const outline = window && db.select({
+        runId: runs.id, createdAt: runs.createdAt,
+        status: sql<"running" | "completed">`case when ${runs.finishedAt} is null then 'running' else 'completed' end`,
+        prompt: threadInputs.prompt,
+        sourceKind: threadInputs.sourceKind,
+        promptFragmentsJson: threadInputs.promptFragmentsJson,
+        answerSnippet: sql<string>`coalesce((select substr(ltrim(m.body), 1, 90) from ${conversationMessages} m
+          join ${attempts} a on a.id = m.attempt_id where a.run_id = ${runs.id} and m.kind = 'answer'
+          and m.integrity = 'confirmed' order by m.order_seq desc limit 1), '')`,
+        steps: sql<number>`(select count(*) from ${conversationTools} t join ${attempts} a on a.id = t.attempt_id
+          where a.run_id = ${runs.id})`.mapWith(Number),
+      }).from(runs).leftJoin(threadInputs, eq(threadInputs.id, runs.inputId))
+        .where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt))).orderBy(runs.createdAt, sql`${runs}.rowid`).all()
+        .map(({ prompt, sourceKind, promptFragmentsJson, ...item }) => {
+          const raw = prompt ?? "";
+          const exact = sourceKind === "user" && promptFragmentsJson?.length && serializePromptFragments(promptFragmentsJson) === raw
+            ? formatPromptFragmentsText(promptFragmentsJson)
+            : raw;
+          return { ...item, promptSummary: [...exact.trimStart()].slice(0, 50).join("") };
+        });
+      const limit = Math.min(window?.limit ?? 100, 100);
+      const offset = outline ? Math.min(outline.length, window?.offset ?? Math.max(0, outline.length - limit)) : 0;
+      const ids = outline?.slice(offset, offset + limit).map(item => item.runId);
+      const threadRuns = db.select().from(runs).where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt), ids && inArray(runs.id, ids)))
+        .orderBy(runs.createdAt, sql`${runs}.rowid`).all().map(toRun);
+      const visibleIds = ids ?? threadRuns.map(run => run.id);
+      const evidence = readAttempts(db, threadId, visibleIds);
+      const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId, visibleIds)).map(([id, items]) => [id, [...items.values()]]));
+      const plansByAttempt = planProjection(db, threadId, visibleIds);
+      const pendingForks = db.select({ runId: forkIntents.runId, targetId: forkIntents.targetId,
+        failed: sql<boolean>`${forkIntents.failure} is not null`.mapWith(Boolean) })
+        .from(forkIntents).where(and(eq(forkIntents.sourceId, threadId), isNull(forkIntents.recordedAt)))
+        .orderBy(sql`rowid`).all();
+      const requestDecisions = requestDecisionProjection(db, threadId, visibleIds);
+      const requestReviews = requestReviewProjection(db, threadId, visibleIds);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all()
         .map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }))
         .filter(({ marker }) => !RETIRED_MARKER_KINDS.has(marker.markerKind));
-      const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
+      const visible = new Set(systemMarkers.map(entry => entry.seq));
+      for (const fact of db.select().from(continuityFacts).where(and(
+        eq(continuityFacts.threadId, threadId), inArray(continuityFacts.version, [0, 1]),
+      )).all()) {
+        if (visible.has(fact.seq)) continue;
+        const { marker } = JSON.parse(fact.basisJson);
+        systemMarkers.push({ seq: fact.seq, marker });
+      }
+      const rewound = new Set(db.select({ id: runs.id }).from(runs)
+        .where(and(eq(runs.threadId, threadId), sql`${runs.rewoundAt} is not null`)).all().map(run => run.id));
+      for (let i = systemMarkers.length - 1; i >= 0; i--) {
+        const marker = systemMarkers[i]!.marker;
+        if ("runId" in marker && marker.runId && rewound.has(marker.runId)) systemMarkers.splice(i, 1);
+      }
+      systemMarkers.sort((a, b) => a.seq - b.seq);
+      const inputs = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), visibleInput,
+        ids && or(eq(threadInputs.status, "queued"), inArray(threadInputs.id, threadRuns.map(run => run.inputId)),
+          inArray(threadInputs.targetRunId, ids),
+          // Cancelled notices never acquire a target run. A batch can belong to several parent turns.
+          and(eq(threadInputs.sourceKind, "delegation_result"), eq(threadInputs.status, "cancelled"),
+            inArray(threadInputs.id, db.select({ id: delegationHistory.inputId }).from(delegationHistory)
+              .innerJoin(delegations, eq(delegations.id, delegationHistory.delegationId))
+              .where(and(eq(delegations.parentThreadId, threadId), inArray(delegations.parentRunId, ids),
+                eq(delegationHistory.reason, "cancelled"))))))))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
-      const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
-      const delegationSummary = !row.readOnly && row.parentThreadId === null
+      const rawDelegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(
           enrichDelegationRecords(
             db,
@@ -196,22 +437,58 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           true,
         )
         : undefined;
+      const childReceipts = new Map<string, {
+        decisions: ReturnType<typeof requestDecisionProjection>;
+        reviews: ReturnType<typeof requestReviewProjection>;
+      }>();
+      if (rawDelegationSummary) {
+        for (const childId of new Set(rawDelegationSummary.items.map(item => item.childThreadId))) {
+          if (!records.blocked(childId)) childReceipts.set(childId, {
+            decisions: requestDecisionProjection(db, childId), reviews: requestReviewProjection(db, childId),
+          });
+        }
+      }
+      const delegationSummary = rawDelegationSummary
+        ? {
+          ...rawDelegationSummary,
+          items: rawDelegationSummary.items.map(item => {
+            const receipts = childReceipts.get(item.childThreadId);
+            if (!receipts) return item;
+            const matches = (record: { runId: string; attemptId: string }) => item.boundAttemptId
+              ? record.attemptId === item.boundAttemptId
+              : record.runId === item.boundRunId;
+            const decisions = receipts.decisions.filter(matches);
+            const reviews = receipts.reviews.filter(matches);
+            return { ...item, ...(decisions.length && { requestDecisions: decisions }), ...(reviews.length && { requestReviews: reviews }) };
+          }),
+        }
+        : undefined;
       return {
         inputs,
         systemMarkers,
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
+        ...(Object.keys(plansByAttempt).length && { plansByAttempt }),
+        ...(pendingForks.length && { pendingForks }),
+        ...(requestDecisions.length && { requestDecisions }),
+        ...(requestReviews.length && { requestReviews }),
         thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
         runs: threadRuns,
+        ...(outline && { outline, totalRuns: outline.length, runsOffset: offset, deferredProcess: [] }),
         ...(delegationSummary && { delegations: delegationSummary }),
-        throughSeq: db.select({ seq: sql<number>`coalesce(max(${threadEvents.seq}), 0)`.mapWith(Number) }).from(threadEvents)
-          .where(eq(threadEvents.threadId, threadId)).get()?.seq ?? 0,
+        throughSeq: db.select().from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.highWater ?? 0,
       };
     }),
     changes: ({ threadId, afterSeq, limit }) => withReadTx(db.$client, () => {
+      if (records.blocked(threadId)) return { resyncRequired: true };
       const scope = eq(threadEvents.threadId, threadId);
       const { lo, hi } = db.select({ lo: min(threadEvents.seq), hi: max(threadEvents.seq) }).from(threadEvents).where(scope).get() ?? { lo: null, hi: null };
+      if (hi === null) {
+        const clock = db.select({ seq: threadClocks.highWater }).from(threadClocks).where(eq(threadClocks.threadId, threadId)).get();
+        if (afterSeq !== (clock?.seq ?? 0)) return { resyncRequired: true };
+        return { resyncRequired: false, events: [], nextAfterSeq: afterSeq };
+      }
       if (afterSeq < (lo === null ? 0 : lo - 1) || afterSeq > (hi ?? 0)) return { resyncRequired: true };
       const events = db.select().from(threadEvents).where(and(scope, gt(threadEvents.seq, afterSeq)))
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({
@@ -219,41 +496,6 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         }));
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),
-    usageSummary: ({ threadId, instanceId, range = "all", limit = 50 }) => withReadTx(db.$client, () => {
-      const days = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
-      const filter = and(
-        threadId ? eq(runs.threadId, threadId) : undefined,
-        instanceId ? eq(sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`, instanceId) : undefined,
-        range === "all" ? undefined : gte(runs.createdAt, new Date(Date.now() - days[range] * 86400000).toISOString()),
-      );
-      const runRows = db.select({ id: runs.id, threadId: runs.threadId, createdAt: runs.createdAt, firstContextJson: runs.firstContextJson })
-        .from(runs).where(filter).orderBy(desc(runs.createdAt), desc(runs.id)).limit(limit).all();
-      const entries = db.select({
-        attemptId: attempts.id, runId: attempts.runId, instanceId: attempts.instanceId, usage: attempts.usageJson,
-        model: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.model')`,
-        date: sql<string>`date(${runs.createdAt})`,
-      }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id)).where(filter).all();
-      const byRunMap = groupUsageEntries(entries, row => row.runId);
-      const byInstance = (rows: typeof entries) => new Map(
-        [...groupUsageEntries(rows, row => row.instanceId)].map(([id, group]) => [id, aggregateAttemptUsages(group)] as const),
-      );
-      const byModel = [...groupUsageEntries(entries, row => row.instanceId)].flatMap(([id, rows]) =>
-        [...groupUsageEntries(rows, row => row.model)].map(([model, group]) => ({
-          instanceId: id, model, usage: aggregateAttemptUsages(group),
-        })),
-      ).sort((a, b) => (b.usage.totalTokens ?? -1) - (a.usage.totalTokens ?? -1)
-        || (b.usage.costUsd ?? -1) - (a.usage.costUsd ?? -1));
-      const byDay = [...groupUsageEntries(entries, row => row.date)].sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, rows]) => ({ date, totals: aggregateAttemptUsages(rows), byInstance: byInstance(rows) }));
-      const byRun: RunUsageItem[] = runRows.map(run => ({
-        runId: run.id,
-        threadId: run.threadId,
-        instanceId: run.firstContextJson.selection.instanceId,
-        model: run.firstContextJson.selection.model,
-        createdAt: run.createdAt,
-        usage: aggregateAttemptUsages(byRunMap.get(run.id) ?? []),
-      }));
-      return { totals: aggregateAttemptUsages(entries), byInstance: byInstance(entries), byRun, byModel, byDay };
-    }),
+    usageSummary: input => withReadTx(db.$client, () => usageReport(db, input)),
   };
 }

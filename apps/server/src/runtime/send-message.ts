@@ -1,5 +1,8 @@
+import { begin, observe } from "../shared/measurement-context.ts";
+import { admit, rejectionCode, replayReceipt } from "./send-measurement.ts";
 import { matchReceipt } from "../shared/send-receipt.ts";
-import { executionTargetKey, normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
+import type { AttachmentStore } from "./attachment-store.ts";
+import { executionTargetKey, normalizeDeliveryMode } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
@@ -18,15 +21,15 @@ function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["exe
   }
 }
 
-function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, collaborationEnabled, deliverableRef }: SendCommandPayload): string {
+function computeSendPayloadFingerprint({ threadId, retryOfInputId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, collaborationEnabled }: SendCommandPayload): string {
   return fingerprintCommand([
     threadId,
     prompt,
     normalizeDeliveryMode(deliveryMode),
     attachments ?? [],
+    ...(retryOfInputId !== undefined ? [["retryOfInputId", retryOfInputId]] : []),
     ...(expectedRunId !== undefined ? [["expectedRunId", expectedRunId]] : []),
     ...(promptFragments?.length ? [["promptFragments", promptFragments]] : []),
-    ...(deliverableRef !== undefined ? [["deliverableRef", deliverableRef]] : []),
   ], selection, policy, references, collaborationEnabled, executionMentions);
 }
 
@@ -41,20 +44,32 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
 }
 
 export function createSendMessageUseCase(deps: {
-  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal, attachments?: SendCommandInput["attachments"]) => Promise<void>;
+  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal, attachments?: SendCommandInput["attachments"], fragments?: SendCommandInput["promptFragments"]) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
-  claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
+  claim?: AttachmentStore["claim"];
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
-  return async (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => {
+  return (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => admit("send", command, async committed => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const payloadFingerprint = computeSendPayloadFingerprint(command);
     const replay = () => {
       const stored = deps.store.lookup(command);
-      return stored && matchReceipt(stored, command.threadId, payloadFingerprint);
+      if (!stored) return null;
+      try {
+        const result = matchReceipt(stored, command.threadId, payloadFingerprint);
+        if (result.kind === "accepted") replayReceipt("send", result.receipt);
+        return result;
+      } catch (error) {
+        // A matching steer receipt can already carry a failed or uncertain delivery.
+        if (error instanceof RuntimeError && (error.code === "Runtime:OutcomeUnknown" || error.code === "Runtime:SteerUnavailable")) {
+          committed();
+          replayReceipt("send", stored.receipt, error.code);
+        }
+        throw error;
+      }
     };
     const checkAdmission = () => {
       const existing = replay();
@@ -63,27 +78,38 @@ export function createSendMessageUseCase(deps: {
     };
     const existing = checkAdmission();
     if (existing) return existing;
+    let claimed: Awaited<ReturnType<AttachmentStore["claim"]>> | undefined;
     let workspace: Awaited<ReturnType<typeof deps.prepare>>;
     try {
       workspace = await deps.prepare(command);
-      if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
+      if (command.attachments?.length) claimed = await deps.claim?.(command.threadId, command.attachments);
     } catch (error) {
       const concurrent = replay();
       if (concurrent) return concurrent;
       throw error;
     }
+    using batch = claimed;
+    if (batch) command = { ...command, attachments: batch.refs };
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
+    committed();
     if (result.steerRunId) {
-      try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments); }
+      const { threadId, commandId, inputId } = result.receipt;
+      const links = { threadId, commandId, inputId, runId: result.steerRunId };
+      const end = begin({ source: "runtime", stage: "steer" }, links);
+      try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments, command.promptFragments); }
       catch (error) {
+        observe({ source: "runtime", stage: "steer_failed" }, { ...links, reason: rejectionCode(error) });
         if (normalizeDeliveryMode(command.deliveryMode) !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
+        observe({ source: "runtime", stage: "queued" }, { threadId, commandId, inputId });
         return { kind: "accepted", receipt: { ...result.receipt, runId: null } };
+      } finally {
+        end();
       }
     }
     return { kind: "accepted", receipt: result.receipt };
-  };
+  });
 }

@@ -11,5 +11,6 @@ export const workspaceFileReadResponseSchema = z.object({
   sizeBytes: z.number().int().nonnegative(),
   mimeType: z.string(),
   previewUrl: z.string().exactOptional(),
+  snapshotRunId: z.string().exactOptional(),
 });
 export type WorkspaceFileReadResponse = z.infer<typeof workspaceFileReadResponseSchema>;

@@ -3,14 +3,48 @@
 当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
+- [架构收敛与渐进迁移](2026-12-27-architecture/PLAN.md) · [20 类普查与处置](2026-12-27-architecture/survey.md) · [恢复合同](2026-12-27-architecture/state-and-recovery.md) · [P0 基线](2026-12-27-architecture/baseline.md) · [研究追踪](2026-12-27-architecture/traceability.md) · [文件迁移](2026-12-27-architecture/migration.md) · [46 项验收](2026-12-27-architecture/acceptance.md) · [规划工作项](../work/m1.10-architecture-plan.md)
+- [Workloom 体验重构 · 四阶段方案与独立验收](2026-12-27-experience/PLAN.md#四个阶段) · [开发顺序](2026-12-27-experience/PLAN.md#开发顺序) · [首项：发送后继续写](2026-12-27-experience/phase-1/04-composer.md) · [已有专项](2026-12-27-experience/04-evidence.md#已有专项怎样复用) · [反证复核](2026-12-27-experience/04-evidence.md#反证复核) · [桌面复验](2026-12-27-experience/04-evidence.md#桌面复验) · [首试任务](2026-12-27-experience/01-first-pass.md) · [验收口径](2026-12-27-experience/04-evidence.md) · [规划工作项](../work/m1.10-experience-plan.md)
+- [M1.10 · 工作区失效后的阅读与恢复](2026-12-26-feedback-recovery/PLAN.md) · [工作项 #601](../work/feedback-recovery.md)
+- [统一会话记录与实时流（v1.0 方案冻结）](2026-12-25-conversation-records/PLAN.md) · [三项独立验收](2026-12-25-conversation-records/features.md) · [规划工作项](../work/conversation-records-plan.md)
+- [M1.10 · 中间栏与消息尾部](2026-12-24-stream-diff/06-footer.md) · [工作项](../work/reply-footer.md)
+- [M1.10 · 对话洞察重构：窗口和运行](2026-12-25-conversation-insights/redesign.md) · [Story 工作项](../work/conversation-insights-redesign.md)
+- [对话洞察 · 真实采集与接入](2026-12-25-conversation-insights/PLAN.md) · [A 正式入口](../work/conversation-insights-a.md) · [B 数据能力](../work/conversation-insights-b.md) · [D1 设计工作项](../work/run-details-tab.md)
+- [M1.11 · 定时任务、事件监控与询问用户](2026-12-25-schedule-watch/PLAN.md) · [规划工作项](../work/m1.11-schedule-watch-plan.md)
+- [M1.11 · 桌面构建留存与委派工作树回收](2026-12-25-storage/PLAN.md) · [规划工作项](../work/m1.11-storage-plan.md)
+- [M1.10 · 对话流、右侧 Diff 与当前屏幕呈现](2026-12-24-stream-diff/PLAN.md) · [工作台 UI 整理](2026-12-24-stream-diff/04-reading.md) · [回复展示 P0–P2](2026-12-24-stream-diff/05-reply.md) · [文档工作项](../work/m1.10-stream-diff-plan.md)
+- [预设与 Crew · 对话填表设计](2026-12-24-configuration-assistant/PLAN.md) · [工作项](../work/configuration-assistant-design.md)
+- [验收能力复用与测试减半 V2（P0–P5）](2026-12-24-acceptance-reuse/PLAN.md) · [文档工作项](../work/m1.10-acceptance-reuse-plan.md)
+- [D8 P5 · 能力装配与项目记忆（M1.11）](2026-12-23-d8-p5/PLAN.md) · [技术方案](2026-12-23-d8-p5/01-design.md) · [验收](2026-12-23-d8-p5/02-acceptance.md)
+- [测试架构纠偏：业务反例、BDD 前移与持续验证](2026-12-23-test-system-refactor/correction/PLAN.md) · [文档工作项](../work/m1.10-test-architecture-correction.md)
+- [测试体系重构：让检查识别真实回归（M1.10 · foundation）](2026-12-23-test-system-refactor/PLAN.md) · [全仓实施](../work/m1.10-test-system-rebuild.md) · [执行基线](2026-12-23-test-system-refactor/baseline.tsv) · [历史回放](2026-12-23-test-system-refactor/01-audit.md) · [运行详情试点](2026-12-23-test-system-refactor/02-run-details.md) · [BDD 与功能地图](2026-12-23-test-system-refactor/03-journeys.md) · [效果评估](2026-12-23-test-system-refactor/04-evaluation.md)
+- [D8 P4 · 线程读取范围与委派等待原因](2026-12-23-d8-p4/PLAN.md) · [P4a](../work/m1.10-d8-p4a.md) · [P4b](../work/m1.10-d8-p4b.md)
+- [Workloom 架构演进 D8（M1.10 · foundation）](2026-12-23-workloom-architecture/PLAN.md) · [迁移与撤旧](2026-12-23-workloom-architecture/01-slices.md) · [文档清理](2026-12-23-workloom-architecture/02-docs.md) · [图文总览](2026-12-23-workloom-architecture/review.html)
 
-- [项目记忆与 Dream 最佳实践闭环（Later Knowledge，已确认，仅规划）](2026-12-19-project-memory/PLAN.md) · [Dream 取证与恢复](2026-12-19-project-memory/03-dream.md) · [技术依据](2026-12-19-project-memory/research/README.md) · [图文概览](2026-12-19-project-memory/review.html)
+- [工作台视觉精修（M1.10 · v2 已签，正式接线）](2026-12-23-workbench-polish/PLAN.md)
 
-- [Agent 执行指引减法：AGENTS.md、Skills 与 Git Hooks（Later，待评审）](2026-12-18-agent-guidance/PLAN.md)
 
-- [M1.9 工作连续性：执行、协作、责任与集成验收（方案已确认，仅规划）](2026-12-17-m1.9-continuity/PLAN.md) · [三轮技术调研](2026-12-17-m1.9-continuity/research/README.md)
+- [Workloom 架构演进 D8（M1.10 · foundation）](2026-12-23-workloom-architecture/PLAN.md) · [迁移与撤旧](2026-12-23-workloom-architecture/01-slices.md) · [文档清理](2026-12-23-workloom-architecture/02-docs.md) · [图文总览](2026-12-23-workloom-architecture/review.html)
 
-- [Workloom Agent 工作连续性与执行可观测性（对话全链路监控，A 默认、C 按需；未授权开发）](2026-12-17-conversation-observability/PLAN.md) · [源码与链路](2026-12-17-conversation-observability/01-source-and-flow.md) · [图文评审页](2026-12-17-conversation-observability/review.html)
+- [测试架构纠偏：业务反例、BDD 前移与持续验证](2026-12-23-test-system-refactor/correction/PLAN.md) · [文档工作项](../work/m1.10-test-architecture-correction.md)
+
+- [测试体系重构：让检查识别真实回归（M1.10 · foundation）](2026-12-23-test-system-refactor/PLAN.md) · [全仓实施](../work/m1.10-test-system-rebuild.md) · [执行基线](2026-12-23-test-system-refactor/baseline.tsv) · [历史回放](2026-12-23-test-system-refactor/01-audit.md) · [运行详情试点](2026-12-23-test-system-refactor/02-run-details.md) · [BDD 与功能地图](2026-12-23-test-system-refactor/03-journeys.md) · [效果评估](2026-12-23-test-system-refactor/04-evaluation.md)
+
+- [凭据请求：向 Agent 交付私密临时文件（Later · Workbench，设计待评审，仅规划）](2026-12-23-secret-request/PLAN.md)
+
+- [工作树初始化：依赖就绪后再启动 Agent（Later · Workbench，A 范围已确认，仅规划）](2026-12-23-worktree-setup/PLAN.md) · [技术调研](2026-12-23-worktree-setup/research.md) · [验收旅程](2026-12-23-worktree-setup/acceptance.md)
+
+- [设置五区简化与服务商按需启用（v1 已签字）](2026-12-22-settings-focus/PLAN.md)
+
+- [Provider 能力发现与执行解耦（已合入，P0 完成，P1–P4 待补验）](2026-12-22-provider-capabilities/PLAN.md) · [图文评审](2026-12-22-provider-capabilities/review.html)
+
+- [知识与记忆工作台（M1.11 草案，F1–F9 四批验收）](2026-12-19-project-memory/PLAN.md) · [开工评审与首批切片](2026-12-19-project-memory/06-readiness.md) · [末轮规划归档](../work/m1.11-plan-review.md) · [V0–V2 回归](2026-12-19-project-memory/05-baseline.md) · [工作台](../product/knowledge-workbench.md) · [40 场景与效果对照](2026-12-19-project-memory/04-evaluation.md) · [Dream 取证与恢复](2026-12-19-project-memory/03-dream.md) · [技术依据](2026-12-19-project-memory/research/README.md) · [图文概览](2026-12-19-project-memory/review.html)
+
+- [Agent 执行指引减法：AGENTS.md、Skills 与 Git Hooks（Later，待评审）](2026-12-18-agent-guidance/PLAN.md) · [Skill 全链路优化计划](2026-12-18-agent-guidance/skill-chain.md)
+
+- [M1.9 工作连续性：执行、协作、责任与集成验收（例外收口，剩余复验转 A2）](2026-12-17-m1.9-continuity/PLAN.md) · [三轮技术调研](2026-12-17-m1.9-continuity/research/README.md)
+
+- [Workloom Agent 工作连续性与执行可观测性（M1.10 对话全链路监控，仅脱敏测量，正文录制已撤项）](2026-12-17-conversation-observability/PLAN.md) · [源码与链路](2026-12-17-conversation-observability/01-source-and-flow.md) · [图文评审页](2026-12-17-conversation-observability/review.html) · [第一批执行计划](2026-12-17-conversation-observability/04-batch-one.md) · [第二批执行计划](2026-12-17-conversation-observability/05-batch-two.md) · [第三批：UI、CLI、MCP 与成果追踪](2026-12-17-conversation-observability/06-batch-three.md) · [本机 Host 接入与 MCP 权限测试重构](2026-12-17-conversation-observability/07-host-access-and-mcp.md) · [协作治理五批完全清理计划](2026-12-17-conversation-observability/08-collaboration-simplification.md)
 
 - [Workloom · GPT-6.3 环境下的 Agent 可靠性改进计划（评审稿，未授权实施）](2026-12-16-astra-reliability/PLAN.md)
 

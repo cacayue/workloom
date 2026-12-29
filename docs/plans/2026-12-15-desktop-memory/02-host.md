@@ -14,7 +14,7 @@
 
 ## 看一页历史，不先组装全部正文
 
-桌面[默认请求 24 轮](../../../apps/desktop/src/features/thread/api.ts)。但 [ThreadRead](../../../apps/server/src/runtime/thread-read.ts) 先取本地快照和各绑定的历史，再经 [windowTranscript](../../../apps/server/src/runtime/thread-history-window.ts) 裁剪。**本地账本与 Provider 原生历史是两条读取链。**
+桌面[默认请求 24 轮](../../../apps/desktop/src/features/thread/api.ts)。原基线先读取各绑定的原生历史，再经 `windowTranscript` 裁剪。统一记录后，[ThreadRead](../../../apps/server/src/runtime/thread-read.ts) 使用 [SQLite 分页](../../../apps/server/src/persistence/runtime/thread-read-store.ts)，普通阅读不再查询原生历史。
 
 1. SQLite 端先在一致的读事务内确定页边界、总数和游标，再按可见运行读取大字段。目录用轻量投影；保留窗口外仍需展示的排队输入、审批、委派、分叉来源和最新运行。不能只在最外层加一个 LIMIT。
 2. [Codex 适配器](../../../apps/server/src/providers/codex/codex-adapter.ts) 当前通过 `thread/read` 请求 `includeTurns: true`。先量化原生响应与转换的成本，核实各驱动真实能力。没有分段能力的驱动保持原有完整性和不可用提示，优先减少重复请求与中间副本。若仍受制于上游全量读取，记录剩余开销，另审协议方案。

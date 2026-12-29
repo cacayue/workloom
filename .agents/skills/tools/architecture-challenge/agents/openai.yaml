@@ -1,0 +1,4 @@
+interface:
+  display_name: "架构挑战与实证评审"
+  short_description: "追踪真实耦合，挑战现有设计，用反例判断是否值得重构及先拆哪里"
+  default_prompt: "用 $architecture-challenge 评估当前项目最值得拆的耦合，给出可推翻的方案与替代路径，只做研究。"

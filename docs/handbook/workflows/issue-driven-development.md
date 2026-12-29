@@ -17,7 +17,7 @@ Track B 含计划、文档和配置。先复用匹配合同；无则获授权建
 
 ## 选择 worktree
 
-主仓留 milestone/<id>。活跃且未合入的并行工作树最多三棵，满则先收口。核工作项、仓库、基线、分支、HEAD、归属与差量，复用已分配树。宿主管理禁另建未绑定 checkout。仓内路径须已忽略，不改忽略规则。
+主仓留 milestone/<id>。核工作项、仓库、基线、分支、HEAD、归属与差量，复用已分配树。宿主管理禁另建未绑定 checkout。仓内路径须已忽略，不改忽略规则。
 
 GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pnpm delivery start --issue <N> --slug <slug> --json；类型不明传 --type，多匹配先解冲突。T3 用绑定树或原生 handoff 与 PR；Claude 用 EnterWorktree；CLI 复用 existingWorktree，新建 start --exec，无原生 PR 用 pr --exec。Workloom Host 能绑定才消费 branch/base/head，否则 CLI。
 
@@ -25,7 +25,9 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 
 ## 按复杂度实施
 
-讨论默认留在对话。里程碑中的 Feature 引用架构章节并定义能力验收口径；开工时才按可独立审查合入的范围拆 Issue。一个 PR 能交付的小 Feature 不硬拆。在 `docs/work/<slug>.md` 用二级标题「验收标准」「执行步骤（Tasks）」「验收证据」；不按状态移动文件。会话内的临时步骤可留在 Thread。
+讨论默认留在对话。围绕一个里程碑目标，按[可独立验收的结果](../../decisions/0037-feature-boundaries.md)划分 Feature，不设数量上下限。每项引用架构章节并写明验收口径。共享实现不要求合并验收，纯接入步骤不单列 Feature。
+
+开工时才按可独立审查合入的范围拆 Issue。一个 PR 能交付的小 Feature 不硬拆。在 `docs/work/<slug>.md` 用二级标题「验收标准」「执行步骤（Tasks）」「验收证据」；不按状态移动文件。会话内的临时步骤可留在 Thread。
 
 复杂任务获授权后可附设计、备选与分析；已有工作包沿用原路径。计划说明输入版本、调用方、配置、验证和恢复条件，不重复维护工作项状态。
 
@@ -63,6 +65,15 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 3. 同步受影响的故事板 `milestone`、`capabilityIds` 与路线图引用。只有同一切片修改了里程碑定义或 PM 生成器时，才在切片内运行 `pnpm pm:roadmap` 刷新 `ROADMAP.md`；其余情况由合入后的同步刷新，勿手改快照。
 4. 运行 `pnpm pm:check --scan`（或经管道 `pnpm pm:scan | pnpm pm:check`），检查里程碑、Feature、工作项和架构引用；再核对受影响的故事板及路线图差量是否反映新归属。
 
+## 产品版本与送验
+
+根 [version.json](../../../version.json) 是唯一产品版本配置，由 [版本脚本](../../../scripts/version.mts) 读取。运行 `pnpm product:version show` 核对版本、阶段、里程碑与提交。以下命令只改配置，按切片流程提交后再构建，不自动发布。
+
+1. 开期：M1.11 对应 `1.11.0`、`dev`、序号 0。里程碑分支与目标不符会拒绝构建。A1/A2 和任务编号不进入版本。日常使用完整历史，开发号由提交计数和短提交号生成；dirty 只供本机试用。
+2. 送验：干净工作树执行 `pnpm product:version rc`，递增保留的候选序号（M1.10 从 4 递增到 5）。提交并合入后，从待验提交运行 `git fetch --tags`、`pnpm desktop:package`，核对应用、Host、deb 和 AppImage。按授权登记并推送对应的 v 版本标签后才分发；同名标签禁止改指。保留旧包做升级验证。失败产物单独归档后重试，不覆盖已有候选目录。
+3. 退回：`pnpm product:version dev` 保留序号，修复后重新送验。禁止用旧编号分发新代码。既有单包参数 `--deb-candidate=` 只能指定当前预发布版本。
+4. 放行：按下节验收并取得发布授权后运行 `pnpm product:version stable`。核对与通过验收的 RC 仅有版本配置差异，重建、复核正式包，按发布权限在对应提交打标签（如 `v1.10.0`）并推送。补丁从正式版本执行 `pnpm product:version patch`，进入下一补丁的开发阶段，重新送验。
+
 ## 里程碑收口
 
 已封账模块冻结 UI：体验微调与批量治理转入专属治理波次，不再挤占当期产品交付。单周期横向治理事项占比目标为 <= 25%。
@@ -75,4 +86,4 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 1. 逐项核对 Issue 验收证据；确认每个 Feature 的端到端验收和整个里程碑的实机结果（构建型里程碑以独立 Verifier 证据包放行，人工验收里程碑以人工 Dogfood 签字放行），复盘遗留问题。按授权将里程碑从 `active` 改为 `shipped`，记录交付标记并冻结。
 2. 运行 L2 全量门禁，按授权以 merge commit 将里程碑 PR 合入 `dev`。合入且工作区闲置后，按授权清理。
 3. 合入 `milestone/*` 或 `dev` 的工作项或里程碑变更由 `.github/workflows/pm-sync.yml` 单向同步，并在内容变化时刷新确定性 `ROADMAP.md`。离线由主仓运行 `pnpm pm:roadmap`。日常从 `pnpm pm:status` 或 `docs/progress.base` 看进度，不更新进度文件。
-4. 根据复盘反馈做一次头脑风暴，裁剪下期目标与不做项。只锁定一个新 `active` 里程碑及 2–5 个 Feature，再从最新 `origin/dev` 开下一条 `milestone/<next>`。启动任何新构建里程碑前，必须确认其下游对应的专门人工验收里程碑已在 `docs/milestones/` 与 `ROADMAP.md` 中明确挂载（无则补建）。下期候选只记愿景，更远主题只记方向，均保留 `draft`。
+4. 根据复盘反馈做一次头脑风暴，裁剪下期目标与不做项。只锁定一个新 `active` 里程碑及其[可独立验收的 Feature](#按复杂度实施)，再从最新 `origin/dev` 开下一条 `milestone/<next>`。启动任何新构建里程碑前，必须确认其下游对应的专门人工验收里程碑已在 `docs/milestones/` 与 `ROADMAP.md` 中明确挂载（无则补建）。下期候选只记愿景，更远主题只记方向，均保留 `draft`。

@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Check, ChevronDown } from "lucide-react";
@@ -209,7 +210,7 @@ export function Select<T extends string = string>({
         </BaseSelect.Icon>
       </BaseSelect.Trigger>
 
-      <BaseSelect.Portal>
+      <MaterialPortal as={BaseSelect.Portal}>
         <BaseSelect.Positioner
           side={side}
           align={align}
@@ -220,13 +221,13 @@ export function Select<T extends string = string>({
         >
           <BaseSelect.Popup
             className={cn(
-              "motion-popover relative overflow-hidden rounded-lg border border-hairline bg-elevated text-primary shadow-popover outline-none",
+              "workspace-popup motion-popover relative overflow-hidden rounded-lg border border-hairline bg-elevated text-primary shadow-popover outline-none",
               "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-specular",
               "min-w-[var(--anchor-width)] max-w-[min(360px,calc(100vw-16px))]",
               popupClassName,
             )}
           >
-            <BaseSelect.List className="max-h-64 overflow-y-auto p-1 outline-none">
+            <BaseSelect.List className="workspace-select-list max-h-64 overflow-y-auto p-1 outline-none">
               {buckets.map((bucket, index) => {
                 if (!bucket.group) {
                   return bucket.items.map(renderOptionItem);
@@ -246,7 +247,7 @@ export function Select<T extends string = string>({
             </BaseSelect.List>
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
-      </BaseSelect.Portal>
+      </MaterialPortal>
     </BaseSelect.Root>
   );
 }

@@ -9,7 +9,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { ProbeStageError } from "@workloom/provider-core";
 import { McpSessionRegistry, STATIC_ORCHESTRATION_PREFIXES } from "../../mcp/mcp-session-registry.ts";
 import { formatHostContextBlock, stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
-import { reachable } from "../../mcp/orchestration-handlers.ts";
+import { isMcpReachable } from "../../shared/mcp-reachability.ts";
 import { orchestrationTools } from "../../mcp/orchestration-tools.ts";
 import { capabilities as agy } from "../antigravity/driver.ts";
 import { mcpServersFor, orchestrationPrompt } from "../antigravity/runtime.ts";
@@ -31,10 +31,10 @@ function registry() {
 
 it("separates ACP HTTP support, model reachability and child enforcement", () => {
   for (const capabilities of [CODEX_CAPABILITIES, pi, agy]) {
-    expect(reachable(capabilities)).toBe(true);
+    expect(isMcpReachable(capabilities)).toBe(true);
     expect(capabilities.canEnforceReadOnly).toBe(capabilities !== agy);
   }
-  expect(reachable({ ...agy, mcpToolsReachable: false })).toBe(false);
+  expect(isMcpReachable({ ...agy, mcpToolsReachable: false })).toBe(false);
   const { mount } = registry().issue("parent", "agy");
   expect(orchestrationPrompt("task")).toBe("task");
   expect(orchestrationPrompt("task", mount)).toBe(mount.staticInstructions + "\n\ntask");
@@ -102,11 +102,18 @@ it.effect("isolates Codex credentials and injects the static prefix once per nat
     developerInstructions: expect.not.stringContaining(first.mount.staticInstructions),
   });
   expect(resumed.mount.bearerToken).not.toBe(first.mount.bearerToken);
+  const restart = second.commands[0];
+  assert(restart?._tag === "StandardCommand");
+  expect(restart.options.env?.WORKLOOM_MCP_TOKEN).toBe(resumed.mount.bearerToken);
+}));
+
+it.effect("starts a read-only Codex child without an orchestration mount", () => Effect.gen(function* () {
   const child = yield* makeFakeCodexHarness();
   const read = yield* openReadySession(child, makeOpenInput({ policy: { runtimeMode: "read-only" } }));
   const spawn = child.commands[0];
   assert(spawn?._tag === "StandardCommand");
   expect(spawn.args.join(" ")).not.toContain("mcp_servers");
+  expect(spawn.options.env?.WORKLOOM_MCP_TOKEN).toBeUndefined();
   yield* read.ensureThread({ threadId: "child" });
   expect((yield* takeOutgoingRequest(child, "thread/start")).params).toMatchObject({ approvalPolicy: "never", sandbox: "read-only" });
 }));
@@ -162,7 +169,7 @@ it.live("registers all mounted Pi tools, authenticates calls and removes the pri
     expect(readFileSync(path, "utf8")).not.toContain(mount.bearerToken);
     yield* Effect.promise(async () => {
       const extension = await import(pathToFileURL(path).href);
-      type Tool = { name: string; description: string; parameters: object; execute(id: string, args: object): Promise<unknown> };
+      type Tool = { name: string; description: string; parameters: object; annotations?: object; outputSchema?: object; execute(id: string, args: object): Promise<unknown> };
       const registerTool = vi.fn<(tool: Tool) => void>();
       const post = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () =>
         Response.json({ result: { content: [{ type: "text", text: "[]" }] } }));
@@ -170,7 +177,11 @@ it.live("registers all mounted Pi tools, authenticates calls and removes the pri
         vi.stubGlobal("fetch", post);
         vi.stubEnv("WORKLOOM_MCP_TOKEN", mount.bearerToken);
         extension.default({ registerTool, on: () => {} });
-        expect(registerTool.mock.calls.map(([tool]) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters }))).toEqual(orchestrationTools);
+        expect(registerTool.mock.calls.map(([tool]) => ({
+          name: tool.name, description: tool.description, inputSchema: tool.parameters,
+          ...("annotations" in tool && { annotations: tool.annotations }),
+          ...("outputSchema" in tool && { outputSchema: tool.outputSchema }),
+        }))).toEqual(orchestrationTools);
         for (const [tool] of registerTool.mock.calls) {
           await tool.execute("call", {});
           expect(post).toHaveBeenLastCalledWith(mount.endpointUrl, expect.objectContaining({

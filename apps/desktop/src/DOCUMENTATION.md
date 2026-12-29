@@ -8,9 +8,21 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 ## 职责与非职责
 
+[运行详情与原成员定位](features/thread/DOCUMENTATION.md#怎样核对一次发送的桌面耗时)由线程视图维护。查询续页、撤权与返回原消息见[查询边界](../../../docs/architecture/11-observability.md#查询与运行详情)。
+
 先从[用户动作](../../../docs/product/README.md)确认期望，再用[界面地图](../../../ui-design/README.md#界面地图)定位控件。这里解释现行跨模块状态；交互约束看设计，运行终态与写入权限看 Host。
 
 [入口](main.tsx)等待语言初始化，创建 QueryClient，挂载 DesktopWindow 和[路由](router.tsx)。Web 与 Electron 共用 `/` 的 WorkbenchShell；`/threads` 保留有效的 threadId、runId 查询参数转回首页。原生窗口通过[预加载桥](../electron/preload.mts)连接[主进程](../electron/main.mts)，[菜单](../electron/menus.mts)和[任务通知](../electron/tasks.mts)是额外入口。重复跳转先查菜单与页面监听的注册、卸载和目标线程，不能据通知次数推断执行次数。
+
+[工作台外壳](components/workbench/workbench-shell.tsx)统一使用[阅读样式](components/workbench/paper-scale.css)和[交织标志](components/ui/weave.tsx)。悬停截断标题可看全名；在会话行按 Tab 打开详情按钮，Enter 查看，Esc 返回原位。引用选区与返回底部共用阅读区外的固定操作行。
+
+[窗口较矮时](components/workbench/short-window-reading.css)，已有会话和成员追问先给正文、回执和操作行保留高度。长草稿在编辑器内滚动。若工具栏和权限仍放不下，可在输入区下滚或按 Tab 到达，不必滚走正文。新对话沿用原有布局。
+
+[会话顶栏](components/workbench/workbench-top-bar.tsx)按实际栏宽排版。空间不足时，英文[收尾和恢复按钮](features/thread/thread-lifecycle-action.tsx)简写为 Settle 和 Reopen；悬停或用 Tab 聚焦可操作的按钮可查看完整动作和会话名。快捷键提示与设置页共用[按键名称](components/workbench/workbench-shortcuts.ts)。窄窗里再次按切换工作面的快捷键可收起工作面；Tab 在溢出的标签栏内移动时，标签与关闭按钮一起滚入视野。
+
+[历史导航](components/workbench/use-thread-tabs.ts)只记录已到过的历史位置与线程编号，不保存正文或授权。点击前进、后退才核对目标；[准入](features/thread/thread-admission.ts)仅在实际路由与核准快照都匹配时把同一次读取交给[线程订阅](features/thread/use-thread-stream.ts)，包括直接进入和重新查询。侧栏行保留时间节点，沿用双行标题和原位快捷动作。
+
+[侧栏导航](components/workbench/use-sidebar-navigation.ts)在前台输入框就绪后还焦。窄窗点行或在两个已有会话间前进、后退，会收起抽屉；经过新建草稿时仍可连续翻找，关闭抽屉才回到已恢复的草稿选区。核权期间失窗、另选、转去搜索、Tab、Esc 或出现审批时，迟到的编辑器不能夺走焦点。
 
 ## 拥有的状态与唯一写入入口
 
@@ -20,7 +32,9 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 ### 设置与连接
 
-[设置容器](components/workbench/workbench-settings.tsx)组合[壳与损坏横幅](components/workbench/settings-shell.tsx)、[设置 Query](features/settings/use-settings.ts)和实例状态。先看哪个请求完成，再看哪次回调写缓存。
+[设置容器](components/workbench/workbench-settings.tsx)组合[对话框](components/workbench/settings-shell.tsx)、[五区与损坏横幅](components/workbench/settings-focus.tsx)、[设置 Query](features/settings/use-settings.ts)和实例状态。先看哪个请求完成，再看哪次回调写缓存。
+
+[窄矮窗的设置](components/workbench/short-window-settings.css)把关闭键移到搜索框旁，保留导航按钮间距。高亮项已经标明当前分区，表单不再重复显示标题。搜索滤掉当前项时标题重新显示，选中结果后才切换表单。
 
 | 症状 | 从哪个动作追查 | 读回点 |
 |---|---|---|
@@ -34,7 +48,13 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 [添加项目](components/workbench/add-project-palette.tsx)按请求代次过滤慢响应：从 A 切到 B 后，A 的迟到错误也不能覆盖 B；目录列表项（[CommandPaletteItem](components/ui/command-palette.tsx)）点击时不夺走路径输入框焦点，钻入/返回目录后保持输入框聚焦以直接响应 `Enter` 提交。[项目对话框](components/workbench/project-dialogs.tsx)与[项目设置](components/workbench/settings-project-panel.tsx)按目标核对项目及槽位；通过侧栏新增项目成功后会先写入项目列表缓存，并在当前激活标签为未绑定的可编辑草稿时经 `bindUnboundDraft` 原地绑定新项目（保留已输入内容，不覆盖既有绑定或已发送线程）。
 
-[右栏 Store](stores/right-panel-store.ts)按线程持久化标签和选中项，不保存文件正文或实时拖动宽度，并在删除线程时清理对应标签状态。[文件查询](features/inspector/api/use-workspace-file.ts)的键包含线程、项目、工作树和路径。图片另走带绑定参数的资源 URL；HTML 沙箱预览使用 Host 签发的受限能力令牌路径 `/api/workspace-preview/<token>/...` 保持 `sandbox="allow-scripts"` 与独立响应 CSP，使同工作区相对脚本与静态资源可运行且不授予宿主源权限，源码切换仍读取原始正文。[ThreadInspectorSurface](features/inspector/thread-inspector-surface.tsx) 按 `(threadKey, projectId, worktreeId, tabId)` 保活受限数量的已打开 HTML 预览 `<iframe>` 会话（切线程、切标签、切换源码或收起面板时以 `hidden` + `inert` 原位保留不重排、不因同版本后台查询重载；显式关闭标签、删除线程、解绑/换绑、主动点击刷新或磁盘文件版本变更时按既有语义卸载或重载）。
+工作台顶栏、按住 Shift 新建对话、输入区和右栏共用[当前线程解析](features/thread/thread-store.ts)：较新的索引优先，同时间已归档索引优先，否则采用当前快照。侧栏按索引可见范围解析绑定，监听目标和更新时间变化，不订阅正文增量，文件与差异按绑定隔离缓存。
+
+[右栏 Store](stores/right-panel-store.ts)按线程持久化标签和选中项，不保存文件正文或实时拖动宽度，并在删除线程时清理对应标签状态。[检查器](features/inspector/thread-inspector-surface.tsx)每次进入成员文件标签先向 Host 核对父线程的读取权限和成员身份，再用成员自己的项目与工作树读取文件。显示期间复查授权；明确拒绝会关闭该成员的详情与文件标签，复查失败则隐藏文件并提供重试。
+
+[文件查询](features/inspector/api/use-workspace-file.ts)按线程、项目、工作树、路径和可选历史 `runId` 隔离，成员文件再按访问会话隔离。历史文件只从对应回合的 Git checkpoint 读取。图片预览成功后，图注的“下载文件”沿用当前来源线程、相对路径和回合标识，由 Host 重新核对访问范围；工作区实时文件按下载时的内容读取。主线程实时 HTML 使用 Host 签发的 `/api/workspace-preview/<token>/...`，通过 `sandbox="allow-scripts"` 与独立 CSP 允许工作区相对资源运行。成员和历史 HTML 使用 [StaticHtmlPreview](features/thread/static-html-preview.tsx) 清理后在空 `sandbox` 中静态渲染，不执行脚本。
+
+关闭来源文件时优先选择仍打开的来源标签；回到成员时先还焦报告按钮，再回退到成员标签。实时 HTML iframe 保活数量有上限；切线程、切标签、切换源码或收起面板时以 `hidden` 与 `inert` 原位保留，显式关闭、解绑、换绑或读取错误时卸载，主动刷新或文件版本变更时重载。
 
 [改绑成功](features/thread/use-conversation-controller.ts)后，先取消该线程在途的 turn-diff 和 inspector-diff，再使两组查询失效并刷新。仅标失效可能复用尚未返回的首次请求。复核时对照[旧响应晚到](../../../docs/work/m1.5-diff-inflight-rebind-race.md)下的回合卡片与右侧补丁。
 

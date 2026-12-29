@@ -1,10 +1,14 @@
+import { removeDerivedRecords } from "./remove-derived-records.ts";
+import { blockDeletedImports } from "./import-store.ts";
+import { rememberDeletion } from "./deletion-evidence.ts";
+import { createConversationStore } from "./conversation-store.ts";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { attempts, commandReceipts, delegationAuditEvents, delegations, deliverableResponsibilities, projects, runs, threadEvents,
+import { forkIntents, attempts, conversationDeletions, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
@@ -33,11 +37,17 @@ export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {
 }
 
 export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
+  const { blocked } = createConversationStore(db);
   const getThread = (id: string) => {
+    if (blocked(id)) throw new RuntimeError("Thread:NotFound");
     const row = db.select().from(threads).where(eq(threads.id, id)).get();
     if (!row) throw new RuntimeError("Thread:NotFound");
     return row;
   };
+  const terminalBoundary = (sourceId: string, runId: string) => db.select({ id: sql<number>`rowid` })
+    .from(threadEvents).where(and(eq(threadEvents.threadId, sourceId), eq(threadEvents.runId, runId),
+      eq(threadEvents.eventType, "runUpdated"), sql`json_extract(${threadEvents.payloadJson}, '$.run.finishedAt') is not null`,
+    )).orderBy(threadEvents.seq).get()?.id;
   const requireWritableThread = (id: string) => {
     const row = getThread(id);
     if (row.readOnly) throw new RuntimeError("Thread:ReadOnly");
@@ -49,6 +59,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     return row;
   };
   function changeThread(db: WriteTxDb, id: string, fields: Partial<Pick<typeof threads.$inferInsert, "projectId" | "worktreeId" | "title" | "settledAt" | "archivedAt">>, at: string) {
+    if (blocked(id)) throw new RuntimeError("Thread:NotFound");
     const row = db.update(threads).set({ ...fields, updatedAt: at }).where(eq(threads.id, id)).returning().get();
     if (!row) throw new RuntimeError("Thread:NotFound");
     if ("archivedAt" in fields) invalidateBoard(db, id, at);
@@ -63,31 +74,49 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
         or(eq(threads.projectId, id), sql`json_extract(${runs.firstContextJson}, '$.projectId') = ${id}`))).get();
     if (active) throw new RuntimeError("Workspace:Busy");
   }
-  function assertNoActiveDeliverables(tx: WriteTxDb, treeIds: readonly string[]) {
-    const activeDeliverables = tx.select({
-      deliverableRef: deliverableResponsibilities.deliverableRef,
-      title: deliverableResponsibilities.title,
-    })
-      .from(deliverableResponsibilities)
-      .where(and(inArray(deliverableResponsibilities.ownerThreadId, treeIds), eq(deliverableResponsibilities.status, "active")))
-      .orderBy(desc(deliverableResponsibilities.updatedAt), deliverableResponsibilities.deliverableRef)
-      .all();
-    if (activeDeliverables.length === 0) return;
-    const deliverableTitles = activeDeliverables
-      .map(item => `「${item.title?.trim() || item.deliverableRef}」`)
-      .join("、");
-    throw new RuntimeError(
-      "Workspace:Busy",
-      `当前线程仍有未完成的交付：${deliverableTitles}。请先恢复该线程（或在同项目其他对话中），直接告诉 Agent 将这些交付移交或终止后再删除。`,
-      { deliverableCount: activeDeliverables.length, deliverableTitles },
-    );
-  }
   return {
+    forkBoundary: (targetId, sourceId, runId) => {
+      const intent = db.select().from(forkIntents).where(eq(forkIntents.targetId, targetId)).get();
+      // Branches created before fork intents only have the committed origin marker.
+      if (!intent) return terminalBoundary(sourceId, runId);
+      if (intent.recordedAt && intent.sourceId === sourceId && intent.runId === runId) return intent.maxEventRowId;
+    },
+    claimFork: identity => withWriteTx(db, tx => {
+      const source = requireWritableThread(identity.sourceId);
+      if (source.archivedAt) throw new RuntimeError("Thread:Archived");
+      if (blocked(identity.targetId)) throw new RuntimeError("Thread:NotFound");
+      const prior = tx.select().from(forkIntents).where(eq(forkIntents.targetId, identity.targetId)).get();
+      if (prior) {
+        if (prior.recordedAt || Object.keys(identity).some(key => {
+          const field = key as keyof typeof identity;
+          return prior[field] !== identity[field];
+        })) throw new RuntimeError("Thread:AlreadyExists");
+        return { fresh: false, nativeId: prior.nativeId, failure: prior.failure } as const;
+      }
+      if (tx.select().from(threads).where(eq(threads.id, identity.targetId)).get()) throw new RuntimeError("Thread:AlreadyExists");
+      const maxEventRowId = terminalBoundary(identity.sourceId, identity.runId);
+      if (!maxEventRowId) throw new RuntimeError("Run:NotFound");
+      tx.insert(forkIntents).values({ ...identity, maxEventRowId }).run();
+      return { fresh: true } as const;
+    }),
+    rejectFork: (targetId, failure) => withWriteTx(db, tx => {
+      tx.update(forkIntents).set({ failure }).where(and(eq(forkIntents.targetId, targetId),
+        sql`${forkIntents.nativeId} is null`)).run();
+    }),
+    confirmFork: (targetId, nativeId) => withWriteTx(db, tx => {
+      if (!tx.update(forkIntents).set({ nativeId }).where(and(eq(forkIntents.targetId, targetId),
+        sql`${forkIntents.nativeId} is null and ${forkIntents.failure} is null`)).returning().get()) throw new RuntimeError("Thread:NotFound");
+    }),
     recordFork: (sourceId, runId, turnNumber, childId, providerThreadId, context, at) => withWriteTx(db, db => {
+      if (blocked(childId)) throw new RuntimeError("Thread:NotFound");
       const source = getThread(sourceId);
       if (source.archivedAt) throw new RuntimeError("Thread:Archived");
       if (source.readOnly) throw new RuntimeError("Thread:ReadOnly");
       if (source.projectId !== context.projectId || source.worktreeId !== context.worktreeId) throw new RuntimeError("Runtime:ThreadBindingChanged");
+      if (!db.update(forkIntents).set({ recordedAt: at }).where(and(eq(forkIntents.targetId, childId),
+        eq(forkIntents.sourceId, sourceId), eq(forkIntents.runId, runId), eq(forkIntents.nativeId, providerThreadId),
+        eq(forkIntents.instanceId, context.selection.instanceId), sql`${forkIntents.recordedAt} is null`))
+        .returning().get()) throw new RuntimeError("Thread:AlreadyExists");
       const row = db.insert(threads).values({ ...normalizeThreadBinding(context), id: childId, title: source.title,
         createdAt: at, updatedAt: at }).returning().get()!;
       const binding = { instanceId: context.selection.instanceId, providerThreadId };
@@ -101,6 +130,20 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       return thread;
     }),
     getProject,
+    relocateProject: (id, expectedRoot, next, verifiedAlias) => withWriteTx(db, db => {
+      const current = getProject(id);
+      if (current.status !== "active") throw new RuntimeError("Project:Archived");
+      if (current.workspaceRoot !== expectedRoot) throw new RuntimeError("Runtime:ThreadBindingChanged");
+      requireProjectIdle(id);
+      const owner = db.select().from(projects).where(eq(projects.workspaceRoot, next.workspaceRoot)).get();
+      if (owner && owner.id !== id) throw new RuntimeError("Project:AlreadyRegistered");
+      if (db.select().from(worktreeSlots).where(eq(worktreeSlots.checkoutPath, next.workspaceRoot)).get())
+        throw new RuntimeError("WorktreeSlot:AlreadyRegistered");
+      if (current.repositoryIdentity !== next.repositoryIdentity && current.repositoryIdentity !== verifiedAlias &&
+          db.select().from(worktreeSlots).where(eq(worktreeSlots.projectId, id)).get())
+        throw new RuntimeError("Runtime:WorktreeUnavailable", undefined, { reason: "unverifiedRepository" });
+      return db.update(projects).set(next).where(eq(projects.id, id)).returning().get()!;
+    }),
     renameProject: (id, name) => {
       const project = db.update(projects).set({ name: name.trim() }).where(eq(projects.id, id)).returning().get();
       if (!project) throw new RuntimeError("Project:NotFound");
@@ -111,6 +154,8 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       if (status === "archived") requireProjectIdle(id);
       return db.update(projects).set({ status }).where(eq(projects.id, id)).returning().get()!;
     }),
+    projectThreadIds: id => db.select({ id: threads.id }).from(threads)
+      .where(eq(threads.projectId, id)).all().map(row => row.id),
     listProjects: () => db.select().from(projects).orderBy(projects.name, projects.id).all(),
     registerProject: input => withWriteTx(db, db => {
       const project = { ...input, id: randomUUID(), status: "active" as const };
@@ -161,26 +206,40 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       requireWritableThread(id);
       return changeThread(db, id, { title: title.trim() }, at);
     }),
+    pendingDeletions: () => {
+      const pending = db.select({ id: threads.id, parent: threads.parentThreadId }).from(threads)
+        .innerJoin(conversationDeletions, eq(conversationDeletions.threadId, threads.id)).all();
+      const ids = new Set(pending.map(row => row.id));
+      return pending.filter(row => !row.parent || !ids.has(row.parent)).map(row => row.id);
+    },
     prepareDelete: (id, at) => withWriteTx(db, tx => {
-      const row = getThread(id);
-      if (row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
-      const treeIds = tx.select({ id: threads.id }).from(threads)
-        .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all().map(t => t.id);
-      assertNoActiveDeliverables(tx, treeIds);
+      const row = tx.select().from(threads).where(eq(threads.id, id)).get();
+      if (!row) {
+        if (blocked(id)) return [];
+        throw new RuntimeError("Thread:NotFound");
+      }
+      if (!blocked(id) && row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
       invalidateBoard(tx, row.parentThreadId ?? id, at);
-      // Fence admission while the Host releases Provider scopes outside the transaction.
-      return tx.update(threads).set({ archivedAt: at, updatedAt: at })
+      // Fence every owned thread and its native bindings before releasing any Provider scope.
+      const ids = tx.update(threads).set({ archivedAt: at, updatedAt: at })
         .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).returning({ id: threads.id }).all().map(t => t.id);
+      for (const threadId of ids) {
+        tx.insert(conversationDeletions).values({ threadId, state: "cleaning", at }).onConflictDoNothing().run();
+        blockDeletedImports(tx, threadId);
+      }
+      removeDerivedRecords(tx, ids);
+      rememberDeletion(tx, ids);
+      return ids;
     }),
     deleteThread: id => withWriteTx(db, tx => {
       const tree = tx.select().from(threads).where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all();
       if (!tree.some(t => t.id === id)) throw new RuntimeError("Thread:NotFound");
       const ids = tree.map(t => t.id);
-      assertNoActiveDeliverables(tx, ids);
       const owned = or(inArray(delegations.parentThreadId, ids), inArray(delegations.childThreadId, ids));
-      if (tree.some(t => !t.archivedAt) || tx.select().from(delegations)
+      if (tree.some(t => !t.archivedAt || !blocked(t.id)) || tx.select().from(delegations)
         .where(and(owned, or(sql`${delegations.settledAt} IS NULL`, eq(delegations.cleanupState, "pending")))).get())
         throw new RuntimeError("Workspace:Busy");
+      removeDerivedRecords(tx, ids);
       tx.delete(delegationAuditEvents).where(inArray(delegationAuditEvents.delegationId,
         tx.select({ id: delegations.id }).from(delegations).where(owned))).run();
       tx.delete(delegations).where(owned).run();
@@ -194,6 +253,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       tx.delete(threadInputs).where(inArray(threadInputs.threadId, ids)).run();
       tx.delete(threadProviderBindings).where(inArray(threadProviderBindings.threadId, ids)).run();
       tx.delete(threads).where(inArray(threads.id, ids)).run();
+      tx.update(conversationDeletions).set({ state: "deleted" }).where(inArray(conversationDeletions.threadId, ids)).run();
     }),
     archive: (id, at) => withWriteTx(db, db => {
       const row = requireWritableThread(id);

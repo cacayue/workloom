@@ -55,11 +55,23 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
   }, [fixture, refresh, scene]);
 
   const participants = fixture.participants(view);
+  const respondProposal = useCallback(async (blockId: string, body: Parameters<typeof fixture.respondProposal>[1]) => {
+    const record = fixture.respondProposal(blockId, body);
+    refresh();
+    if (scene === "proposal" && body.action === "revision_requested") {
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        fixture.advanceProposalRevision();
+        refresh();
+      }, 650);
+    }
+    return record;
+  }, [fixture, refresh, scene]);
 
   return <QueryClientProvider client={client}><TooltipProvider>
     <WorkingBoardWorkbench title={en ? "Orders · Export filenames" : "订单导出 · 文件命名"}
       showHeader fullViewport
-      board={{ parentThreadId: fixture.parentThreadId, view, readSource, retry: refresh }}
+      board={{ parentThreadId: fixture.parentThreadId, view, readSource, retry: refresh, ...(scene === "proposal" && { onRespondProposal: respondProposal }) }}
       selectedCrew={{ ...team, value: mix }}
       project={STORY_PROJECTS[0]} providers={STORY_PROVIDERS}
       {...participants}
@@ -178,3 +190,34 @@ async function revoke(pending: boolean) {
 
 export const Revoked: Story = { args: { scene: "revoked" }, play: () => revoke(false) };
 export const PendingRevocation: Story = { args: { scene: "pending-revocation" }, play: () => revoke(true) };
+
+export const ProposalQueued: Story = {
+  args: { scene: "proposal" },
+  play: async () => {
+    await openBoard();
+    const ui = within(document.body);
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("proposalRequestRevision") }));
+    const box = await ui.findByPlaceholderText(i18n.t("proposalFeedbackPlaceholder"));
+    await userEvent.type(box, "补充批次号便于对账");
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("proposalSubmitRevision") }));
+    await ui.findByText(text => text.includes(i18n.t("proposalRevisionQueued")));
+  },
+};
+
+export const ProposalRevisedAndConfirmed: Story = {
+  args: { scene: "proposal" },
+  play: async () => {
+    await openBoard();
+    const ui = within(document.body);
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("proposalRequestRevision") }));
+    const box = await ui.findByPlaceholderText(i18n.t("proposalFeedbackPlaceholder"));
+    await userEvent.type(box, "补充批次号便于对账");
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("proposalSubmitRevision") }));
+    await ui.findByRole("tab", { name: /^v2$/, selected: true }, { timeout: 3000 });
+    await userEvent.click(await ui.findByRole("tab", { name: /v1/ }));
+    await ui.findByText(i18n.t("proposalOldVersionBanner", { viewed: 1, latest: 2 }));
+    await userEvent.click(await ui.findByRole("tab", { name: /^v2$/ }));
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("proposalConfirmButton") }));
+    await ui.findByText(i18n.t("proposalConfirmedReceipt"));
+  },
+};

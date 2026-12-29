@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Activity,
   Check,
   Code2,
   Copy,
@@ -12,13 +13,15 @@ import {
   Globe,
   Image as ImageIcon,
   RefreshCw,
+  ShieldCheck,
+  Users,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
+import { useTabLabels } from "./tab-labels";
 import { BrowserTabBody, EmptyLauncher, FileTabBody } from "./inspector-tab-views";
 import {
   formatByteSize,
@@ -39,10 +42,14 @@ const FILE_FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
 
 export interface InspectorPanelProps {
   readonly diffContent?: ReactNode;
+  readonly runReviewContent?: ReactNode;
+  readonly memberContent?: ReactNode;
+  readonly activeMemberVisible?: boolean | undefined;
   readonly resizeHandle?: ReactNode;
   readonly open: boolean;
   readonly width?: number | undefined;
   readonly modal?: boolean | undefined;
+  readonly overlayHeight?: number | undefined;
   readonly tabs: readonly InspectorTab[];
   readonly activeTabId: string | null;
   readonly fileContents: Readonly<Record<string, InspectorFileContent>>;
@@ -50,17 +57,21 @@ export interface InspectorPanelProps {
   readonly onCloseTab: (tabId: string) => void;
   readonly onClosePanel: () => void;
   readonly onChangeViewMode: (tabId: string, mode: InspectorFileViewMode) => void;
+  readonly onBackToSource?: (() => void) | undefined;
   readonly onRetryFile?: ((path: string) => void) | undefined;
   readonly onReloadFile?: ((path: string) => void) | undefined;
   readonly onCopyPath?: ((path: string) => void) | undefined;
   readonly onRevealFile?: ((path: string) => void) | undefined;
-  readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
+  readonly onQuickLaunch?: (() => void) | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
+  readonly renderStaticHtml?: ((source: string) => ReactNode) | undefined;
   readonly livePreviews?: ReactNode;
   readonly activePreviewVisible?: boolean | undefined;
 }
 
 function TabIcon({ tab }: { readonly tab: InspectorTab }) {
+  if (tab.kind === "run-review") return <Activity aria-hidden="true" className="size-3.5 shrink-0" />;
+  if (tab.kind === "member") return <Users aria-hidden="true" className="size-3.5 shrink-0 text-sage" />;
   if (tab.kind === "diff") return <FileCode2 aria-hidden="true" className="size-3.5 shrink-0" />;
   if (tab.kind === "browser") {
     return <Globe aria-hidden="true" className="size-3.5 shrink-0 text-blue" />;
@@ -71,9 +82,10 @@ function TabIcon({ tab }: { readonly tab: InspectorTab }) {
 
 export function InspectorPanel({
   open,
-  resizeHandle, diffContent,
+  resizeHandle, diffContent, runReviewContent, memberContent, activeMemberVisible = false,
   width = 480,
   modal,
+  overlayHeight,
   tabs,
   activeTabId,
   fileContents,
@@ -81,26 +93,45 @@ export function InspectorPanel({
   onCloseTab,
   onClosePanel,
   onChangeViewMode,
+  onBackToSource,
   onRetryFile,
   onReloadFile,
   onCopyPath,
   onRevealFile,
   onQuickLaunch,
   renderMarkdown,
+  renderStaticHtml,
   livePreviews,
   activePreviewVisible = false,
 }: InspectorPanelProps) {
   const { t } = useTranslation("workbench");
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const activeTabRef = useRef<HTMLDivElement | null>(null);
+  const collapseRef = useRef<HTMLButtonElement>(null);
+  const focusAfterTabChange = useRef(false);
+  const labels = useTabLabels(tabs);
   const activeTab = tabs.find(t => t.id === activeTabId) ?? tabs[0] ?? null;
   const activeFile = activeTab?.kind === "file" ? activeTab : null;
   const activeFilePayload = activeFile ? fileContents[activeFile.path] : undefined;
 
-  useEffect(() => {
-    if (!open || !activeTab) return;
-    activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeTab?.id, open]);
+  useLayoutEffect(() => {
+    if (focusAfterTabChange.current) {
+      focusAfterTabChange.current = false;
+      if (open) (activeTabRef.current?.querySelector("button") ?? collapseRef.current)?.focus();
+    }
+    const group = activeTabRef.current;
+    if (!open || !group) return;
+    group.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const strip = group.parentElement;
+    if (!strip) return;
+    const observer = new ResizeObserver(() => {
+      const focused = strip.querySelector("button:focus-visible");
+      (focused?.parentElement ?? group).scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    observer.observe(strip);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, [activeTab?.id, open, tabs.length]);
 
   const handleCopy = (path: string) => {
     onCopyPath?.(path);
@@ -109,24 +140,23 @@ export function InspectorPanel({
   };
 
   return (
-    <aside
+    <div
       id="thread-inspector-panel"
       inert={!open}
       aria-hidden={!open || undefined}
-      role={open && modal ? "dialog" : undefined}
+      role={open && modal ? "dialog" : "complementary"}
       aria-modal={(open && modal) || undefined}
       aria-label={t("inspectorPanelLabel")}
-      style={{ width: open ? width : 0 }}
+      style={{ width: open ? width : 0, height: overlayHeight }}
       className="motion-width relative z-10 flex min-h-0 max-w-full shrink-0 flex-col overflow-clip max-lg:absolute max-lg:inset-y-0 max-lg:right-0"
     >
       <div
-        className="relative flex min-h-0 flex-1 flex-col border-l border-hairline bg-surface"
-        style={{ width, maxWidth: "100dvw" }}
+        className="workspace-inspector relative flex min-h-0 flex-1 flex-col border-l border-hairline bg-surface"
+        style={{ width, maxWidth: "100%" }}
       >
         {resizeHandle}
-        <header className="flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
-          <div
-            role="tablist"
+        <header className="workspace-clear flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
+          <fieldset
             aria-label={t("inspectorTabListLabel")}
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 [scrollbar-width:none]"
           >
@@ -135,10 +165,16 @@ export function InspectorPanel({
             ) : (
               tabs.map(tab => {
                 const selected = activeTab?.id === tab.id;
+                const label = labels.get(tab.id) ?? tab.title;
                 return (
                   <div
                     key={tab.id}
                     ref={selected ? activeTabRef : null}
+                    onFocus={event => {
+                      if (event.target.matches("button:focus-visible")) {
+                        event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                      }
+                    }}
                     className={cn(
                       "group flex h-7 max-w-[168px] shrink-0 items-center gap-1 rounded-sm border pr-1 pl-2 text-xs transition-colors",
                       selected
@@ -148,24 +184,25 @@ export function InspectorPanel({
                   >
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.title}
+                      aria-pressed={selected}
+                      data-inspector-tab={tab.id}
+                      title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.kind === "member" && tab.subtitle ? `${tab.title} · ${tab.subtitle}` : tab.title}
                       onClick={() => onSelectTab(tab.id)}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+                      className="flex h-6 min-w-6 flex-1 cursor-pointer items-center gap-1.5 text-left"
                     >
                       <TabIcon tab={tab} />
-                      <span className="truncate font-medium">{tab.title}</span>
+                      <span className="truncate font-medium">{label}</span>
                     </button>
                     <button
                       type="button"
-                      aria-label={t("inspectorCloseTab", { title: tab.title })}
+                      aria-label={t("inspectorCloseTab", { title: label })}
                       onClick={e => {
                         e.stopPropagation();
+                        focusAfterTabChange.current = e.currentTarget === document.activeElement;
                         onCloseTab(tab.id);
                       }}
                       className={cn(
-                        "flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted hover:bg-active hover:text-primary",
+                        "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted hover:bg-active hover:text-primary",
                         !selected && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
                       )}
                     >
@@ -175,12 +212,11 @@ export function InspectorPanel({
                 );
               })
             )}
-          </div>
+          </fieldset>
 
-          <div className="flex shrink-0 items-center gap-1 border-l border-hairline px-2">
-            <Kbd>⌘\</Kbd>
+          <div className="flex shrink-0 items-center border-l border-hairline px-2">
             <Tooltip content={t("inspectorCollapse")} side="bottom">
-              <Button data-overlay-close size="iconSm" aria-label={t("inspectorCollapse")} onClick={onClosePanel}>
+              <Button ref={collapseRef} data-overlay-close size="iconSm" aria-label={t("inspectorCollapse")} onClick={onClosePanel}>
                 <X aria-hidden="true" className="size-3.5" />
               </Button>
             </Tooltip>
@@ -188,11 +224,11 @@ export function InspectorPanel({
         </header>
 
         {activeFile && (
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="workspace-clear flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-surface px-3 py-1">
+            <div className="flex min-h-5 min-w-0 flex-[1_1_18rem] flex-wrap items-center gap-x-2 gap-y-1">
               <span
                 title={activeFile.path}
-                className="truncate font-mono text-[11px] text-secondary"
+                className="min-w-0 flex-[1_1_5rem] truncate font-mono text-[11px] text-secondary"
               >
                 {activeFile.path}
                 {activeFile.revealLine !== undefined && `:${activeFile.revealLine}`}
@@ -202,12 +238,27 @@ export function InspectorPanel({
                   {formatByteSize(activeFilePayload.sizeBytes)}
                 </span>
               )}
+              {activeFile.originRunId && (
+                <Badge tone="amber">{t("inspectorSnapshotBadge")}</Badge>
+              )}
               {activeFile.format === "html" && activeFile.viewMode === "preview" && (
-                <Badge tone="sage">{t("inspectorSandboxBadge")}</Badge>
+                <Badge tone="sage">
+                  {(activeFile.staticPreview || activeFile.originRunId || activeFile.sourceThreadId || activeFilePayload?.snapshotRunId) && (
+                    <ShieldCheck aria-hidden="true" className="mr-1 size-3 shrink-0" />
+                  )}
+                  {t((activeFile.staticPreview || activeFile.originRunId || activeFile.sourceThreadId || activeFilePayload?.snapshotRunId)
+                    ? "inspectorStaticSandboxBadge"
+                    : "inspectorSandboxBadge")}
+                </Badge>
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+              {onBackToSource && (
+                <Button type="button" size="xs" variant="ghost" onClick={onBackToSource}>
+                  {t("inspectorBackToSource")}
+                </Button>
+              )}
               {supportsPreviewToggle(activeFile.format) && (
                 <fieldset
                   aria-label={t("inspectorToggleViewGroup")}
@@ -218,7 +269,7 @@ export function InspectorPanel({
                     aria-pressed={activeFile.viewMode === "preview"}
                     onClick={() => onChangeViewMode(activeFile.id, "preview")}
                     className={cn(
-                      "inline-flex h-5 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
+                      "inline-flex h-6 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
                       activeFile.viewMode === "preview"
                         ? "bg-active text-primary"
                         : "text-secondary hover:text-primary",
@@ -232,7 +283,7 @@ export function InspectorPanel({
                     aria-pressed={activeFile.viewMode === "source"}
                     onClick={() => onChangeViewMode(activeFile.id, "source")}
                     className={cn(
-                      "inline-flex h-5 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
+                      "inline-flex h-6 cursor-pointer items-center gap-1 rounded-xs px-1.5 text-[11px] font-medium transition-colors",
                       activeFile.viewMode === "source"
                         ? "bg-active text-primary"
                         : "text-secondary hover:text-primary",
@@ -244,7 +295,7 @@ export function InspectorPanel({
                 </fieldset>
               )}
 
-              {onReloadFile && activeFile.format === "html" && activeFile.viewMode === "preview" && (
+              {onReloadFile && activeFile.format === "html" && activeFile.viewMode === "preview" && !activeFile.staticPreview && !activeFile.originRunId && !activeFile.sourceThreadId && !activeFilePayload?.snapshotRunId && (
                 <Tooltip content={t("inspectorRefreshPage")} side="bottom">
                   <Button
                     size="iconSm"
@@ -256,7 +307,7 @@ export function InspectorPanel({
                 </Tooltip>
               )}
 
-              {onRevealFile && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
+              {onRevealFile && !activeFile.originRunId && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
                 <Button size="iconSm" aria-label={t("inspectorReveal")} onClick={() => onRevealFile(activeFile.path)}>
                   <FolderSearch aria-hidden="true" className="size-3.5" />
                 </Button>
@@ -279,24 +330,39 @@ export function InspectorPanel({
         )}
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {activeFile && activeFilePayload?.refreshFailed && (
+            <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3 py-1 text-xs text-danger">
+              {t("inspectorFileRefreshFailed")}
+              <Button size="sm" variant="outline" onClick={() => {
+                if (activePreviewVisible && onReloadFile) onReloadFile(activeFile.path);
+                else onRetryFile?.(activeFile.path);
+              }}>{t("inspectorRetry")}</Button>
+            </div>
+          )}
           {livePreviews}
-          {!activePreviewVisible && (
+          {memberContent}
+          {!activePreviewVisible && !activeMemberVisible && (
             !activeTab ? (
-              <EmptyLauncher onQuickLaunch={onQuickLaunch} />
-            ) : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
+              <EmptyLauncher onQuickLaunch={onQuickLaunch && (() => {
+                focusAfterTabChange.current = true;
+                onQuickLaunch();
+              })} />
+            ) : activeTab.kind === "run-review" ? runReviewContent : activeTab.kind === "member" ? null : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
               <BrowserTabBody tab={activeTab} />
             ) : (
               <FileTabBody
+                key={activeTab.id}
                 tab={activeTab}
                 payload={activeFilePayload}
                 onRetry={() => onRetryFile?.(activeTab.path)}
                 onCopy={() => handleCopy(activeTab.path)}
                 renderMarkdown={renderMarkdown}
+                renderStaticHtml={renderStaticHtml}
               />
             )
           )}
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

@@ -11,8 +11,8 @@ import type {
   ServerProvider,
 } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
-import { delegationModes } from "./policy-resolver.ts";
-import { getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
+import { delegationModes } from "@workloom/contracts";
+import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
 
 export interface MemberReuseFactInput {
   readonly childThreadId: string;
@@ -104,7 +104,7 @@ async function verifyTargetAvailability(
     };
   }
   const resolved = await deps.providers.resolveModel(selection, interactionMode).catch(() => null);
-  if (!resolved || !selectionsMatch(selection, resolved.selection)) {
+  if (!resolved || !resolved.supportedRuntimeModes.includes(runtimeMode) || !selectionsMatch(selection, resolved.selection)) {
     return {
       canFollowUp: false,
       reasonCode: "target_unavailable",

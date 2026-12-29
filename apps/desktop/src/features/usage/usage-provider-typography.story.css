@@ -1,0 +1,27 @@
+/* Show the actual summary column at its measured width, independent of the Storybook canvas. */
+[data-provider-proof] {
+  & > div > :not(.grid), & > div > .grid > :not(.space-y-3) { display: none; }
+  & > div > .grid { display: block; margin: 0; }
+}
+
+/* Only the baseline restores the former single row with a fixed-width share. */
+[data-provider-proof="优化前"] .grid > .space-y-3 > div:has(> strong) {
+  display: flex;
+  & > div { flex: 1; }
+  & > div > div {
+    display: block;
+    font: inherit;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    -webkit-line-clamp: unset;
+  }
+  & > strong {
+    font-family: inherit;
+    line-height: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  & > strong.text-secondary { line-height: 20px; }
+  & > span:last-child { width: 48px; font-family: inherit; }
+}

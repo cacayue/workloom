@@ -10,6 +10,7 @@ export type Connection = Readonly<{ url: string; authorization: string; signal: 
 type Options = {
   directory: string;
   home: string;
+  measure: boolean;
   connected: () => void;
   disconnected: () => void;
   missingGit: () => void;
@@ -48,10 +49,12 @@ export function manageHost(options: Options) {
   const buildId = readFileSync(join(options.directory, "build-id"), "utf8").trim();
   const shutdown = new AbortController();
   let connection: Connection | undefined;
+  let finishInitial = () => {};
+  const initial = new Promise<void>(resolve => { finishInitial = resolve; });
 
   async function run(environment: NodeJS.ProcessEnv) {
     const env = { ...environment, ELECTRON_RUN_AS_NODE: "1" };
-    const child = fork(join(options.directory, "bin/main.js"), ["--desktop-host"], {
+    const child = fork(join(options.directory, "bin/main.js"), ["--desktop-host", ...(options.measure ? ["--a2-measurements"] : [])], {
       cwd: options.home, env, execArgv: [], stdio: ["ignore", "inherit", "inherit", "ipc"],
     });
     const token = randomBytes(32).toString("hex");
@@ -71,6 +74,7 @@ export function manageHost(options: Options) {
       connection = await Promise.race([ready, stopped]);
       clearTimeout(timeout);
       signal.throwIfAborted();
+      finishInitial();
       options.connected();
       await stopped;
     } finally {
@@ -101,6 +105,6 @@ export function manageHost(options: Options) {
       }
     }
   }
-  const done = supervise();
-  return { current: () => connection, stop: () => { shutdown.abort(); return done; } };
+  const done = supervise().finally(finishInitial);
+  return { current: () => connection, initial, stop: () => { shutdown.abort(); return done; } };
 }

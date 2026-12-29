@@ -58,6 +58,7 @@ export type ProviderSessionErrorCode = KnownProviderSessionErrorCode | (string &
 export class ProviderSessionError extends Error {
   readonly code: ProviderSessionErrorCode;
 
+  readonly requestGone?: true;
   readonly interruptRejected?: true;
   readonly dispatchDecision?: "notSent" | "rejected";
 
@@ -65,12 +66,14 @@ export class ProviderSessionError extends Error {
     readonly code: ProviderSessionErrorCode;
     readonly message: string;
     readonly cause?: unknown;
+    readonly requestGone?: true;
     readonly interruptRejected?: true;
     readonly dispatchDecision?: "notSent" | "rejected";
   }) {
     super(input.message, { cause: input.cause });
     this.name = "ProviderSessionError";
     this.code = input.code;
+    if (input.requestGone) this.requestGone = true;
     if (input.interruptRejected) this.interruptRejected = true;
     if (input.dispatchDecision) this.dispatchDecision = input.dispatchDecision;
   }

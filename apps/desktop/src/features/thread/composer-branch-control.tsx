@@ -1,3 +1,5 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
+import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, WorktreeSlotView } from "@workloom/contracts";
@@ -8,11 +10,12 @@ import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
-import { ComposerControl } from "./composer-control";
+import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { slotLabel, usableSlot } from "./composer-options";
 import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
-const popupStyle = popoverSurfaceClass("w-[min(328px,calc(100vw-24px))] overflow-hidden p-0");
+const branchLabel = "truncate font-mono-code text-primary @max-[218px]/context:text-left @max-[218px]/context:whitespace-normal @max-[218px]/context:[overflow-wrap:anywhere]";
+const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] w-[min(328px,calc(100vw-24px))] overflow-y-auto p-0");
 
 export interface ComposerBranchControlProps {
   readonly project: Project;
@@ -26,12 +29,14 @@ export interface ComposerBranchControlProps {
   readonly disabled?: boolean | undefined;
   readonly branches: readonly BranchItem[];
   readonly loading?: boolean | undefined;
+  readonly rootUnavailable?: boolean | undefined;
   readonly error?: string | undefined;
   readonly onSelectSlot: (worktreeId: string | null) => void;
   readonly onSetIsolate: (isolated: boolean, baseBranch?: string) => void;
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 function validBranchName(value: string) {
@@ -50,6 +55,7 @@ export function ComposerBranchControl({
   bindOnly = false,
   disabled = false,
   branches,
+  rootUnavailable,
   loading = false,
   error,
   onSelectSlot,
@@ -57,6 +63,7 @@ export function ComposerBranchControl({
   onSelectBranch,
   onCreateBranch,
   onRetry,
+  onOpenChange,
 }: ComposerBranchControlProps) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
@@ -79,23 +86,12 @@ export function ComposerBranchControl({
         ) : (
           <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
         )}
-        <span data-i18n-preserve className="truncate font-mono-code text-primary">
+        <span data-i18n-preserve className={branchLabel}>
           {currentBranch}
         </span>
       </span>
     );
   }
-
-  const needle = query.trim().toLowerCase();
-  const matchingSlots = slots.filter(slot => {
-    const label = slotLabel(slot, t).toLowerCase();
-    return !needle || label.includes(needle) || slot.checkoutPath.toLowerCase().includes(needle);
-  });
-  const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
-  const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
-  const exactExists = branches.some(item => item.name.toLowerCase() === needle);
-  const canCreate = !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
-  const dirtyInMain = !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
 
   const triggerText = isolateInWorktree
     ? t("workspaceIsolatedTrigger", { branch: baseBranch })
@@ -107,12 +103,13 @@ export function ComposerBranchControl({
       onOpenChange={next => {
         if (next) setQuery("");
         setOpen(next);
+        onOpenChange?.(next);
       }}
     >
       <Popover.Trigger
         disabled={disabled}
         title={triggerPath}
-        aria-label={t("workingDirectory")}
+        aria-label={t("workingDirectory") + " · " + triggerText}
         render={<ComposerControl size="xs" className="max-w-[240px]" />}
       >
         {isolateInWorktree ? (
@@ -122,23 +119,35 @@ export function ComposerBranchControl({
         ) : (
           <GitBranch className="shrink-0" aria-hidden="true" />
         )}
-        <span data-i18n-preserve className="truncate font-mono-code text-primary">
+        <span data-i18n-preserve className={branchLabel}>
           {triggerText}
         </span>
         {!isolateInWorktree && !chosenSlot && projectGit.dirty && <StatusDot tone="amber" />}
         <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
       </Popover.Trigger>
 
-      <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
+      <MaterialPortal as={Popover.Portal}>
+        <ComposerPopupContent>{() => {
+          const needle = query.trim().toLowerCase();
+          const matchingSlots = slots.filter(slot => {
+            if (!usableSlot(slot, project)) return false;
+            const label = slotLabel(slot, t).toLowerCase();
+            return !needle || label.includes(needle) || slot.checkoutPath.toLowerCase().includes(needle);
+          });
+          const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
+          const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
+          const exactExists = branches.some(item => item.name.toLowerCase() === needle);
+          const canCreate = (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
+          const dirtyInMain = !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
+          return <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
           <Popover.Popup initialFocus={searchRef} className={popupStyle}>
             <Popover.Title className="sr-only">{t("workingDirectory")}</Popover.Title>
 
-            <div className="grid grid-cols-2 gap-1 border-b border-hairline bg-subtle p-1.5">
+            <div className="grid grid-cols-2 gap-1 border-b border-hairline bg-subtle p-1.5 max-[260px]:grid-cols-1">
               <Button
                 size="xs"
                 aria-pressed={!isolateInWorktree}
-                className="justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
+                className="h-auto min-h-6 justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
                 onClick={() => onSetIsolate(false)}
               >
                 <GitBranch className="size-3.5" aria-hidden="true" />
@@ -148,7 +157,7 @@ export function ComposerBranchControl({
                 size="xs"
                 disabled={bindOnly || !branches.length}
                 aria-pressed={isolateInWorktree}
-                className="justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
+                className="h-auto min-h-6 justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
                 onClick={() => onSetIsolate(true, baseBranch)}
               >
                 <FolderGit2 className="size-3.5" aria-hidden="true" />
@@ -167,8 +176,8 @@ export function ComposerBranchControl({
                 ref={searchRef}
                 value={query}
                 onValueChange={setQuery}
-                aria-label={t(isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
-                placeholder={t(isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
+                aria-label={t(!branches.length && !projectGit.head ? "inputSearch" : isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
+                placeholder={t(!branches.length && !projectGit.head ? "inputSearch" : isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
                 className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs text-primary placeholder:text-muted focus:border-strong"
               />
             </div>
@@ -188,6 +197,11 @@ export function ComposerBranchControl({
               </div>
             )}
 
+            {rootUnavailable && !selectedSlotId && (
+              <div className="flex flex-wrap px-2.5 py-2">
+                <ProjectDirectoryAction key={project.id + project.workspaceRoot} project={project} recovery />
+              </div>
+            )}
             {dirtyInMain && (
               <p className="border-b border-hairline bg-amber-soft px-2.5 py-1.5 text-[11px] text-amber">
                 {t("workspaceDirtyCheckoutHint")}
@@ -213,8 +227,10 @@ export function ComposerBranchControl({
 
               {loading && branches.length === 0 ? (
                 <p className="px-2 py-3 text-center text-xs text-secondary">{t("workspaceBranchesLoading")}</p>
+              ) : !branches.length && !projectGit.head && !error ? (
+                <p className="px-2 py-3 text-xs text-secondary">{t("inputUnborn")}</p>
               ) : isolateInWorktree ? (
-                allBaseBranches.length === 0 ? (
+                allBaseBranches.length === 0 ? error ? null : (
                   <p className="px-2 py-3 text-center text-xs text-muted">{t("workspaceBranchesEmpty")}</p>
                 ) : (
                   <section aria-label={t("workspaceSectionBaseBranches")}>
@@ -240,7 +256,7 @@ export function ComposerBranchControl({
                     </div>
                   </section>
                 )
-              ) : matchingSlots.length === 0 && freeBranches.length === 0 && !canCreate ? (
+              ) : matchingSlots.length === 0 && freeBranches.length === 0 && !canCreate ? error ? null : (
                 <p className="px-2 py-3 text-center text-xs text-muted">{t("workspaceBranchesEmpty")}</p>
               ) : (
                 <div className="space-y-2">
@@ -249,13 +265,11 @@ export function ComposerBranchControl({
                       <p className="px-2 py-1 text-[11px] font-medium text-muted">{t("workspaceSectionWorktrees")}</p>
                       <div className="space-y-0.5">
                         {matchingSlots.map(slot => {
-                          const usable = usableSlot(slot, project);
                           const active = selectedSlotId === slot.id;
                           return (
                             <Button
                               key={slot.id}
                               size="sm"
-                              disabled={!usable}
                               aria-pressed={active}
                               className="h-auto w-full justify-between gap-2 px-2 py-1.5 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
                               onClick={() => {
@@ -271,8 +285,8 @@ export function ComposerBranchControl({
                                     <span data-i18n-preserve className="truncate font-mono-code text-xs text-primary">
                                       {slotLabel(slot, t)}
                                     </span>
+                                    {branches.some(item => item.occupiedSlotId === slot.id) && <span className="shrink-0 text-xs text-secondary">{t("inputOccupied")}</span>}
                                     {slot.readonly && <span className="shrink-0 text-[11px] text-secondary">· {t("slotReadonly")}</span>}
-                                    {!usable && <span className="shrink-0 text-[11px] text-amber">· {t("slotInvalid")}</span>}
                                   </span>
                                   <span data-i18n-preserve className="block truncate font-mono-code text-[11px] text-muted">
                                     {slot.checkoutPath}
@@ -328,8 +342,9 @@ export function ComposerBranchControl({
               {t("worktreeManagementHint")}
             </p>
           </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+          </Popover.Positioner>;
+        }}</ComposerPopupContent>
+      </MaterialPortal>
     </Popover.Root>
   );
 }

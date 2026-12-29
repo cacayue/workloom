@@ -8,7 +8,7 @@
 | 维度 | 本仓开发期 CodeGraph（现行可用 · 研发工具） | 产品侧代码图谱（Later Knowledge · 尚未实现） |
 | --- | --- | --- |
 | **定位与对象** | 服务 Workloom 自身代码研发的本机只读 MCP 工具，不进入产品打包产物 | Workloom Host 面向任意被接入项目提供的代码符号、影响分析与偏差对账能力 |
-| **入口与配置** | 开发者本机安装 `codegraph` CLI，按 [.agents/mcp/codegraph.md](../../.agents/mcp/codegraph.md) 与根 [codegraph.json](../../codegraph.json) 生成本地 `.codegraph/codegraph.db`（已 `.gitignore`），通过 `codegraph serve --mcp --no-telemetry` 供编码 Agent 只读查询 | 由 Host 在授权范围内托管索引、按项目/checkout 隔离、与 [07 知识库](07-knowledge-memory.md) 及 [03 Bootstrap](03-workbench-and-tools.md#1-静态画像扫描host-本地0-模型-token) 联动 |
+| **入口与配置** | 安装、索引维护与只读查询见 [CodeGraph MCP 指引](../../.agents/mcp/codegraph.md) | 由 Host 在授权范围内托管索引、按项目/checkout 隔离、与 [07 知识库](07-knowledge-memory.md) 及 [03 Bootstrap](03-workbench-and-tools.md#1-静态画像扫描host-本地0-模型-token) 联动 |
 | **边界与证据** | 索引可能过期或缺失，仅提供结构线索，精确上下文仍读源码，不替代静态检查与测试 | 显式标注图谱提交基线、未提交差异与推导来源（`framework`/`heuristic`），过期或权限不足时拒绝冒充现行事实 |
 
 ## 产品侧代码图谱设计（Later Knowledge · 尚未实现）

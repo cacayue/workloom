@@ -1,5 +1,6 @@
 import { Effect, Deferred } from "effect";
-import type { PendingRequest, AttemptUsage } from "@workloom/contracts";
+import { isPlanEntries } from "./protocol/compat.ts";
+import type { LivePlan, PendingRequest, AttemptUsage } from "@workloom/contracts";
 import type {
   ProviderSessionEvent,
   ProviderTurnRef,
@@ -33,6 +34,7 @@ export function begin(
   const replies = new Map<string, (decision: string) => void>();
   const tools = new Map<string, ToolCallUpdate>();
   const compactionSummaries = new Map<string, string>();
+  const plans = new Map<string | null, LivePlan>();
   const running = new Set<string>();
   let stopping = false,
     ended = false,
@@ -130,7 +132,32 @@ export function begin(
       });
       return;
     }
-    if (u.sessionUpdate === "usage_update")
+    if (u.sessionUpdate === "plan" || u.sessionUpdate === "plan_update" || u.sessionUpdate === "plan_removed") {
+      const id = u.sessionUpdate === "plan" ? null : u.sessionUpdate === "plan_removed" ? u.planId : u.plan.planId;
+      const entries = u.sessionUpdate === "plan" ? u.entries
+        : u.sessionUpdate === "plan_update" && u.plan.type === "items" && isPlanEntries(u.plan.entries) ? u.plan.entries : [];
+      const plan = entries.flatMap<LivePlan[number]>(({ content, status }) => {
+        if (status === "in_progress") return [{ step: content, status: "inProgress" }];
+        if (status === "completed" || status === "pending") return [{ step: content, status }];
+        return [];
+      });
+      if (plan.length) plans.set(id, plan);
+      else plans.delete(id);
+      publish({ ...envelope(), type: "turn.plan", plan: Array.from(plans.values()).flat() });
+      return;
+    }
+    if (u.sessionUpdate === "usage_update") {
+      // ACP reports a session total, not an incremental price for this prompt.
+      if (u.cost) {
+        const { amount, currency } = u.cost;
+        const stamp = envelope();
+        publish({ ...stamp, type: "turn.usage",
+          usage: { status: "unknown", inputTokens: null, outputTokens: null, cachedReadTokens: null,
+            cacheIncludedInInput: "unknown", costUsd: null, costSource: "unknown", updatedAt: stamp.at },
+          observation: { kind: "session_cost", source: "acp_session", scope: "session",
+            eventId: JSON.stringify([currency, amount]), sessionCost: { amount, currency }, counters: null, actualModel: null },
+        });
+      }
       publish({
         ...envelope(),
         type: "session.notice",
@@ -142,6 +169,7 @@ export function begin(
           message: u.used + " / " + u.size,
         },
       });
+    }
     if (
       u.sessionUpdate === "agent_message_chunk" &&
       u.content.type === "text"
@@ -152,6 +180,7 @@ export function begin(
         type: "message.updated",
         message: {
           messageId: ref.providerTurnId + ":" + index,
+          weakId: true, complete: false,
           providerTurnId: ref.providerTurnId,
           role: "assistant",
           text,
@@ -163,6 +192,7 @@ export function begin(
       u.sessionUpdate === "tool_call_update"
     ) {
       if (text) {
+        closeMessage("process");
         text = "";
         index++;
       }
@@ -190,31 +220,35 @@ export function begin(
       });
     }
   }
-  let total: PromptResponse["usage"];
-  function recordPrompt({ usage }: PromptResponse) {
-    if (ended || !usage) return;
-    if (!total) {
-      total = usage;
-      return;
-    }
-    const add = (a?: number | null, b?: number | null) =>
-      a == null && b == null ? null : (a ?? 0) + (b ?? 0);
-    total = {
-      totalTokens: total.totalTokens + usage.totalTokens,
-      inputTokens: total.inputTokens + usage.inputTokens,
-      outputTokens: total.outputTokens + usage.outputTokens,
-      cachedReadTokens: add(total.cachedReadTokens, usage.cachedReadTokens),
-      cachedWriteTokens: add(total.cachedWriteTokens, usage.cachedWriteTokens),
-      thoughtTokens: add(total.thoughtTokens, usage.thoughtTokens),
-    };
+  // One prompt RPC owns this turn. Its receipt can precede tool settlement by minutes.
+  function recordPrompt({ usage: total, error, stopReason }: PromptResponse) {
+    if (ended || !total) return;
+    const usage = projectUsage(total);
+    if (usage) publish({
+      ...envelope(), type: "turn.usage", usage,
+      observation: {
+        source: "acp_prompt", eventId: "prompt-total", kind: "attempt_total", scope: "attempt", actualModel: null,
+        counters: {
+          total: total.totalTokens, input: total.inputTokens, output: total.outputTokens,
+          cached: total.cachedReadTokens ?? null, cacheWrite: total.cachedWriteTokens ?? null,
+          reasoning: total.thoughtTokens ?? null,
+        },
+        reason: !error && stopReason === "end_turn" ? null : "incomplete",
+      },
+    });
+  }
+  function closeMessage(stage: "answer" | "process") {
+    publish({ ...envelope(), type: "message.updated", message: {
+      messageId: ref.providerTurnId + ":" + index, providerTurnId: ref.providerTurnId,
+      role: "assistant", text, weakId: true, complete: true, stage,
+    } });
   }
   function finish(result: ProviderTurnTerminalOutcome) {
     if (ended) return;
     ended = true;
     clearTimeout(deadline);
     drain();
-    const usage = projectUsage(total);
-    if (usage) publish({ ...envelope(), type: "turn.usage", usage });
+    if (text && result.status === "completed") closeMessage("answer");
     done(result);
     publish({ ...envelope(), type: "turn.terminal", ...result });
   }

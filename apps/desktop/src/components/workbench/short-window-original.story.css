@@ -1,0 +1,5 @@
+/* Only the baseline document opts out, including its portalled settings dialog. */
+@layer short-window {
+  :root:has(#storybook-root) *,
+  :root:has(#storybook-root) #message-input { all: revert-layer; }
+}

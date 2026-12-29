@@ -1,0 +1,1616 @@
+{
+  "candidate": "cad85cbb5e18c42f2d75af737c1d1bbb50764b06",
+  "time": "UTC; observed_at_ms in epoch milliseconds",
+  "identities": "Isolated UUID prefixes, 8 characters",
+  "doctor": {
+    "columns": [
+      "alias",
+      "UTC",
+      "instance",
+      "directAndProxyIdentity",
+      "HTTP",
+      "matchingMigrationNames"
+    ],
+    "rows": [
+      [
+        "agedScope",
+        "2026-12-22T01:27:47.972Z",
+        "46169b6e",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "cutLocalAB",
+        "2026-12-22T01:28:05.003Z",
+        "3ebc985b",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "cutLocalC",
+        "2026-12-22T01:28:07.779Z",
+        "5b77dc4e",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "launchScope",
+        "2026-12-22T01:27:35.019Z",
+        "101db0f7",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "localAB",
+        "2026-12-22T01:27:59.280Z",
+        "eed6903c",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "localC",
+        "2026-12-22T01:28:02.139Z",
+        "75dde564",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "original409",
+        "2026-12-22T01:28:10.619Z",
+        "c1a2e3e5",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "reusedCommand",
+        "2026-12-22T01:27:21.850Z",
+        "453bb1f4",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "reusedTarget",
+        "2026-12-22T01:27:19.086Z",
+        "d63bc1b2",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ],
+      [
+        "trimmedSame",
+        "2026-12-22T01:27:16.172Z",
+        "0d96d7c1",
+        true,
+        [
+          200,
+          200
+        ],
+        18
+      ]
+    ]
+  },
+  "original": {
+    "blocked409": [
+      {
+        "stage": "rejected",
+        "reason": "Runtime:WorktreeUnavailable",
+        "observed_at_ms": 1797893926761
+      }
+    ],
+    "wasUnavailableOn": "bdd06fb9",
+    "firstFailure": {
+      "recycledThread": {
+        "before": {
+          "status": "replace",
+          "deniedDetails": 0,
+          "minimalRows": 1
+        },
+        "orphan": {
+          "status": "Run details unavailable",
+          "deniedDetails": 0,
+          "minimalRows": 0
+        },
+        "after": {
+          "status": "replace",
+          "deniedDetails": 9,
+          "minimalRows": 0
+        },
+        "oldOrphan": {
+          "status": "replace",
+          "deniedDetails": 9,
+          "minimalRows": 0
+        },
+        "thread": {
+          "status": "replace",
+          "deniedDetails": 18,
+          "minimalRows": 0
+        },
+        "accepted": {
+          "status": "replace",
+          "deniedDetails": 0,
+          "minimalRows": 0
+        }
+      },
+      "sameCommand": {
+        "original": {
+          "status": "replace",
+          "deniedDetails": 0,
+          "minimalRows": 2
+        },
+        "command": {
+          "status": "replace",
+          "deniedDetails": 18,
+          "minimalRows": 0
+        },
+        "thread": {
+          "status": "replace",
+          "deniedDetails": 27,
+          "minimalRows": 0
+        }
+      }
+    },
+    "firstCandidate": "1e8ef863",
+    "trimmedOnA8907542": {
+      "thread": [
+        [
+          "3cfbb85a",
+          "admission",
+          "end",
+          "missing_start"
+        ]
+      ],
+      "run": [
+        [
+          "3cfbb85a",
+          "admission",
+          "end",
+          "missing_start"
+        ]
+      ],
+      "command": [
+        [
+          "3cfbb85a",
+          "admission",
+          "end",
+          "missing_start"
+        ]
+      ]
+    }
+  },
+  "launch": {
+    "responses": [
+      [
+        "first",
+        "launch",
+        "65b501be",
+        "f24713ed",
+        "7021492b",
+        409,
+        "Runtime:WorktreeUnavailable"
+      ],
+      [
+        "sibling",
+        "launch",
+        "a47e0c88",
+        "6f567216",
+        "7021492b",
+        409,
+        "Runtime:WorktreeUnavailable"
+      ],
+      [
+        "ordinary",
+        "send",
+        "e4436236",
+        "9ee631ba",
+        "0953f441",
+        404,
+        "Thread:NotFound"
+      ],
+      [
+        "other",
+        "launch",
+        "bc679fed",
+        "1acc21a3",
+        "0953f441",
+        409,
+        "Runtime:WorktreeUnavailable"
+      ],
+      [
+        "repeated",
+        "launch",
+        "b8ef1921",
+        "f24713ed",
+        "7021492b",
+        409,
+        "Runtime:WorktreeUnavailable"
+      ],
+      [
+        "conflictOne",
+        "launch",
+        "a2fdb6ef",
+        "111f443f",
+        "7021492b",
+        409,
+        "Runtime:WorktreeUnavailable"
+      ],
+      [
+        "conflictTwo",
+        "launch",
+        "33d6d983",
+        "111f443f",
+        "0953f441",
+        409,
+        "Runtime:WorktreeUnavailable"
+      ]
+    ],
+    "raw": [
+      {
+        "row": 29,
+        "at": 1797902855951,
+        "request": "65b501be",
+        "commandId": "f24713ed",
+        "threadId": "7021492b",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "row": 38,
+        "at": 1797902855955,
+        "request": "a47e0c88",
+        "commandId": "6f567216",
+        "threadId": "7021492b",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "row": 47,
+        "at": 1797902855958,
+        "request": "e4436236",
+        "commandId": "9ee631ba",
+        "threadId": "0953f441",
+        "reason": "Thread:NotFound",
+        "operation": "send"
+      },
+      {
+        "row": 56,
+        "at": 1797902855960,
+        "request": "bc679fed",
+        "commandId": "1acc21a3",
+        "threadId": "0953f441",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "row": 65,
+        "at": 1797902856615,
+        "request": "b8ef1921",
+        "commandId": "f24713ed",
+        "threadId": "7021492b",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "row": 74,
+        "at": 1797902857256,
+        "request": "a2fdb6ef",
+        "commandId": "111f443f",
+        "threadId": "7021492b",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "row": 83,
+        "at": 1797902857258,
+        "request": "33d6d983",
+        "commandId": "111f443f",
+        "threadId": "0953f441",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      }
+    ],
+    "one": [
+      {
+        "stage": "rejected",
+        "reason": "Runtime:WorktreeUnavailable",
+        "observed_at_ms": 1797902855951
+      }
+    ],
+    "added": [
+      {
+        "stage": "rejected",
+        "reason": "Runtime:WorktreeUnavailable",
+        "observed_at_ms": 1797902856615
+      }
+    ],
+    "complete": [
+      {
+        "stage": "rejected",
+        "reason": "Runtime:WorktreeUnavailable",
+        "observed_at_ms": 1797902855951
+      },
+      {
+        "stage": "rejected",
+        "reason": "Runtime:WorktreeUnavailable",
+        "observed_at_ms": 1797902856615
+      }
+    ],
+    "samePages": true,
+    "sameIncrement": true,
+    "factFields": [
+      "observed_at_ms",
+      "reason",
+      "stage"
+    ],
+    "counts": {
+      "threads": 0,
+      "command_receipts": 0,
+      "thread_inputs": 0,
+      "runs": 0,
+      "attempts": 0
+    },
+    "columns": [
+      "action",
+      "operation",
+      "request",
+      "command",
+      "thread",
+      "status",
+      "reason"
+    ],
+    "queryFactsMatchRaw": true
+  },
+  "retention": {
+    "rows": 10,
+    "changeMs": -172800000
+  },
+  "queryColumns": [
+    "case",
+    "by",
+    "target",
+    "previous",
+    "modeOrRejection",
+    "entryCount",
+    "gaps",
+    "authorizationOrder"
+  ],
+  "observations": [
+    [
+      "agedScope/expiredDirect",
+      "command",
+      "f24713ed",
+      null,
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "agedScope/expiredPage",
+      "command",
+      "f24713ed",
+      "fresh",
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "agedScope/fresh",
+      "command",
+      "f24713ed",
+      "-",
+      "replace",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "agedScope/unaffected",
+      "command",
+      "6f567216",
+      null,
+      "replace",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "cutLocalC/cut",
+      "thread",
+      "21d773e0",
+      "../localC/full",
+      "replace",
+      48,
+      [
+        "sync_gap",
+        "cursor_reset"
+      ],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "cutLocalC/denied",
+      "thread",
+      "21d773e0",
+      "cut",
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 21d773e0",
+        "deny 2e868726"
+      ]
+    ],
+    [
+      "launchScope/ambiguous",
+      "command",
+      "111f443f",
+      null,
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "launchScope/append",
+      "command",
+      "f24713ed",
+      "restored",
+      "upsert",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/byInput",
+      "input",
+      "f24713ed",
+      null,
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "launchScope/byRun",
+      "run",
+      "f24713ed",
+      null,
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "launchScope/complete",
+      "command",
+      "f24713ed",
+      null,
+      "replace",
+      2,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/direct",
+      "command",
+      "f24713ed",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "deny 7021492b"
+      ]
+    ],
+    [
+      "launchScope/next",
+      "command",
+      "f24713ed",
+      "one",
+      "upsert",
+      0,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/one",
+      "command",
+      "f24713ed",
+      "-",
+      "replace",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/other",
+      "command",
+      "1acc21a3",
+      "one",
+      "replace",
+      1,
+      [
+        "cursor_reset"
+      ],
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "launchScope/restored",
+      "command",
+      "f24713ed",
+      null,
+      "replace",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/revoked",
+      "command",
+      "f24713ed",
+      "one",
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "deny 7021492b"
+      ]
+    ],
+    [
+      "launchScope/revokedPage",
+      "command",
+      "f24713ed",
+      "short",
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "deny 7021492b"
+      ]
+    ],
+    [
+      "launchScope/second",
+      "command",
+      "f24713ed",
+      "short",
+      "upsert",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/send",
+      "command",
+      "9ee631ba",
+      "one",
+      "Run details unavailable",
+      0,
+      null,
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "launchScope/short",
+      "command",
+      "f24713ed",
+      "-",
+      "replace",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/sibling",
+      "command",
+      "6f567216",
+      "one",
+      "replace",
+      1,
+      [
+        "cursor_reset"
+      ],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "launchScope/thread",
+      "thread",
+      "7021492b",
+      "one",
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "launchScope/unrelated",
+      "command",
+      "1acc21a3",
+      null,
+      "replace",
+      1,
+      [],
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "launchScope/wrong",
+      "command",
+      "5a4b5a77",
+      "one",
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "localC/allow",
+      "thread",
+      "21d773e0",
+      "-",
+      "replace",
+      1,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/childFirst",
+      "thread",
+      "2e868726",
+      "-",
+      "replace",
+      1,
+      [],
+      [
+        "allow 2e868726",
+        "allow 21d773e0",
+        "allow 2e868726"
+      ]
+    ],
+    [
+      "localC/childQ",
+      "run",
+      "88403c0a",
+      null,
+      "replace",
+      38,
+      [],
+      [
+        "allow 2e868726",
+        "allow 21d773e0",
+        "allow 2e868726"
+      ]
+    ],
+    [
+      "localC/delta",
+      "thread",
+      "21d773e0",
+      "rest",
+      "upsert",
+      0,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/deniedCmd",
+      "command",
+      "86de14eb",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 21d773e0",
+        "deny 2e868726"
+      ]
+    ],
+    [
+      "localC/deniedDirect",
+      "thread",
+      "2e868726",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "deny 2e868726"
+      ]
+    ],
+    [
+      "localC/deniedInput",
+      "input",
+      "e7ed0a7d",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 21d773e0",
+        "deny 2e868726"
+      ]
+    ],
+    [
+      "localC/deniedPage",
+      "thread",
+      "21d773e0",
+      "allow",
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 21d773e0",
+        "deny 2e868726"
+      ]
+    ],
+    [
+      "localC/deniedRun",
+      "run",
+      "9deb9a1c",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 21d773e0",
+        "deny 2e868726"
+      ]
+    ],
+    [
+      "localC/deniedThread",
+      "thread",
+      "21d773e0",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 21d773e0",
+        "deny 2e868726"
+      ]
+    ],
+    [
+      "localC/first",
+      "thread",
+      "21d773e0",
+      "bdd06fb9:readyC/full",
+      "replace",
+      11,
+      [
+        "cursor_reset"
+      ],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/full",
+      "thread",
+      "21d773e0",
+      null,
+      "replace",
+      71,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/next",
+      "thread",
+      "21d773e0",
+      "first",
+      "upsert",
+      7,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/overlap",
+      "thread",
+      "21d773e0",
+      "first",
+      "upsert",
+      7,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/rest",
+      "thread",
+      "21d773e0",
+      "overlap",
+      "upsert",
+      53,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/restored",
+      "thread",
+      "21d773e0",
+      null,
+      "replace",
+      71,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "localC/reverse",
+      "run",
+      "88403c0a",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 2e868726",
+        "deny 21d773e0"
+      ]
+    ],
+    [
+      "localC/reversePage",
+      "thread",
+      "2e868726",
+      "childFirst",
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 2e868726",
+        "deny 21d773e0"
+      ]
+    ],
+    [
+      "localC/reverseThread",
+      "thread",
+      "2e868726",
+      null,
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "allow 2e868726",
+        "deny 21d773e0"
+      ]
+    ],
+    [
+      "localC/runQ",
+      "run",
+      "9deb9a1c",
+      null,
+      "replace",
+      59,
+      [],
+      [
+        "allow 21d773e0",
+        "allow 2e868726",
+        "allow 21d773e0"
+      ]
+    ],
+    [
+      "original409/hidden",
+      "thread",
+      "d2f73b35",
+      null,
+      "Run details unavailable",
+      0,
+      null,
+      []
+    ],
+    [
+      "original409/original",
+      "command",
+      "9843e5fc",
+      null,
+      "replace",
+      1,
+      [],
+      [
+        "allow d2f73b35"
+      ]
+    ],
+    [
+      "reusedCommand/command",
+      "command",
+      "f24713ed",
+      null,
+      "replace",
+      49,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "reusedCommand/input",
+      "input",
+      "1220318b",
+      null,
+      "replace",
+      47,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "reusedCommand/revoked",
+      "command",
+      "f24713ed",
+      "command",
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "deny 7021492b"
+      ]
+    ],
+    [
+      "reusedCommand/run",
+      "run",
+      "d3f99ff6",
+      null,
+      "replace",
+      47,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "reusedCommand/sibling",
+      "command",
+      "6f567216",
+      null,
+      "replace",
+      1,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "reusedCommand/thread",
+      "thread",
+      "7021492b",
+      null,
+      "replace",
+      49,
+      [],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "reusedTarget/accepted",
+      "command",
+      "2290191d",
+      null,
+      "replace",
+      47,
+      [],
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "reusedTarget/after",
+      "command",
+      "1acc21a3",
+      null,
+      "replace",
+      1,
+      [],
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "reusedTarget/input",
+      "input",
+      "d6174db1",
+      null,
+      "replace",
+      47,
+      [],
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "reusedTarget/oldOrphan",
+      "command",
+      "9ee631ba",
+      null,
+      "Run details unavailable",
+      0,
+      null,
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "reusedTarget/revoked",
+      "command",
+      "1acc21a3",
+      "after",
+      "Local object access revoked",
+      0,
+      null,
+      [
+        "deny 0953f441"
+      ]
+    ],
+    [
+      "reusedTarget/run",
+      "run",
+      "b3e21607",
+      null,
+      "replace",
+      47,
+      [],
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "reusedTarget/thread",
+      "thread",
+      "0953f441",
+      null,
+      "replace",
+      49,
+      [],
+      [
+        "allow 0953f441"
+      ]
+    ],
+    [
+      "trimmedSame/command",
+      "command",
+      "f24713ed",
+      null,
+      "replace",
+      48,
+      [
+        "transport_unresolved"
+      ],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "trimmedSame/run",
+      "run",
+      "d3f99ff6",
+      null,
+      "replace",
+      47,
+      [
+        "transport_unresolved"
+      ],
+      [
+        "allow 7021492b"
+      ]
+    ],
+    [
+      "trimmedSame/thread",
+      "thread",
+      "7021492b",
+      null,
+      "replace",
+      49,
+      [
+        "transport_unresolved"
+      ],
+      [
+        "allow 7021492b"
+      ]
+    ]
+  ],
+  "reuse": {
+    "distinctCommand": {
+      "after": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [
+          {
+            "stage": "rejected",
+            "reason": "Runtime:WorktreeUnavailable",
+            "observed_at_ms": 1797902494124
+          }
+        ],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": []
+      },
+      "oldOrphan": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": "Run details unavailable",
+        "gaps": null,
+        "successfulRuns": []
+      },
+      "thread": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "b3e21607"
+        ]
+      },
+      "accepted": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "b3e21607"
+        ]
+      },
+      "run": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "b3e21607"
+        ]
+      },
+      "input": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "b3e21607"
+        ]
+      }
+    },
+    "sameCommand": {
+      "command": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [
+          {
+            "stage": "rejected",
+            "reason": "Runtime:WorktreeUnavailable",
+            "observed_at_ms": 1797902494113
+          },
+          {
+            "stage": "rejected",
+            "reason": "Runtime:WorktreeUnavailable",
+            "observed_at_ms": 1797902510392
+          }
+        ],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "d3f99ff6"
+        ]
+      },
+      "thread": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "d3f99ff6"
+        ]
+      },
+      "sibling": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [
+          {
+            "stage": "rejected",
+            "reason": "Runtime:WorktreeUnavailable",
+            "observed_at_ms": 1797902494117
+          }
+        ],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": []
+      },
+      "run": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "d3f99ff6"
+        ]
+      },
+      "input": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [],
+        "successfulRuns": [
+          "d3f99ff6"
+        ]
+      }
+    },
+    "trimThroughFirstRejection": {
+      "thread": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [
+          "transport_unresolved"
+        ],
+        "successfulRuns": [
+          "d3f99ff6"
+        ]
+      },
+      "run": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [],
+        "error": null,
+        "gaps": [
+          "transport_unresolved"
+        ],
+        "successfulRuns": [
+          "d3f99ff6"
+        ]
+      },
+      "command": {
+        "rawFromEarlierRefusals": [],
+        "minimalFacts": [
+          {
+            "stage": "rejected",
+            "reason": "Runtime:WorktreeUnavailable",
+            "observed_at_ms": 1797902510392
+          }
+        ],
+        "error": null,
+        "gaps": [
+          "transport_unresolved"
+        ],
+        "successfulRuns": [
+          "d3f99ff6"
+        ]
+      }
+    },
+    "earlierRequests": [
+      {
+        "request": "3cfbb85a",
+        "commandId": "f24713ed",
+        "threadId": "7021492b",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "request": "82e64db6",
+        "commandId": "6f567216",
+        "threadId": "7021492b",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "request": "05715d78",
+        "commandId": "9ee631ba",
+        "threadId": "0953f441",
+        "reason": "Thread:NotFound",
+        "operation": "send"
+      },
+      {
+        "request": "888908dd",
+        "commandId": "1acc21a3",
+        "threadId": "0953f441",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      },
+      {
+        "request": "30704ce5",
+        "commandId": "f24713ed",
+        "threadId": "7021492b",
+        "reason": "Runtime:WorktreeUnavailable",
+        "operation": "launch"
+      }
+    ]
+  },
+  "AB": {
+    "columns": [
+      "page",
+      "mode",
+      "throughSeq",
+      "entries",
+      "hasMore",
+      "gaps"
+    ],
+    "pages": [
+      [
+        "first",
+        "replace",
+        58,
+        11,
+        true,
+        [
+          "cursor_reset"
+        ]
+      ],
+      [
+        "next",
+        "upsert",
+        58,
+        7,
+        true,
+        []
+      ],
+      [
+        "overlap",
+        "upsert",
+        58,
+        7,
+        true,
+        []
+      ],
+      [
+        "rest",
+        "upsert",
+        58,
+        234,
+        false,
+        []
+      ],
+      [
+        "delta",
+        "upsert",
+        58,
+        0,
+        false,
+        []
+      ]
+    ],
+    "overlapIdentical": true,
+    "merged": 252,
+    "sameAsFull": true,
+    "trimmedCount": 194,
+    "trimmedGaps": [
+      "sync_gap",
+      "cursor_reset"
+    ],
+    "retained": true,
+    "sameAsBeforeTrim": {
+      "timings": true,
+      "firstToken": true,
+      "clickToVisible": true
+    },
+    "points": {
+      "aRun": 60,
+      "rejected": 13,
+      "replayCmd": 55
+    },
+    "sameAsOriginal": {
+      "aRun": true,
+      "rejected": true,
+      "replayCmd": true,
+      "full": true
+    },
+    "runs": {
+      "aRun": [
+        "988b23a4"
+      ],
+      "rejected": [],
+      "replayCmd": [
+        "7fb5a2db"
+      ]
+    }
+  },
+  "C": {
+    "columns": [
+      "page",
+      "mode",
+      "throughSeq",
+      "entries",
+      "hasMore",
+      "gaps"
+    ],
+    "pages": [
+      [
+        "first",
+        "replace",
+        23,
+        11,
+        true,
+        [
+          "cursor_reset"
+        ]
+      ],
+      [
+        "next",
+        "upsert",
+        23,
+        7,
+        true,
+        []
+      ],
+      [
+        "overlap",
+        "upsert",
+        23,
+        7,
+        true,
+        []
+      ],
+      [
+        "rest",
+        "upsert",
+        23,
+        53,
+        false,
+        []
+      ],
+      [
+        "delta",
+        "upsert",
+        23,
+        0,
+        false,
+        []
+      ]
+    ],
+    "overlapIdentical": true,
+    "merged": 71,
+    "sameAsFull": true,
+    "trimmedCount": 48,
+    "trimmedGaps": [
+      "sync_gap",
+      "cursor_reset"
+    ],
+    "retained": true,
+    "sameAsBeforeTrim": {
+      "timings": true,
+      "firstToken": true,
+      "clickToVisible": true
+    },
+    "recorded": [
+      "result",
+      "read",
+      "read",
+      "consume"
+    ],
+    "sameAsOriginal": true,
+    "sameAfterAccessRestored": true,
+    "parentAndChildRecords": [
+      [
+        "result",
+        "read",
+        "read",
+        "consume"
+      ],
+      [
+        "result",
+        "read",
+        "read",
+        "consume"
+      ]
+    ]
+  },
+  "scope": {
+    "scopes": [
+      "local"
+    ],
+    "denied": [
+      "launchScope/revokedPage.json",
+      "launchScope/direct.json",
+      "launchScope/revoked.json",
+      "reusedTarget/revoked.json",
+      "reusedCommand/revoked.json",
+      "cutLocalC/denied.json",
+      "localC/reverseThread.json",
+      "localC/reverse.json",
+      "localC/deniedPage.json",
+      "localC/deniedCmd.json",
+      "localC/deniedRun.json",
+      "localC/deniedInput.json",
+      "localC/deniedDirect.json",
+      "localC/deniedThread.json",
+      "localC/reversePage.json"
+    ],
+    "returnedPagesOnRevocation": []
+  },
+  "noWrites": {
+    "hostCalls": 73,
+    "tableCounts": [
+      24
+    ],
+    "changedRowsOrDataVersion": []
+  },
+  "gate": {
+    "check": "[check] OK · 全部 6 项通过 (41.6s): gov:all, lint, check:knip, typecheck, build, storybook:build",
+    "tests": [
+      "Test Files  39 passed (39)",
+      "Tests  344 passed (344)"
+    ]
+  }
+}

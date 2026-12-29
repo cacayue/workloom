@@ -3,9 +3,14 @@ import type { ThreadSummary } from "@workloom/contracts";
 import type { useThreadIndex } from "@/features/thread/thread-index";
 
 type Context = ReturnType<typeof useThreadIndex>["contexts"][string];
+export function sidebarActivity(thread: ThreadSummary) {
+  return thread.activeRun?.status ?? ((thread.activeDelegationCount ?? 0) > 0 ? "running" : null);
+}
+
 export function rowKind(thread: ThreadSummary, context: Context | undefined, visited?: string) {
   if (context?.attention) return "attention";
-  if (thread.activeRun) return thread.activeRun.status;
+  const activity = sidebarActivity(thread);
+  if (activity) return activity;
   if (context?.completedAt && (!visited || Date.parse(context.completedAt) > Date.parse(visited))) {
     return context.failure ? "failed" : "unread";
   }

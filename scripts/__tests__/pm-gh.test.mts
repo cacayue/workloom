@@ -129,9 +129,12 @@ it('keeps an open item in progress on CI when the PR uses Refs rather than Close
 it('detects an independent human state-label change on a managed issue', () => {
   const gh = github()
   invoke(['sync'], gh.run)
+  gh.writes.length = 0
   gh.issue.labels = [{ name: 'state:parked' }]
+
   invoke(['sync'], gh.run)
   expect(log).toHaveBeenCalledWith(expect.stringContaining('远端状态标签已改变'))
+  expect(gh.writes).not.toContain('PATCH issues/31')
   expect(gh.issue.labels).toEqual([{ name: 'state:parked' }])
 })
 
@@ -159,15 +162,22 @@ it('renames and ships the same milestone; excludes drafts and the Governance arc
   expect(gh.milestones).toEqual([{ number: 9, title: 'M1: Shipped', state: 'closed', description: expect.stringContaining('交付。') }])
 })
 
-it('rejects a malformed managed block without replacing human text, and refuses done without evidence', () => {
+it('rejects a malformed managed block without replacing human text', () => {
   const gh = github()
   put(bound)
   gh.seed(prefix + '<!-- arch-pm:begin -->')
   expect(() => invoke(['sync'], gh.run)).toThrow(/托管区/)
   expect(gh.issue.body).toBe(prefix + '<!-- arch-pm:begin -->')
+  expect(gh.writes.filter(w => w.includes(' issues'))).toEqual([])
+})
+
+it('refuses done without evidence even with a valid managed block', () => {
+  const gh = github()
+  gh.seed(prefix + '<!-- arch-pm:begin -->\n' + marker + '\n<!-- arch-pm:end -->' + suffix)
   put(bound.replace('status: open', 'status: done').replace('已核对实页 A。', ''))
   expect(() => invoke(['sync'], gh.run)).toThrow(/验收/)
   expect(gh.issue.state).toBe('open')
+  expect(gh.writes.filter(w => w.includes(' issues'))).toEqual([])
 })
 
 it('imports a bound open contract once and never overwrites an existing file', () => {
@@ -187,11 +197,18 @@ it.each(['FAILURE', 'SUCCESS', 'PENDING'])('enriches linked PR and CI (%s) witho
   put(bound)
   const input = serializeJsonl(scanProject(root)), pr = origin + '/pull/44'
   const run: GhRunner = args => {
-    if (args[0] !== 'api' || args[1] !== 'graphql' || !args.includes('-f') ||
-        !args.some(a => a.startsWith('query=query') && a.includes('i31: issue(number: 31)') && a.includes('CROSS_REFERENCED_EVENT')))
-      throw Error('unexpected query')
+    expect(args.slice(0, 2)).toEqual(['api', 'graphql'])
+    const query = args.find((arg, i) => args[i - 1] === '-f' && arg.startsWith('query=')) ?? ''
+    expect(query).toContain('CROSS_REFERENCED_EVENT')
+    expect(query).toContain('nameWithOwner')
+    expect(query).toContain('statusCheckRollup')
+    const fields = [...query.matchAll(/(\w+)\s*:\s*issue\s*\(\s*number\s*:\s*(\d+)\s*\)/g)]
+    expect(fields.map(match => match[2])).toEqual(['31'])
     const source = { url: pr, repository: { nameWithOwner: repo }, commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } }
-    return JSON.stringify({ data: { repository: { i31: { state: 'OPEN', timelineItems: { nodes: [{ source }] } } } } })
+    const foreign = { url:'https://github.com/other/project/pull/45', repository:{nameWithOwner:'other/project'} }
+    const nodes = [{source:foreign},{source},{source:foreign}]
+    const repository = Object.fromEntries(fields.map(([,alias]) => [alias,{state:'OPEN',timelineItems:{nodes}}]))
+    return JSON.stringify({ data: { repository } })
   }
   const output = parseJsonl(invoke(['enrich'], run, input))
   expect(output.find(r => r.kind === 'work_item')?.external).toEqual({ prUrl: pr, issueState: 'OPEN', ci: state.toLowerCase() })

@@ -1,4 +1,4 @@
-import { oc } from "@orpc/contract";
+import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 import { modelSelectionSchema, type ModelSelection } from "../provider/model-selection.ts";
 import { errorEnvelopeSchema } from "../shared/error.ts";
@@ -198,7 +198,46 @@ const scopeQuery = z.object({ projectId: nonBlank.exactOptional() }).exactOption
 const presetParams = z.object({ presetId: nonBlank });
 const crewParams = z.object({ crewId: nonBlank });
 
+const configurationRequestSchema = z.strictObject({
+  cwd: z.string(),
+  projectId: nonBlank.nullable(),
+  selection: modelSelectionSchema,
+  message: nonBlank.max(12000),
+  history: z.array(z.object({ request: z.string(), answer: z.string() })).max(12),
+  draft: z.strictObject({
+    name: z.string(), description: z.string(),
+    prompt: z.string().exactOptional(),
+    skills: z.array(presetSkillRefSchema).exactOptional(),
+    selectedIds: z.array(nonBlank).exactOptional(),
+  }),
+  skills: z.array(nonBlank),
+  references: z.array(z.strictObject({ kind: z.enum(["preset", "crew", "skill"]), id: nonBlank })).max(32),
+});
+export type ConfigurationRequest = DeepReadonly<z.infer<typeof configurationRequestSchema>>;
+
+export const configurationReplySchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("question"), note: nonBlank, choices: z.array(nonBlank).min(2).max(4) }),
+  z.strictObject({
+    kind: z.literal("preset"), note: z.string(), name: nonBlank.exactOptional(),
+    description: nonBlank.exactOptional(), prompt: nonBlank.exactOptional(),
+    addSkills: z.array(nonBlank).exactOptional(),
+  }),
+  z.strictObject({
+    kind: z.literal("crew"), note: z.string(), name: nonBlank.exactOptional(),
+    description: nonBlank.exactOptional(), addIds: z.array(nonBlank).exactOptional(),
+    removeIds: z.array(nonBlank).exactOptional(), missingRole: nonBlank.exactOptional(),
+  }),
+]);
+
+export const configurationEventSchema = z.union([
+  z.strictObject({ kind: z.literal("preview"), text: z.string() }),
+  z.strictObject({ kind: z.literal("failed"), message: nonBlank }),
+  configurationReplySchema,
+]);
+
 export const presetsContract = {
+  configure: procedure.route({ method: "POST", path: "/api/presets/configure" })
+    .input(z.object({ body: configurationRequestSchema })).output(eventIterator(configurationEventSchema)),
   getCatalog: procedure.route({ method: "GET", path: "/api/presets/catalog" })
     .input(z.object({ query: scopeQuery })).output(presetCatalogSnapshotSchema),
   listPresets: procedure.route({ method: "GET", path: "/api/presets" })

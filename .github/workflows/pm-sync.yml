@@ -37,6 +37,14 @@ jobs:
           pnpm pm:check < "$snapshot"
           pnpm pm:gh sync --repo "$GITHUB_REPOSITORY" < "$snapshot"
           pnpm pm:roadmap
+          if [[ "$GITHUB_REF_NAME" == dev ]]; then
+            jq -ers '
+              map(select(.kind == "milestone" and (.code | test("^M[0-9]+(\\.[0-9]+)?$"))))
+              | map(select(.status == "active" or .status == "shipped"))
+              | max_by([.status == "active", .order]).code // error("No active or shipped milestone")
+              | "PM_MILESTONE=\(.)"
+            ' "$snapshot" >> "$GITHUB_ENV"
+          fi
       - name: Save new bindings and changed roadmap
         run: |
           git add -u -- docs/work/
@@ -44,5 +52,6 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'docs(pm): sync issue bindings and roadmap [skip ci]'
+          milestone="${PM_MILESTONE:-${GITHUB_REF_NAME#milestone/}}"
+          git commit -m "docs(pm): sync issue bindings and roadmap (${milestone^^})" -m '[skip ci]'
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"

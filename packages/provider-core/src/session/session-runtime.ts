@@ -20,6 +20,8 @@ export interface ProviderSessionEventSubscription {
 export interface ProviderSessionRuntime {
   /** Wire events lack turn identity: resume on a fresh connection for each attempt. */
   readonly singleAttempt?: boolean;
+  /** A driver can veto reuse if its executable or connection changed. */
+  readonly canReuse?: Effect.Effect<boolean>;
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;

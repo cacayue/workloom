@@ -1,4 +1,5 @@
 import type { Editor, JSONContent } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import type { EditorView } from "@tiptap/pm/view";
 import {
   delegationTargetSchema,
@@ -32,8 +33,7 @@ export interface ComposerKeydownBridge {
   filteredCommands: readonly ComposerSlashCommand[];
   filteredSkills: readonly ComposerSkillCandidate[];
   fileState: ComposerFileSearchState;
-  setSuppressedFrom: (pos: number | null) => void;
-  setTrigger: (trigger: ComposerTriggerMatch | null) => void;
+  dismissTrigger: () => boolean;
   setActiveIndex: (fn: (prev: number) => number) => void;
   selectPresetMention: (item: ComposerPresetMentionCandidate) => void;
   selectCrewMention: (item: ComposerCrewMentionCandidate) => void;
@@ -57,11 +57,17 @@ export function insertComposerChip(editor: Editor, trigger: ComposerTriggerMatch
     skillPath?: string | undefined;
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
-  }) {
-  editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).insertContent([
-    { type: "composerChip", attrs },
-    { type: "text", text: " " },
-  ]).run();
+  },
+  options?: { readonly trailingSpace?: boolean | undefined }) {
+  const content: JSONContent[] = [{ type: "composerChip", attrs }];
+  if (options?.trailingSpace !== false) content.push({ type: "text", text: " " });
+  editor.chain().focus()
+    .command(({ tr }) => { closeHistory(tr); return true; })
+    .deleteRange({ from: trigger.from, to: trigger.to })
+    .insertContent(content)
+    .run();
+  // Separate a follow-up edit (typing, Backspace, paste) from chip insertion.
+  editor.view.dispatch(closeHistory(editor.state.tr));
 }
 
 export function extractPromptFragments(doc?: JSONContent): PromptFragment[] {
@@ -151,8 +157,10 @@ export function appendExecutionMentionChips(
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
   }[],
+  options?: { readonly trailingSpace?: boolean | undefined },
 ): { text: string; doc: JSONContent | undefined } {
   if (!chips.length) return { text, doc };
+  const trailingSpace = options?.trailingSpace !== false;
   const baseBlocks: JSONContent[] = doc?.content?.length
     ? structuredClone(doc.content)
     : text.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] }));
@@ -166,7 +174,8 @@ export function appendExecutionMentionChips(
   const appended: JSONContent[] = [];
   for (const chip of chips) {
     if (existingKeys.has(`${chip.kind}:${chip.value}`)) continue;
-    appended.push({ type: "composerChip", attrs: { status: "active", ...chip } }, { type: "text", text: " " });
+    appended.push({ type: "composerChip", attrs: { status: "active", ...chip } });
+    if (trailingSpace) appended.push({ type: "text", text: " " });
   }
   if (!appended.length) return { text, doc };
   baseBlocks[0] = { ...first, content: [...appended, ...existing] };
@@ -184,7 +193,7 @@ export interface BrokenExecutionChipInfo {
 
 const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
 
-function collectChipAttrs(doc?: JSONContent) {
+export function composerChips(doc?: JSONContent) {
   return (doc?.content ?? [])
     .flatMap(block => block.content ?? [])
     .filter(node => node.type === "composerChip" && node.attrs)
@@ -221,7 +230,7 @@ export function findBrokenExecutionChips(
 ): BrokenExecutionChipInfo[] {
   const broken: BrokenExecutionChipInfo[] = [];
   const seen = new Set<string>();
-  for (const attrs of collectChipAttrs(doc)) {
+  for (const attrs of composerChips(doc)) {
     if (typeof attrs.kind !== "string" || !EXECUTION_CHIP_KINDS.has(attrs.kind)) continue;
     const id = typeof attrs.value === "string" ? attrs.value : "";
     if (!id) continue;
@@ -254,7 +263,9 @@ export function replaceCrewExecutionChips(
     status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
     reason?: string | undefined;
   }[],
+  options?: { readonly trailingSpace?: boolean | undefined },
 ): { text: string; doc: JSONContent | undefined } {
+  const trailingSpace = options?.trailingSpace !== false;
   let currentDoc = doc;
   let currentText = text;
   if (removeKeys.size > 0 && currentDoc?.content?.length) {
@@ -269,7 +280,7 @@ export function replaceCrewExecutionChips(
           typeof node.attrs?.value === "string" &&
           removeKeys.has(`${node.attrs.kind}:${node.attrs.value}`)
         ) {
-          if (content[i + 1]?.type === "text" && content[i + 1]?.text === " ") i++;
+          if (trailingSpace && content[i + 1]?.type === "text" && content[i + 1]?.text === " ") i++;
           continue;
         }
         filtered.push(node);
@@ -281,7 +292,7 @@ export function replaceCrewExecutionChips(
     currentText = serializeComposerDocText(prunedDoc);
     currentDoc = hasChips ? prunedDoc : undefined;
   }
-  return appendExecutionMentionChips(currentDoc, currentText, chips);
+  return appendExecutionMentionChips(currentDoc, currentText, chips, options);
 }
 
 export function removeExecutionMentionChip(
@@ -327,11 +338,10 @@ export function setEditorPlainContent(editor: Editor, text: string, emitUpdate =
 export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, bridge: ComposerKeydownBridge): boolean {
   if (view.composing || event.isComposing || event.keyCode === 229) return false;
 
-  if (bridge.trigger) {
+  if (bridge.trigger && (bridge.trigger.kind === "file" || bridge.optionCount > 0)) {
     if (event.key === "Escape") {
       event.preventDefault();
-      bridge.setSuppressedFrom(bridge.trigger.from);
-      bridge.setTrigger(null);
+      bridge.dismissTrigger();
       return true;
     }
     if (event.key === "ArrowDown") {
@@ -578,6 +588,28 @@ export function useComposerEditableSync(editor: Editor | null, disabled: boolean
 }
 
 export function useComposerShellFocus(shellRef: RefObject<HTMLDivElement | null>, editor: Editor | null, disabled: boolean) {
+  useEffect(() => {
+    if (!editor || disabled) return;
+    const dom = editor.view.dom;
+    // Refocus restores the selection after the browser has scrolled to the start.
+    // Observe the first layout and reflows, never the user's own scroll events.
+    const observer = new ResizeObserver(() => {
+      if (!editor.isDestroyed && editor.view.hasFocus() && !editor.view.composing && dom.scrollHeight > dom.clientHeight) {
+        editor.commands.scrollIntoView();
+      }
+    });
+    const watch = () => observer.observe(dom);
+    const stop = () => observer.disconnect();
+    if (editor.view.hasFocus()) watch();
+    dom.addEventListener("focus", watch);
+    dom.addEventListener("blur", stop);
+    return () => {
+      stop();
+      dom.removeEventListener("focus", watch);
+      dom.removeEventListener("blur", stop);
+    };
+  }, [disabled, editor]);
+
   useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;

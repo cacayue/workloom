@@ -2,25 +2,50 @@
   "gates": {
     "read_only": "用户只想听建议。",
     "needs_issue": "用户想要改动项目中的内容。",
-    "test_auth": "用户要求写测试。",
+    "test_auth": [
+      "用户要求写测试。",
+      "用户要求修改或补充测试。"
+    ],
     "ui_signoff": "需要为新页面、面板、弹窗或布局重构取得设计签字。"
   },
   "lanes": {
     "plan": {
-      "rubric": "澄清约束、设计接口或拆分工单。",
+      "rubric": [
+        "用户要求先澄清需求、追问未定约束或讨论方案取舍。",
+        "用户要求规划模块接口或类型边界。",
+        "用户要求把计划或方案拆分成工单。"
+      ],
       "skills": {
         "plan": {
           "primary_path": ".agents/skills/plan/SKILL.md",
-          "rubric": "澄清约束、设计接口或拆分工单。"
+          "rubric": [
+            "用户要求先澄清需求、追问未定约束或讨论方案取舍。",
+            "用户要求规划模块接口或类型边界。",
+            "用户要求把计划或方案拆分成工单。"
+          ]
+        },
+        "architecture-challenge": {
+          "primary_path": ".agents/skills/tools/architecture-challenge/SKILL.md",
+          "rubric": "用户要求基于真实调用链挑战架构假设，评估是否值得重构或拆分插件。"
         }
       }
     },
     "build": {
-      "rubric": "实现已有计划或调整工作区依赖。",
+      "rubric": [
+        "用户要求按已批准方案开发或交付功能。",
+        "用户要求开始按已批准方案构建功能。",
+        "用户要求直接修复已知的单次缺陷。",
+        "用户要求调整工作区依赖。"
+      ],
       "skills": {
         "build": {
           "primary_path": ".agents/skills/build/SKILL.md",
-          "rubric": "实现已有计划或调整工作区依赖。"
+          "rubric": [
+            "用户要求按已批准方案开发或交付功能。",
+            "用户要求开始按已批准方案构建功能。",
+            "用户要求直接修复已知的单次缺陷。",
+            "用户要求调整工作区依赖。"
+          ]
         },
         "workloom-host": {
           "primary_path": ".agents/skills/workloom/workloom-host/SKILL.md",
@@ -41,15 +66,18 @@
       }
     },
     "verify": {
-      "rubric": "核验当前候选与规格的差距。",
+      "rubric": "用户要求独立审查或核验候选与规格的差距。",
       "skills": {
         "verify": {
           "primary_path": ".agents/skills/verify/SKILL.md",
-          "rubric": "核验当前候选与规格的差距。"
+          "rubric": "用户要求独立审查或核验候选与规格的差距。"
         },
         "workloom-test": {
           "primary_path": ".agents/skills/workloom/workloom-test/SKILL.md",
-          "rubric": "要编写测试。"
+          "rubric": [
+            "要编写测试。",
+            "要编写、补充或修改测试。"
+          ]
         },
         "milestone-audit": {
           "primary_path": ".agents/skills/tools/milestone-audit/SKILL.md",
@@ -58,20 +86,34 @@
       }
     },
     "evolve": {
-      "rubric": "复盘反复漏检并修正规则。",
+      "rubric": [
+        "用户要求复盘反复漏检并提出治理提案。",
+        "用户要求针对重复漏检修订治理规则。"
+      ],
       "skills": {
         "evolve": {
           "primary_path": ".agents/skills/evolve/SKILL.md",
-          "rubric": "复盘反复漏检并修正规则。"
+          "rubric": [
+            "用户要求复盘反复漏检并提出治理提案。",
+            "用户要求针对重复漏检修订治理规则。"
+          ]
         }
       }
     },
     "debug": {
-      "rubric": "定位未知故障、排查启动崩溃的根因。",
+      "rubric": [
+        "用户要求排查功能失效的根因。",
+        "用户要求排查程序异常、崩溃或断流的根因。",
+        "用户要求先排查未知故障。"
+      ],
       "skills": {
         "debug": {
           "primary_path": ".agents/skills/debug/SKILL.md",
-          "rubric": "定位未知故障、排查启动崩溃的根因。"
+          "rubric": [
+            "用户要求排查功能失效的根因。",
+            "用户要求排查程序异常、崩溃或断流的根因。",
+            "用户要求先排查未知故障。"
+          ]
         }
       }
     }

@@ -29,6 +29,11 @@ it("keeps surrounding text and only upgrades recognized clipboard fragments", ()
 it("does not promote prompt links or allow metadata in reference identities", () => {
   const body = { commandId: "old", prompt: encodeThreadLink("source") };
   expect(sendCommandBodySchema.parse(body)).toEqual(body);
+  const reference = { kind: "thread", threadId: "x" };
+  expect(sendCommandBodySchema.parse({ ...body, references: [reference] }).references).toEqual([reference]);
   expect(sendCommandBodySchema.safeParse({ ...body, references: [{ kind: "thread", threadId: "x", title: "fake" }] }).success).toBe(false);
+});
+
+it("rejects an empty thread ID during encoding", () => {
   expect(() => encodeThreadLink("")).toThrow("Empty thread ID");
 });

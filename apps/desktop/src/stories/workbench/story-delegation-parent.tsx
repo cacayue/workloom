@@ -2,10 +2,9 @@ import type { DelegationResultView, DelegationSummary, ModelSelection, Project, 
 import { useState } from "react";
 import type { ComposerAgentCandidate, ComposerFileSearchState } from "@/features/thread/composer-trigger";
 import { DelegationConversation, type DelegationEvent } from "@/features/thread/delegation-inline-card";
-import { extractPromptFragments } from "@/features/thread/composer-ergonomics";
 import { UnifiedComposer, type UnifiedComposerTeamTrigger } from "@/features/thread/composer";
-import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
-import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
+import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
+import type { ComposerSubmission, TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import type { DelegationRequests } from "@/lib/delegation-format";
 
 export interface StoryDelegationParentProps {
@@ -21,9 +20,10 @@ export interface StoryDelegationParentProps {
   fileState: ComposerFileSearchState;
   initialText?: string | undefined;
   team?: UnifiedComposerTeamTrigger | undefined;
+  content?: React.ReactNode;
   dock: React.ReactNode;
   onInspect: (id: string) => void;
-  onCancel: (id: string) => void;
+  onCancel?: ((id: string) => void) | undefined;
   onSend?: ((text: string, promptFragments: readonly PromptFragment[] | undefined, selection: ModelSelection) => void) | undefined;
 }
 
@@ -40,6 +40,7 @@ export function StoryDelegationParent({
   fileState,
   initialText = "",
   team,
+  content,
   dock,
   onInspect,
   onCancel,
@@ -49,19 +50,19 @@ export function StoryDelegationParent({
   const [selection, setSelection] = useState(model);
   const [modelOpen, setModelOpen] = useState(false);
 
-  function submit(_invert: boolean, prompt = draft.text) {
+  function submit({ prompt, promptFragments }: ComposerSubmission) {
     if (!prompt.trim() || !selection || !onSend) return;
-    const promptFragments = draft.doc ? extractPromptFragments(draft.doc) : undefined;
     onSend(prompt, promptFragments, selection);
     setDraft({ text: "" });
   }
 
   return (
-    <DraftHeroLayout
+    <ConversationPane
       active={false}
       conversation={
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
+        <div data-reading-viewport="" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="@container mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
+            {content}
             <DelegationConversation
               requests={requests}
               events={events}
@@ -88,7 +89,7 @@ export function StoryDelegationParent({
             fileState,
             agents,
             onChange: (text, doc) => setDraft({ text, doc }),
-            onSubmit: (_, invert) => submit(!!invert),
+            onSubmit: submit,
           }}
           picker={{
             providers,
@@ -100,7 +101,7 @@ export function StoryDelegationParent({
             loading: false,
             capabilities: { preference: "queue", changePreference: () => {}, restore: value => value },
           }}
-          primary={{ mode: !draft.text.trim() ? "blocked" : "send", canSteer: false, onAction: submit }}
+          primary={{ mode: !onSend || !draft.text.trim() ? "blocked" : "send", canSteer: false }}
           context={{
             project,
             projects: project ? [project] : [],

@@ -37,6 +37,7 @@ export const memberTaskEntrySchema = z.object({
   followUpInputId: nonBlank.nullable(),
   boundRunId: nonBlank.nullable(),
   boundAttemptId: nonBlank.nullable(),
+  executionRunId: nonBlank.exactOptional(),
   role: z.string().exactOptional(),
   title: z.string().exactOptional(),
   status: delegationStatusSchema,
