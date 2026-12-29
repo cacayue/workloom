@@ -1,6 +1,6 @@
 ---
 name: workloom-ui-design
-description: 对已确认需求制作同构页面 Story，停在人工签字。签字后接线用前端。
+description: 在 Storybook 中用真实组件探索已确认需求、比较方案并制作同构页面 Story，停在人工签字。签字后接线用前端。
 ---
 
 # 从用户任务到可签字的页面
@@ -25,11 +25,11 @@ description: 对已确认需求制作同构页面 Story，停在人工签字。�
 
 先找出最值得改善的一步。遇到实质取舍时，别停在第一个可行布局：换一种信息顺序、空间关系或操作路径，看看能否让用户少记一件事、少切换一次视图，或更早发现风险。借鉴成熟产品时，先弄清它解决了什么问题，再用 Workloom 的设计语言表达。
 
-用同一组数据推演最容易误判的一步，比较各方向的判断依据是否清楚、操作成本和出错后果如何。构思或草图足以选定方向时，只为选中的方案制作 Story。
+用同一组数据推演最容易误判的一步，比较各方向的判断依据是否清楚、操作成本和出错后果如何。按 [Storybook 工作台](references/storybook-workbench.md)查找真实组件，决定是否需要可交互对照，并在选定方案后整理长期保留的 Story。
 
 ## 制作同构候选
 
-试验分支按[设计](../../../../ui-design/DESIGN.md)、词典和生成 Token，用 docs-list/docs-show 或 components/ui 找真实原语，按 componentPath 导入，缺口才扩 CVA。页面与同目录 Story 共用未来路由 TSX，仅传输边界注入 contracts 校验的 fixture。play 只操作查询等待，禁断言、mock、金图、真实 Host、数据库和业务写入；不改保护基线。
+试验分支按[设计](../../../../ui-design/DESIGN.md)、词典和生成 Token，优先组合已有原语，缺口才扩 CVA。页面与同目录 Story 共用未来路由 TSX，仅传输边界注入 contracts 校验的 fixture。play 只操作查询等待，禁断言、mock、金图、真实 Host、数据库和业务写入；不改保护基线。
 
 ## 送审前，找一个能推翻设计的反例
 

@@ -15,4 +15,4 @@
 - [workloom-frontend](workloom/workloom-frontend/SKILL.md)
 - [workloom-host](workloom/workloom-host/SKILL.md)
 - [workloom-test](workloom/workloom-test/SKILL.md)
-- [workloom-ui-design](workloom/workloom-ui-design/SKILL.md)
+- [workloom-ui-design](workloom/workloom-ui-design/SKILL.md)：在 Storybook 中探索设计、比较同构候选并送人工签字。
