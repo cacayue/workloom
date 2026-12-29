@@ -894,7 +894,7 @@ export function TiptapComposer({
       <div
         ref={shellRef}
         className={cn(
-          "rounded-composer border border-hairline bg-elevated shadow-composer motion-interactive field-frame",
+          "workspace-composer rounded-composer border border-hairline bg-elevated shadow-composer motion-interactive field-frame",
           // Keep overrides in @layer utilities so short-window-reading.css still caps height under high zoom.
           compact && "[&_.field-editor]:my-0 [&_.field-editor]:py-0 [&_.field-editor]:min-h-[1lh] [&_.field-editor]:max-h-[8lh] [&_.field-editor]:scroll-py-1 [&_.field-editor_p]:m-0 [&_.field-editor_.react-renderer]:max-w-full",
           disabled && "opacity-70",

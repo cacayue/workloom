@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { ProjectDirectoryAction } from "@/features/thread/project-directory-action";
 import { useUiStore } from "@/stores/ui-store";
 import { ProviderSetup } from "@/features/thread/project-input";
@@ -220,7 +221,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
         )}
         <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden="true" />
       </Popover.Trigger>
-      <Popover.Portal>
+      <MaterialPortal as={Popover.Portal}>
         <ComposerPopupContent>{() => {
           const unsupported = unsupportedOptions(selection, selectedModel);
           const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
@@ -348,7 +349,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
           </Popover.Popup>
         </Popover.Positioner>;
         }}</ComposerPopupContent>
-      </Popover.Portal>
+      </MaterialPortal>
     </Popover.Root>
   );
 }

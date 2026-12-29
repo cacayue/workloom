@@ -284,7 +284,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       onKeyDownCapture={onHistoryKey}
       inert={!expanded || blocked}
       className={cn(
-        "w-[228px] shrink-0 flex-col border-r border-hairline bg-surface outline-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:max-w-[max(85vw,min(192px,calc(100vw-8px)))] max-md:shadow-popover",
+        "workspace-nav workspace-sidebar w-[228px] shrink-0 flex-col border-r border-hairline bg-surface outline-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:max-w-[max(85vw,min(192px,calc(100vw-8px)))] max-md:shadow-popover",
         expanded ? "flex" : "hidden",
       )}
     >

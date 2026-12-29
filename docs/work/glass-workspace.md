@@ -7,7 +7,7 @@ ref: https://github.com/cacayue/workloom/issues/733
 
 # 主工作区明暗材质同构 Story 评审
 
-2026-12-29 · 重构评审稿，归属 M1.10 foundation。候选为第四版 Loom Vellum 浅色与第四版 Loom Obsidian 深色增强。当前只评审；采用范围、版本签字与实施授权分别确认。
+2026-12-29 · 重构评审稿，归属 M1.10 foundation。候选为第四版 Loom Vellum 浅色与第四版 Loom Obsidian 深色增强。用户已批准该版本，正式交付由[工作区材质实施项](workspace-materials.md)跟踪。
 
 ### 从输入到返回
 
@@ -31,7 +31,7 @@ ref: https://github.com/cacayue/workloom/issues/733
 ## 执行步骤（Tasks）
 
 - [x] 在 StoryWorkspace 中通过场景数据呈现工作区，局部样式仅供评审。
-- [ ] 评审：记录候选提交或可复现快照、明暗画面、范围、签字人和结论。确认后另核实施、设计规范及切片权限。以下为建议顺序，不代表已开工。
+- [x] 2026-12-29 用户签字：批准 5afb00bd 的 Design-Only / Glass Workspace 全十场景（浅色第四版和深色增强版），范围为主工作区及直接关联浮层。授权最小 Token 契约修改，分批开发和独立验收。
 - [ ] 第一批，主壳与输入：按批准范围在设计源定义材质，走现有 Token 同步，避免手改生成文件。覆盖导航、会话、顶栏、阅读区、消息、输入框、右侧面板与窄窗抽屉。以新建、续写、审批和错误恢复为出口。
 - [ ] 第二批，菜单与浮层：复用 popover-surface、Select、Tooltip，补齐 team-picker 与独立查找、评审面板。逐项检查团队、模型、权限、工作目录、附件与引用、侧栏筛选及右键、消息操作、洞察和查找。以键盘选择、取消和返回为出口。
 - [ ] 第三批，对话框与嵌套：统一 Dialog、遮罩、Crew、预设、配置助手、设置、添加项目、用量、诊断和子选择器。检查长内容滚动、遮罩层次及原草稿恢复。三批齐备再启用，避免用户看到混合材质。
@@ -39,5 +39,5 @@ ref: https://github.com/cacayue/workloom/issues/733
 
 ## 验收证据
 
-- Storybook → Design-Only / Glass Workspace，第四版：工作区、弹窗和菜单沿用 Loom Vellum 与 Loom Obsidian 原色及玻璃材质，待人工签字。
-- [场景](../../apps/desktop/src/components/workbench/glass-workspace.stories.tsx) · [候选样式](../../apps/desktop/src/components/workbench/glass-workspace.story.css)。深色增强后已复看会话、团队、Crew、设置、引用、窄窗及浅色会话；增强前完整截图不替代最终矩阵。正式入口与真实 Host 待验。
+- Storybook → Design-Only / Glass Workspace，第四版：工作区、弹窗和菜单沿用 Loom Vellum 与 Loom Obsidian 原色及玻璃材质，已获用户版本签字。
+- [场景](../../apps/desktop/src/components/workbench/glass-workspace.stories.tsx) · [正式材质](../../apps/desktop/src/components/workbench/workspace-material.css)。评审专用样式已撤除，签字原稿可在 `5afb00bd` 同目录的 `glass-workspace.story.css` 回看。深色增强后已复看会话、团队、Crew、设置、引用、窄窗及浅色会话；增强前完整截图不替代最终矩阵。正式入口与真实 Host 待验。

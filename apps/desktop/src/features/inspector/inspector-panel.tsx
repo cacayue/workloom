@@ -151,11 +151,11 @@ export function InspectorPanel({
       className="motion-width relative z-10 flex min-h-0 max-w-full shrink-0 flex-col overflow-clip max-lg:absolute max-lg:inset-y-0 max-lg:right-0"
     >
       <div
-        className="relative flex min-h-0 flex-1 flex-col border-l border-hairline bg-surface"
+        className="workspace-inspector relative flex min-h-0 flex-1 flex-col border-l border-hairline bg-surface"
         style={{ width, maxWidth: "100%" }}
       >
         {resizeHandle}
-        <header className="flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
+        <header className="workspace-clear flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
           <fieldset
             aria-label={t("inspectorTabListLabel")}
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 [scrollbar-width:none]"
@@ -224,7 +224,7 @@ export function InspectorPanel({
         </header>
 
         {activeFile && (
-          <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-surface px-3 py-1">
+          <div className="workspace-clear flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-surface px-3 py-1">
             <div className="flex min-h-5 min-w-0 flex-[1_1_18rem] flex-wrap items-center gap-x-2 gap-y-1">
               <span
                 title={activeFile.path}

@@ -278,7 +278,7 @@ export function FileTabBody({
 
   if (tab.format === "markdown" && tab.viewMode === "preview") {
     return (
-      <div className="h-full overflow-y-auto bg-surface px-5 py-4">
+      <div className="workspace-clear h-full overflow-y-auto bg-surface px-5 py-4">
         {renderMarkdown ? (
           renderMarkdown(content, tab.path)
         ) : (

@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
 import type { Editor, JSONContent } from "@tiptap/core";
@@ -692,7 +693,7 @@ export function InlineReferenceChip({
             </span>
           )}
         </Popover.Trigger>
-        <Popover.Portal>
+        <MaterialPortal as={Popover.Portal}>
           <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-50">
             <Popover.Popup
               finalFocus={false}
@@ -764,7 +765,7 @@ export function InlineReferenceChip({
               ))}
             </Popover.Popup>
           </Popover.Positioner>
-        </Popover.Portal>
+        </MaterialPortal>
       </Popover.Root>
     </NodeViewWrapper>
   );

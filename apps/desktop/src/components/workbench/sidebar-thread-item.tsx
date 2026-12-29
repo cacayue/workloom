@@ -52,7 +52,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
       <button id={`sidebar-thread-${thread.id}`} type="button" aria-current={active || undefined}
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
-          "motion-interactive flex min-h-9 py-1.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
+          "workspace-item motion-interactive flex min-h-9 py-1.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
           quickActions && (thread.activeRun ? "[@media(hover:none)]:pr-14" : "[@media(hover:none)]:pr-20"),
           actionLines && (thread.activeRun ? "pr-14" : "pr-20"),
           active ? "bg-active text-primary" : "text-secondary hover:bg-hover hover:text-primary",
@@ -77,7 +77,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
         actionLines && "pointer-events-auto opacity-100",
         "top-1/2 -translate-y-1/2",
         "[&_button]:size-6 [&_svg]:size-3.5",
-        active ? "bg-active" : "bg-hover",
+        active ? "workspace-item-actions bg-active" : "bg-hover",
       )}>
         <InspectThread row={row} projectLabel={projectLabel} projectName={project?.name} />
         <Button size="iconSm" aria-label={t(pinned ? "unpin" : "pin")} onClick={() => onAction("pin")}><Pin className="size-3" /></Button>

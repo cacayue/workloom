@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { saveUnconfirmed, useExitPart } from "./configuration-exit";
 import { UnconfirmedSave } from "./unconfirmed-save";
 import { useWorkspaceTarget } from "@/features/thread/composer-target-validation";
@@ -274,7 +275,7 @@ export function PresetListView({
                         >
                           <MoreHorizontal className="size-4" aria-hidden="true" />
                         </Menu.Trigger>
-                        <Menu.Portal>
+                        <MaterialPortal as={Menu.Portal}>
                           <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-40">
                             <Menu.Popup
                               aria-label={t("presetMoreActions", { name: preset.name })}
@@ -315,7 +316,7 @@ export function PresetListView({
                               </Menu.Item>
                             </Menu.Popup>
                           </Menu.Positioner>
-                        </Menu.Portal>
+                        </MaterialPortal>
                       </Menu.Root>
                     </div>
                   </div>
@@ -515,7 +516,7 @@ function AttachmentPicker({ title, placeholder, options, onAddPath, searchFiles 
         </div>
       )}
       {open && (
-        <div className="rounded-md border border-hairline bg-canvas focus-within:border-strong">
+        <div className="workspace-inline-picker rounded-md border border-hairline bg-canvas focus-within:border-strong">
           <div className="flex items-center gap-2 px-3">
             <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <Input ref={input} aria-label={placeholder} placeholder={placeholder} value={query}
@@ -960,7 +961,7 @@ function PresetForm({
         </details>
       </div>
 
-      <footer className={cn("flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3", "[@media(max-height:420px)]:py-1")}>
+      <footer className={cn("workspace-pane flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3", "[@media(max-height:420px)]:py-1")}>
         <div className="flex flex-wrap items-center gap-2">
           {editingPreset && !unknown &&
             (confirmDelete ? (

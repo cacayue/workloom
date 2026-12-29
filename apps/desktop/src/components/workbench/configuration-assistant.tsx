@@ -161,7 +161,7 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
       </header>
       <div className="flex min-h-0 flex-1">
         <div className={open ? crew ? "hidden min-w-0 flex-1 flex-col lg:flex" : "hidden min-w-0 flex-1 flex-col md:flex" : "flex min-w-0 flex-1 flex-col"}>{!crew && source}{children}</div>
-        {open && <aside aria-label={t("assistTitle")} className={crew ? "flex min-h-0 w-full flex-col border-hairline bg-canvas lg:w-[350px] lg:border-l" : "flex min-h-0 w-full flex-col border-hairline md:w-2/5 md:border-l"}>
+        {open && <aside aria-label={t("assistTitle")} className={crew ? "workspace-pane flex min-h-0 w-full flex-col border-hairline bg-canvas lg:w-[350px] lg:border-l" : "workspace-pane flex min-h-0 w-full flex-col border-hairline md:w-2/5 md:border-l"}>
           <div ref={log} className="flex-1 space-y-4 overflow-y-auto p-5 leading-relaxed wrap-anywhere" aria-live="polite">
             <h2 className="flex items-center gap-2 font-medium"><Sparkles className="size-4 text-accent" />{t("assistTitle")}</h2>
             {!history.length && !pending && <p className="text-secondary">{t("assistIntro")}</p>}

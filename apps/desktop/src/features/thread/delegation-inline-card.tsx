@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { matchTask } from "./delegation-match";
@@ -129,7 +130,7 @@ function TaskRow({
             <Popover.Trigger render={<Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title: stopTitle })} />}>
               <CircleStop aria-hidden="true" />
             </Popover.Trigger>
-            <Popover.Portal>
+            <MaterialPortal as={Popover.Portal}>
               <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-40">
                 <Popover.Popup className={popoverSurfaceClass("max-w-[min(280px,90vw)] space-y-2 p-3 text-sm")}>
                   <p className="break-words">{t("memberConfirmCancel", { name: stopTitle })}</p>
@@ -138,7 +139,7 @@ function TaskRow({
                   </Popover.Close>
                 </Popover.Popup>
               </Popover.Positioner>
-            </Popover.Portal>
+            </MaterialPortal>
           </Popover.Root>
         )}
       </div>

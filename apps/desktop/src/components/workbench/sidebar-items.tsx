@@ -104,7 +104,7 @@ export function CompactThreadRow({ thread, project, compactProject, active, sett
     aria-current={active ? "true" : undefined}
     title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}
     onClick={onOpen}
-    className={cn("motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 text-left text-xs text-secondary hover:bg-hover hover:text-primary aria-[current=true]:border-hairline aria-[current=true]:bg-active aria-[current=true]:text-primary",
+    className={cn("workspace-item motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 text-left text-xs text-secondary hover:bg-hover hover:text-primary aria-[current=true]:border-hairline aria-[current=true]:bg-active aria-[current=true]:text-primary",
       compactProject && "h-auto min-h-8 py-1", onUnsettle && "pr-7")}
   >
     <span data-i18n-preserve className="min-w-0 flex-1 truncate text-ui font-normal text-primary">

@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
 import { useThreadSettings } from "./thread-settings";
 import { PermissionMenu } from "./permission-toolbar";
@@ -107,7 +108,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
               {projectText}
               <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
             </Menu.Trigger>
-            <Menu.Portal>
+            <MaterialPortal as={Menu.Portal}>
               <ComposerPopupContent>{() => <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
                 <Menu.Popup
                   aria-label={t("switchProject")}
@@ -132,7 +133,7 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
                   )}
                 </Menu.Popup>
               </Menu.Positioner>}</ComposerPopupContent>
-            </Menu.Portal>
+            </MaterialPortal>
           </Menu.Root>
         )}
 

@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { ContextMenu as Menu } from "@base-ui/react/context-menu";
 import { Archive, Download, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pin, Settings, SquarePen } from "lucide-react";
 import { useRef, type ReactNode } from "react";
@@ -20,7 +21,7 @@ function ContextActions({ children, items, label, finalFocus, onOpen }: {
     return finalFocus?.() ?? false;
   }
   return <Menu.Root onOpenChange={open => { if (open) onOpen?.(); }}><Menu.Trigger>{children}</Menu.Trigger>
-    <Menu.Portal><Menu.Positioner className="z-40"><Menu.Popup ref={menu} aria-label={label} finalFocus={finalFocus ? restoreFocus : undefined} className={popup}>{items}</Menu.Popup></Menu.Positioner></Menu.Portal>
+    <MaterialPortal as={Menu.Portal}><Menu.Positioner className="z-40"><Menu.Popup ref={menu} aria-label={label} finalFocus={finalFocus ? restoreFocus : undefined} className={popup}>{items}</Menu.Popup></Menu.Positioner></MaterialPortal>
   </Menu.Root>;
 }
 export type ProjectAction = "newThread" | "copyPath" | "pin" | "settings" | "import";
@@ -35,12 +36,12 @@ export function ProjectContextMenu({ children, pinned, onAction }: {
     <Menu.Separator className="my-1 border-t border-hairline" />
     <Menu.SubmenuRoot>
       <Menu.SubmenuTrigger className={item}><Settings />{t("projectManagement")}<ChevronRight className="ml-auto" /></Menu.SubmenuTrigger>
-      <Menu.Portal><Menu.Positioner className="z-40" sideOffset={3}>
+      <MaterialPortal as={Menu.Portal}><Menu.Positioner className="z-40" sideOffset={3}>
         <Menu.Popup aria-label={t("projectManagement")} className={popup}>
           <Action onClick={() => onAction("settings")}><Settings />{t("projectSettings")}</Action>
           <Action onClick={() => onAction("import")}><Download />{t("importLocalSessions")}</Action>
         </Menu.Popup>
-      </Menu.Positioner></Menu.Portal>
+      </Menu.Positioner></MaterialPortal>
     </Menu.SubmenuRoot>
   </>}>{children}</ContextActions>;
 }
@@ -74,11 +75,11 @@ function ThreadMenuItems({ pinned, busy, completed, branch, path, settled, filte
     <Action disabled={busy || !completed} onClick={() => onAction("unread")}><Mail />{t("markUnread")}</Action>
     <Action onClick={() => onAction("filter")}><Filter />{t(filtered ? "allProjects" : "filterProject")}</Action>
     <Menu.SubmenuRoot><Menu.SubmenuTrigger className={item}><Copy />{t("copyMenu")}<ChevronRight className="ml-auto" /></Menu.SubmenuTrigger>
-      <Menu.Portal><Menu.Positioner className="z-40" sideOffset={3}><Menu.Popup aria-label={t("copyMenu")} className={popup}>
+      <MaterialPortal as={Menu.Portal}><Menu.Positioner className="z-40" sideOffset={3}><Menu.Popup aria-label={t("copyMenu")} className={popup}>
         <Action onClick={() => onAction("copyReference")}>{t("threadReference")}</Action>
         <Action onClick={() => onAction("copyTitle")}>{t("threadTitle")}</Action><Action onClick={() => onAction("copyId")}>{t("threadId")}</Action>
         <Action disabled={!branch} onClick={() => onAction("copyBranch")}>{t("branchName")}</Action><Action disabled={!path} onClick={() => onAction("copyPath")}>{t("workspacePath")}</Action>
-      </Menu.Popup></Menu.Positioner></Menu.Portal>
+      </Menu.Popup></Menu.Positioner></MaterialPortal>
     </Menu.SubmenuRoot>
     <Menu.Separator className="my-1 border-t border-hairline" />
     <Action danger disabled={busy || pending} onClick={() => onAction("archive")}><Archive />{t("archiveThread")}</Action>

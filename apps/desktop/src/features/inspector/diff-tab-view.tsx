@@ -202,8 +202,8 @@ export function DiffTabView({
   };
 
   return (
-    <div ref={panelRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-2.5">
+    <div ref={panelRef} className="workspace-clear flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+      <div className="workspace-clear flex h-9 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-2.5">
         <div className="flex min-w-0 items-center gap-2">
           {turnScope ? <>
             <Button size="sm" aria-pressed={single} onClick={() => setSingle(!single)}>{single ? t("diffAllFiles") : t("diffSingleFile")}</Button>

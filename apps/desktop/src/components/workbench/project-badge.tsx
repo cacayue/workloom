@@ -34,7 +34,7 @@ export function ProjectBadge({ projectId, name, compact = false }: {
     <span data-i18n-preserve
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center font-mono-code font-bold tracking-tight",
+        "workspace-project-badge inline-flex shrink-0 items-center justify-center font-mono-code font-bold tracking-tight",
         compact ? "size-[15px] rounded-[3.5px] text-[8.5px]/none" : "size-[17px] rounded-[4px] text-[9px]/none",
         projectTone(projectId),
       )}

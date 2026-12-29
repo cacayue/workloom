@@ -2,9 +2,6 @@
   --composer-shadow: none;
   --popover-shadow: 0 1px 3px rgb(0 0 0 / 8%), 0 8px 24px rgb(0 0 0 / 7%);
 }
-.paper-scale #thread-sidebar [aria-current=true] {
-  border-color: transparent;
-}
 .paper-scale #thread-sidebar [aria-current=true] .truncate:first-child { font-weight: 600; }
 .paper-scale #thread-sidebar .truncate:first-child { font-size: 13px; line-height: 18px; }
 .paper-scale article div[data-i18n-preserve]:not(:where(.reply-prose > *)):has(> :is(p,h2,h3,pre,ul)) {
@@ -33,7 +30,7 @@
 
 .paper-scale #thread-inspector-panel[aria-modal=true] > div { max-width: 100% !important; }
 .paper-scale #thread-inspector-panel[aria-modal=true] { z-index: 20; }
-.paper-scale main { --bg-canvas: var(--bg-surface); background-color: var(--bg-surface); }
+.paper-scale main { --bg-canvas: var(--bg-surface); }
 .paper-scale article pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Keep the reader height constant when a selection or unread indicator changes. */

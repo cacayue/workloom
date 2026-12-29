@@ -290,7 +290,7 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
     </div>
     <div data-reading-actions className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1">
       {offset !== undefined && stopRun && !props.error && <Button size="xs" variant="outline" onClick={stopRun.stop}
-        className="pointer-events-auto self-center rounded-full bg-surface/85 shadow-popover backdrop-blur-xl group-has-[button[data-action-mode=stop]:enabled]/conversation:hidden">
+        className="workspace-float pointer-events-auto self-center rounded-full bg-surface/85 shadow-popover backdrop-blur-xl group-has-[button[data-action-mode=stop]:enabled]/conversation:hidden">
         {t("progressStop")}
       </Button>}
       {quote && snapshot && !snapshot.thread.archivedAt && <Button className="pointer-events-auto" size="xs" onMouseDown={e => e.preventDefault()} onClick={() => {

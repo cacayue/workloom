@@ -92,7 +92,7 @@ export function ConversationPane({
 
           active
             ? "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-6 pb-6 sm:px-6 "
-            : "relative z-20 shrink-0 bg-canvas px-4 pt-2 pb-3 sm:px-6",
+            : "workspace-clear relative z-20 shrink-0 bg-canvas px-4 pt-2 pb-3 sm:px-6",
           active && "sm:pb-[10vh]",
         )}
       >
@@ -147,7 +147,7 @@ function LiveWorkspaceBrief({ projectName, fallbackProject, contextDisabled, onS
 
 export function ReturnToBottom({ unread, onReturn }: { unread: boolean; onReturn: () => void }) {
   const { t } = useTranslation("workbench");
-  return <Button className="h-auto min-h-[30px] rounded-full border border-hairline bg-surface/85 px-3 text-balance shadow-popover backdrop-blur-xl hover:bg-surface max-[256px]:px-1.5" onClick={onReturn}>
+  return <Button className="workspace-float h-auto min-h-[30px] rounded-full border border-hairline bg-surface/85 px-3 text-balance shadow-popover backdrop-blur-xl hover:bg-surface max-[256px]:px-1.5" onClick={onReturn}>
     <ChevronDown aria-hidden="true" />{unread && t("streamUnread")}{t("streamBottom")}
   </Button>;
 }

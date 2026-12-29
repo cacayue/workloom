@@ -1,3 +1,4 @@
+import { MaterialPortal } from "@/components/ui/material-portal";
 import { useBreakpoint } from "./use-overlay-focus";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
@@ -262,13 +263,13 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       {waiting.size > 0 && <span className="text-amber">{t("delegationPending", { count: waiting.size })}</span>}
       {failedCount > 0 && <span className="hidden text-danger sm:inline">{t("memberFailures", { count: failedCount })}</span>}
     </Popover.Trigger>
-    <Popover.Portal>
+    <MaterialPortal as={Popover.Portal}>
       <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-30">
         <Popover.Popup className={popoverSurfaceClass("max-h-[65dvh] w-[280px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl")}>
           {membersCard}
         </Popover.Popup>
       </Popover.Positioner>
-    </Popover.Portal>
+    </MaterialPortal>
   </Popover.Root>;
 
   const setMemberThread = review?.setMemberThread;
@@ -335,12 +336,12 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       )}
     </section>
   );
-  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
+  return <div ref={container} className={`workspace-clear relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
     {props.showHeader && !props.titleInBar && narrow && (showingMember || reading) && <h1 className="sr-only">{title}</h1>}
     <section ref={parent} onClickCapture={props.decisionSurface ? event => {
       if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
     } : undefined} tabIndex={-1} aria-label={title} className={((showingMember && !outlet) || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !!outlet) || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !!outlet) || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="workspace-clear flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
         {(!showingMember || !narrow) && pendingButton}
         {(narrow || !floating) && board && board.entry(true)}
@@ -355,7 +356,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           <SelectedCrewCard compact {...props.selectedCrew} />
         )}
         {props.renderParent((!showingMember || !narrow) && dock, switchTo)}
-        {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
+        {floating && <aside className="workspace-popup absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
           {board && board.entry(false)}
           {list.length > 0 && membersCard}

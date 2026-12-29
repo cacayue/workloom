@@ -79,7 +79,7 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
     <aside
       aria-label={t("readingOutline")}
       style={overlay ? undefined : { left: sideGutter - 64 }}
-      className={cn("pointer-events-auto z-20", inHeader ? "relative" : "absolute",
+      className={cn("pointer-events-auto z-20", inHeader ? "relative @max-[18rem]/thread-header:static" : "absolute",
         overlay ? !header && "left-2 top-1" : "top-6")}
       ref={panel}
     >
@@ -92,7 +92,9 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
       </div>
       {open ? (
         <nav aria-label={t("streamTurns")} className={cn("absolute w-56 text-xs",
-          overlay ? "left-0 top-9 rounded-lg border border-hairline bg-surface p-2 shadow-popover" : "pointer-events-none right-0 top-0")}>
+          overlay ? "workspace-popup left-0 top-9 rounded-lg border border-hairline bg-surface p-2 shadow-popover" : "pointer-events-none right-0 top-0",
+          // The wrapped header can put the trigger at the far right. Anchor to the whole bar instead.
+          inHeader && "@max-[18rem]/thread-header:inset-x-2 @max-[18rem]/thread-header:top-full @max-[18rem]/thread-header:z-20 @max-[18rem]/thread-header:w-auto")}>
           <div className={cn("flex h-8 items-center px-3 font-medium text-muted", !overlay && "mr-8")}>{t("readingOutline")}</div>
           <div className="pointer-events-auto mt-1 max-h-[min(52vh,440px)] space-y-0.5 overflow-y-auto">
             {turns.map(turn => {
@@ -104,10 +106,11 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
                     onSelect(turn.runId);
                     if (overlay) close();
                   }}
-                  className={cn("relative flex h-8 w-full items-center gap-2 rounded-md px-3 text-left hover:bg-hover",
+                  className={cn("relative flex w-full items-center gap-2 rounded-md px-3 text-left hover:bg-hover",
+                    inHeader ? "min-h-8 py-1" : "h-8",
                     current ? "bg-active font-medium text-primary" : "text-secondary")}>
                   {current && <span className="absolute left-0 h-4 w-0.5 rounded-full bg-signal" />}
-                  <span className="truncate">{turn.promptSummary}</span>
+                  <span className={inHeader ? "min-w-0 [overflow-wrap:anywhere]" : "truncate"}>{turn.promptSummary}</span>
                   {turn.status === "running" && <span className="ml-auto flex shrink-0 items-center" title={t("processStatusRunning")}><StatusDot tone="sage" /><span className="sr-only">{t("processStatusRunning")}</span></span>}
                 </button>
               );
