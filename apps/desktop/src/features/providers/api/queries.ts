@@ -1,5 +1,5 @@
 import { apiQuery } from "@/api/orpc-client.ts";
-import { providerCheckPending } from "../provider-format";
+import { providerCheckPending } from "@/lib/provider-check";
 
 
 export function providersQueryOptions() {
