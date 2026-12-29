@@ -11,7 +11,7 @@ import { CompactThreadRow, SidebarTime } from "./sidebar-items";
 import { ProjectBadge } from "./project-badge";
 import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import { InspectThread, type SidebarThread } from "./paper-scale";
-import { indicators } from "./sidebar-status";
+import { indicators, sidebarActivity } from "./sidebar-status";
 
 type ItemProps = SidebarThread & {
   position?: number; project: Project | undefined; projectLabel: string; projectHint?: string | undefined;
@@ -39,7 +39,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
   const context = ((showProject || projectHint) && projectLabel ? projectLabel + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
   return <ThreadContextMenu threadId={thread.id} pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
-    {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project ? projectLabel : undefined} active={active} settling={pending}
+    {thread.settledAt && !sidebarActivity(thread) ? <CompactThreadRow thread={thread} project={project ? projectLabel : undefined} active={active} settling={pending}
       compactProject={projectHint && project ? `${project.name} · ${projectHint}` : undefined}
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")} /> : <m.div layout="position" layoutDependency={position} transition={MOTION_FAST} className="group relative"
       onMouseEnter={showActions}
@@ -60,7 +60,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
         <span ref={titleRef} data-i18n-preserve className={cn("min-w-0 flex-1 text-[13px]/[18px] [overflow-wrap:anywhere]",
           actionLines === 1 ? "truncate" : "line-clamp-2", active && "font-semibold")}>{showProject && projectHint &&
             <span className="text-secondary">{projectHint} · </span>}{thread.title}</span>
-        {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>↳{running}</span>}
+        {running > 0 && <span className="text-xs text-secondary" aria-label={t("delegationRunningCount", { count: running })}>{thread.activeRun ? `↳${running}` : t("membersExecuting", { count: running })}</span>}
         {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
         <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{held ? <Pause className="size-3.5 text-amber" aria-hidden /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
         {quickActions && <span hidden={!!actionLines} className="shrink-0 [@media(hover:none)]:hidden"><SidebarTime value={thread.updatedAt} /></span>}

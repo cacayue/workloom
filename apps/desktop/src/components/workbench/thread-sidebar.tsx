@@ -16,7 +16,7 @@ import { formatApiFailure } from "@/features/thread/thread-failure";
 import { RenameThreadDialog } from "./rename-thread-dialog";
 import type { SidebarThread } from "./paper-scale";
 import { SidebarUndoNotice, type SidebarUndo } from "./sidebar-undo-notice";
-import { groupPriority, indicators, rowKind } from "./sidebar-status";
+import { groupPriority, indicators, rowKind, sidebarActivity } from "./sidebar-status";
 import { SidebarThreadItem } from "./sidebar-thread-item";
 import type { Project, ThreadSummary } from "@workloom/contracts";
 import { draftHasUserContent, type DraftSession } from "@/features/thread/draft-store";
@@ -146,10 +146,11 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const matches = !query || [row.title, index.projectLabel(row.projectId), context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
-    if (row.settledAt !== null && !row.activeRun) {
+    const activity = sidebarActivity(row);
+    if (row.settledAt !== null && !activity) {
       settled.push(row);
-    } else if (!onlyRunning || row.activeRun) {
-      if (workbench?.sidebarRunningGroup && row.activeRun) working.push(row);
+    } else if (!onlyRunning || activity) {
+      if (workbench?.sidebarRunningGroup && activity) working.push(row);
       else if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
       else unpinnedRows.push(row);
     }
