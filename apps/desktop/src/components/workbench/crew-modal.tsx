@@ -608,7 +608,7 @@ export function CrewModalView({
       </div>
 
       {adjusting ? (
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
+        <footer className="workspace-pane flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
           <Button
             ref={saveAsBtnRef}
             id="crew-save-as-trigger"
@@ -651,7 +651,7 @@ export function CrewModalView({
           </div>
         </footer>
       ) : !value.selectedPresetIds.length ? null : (
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
+        <footer className="workspace-pane flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
           <div className="flex flex-wrap items-center gap-2">
             {value.selectedPresetIds.length > 0 && (
               <Button

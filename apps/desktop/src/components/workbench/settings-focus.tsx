@@ -218,11 +218,11 @@ export function SettingsFocus({
     SETTINGS_NAV_SECTIONS.find((section) => section.id === activeSection) ?? SETTINGS_NAV_SECTIONS[0]!;
 
   return (
-    <ModelPreferences state={providers} saved={saved}><div className="settings-center @container/settings-shell flex min-h-0 flex-1 flex-col bg-canvas text-primary">
+    <ModelPreferences state={providers} saved={saved}><div className="workspace-clear settings-center @container/settings-shell flex min-h-0 flex-1 flex-col bg-canvas text-primary">
       <div className="flex min-h-0 flex-1 flex-col @[640px]/settings-shell:flex-row">
         <nav
           aria-label={t("navAriaLabel")}
-          className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[188px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
+          className="workspace-pane flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[188px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
         >
         <div className="p-3"><div className="mb-4 hidden px-1 pt-2 text-page-title font-semibold @[640px]/settings-shell:block">{t("title")}</div>
           <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 material-recessed field-frame">

@@ -39,9 +39,45 @@
     }
   }
 
-  & .workspace-scrim {
+  & .workspace-scrim, & .workspace-backdrop {
     background: light-dark(color-mix(in srgb, var(--text-primary) 15%, transparent), var(--border-recessed));
     backdrop-filter: blur(5px);
+  }
+
+  /* Blur the workspace once. Nested Base dialogs share that backdrop;
+     their own opaque underlay keeps the parent text out of the reading surface. */
+  & .workspace-dialog {
+    --dialog-glow: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    --dialog-shade: color-mix(in srgb, var(--bg-canvas) 80%, transparent);
+    --dialog-depth: 0 20px 64px var(--workspace-shadow);
+    border-radius: 18px;
+    border-color: light-dark(var(--border-hairline), var(--border-specular));
+    background: linear-gradient(120deg, var(--dialog-shade), var(--dialog-glow) 48%, var(--bg-canvas));
+    box-shadow: var(--workspace-edge), var(--dialog-depth);
+
+    &[data-nested] {
+      background-color: var(--bg-surface);
+      box-shadow: var(--dialog-depth), 0 0 0 100vmax light-dark(color-mix(in srgb, var(--overlay) 48%, transparent), var(--overlay));
+    }
+
+    & .workspace-pane {
+      background: color-mix(in srgb, var(--bg-surface) 44%, transparent);
+    }
+
+    & .workspace-composer {
+      backdrop-filter: none;
+    }
+
+    & :is(input, textarea)::placeholder {
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    & :is(button:not([role="switch"]), input, textarea):disabled {
+      opacity: 1;
+      color: var(--text-muted);
+      background-color: var(--bg-subtle);
+    }
   }
 
   & .workspace-item[aria-current], & .workspace-item-actions {
@@ -156,7 +192,17 @@
   --workspace-warning: color-mix(in srgb, var(--accent-amber) 75%, var(--text-primary));
   --workspace-error: color-mix(in srgb, var(--accent-danger) 75%, var(--text-primary));
 
-  & .workspace-sidebar, & .workspace-composer, & .workspace-popup, & .workspace-float, & .workspace-inline-picker {
+  & .workspace-backdrop {
+    background: color-mix(in srgb, var(--overlay) 78%, transparent);
+  }
+
+  & .workspace-dialog {
+    --dialog-glow: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+    --dialog-shade: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+    background-image: linear-gradient(120deg, var(--border-strong), var(--dialog-glow) 32%, var(--dialog-shade));
+  }
+
+  & .workspace-dialog, & .workspace-sidebar, & .workspace-composer, & .workspace-popup, & .workspace-float, & .workspace-inline-picker {
     --text-secondary: var(--workspace-secondary);
     --text-muted: var(--text-secondary);
     --accent-amber: var(--workspace-warning);

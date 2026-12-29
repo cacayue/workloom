@@ -349,7 +349,7 @@ function ExecutionTeamDialogBody({
   });
   const assistantHeader = renderAssistant && subview !== "list" && !(subview === "crew-editor" && crewEditorTarget.confirmDelete);
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-surface text-primary"
+    <div className="workspace-clear flex min-h-0 flex-1 flex-col bg-surface text-primary"
       onKeyDownCapture={event => {
         if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
         // Focus returns before keyup. A held confirmation must not activate the restored control.
@@ -368,7 +368,7 @@ function ExecutionTeamDialogBody({
           <Button variant="ink" ref={resume} onClick={() => setDiscard(undefined)}>{t("continueEditing")}</Button>
         </div>
       </Dialog>}
-      {!assistantHeader && <header className={subview !== "list" ? "shrink-0 border-b border-hairline px-4 py-2 [@media(max-height:420px)]:py-1" : "shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3"}>
+      {!assistantHeader && <header className={subview !== "list" ? "shrink-0 border-b border-hairline px-4 py-2 [@media(max-height:420px)]:py-1" : "workspace-pane shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3"}>
         <div className="flex items-center justify-between gap-2">
           {subview === "list" ? (
             <div className="min-w-0 flex-1">

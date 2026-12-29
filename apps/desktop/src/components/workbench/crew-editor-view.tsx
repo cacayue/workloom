@@ -300,7 +300,7 @@ export function CrewEditorView({
           )}
         </div>
 
-        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
+        <footer className="workspace-pane flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
           <Button
             ref={cancelDeleteRef}
             id="crew-delete-cancel-btn"
@@ -529,7 +529,7 @@ export function CrewEditorView({
         </section>
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
+      <footer className="workspace-pane flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <output className="text-xs text-secondary">
             {unknown || needsDetail || !catalogConfirmed || missingIds.length || saving ? t("pickerNote")

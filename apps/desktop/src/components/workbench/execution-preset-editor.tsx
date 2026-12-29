@@ -961,7 +961,7 @@ function PresetForm({
         </details>
       </div>
 
-      <footer className={cn("flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3", "[@media(max-height:420px)]:py-1")}>
+      <footer className={cn("workspace-pane flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-3", "[@media(max-height:420px)]:py-1")}>
         <div className="flex flex-wrap items-center gap-2">
           {editingPreset && !unknown &&
             (confirmDelete ? (

@@ -3,7 +3,6 @@ import { i18n } from "@/i18n/start";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { storyTransport, type Scene } from "@/stories/workbench/story-transport";
 import { StoryWorkspace } from "@/stories/workbench/story-workspace";
-import dialogPreview from "./glass-workspace.story.css?inline";
 
 const meta = {
   title: "Design-Only/Glass Workspace",
@@ -12,7 +11,6 @@ const meta = {
   parameters: { layout: "fullscreen", fixture: { workspaceCatalog: true, projectInput: true } },
   args: { path: "/?threadId=refund" },
   beforeEach: ({ parameters, id }) => storyTransport(id, parameters.scene as Scene, parameters.fixture),
-  decorators: [(Story) => <><style>{dialogPreview}</style><Story /></>],
 } satisfies Meta<typeof StoryWorkspace>;
 
 export default meta;
