@@ -203,6 +203,8 @@ Agent 技能及其按需查阅的上游工程资料。
 
 `SourceDOC/` 保存研究笔记、工程架构说明和来源包，不计入源码项目总数。
 
+Agent 交付与协作：[01 人离开两小时，回来该接手什么？](SourceDOC/agent-workflows/01-attention-and-loops.md) · [02 Super-Agent 怎样接住中途改口？](SourceDOC/agent-workflows/02-super-agent.md)
+
 ## 阅读与恢复
 
 项目说明与上游 README 快照保存在 `catalog/`，随主仓库交付。
