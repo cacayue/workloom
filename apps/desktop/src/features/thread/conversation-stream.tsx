@@ -145,6 +145,19 @@ function deriveHistoricalAttemptStatus(attempt: Attempt | undefined): TaskRunSta
   return "stopped";
 }
 
+export function ConversationMessages({ messages, startedAt }: {
+  messages: readonly DisplayMessage[]; startedAt?: string | undefined;
+}) {
+  const { t } = useTranslation("workbench");
+  return messages.map(m => <Fragment key={m.instance + ":" + m.messageId}>
+    {m.streaming && startedAt && <output className="block text-secondary text-sm">
+      {t("progressElapsed")} <WorkingTime compact start={startedAt} />
+    </output>}
+    {(!m.streaming || m.text) && <div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>}
+    {m.role === "assistant" && !m.streaming && <MessageActions markdown={m.text} />}
+  </Fragment>);
+}
+
 export function ServerConversation(props: ConversationProps) {
   const { snapshot, pendingMessage, error } = props;
   if (snapshot) return <ConversationStream {...props} snapshot={snapshot} />;
@@ -250,9 +263,7 @@ function ConversationStream({ allowHistoryImport = true, providers, notices, liv
         {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message === "Local history unavailable" ? t("archiveGap") : entry.message })}
       </Banner>
     ))}
-    {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>
-      {m.role === "assistant" && <MessageActions markdown={m.text} />}
-    </Fragment>)}
+    <ConversationMessages messages={groups.withoutRun} />
     {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn} team={delegations.get(turn.run.id)}
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}

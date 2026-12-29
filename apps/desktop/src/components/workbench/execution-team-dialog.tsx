@@ -341,6 +341,7 @@ function ExecutionTeamDialogBody({
   useExitPart("back", () => leave(true));
 
   const { renderAssistant, completed } = useConfigurationAssistant({
+    providers,
     configure, activeProjectId, presetSummaries, crews, availableSkills, currentSelection, skillCwd,
     sourceThreads: nested || subview === "crew-editor" || subview === "crew-save-as" ? sourceThreads : undefined,
     title: subviewTitle, exit: () => leave(), listing: subview === "list",

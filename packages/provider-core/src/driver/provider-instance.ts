@@ -29,7 +29,7 @@ export interface ProviderInstance {
   readonly login?: (input: ProviderLogin) => Promise<ProviderLoginState>;
   readonly workspaceSkills?: (cwd: string) => Promise<ServerProvider["skills"]>;
   readonly generateThreadTitle?: (selection: ModelSelection, prompt: string, signal: AbortSignal) => Promise<string>;
-  readonly generateConfiguration?: (selection: ModelSelection, prompt: string, signal: AbortSignal) => Promise<string>;
+  readonly generateConfiguration?: (selection: ModelSelection, prompt: string, signal: AbortSignal, onDelta?: (text: string) => void) => Promise<string>;
   readonly executeCommand?: (cwd: string, name: string, signal: AbortSignal) => Promise<string>;
   readonly adapter: ProviderAdapter;
 }

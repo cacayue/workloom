@@ -1,13 +1,16 @@
 import { useExitPart } from "./configuration-exit";
 import { useTranslation } from "react-i18next";
-import type { ModelSelection, PresetSkillRef } from "@workloom/contracts";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Sparkles } from "lucide-react";
+import type { ModelSelection, PresetSkillRef, ServerProvider } from "@workloom/contracts";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { JSONContent } from "@tiptap/core";
-import { TiptapComposer, type ComposerFocusHandle } from "@/features/thread/tiptap-composer";
+import { UnifiedComposer } from "@/features/thread/composer";
+import { QueueTray } from "@/features/thread/queue-tray";
+import type { ComposerFocusHandle } from "@/features/thread/tiptap-composer";
 import { composerChips } from "@/features/thread/composer-ergonomics";
-import { renderMessage } from "@/features/thread/message-markdown";
+import { ConversationMessages } from "@/features/thread/conversation-stream";
+import type { DisplayMessage } from "@/features/thread/message-markdown";
 import type { ComposerCrewMentionCandidate, ComposerPresetMentionCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
 
 type Fields = { name: string; description: string; prompt?: string; skills?: readonly PresetSkillRef[]; selectedIds?: readonly string[] };
@@ -33,28 +36,43 @@ function reconcile(labels: Record<keyof Fields, string>, current: Fields, expect
   return { patch, changed, kept };
 }
 
+type Message = { prompt: string; chipDoc: JSONContent | undefined };
+type Queued = Message & { id: string; sourceKind: "user" };
+
 export function useAssistantDraft(initial = "") {
+  const [queue, setQueue] = useState<Queued[]>([]);
+  const [editing, revise] = useState<Queued>();
+  const [paused, pause] = useState(false);
+  const [retry, retain] = useState<Message>();
+  const [model, selectModel] = useState<ModelSelection>();
   const [input, edit] = useState(initial);
   const [doc, setDoc] = useState<JSONContent>();
   const [undo, remember] = useState<{ before: Patch; after: Fields }>();
   const [choices, choose] = useState<string[]>([]);
   const [removal, confirmRemoval] = useState<{ ids: readonly string[]; expected: readonly string[] }>();
   function reset() {
+    setQueue([]);
+    revise(undefined);
+    pause(false);
+    retain(undefined);
+    selectModel(undefined);
     edit("");
     setDoc(undefined);
     remember(undefined);
     choose([]);
     confirmRemoval(undefined);
   }
-  return { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval, reset };
+  return { queue, setQueue, editing, revise, paused, pause, retry, retain, model, selectModel, input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval, reset };
 }
 
-export function ConfigurationAssistant({ source, suspended, requestScope, session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+export function ConfigurationAssistant({ source, providers = [], selection, suspended, requestScope, session, children, embedded, title, initial, expanded, draft, write, ask, presets, crews, skills, exit, history, record }: {
+  providers?: readonly ServerProvider[];
+  selection?: ModelSelection | undefined;
   suspended?: boolean;
   requestScope?: string;
   session?: ReturnType<typeof useAssistantDraft> | undefined;
   source?: ReactNode; embedded?: boolean; children: ReactNode; title: string; initial: string; expanded: boolean; draft: Fields;
-  write: (patch: Patch) => void; ask: (message: string, snapshot: Fields, signal: AbortSignal, references: Reference[]) => Promise<Reply>;
+  write: (patch: Patch) => void; ask: (message: string, snapshot: Fields, signal: AbortSignal, references: Reference[], preview: (text: string) => void, selectedModel: ModelSelection | undefined) => Promise<Reply>;
   presets: ComposerPresetMentionCandidate[]; crews: ComposerCrewMentionCandidate[]; skills: readonly ComposerSkillCandidate[];
   exit: () => void; history: Turn[]; record: (turn: Turn) => void;
 }) {
@@ -67,24 +85,45 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
   }
   const local = useAssistantDraft(initial);
   const { input, edit, doc, setDoc, undo, remember, choices, choose, removal, confirmRemoval } = session ?? local;
+  const { queue, setQueue, editing, revise, paused, pause, retry, retain, model, selectModel } = session ?? local;
+  const [modelOpen, showModel] = useState(false);
   const crew = draft.selectedIds !== undefined;
   const [open, show] = useState(() => expanded && (!crew || window.matchMedia("(min-width: 1024px)").matches));
-  const [pending, wait] = useState("");
-  useExitPart("assistant", { dirty: Boolean(input || pending || history.length), pending: Boolean(pending) });
+  const [pending, wait] = useState<{ message: string; start: string; text: string }>();
+  const messages: DisplayMessage[] = [];
+  function append(request: string, answer: string, streaming = false) {
+    const instance = "configuration";
+    const id = messages.length;
+    if (request) messages.push({ instance, messageId: "q" + id, role: "user", text: request });
+    messages.push({ instance, messageId: "a" + id, role: "assistant", text: answer, streaming });
+  }
+  for (const turn of history) append(turn.request, turn.answer);
+  if (pending) append(pending.message, pending.text, true);
+  useExitPart("assistant", { dirty: Boolean(input || pending || history.length || queue.length || retry), pending: Boolean(pending) });
   const [failure, fail] = useState("");
   const box = useRef<ComposerFocusHandle>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const follow = useRef(true);
   const log = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
   const latest = useRef(draft);
   useLayoutEffect(() => { latest.current = draft; });
-  useLayoutEffect(() => () => active.current?.abort(), [requestScope]);
+  useLayoutEffect(() => () => {
+    if (active.current) {
+      active.current.abort();
+      active.current = null;
+      pause(true);
+      wait(undefined);
+    }
+  }, [requestScope, pause]);
   useEffect(() => {
     if (!open) return;
     const id = requestAnimationFrame(() => box.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open]);
-  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [history, open, pending, failure]);
+  useLayoutEffect(() => {
+    if (log.current && follow.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [history, open, pending, failure]);
   function close() {
     show(false);
     button.current?.focus();
@@ -93,7 +132,10 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
     if (!message.trim() || active.current) return;
     const controller = new AbortController();
     active.current = controller;
-    wait(message);
+    follow.current = true;
+    retain({ prompt: message, chipDoc: messageDoc });
+    pause(false);
+    wait({ message, start: new Date().toISOString(), text: "" });
     fail("");
     choose([]);
     confirmRemoval(undefined);
@@ -105,10 +147,11 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
             typeof value !== "string" || typeof label !== "string") throw new Error(t("assistStale"));
         references.push({ kind, id: value, ...(chip.skillPath && { skillPath: chip.skillPath }), token: (kind === "skill" ? "$" : "@") + label });
       }
-      const result = await ask(message, draft, controller.signal, references);
+      const result = await ask(message, draft, controller.signal, references, text => {
+        if (!controller.signal.aborted) wait(prev => prev && { ...prev, text });
+      }, model ?? selection);
       if (controller.signal.aborted) return;
-      edit("");
-      setDoc(undefined);
+      retain(undefined);
       const { patch, changed, kept } = reconcile(labels, latest.current, draft, result.patch ?? {});
       if (changed.length) {
         const before = Object.fromEntries(Object.keys(patch).map(key => [key, draft[key as keyof Fields]]));
@@ -124,17 +167,53 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
     } catch (error) {
       if (!controller.signal.aborted) {
         fail(error instanceof Error ? error.message : t("assistFailed"));
-        edit(message);
+        pause(true);
       }
     } finally {
       if (active.current === controller) {
         active.current = null;
-        wait("");
+        wait(undefined);
       }
     }
   }
+  const dispatch = useEffectEvent((head: Queued) => {
+    if (active.current) return;
+    setQueue(items => items.filter(item => item.id !== head.id));
+    void send(head.prompt, head.chipDoc);
+  });
   useEffect(() => {
-    if (suspended) return;
+    if (!pending && !paused && !editing && !suspended && !choices.length && !removal && queue[0]) dispatch(queue[0]);
+  }, [pending, paused, editing, suspended, choices, removal, queue]);
+
+  function submit({ prompt, chipDoc }: Message) {
+    if (!prompt.trim()) return;
+    if (editing) {
+      setQueue(items => items.map(item => item.id === editing.id ? { ...item, prompt, chipDoc } : item));
+      revise(undefined);
+      return;
+    }
+    edit("");
+    setDoc(undefined);
+    if (pending || (queue.length && !choices.length && !removal)) {
+      const item: Queued = { id: crypto.randomUUID(), sourceKind: "user", prompt, chipDoc };
+      setQueue(items => [...items, item]);
+    } else void send(prompt, chipDoc);
+  }
+  const value = editing?.prompt ?? input;
+  const tray = queue.length ? <QueueTray className="max-h-[30vh] overflow-y-auto" items={queue} canSteer={false}
+    queueState={paused ? "paused" : "active"} queuePauseReason={paused ? "user_stop" : null}
+    editingInputId={editing?.id} onCancelEdit={() => revise(undefined)}
+    onResumeQueue={() => pause(false)}
+    onEdit={id => { revise(queue.find(item => item.id === id)); box.current?.focus(); }}
+    onCancel={id => setQueue(items => items.filter(item => item.id !== id))}
+    onReorder={(id, index) => {
+      const next = [...queue];
+      const [item] = next.splice(next.findIndex(entry => entry.id === id), 1);
+      if (item) next.splice(index, 0, item);
+      setQueue(next);
+    }} /> : null;
+  useEffect(() => {
+    if (suspended || modelOpen) return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.isComposing || event.keyCode === 229 || (embedded && !open)) return;
@@ -149,7 +228,7 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
     }
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
-  }, [open, exit, embedded, suspended]);
+  }, [open, exit, embedded, suspended, modelOpen]);
   return <div data-configuration={embedded || undefined} className={embedded ? "flex min-h-0 flex-1 flex-col text-sm" : "grid h-dvh place-items-center bg-subtle p-2 text-sm text-primary"}>
     <section className={embedded ? "flex min-h-0 flex-1 flex-col" : "flex h-full max-h-[760px] w-full min-w-0 max-w-[1100px] flex-col overflow-hidden rounded-xl border border-hairline bg-surface"}>
       <header className="flex flex-wrap items-center justify-between gap-1 border-b border-hairline px-3 py-3 sm:px-5">
@@ -162,20 +241,20 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
       <div className="flex min-h-0 flex-1">
         <div className={open ? crew ? "hidden min-w-0 flex-1 flex-col lg:flex" : "hidden min-w-0 flex-1 flex-col md:flex" : "flex min-w-0 flex-1 flex-col"}>{!crew && source}{children}</div>
         {open && <aside aria-label={t("assistTitle")} className={crew ? "workspace-pane flex min-h-0 w-full flex-col border-hairline bg-canvas lg:w-[350px] lg:border-l" : "workspace-pane flex min-h-0 w-full flex-col border-hairline md:w-2/5 md:border-l"}>
-          <div ref={log} className="flex-1 space-y-4 overflow-y-auto p-5 leading-relaxed wrap-anywhere" aria-live="polite">
+          <div ref={log} onScroll={({ currentTarget: el }) => {
+            follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+          }} className="flex-1 space-y-4 overflow-y-auto p-5 leading-relaxed wrap-anywhere" aria-live="polite">
             <h2 className="flex items-center gap-2 font-medium"><Sparkles className="size-4 text-accent" />{t("assistTitle")}</h2>
             {!history.length && !pending && <p className="text-secondary">{t("assistIntro")}</p>}
-            {history.map((turn, i) => <div key={i} className="space-y-3">
-              {turn.request && renderMessage({ instance: "configuration", messageId: "q" + i, role: "user", text: turn.request })}
-              {renderMessage({ instance: "configuration", messageId: "a" + i, role: "assistant", text: turn.answer })}
-            </div>)}
-            {pending ? <><p>{pending}</p><Button size="sm" variant="outline" onClick={() => {
+            <ConversationMessages messages={messages} startedAt={pending?.start} />
+            {pending ? <><Button size="sm" variant="outline" onClick={() => {
               active.current?.abort();
               active.current = null;
-              edit(pending);
-              wait("");
+              pause(true);
+              wait(undefined);
             }}>{t("assistStop")}</Button></> : <>
               {failure && <p role="alert">{failure} {t("assistKept")}</p>}
+              {retry && <Button size="sm" variant="outline" onClick={() => void send(retry.prompt, retry.chipDoc)}>{t("assistRetry")} · {retry.prompt.slice(0, 42)}</Button>}
               {choices.map(choice => <Button key={choice} size="sm" variant="outline" onClick={() => void send(choice)}>{choice}</Button>)}
               {removal && <Button size="sm" variant="danger" onClick={() => {
                 confirmRemoval(undefined);
@@ -198,20 +277,26 @@ export function ConfigurationAssistant({ source, suspended, requestScope, sessio
             </>}
           </div>
           <div className="relative m-4">
-            <TiptapComposer referenceOnly inputId="configuration-input" editorRef={box}
-              value={pending ? "" : input} chipDoc={pending ? undefined : doc}
-              placeholder={t("assistPlaceholder")} disabled={!!pending}
-              fileState={{ status: "ready", items: [] }} commands={[]} skills={skills}
-              presetMentions={presets} crewMentions={crews}
-              onChange={(text, chips) => { edit(text); setDoc(chips); }}
-              onSubmit={({ prompt, chipDoc }) => void send(prompt, chipDoc)}
-              footerLeft={<>
-                <Button disabled={!!pending} size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("@")}>{t("assistReference")}</Button>
-                <Button disabled={!!pending} size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("$")}>$ Skill</Button>
+            <UnifiedComposer editor={{
+              referenceOnly: true, inputId: "configuration-input", editorRef: box,
+              value, chipDoc: editing ? editing.chipDoc : doc, queueTray: tray,
+              placeholder: t("assistPlaceholder"), disabled: false,
+              fileState: { status: "ready", items: [] }, commands: [], skills,
+              presetMentions: presets, crewMentions: crews,
+              onChange: (text, chips) => {
+                if (editing) revise({ ...editing, prompt: text, chipDoc: chips });
+                else { edit(text); setDoc(chips); }
+              },
+              onSubmit: ({ prompt, chipDoc }) => submit({ prompt, chipDoc }),
+            }} picker={{
+              providers, selection: model ?? selection, open: modelOpen, setOpen: showModel,
+              onChange: selectModel, disabled: Boolean(pending || queue.length), loading: false,
+              capabilities: { preference: "queue", restore: option => option },
+            }} primary={{ mode: !value.trim() ? "blocked" : editing ? "edit_save" : pending || (queue.length && !choices.length && !removal) ? "queue" : "send" }}
+              inputFeedback={<>
+                <Button size="sm" variant="ghost" aria-label={t("assistReference")} onClick={() => box.current?.insertTrigger?.("@")}>@</Button>
+                <Button size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("$")}>$ Skill</Button>
               </>}
-              primaryAction={submit => <Button variant="primary" size={failure ? "sm" : "iconSm"}
-                aria-label={failure ? t("assistRetry") : t("assistSend")} disabled={!!pending || !input.trim()}
-                onClick={() => submit()}>{failure ? t("assistRetry") : <ArrowUp className="size-4"/>}</Button>}
             />
           </div>
         </aside>}

@@ -1,4 +1,4 @@
-import { oc } from "@orpc/contract";
+import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 import { modelSelectionSchema, type ModelSelection } from "../provider/model-selection.ts";
 import { errorEnvelopeSchema } from "../shared/error.ts";
@@ -229,9 +229,15 @@ export const configurationReplySchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export const configurationEventSchema = z.union([
+  z.strictObject({ kind: z.literal("preview"), text: z.string() }),
+  z.strictObject({ kind: z.literal("failed"), message: nonBlank }),
+  configurationReplySchema,
+]);
+
 export const presetsContract = {
   configure: procedure.route({ method: "POST", path: "/api/presets/configure" })
-    .input(z.object({ body: configurationRequestSchema })).output(configurationReplySchema),
+    .input(z.object({ body: configurationRequestSchema })).output(eventIterator(configurationEventSchema)),
   getCatalog: procedure.route({ method: "GET", path: "/api/presets/catalog" })
     .input(z.object({ query: scopeQuery })).output(presetCatalogSnapshotSchema),
   listPresets: procedure.route({ method: "GET", path: "/api/presets" })

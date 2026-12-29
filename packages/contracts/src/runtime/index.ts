@@ -140,6 +140,7 @@ export {
   executionMentionRefSchema,
   executionMentionsSchema,
   executionMentionMarkerEntrySchema,
+  configurationEventSchema,
   configurationReplySchema,
   type ConfigurationRequest,
   presetsContract,

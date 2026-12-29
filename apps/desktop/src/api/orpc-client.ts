@@ -104,6 +104,8 @@ export const api: ContractRouterClient<typeof contract, RequestContext> = create
   url: () => window.location.origin,
   headers: localHeaders,
   fetch: async (request, init, options, path) => {
+    // Keep the SSE response readable by OpenAPILink; the consumer validates each event.
+    if (path.join(".") === "presets.configure") return fetch(request, init);
     const { data, response } = await requestBody(request, init, options.context);
     const schema = procedures.get(path.join("."))?.["~orpc"].outputSchema;
     const parsed = await schema?.["~standard"].validate(data);
