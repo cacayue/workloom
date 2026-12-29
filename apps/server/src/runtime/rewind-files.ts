@@ -1,10 +1,9 @@
 import type { ThreadToolCall } from "@workloom/contracts";
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { execFile } from "node:child_process";
-import { lstat, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { promisify } from "node:util";
-import { resolve } from "node:path";
+import { constants } from "node:fs";
+import { lstat, open, realpath, unlink, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { baseGitEnv } from "./git-env.ts";
 import { git, range } from "./git-diff-summary.ts";
 
@@ -23,44 +22,77 @@ export async function rewindFiles(root: string, threadId: string, ids: string[],
   // A checkout checkpoint also captures edits made outside Codex. Native file
   // records stay transient; never archive their paths or diff text in SQLite.
   const calls = await edits();
+  const entries: Entry[] = [];
+  let bytes = 0;
   for (const file of files) {
     const matching = calls.filter(call => call.detail?.files?.some(entry => resolve(root, entry.path) === resolve(root, file)));
     if (!matching.length) return;
     const patch = await git(root, [...diff, "--unified=0", before, after, "--", file]);
     if (!matchesEdits(patch, matching)) return;
+    const path = resolve(root, file);
+    const blob = async (ref: string) => (await promisify(execFile)("git",
+      ["-C", root, "cat-file", "blob", ref + ":" + file],
+      { env: baseGitEnv(process.env), encoding: "buffer", timeout: 10000, maxBuffer: 32 * 1024 * 1024 })).stdout;
+    const original = patch.includes("\nnew file mode ") ? null : await blob(before);
+    const current = patch.includes("\ndeleted file mode ") ? null : await blob(after);
+    bytes += (original?.length ?? 0) + (current?.length ?? 0);
+    if (bytes > 32 * 1024 * 1024) return;
+    entries.push({ path, original, current, executable: /^index .* 100755$/m.test(patch) });
   }
   const unchanged = async () => {
-    // Compare against the captured tree, not the user's index: newly created files
-    // may still be untracked. Never stage anything in the real checkout.
-    const temp = await mkdtemp(resolve(tmpdir(), "workloom-rewind-"));
-    try {
-      const env = { ...baseGitEnv(process.env), GIT_INDEX_FILE: resolve(temp, "index"), GIT_LITERAL_PATHSPECS: "1" };
-      const run = (args: string[]) => promisify(execFile)("git",
-        ["-C", root, "-c", "core.fileMode=true", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
-        { env, timeout: 10000 });
-      await run(["read-tree", after]);
-      if ((await run([...diff, "--name-only", after, "--", ...files])).stdout) return false;
-    } finally {
-      await rm(temp, { recursive: true, force: true });
-    }
-    // A deleted file may have been recreated outside the index.
-    const absent = (await git(root, [...diff, "--name-only", "--diff-filter=D", "-z", before, after])).split("\0").filter(Boolean);
-    for (const path of absent) {
-      if (await lstat(resolve(root, path)).catch(error => {
-        if (error.code !== "ENOENT") throw error;
-        return null;
-      })) return false;
-    }
+    for (const entry of entries) if (!await checkOrRestore(entry, false)) return false;
     return true;
   };
-  const patch = await git(root, [...diff, "--binary", "--full-index", after, before]);
-  const apply = (check: boolean) => new Promise<boolean>(done => {
-    const child = execFile("git", ["-C", root, "apply", "--binary", "--whitespace=nowarn", ...(check ? ["--check"] : []), "-"],
-      { env: baseGitEnv(process.env), timeout: 10000 }, error => done(!error));
-    child.stdin?.on("error", () => done(false)).end(patch);
-  });
-  return { files, conflict: !await unchanged() || !await apply(true),
-    restore: async () => await unchanged() && await apply(false) };
+  return { files, conflict: !await unchanged(), restore: async () => {
+    if (!await unchanged()) return false;
+    for (const entry of entries) if (!await checkOrRestore(entry, true)) return false;
+    return true;
+  } };
+}
+
+interface Entry {
+  path: string;
+  original: Buffer | null;
+  current: Buffer | null;
+  executable: boolean;
+}
+
+// Git apply recreates files under the process umask. Keep the existing inode
+// (including owner, ACLs and permissions); never follow links or write aliases.
+async function checkOrRestore({ path, original, current, executable }: Entry, write: boolean) {
+  if (await realpath(dirname(path)) !== dirname(path)) return false;
+  if (!current) {
+    const present = await lstat(path).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (present || !original) return false;
+    if (write) await writeFile(path, original, { flag: "wx", mode: 0o600 });
+    return true;
+  }
+  if (!(await lstat(path)).isFile()) return false;
+  const flags = write && original ? constants.O_RDWR : constants.O_RDONLY;
+  const file = await open(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size !== current.length ||
+      Boolean(stat.mode & 0o100) !== executable || (stat.mode & 0o7000) ||
+      !(await file.readFile()).equals(current)) return false;
+    if (!write) return true;
+    const live = await lstat(path);
+    if (live.ino !== stat.ino || live.dev !== stat.dev || live.ctimeMs !== stat.ctimeMs) return false;
+    if (!original) await unlink(path);
+    else {
+      let offset = 0;
+      while (offset < original.length) {
+        const { bytesWritten } = await file.write(original, offset, original.length - offset, offset);
+        if (!bytesWritten) return false;
+        offset += bytesWritten;
+      }
+      await file.truncate(original.length);
+    }
+    return true;
+  } finally { await file.close(); }
 }
 
 // Compare absolute old/new line positions as well as content. A matching pair
