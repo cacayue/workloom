@@ -146,7 +146,7 @@ export function ComposerPrimaryAction({
           icon: <Square className="size-3 fill-current" aria-hidden="true" />,
         };
       case "queued":
-        return { label: t("phasePreparing"), tooltip: t("phasePreparing"), variant: "ghost" as const, icon: <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> };
+        return { label: t("queued"), tooltip: t("queued"), variant: "ghost" as const, icon: <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> };
       case "stop_cooldown":
         return {
           label: stopping ? t("stopping") : t("stopCooldown"),

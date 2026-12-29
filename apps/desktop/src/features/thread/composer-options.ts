@@ -1,3 +1,5 @@
+import { resolveDelegationDisplayState } from "@/lib/delegation-format";
+import type { DelegationSummary, DelegationResultMeta } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { getProviderSnapshotUnavailableReason, executionTargetKey, isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ServerProviderModel, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
 import { restoreModelOptions } from "./draft-store";
@@ -11,9 +13,24 @@ export function findReasoningDescriptor(
   );
 }
 
-export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecutionContext | undefined, steerUnavailableReason: string) {
+export function boundMember(tasks: readonly DelegationSummary[], binding: DelegationResultMeta) {
+  return tasks.find(task => task.id === binding.delegationId && task.boundRunId === binding.boundRunId &&
+    task.boundAttemptId === binding.boundAttemptId);
+}
+
+export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecutionContext | undefined,
+  t: TFunction<"workbench">, tasks: readonly DelegationSummary[] = []) {
+  const steerUnavailableReason = t("queueSteerUnavailable");
   return queued.map(item => ({
     ...item,
+    ...(item.sourceKind === "delegation_result" && {
+      promptFragments: undefined,
+      prompt: item.delegationResults.map(binding => {
+        const task = boundMember(tasks, binding);
+        if (!task) return t("reviewNotice");
+        return [resolveDelegationDisplayState(task, t, "task", [], false).label, task.title || task.role || t("queueMember")].join(" · ");
+      }).join(" / "),
+    }),
     needsModel: item.sourceKind === "user" && !item.selection,
     attachmentCount: item.attachments.length,
     ...(item.references?.length || item.executionMentions?.length || isMaintenanceCommand(item.prompt) || !item.selection || !ctx || executionTargetKey(item.selection) !== executionTargetKey(ctx.selection)

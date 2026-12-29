@@ -142,6 +142,8 @@ export function QueueTray({
     onExpandedChange?.(next);
   };
 
+  const notices = items.filter(item => item.sourceKind === "delegation_result").length;
+  const users = items.filter(item => item.sourceKind === "user").length;
   const collapsible = items.length > collapseLimit;
   const editingIndex = editingInputId ? items.findIndex(item => item.id === editingInputId && canReviseQueued(item)) : -1;
   const effectiveExpanded = isExpanded || editingIndex >= collapseLimit;
@@ -242,8 +244,10 @@ export function QueueTray({
         <div className="flex items-center justify-between gap-2 border-b border-hairline bg-elevated px-2.5 py-1 text-[11px] text-secondary">
           <div className="flex items-center gap-1.5">
             <StatusDot tone="sage" />
-            <span>{t("queueTitle")}</span>
-            <span className="font-mono-code tabular-nums text-muted">{items.length}</span>
+            {notices > 0 && users + notices === items.length ? <>
+              {users > 0 && <span>{t("queueUserCount", { count: users })}</span>}
+              <span>{t("queueMemberCount", { count: notices })}</span>
+            </> : <><span>{t("queueTitle")}</span><span className="font-mono-code tabular-nums text-muted">{items.length}</span></>}
           </div>
         </div>
       )}
@@ -308,7 +312,7 @@ export function QueueTray({
                     #{index + (retained ? 2 : 1)}
                   </span>
                   {item.sourceKind === "delegation_result" && (
-                    <Badge tone="neutral">{t("queueResultBadge")}</Badge>
+                    <Badge tone="neutral"><span title={t("queueResultBadge")}>{t("queueMember")}</span></Badge>
                   )}
                   {item.sourceKind === "continuation" && (
                     <Badge tone="amber">{t("queueContinuationBadge")}</Badge>
@@ -348,7 +352,7 @@ export function QueueTray({
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
                   {renderDetails?.(item.id)}
                   {(onEdit || onReorder || onCancel || onPromoteToSteer) && <>
-                  {canRevise && <>
+                  {canRevise && (onEdit || onPromoteToSteer) && <>
                     <ActionIconButton
                       label={t("queueSendNow")}
                       tooltip={item.steerDisabledReason ?? steerTooltip}

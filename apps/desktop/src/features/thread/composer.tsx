@@ -588,7 +588,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
       } : null}>
       {!primaryControl && runControl?.mode === "stop" && (
         <div className="mb-2 flex items-center gap-2 text-xs text-secondary">
-          {t(runControl.cancelHeld ? "phasePreparing" : "running")}
+          {t(runControl.cancelHeld ? "phaseHeld" : "running")}
           <RunningDraftStop control={runControl} />
         </div>
       )}
