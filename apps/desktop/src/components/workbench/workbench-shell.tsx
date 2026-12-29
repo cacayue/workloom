@@ -390,7 +390,7 @@ export function WorkbenchShell() {
   }, [openGeneral]);
 
   const { projectId } = binding;
-  const running = index.rows.some(row => row.activeRun?.status === "running");
+  const running = index.rows.some(row => row.activeRun?.status === "running" || (row.activeDelegationCount ?? 0) > 0);
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
   return (
     <div onClickCapture={event => {
