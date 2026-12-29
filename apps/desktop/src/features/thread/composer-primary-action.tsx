@@ -33,6 +33,7 @@ export interface ComposerPrimaryActionProps {
   pausedQueueAppend?: boolean;
   /** When true, `queue` mode tooltip advertises modifier inversion to Steer. */
   canSteer?: boolean;
+  alternateHeld?: boolean;
   /** In `stop_cooldown` mode, true shows spinning LoaderCircle; false shows post-stop 500ms cooldown. */
   stopping?: boolean;
   /** Shows a spinner while submitting `send`, `steer`, `queue`, `resume`, or `edit_save`. */
@@ -106,6 +107,7 @@ export function ComposerPrimaryAction({
   motionSuppressed: override,
   pausedQueueAppend = false,
   canSteer = false,
+  alternateHeld = false,
   stopping = true,
   submitting = false,
   manualResume = false,
@@ -159,7 +161,7 @@ export function ComposerPrimaryAction({
       case "steer":
         return {
           label: t("steer"),
-          tooltip: t("steerHint", { mod }),
+          tooltip: alternateHeld ? t("steer") : t("steerHint", { mod }),
           variant: "ink" as const,
           icon: submitting ? (
             <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -170,7 +172,7 @@ export function ComposerPrimaryAction({
       case "queue":
         return {
           label: t("queueAction"),
-          tooltip: canSteer ? t("queueHintSteerable", { mod }) : t("queueHint"),
+          tooltip: canSteer && alternateHeld ? t("queueAction") : canSteer ? t("queueHintSteerable", { mod }) : t("queueHint"),
           variant: "ink" as const,
           icon: submitting ? (
             <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -247,7 +249,8 @@ export function ComposerPrimaryAction({
 
   return (
     <Tooltip content={meta.tooltip} side="top">
-      {disabled ? <span className="inline-flex">{button}</span> : button}
+      {/* Keep the hover target mounted when the run-specific button key changes. */}
+      <span className="inline-flex">{button}</span>
     </Tooltip>
   );
 }
