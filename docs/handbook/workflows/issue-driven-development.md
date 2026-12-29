@@ -52,7 +52,8 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 
 ### 按 PR 目标选择质量门禁
 
-- 同仓切片回里程碑，且远端没有检查时，`pnpm delivery pr status` 和 `pr watch` 报 `LOCAL_VERIFY_REQUIRED`，不轮询空检查。草稿、冲突、待审和失败、未知检查仍阻断。旧 PR 留有失败的 Check 时，先单独处置失败。
+- 主工作树不在里程碑分支时，切片的 `delivery push` 和 `delivery pr create/status/watch/merge` 必须传 `--base milestone/<id>`。目标须匹配切片 Issue 绑定的本地工作项；比较差量使用 `origin/milestone/<id>`。主工作树已在里程碑分支时，仍锁定该里程碑，不能通过参数改目标。
+- 同仓切片回里程碑一律采用本地合并树验证。远端没有检查或旧 Check 已通过时，`pr status` 和 `pr watch` 报 `LOCAL_VERIFY_REQUIRED`，不等待本地验证。草稿、冲突、待审及失败、未知检查仍阻断。旧 Check 失败时先单独处置。
 - 获权后运行 `pnpm delivery pr merge --exec`。本地模式要求 Linux、Bubblewrap、Git 2.38+、Node 24 和 pnpm。脚本在临时工作树冻结安装并运行 `pnpm run verify`，不向候选传递宿主凭据。无 `--exec` 或带 `--dry-run` 只读。
 - 写入前重读条件和两端提交，锁定来源。合入后读回父提交与树。目标可能在写入期间移动；如读回不符，报告已合入的提交并停止，不重试或回滚。
 - 指向 `dev` 或 `main` 的 PR 及这两条分支的推送仍由 GitHub Check 执行同一入口。缺失或失败不能本地替代。恢复旧策略时，同批恢复里程碑 PR 的 Check 触发和交付判定。

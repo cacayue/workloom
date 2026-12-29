@@ -15,16 +15,28 @@ import { parseWorkItemMarkdown } from './pm/markdown.mts'
 export { evaluatePrMergeReadiness, hasUnresolvedReviews, normalizeCheckStatus, summarizeChecksStatus } from './lib/delivery-pr.mts'
 export { planSyncMainActions } from './lib/delivery-git.mts'
 
-function resolveLocalClosePolicy(root: string, issue: number): 'auto-on-merge' | 'human-verify' | undefined {
-  for (const file of markdownFiles(root, 'docs/work')) {
-    const item = parseWorkItemMarkdown(readFileSync(resolve(root, file), 'utf8'), file)
-    const refIssue = /\/issues\/(\d+)\/?$/.exec(item.ref ?? '')?.[1]
-    if (refIssue && Number(refIssue) === issue) {
-      if (/^A\d+$/i.test(item.milestone)) return 'human-verify'
-      return item.status === 'done' && !doneErrors(item).length ? 'auto-on-merge' : 'human-verify'
-    }
+function findLocalWorkItem(root: string, issue: number) {
+  const matches = markdownFiles(root, 'docs/work')
+    .map(file => parseWorkItemMarkdown(readFileSync(resolve(root, file), 'utf8'), file))
+    .filter(item => Number(/\/issues\/(\d+)\/?$/.exec(item.ref ?? '')?.[1]) === issue)
+  if (matches.length > 1) fail('WORK_ITEM_AMBIGUOUS: #' + issue)
+  return matches[0]
+}
+
+function deliveryTarget(branch: string, primary: string, requested: string | undefined) {
+  const { issue } = classifyBranch(branch)
+  if (!issue || classifyBranch(primary).role === 'milestone') {
+    const base = lockedBase(branch, primary)
+    if (requested !== undefined && requested !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
+    return { milestone: primary, base, baseRef: base }
   }
-  return undefined
+  if (!requested) fail('NO_ACTIVE_MILESTONE: 指定 --base')
+  const item = findLocalWorkItem(process.cwd(), issue)
+  if (!item) fail('WORK_ITEM_REQUIRED: #' + issue)
+  const milestone = 'milestone/' + item.milestone.toLowerCase()
+  const base = lockedBase(branch, milestone)
+  if (requested !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
+  return { milestone, base, baseRef: 'origin/' + base }
 }
 
 export function inferSliceTypeFromIssue(labels: (string | { name: string })[]) {
@@ -92,7 +104,7 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
   if (extra.length || (verb !== 'pr' && sub) || (number && !/^[1-9]\d*$/.test(number)))
     fail('无效参数', 2)
   const commands: Record<string, string[]> = {
-    start: ['issue', 'slug', 'type', 'base', 'exec'], push: ['skip-check', 'allow-milestone'], sync: ['cleanup'],
+    start: ['issue', 'slug', 'type', 'base', 'exec'], push: ['base', 'skip-check', 'allow-milestone'], sync: ['cleanup'],
     'pr create': ['exec', 'draft', 'base'], 'pr status': ['base'],
     'pr watch': ['base', 'interval', 'timeout'], 'pr merge': ['base', 'exec'],
   }
@@ -102,14 +114,11 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
     fail('无效命令或选项', 2)
   const trees = worktrees(),
     root = trees[0]!.worktree!,
-    milestone = trees[0]!.branch!
-  const ctx = collectFlowContext(),
-    branch = ctx.branch!,
-    head = git('rev-parse', 'HEAD'),
-    dry = v['dry-run']
+    primary = trees[0]!.branch ?? ''
+  const dry = v['dry-run']
   if (verb === 'start') {
     if (dirty(root)) fail('DIRTY_MAIN: git status')
-    const base = v.base ?? milestone
+    const base = v.base ?? primary
     if (!v.base && classifyBranch(base).role !== 'milestone')
       fail('NO_ACTIVE_MILESTONE: 指定 --base')
     git('check-ref-format', '--branch', base)
@@ -128,9 +137,9 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
     const plan = resolveBranchPlan({ ...v, type, branches: local })
     let path = trees.find(t => t.branch === plan.branch)?.worktree ?? null
     if (plan.action === 'create' && !dry) {
-      if (base !== milestone && trees.some(t => t.branch === base))
+      if (base !== primary && trees.some(t => t.branch === base))
         fail('BASE_IN_USE: 核对基线工作树')
-      if (base === milestone) {
+      if (base === primary) {
         try {
           await runGitRemote(['fetch', 'origin', base], QUERY_TIMEOUT_MS, signal)
         } catch (err) {
@@ -170,8 +179,11 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
     }
   }
   if (verb === 'sync') return syncMain(trees, !!dry, !!v.cleanup, completed, failures, signal)
-  const base = lockedBase(branch, milestone)
+  const branch = git('branch', '--show-current')
+  const { milestone, base, baseRef } = deliveryTarget(branch, primary, v.base)
+  const head = git('rev-parse', 'HEAD')
   if (verb === 'push') {
+    const ctx = collectFlowContext({ base: classifyBranch(branch).role === 'slice' ? baseRef : undefined })
     if (!ctx.commitAllowed) fail(ctx.reasons.join(' ') + ': ' + ctx.actionCmd)
     if (ctx.role === 'milestone' && !v['allow-milestone']) fail('PUSH_BLOCKED: pnpm flow')
     if (git('status', '--porcelain', '-uall').length) fail('DIRTY_WORKTREE: git status')
@@ -182,7 +194,7 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
       throw isProcessFailure(err) ? err.error : err
     }
     if (!remoteSha) {
-      if (!Number(git('rev-list', '--count', base + '..HEAD')))
+      if (!Number(git('rev-list', '--count', baseRef + '..HEAD')))
         fail('NO_UNPUSHED_COMMITS: git status')
     } else if (remoteSha === head) {
       fail('NO_UNPUSHED_COMMITS: git status')
@@ -193,7 +205,7 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
         fail('REMOTE_DIVERGED: git fetch origin')
       }
     }
-    const checkArgs = ['run', 'check:fast', '--base', base]
+    const checkArgs = ['run', 'check:fast', '--base', baseRef]
     if (!dry) {
       if (!v['skip-check']) {
         const [cmd, cmdArgs] = pnpmCommand(checkArgs)
@@ -217,10 +229,12 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
     return { branch, head, base, checkArgs: v['skip-check'] ? null : checkArgs }
   }
   if (verb !== 'pr') fail('需要 start、push、pr 或 sync', 2)
-  if (v.base && v.base !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
   if (sub === 'create') {
     const issue = classifyBranch(branch).issue
-    const localPolicy = issue ? resolveLocalClosePolicy(process.cwd(), issue) : undefined
+    const item = issue ? findLocalWorkItem(process.cwd(), issue) : undefined
+    const localPolicy = item
+      ? item.status === 'done' && !/^A\d+$/i.test(item.milestone) && !doneErrors(item).length ? 'auto-on-merge' : 'human-verify'
+      : undefined
     let body = ''
     if (!localPolicy && issue) {
       try {
@@ -238,7 +252,7 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
       base,
       ...(closePolicy ? { closePolicy } : {}),
       title: git('log', '-1', '--format=%s'),
-      commits: git('log', '--format=- %s', base + '..HEAD'),
+      commits: git('log', '--format=- %s', baseRef + '..HEAD'),
       draft: v.draft,
     })
     if (v.exec && !dry) {

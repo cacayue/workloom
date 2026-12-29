@@ -33,7 +33,7 @@ export const summarizeChecksStatus = (checks: string[]) => checkRollup(checks).s
 
 type MergeInput = {
   branch: string; milestone: string; base: string; headSha: string; expectedHeadSha: string; checks: string[] | null
-  review?: string; unresolved: boolean; mergeable: string; state?: string; draft?: boolean
+  review?: string; unresolved: boolean; mergeable: string; state?: string; draft?: boolean; localVerification?: boolean
 }
 
 export function evaluatePrMergeReadiness(input: MergeInput) {
@@ -42,7 +42,9 @@ export function evaluatePrMergeReadiness(input: MergeInput) {
   const blockers = []
   if (base !== lockedBase(branch, milestone)) blockers.push('WRONG_BASE_BRANCH')
   if (!expectedHeadSha || headSha !== expectedHeadSha) blockers.push('HEAD_MOVED')
-  blockers.push(...checks.blockers)
+  if (input.localVerification && ['none', 'passed'].includes(checks.status))
+    blockers.push('LOCAL_VERIFY_REQUIRED')
+  else blockers.push(...checks.blockers)
   if (review === 'CHANGES_REQUESTED' || review === 'REVIEW_REQUIRED') blockers.push(review)
   if (unresolved !== false) blockers.push('UNRESOLVED_THREADS')
   if (mergeable !== 'MERGEABLE') blockers.push(mergeable || 'UNKNOWN_MERGEABILITY')
@@ -85,22 +87,21 @@ export async function readPrReadiness(ref: string, expected: ExpectedPr, timeout
     review: pr.reviewDecision, unresolved: hasUnresolvedReviews(pages), mergeable: pr.mergeable,
     base: pr.baseRefName, number: pr.number, headSha: pr.headRefOid,
   }
+  const localVerification = classifyBranch(branch).role === 'slice' && facts.base === milestone
+    && classifyBranch(milestone).role === 'milestone'
+  if (localVerification) {
+    const repo = githubOriginRepo(git('remote', 'get-url', 'origin'))
+    if (pr.url?.toLowerCase() !== `https://github.com/${repo}/pull/${pr.number}`.toLowerCase())
+      fail('WRONG_REPOSITORY: 核对 PR 与 origin')
+  }
   const result = evaluatePrMergeReadiness({
-    ...facts, branch, milestone, expectedHeadSha: head, state: pr.state, draft: pr.isDraft,
+    ...facts, branch, milestone, expectedHeadSha: head, state: pr.state, draft: pr.isDraft, localVerification,
   })
   if (!['CLEAN', 'HAS_HOOKS'].includes(pr.mergeStateStatus))
     result.blockers.push('MERGE_STATE_' + pr.mergeStateStatus)
 
   const check = Array.isArray(rollup) && rollup.find(c => c?.workflowName === 'Check' && c.name === 'check')
-  const milestoneSlice = classifyBranch(branch).role === 'slice' && classifyBranch(facts.base).role === 'milestone'
-  if (milestoneSlice && !check && ['none', 'passed'].includes(result.checksStatus)) {
-    const repo = githubOriginRepo(git('remote', 'get-url', 'origin'))
-    if (pr.url?.toLowerCase() !== `https://github.com/${repo}/pull/${pr.number}`.toLowerCase())
-      fail('WRONG_REPOSITORY: 核对 PR 与 origin')
-    const missing = result.blockers.indexOf('CHECKS_NONE')
-    if (missing !== -1) result.blockers.splice(missing, 1)
-    result.blockers.push('LOCAL_VERIFY_REQUIRED')
-  } else if ((facts.base === 'dev' || facts.base === 'main' || check) && result.checksStatus === 'passed'
+  if ((facts.base === 'dev' || facts.base === 'main' || check) && result.checksStatus === 'passed'
     && (!check || normalizeCheckStatus(check) !== 'pass')) {
     result.blockers.push('CHECK_WORKFLOW_NOT_PASSED')
   }
