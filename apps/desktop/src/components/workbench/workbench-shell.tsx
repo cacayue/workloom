@@ -172,7 +172,6 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThre
 export function WorkbenchShell() {
   useSettingsReadingSelection();
   const hostOffline = useHostStatus() === "offline";
-  const [outlineHeader, setOutlineHeader] = useState<HTMLDivElement | null>(null);
   const [runReviewTarget, setRunReviewTarget] = useState<HTMLDivElement | null>(null);
   const [memberThread, setMemberThread] = useState<string | null>(null);
   const [memberOutlet, attach] = useState<Omit<MemberOutlet, "threadKey"> | null>(null);
@@ -432,7 +431,7 @@ export function WorkbenchShell() {
         <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey,
           binding: id => index.byId.get(id), projectHint: id => index.contexts[id]?.projectHint, openThread: id => selectFromSidebar(`thread:${id}`) }}>
           <div inert={drawerOpen} className="workspace-reading isolate flex min-w-0 flex-1 flex-col">
-            <div inert={surfaceModal}><WorkbenchTopBar onOutlineTarget={setOutlineHeader} threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
+            <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
               title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : activeBinding?.title ?? null}
               sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
             {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
@@ -443,7 +442,7 @@ export function WorkbenchShell() {
                     : isThreadRevoked(admission.error.cause) ? { kind: "revoked" }
                     : { kind: "failed", stage: admission.error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: admission.retry }} />
                 </div>}
-                {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, outlineHeader, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
+                {activeId && admission.ready && <RunReviewOutlet.Provider value={{ threadKey, node: runReviewTarget }}><ThreadSettings.Provider value={settings}><RememberModel.Provider value={selection => change.mutate({ remember: selection })}><Conversation key={tabs.handoffKey}
                   model={{ titleInBar: !!activeThreadId, lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                     threadRows: index.allRows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                     settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList, projectsWaiting: index.projectsWaiting, hostOffline,
