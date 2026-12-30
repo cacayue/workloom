@@ -284,9 +284,11 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
       const removedTabs = panel && tabs && tabs.length < panel.tabs.length;
       if (!removedTabs && restricted.has(sourceId)) return state;
       const restrictedReads = { ...state.restrictedReads, [key]: new Map(restricted).set(sourceId, Symbol()) };
-      if (!removedTabs) return { restrictedReads };
+      const clearReviewEntry = sourceId === key && state.reviewEntry?.key === key ? { reviewEntry: null } : {};
+      const clearInspection = sourceId === key && state.inspection?.key === key ? { inspection: null } : {};
+      if (!removedTabs) return { restrictedReads, ...clearReviewEntry, ...clearInspection };
       const activeTab = tabs.find(tab => tab.id === panel.activeTabId) ?? tabs[0];
-      return { restrictedReads, byThreadId: { ...state.byThreadId, [key]: {
+      return { restrictedReads, ...clearReviewEntry, ...clearInspection, byThreadId: { ...state.byThreadId, [key]: {
         ...panel, open: panel.open && tabs.length > 0, tabs, activeTabId: activeTab?.id ?? null,
       } } };
     }),
@@ -305,10 +307,17 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
     togglePanel: key => update(key, p => ({ ...p, open: !p.open })),
     setFileViewMode: (key, id, mode) => update(key, p => ({ ...p, tabs: p.tabs.map(t => t.id === id && t.kind === "file" ? { ...t, viewMode: mode } : t) })),
     removeThread: key => set(state => {
-      if (!(key in state.byThreadId) && !(key in state.restrictedReads)) return state;
+      const clearReviewEntry = state.reviewEntry?.key === key;
+      const clearInspection = state.inspection?.key === key;
+      if (!(key in state.byThreadId) && !(key in state.restrictedReads) && !clearReviewEntry && !clearInspection) return state;
       const { [key]: _, ...rest } = state.byThreadId;
       const { [key]: _restricted, ...restrictedReads } = state.restrictedReads;
-      return { byThreadId: rest, restrictedReads };
+      return {
+        byThreadId: rest,
+        restrictedReads,
+        ...(clearReviewEntry && { reviewEntry: null }),
+        ...(clearInspection && { inspection: null }),
+      };
     }),
   };
 }, {

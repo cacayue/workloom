@@ -1,4 +1,4 @@
-import type { RuntimeRequestDecisionRecord, ThreadToolCall } from "@workloom/contracts";
+import type { ExecutionGoal, ExecutionObservation, RuntimeRequestDecisionRecord, ThreadToolCall } from "@workloom/contracts";
 import type { UsageObservation } from "../../shared/ports/runtime-stores.ts";
 import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
@@ -6,7 +6,7 @@ import {
 } from "@workloom/contracts";
 import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, ExecutionAdoptionRecord, ExecutionMentionMarkerEntry, MainPresetInput, PresetSourceVersion, PromptFragment, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
-import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES, type FrozenDelegationAdoptionSnapshot } from "../../shared/ports/delegations.ts";
 import type { HandoffInput, HandoffReceipt, HandoffReference } from "../../shared/ports/handoff.ts";
@@ -76,6 +76,49 @@ export const conversationTools = sqliteTable("conversation_tools", {
   name: text("name").notNull(),
   status: text("status", { enum: ["running", "completed", "failed", "declined"] }).notNull(),
 }, t => [primaryKey({ columns: [t.attemptId, t.toolId] })]);
+
+export const executionToolVersions = sqliteTable("execution_tool_versions", {
+  attemptId: text("attempt_id").notNull(),
+  toolId: text("tool_id").notNull(),
+  recordedSeq: integer("recorded_seq").notNull(),
+  turn: text("turn").notNull(),
+  name: text("name").notNull(),
+  status: text("status").$type<ThreadToolCall["status"]>().notNull(),
+  summary: text("summary", { mode: "json" }).$type<Pick<ThreadToolCall, "actionKind" | "title" | "detail" | "readRecovered">>(),
+  importBatch: text("import_batch"),
+  captured: integer("captured").notNull(),
+}, t => [
+  primaryKey({ columns: [t.attemptId, t.toolId, t.recordedSeq] }),
+  foreignKey({ columns: [t.attemptId, t.toolId], foreignColumns: [conversationTools.attemptId, conversationTools.toolId] }).onDelete("cascade"),
+]);
+
+export const executionOutcomeGoals = sqliteTable("execution_outcome_goals", {
+  attemptId: text("attempt_id").notNull().references((): AnySQLiteColumn => attempts.id, { onDelete: "cascade" }),
+  goalId: text("goal_id").notNull(),
+  targetVersion: integer("target_version").notNull(),
+  importBatch: text("import_batch").references(() => conversationImports.id, { onDelete: "cascade" }),
+  recordedSeq: integer("recorded_seq").notNull(),
+  payload: text("payload", { mode: "json" }).$type<ExecutionGoal>().notNull(),
+}, t => [
+  primaryKey({ columns: [t.goalId, t.targetVersion] }),
+  index("execution_goals_attempt").on(t.attemptId, t.recordedSeq),
+  index("execution_goals_import").on(t.importBatch),
+]);
+
+export const executionOutcomeEvidence = sqliteTable("execution_outcome_evidence", {
+  evidenceId: text("evidence_id").primaryKey().notNull(),
+  goalId: text("goal_id").notNull(),
+  targetVersion: integer("target_version").notNull(),
+  recordedSeq: integer("recorded_seq").notNull(),
+  payload: text("payload", { mode: "json" }).$type<ExecutionObservation>().notNull(),
+}, t => [
+  foreignKey({ columns: [t.goalId, t.targetVersion], foreignColumns: [executionOutcomeGoals.goalId, executionOutcomeGoals.targetVersion] }).onDelete("cascade"),
+  index("execution_evidence_goal").on(t.goalId, t.targetVersion, t.recordedSeq),
+]);
+
+export const executionJournalGuard = sqliteTable("execution_journal_guard", {
+  id: integer("id").primaryKey(),
+}, t => [check("execution_journal_single_writer", sql`${t.id}=1`)]);
 
 export const conversationDeletions = sqliteTable("conversation_deletions", {
   threadId: text("thread_id").primaryKey(),

@@ -1,3 +1,4 @@
+import type { ReadOutcomes } from "../read-outcomes.ts";
 import type { ThreadToolCall } from "@workloom/contracts";
 
 export interface MessageRecord {
@@ -17,8 +18,8 @@ export interface MessageRecord {
 }
 
 export interface ConversationStore {
-  tool(threadId: string, attemptId: string, call: ThreadToolCall, recoveredIds?: readonly string[]): void;
-  tools(threadId: string, attemptIds: readonly string[]): readonly ThreadToolCall[];
+  tool(threadId: string, attemptId: string, call: ThreadToolCall, reads?: ReadOutcomes, at?: string): void;
+  tools(threadId: string, attemptIds: readonly string[], throughSeq?: number): readonly ThreadToolCall[];
   record(message: MessageRecord, settled?: {
     runId: string; providerThreadId: string; providerSessionId: string;
   }): "accepted" | "ignored" | "conflict" | "deleted";

@@ -2,7 +2,7 @@ import { isAccessDenied } from "@/api/member-access";
 import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import type {
-  JobControl, BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
+  JobControl, BoardSourceQuery, ConfirmGitRefVerification, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, SetThreadBindingBody,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
   InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
@@ -117,6 +117,32 @@ export const threads = {
     const result = api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal });
     return includeHistory ? checkedHistory(id, signal, result) : result;
+  },
+  async executionOutcomes(threadId: string, runId: string, signal: AbortSignal) {
+    try {
+      const result = await api.threads.executionOutcomes({ params: { threadId, runId } }, { signal });
+      return await checkedHistory(threadId, signal, result);
+    } catch (error) {
+      if (isAccessDenied(error)) reportReadDenied(threadId, signal, error);
+      if (isDetailUnavailable(error)) return null;
+      throw error;
+    }
+  },
+  async previewGitRefVerification(threadId: string, runId: string, attemptId: string, signal: AbortSignal) {
+    try {
+      return await api.threads.previewGitRefVerification({ params: { threadId, runId, attemptId } }, { signal });
+    } catch (error) {
+      if (isAccessDenied(error)) reportReadDenied(threadId, signal, error);
+      throw error;
+    }
+  },
+  async verifyGitRef(threadId: string, runId: string, attemptId: string, body: ConfirmGitRefVerification, signal: AbortSignal) {
+    try {
+      return await api.threads.verifyGitRef({ params: { threadId, runId, attemptId }, body }, { signal });
+    } catch (error) {
+      if (isAccessDenied(error)) reportReadDenied(threadId, signal, error);
+      throw error;
+    }
   },
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
   send: (threadId: string, { selection, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry", click?: SendClick) =>

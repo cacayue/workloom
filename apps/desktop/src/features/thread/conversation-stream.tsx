@@ -5,6 +5,7 @@ import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
 import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type ProcessTraceEntry } from "./latest-process";
+import { getRunExecutionOutcome, type LocateCallRequest, type RunExecutionOutcome } from "./execution-outcomes";
 import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
 import { ThreadRewind } from "./thread-rewind";
@@ -25,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { type TurnDelegation, useTurnDelegations } from "./delegation-context";
 import { matchTask } from "./delegation-match";
 import { DelegationConversation, TaskRows } from "./delegation-inline-card";
-import { useContext, Fragment, memo, type ReactNode, useMemo, useState } from "react";
+import { useContext, useEffect, Fragment, memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { resolveExactPromptFragments } from "./composer-review";
@@ -127,6 +128,8 @@ type ConversationProps = {
   offline?: boolean | undefined;
   onFork?: ((run: Run) => void) | undefined;
   hit?: FindHit | undefined;
+  locateCallRequest?: LocateCallRequest | undefined;
+  onReturnToReview?: ((runId: string) => void) | undefined;
 };
 
 function deriveHistoricalAttemptStatus(attempt: Attempt | undefined): TaskRunStatus {
@@ -218,7 +221,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ allowHistoryImport = true, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ allowHistoryImport = true, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t, i18n } = useTranslation("workbench");
   // A formatter captures the system time zone. Recreate it when reopening a thread.
   const times = useMemo(() => ({
@@ -267,6 +270,9 @@ function ConversationStream({ allowHistoryImport = true, providers, notices, liv
     {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn} team={delegations.get(turn.run.id)}
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
       pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
+      runOutcome={getRunExecutionOutcome(snapshot.executionOutcomes, turn.run.id)}
+      locateCallRequest={locateCallRequest?.ref.runId === turn.run.id ? locateCallRequest : undefined}
+      onReturnToReview={locateCallRequest?.ref.runId === turn.run.id ? onReturnToReview : undefined}
       onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </MessageTimes.Provider>;
@@ -277,6 +283,9 @@ type TurnProps = {
   team: TurnDelegation | undefined;
   turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; offline?: boolean | undefined; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
+  runOutcome?: RunExecutionOutcome | undefined;
+  locateCallRequest?: LocateCallRequest | undefined;
+  onReturnToReview?: ((runId: string) => void) | undefined;
   onOpenReview: ConversationProps["onOpenReview"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 };
@@ -287,7 +296,9 @@ const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
     ? <DeferredTurn {...props} expanded={expanded} setExpanded={setExpanded} />
     : <TurnBody {...props} expanded={expanded} setExpanded={setExpanded} />;
 }, (a, b) => a.team === b.team && a.current === b.current && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
-  a.pendingMessage === b.pendingMessage && a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
+  a.pendingMessage === b.pendingMessage && a.runOutcome === b.runOutcome && a.locateCallRequest === b.locateCallRequest &&
+  a.onReturnToReview === b.onReturnToReview &&
+  a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
   a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
 
 type ExpandableTurn = TurnProps & { expanded: boolean; setExpanded: (open: boolean) => void };
@@ -295,13 +306,13 @@ type ExpandableTurn = TurnProps & { expanded: boolean; setExpanded: (open: boole
 function DeferredTurn(props: ExpandableTurn) {
   const { threadId, run, offset } = props.turn;
   const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
-    enabled: props.expanded || !!props.hit,
+    enabled: props.expanded || !!props.hit || !!props.locateCallRequest,
     queryFn: ({ signal }) => readTurnProcess(threadId, run.id, offset, signal),
     staleTime: Infinity, retry: false });
   return <TurnBody {...props} details={details} />;
 }
 
-function TurnBody({ turn, team, current, stopping, offline, providers, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
+function TurnBody({ turn, team, current, stopping, offline, providers, pendingMessage, runOutcome, locateCallRequest, onReturnToReview, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
   details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
   const times = useContext(MessageTimes)!;
@@ -310,15 +321,32 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
   const [focusStepRequest, setFocusStepRequest] = useState<FocusStepRequest | null>(null);
+  const handledLocateSeq = useRef<number | null>(null);
   const locateStep = (stepNumber: number, target?: FocusStepTarget) => {
     setExpanded(true);
     setFocusStepRequest(prev => ({
       stepNumber,
       toolCallId: target?.toolCallId,
       attemptId: target?.attemptId,
+      providerTurnId: target?.providerTurnId,
+      importBatch: target?.importBatch,
       seq: (prev?.seq ?? 0) + 1,
     }));
   };
+  useEffect(() => {
+    if (!locateCallRequest || handledLocateSeq.current === locateCallRequest.seq) return;
+    handledLocateSeq.current = locateCallRequest.seq;
+    const { ref } = locateCallRequest;
+    setExpanded(true);
+    setFocusStepRequest(prev => ({
+      stepNumber: 0,
+      toolCallId: ref.toolCallId,
+      attemptId: ref.attemptId,
+      providerTurnId: ref.providerTurnId,
+      importBatch: ref.importBatch ?? null,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, [locateCallRequest, setExpanded]);
   const runJobs = useContext(RunJobs);
   const { tools, toolEntries, messages, order, reasons } = mergeTurn(threadId, run,
     details?.data ? { ...turn, ...details.data } : turn, turn.timeline, current);
@@ -571,6 +599,8 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
                 locateStep(attemptFailedEntry.stepNumber, {
                   toolCallId: attemptFailedEntry.call.toolCallId,
                   attemptId: attemptFailedEntry.attemptId,
+                  providerTurnId: attemptFailedEntry.call.providerTurnId,
+                  importBatch: attemptFailedEntry.call.importBatch ?? null,
                 })
             : undefined
         }
@@ -627,11 +657,31 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
   const rewind = input && turn.rewind && !offline && sourceRunId === undefined && "finishedAt" in run &&
       <ThreadRewind key={run.id + ":" + turn.rewind.throughSeq} input={input} run={run} attempts={attemptGroup} providers={providers} {...turn.rewind} />;
-  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || turn.deferred;
+  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || turn.deferred
+    || (runOutcome !== undefined && (runOutcome.outcomes.some(o => o.status === "blocked" || o.status === "unverified" || o.retrying) || runOutcome.counts.failedCalls > 0));
   const inlineTrace = finished && hasRunReview && showTrace;
+  const returnAction = onReturnToReview && (
+    <Button
+      size="xs"
+      variant="ghost"
+      data-return-review=""
+      onClick={() => onReturnToReview(run.id)}
+    >
+      {t("outcomeReturnRunReview")}
+    </Button>
+  );
+  const traceHeaderAction = returnAction || (inlineTrace && rewind) ? (
+    <div className="flex flex-wrap items-center gap-1">
+      {returnAction}
+      {inlineTrace ? rewind : null}
+    </div>
+  ) : undefined;
   const trace = showTrace && <ProcessTrace
-      headerAction={inlineTrace ? rewind : undefined}
+      headerAction={traceHeaderAction}
       compact
+      threadId={threadId}
+      runId={run.id}
+      runOutcome={runOutcome}
       entries={processEntries}
       liveAttempt={current?.attemptId}
       runStatus={taskRunStatus}
@@ -647,6 +697,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       focusStepRequest={focusStepRequest}
       onFocusStep={locateStep}
       deferred={!!turn.deferred && !details?.data}
+      loadingDetails={!!details?.isFetching}
       durationLabel={liveLine && !offline && !approvalPending && !stopping ? <>
         <span className="min-w-0 truncate" title={activity}>{activity}</span>
         <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
@@ -657,7 +708,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
         : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
-        : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
+        : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} executionOutcome={runOutcome} />}
       extraFooter={((liveLine && activePlan.length > 0) || details?.isFetching || details?.isError || match) && <>
         {liveLine && activePlan.length > 0 && <ol className="space-y-1">
         {activePlan.map((item, index) => <li key={index} className="flex gap-2">

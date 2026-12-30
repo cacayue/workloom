@@ -8,7 +8,20 @@ import { hasThreadGrant, takeThreadGrant } from "./thread-admission";
 import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadRevoked } from "./thread-failure";
 
-import { clearView, acceptsDetail, getView, onViewCleared, putView, touchView, useThreadView } from "./thread-store";
+import {
+  acceptsDetail,
+  applyThreadRunExecutionOutcomes,
+  applyThreadSnapshotExecutionOutcomes,
+  clearView,
+  getThreadOutcomeEpoch,
+  getView,
+  invalidateThreadOutcomes,
+  onViewCleared,
+  putView,
+  recordThreadOutcomeObserved,
+  touchView,
+  useThreadView,
+} from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
 export class ThreadStreamDisconnected extends Error {}
@@ -79,7 +92,68 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const signal = controller.signal;
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
-    const session: { generation: number; source?: EventSource; boardRequest?: AbortController; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
+    const session: {
+      generation: number;
+      source?: EventSource;
+      boardRequest?: AbortController;
+      timer?: ReturnType<typeof setTimeout>;
+      settlingRetries: number;
+      outcomeInFlight: Map<string, number>;
+      outcomePendingSeq: Map<string, number>;
+    } = {
+      generation: 0,
+      settlingRetries: 0,
+      outcomeInFlight: new Map(),
+      outcomePendingSeq: new Map(),
+    };
+    async function refreshExecutionOutcomes(runId: string, observedSeq: number) {
+      recordThreadOutcomeObserved(id!, runId, observedSeq);
+      const generation = session.generation;
+      if (session.outcomeInFlight.get(runId) === generation) {
+        const prevPending = session.outcomePendingSeq.get(runId) ?? 0;
+        if (observedSeq > prevPending) session.outcomePendingSeq.set(runId, observedSeq);
+        return;
+      }
+      session.outcomeInFlight.set(runId, generation);
+      const expectedEpoch = getThreadOutcomeEpoch(id);
+      let appliedThroughSeq: number | undefined;
+      try {
+        const result = await threads.executionOutcomes(id!, runId, signal);
+        if (signal.aborted || generation !== session.generation) return;
+        const latest = current();
+        if (!latest) return;
+        if (!result) {
+          if (latest.snapshot.executionOutcomes !== undefined) void read();
+          return;
+        }
+        const applied = applyThreadRunExecutionOutcomes(id!, result, {
+          minSeq: observedSeq,
+          expectedEpoch,
+          expectedRunId: runId,
+        });
+        if (applied) appliedThroughSeq = result.throughSeq;
+      } catch (cause) {
+        if (signal.aborted || generation !== session.generation) return;
+        if (isThreadRevoked(cause)) {
+          setError({ cause });
+          clearView(id, client);
+        }
+      } finally {
+        if (session.outcomeInFlight.get(runId) === generation) {
+          session.outcomeInFlight.delete(runId);
+          const pendingSeq = session.outcomePendingSeq.get(runId);
+          session.outcomePendingSeq.delete(runId);
+          if (
+            pendingSeq !== undefined &&
+            !signal.aborted &&
+            generation === session.generation &&
+            (appliedThroughSeq === undefined || appliedThroughSeq < pendingSeq)
+          ) {
+            void refreshExecutionOutcomes(runId, pendingSeq);
+          }
+        }
+      }
+    }
     function clearBoard() {
       retryBoard.current = () => {};
       session.boardRequest?.abort();
@@ -139,8 +213,11 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (previous?.snapshot.thread.collaborationEnabled && !value.thread.collaborationEnabled) {
           clearBoard();
         }
+        const mergedSnapshot = applyThreadSnapshotExecutionOutcomes(previous, value);
         putView({
-          snapshot: value,
+          snapshot: mergedSnapshot.snapshot,
+          ...(mergedSnapshot.outcomeWatermarks && { outcomeWatermarks: mergedSnapshot.outcomeWatermarks }),
+          outcomeEpoch: mergedSnapshot.outcomeEpoch,
           delegationSeq: (previous?.delegationSeq ?? 0) + 1,
           ...(previous?.notices && { notices: previous.notices }),
         });
@@ -180,6 +257,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       session.source = stream;
       stream.onerror = () => {
         if (signal.aborted || session.source !== stream) return;
+        invalidateThreadOutcomes(id);
         clearBoard();
         stream.close(); delete session.source;
         setLiveThread(undefined);
@@ -226,6 +304,15 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           if (change.kind === "historyChanged") {
             void client.invalidateQueries({ queryKey: ["transcript-page", id] });
             void client.invalidateQueries({ queryKey: ["transcript-find", id] });
+            if (change.executionRunId) {
+              void client.invalidateQueries({ queryKey: ["turn-process", id, change.executionRunId] });
+              if (previous.snapshot.executionOutcomes !== undefined) {
+                const nextSnapshot = reduceChange(previous.snapshot, event.entry);
+                putView({ ...previous, snapshot: nextSnapshot });
+                void refreshExecutionOutcomes(change.executionRunId, event.entry.seq);
+                return;
+              }
+            }
             void read();
             return;
           }
@@ -270,6 +357,18 @@ export function useThreadStream(id: string | undefined, active: boolean) {
               }
             }
             accept(snapshot);
+            if (ready && previous.snapshot.executionOutcomes !== undefined) {
+              const terminalRunId =
+                change.kind === "runUpdated" && "finishedAt" in change.run
+                  ? change.run.id
+                  : change.kind === "attemptUpdated" && (
+                      change.attempt.native.kind === "terminal" ||
+                      (change.attempt.dispatch.kind === "possiblyDelivered" && change.attempt.dispatch.loss)
+                    )
+                    ? change.attempt.runId
+                    : undefined;
+              if (terminalRunId) void refreshExecutionOutcomes(terminalRunId, event.entry.seq);
+            }
             if (change.kind === "delegationUpdated" && change.delegation.status === "blocked" ||
               change.kind === "systemMarkerRecorded" && change.marker.markerKind === "delegation_rejected" ||
               change.kind === "runUpdated" && "finishedAt" in change.run && (

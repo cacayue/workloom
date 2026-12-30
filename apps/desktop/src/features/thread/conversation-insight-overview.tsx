@@ -1,8 +1,11 @@
+import type { ThreadExecutionOutcomes } from "@workloom/contracts";
 import { useRef, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
+import { getRunExecutionOutcome, type RunExecutionOutcome } from "./execution-outcomes";
+import { ExecutionCountsLine } from "./execution-outcome-view";
 import { InsightDetailRow } from "./insight-detail-popover";
 import { observedWindow, sampleTime } from "./run-insight-model";
 import { InsightReadStatus, InsightReplyExcerpt } from "./run-insight-readings";
@@ -67,15 +70,19 @@ function ContextPoints({ points }: { points: readonly HistoryPoint[] }) {
   </ol>;
 }
 
-function RunRow({ round, choose, featured = false }: {
+function RunRow({ round, choose, featured = false, runOutcome }: {
   featured?: boolean;
   round: Projection["rounds"][number]; choose: (id: string, source: HTMLButtonElement) => void;
+  runOutcome?: RunExecutionOutcome | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const execution = round.executions.at(-1)!;
   const { run, busy } = execution;
   const { start, duration, status } = runCaption(execution, t);
   const title = reviewHeading(round, t);
+  const blocked = runOutcome?.counts.blockedGoals ?? 0;
+  const unverified = runOutcome?.counts.unverifiedGoals ?? 0;
+  const failedCalls = runOutcome?.counts.failedCalls ?? 0;
   return <li>
     <Button variant="ghost" className={cn("h-auto items-start justify-start gap-3 whitespace-normal px-2 text-left",
       featured ? "-ms-[9px] w-[calc(100%+9px)] py-1" : "w-full py-2")}
@@ -86,6 +93,13 @@ function RunRow({ round, choose, featured = false }: {
           {[clock(start ?? run.createdAt).slice(0, 8), status, duration, round.executions.length > 1 &&
             t("reviewRunRetryCount", { count: round.executions.length })].filter(Boolean).join(" · ")}
         </span>
+        {(blocked > 0 || unverified > 0 || failedCalls > 0) && (
+          <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-meta text-secondary">
+            {blocked > 0 && <span className="text-danger">{t("outcomeBlockedCount", { count: blocked })}</span>}
+            {unverified > 0 && <span className="text-amber">{t("outcomeUnverifiedCount", { count: unverified })}</span>}
+            {failedCalls > 0 && <span>{t("outcomeFailedCallsCount", { count: failedCalls })}</span>}
+          </span>
+        )}
         {!!busy.length && <span className="mt-1 block text-meta text-sage">{t("reviewMemberBusy")} · {busy.join("、")}</span>}
       </span>
       <ArrowUpRight aria-hidden="true" className="mt-0.5 text-secondary" />
@@ -93,8 +107,9 @@ function RunRow({ round, choose, featured = false }: {
   </li>;
 }
 
-export function ConversationInsightOverview({ reader, projection, progress, disconnected, choose, startedAt, recordsFallback, paging }: {
+export function ConversationInsightOverview({ reader, projection, progress, executionOutcomes, disconnected, choose, startedAt, recordsFallback, paging }: {
   reader: Reader; progress: Projection | undefined; projection: Projection | undefined; disconnected: boolean; choose: (id: string, source: HTMLButtonElement) => void;
+  executionOutcomes?: ThreadExecutionOutcomes | undefined;
   startedAt?: string | undefined;
   recordsFallback?: ReactNode; paging?: ReactNode;
 }) {
@@ -111,18 +126,24 @@ export function ConversationInsightOverview({ reader, projection, progress, disc
   const current = latest?.executions.at(-1);
   const attention = new Set(rounds.filter(round => {
     const item = round.executions.at(-1)!;
-    return round !== latest && (item.busy.length || item.pending.length || item.run.status === "running" || item.run.status === "failed");
+    const hasBlockedGoal = round.executions.some(exec => (getRunExecutionOutcome(executionOutcomes, exec.run.id)?.counts.blockedGoals ?? 0) > 0);
+    return round !== latest && (item.busy.length || item.pending.length || item.run.status === "running" || item.run.status === "failed" || hasBlockedGoal);
   }));
   const featured = new Set([latest, ...attention].map(round => round?.executions.at(-1)?.run.id));
   const history = (projection === progress ? rounds : newestFirst(projection))
     .filter(round => !featured.has(round.executions.at(-1)!.run.id));
 
   return <div ref={region} tabIndex={-1} className="space-y-5">
+    {executionOutcomes && (
+      <section aria-label={t("outcomeSectionTitle")} className="border-b border-hairline pb-3">
+        <ExecutionCountsLine counts={executionOutcomes.totals} />
+      </section>
+    )}
     {latest && current && <section className="space-y-2 border-b border-hairline pb-3">
       <h3 className="text-section">{t("reviewProgress")}</h3>
-      <ol><RunRow featured round={latest} choose={choose} /></ol>
+      <ol><RunRow featured round={latest} choose={choose} runOutcome={getRunExecutionOutcome(executionOutcomes, latest.executions.at(-1)!.run.id)} /></ol>
       <InsightReplyExcerpt text={current.reply} />
-      <ol>{[...attention].map(round => <RunRow featured key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+      <ol>{[...attention].map(round => <RunRow featured key={round.executions[0]!.run.id} round={round} choose={choose} runOutcome={getRunExecutionOutcome(executionOutcomes, round.executions.at(-1)!.run.id)} />)}</ol>
     </section>}
     <div className="space-y-4 border-b border-hairline pb-3">
       {(reader.head || reader.status === "ready") && <LatestWindow reader={reader} disconnected={disconnected} startedAt={startedAt} />}
@@ -145,7 +166,7 @@ export function ConversationInsightOverview({ reader, projection, progress, disc
       {projection ? <>
         {projection.partial && <p className="text-meta text-secondary">{t("reviewPartialRounds")}</p>}
         {!projection.rounds.length && <p className="text-secondary">{t("reviewNoRuns")}</p>}
-        <ol>{history.map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} />)}</ol>
+        <ol>{history.map(round => <RunRow key={round.executions[0]!.run.id} round={round} choose={choose} runOutcome={getRunExecutionOutcome(executionOutcomes, round.executions.at(-1)!.run.id)} />)}</ol>
       </> : recordsFallback}
       {paging}
     </section>}

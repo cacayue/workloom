@@ -48,42 +48,46 @@ export function createThreadRead(
       return rows.map(row => ({ ...row, ...threadCounts(row.id) }));
     },
     changes: store.changes,
+    executionOutcomes: (threadId: ThreadId, runId: string) => store.executionOutcomes?.(threadId, runId) ?? null,
     blocked: (id: ThreadId) => store.records?.blocked(id) ?? false,
     async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal, window?: HistoryWindow): Promise<ThreadSnapshotWithHistory | null> {
-      const snapshot = store.snapshot(threadId, includeHistory ? window : undefined);
-      if (!snapshot) return null;
-      const pendingState = () => {
-        const pendingRequests = listPendingRequests(threadId);
-        const delegations = snapshot.delegations && withChildRequests(snapshot.delegations, listPendingRequests);
-        const childCount = delegations?.items.reduce((n, row) => n + (row.pendingRequests?.length ?? 0), 0) ?? 0;
-        return { pendingRequests, ...(delegations && { delegations }),
-          thread: { ...snapshot.thread, pendingRequestCount: pendingRequests.length + childCount } };
+      const read = () => {
+        const snapshot = store.snapshot(threadId, includeHistory ? window : undefined);
+        if (!snapshot) return null;
+        const pendingState = () => {
+          const pendingRequests = listPendingRequests(threadId);
+          const delegations = snapshot.delegations && withChildRequests(snapshot.delegations, listPendingRequests);
+          const childCount = delegations?.items.reduce((n, row) => n + (row.pendingRequests?.length ?? 0), 0) ?? 0;
+          return { pendingRequests, ...(delegations && { delegations }),
+            thread: { ...snapshot.thread, pendingRequestCount: pendingRequests.length + childCount } };
+        };
+        if (!includeHistory || signal?.aborted) return { ...snapshot, ...pendingState(), history: null };
+        // Preserve historical native sessions from prior Attempts even when (threadId, instanceId)
+        // has since been rebound to a newer native session (F1-B / G1).
+        const historyBindings: ThreadProviderBinding[] = [];
+        const seenBindings = new Set<string>();
+        const pushBinding = (binding: ThreadProviderBinding) => {
+          const key = `${binding.instanceId}\0${binding.providerThreadId}`;
+          if (seenBindings.has(key)) return;
+          seenBindings.add(key);
+          historyBindings.push(binding);
+        };
+        for (const attempt of snapshot.attempts) {
+          pushBinding({ instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId });
+        }
+        if (!window || !snapshot.totalRuns) for (const binding of snapshot.bindings) {
+          pushBinding(binding);
+        }
+        const history: ThreadHistoryEntry[] = historyBindings.map(binding =>
+          (store.records && recordedHistory(store.records, snapshot, binding)) ??
+          { binding, status: "unavailable", message: "Local history unavailable" });
+        // External messages precede Run zero. Batch controls remain available on every page.
+        const imports = store.imports?.history(threadId, !snapshot.runsOffset || !snapshot.totalRuns);
+        if (imports) history.push(...imports.entries);
+        return { ...snapshot, ...pendingState(), history,
+          ...(imports?.batches.length && { importBatches: imports.batches }) };
       };
-      if (!includeHistory || signal?.aborted) return { ...snapshot, ...pendingState(), history: null };
-      // Preserve historical native sessions from prior Attempts even when (threadId, instanceId)
-      // has since been rebound to a newer native session (F1-B / G1).
-      const historyBindings: ThreadProviderBinding[] = [];
-      const seenBindings = new Set<string>();
-      const pushBinding = (binding: ThreadProviderBinding) => {
-        const key = `${binding.instanceId}\0${binding.providerThreadId}`;
-        if (seenBindings.has(key)) return;
-        seenBindings.add(key);
-        historyBindings.push(binding);
-      };
-      for (const attempt of snapshot.attempts) {
-        pushBinding({ instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId });
-      }
-      if (!window || !snapshot.totalRuns) for (const binding of snapshot.bindings) {
-        pushBinding(binding);
-      }
-      const history: ThreadHistoryEntry[] = historyBindings.map(binding =>
-        (store.records && recordedHistory(store.records, snapshot, binding)) ??
-        { binding, status: "unavailable", message: "Local history unavailable" });
-      // External messages precede Run zero. Batch controls remain available on every page.
-      const imports = store.imports?.history(threadId, !snapshot.runsOffset || !snapshot.totalRuns);
-      if (imports) history.push(...imports.entries);
-      return { ...snapshot, ...pendingState(), history,
-        ...(imports?.batches.length && { importBatches: imports.batches }) };
+      return store.withSnapshotRead ? store.withSnapshotRead(read) : read();
     },
   };
 }

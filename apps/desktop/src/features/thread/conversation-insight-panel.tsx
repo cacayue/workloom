@@ -1,4 +1,4 @@
-import type { PendingRequest, ServerProvider } from "@workloom/contracts";
+import type { ExecutionToolRef, PendingRequest, ServerProvider, ThreadExecutionOutcomes } from "@workloom/contracts";
 import { ArrowLeft, ChartNoAxesColumn, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ConversationInsightOverview } from "./conversation-insight-overview";
 import { ConversationInsightRun } from "./conversation-insight-run";
+import { getRunExecutionOutcome } from "./execution-outcomes";
 import { InsightDetailScope } from "./insight-detail-popover";
 import { reviewHeading, runReviewModel, type projectRunReview, type ReviewExecution } from "./run-review-model";
 import type { useConversationInsights, InsightsReader } from "./use-conversation-insights";
@@ -20,17 +21,20 @@ type Props = {
   view: InsightView; onViewChange: (view: InsightView) => void;
   progress: Projection | undefined;
   overview: Projection | undefined; round: Projection["rounds"][number] | undefined; execution: ReviewExecution | undefined;
+  executionOutcomes?: ThreadExecutionOutcomes | undefined;
+  highlightEvidenceId?: string | undefined;
   latestRunId?: string | undefined; latestStartedAt?: string | undefined; revision?: string | number | undefined;
   overviewFallback?: ReactNode; overviewPaging?: ReactNode; runFallback?: ReactNode;
   toolRead?: { loading: boolean; failed: boolean; retry: () => void } | undefined;
   disconnected?: boolean; visible?: boolean;
   onReturn: () => void; onRequest: (item: PendingRequest) => boolean;
+  onLocateCall?: ((ref: ExecutionToolRef, evidenceId?: string) => boolean) | undefined;
   onMember?: ((member: ReviewExecution["members"][number], source: HTMLButtonElement, runId: string) => void) | undefined;
 };
 
 export function ConversationInsightPanel({ owner, providers, reader, read, readRun, view, onViewChange, progress, overview, round,
-  execution, latestRunId, latestStartedAt, revision, overviewFallback, overviewPaging, runFallback, toolRead,
-  disconnected = false, visible = true, onReturn, onRequest, onMember }: Props) {
+  execution, executionOutcomes, highlightEvidenceId, latestRunId, latestStartedAt, revision, overviewFallback, overviewPaging, runFallback, toolRead,
+  disconnected = false, visible = true, onReturn, onRequest, onLocateCall, onMember }: Props) {
   const { t } = useTranslation("workbench");
   const [fromOverview, setFromOverview] = useState(false);
   const overviewReturn = useRef<HTMLElement>(null);
@@ -83,7 +87,7 @@ export function ConversationInsightPanel({ owner, providers, reader, read, readR
     {disconnected && <output className="px-4 pb-2 text-meta text-secondary">{t("reviewDisconnected")}</output>}
     <div hidden={view.scope !== "thread"} className="min-h-0 flex-1 overflow-auto px-4 pb-4" data-overview-scroll="">
       {authorized ? <InsightDetailScope visible={visible && view.scope === "thread"}>
-        <ConversationInsightOverview reader={reader} projection={overview} progress={progress} disconnected={disconnected} choose={openFromOverview}
+        <ConversationInsightOverview reader={reader} projection={overview} progress={progress} executionOutcomes={executionOutcomes} disconnected={disconnected} choose={openFromOverview}
           startedAt={latestStartedAt} recordsFallback={overviewFallback} paging={overviewPaging} />
       </InsightDetailScope> : <output className="text-secondary">{t("inspectUnavailable")}</output>}
     </div>
@@ -95,7 +99,10 @@ export function ConversationInsightPanel({ owner, providers, reader, read, readR
         </fieldset>}
         <ConversationInsightRun key={execution.run.id} execution={execution} title={reviewHeading(round, t)}
           model={runReviewModel(execution.run, providers)} reader={reader} owner={owner} disconnected={disconnected}
-          read={read} readRun={readRun} revision={revision} visible={visible} toolRead={toolRead} onRequest={onRequest} onMember={onMember} />
+          read={read} readRun={readRun} revision={revision} visible={visible} toolRead={toolRead}
+          runOutcome={getRunExecutionOutcome(executionOutcomes, execution.run.id)}
+          initialHighlightEvidenceId={highlightEvidenceId}
+          onLocateCall={onLocateCall} onRequest={onRequest} onMember={onMember} />
       </>
         : (authorized && runFallback) || <output className="text-secondary">{t("inspectUnavailable")}</output>}
     </div>}

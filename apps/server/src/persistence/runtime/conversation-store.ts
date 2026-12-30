@@ -1,11 +1,14 @@
+import { executionStatement } from "./execution-statements.ts";
+import { executionCursor, executionWrite, journalTool, projectRecoveredReads, recordExecutionEvidence, toolsThrough } from "./execution-outcome-store.ts";
+import type { ReadOutcomes } from "../../shared/read-outcomes.ts";
 import { toolSummary } from "./tool-summary.ts";
-import type { ThreadToolCall } from "@workloom/contracts";
+import type { ExecutionScope, ThreadToolCall } from "@workloom/contracts";
 import { rememberDeletion } from "./deletion-evidence.ts";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { ConversationStore, MessageRecord } from "../../shared/ports/conversation.ts";
 import { withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlite.ts";
-import { threads, threadClocks, attempts, runs, threadEvents, conversationTools as tools, conversationMessages as messages, conversationDeletions as deletions } from "./schema.ts";
+import { threads, threadClocks, attempts, runs, threadEvents, conversationMessages as messages, conversationDeletions as deletions } from "./schema.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 
 // Group before applying the cutoff: a later confirmation invalidates the earlier version.
@@ -31,16 +34,21 @@ export function createThreadCursor(db: SqliteDb) {
 }
 
 export function createConversationStore(db: SqliteDb): ConversationStore {
-  const blocked = (threadId: string) => !!deletion(db, threadId).get();
+  const blocked = (threadId: string) => !!executionStatement(db, "SELECT 1 FROM conversation_deletions WHERE thread_id=?").get(threadId);
   return {
     blocked,
-    tool: (threadId, attemptId, call, recovered) => withWriteTx(db, tx => { writeTool(tx, threadId, attemptId, call, undefined, recovered); }),
-    tools(threadId, attemptIds) {
-      if (!attemptIds.length || blocked(threadId)) return [];
-      return db.select({ attemptId: tools.attemptId, toolCallId: tools.toolId, providerTurnId: tools.turn, name: tools.name, status: tools.status, summary: tools.summary })
-        .from(tools).innerJoin(attempts, eq(tools.attemptId, attempts.id)).innerJoin(runs, eq(attempts.runId, runs.id))
-        .where(and(eq(runs.threadId, threadId), inArray(tools.attemptId, attemptIds))).orderBy(sql`${tools}.rowid`).all()
-        .map(({ summary, ...call }) => ({ ...call, ...summary }));
+    tool: (threadId, attemptId, call, reads, at = new Date().toISOString()) => {
+      const committed = withWriteTx(db, tx => executionWrite(tx, () => {
+        const owner = writeTool(tx, threadId, attemptId, call);
+        if (!owner) return;
+        const seq = appendThreadEvent(tx, threadId, { kind: "historyChanged", executionRunId: owner.runId }, at);
+        journalTool(tx, attemptId, call.toolCallId, seq);
+        return recordReadOutcome(tx, reads, { threadId, runId: owner.runId, attemptId, providerTurnId: call.providerTurnId }, call, at, seq);
+      }));
+      committed?.();
+    },
+    tools(threadId, attemptIds, throughSeq = executionCursor(db, threadId)) {
+      return blocked(threadId) ? [] : toolsThrough(db, threadId, attemptIds, throughSeq);
     },
     mark: (threadId, state, at) => withWriteTx(db, tx => {
       tx.insert(deletions).values({ threadId, state, at }).onConflictDoUpdate({
@@ -58,28 +66,33 @@ export function createConversationStore(db: SqliteDb): ConversationStore {
   };
 }
 
-export function writeTool(tx: WriteTxDb, threadId: string, attemptId: string, call: ThreadToolCall, importBatch?: string, recovered: readonly string[] = []) {
-  if (deletion(tx, threadId).get()) return;
-  const owner = tx.select({ turnId: attempts.providerTurnId }).from(attempts).innerJoin(runs, eq(attempts.runId, runs.id))
-    .where(and(eq(attempts.id, attemptId), eq(runs.threadId, threadId))).get();
-  if (!owner || (owner.turnId && owner.turnId !== call.providerTurnId)) throw new Error("Tool owner mismatch");
+export function recordReadOutcome(
+  tx: WriteTxDb, reads: ReadOutcomes | undefined, scope: ExecutionScope, call: ThreadToolCall, at: string, seq: number, order?: number,
+) {
+  const outcome = reads?.prepare(scope, call, at, order);
+  if (!outcome) return;
+  recordExecutionEvidence(tx, outcome.goal, outcome.observation, seq);
+  projectRecoveredReads(tx, scope, outcome.recovered, seq);
+  return outcome.committed;
+}
+
+export function writeTool(tx: WriteTxDb, threadId: string, attemptId: string, call: ThreadToolCall, importBatch?: string) {
+  if (executionStatement(tx, "SELECT 1 FROM conversation_deletions WHERE thread_id=?").get(threadId)) return;
+  const owner = executionStatement(tx, `SELECT a.provider_turn_id AS turnId, a.run_id AS runId
+    FROM attempts a JOIN runs r ON r.id=a.run_id WHERE a.id=? AND r.thread_id=?`).get(attemptId, threadId);
+  if (typeof owner?.runId !== "string" || (owner.turnId && owner.turnId !== call.providerTurnId)) throw new Error("Tool owner mismatch");
   const { toolCallId: toolId, providerTurnId: turn, status } = call;
   const name = call.actionKind === "command" ? "command" : /^[A-Za-z0-9_.:-]{1,128}$/.test(call.name) ? call.name : call.actionKind ?? "other";
-  if (recovered.length) {
-    tx.update(tools).set({ summary: sql`json_set(coalesce(${tools.summary}, '{}'), '$.readRecovered', json('true'))` })
-      .where(and(eq(tools.attemptId, attemptId), eq(tools.turn, turn), eq(tools.status, "failed"),
-        importBatch ? eq(tools.importBatch, importBatch) : sql`${tools.importBatch} is null`,
-        inArray(tools.toolId, recovered))).run();
-  }
-  const summary = toolSummary(call);
-  const insert = tx.insert(tools).values({ attemptId, toolId, turn, name, status, summary, importBatch: importBatch ?? null });
-  if (importBatch) return insert.onConflictDoNothing().run().changes;
-  insert.onConflictDoUpdate({
-    target: [tools.attemptId, tools.toolId], set: {
-      status, importBatch: null,
-      summary: sql`json_patch(coalesce(${tools.summary}, '{}'), ${JSON.stringify(summary)})`,
-    }, where: eq(tools.status, "running"),
-  }).run();
+  const summary = JSON.stringify(toolSummary(call));
+  const insert = `INSERT INTO conversation_tools(attempt_id,tool_id,turn,name,status,summary,import_batch) VALUES (?,?,?,?,?,?,?)`;
+  const result = executionStatement(tx, importBatch ? insert + " ON CONFLICT DO NOTHING" : insert + `
+    ON CONFLICT(attempt_id,tool_id) DO UPDATE SET
+      status=excluded.status, summary=json_patch(coalesce(conversation_tools.summary,'{}'),excluded.summary)
+    WHERE conversation_tools.status='running' AND conversation_tools.turn=excluded.turn
+      AND conversation_tools.import_batch IS NULL AND (conversation_tools.status IS NOT excluded.status
+        OR conversation_tools.summary IS NOT json_patch(coalesce(conversation_tools.summary,'{}'),excluded.summary))`)
+    .run(attemptId, toolId, turn, name, status, summary, importBatch ?? null);
+  return result.changes ? { runId: owner.runId } : undefined;
 }
 
 export function writeMessage(tx: WriteTxDb, input: MessageRecord, settled?: Parameters<ConversationStore["record"]>[1], importBatch?: string) {

@@ -1,10 +1,11 @@
+import { executionStatement } from "./execution-statements.ts";
 import type { HistoryRound } from "@workloom/contracts";
 import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type AttemptPlanSnapshot, type ProposalResponseRecord, type RunTimelineEntry, type RuntimeRequestDecisionRecord, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
 import { and, desc, ne, eq, inArray, sql } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
 import { boardCursor } from "./board-cursor.ts";
-import { boardAccessCursors, delegations, runs, threadClocks, threadEvents, continuityFacts } from "./schema.ts";
+import { boardAccessCursors, delegations, runs, threadEvents, continuityFacts } from "./schema.ts";
 
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
 export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime, basis?: NonNullable<HistoryRound["continuity"]>["basis"]) {
@@ -17,8 +18,7 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
         previousRunId: previous.id, runId: change.run.id } }, at);
     }
   }
-  const seq = (db.select({ value: threadClocks.highWater })
-    .from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.value ?? 0) + 1;
+  const seq = Number(executionStatement(db, "SELECT high_water FROM thread_clocks WHERE thread_id=?").get(threadId)?.high_water ?? 0) + 1;
   if (change.kind === "systemMarkerRecorded" &&
     ["context_handoff", "context_compaction"].includes(change.marker.markerKind)) {
     const marker = { ...change.marker };
@@ -32,8 +32,7 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
         basis,
       }) }).run();
   }
-  db.insert(threadEvents).values({ threadId, seq, eventType: change.kind, createdAt: at,
-    runId: change.kind === "timelineItemRecorded" || change.kind === "planUpdated"
+  const runId = change.kind === "timelineItemRecorded" || change.kind === "planUpdated"
       ? change.runId
       : change.kind === "requestDecided"
         ? change.decision.runId
@@ -41,16 +40,17 @@ export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: Thr
           ? change.run.id
           : change.kind === "attemptUpdated"
             ? change.attempt.runId
-            : null,
-    attemptId: change.kind === "attemptUpdated"
+            : null;
+  const attemptId = change.kind === "attemptUpdated"
       ? change.attempt.id
       : change.kind === "planUpdated"
         ? change.attemptId
         : change.kind === "requestDecided"
           ? change.decision.attemptId
-          : null,
-    payloadJson: JSON.stringify(change),
-  }).run();
+          : null;
+  executionStatement(db, `INSERT INTO thread_events(thread_id,seq,event_type,run_id,attempt_id,payload_json,created_at)
+    VALUES (?,?,?,?,?,?,?)`).run(threadId, seq, change.kind, runId, attemptId, JSON.stringify(change), at);
+  return seq;
 }
 
 function runFilter(id?: string | string[]) {

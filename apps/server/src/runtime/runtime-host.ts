@@ -1,3 +1,5 @@
+import { compareGitRef, prepareGitRefVerification } from "./git-ref-verification.ts";
+import type { GitVerificationScope } from "../shared/ports/git-ref-verification.ts";
 import { BackgroundJobs } from "../process/background-jobs.ts";
 import { JobPreviews } from "./job-previews.ts";
 import type { JobControl } from "@workloom/contracts";
@@ -23,7 +25,7 @@ import { acceptsBinding } from "../shared/native-bindings.ts";
 import { randomUUID, createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, SetThreadBindingBody, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardBlock, BoardSourceQuery, ConfirmGitRefVerification, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, SetThreadBindingBody, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -873,6 +875,23 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         throw cause;
       }
     }
+    async function gitVerificationContext(ids: GitVerificationScope) {
+      await authorizeLocalRead(ids.threadId);
+      const owner = readStore.gitRefVerification?.context(ids);
+      if (!owner) throw new RuntimeError("Run:NotFound");
+      const binding = workspaceStore.readBinding(ids.threadId);
+      const { projectId, worktreeId, checkout: original } = owner.context;
+      if (projectId === null || !original?.branch || !binding.project?.repositoryIdentity ||
+          binding.binding.projectId !== projectId || binding.binding.worktreeId !== worktreeId)
+        throw new RuntimeError("Runtime:WorktreeUnavailable");
+      const current = await workspace.prepare(binding, "read-only");
+      if (!current?.head || current.root !== original.root || current.branch !== original.branch)
+        throw new RuntimeError("Runtime:WorktreeUnavailable");
+      const prepared = await prepareGitRefVerification(owner.scope, current.root,
+        binding.project.repositoryIdentity, current.branch, current.head);
+      await authorizeLocalRead(ids.threadId);
+      return { scope: owner.scope, prepared };
+    }
     async function readableIds(ids: readonly ThreadId[]) {
       const allowed = new Set<ThreadId>();
       for (const id of new Set(ids)) {
@@ -1341,6 +1360,26 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         }
         return composerTarget.resolveTarget(input, { projectId, allowUnboundCwd: projectId === null });
       },
+      async previewGitRefVerification(ids: GitVerificationScope) {
+        return (await gitVerificationContext(ids)).prepared.target;
+      },
+      async verifyGitRef(ids: GitVerificationScope, { confirm, ...submitted }: ConfirmGitRefVerification) {
+        const records = readStore.gitRefVerification;
+        if (!records || confirm !== true) throw new RuntimeError("Runtime:RequestExpired");
+        const { scope, prepared } = await gitVerificationContext(ids);
+        const { target } = prepared;
+        if (submitted.targetKey !== target.targetKey || submitted.remote !== target.remote ||
+            submitted.ref !== target.ref || submitted.expectedCommit !== target.expectedCommit)
+          throw new RuntimeError("Runtime:RequestExpired");
+        const ticket = records.start(scope, target.targetKey, now());
+        let result = await compareGitRef(prepared);
+        // Do not certify a checkout or destination which changed during the read.
+        const current = await gitVerificationContext(ids).catch(() => null);
+        if (current?.prepared.target.targetKey !== target.targetKey)
+          result = { verdict: "unverified", reason: "query_unavailable" };
+        await authorizeLocalRead(ids.threadId);
+        return records.finish(ticket, result, now());
+      },
       async workspaceImageRoot(id: string, previewRoot?: string) {
         await authorizeLocalRead(id);
         if (previewRoot && jobPreviews.owns(id, previewRoot)) return previewRoot;
@@ -1579,6 +1618,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           const rows = threadRead.list(input);
           const allowed = await readableIds(rows.map(row => row.id));
           return rows.filter(row => allowed.has(row.id));
+        },
+        async executionOutcomes(threadId: ThreadId, runId: string) {
+          await authorizeLocalRead(threadId);
+          return threadRead.executionOutcomes(threadId, runId);
         },
         async changes(input: Parameters<typeof threadRead.changes>[0]) {
           await authorizeLocalRead(input.threadId);

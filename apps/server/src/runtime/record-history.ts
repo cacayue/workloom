@@ -5,7 +5,7 @@ export function recordedHistory(store: ConversationStore, snapshot: Omit<ThreadS
   const attempts = snapshot.attempts.filter(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
   const ids = attempts.map(a => a.id);
   const rows = store.read(snapshot.thread.id, ids);
-  const toolCalls = store.tools(snapshot.thread.id, ids);
+  const toolCalls = store.tools(snapshot.thread.id, ids, snapshot.throughSeq);
   if (!rows.length && !toolCalls.length) return;
   const conflicts = rows.filter(row => row.integrity === "conflict").map(row => ({
     messageId: row.id, attemptId: row.attemptId, nativeId: row.nativeId, source: row.source,

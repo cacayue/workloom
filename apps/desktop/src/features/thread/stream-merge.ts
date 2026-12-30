@@ -1,3 +1,4 @@
+import { toolCallIdentityKey } from "./execution-outcomes";
 import { isActiveRunStatus } from "./run-activity";
 import { historyOwner } from "./history-owner";
 import { timelineItemKey, type Attempt, type Run, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
@@ -10,8 +11,13 @@ export interface AttributedToolCall {
   readonly attemptId: string | undefined;
 }
 
-function toolCallKey(attemptId: string | undefined, toolCallId: string): string {
-  return attemptId ? `${attemptId}\0${toolCallId}` : toolCallId;
+function toolCallKey(
+  attemptId: string | undefined,
+  toolCallId: string,
+  providerTurnId?: string,
+  importBatch?: string | null,
+): string {
+  return toolCallIdentityKey(attemptId, toolCallId, providerTurnId, importBatch);
 }
 
 export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
@@ -43,7 +49,7 @@ export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
       const attempt = resolve(entry.binding, call);
       if (!attempt) continue;
       const { runId: run, id: attemptId } = attempt;
-      const callKey = toolCallKey(attemptId, call.toolCallId);
+      const callKey = toolCallKey(attemptId, call.toolCallId, call.providerTurnId, call.importBatch ?? null);
       const calls = toolsByRun.get(run) ?? new Map<string, ThreadToolCall>();
       calls.set(callKey, call);
       toolsByRun.set(run, calls);
@@ -85,12 +91,12 @@ export function mergeTurn(threadId: string, run: Run, history: {
     for (const item of history.toolEntries) toolEntries.set(item.key, item);
   } else {
     for (const call of history.tools) {
-      const key = toolCallKey(undefined, call.toolCallId);
+      const key = toolCallKey(undefined, call.toolCallId, call.providerTurnId, call.importBatch ?? null);
       toolEntries.set(key, { key, call, attemptId: undefined });
     }
   }
   for (const call of current?.toolCalls ?? []) {
-    const key = toolCallKey(current!.attemptId, call.toolCallId);
+    const key = toolCallKey(current!.attemptId, call.toolCallId, call.providerTurnId, call.importBatch ?? null);
     if (active || !toolEntries.has(key)) {
       toolEntries.set(key, { key, call, attemptId: current!.attemptId });
     }

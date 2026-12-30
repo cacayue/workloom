@@ -79,6 +79,26 @@ HTTP 请求例：`{"projectId":"P","worktreeId":null,"isolateWorktree":{}}`。�
 
 向 [Host](../host-program.ts) 注入可在查询期间变化的对象权限时，须给授权函数提供同步的 `isCurrent(scope, threadId)`。最后一次异步检查完成后，查询在同一轮同步代码中复核权限并构建快照。目标或调用者失权时拒绝查询；只有关联成员失权时，去掉该成员并重置旧游标。仅有异步回调的旧入口会再核权一次，但不能保证多个独立变化的权限在同一时刻都有效。
 
+## 在三处界面读取执行结果
+
+- 回复过程按 `executionOutcomes.runs` 显示当前 `blocked`、`unverified`，并独立保留运行错误。历史 `failedCalls` 中性展示，不参与阻塞判定。
+- 运行详情用 `location` 找决定性证据，用 `evidence[].calls` 与 `recoveredCalls` 连回原调用。用 `runId` 查快照 `outline` 确定页，再按 Attempt、原生 Turn、导入批次和调用 ID 精确定位。明细移除时显示不可用。
+- 对话洞察用同一份 `counts`，不从已加载的工具页累计。`legacyCalls` 是兼容归档事实；`legacyRecoveredCalls` 只读已有布尔标记，不伪造证据。未建模的普通调用不生成目标。
+
+SSE 与 `/changes` 的 `historyChanged.executionRunId` 指定要重读的运行。调用 `GET /api/threads/{threadId}/runs/{runId}/execution-outcomes`，用整轮响应替换旧值。若返回水位小于已观察的失效通知，丢弃旧响应。单轮响应的 `totals` 只计该轮，不能直接替换线程总数。批次变更、断线或序列缺口重取线程快照。`runUpdated`、`attemptUpdated` 仍各自权威；终态后重读对应运行，以便未核验目标离开 pending。
+
+[调用归档](../persistence/runtime/conversation-store.ts)与[证据仓储](../persistence/runtime/execution-outcome-store.ts)用同一事务水位。Pi 使用结构化读取的路径与参数匹配，分支或顺序不明的导入只保留调用事实。目标和核验只持久化安全标签、原因码和范围内引用。新增存储是 v17 的加法迁移；停用新客户端后可用旧 Host 打开同一库，重启新 Host 时保留证据。旧 Host 写入由兼容日志保留调用事实，不补签核验。
+
+### 核验已推送的 Git 分支
+
+1. 对所选 Run、Attempt 请求 `GET /api/threads/{threadId}/runs/{runId}/attempts/{attemptId}/git-ref-verification`。预览只读本地配置和检出状态，不读目标 ref。
+2. 在确认界面显示 `remote`（`origin`）、完整 `ref` 和 `expectedCommit`。明确动作是核验已完成的推送。用户确认后，向同一路径 POST 原预览四个字段与 `confirm: true`；不接受远端地址、自定义 ref 或 verdict。
+3. POST 返回 `goalId`、`evidenceId`、`throughSeq`。用单轮结果读取找到确认项，按 `evidenceId` 展开核验记录。发生 409 时，重新预览并再次确认；不自动重发。权限拒绝后清除旧预览。
+
+Host 以原 Run 的已授权项目、worktree 和分支为边界。预期提交是预览时的当前检出 HEAD，非 Run 开始时的 HEAD。确认时重验绑定、HEAD、分支和目标身份。仅查询位于授权检出目录内、Git 配置唯一指向的本地 bare `origin` 推送目的地；新建或替换仓库、切换 ref、变更预期提交不覆盖旧目标。网络远端和目录外远端不可用。查询不改 Git 状态，不推送，也不从 Shell 日志推断推送已执行。
+
+确切 ref 匹配为 `satisfied`；不存在或提交不同为 `blocked`；读取失败或读期间目标漂移为 `unverified`。匹配和不匹配记录短提交 ID，目标缺失时 `gitComparison.actual` 为 null。每次都是时间点证明；之后需要由用户再次触发核验，不自动轮询。
+
 ## 读取线程的上下文窗口与用量
 
 本地客户端通过 [POST /api/run-details/insights](../../../../packages/contracts/src/runtime/conversation-insights.ts) 传入 `threadId` 和当前 `projectId`（通用线程为 `null`）。先取最新页，翻页时把 `nextBefore` 传为 `before`；最新窗口独立于历史页。线程、项目或读取权限变化时清空上一视图；重连重新读取，不能用旧分页值跳过核权。该入口不在 MCP 工具中，原运行详情与 Attempt 用量契约保持原口径。

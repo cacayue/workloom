@@ -198,6 +198,15 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         }
         return snapshot;
       })),
+      previewGitRefVerification: threads.previewGitRefVerification.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.previewGitRefVerification(params))),
+      verifyGitRef: threads.verifyGitRef.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.verifyGitRef(params, body))),
+      executionOutcomes: threads.executionOutcomes.handler(({ input: { params } }) => runtimeResponse(async () => {
+        const result = await host.threadRead.executionOutcomes(params.threadId, params.runId);
+        if (!result) throw new RuntimeError("Thread:NotFound");
+        return result;
+      })),
       changes: threads.changes.handler(({ input: { params, query } }) => runtimeResponse(() => host.threadRead.changes({ threadId: params.threadId, afterSeq: integerQuery(query.afterSeq, 0), limit: integerQuery(query.limit, 100) }))),
       respondRequest: threads.respondRequest.handler(({ input: { params, body }, context }) =>
         runtimeResponse(async () => {

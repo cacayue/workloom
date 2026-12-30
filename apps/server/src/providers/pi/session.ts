@@ -1,7 +1,6 @@
 import type { ResolveTools } from "./orchestration-extension.ts";
 import { executableIdentity } from "../executable-identity.ts";
 import { configureModel } from "./models.ts";
-import { stripHostContextBlocks } from "../../shared/host-context-blocks.ts";
 import { mkdir, open, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { type Cause, Effect, Queue, Scope, Stream } from "effect";
@@ -25,7 +24,8 @@ import {
   type Rpc,
 } from "./rpc.ts";
 import { makePiInsights } from "./insights.ts";
-import { startEvents, textContent } from "./turn.ts";
+import { startEvents } from "./turn.ts";
+import { readEntries } from "./read-entries.ts";
 
 async function verify(file: string, id: string, cwd: string) {
   const bad = failure("原 Pi 会话缺失或身份不符，请手动新建会话");
@@ -47,13 +47,6 @@ async function verify(file: string, id: string, cwd: string) {
   }
 }
 
-function userText(raw: string) {
-  const withoutSkill = raw.replace(
-    /^(?:<skill name="[^"]+" location="[^"]+">[\s\S]*?\n<\/skill>\r?\n\r?\n)+/u,
-    "",
-  );
-  return stripHostContextBlocks(withoutSkill);
-}
 
 async function prompt(input: ProviderTurnInput, rpc: Rpc) {
   const images = [];
@@ -87,57 +80,6 @@ async function prompt(input: ProviderTurnInput, rpc: Rpc) {
     if (selected[0]) message = "/" + String(selected[0].name) + " " + message;
   }
   return { message, images };
-}
-
-function readEntries(rpc: Rpc, thread: ProviderReadThreadSnapshotInput,
-  liveState: () => Pick<ProviderThreadSnapshot, "latestTurn" | "pendingRequests">) {
-  return task(async (): Promise<ProviderThreadSnapshot> => {
-    const data = await rpc.call("get_entries");
-    let ordinal = 0;
-    let index = 0;
-    const messages: ProviderThreadSnapshot["messages"][number][] = [];
-    const toolCalls: ProviderThreadSnapshot["toolCalls"][number][] = [];
-    for (const entry of list(data.entries)) {
-      if (entry.type !== "message") continue;
-      const item = record(entry.message);
-      const role = item.role;
-      if (role === "user") {
-        ordinal++;
-        index = 0;
-      }
-      const providerTurnId = thread.providerThreadId + ":" + ordinal;
-      if (role === "toolResult") {
-        toolCalls.push({
-          providerTurnId,
-          toolCallId: String(item.toolCallId),
-          name: String(item.toolName),
-          status: item.isError ? "failed" : "completed",
-        });
-      }
-      if (role !== "user" && role !== "assistant") continue;
-      const messageId =
-        providerTurnId + ":" + (role === "user" ? "user" : index++);
-      const text =
-        role === "user"
-          ? userText(textContent(item))
-          : textContent(item);
-      if (text)
-        messages.push({ messageId, providerTurnId, role, text,
-          ...(thread.purpose === "import" && {
-            weakId: true, complete: role === "user" || item.stopReason === "stop" || item.stopReason === "toolUse",
-            stage: item.stopReason === "toolUse" ? "process" : item.stopReason === "stop" ? "answer" : "unknown",
-          }),
-        });
-    }
-    return {
-      ...thread,
-      title: null,
-      capturedAt: new Date().toISOString(),
-      messages,
-      toolCalls,
-      ...liveState(),
-    };
-  });
 }
 
 function sessionFile(config: Launch, threadId: string, previous?: string) {

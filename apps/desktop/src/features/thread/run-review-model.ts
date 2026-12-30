@@ -7,7 +7,7 @@ import { groupRuns, type AttributedToolCall } from "./stream-merge";
 import { elapsed } from "./run-evidence";
 
 export type ReviewActivity =
-  | { kind: "tool"; key: string; at: string; tool?: ThreadToolCall | undefined }
+  | { kind: "tool"; key: string; at: string; tool?: ThreadToolCall | undefined; attemptId?: string | undefined }
   | { kind: "approval" | "question"; key: string; at: string; request: PendingRequest; pending: true }
   | { kind: "request" | "reply"; key: string; at: string };
 
@@ -36,7 +36,15 @@ function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<st
   return [...events.values()].sort((a, b) => a.seq - b.seq).map(entry => {
     const common = { key: timelineItemKey(entry), at: entry.startedAt };
     switch (entry.kind) {
-      case "tool_call": return { ...common, kind: "tool", tool: tools.get(entry.refId)?.call };
+      case "tool_call": {
+        const matched = tools.get(entry.refId);
+        return {
+          ...common,
+          kind: "tool",
+          tool: matched?.call,
+          ...(matched?.attemptId !== undefined && { attemptId: matched.attemptId }),
+        };
+      }
       case "request": {
         const request = requests.get(entry.refId);
         return request

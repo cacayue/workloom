@@ -1,3 +1,5 @@
+import { readCallKeys } from "../../shared/read-outcomes.ts";
+import { piReadTarget } from "./read-target.ts";
 import type {
   PendingRequest,
   RuntimeRequest,
@@ -42,6 +44,7 @@ export function startEvents(
   insights?: ReturnType<typeof makePiInsights>,
 ) {
   const pending = new Map<string, PendingRequest>();
+  const readTargets = new Map<string, NonNullable<ReturnType<typeof piReadTarget>>>();
   let cancelling = false;
   let settled = false;
   let index = 0;
@@ -164,21 +167,21 @@ export function startEvents(
       frame.type === "tool_execution_start" ||
       frame.type === "tool_execution_end"
     ) {
-      publish({
-        ...envelope(),
-        type: "tool_call.updated",
-        toolCall: {
-          providerTurnId: ref.providerTurnId,
-          toolCallId: String(frame.toolCallId),
-          name: String(frame.toolName),
-          status:
-            frame.type === "tool_execution_start"
-              ? "running"
-              : frame.isError
-                ? "failed"
-                : "completed",
-        },
-      });
+      const id = String(frame.toolCallId);
+      const started = frame.type === "tool_execution_start";
+      const target = started ? piReadTarget(frame.toolName, frame.args)
+        : frame.toolName === "read" && typeof frame.isError === "boolean" ? readTargets.get(id) : undefined;
+      if (started && target) readTargets.set(id, target);
+      if (!started) readTargets.delete(id);
+      const toolCall = {
+        providerTurnId: ref.providerTurnId,
+        toolCallId: id,
+        name: String(frame.toolName),
+        ...(target && { actionKind: "read" as const, target: target.path }),
+        status: started ? "running" as const : frame.isError ? "failed" as const : "completed" as const,
+      };
+      if (target) readCallKeys.set(toolCall, target.key);
+      publish({ ...envelope(), type: "tool_call.updated", toolCall });
     }
     if (frame.type === "auto_compaction_start") {
       publish({

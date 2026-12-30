@@ -1,3 +1,4 @@
+import { threadExecutionOutcomesSchema } from "./execution-outcomes.ts";
 import { proposalResponseRecordSchema } from "./working-board.ts";
 import { delegationListResponseSchema, delegationSummarySchema } from "./delegation.ts";
 import { threadReferencesSchema } from "./thread-reference.ts";
@@ -279,6 +280,7 @@ const threadSnapshotSchema = z.object({
   thread: threadSummarySchema,
   // Last per-Thread sequence in this read view; zero before any changes.
   throughSeq: sequence,
+  executionOutcomes: threadExecutionOutcomesSchema.exactOptional(),
   inputs: z.array(threadInputSchema).exactOptional(),
   pendingForks: z.array(z.object({ runId: segmentId, targetId: z.uuid(), failed: z.boolean() })).exactOptional(),
   branchHistory: z.object({
@@ -313,6 +315,7 @@ const toolCallDetailSchema = z.object({
 export const threadToolCallSchema = z.object({
   readRecovered: z.literal(true).exactOptional(),
   attemptId: z.string().exactOptional(),
+  importBatch: z.string().exactOptional(),
   toolCallId: z.string(), providerTurnId: z.string(), name: z.string(),
   status: z.enum(["running", "completed", "failed", "declined"]),
   actionKind: z.enum(TOOL_ACTION_KINDS).exactOptional(), title: z.string().exactOptional(),
@@ -372,7 +375,7 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
 });
 
 const sharedChanges = [
-  z.object({ kind: z.literal("historyChanged") }),
+  z.object({ kind: z.literal("historyChanged"), executionRunId: z.string().exactOptional() }),
   z.object({ kind: z.literal("boardChanged") }),
   z.object({ kind: z.literal("proposalResponded"), response: proposalResponseRecordSchema }),
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),
