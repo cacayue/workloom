@@ -560,7 +560,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const actionRow = (text?: string, collapse?: ReactNode) => {
     if (!finished) return null;
     const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
-      retryPending={retryPending} markdown={text} model={hasRunReview || multiple ? undefined : model}
+      retryPending={retryPending} retryInputId={input?.id} markdown={text} model={hasRunReview || multiple ? undefined : model}
       timestamp={singleLine ? undefined : times.full.format(new Date(run.finishedAt))}
       branchCount={turn.branchCount}
       onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
@@ -706,7 +706,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     </div>
     {retryPending && <output className="block text-xs text-secondary">{t("turnRetryPending")} · {t("turnReplayHint")}</output>}
     {onOpenReview && !answer && run.status === "failed" && retry &&
-      <Button size="xs" variant="outline" onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>
+      <Button size="xs" variant="outline" data-retry-input={input?.id} onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>
         {t(retryPending ? "replayTurnRetry" : "retryTurn")}
       </Button>}
     {singleLine ? !answer && actionRow() : <div className={hasRunReview ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>

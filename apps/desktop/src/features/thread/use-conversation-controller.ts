@@ -29,6 +29,7 @@ import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, us
 import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailure } from "./thread-failure";
 import { heldRunId } from "@/lib/thread-status";
 import { dismissResume, requestResume, useResumeCommand } from "./resume-command";
+import { beginInFlightSend, endInFlightSend } from "./rewind-notice";
 import { cancelledBeforeStart, canReviseQueued, queuedHead, queuedInputs, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
@@ -483,6 +484,7 @@ export function useConversationController({ model, actions, stream }: {
         pendingBinding: { projectId: thread.projectId, worktreeId: thread.worktreeId },
         ...(!command.deliveryMode && { pendingMessage: message }) })))) return;
       setPending("send");
+      beginInFlightSend(id);
       setFailure(null);
       try {
         const result = await threads.send(id, command, undefined, click);
@@ -517,6 +519,7 @@ export function useConversationController({ model, actions, stream }: {
         }
         setFailure({ ...toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error), commandId });
       } finally {
+        endInFlightSend(id);
         refresh(true);
         setPending(undefined);
       }

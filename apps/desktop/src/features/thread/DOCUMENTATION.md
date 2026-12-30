@@ -141,4 +141,4 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 消息撤销
 
-用户消息后的 [撤销入口](thread-rewind.tsx) 复用 [V1 确认框](rewind-action.tsx)。先持久化待恢复草稿，再请求 Host；期间有新草稿则保留两份。未派发末轮不依赖模型选择，已执行轮需先核对范围。historyChanged 触发重新读取。
+用户消息后的 [撤销入口](thread-rewind.tsx) 复用 [确认框](rewind-action.tsx)。先按 `sourceInputId` 幂等持久化待恢复草稿，再请求 Host；保存失败不发撤销，明确拒绝撤回暂存，结果未知保留恢复副本。输入框为空或仅空白且无附件、芯片和 `crewMix` 时直接回填；否则保留当前输入，通过[线程级提示](rewind-notice.ts)显示「已撤销，原消息已存入草稿」并提供「查看草稿」展开 [OtherDrafts](recovery-exit.tsx)。发送中、结果未知或待重试时阻止确认，支持悬停/聚焦/触摸查看原因，待重试可定位原入口。文件部分失败以线程级告警单独提示。未派发末轮不依赖模型选择，已执行轮需先核对范围。`historyChanged` 触发重新读取。
