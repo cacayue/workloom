@@ -113,7 +113,6 @@ function PendingConversationMessage({ threadId, runId, inputId, entryRunId = run
 }
 
 type ConversationProps = {
-  allowHistoryImport?: boolean;
 
   onOpenReview?: ((runId: string) => void) | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
@@ -221,7 +220,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ allowHistoryImport = true, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t, i18n } = useTranslation("workbench");
   // A formatter captures the system time zone. Recreate it when reopening a thread.
   const times = useMemo(() => ({
@@ -259,9 +258,9 @@ function ConversationStream({ allowHistoryImport = true, providers, notices, liv
         {t("recordConflict", { instance: entry.binding.instanceId, count: entry.value.conflicts.length })}
       </Banner>
     ) : null)}
-    {allowHistoryImport && history && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
-      threadId={snapshot.thread.id} history={history} batches={snapshot.thread.projectId ? undefined : snapshot.importBatches} />}
-    {history?.map(entry => !snapshot.branchHistory && entry.status === "unavailable" && (
+    {!snapshot.thread.projectId && !!snapshot.importBatches?.length && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
+      threadId={snapshot.thread.id} batches={snapshot.importBatches} />}
+    {history?.map(entry => (!snapshot.branchHistory || runs.length > 0) && entry.status === "unavailable" && (
       <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
         {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message === "Local history unavailable" ? t("archiveGap") : entry.message })}
       </Banner>

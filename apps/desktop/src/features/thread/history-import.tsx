@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { HistoryImportCommand, HistoryImportStatus, ThreadSnapshotWithHistory, ThreadHistoryEntry } from "@workloom/contracts";
+import type { HistoryImportCommand, HistoryImportStatus, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { api } from "@/api/orpc-client";
 
 const labels = {
@@ -12,11 +12,10 @@ const labels = {
   rolled_back: "archiveRolledBack",
 } as const;
 
-export function HistoryImport({ threadId, history, batches = [], onChanged }: {
+export function HistoryImport({ threadId, batches = [], onChanged }: {
   threadId?: string;
   onChanged?: () => void;
   batches: readonly (NonNullable<ThreadSnapshotWithHistory["importBatches"]>[number] & { threadId?: string; title?: string })[] | undefined;
-  history: readonly ThreadHistoryEntry[];
 }) {
   const { t } = useTranslation("workbench");
   const [batch, setBatch] = useState<(HistoryImportStatus & Pick<HistoryImportCommand, "instanceId" | "providerThreadId">)>();
@@ -36,15 +35,13 @@ export function HistoryImport({ threadId, history, batches = [], onChanged }: {
     } catch { if (seq === request.current) setFailed(true); }
     finally { if (seq === request.current) setPending(undefined); }
   }
-  const bindings = new Map(history.filter(entry => entry.status === "unavailable" && entry.message === "Local history unavailable")
-    .map(({ binding }) => [JSON.stringify(binding), binding]));
   const action = (kind: HistoryImportCommand["action"]) => {
     if (batch) void submit({ action: kind, instanceId: batch.instanceId, providerThreadId: batch.providerThreadId, batchId: batch.id });
   };
-  if (!bindings.size && !batches.length && (!threadId || !batch)) return null;
+  if (!batches.length && (!threadId || !batch)) return null;
   return <details className="text-xs text-secondary [&_button]:min-h-6">
-    <summary className="cursor-pointer py-1 hover:text-primary">{t(bindings.size ? "archiveFill" : "archiveBatch")}</summary>
-    {pending && ["start", "resume", "external"].includes(pending.action) && <div className="mt-2 flex flex-wrap gap-2">
+    <summary className="cursor-pointer py-1 hover:text-primary">{t("archiveBatch")}</summary>
+    {pending?.action === "resume" && <div className="mt-2 flex flex-wrap gap-2">
       <output>{t("archiveReading")}</output>
       <button className="underline" onClick={() => void submit({ ...pending, action: "pause" })}>{t("archivePause")}</button>
     </div>}
@@ -60,11 +57,6 @@ export function HistoryImport({ threadId, history, batches = [], onChanged }: {
           {item.title ?? item.providerThreadId} · {item.instanceId} · {t(labels[item.state])} · {item.id.slice(0, 8)}
         </option>)}
       </select>}
-      {[...bindings].map(([key, binding]) => <div key={key} className="flex flex-wrap items-center gap-2">
-        <span className="max-w-full break-all" title={binding.providerThreadId}>{binding.instanceId} · {binding.providerThreadId}</span>
-        <button className="max-w-full underline" onClick={() => void submit({ ...binding, action: "start" })}>{t("archiveFill")}</button>
-        <button className="max-w-full underline" onClick={() => void submit({ ...binding, action: "status" })}>{t("archiveStatus")}</button>
-      </div>)}
       {batch && !pending && <div className="flex flex-wrap items-center gap-2">
         {threadId && !batches.some(item => item.id === batch.id) && <span className="break-all">{batch.instanceId} · {batch.providerThreadId} · {batch.id}</span>}
         <output>{t("archiveResult", { state: t(labels[batch.state]), n: batch.imported, conflicts: batch.conflicts })}</output>
