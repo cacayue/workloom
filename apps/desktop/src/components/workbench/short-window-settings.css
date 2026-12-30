@@ -24,9 +24,8 @@
       clip-path: inset(50%);
     }
     .settings-center nav + div > header > div { top: 12px; right: 12px; }
-    .settings-center nav + div > div[tabindex] {
-      position: relative;
-      padding-top: 12px;
+    .settings-center nav + div > div { padding-top: 12px; }
+    .settings-center nav + div[tabindex] {
       scroll-padding-block: 30px 6px;
     }
   }
