@@ -41,7 +41,8 @@ function settleRewoundDraft(threadId: string, saved: DraftContent, sourceInputId
   return keptInSaved;
 }
 
-export function ThreadRewind({ input, run, attempts, providers, count, throughSeq }: {
+export function ThreadRewind({ editLabel, input, run, attempts, providers, count, throughSeq }: {
+  editLabel?: string | undefined;
   input: ThreadInput; run: Run; attempts: readonly Attempt[]; providers: readonly ServerProvider[];
   count: number; throughSeq: number;
 }) {
@@ -166,10 +167,12 @@ export function ThreadRewind({ input, run, attempts, providers, count, throughSe
     }
   }
   const conflict = preview?.conflict ? t("rewindConflict") : !preview && !error ? t("rewindChecking") : undefined;
-  return <div className="flex flex-wrap items-center justify-end gap-2">
-    <RewindAction prompt={input.prompt} hasDraft={hasDraft} pending={pending} blocker={blocker}
+  const action = (
+    <RewindAction editLabel={editLabel} prompt={input.prompt} hasDraft={hasDraft} pending={pending} blocker={blocker}
       confirmDisabled={!unsent && preview?.kind !== "ready"} {...error && { error }}
       target={unsent ? { kind: "unsent" } : { kind: "executed", count, files: preview?.files ?? [], ...conflict && { conflict } }}
       onPreview={() => void inspect()} onConfirm={files => confirm(files)} />
-  </div>;
+  );
+  if (editLabel) return action;
+  return <div className="flex flex-wrap items-center justify-end gap-2">{action}</div>;
 }

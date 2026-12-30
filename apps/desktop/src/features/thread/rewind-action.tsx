@@ -1,6 +1,6 @@
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
-import { Undo2 } from "lucide-react";
+import { Pencil, Undo2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ export interface RewindBlockerInfo {
 }
 
 interface Props {
+  editLabel?: string | undefined;
   target: RewindTarget;
   prompt: string;
   hasDraft: boolean;
@@ -134,7 +135,7 @@ function BlockedButton({
   );
 }
 
-export function RewindAction({ target, prompt, hasDraft, pending, error, blocker, onPreview, confirmDisabled, onConfirm }: Props) {
+export function RewindAction({ editLabel, target, prompt, hasDraft, pending, error, blocker, onPreview, confirmDisabled, onConfirm }: Props) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
   const [restore, setRestore] = useState(false);
@@ -160,7 +161,11 @@ export function RewindAction({ target, prompt, hasDraft, pending, error, blocker
     requestAnimationFrame(() => blocker?.onLocate?.());
   }
 
-  const triggerLabel = <><Undo2 aria-hidden />{t(pending ? "rewindPending" : "rewindAction")}</>;
+  const effectiveEditLabel = editLabel ? (pending ? t("rewindPending") : editLabel) : undefined;
+  const triggerLabel = effectiveEditLabel ? <Pencil aria-hidden /> : <><Undo2 aria-hidden />{t(pending ? "rewindPending" : "rewindAction")}</>;
+  const triggerProps = effectiveEditLabel
+    ? { size: "iconSm" as const, title: effectiveEditLabel, "aria-label": effectiveEditLabel }
+    : { size: "sm" as const };
   const confirmBlocked = pending || !!blocker || !!confirmDisabled || (restore && !canRestore);
   const confirmLabel = t(pending ? "rewindPending" : "rewindConfirm");
 
@@ -170,10 +175,10 @@ export function RewindAction({ target, prompt, hasDraft, pending, error, blocker
         blocker={blocker}
         openOnClick={!executed}
         onActivate={executed ? handleTriggerClick : undefined}
-        buttonProps={{ size: "sm", className: "opacity-60", children: triggerLabel }}
+        buttonProps={{ ...triggerProps, className: "opacity-60", children: triggerLabel }}
       />
     ) : (
-      <Button size="sm" disabled={pending} onClick={handleTriggerClick}>
+      <Button {...triggerProps} disabled={pending} onClick={handleTriggerClick}>
         {triggerLabel}
       </Button>
     )}

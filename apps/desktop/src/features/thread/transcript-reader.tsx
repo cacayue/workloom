@@ -109,9 +109,25 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
   const { reading, record, holdReadingPosition, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, pendingMessage?.runId, offset === undefined);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const target = useRef<string | null>(null);
+  const targetInput = useRef<string | null>(null);
+  const focusLinkedTarget = useRef(false);
   const returnFocus = useRef<string | null>(null);
-  const [initialRun] = useState(() => new URLSearchParams(window.location.search).get("runId"));
-  const followedLink = useRef(false);
+  const [linkTarget, setLinkTarget] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return { runId: params.get("runId"), inputId: params.get("inputId") };
+  });
+  const followedLink = useRef<string | null>(null);
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const nextRun = params.get("runId");
+      const nextInput = params.get("inputId");
+      followedLink.current = null;
+      setLinkTarget(prev => prev.runId === nextRun && prev.inputId === nextInput ? prev : { runId: nextRun, inputId: nextInput });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   const bottom = useRef(false);
   const currentOffset = snapshot?.runsOffset ?? 0;
   const latestOffset = tail?.runsOffset ?? 0;
@@ -141,11 +157,14 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
     setOffset(start >= latestOffset || (index >= latestOffset && id) ? undefined : start);
   }, [turns, latestOffset]);
   useLayoutEffect(() => {
-    if (followedLink.current || !initialRun || !turns.some(turn => turn.runId === initialRun)) return;
-    followedLink.current = true;
-    target.current = initialRun;
-    locatePage(initialRun);
-  }, [initialRun, locatePage, turns]);
+    const linkKey = linkTarget.runId ? `${linkTarget.runId}\0${linkTarget.inputId ?? ""}` : null;
+    if (!linkKey || !linkTarget.runId || followedLink.current === linkKey || !turns.some(turn => turn.runId === linkTarget.runId)) return;
+    followedLink.current = linkKey;
+    target.current = linkTarget.runId;
+    targetInput.current = linkTarget.inputId;
+    focusLinkedTarget.current = true;
+    locatePage(linkTarget.runId);
+  }, [linkTarget, locatePage, turns]);
   const nav = useRef(locatePage);
   useLayoutEffect(() => { nav.current = locatePage; }, [locatePage]);
   const found = useCallback((match: FindHit | undefined) => {
@@ -261,9 +280,25 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
       // Measure the destination after the new page's prompt bubbles have folded.
       const frame = requestAnimationFrame(() => {
         if (target.current !== runId) return;
+        const linkedInput = targetInput.current;
+        const shouldFocusLinked = focusLinkedTarget.current;
         target.current = null;
+        targetInput.current = null;
+        focusLinkedTarget.current = false;
         // The old page is gone. Anchor immediately, before late diff cards resize.
-        select(runId, "instant");
+        const section = view.current?.querySelector<HTMLElement>('[data-run-id="' + CSS.escape(runId) + '"]');
+        const inputEl = linkedInput && section
+          ? section.querySelector<HTMLElement>('[data-input-id="' + CSS.escape(linkedInput) + '"]')
+            ?? section.querySelector<HTMLElement>('[data-find-item="user_message:' + CSS.escape(linkedInput) + '"]')
+          : null;
+        if (inputEl) {
+          inputEl.scrollIntoView({ block: "start", behavior: "instant" });
+          record();
+          if (shouldFocusLinked) inputEl.focus({ preventScroll: true });
+        } else {
+          select(runId, "instant");
+          if (shouldFocusLinked) section?.focus({ preventScroll: true });
+        }
         if (returnFocus.current === runId) {
           returnFocus.current = null;
           focusTurn(runId);

@@ -4,13 +4,13 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardFrame } from "./card-frame";
 
-export function CopyText({ text, label, showLabel = false }: { text: string; label: string; showLabel?: boolean }) {
+export function CopyText({ text, label, showLabel = false, icon, compact }: { icon?: ReactNode; compact?: boolean; text: string; label: string; showLabel?: boolean }) {
   const { t } = useTranslation("workbench");
   const [result, setResult] = useState("");
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return <span className="inline-flex items-center gap-1"><Button native size={showLabel ? "sm" : "iconSm"} title={label} aria-label={label} onClick={async () => {
+  return <span className="inline-flex items-center gap-1"><Button native size={showLabel ? "sm" : "iconSm"} title={compact && result ? result : label} aria-label={label} onClick={async () => {
     window.clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(text);
@@ -21,7 +21,7 @@ export function CopyText({ text, label, showLabel = false }: { text: string; lab
       setCopied(false);
       setResult(t("streamCopyFailed"));
     }
-  }}>{copied ? <Check className="motion-pop text-sage" aria-hidden="true" /> : <Copy aria-hidden="true" />}{showLabel && label}</Button><output>{result}</output></span>;
+  }}>{copied ? <Check className="motion-pop text-sage" aria-hidden="true" /> : (icon ?? <Copy aria-hidden="true" />)}{showLabel && label}</Button><output role={compact && !copied && result ? "alert" : undefined} className={compact ? copied ? "sr-only" : "text-xs text-danger" : undefined}>{result}</output></span>;
 }
 
 export function CodeBlock({ source, language, viewToggle, children, expanded, onExpandedChange }: {
