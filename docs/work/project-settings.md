@@ -1,7 +1,7 @@
 ---
 milestone: M1.11
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/808
 ---
 
@@ -28,4 +28,8 @@ B4 已确认，真实组件候选位于 Design-Only / Project Settings。首次�
 
 Chrome + 隔离 Host：Demo808 指定 dev、本地、只读、显式无团队、模型和 high 选项。全部恢复与撤销各一次 PATCH 200；重启读回原五项，另一个项目仍是 worktree。再次恢复后新对话显示 main，重启读回仅余另一项目的覆盖。归档后可选中只读面板并恢复。未调用真实模型。
 
-首次接线快检发现未消费的类型导出，已改为模块内类型。pnpm run verify 六项检查、43 文件 434 测试通过。待独立验收。
+首次接线快检发现未消费的类型导出，已改为模块内类型。pnpm run verify 六项检查、43 文件 434 测试通过。独立验收见下。
+
+独立验收 3910feb5f：隔离 Host 与 Chrome 验证路径复制、基线直选、归档只读、恢复与撤销、跨重启和跨项目隔离。使用本地未登录 Codex，不发送推理请求。项目 A 新草稿由 GPT-6.2-Sol / High / Auto 恢复为 GPT-6.3-Astra / Low / Read only，新浏览器上下文一致，项目 B 与全局未变。恢复后基线 main。
+
+L2 前两次 P15 超过 5 秒，单项通过；CPU 0–5 复跑委派测试第 931 行失败（#811，目标分支已合 #814）。保留原限制，在 CPU 12–19 完整运行 pnpm run verify，六项检查、43 文件 434 项通过。独立记录：pr-809-3910feb5f/verify-cpu12-19.log、21-comparison.json、35-offline-comparison.json。
