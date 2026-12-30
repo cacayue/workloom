@@ -3,7 +3,6 @@ import {
   Activity,
   ArrowLeft,
   ChevronDown,
-  PenLine,
   UsersRound,
   X,
 } from "lucide-react";
@@ -61,7 +60,6 @@ export type MemberReadingV2 = {
   name: string;
   status: string;
   tone: "sage" | "amber" | "danger" | "neutral";
-  hasDraft?: boolean;
   turn: TurnReadingData;
   details: ReactNode;
   composer: ReactNode;
@@ -352,9 +350,6 @@ function MemberPanel({
   close: () => void;
   onOpenDetails: (trigger?: HTMLButtonElement | null) => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const editorRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
     <>
@@ -403,44 +398,7 @@ function MemberPanel({
       </article>
 
       <div className="shrink-0 px-5 pt-2 pb-4">
-        <Button
-          ref={triggerRef}
-          data-member-followup-trigger=""
-          variant="outline"
-          className={cn(
-            "h-auto min-h-10 w-full justify-between rounded-xl border-hairline bg-surface px-3.5 py-2.5 text-left text-sm font-normal text-secondary hover:bg-hover hover:text-primary",
-            editing && "hidden",
-          )}
-          onClick={() => {
-            setEditing(true);
-            requestAnimationFrame(() => editorRef.current?.querySelector("textarea")?.focus());
-          }}
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <PenLine className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-            <span className="truncate">
-              {member.hasDraft ? `继续编辑 · ${member.name}` : `追问 ${member.name}…`}
-            </span>
-          </span>
-          <ChevronDown className="size-3.5 shrink-0 -rotate-90 text-muted" aria-hidden="true" />
-        </Button>
-        <div hidden={!editing} ref={editorRef} className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Button
-              size="xs"
-              variant="ghost"
-              className="text-secondary hover:text-primary"
-              onClick={() => {
-                setEditing(false);
-                requestAnimationFrame(() => triggerRef.current?.focus());
-              }}
-            >
-              <ChevronDown className="size-3.5" aria-hidden="true" />
-              收起追问
-            </Button>
-          </div>
-          {member.composer}
-        </div>
+        {member.composer}
       </div>
     </>
   );
@@ -485,7 +443,6 @@ export function ConversationMemberV1(props: Props) {
     const side = sideRef.current;
     if (!side) return;
     const candidates: Array<HTMLElement | null> = [
-      side.querySelector<HTMLButtonElement>("[data-member-followup-trigger]"),
       side.querySelector<HTMLTextAreaElement>("textarea"),
       side.querySelector<HTMLButtonElement>('button[aria-label="返回主会话"]'),
       side.querySelector<HTMLButtonElement>('button[aria-label="关闭成员栏"]'),

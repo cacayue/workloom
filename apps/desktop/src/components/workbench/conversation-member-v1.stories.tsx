@@ -399,7 +399,6 @@ function V2Review({
       name: "d4 · 独立验真",
       status: "已完成",
       tone: "sage",
-      hasDraft: Boolean(drafts.verify),
       details: (
         <div className="space-y-2 text-sm text-secondary">
           <p className="text-primary">GPT-6.1 Terra · 10:18:12 · 8 分 0 秒</p>
@@ -457,7 +456,6 @@ function V2Review({
       name: "开发成员 · 自测",
       status: "待复核",
       tone: "amber",
-      hasDraft: Boolean(drafts.dev),
       details: (
         <div className="space-y-2 text-sm text-secondary">
           <p className="text-primary">gemini-helium · 10:14:09 · 开发自测</p>

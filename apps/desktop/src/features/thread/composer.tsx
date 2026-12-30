@@ -605,11 +605,15 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
           <RunningDraftStop control={runControl} />
         </div>
       )}
+      {!primaryControl && runControl?.manual && !blocked && (
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <DraftResumeControl control={runControl} />
+        </div>
+      )}
       <UnifiedComposer
         configure={configure}
         teamPicker={execution?.teamPicker}
         inputFeedback={<>
-          {!primaryControl && runControl?.manual && !blocked && <DraftResumeControl control={runControl} />}
           <output className="text-xs text-secondary empty:sr-only">
             {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :
               <DelayedFeedback key={target.validationKey}>{checkingReason}</DelayedFeedback>) :
