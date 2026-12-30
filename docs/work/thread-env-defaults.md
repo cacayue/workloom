@@ -1,7 +1,7 @@
 ---
 milestone: M1.11
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/801
 ---
 
@@ -19,3 +19,5 @@ ref: https://github.com/cacayue/workloom/issues/801
 ## 验收证据
 
 e657efb：独立真实 Host 与桌面端核对普通新建、同分支、本地模式、草稿保留与失效基线重试的受理及 Git 绑定；受控 Provider 不覆盖模型执行。原始基线及候选首败见 [PR 记录](https://github.com/cacayue/workloom/pull/803#issuecomment-8212464455)。委派用例曾把 natural-root 的结果唤醒当作 ro-root；显式消费并核对两个线程后，原权限断言单跑通过。
+
+独立复验 b8fc79a：pnpm run verify 六项检查通过，43 个文件、434 个用例通过；保留拒绝可写委派、错误码及允许只读委派断言。产品代码与已验 4A 候选一致。
