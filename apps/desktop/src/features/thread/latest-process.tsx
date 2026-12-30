@@ -83,15 +83,15 @@ function groupTraceEntries(entries: readonly ProcessTraceEntry[]): GroupedItem[]
     const last = result.at(-1);
     const prevEntry = last?.kind === "group" ? last.items.at(-1) : undefined;
     const prev = prevEntry?.call;
-    // Never merge across attempts, failure/declined, reasoning, approval, or member boundaries.
+    // Never merge across attempts, declined, reasoning, approval, or member boundaries.
     const canMerge =
       last?.kind === "group" &&
       prev &&
       prevEntry.attemptId === attemptId &&
       prev.name === call.name &&
       prev.providerTurnId === call.providerTurnId &&
-      prev.status === "completed" &&
-      (call.status === "completed" || call.status === "running");
+      (prev.status === "completed" || prev.status === "failed") &&
+      (call.status === "completed" || call.status === "failed" || call.status === "running");
     if (canMerge) {
       last.items.push({ stepNumber, call, attemptId });
     } else {
@@ -139,7 +139,6 @@ function CallDetailsRow({
   const detail = held && output === undefined && call.detail
     ? { ...call.detail, output: held.output, ...(held.truncated !== undefined && { outputTruncated: held.truncated }) }
     : call.detail;
-  const isFailure = call.status === "failed" || call.status === "declined";
   const isCommand = call.actionKind === "command" || detail?.command !== undefined;
   const label = actionLabel(call, t);
   const file = call.target?.split(/[/\\]/).at(-1);
@@ -160,7 +159,7 @@ function CallDetailsRow({
           {asCode ? <>{label.slice(0, -file.length)}<code className="rounded-sm bg-subtle px-1 font-mono-code">{file}</code></> : label}
         </span>
         {call.status === "failed" && (
-          <span className="ml-auto shrink-0 text-danger">{t("processStatusFailed")}</span>
+          <AlertCircle aria-label={t("processStatusFailed")} className="ml-auto size-3.5 shrink-0 text-muted" />
         )}
         {call.status === "declined" && (
           <span className="ml-auto shrink-0 text-muted">{t("processStatusStopped")}</span>
@@ -180,12 +179,8 @@ function CallDetailsRow({
       <summary className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-xs hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1">
         {row}
       </summary>
-      <div
-        className={cn(
-          "mt-1 space-y-1.5 rounded-md border px-3 py-2 text-xs",
-          isFailure ? "border-danger/30 bg-danger-soft/40" : "border-hairline bg-subtle",
-        )}
-      >
+      <div className="mt-1 space-y-1.5 rounded-md border border-hairline bg-subtle px-3 py-2 text-xs">
+        {call.status === "failed" && <p className="text-secondary">{t("processStatusFailed")}</p>}
         {(detail.additions !== undefined || detail.deletions !== undefined) && <p className="tabular-nums">
           {detail.additions !== undefined && `+${detail.additions} `}
           {detail.deletions !== undefined && `−${detail.deletions}`}
@@ -203,10 +198,7 @@ function CallDetailsRow({
           {detail.output && (
             <pre
               data-i18n-preserve
-              className={cn(
-                "max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono-code text-[11px]",
-                isFailure ? "text-danger" : "text-primary",
-              )}
+              className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono-code text-[11px] text-primary"
             >
               {detail.output}
             </pre>
@@ -366,26 +358,6 @@ export function ProcessTrace({
           )}
 
           {headerAction && <div className="ml-auto min-w-0">{headerAction}</div>}
-          {firstFailed && (
-            <button
-              type="button"
-              onClick={() =>
-                onFocusStep(firstFailed.stepNumber, {
-                  toolCallId: firstFailed.toolCallId,
-                  attemptId: firstFailed.attemptId,
-                })
-              }
-              className={cn("inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-danger hover:bg-danger-soft/60 focus-visible:outline-1 focus-visible:outline-offset-1", history && "basis-full justify-start")}
-            >
-              <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-              <span className="tabular-nums">
-                {t("processFailuresLocate", {
-                  count: unresolved.length,
-                  step: firstFailed.stepNumber,
-                })}
-              </span>
-            </button>
-          )}
         </div>
 
         {!approvalPending && latestActionText && (
@@ -408,6 +380,26 @@ export function ProcessTrace({
                 className="mt-2 space-y-1 border-l border-tree-guide pl-2.5 text-xs text-secondary"
                 aria-label={t("processTraceLabel")}
               >
+                {firstFailed && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onFocusStep(firstFailed.stepNumber, {
+                        toolCallId: firstFailed.toolCallId,
+                        attemptId: firstFailed.attemptId,
+                      })
+                    }
+                    className="inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-muted hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1"
+                  >
+                    <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                    <span className="tabular-nums">
+                      {t("processFailuresLocate", {
+                        count: unresolved.length,
+                        step: firstFailed.stepNumber,
+                      })}
+                    </span>
+                  </button>
+                )}
                 {groupTraceEntries(entries).map((item) => {
                   if (item.kind === "boundary") {
                     const isApproval = item.entry.boundaryKind === "approval";
@@ -435,11 +427,7 @@ export function ProcessTrace({
                   }
                   const first = item.items[0]!;
                   const last = item.items.at(-1)!;
-                  if (
-                    first.call.status === "failed" ||
-                    first.call.status === "declined" ||
-                    item.items.length === 1
-                  ) {
+                  if (item.items.length === 1) {
                     return (
                       <CallDetailsRow
                         key={item.key}
@@ -463,6 +451,9 @@ export function ProcessTrace({
                         <span className="text-primary">
                           {actionGroupLabel(item.name, item.actionKind, t)}
                         </span>
+                        {item.items.some(({ call }) => call.status === "failed") && (
+                          <AlertCircle aria-label={t("processStatusFailed")} className="size-3.5 shrink-0 text-muted" />
+                        )}
                         <span className="tabular-nums text-muted">
                           · {t("processRepeatCount", { count: item.items.length })}
                         </span>
