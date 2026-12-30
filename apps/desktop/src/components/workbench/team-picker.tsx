@@ -135,7 +135,8 @@ function TeamOption({ item, anchor, selected, roleIds, names, membersUnavailable
   );
 }
 
-export function TeamDefaultRow({ project, global, value, update, crews }: {
+export function TeamDefaultRow({ groupReset, project, global, value, update, crews }: {
+  groupReset?: boolean;
   project: boolean;
   global: string | null;
   value: string | null | undefined;
@@ -146,13 +147,14 @@ export function TeamDefaultRow({ project, global, value, update, crews }: {
   const available = crews.filter(item => project || !item.projectId);
   const inherited = global ? available.find(item => item.id === global && !item.invalidPresetIds?.length)?.name ?? t("teamMissing") : t("teamOff");
   const missing = value && !available.some(item => item.id === value);
-  return <div className="grid items-center gap-2 py-3 sm:grid-cols-2">
+  return <div className={groupReset ? "@container/team" : undefined}>
+    <div className={groupReset ? "grid items-center gap-2 py-3 @[30rem]/team:grid-cols-[1fr_16rem]" : "grid items-center gap-2 py-3 sm:grid-cols-2"}>
     <div className="grid gap-1">
       <span>{t("teamDefault")}</span>
-      <span className="text-xs text-secondary">{t("teamHint")}</span>
+      {!groupReset && <span className="text-xs text-secondary">{t("teamHint")}</span>}
     </div>
     <div className="flex min-w-0 items-center gap-1">
-      {project && value !== undefined && <Button size="sm" variant="ghost" aria-label={t("teamReset")} onClick={() => update(undefined)}><RotateCcw className="size-4"/></Button>}
+      {!groupReset && project && value !== undefined && <Button size="sm" variant="ghost" aria-label={t("teamReset")} onClick={() => update(undefined)}><RotateCcw className="size-4"/></Button>}
       <Select aria-label={t("teamDefault")} className="h-9 flex-1 text-sm"
         value={value === undefined ? "inherit" : value === null ? "none" : "id:" + value}
         onValueChange={next => update(next === "inherit" ? undefined : next === "none" ? null : next.slice(3))}
@@ -163,6 +165,7 @@ export function TeamDefaultRow({ project, global, value, update, crews }: {
           ...available.map(item => ({ value: "id:" + item.id, label: item.invalidPresetIds?.length ? item.name + " · " + t("teamMissingRole") : item.name, disabled: !!item.invalidPresetIds?.length,
             description: item.invalidPresetIds?.length ? t("teamMissingRole") : t("teamSize", { total: item.presetCount }) })),
         ]}/>
+    </div>
     </div>
   </div>;
 }

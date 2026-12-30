@@ -119,7 +119,7 @@ const validatedProviders = providersSchema.parse({
   ],
 });
 
-const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
+export const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
   {
     instanceId: validatedProviders.providers[0]!.instanceId,
     driver: validatedProviders.providers[0]!.driver,
@@ -197,7 +197,7 @@ const initialSystemState: SystemSettingsState = {
   ],
 };
 
-function buildInitialProjectAssets(): readonly WorkspaceProjectAsset[] {
+export function buildInitialProjectAssets(): readonly WorkspaceProjectAsset[] {
   return [
     {
       project: validatedProjects[0]!,
