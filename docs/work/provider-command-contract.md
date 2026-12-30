@@ -43,10 +43,10 @@ A 已实现。直接调用裁决函数，截图命令的 CommandLine、command�
 
 首次 check 的文档相对链接已修正，复跑 6/6。pnpm test 首轮 433/434，orchestration-facade.test.ts:931 只读父级请求 auto 未读到预期错误，单文件复跑 18/18。未确定首败原因，不能认定越权执行或全量通过。
 
-2026-12-30 独立验收：BLOCKED，保持 verifying。驱动及文档差量与受验候选一致。check:fast 通过，pnpm test --maxWorkers=2 为 43 文件、434/434，前述首败未复现，原因未定。受控 ACP 确认完全访问返回 allow_once、逐次审批拒绝返回 reject_once、旧答复不可复用、单选走 user_input。隔离 Host 健康检查 200，未连接 Desktop，无就绪实例。获真实账号和可能计费调用授权后，由独立验收者补主线程、委派、拒绝及恢复旅程。本地报告：`.artifacts/verify-provider-command-20261230/answer.html`。
+2026-12-30 独立验收：BLOCKED，保持 verifying。驱动及文档差量与受验候选一致。check:fast 通过，pnpm test --maxWorkers=2 为 43 文件、434/434，前述首败未复现，原因未定。受控 ACP 确认完全访问返回 allow_once、逐次审批拒绝返回 reject_once、旧答复不可复用、单选走 user_input。隔离 Host 健康检查 200，未连接 Desktop，无就绪实例。获真实账号和可能计费调用授权后，由独立验收者补主线程、委派、拒绝及恢复旅程。后续结果见[独立验收报告](../../artifacts/issue-810/20261230/published/verification.md)。
 
 ### 2026-12-30 真实 Desktop 补验：原例通过，整体验收仍在验证
 
 用户授权 Codex 与 Antigravity 后，以 770481e14 加上述两文件差量隔离复验。watch 重启导致首次实例不一致；非 watch 重试确认 Host 与 Desktop 同实例 4c2ea274-aef6-4edd-8190-ba4133df6ff0，28 项迁移与隔离候选一致。Codex 主线程、同档 Codex 成员、Codex → Gemini Helium 成员均执行指定命令，输出匹配、退出 0、无审批事件。Helium 原生输出匹配 176 行目录基线。Antigravity 单独首发未收到响应，未重发；其主线程完全访问证据来自拒绝后的同会话追问。
 
-两驱动逐次审批均出现待办，页面拒绝后及改为完全访问追问后标记文件均不存在；新 Run 正确执行目录查询。只读 Codex 父级请求完全访问成员被拒，未派发。Pi 未启用且不在授权内；计划限制、原生告警、伪装读取、未知操作与单选仅有受控证据。保留 verifying。逐场证据见上方本地报告及同目录 helium-native-check.json、full-access-events.json。
+两驱动逐次审批均出现待办，页面拒绝后及改为完全访问追问后标记文件均不存在；新 Run 正确执行目录查询。只读 Codex 父级请求完全访问成员被拒，未派发。Pi 未启用且不在授权内；计划限制、原生告警、伪装读取、未知操作与单选仅有受控证据。保留 verifying。原始事件与会话检查记录仅在本机留存。

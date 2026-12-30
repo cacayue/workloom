@@ -24,7 +24,7 @@ function stripInlineAndIndentedCode(markdown: string) {
     .replace(/(`+)[^\n]*?\1/g, '')
 }
 
-function extractRawLinks(markdown: string) {
+export function extractRawLinks(markdown: string) {
   const prose = stripInlineAndIndentedCode(markdown)
   const inline: string[] = []
   for (const match of prose.matchAll(/\]\(\s*/g)) {

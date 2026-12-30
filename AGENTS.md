@@ -4,6 +4,8 @@
 
 读根至目标 AGENTS.md，核分支、HEAD、全部差量，保护他人工作和数据。凭据走安全存储或环境变量，不提交秘密、会话或私有数据。结构先查 [CodeGraph](.agents/mcp/codegraph.md)，过期、缺索引或需精确上下文读源码；外部先查 [Reference](Reference/AGENTS.md)，缺上游先拉再分析。
 
+项目资料优先按[证据规则](artifacts/AGENTS.md)归档。
+
 [目录职责](docs/handbook/repository-layout.md) · [本地工作项与远端镜像](docs/decisions/0021-arch-driven-local-pm.md)
 
 轨道不明跑 pnpm flow。除 DIRECT_FIX 外写入前绑定本地工作项；明确要求计划入库或实施时，查重后可补建归属唯一的本地工作项；不要求主仓切换分支，切片按[交付流程](docs/handbook/workflows/issue-driven-development.md)。日常 pnpm run check:fast，跨包入口、PR 合入与里程碑收口 pnpm run verify。禁止 --no-verify。长写先 pnpm guidance retrieve safe-file-write。
