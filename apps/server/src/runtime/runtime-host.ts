@@ -593,7 +593,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         selection = resolvedModel.selection;
         policy = resolveExecutionPolicy({
           requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
-          ...(managed && { hostCeiling: managed.context.policy.runtimeMode }),
+          ...(managed && { hostCeiling: command.policy?.runtimeMode ?? managed.context.policy.runtimeMode }),
           supportedModes: resolvedModel.supportedRuntimeModes, slotReadonly: checkedBinding.slot?.readonly === true,
         });
         ({ checkout, cwd } = await prepareWorkspace(policy.runtimeMode));
@@ -654,7 +654,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
-    type FollowUp = { parentThreadId: string; parentRunId: string; agentFollowUp?: boolean; recheck?: () => void };
+    type FollowUp = { parentThreadId: string; parentRunId: string; userMode?: FirstExecutionContext["policy"]["runtimeMode"]; agentFollowUp?: boolean; recheck?: () => void };
     const makeSend = (followUp?: FollowUp, checkAdmission?: () => Promise<void>) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: async command => {
@@ -1023,15 +1023,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     async function validateManagedSelection(
       child: NonNullable<ReturnType<typeof delegations.managedChild>>,
       selection: NonNullable<SendCommandInput["selection"]>,
+      mode = child.context.policy.runtimeMode,
     ) {
       const resolved = await resolveModel(selection, child.context.policy.interactionMode);
       const adapter = await Effect.runPromise(resolveAdapter(resolved.selection.instanceId));
       const capabilities = await Effect.runPromise(adapter.getCapabilities());
       try {
         resolveDelegationPolicy({
-          parentRuntimeMode: child.context.policy.runtimeMode,
+          parentRuntimeMode: mode,
           parentInteractionMode: child.context.policy.interactionMode,
-          requestedMode: child.context.policy.runtimeMode,
+          requestedMode: mode,
           requestedInteraction: child.context.policy.interactionMode,
           cwd: child.context.policy.cwd,
           capabilities,
@@ -1046,7 +1047,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       return resolved.selection;
     }
     async function sendManaged(command: SendCommandInput, signal?: AbortSignal,
-      caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }, checkAdmission?: () => Promise<void>) {
+      caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }, checkAdmission?: () => Promise<void>, userMode?: RuntimeMode) {
       const { child, effectiveSelection } = await (async () => {
         await authorizeThreadAccess(command.scope, command.threadId);
         const child = delegations.managedChild(command.threadId);
@@ -1056,8 +1057,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
             (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode))
           throw new RuntimeError("Runtime:PolicyNotAllowed");
-        const effectiveSelection = command.selection
-          ? await validateManagedSelection(child, command.selection)
+        if (userMode && (caller || command.deliveryMode === "steer")) throw new RuntimeError("Runtime:PolicyNotAllowed");
+        if (userMode) {
+          const parent = readStore.snapshot(child.parentThreadId)?.runs.find(run => run.id === child.parentRunId)?.firstContext?.policy;
+          if (!parent || isRuntimeModeAbove(userMode, parent.runtimeMode) || isRuntimeModeAbove(userMode, parent.maxRuntimeMode))
+            throw new RuntimeError("Runtime:PolicyNotAllowed");
+        }
+        const effectiveSelection = command.selection || userMode
+          ? await validateManagedSelection(child, command.selection ?? child.context.selection, userMode)
           : child.context.selection;
         return { child, effectiveSelection };
       })().catch(error => {
@@ -1066,11 +1073,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       });
       const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
+        ...(userMode && { userMode }),
         ...(caller && { agentFollowUp: true, recheck: caller.recheck }),
       }, checkAdmission);
       const result = await guarded(1, () => submit({ ...command, selection: effectiveSelection,
         deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
-        policy: { runtimeMode: child.context.policy.runtimeMode, interactionMode: child.context.policy.interactionMode } }, signal));
+        policy: { runtimeMode: userMode ?? child.context.policy.runtimeMode, interactionMode: child.context.policy.interactionMode } }, signal));
       if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
       return result;
     }
@@ -1104,8 +1112,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           return null;
         }
       },
-      send: ({ childThreadId, ...body }, caller, checkAdmission) =>
-        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission),
+      send: ({ childThreadId, runtimeMode, ...body }, caller, checkAdmission) =>
+        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission, runtimeMode),
       interruptRun: cancelRunInternal,
       isWriterBlockedForCwd,
       segment: createSegmentReader(readStore.history, threadRead, readStore.records!),

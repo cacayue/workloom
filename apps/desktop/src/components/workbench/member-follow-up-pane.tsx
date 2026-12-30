@@ -1,5 +1,5 @@
 import { runningRunId } from "@/features/thread/run-activity";
-import { delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type QueueAction, type ServerProvider } from "@workloom/contracts";
+import { delegationModes, delegationPermissions, executionTargetKey, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type RuntimeMode, type ModelSelection, type Project, type QueueAction, type ServerProvider } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -91,7 +91,12 @@ export function MemberFollowUpPane({
   const sameSteerTarget = !normalizedCurrent || (
     !!activeTarget && executionTargetKey(normalizedCurrent) === executionTargetKey(activeTarget)
   );
-  const steerRunId = view?.status === "ready" && view.snapshot.thread.queueState !== "paused" &&
+  const [choice, setChoice] = useState<{ id: string; mode: RuntimeMode }>();
+  const originalMode = delegationPermissions(selected).runtimeMode;
+  const permission = choice?.id === selected.id ? choice.mode : originalMode;
+  const provider = providers.find(item => item.instanceId === currentSelection?.instanceId);
+  const modes = provider ? delegationModes(provider) : [originalMode];
+  const steerRunId = permission === originalMode && view?.status === "ready" && view.snapshot.thread.queueState !== "paused" &&
     activeContext && activeContext.policy.runtimeMode === delegationPermissions(selected).runtimeMode &&
     activeContext.policy.interactionMode === "default" && sameSteerTarget &&
     providers.some(provider => provider.instanceId === activeTarget?.instanceId && provider.supportsSteer)
@@ -102,7 +107,7 @@ export function MemberFollowUpPane({
   const awaitingResponse = visible.length > 0 || (view?.status === "ready" &&
     !!(view.live?.pendingRequests ?? view.snapshot.pendingRequests).length);
   const locked = sending || view?.status !== "ready" || view.snapshot.thread.id !== thread || awaitingResponse;
-  const permission = delegationPermissions(selected).runtimeMode;
+
   const effectiveProviders = providers.filter(provider => {
     const modes = provider.supportedRuntimeModes;
     if (!modes?.includes(permission)) return false;
@@ -217,7 +222,7 @@ export function MemberFollowUpPane({
       pausedQueue: child?.queueState === "paused", interrupted: false, settled: false,
     }, invert);
     const expectedRunId = action.mode === "steer" ? steerRunId ?? undefined : undefined;
-    const selectionKey = JSON.stringify([switchedSelection && executionTargetKey(switchedSelection), references]);
+    const selectionKey = JSON.stringify([permission, switchedSelection && executionTargetKey(switchedSelection), references]);
     setInFlight(previous => new Set(previous).add(thread));
     try {
       const last = attempts.current.get(thread);
@@ -226,12 +231,14 @@ export function MemberFollowUpPane({
       const accepted = await withSendClick(thread, commandId, last?.commandId === commandId, async click => onFollowUp({
         commandId,
         childThreadId: thread,
+        ...(permission !== originalMode && { runtimeMode: permission }),
         prompt,
         ...(references.length && { references }),
         ...(switchedSelection && { selection: switchedSelection }),
         ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
       }, click));
       if (accepted === false) return;
+      setChoice(undefined);
       attempts.current.delete(thread);
     } finally {
       setInFlight(previous => {
@@ -302,8 +309,8 @@ export function MemberFollowUpPane({
           context={{
             project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,
-            mode: permission, supported: [permission], allowed: [permission],
-            onProject: () => {}, onSlot: () => {}, onMode: () => {},
+            mode: permission, supported: modes, allowed: modes, permissionDisabled: locked || !!edit,
+            onProject: () => {}, onSlot: () => {}, onMode: mode => setChoice({ id: selected.id, mode }),
           }}
         />}
     />

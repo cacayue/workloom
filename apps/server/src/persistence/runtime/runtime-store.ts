@@ -132,7 +132,12 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const child = thread.readOnly ? managedChild(db, threadId) : undefined;
       if (thread.readOnly && (!child || !followUp || child.parentThreadId !== followUp.parentThreadId))
         throw new RuntimeError("Thread:ReadOnly");
-      if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy)))
+      // Only a queued user request may change mode. recordFollowUp checks both parent ceilings in this transaction.
+      const requested = followUp && !followUp.agentFollowUp && !steerRunId && followUp.userMode;
+      const expectedPolicy = requested && child
+        ? { ...child.context.policy, runtimeMode: requested, maxRuntimeMode: requested }
+        : child?.context.policy;
+      if (followUp && (!child || !isDeepStrictEqual(expectedPolicy, firstContext.policy)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
