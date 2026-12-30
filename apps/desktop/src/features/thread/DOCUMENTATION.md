@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
 last_verified_at: 2026-12-29
-recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、run-inspection.tsx、live-run-inspection.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
+recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、composer.tsx、composer-context-strip.tsx、conversation-stream.tsx、prompt-actions.tsx、thread-rewind.tsx、rewind-action.tsx、run-inspection.tsx、live-run-inspection.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx、../../components/workbench/use-execution-presets.ts、../../components/workbench/execution-team-dialog.tsx、../../components/workbench/crew-modal.tsx、../../components/workbench/crew-editor-view.tsx、../../components/workbench/selected-crew-card.tsx 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -139,6 +139,8 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 展开[命令步骤](command-reading.tsx)可分别复制命令和输出，视觉折行不改变原文。只收到末尾时，复制范围也仅限末尾。错误摘要在可滚动的输出中有原文时，「定位原文」跳到最后一处匹配，并把输出框滚入正文可见区。已展开的实时输出可读到本轮结束；收起再打开时，只显示历史实际保留的详情。
 
-## 消息撤销
+## 消息撤销与用户消息操作栏
 
-用户消息后的 [撤销入口](thread-rewind.tsx) 复用 [确认框](rewind-action.tsx)。先按 `sourceInputId` 幂等持久化待恢复草稿，再请求 Host；保存失败不发撤销，明确拒绝撤回暂存，结果未知保留恢复副本。输入框为空或仅空白且无附件、芯片和 `crewMix` 时直接回填；否则保留当前输入，通过[线程级提示](rewind-notice.ts)显示「已撤销，原消息已存入草稿」并提供「查看草稿」展开 [OtherDrafts](recovery-exit.tsx)。发送中、结果未知或待重试时阻止确认，支持悬停/聚焦/触摸查看原因，待重试可定位原入口。文件部分失败以线程级告警单独提示。未派发末轮不依赖模型选择，已执行轮需先核对范围。`historyChanged` 触发重新读取。
+[对话流](conversation-stream.tsx)通过 [PromptActions](prompt-actions.tsx) 在用户消息下方预留 48px 固定最小留白（并抵消容器原 12px `space-y-3`/`gap-3` 间距避免叠加），桌面悬停/键盘聚焦或错误态时显现，触屏常显；依次展示发送时间、从这里编辑（替换原过程行与独立 [撤销入口](thread-rewind.tsx)）、复制全文与消息链接（`?threadId=&runId=&inputId=`，由 [router.tsx](../../router.tsx) 与 [TranscriptReader](transcript-reader.tsx) 定位并聚焦原消息或插话）。折叠长消息仍复制未裁剪原文；待发送或尚未落盘消息不提供未落盘链接与伪造时间，无运行锚点的历史记录与委派内嵌卡保持纯气泡渲染。
+
+[撤销入口](thread-rewind.tsx)复用 [确认框](rewind-action.tsx)，语义保持不变。先按 `sourceInputId` 幂等持久化待恢复草稿，再请求 Host；保存失败不发撤销，明确拒绝撤回暂存，结果未知保留恢复副本。输入框为空或仅空白且无附件、芯片和 `crewMix` 时直接回填；否则保留当前输入，通过[线程级提示](rewind-notice.ts)显示「已撤销，原消息已存入草稿」并提供「查看草稿」展开 [OtherDrafts](recovery-exit.tsx)。发送中、结果未知或待重试时阻止确认，支持悬停/聚焦/触摸查看原因，待重试可定位原入口。文件部分失败以线程级告警单独提示。未派发末轮不依赖模型选择，已执行轮需先核对范围。`historyChanged` 触发重新读取。

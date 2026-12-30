@@ -8,6 +8,7 @@ import { ProcessTrace, type FocusStepRequest, type FocusStepTarget, type Process
 import { getRunExecutionOutcome, type LocateCallRequest, type RunExecutionOutcome } from "./execution-outcomes";
 import { TaskProgressCard, type TaskRunStatus } from "./task-progress-card";
 import { ProposalCard } from "./proposal-card";
+import { PromptActions } from "./prompt-actions";
 import { ThreadRewind } from "./thread-rewind";
 import { useDraftStore } from "./draft-store";
 import type { RetryInput } from "./use-turn-retry";
@@ -28,7 +29,7 @@ import { matchTask } from "./delegation-match";
 import { DelegationConversation, TaskRows } from "./delegation-inline-card";
 import { useContext, useEffect, Fragment, memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { renderMessage, type DisplayMessage } from "./message-markdown";
+import { renderMessage, userMessageBubble, type DisplayMessage } from "./message-markdown";
 import { resolveExactPromptFragments } from "./composer-review";
 import { RunChangedFilesCard } from "./turn-changed-files-card";
 import type { TurnDiffTreeCardProps } from "./turn-diff-tree-card";
@@ -103,12 +104,39 @@ type PendingMessage = {
   mainPresetName?: string | undefined;
 };
 
-function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, promptFragments, attachments = [], executionMentions, mainPresetName }: PendingMessage) {
+function buildMessageUrl(threadId: string, runId: string, inputId?: string): string | undefined {
+  if (!threadId || !runId || typeof window === "undefined") return undefined;
+  const url = new URL(window.location.href);
+  url.search = new URLSearchParams({
+    threadId,
+    runId,
+    ...(inputId ? { inputId } : {}),
+  }).toString();
+  url.hash = "";
+  return url.href;
+}
+
+function PendingConversationMessage({ threadId, runId, inputId, entryRunId = runId, text, promptFragments, attachments = [], executionMentions, mainPresetName, sentAt, messageUrl, editAction, badges }: PendingMessage & {
+  sentAt?: string | undefined;
+  messageUrl?: string | undefined;
+  editAction?: ReactNode;
+  badges?: ReactNode;
+}) {
+  const { bubbleProps, body } = userMessageBubble({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, promptFragments, attachments, threadId });
+  const resolvedBadges = badges ?? ((mainPresetName || executionMentions?.length)
+    ? <ExecutionTurnBadges fragments={promptFragments} mainPresetName={mainPresetName} executionMentions={executionMentions} />
+    : undefined);
   return (
-    <div className="space-y-1.5">
-      {renderMessage({ instance: "", entryId: "user:" + entryRunId, messageId: runId, referenceInputId: inputId ?? null, role: "user", text, promptFragments, attachments, threadId })}
-      <ExecutionTurnBadges fragments={promptFragments} mainPresetName={mainPresetName} executionMentions={executionMentions} />
-    </div>
+    <PromptActions
+      {...bubbleProps}
+      sentAt={sentAt}
+      copyText={text}
+      messageUrl={messageUrl}
+      editAction={editAction}
+      badges={resolvedBadges}
+    >
+      {body}
+    </PromptActions>
   );
 }
 
@@ -401,7 +429,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
   const firstReply = messages.findIndex(message => message.role === "assistant");
   const split = firstReply < 0 ? messages.length : firstReply;
-  const rows: { id: string; key: string; process: boolean; call?: ThreadToolCall; attemptId?: string | undefined; spawn?: { turnId: string; task: typeof tasks[number] }; message?: DisplayMessage; node: ReactNode }[] = [];
+  const rows: { id: string; key: string; process: boolean; prompt?: boolean; inputId?: string | undefined; call?: ThreadToolCall; attemptId?: string | undefined; spawn?: { turnId: string; task: typeof tasks[number] }; message?: DisplayMessage; node: ReactNode }[] = [];
   for (const item of reasons.values()) rows.push({
     id: "reasoning:" + item.reasoningId, key: "reasoning:" + item.reasoningId, process: true, node: <RevealFold key={item.reasoningId} reveal={hit?.item === "reasoning:" + item.reasoningId}>
       <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -429,6 +457,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   // User inputs have no timeline seq. Anchor each delivered steer before the
   // next assistant item without changing the order of tools or splitting a stream.
+  const steerInputsByMessage = new Map<DisplayMessage, ThreadInput>();
   if (turn.steers?.length) {
     const starts = new Map<string, string>();
     for (const entry of [...(current?.timelineOrder ?? []), ...(turn.timeline ?? [])]) {
@@ -445,11 +474,15 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         const index = legacy.findIndex(m => m.text === item.prompt);
         if (index >= 0) echo = legacy.splice(index, 1)[0];
       }
+      if (echo) steerInputsByMessage.set(echo, item);
       const id = "user_message:" + item.id;
       const row = echo ? rows.find(r => r.message === echo) : {
-        id, key: id, process: false, node: <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} attachments={item.attachments} />,
+        id, key: id, process: false, prompt: true, inputId: item.id,
+        node: <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} attachments={item.attachments} sentAt={item.createdAt} messageUrl={buildMessageUrl(threadId, run.id, item.id)} />,
       };
       if (!row) continue; // Already in the prompt prefix.
+      row.prompt = true;
+      row.inputId = item.id;
       if (echo) rows.splice(rows.indexOf(row), 1);
       const next = rows.findIndex(r => r.message?.role === "assistant" &&
         (starts.get(r.message.messageId) ?? "") >= item.updatedAt);
@@ -637,18 +670,31 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       plan={footerPlan?.plan} finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files} duration={duration} compactDuration={runElapsed(run, t, true)}
       onOpen={() => onOpenReview(run.id)} />);
   };
-  const content = rows.flatMap(row => {
-    if (row.process) return [];
+  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || turn.deferred
+    || (runOutcome !== undefined && (runOutcome.outcomes.some(o => o.status === "blocked" || o.status === "unverified" || o.retrying) || runOutcome.counts.failedCalls > 0));
+  const visibleRows = rows.filter(row => !row.process);
+  const content = visibleRows.flatMap((row, rowIndex) => {
     const message = row.message;
     const assistant = message?.role === "assistant";
-    const node = message ? renderMessage(
+    const steer = message?.role === "user" ? steerInputsByMessage.get(message) : undefined;
+    const node = steer && message ? (() => {
+      const { bubbleProps, body } = userMessageBubble(message, paths, hit?.item === row.id);
+      return <PromptActions {...bubbleProps} sentAt={steer.createdAt} copyText={message.text} messageUrl={buildMessageUrl(threadId, run.id, steer.id)}>{body}</PromptActions>;
+    })() : message ? renderMessage(
       message, paths, multiple && !hasRunReview ? model : undefined, hit?.item === row.id,
       assistant ? { inputId: run.inputId, runId: run.id, delivery: message.streaming ? message.delivery : "snapshot" } : undefined,
       hasRunReview && assistant
         ? row === answer && finished ? { inlineFold: singleLine, actions: collapse => actionRow(message.text, collapse) } : {}
         : undefined,
     ) : row.node;
-    return [<Fragment key={row.key}><div data-find-item={row.id}>
+    const isPromptRow = Boolean(row.prompt || steer);
+    const anchorInputId = steer?.id ?? row.inputId;
+    const collapseGap = isPromptRow
+      ? liveLine
+        ? (showTrace || rowIndex < visibleRows.length - 1 ? "-mb-3" : undefined)
+        : "mb-0"
+      : undefined;
+    return [<Fragment key={row.key}><div data-find-item={row.id} data-input-id={anchorInputId} tabIndex={isPromptRow ? -1 : undefined} className={collapseGap}>
       {message?.stage === "plan" && <span className="text-xs text-secondary">{t("recordPlan")}</span>}
       {finished && message?.complete === false && <output>{t("recordPartial")}</output>}
       {node}</div>
@@ -658,11 +704,9 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const created = new Date(run.createdAt);
   const previousTime = turn.previousTime && new Date(turn.previousTime);
   const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
-  const rewind = input && turn.rewind && !offline && sourceRunId === undefined && "finishedAt" in run &&
-      <ThreadRewind key={run.id + ":" + turn.rewind.throughSeq} input={input} run={run} attempts={attemptGroup} providers={providers} {...turn.rewind} />;
-  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || turn.deferred
-    || (runOutcome !== undefined && (runOutcome.outcomes.some(o => o.status === "blocked" || o.status === "unverified" || o.retrying) || runOutcome.counts.failedCalls > 0));
-  const inlineTrace = finished && hasRunReview && showTrace;
+  const rewind = input && turn.rewind && !offline && sourceRunId === undefined && "finishedAt" in run
+    ? <ThreadRewind key={run.id + ":" + turn.rewind.throughSeq} editLabel={t("promptEdit")} input={input} run={run} attempts={attemptGroup} providers={providers} {...turn.rewind} />
+    : undefined;
   const returnAction = onReturnToReview && (
     <Button
       size="xs"
@@ -673,12 +717,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       {t("outcomeReturnRunReview")}
     </Button>
   );
-  const traceHeaderAction = returnAction || (inlineTrace && rewind) ? (
-    <div className="flex flex-wrap items-center gap-1">
-      {returnAction}
-      {inlineTrace ? rewind : null}
-    </div>
-  ) : undefined;
+  const traceHeaderAction = returnAction;
   const trace = showTrace && <ProcessTrace
       headerAction={traceHeaderAction}
       compact
@@ -737,16 +776,61 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         {continuationPrompt && <p className="whitespace-pre-wrap break-words">{t("restartSystemPrompt")} <span data-i18n-preserve>{continuationPrompt}</span></p>}
       </CollapsiblePanel>
     </Collapsible.Root>}
-    {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
-    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage threadId={threadId} runId={run.id} inputId={run.inputId} entryRunId={entryRunId} text={sentText} promptFragments={sentFragments} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
-    {!inlineTrace && rewind}
-    {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
-      <ExecutionTurnBadges
-        fragments={messages.find(message => message.role === "user")?.promptFragments ?? (echo < 0 ? sentFragments : undefined)}
-        mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
-        executionMentions={turn.executionMentions ?? pendingMessage?.executionMentions}
-      />
-    )}
+    {(() => {
+      const prefixMessages = messages.slice(0, split);
+      const firstPrimaryUserIndex = sourceRunId === undefined ? prefixMessages.findIndex(m => m.role === "user" && !steerInputsByMessage.has(m)) : -1;
+      const showUnattachedPrompt = sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user");
+      const badges = sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length)
+        ? (
+          <ExecutionTurnBadges
+            fragments={messages.find(message => message.role === "user")?.promptFragments ?? (echo < 0 ? sentFragments : undefined)}
+            mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
+            executionMentions={turn.executionMentions ?? pendingMessage?.executionMentions}
+          />
+        )
+        : undefined;
+      const badgesAttached = firstPrimaryUserIndex >= 0 || showUnattachedPrompt;
+      return <>
+        {prefixMessages.map((m, messageIndex) => {
+          if (m.role !== "user") {
+            return <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>;
+          }
+          const steer = steerInputsByMessage.get(m);
+          const isPrimary = messageIndex === firstPrimaryUserIndex;
+          const { bubbleProps, body } = userMessageBubble(m, paths, hit?.item === m.role + "_message:" + m.messageId);
+          return <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId} data-input-id={steer?.id} tabIndex={steer ? -1 : undefined} className="mb-0">
+            <PromptActions
+              {...bubbleProps}
+              sentAt={steer?.createdAt ?? (isPrimary ? input?.createdAt : undefined)}
+              copyText={m.text}
+              messageUrl={buildMessageUrl(threadId, run.id, steer?.id)}
+              editAction={isPrimary ? rewind : undefined}
+              badges={isPrimary ? badges : undefined}
+            >
+              {body}
+            </PromptActions>
+          </div>;
+        })}
+        {showUnattachedPrompt && (
+          <div data-find-item={"input:" + run.inputId} className="mb-0">
+            <PendingConversationMessage
+              threadId={threadId}
+              runId={run.id}
+              inputId={run.inputId}
+              entryRunId={entryRunId}
+              text={sentText}
+              promptFragments={sentFragments}
+              attachments={turn.input?.attachments ?? pendingMessage?.attachments}
+              sentAt={input?.createdAt}
+              messageUrl={input ? buildMessageUrl(threadId, run.id) : undefined}
+              editAction={rewind}
+              badges={badges}
+            />
+          </div>
+        )}
+        {!badgesAttached && badges}
+      </>;
+    })()}
     {/* Reordering the trace with two JSX slots remounts every open tool on settlement.
         Keep both the trace and the answer in place; only the live visual order differs. */}
     <div className={liveLine ? "grid grid-cols-1 gap-3 [&>[data-process-trace]]:order-last" : "space-y-3 empty:hidden"}>

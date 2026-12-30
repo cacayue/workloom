@@ -350,17 +350,36 @@ export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "
   promptFragments?: readonly PromptFragment[] | undefined;
 };
 
-export function renderMessage({ messageId, entryId, referenceInputId, instance, role, text, attachments, streaming = false, threadId = "", promptFragments }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
+export function userMessageBubble(message: DisplayMessage, files: readonly string[] = noFiles, reveal = false) {
+  const { messageId, entryId, referenceInputId, instance, text, attachments, streaming = false, threadId = "", promptFragments } = message;
   const key = `${instance}:${messageId}`;
-  const long = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25);
-  const props = { reveal, streaming, text, threadId, files, reply };
-  const hasRecordedFragments = role === "user" && !!promptFragments?.length;
-  const body = role === "assistant"
-    ? <AssistantBody {...props} long={long} footer={footer} />
-    : hasRecordedFragments
-      ? <RecordedMarkdown parts={promptFragments} threadId={threadId} files={files} reveal={reveal} />
-      : <RecordedBody {...props} referenceInputId={referenceInputId} assistant={false} />;
-  if (role === "user") return <CollapsibleUserBubble entryId={entryId ?? "user-message:" + key} {...(!hasRecordedFragments && { source: text })} history={getView(threadId)?.snapshot.history} messageId={key} reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
+  const hasRecordedFragments = !!promptFragments?.length;
+  const body = hasRecordedFragments
+    ? <RecordedMarkdown parts={promptFragments} threadId={threadId} files={files} reveal={reveal} />
+    : <RecordedBody reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} referenceInputId={referenceInputId} assistant={false} />;
+  return {
+    key,
+    bubbleProps: {
+      entryId: entryId ?? "user-message:" + key,
+      ...(!hasRecordedFragments && { source: text }),
+      history: getView(threadId)?.snapshot.history,
+      messageId: key,
+      reveal,
+      attachments: !!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />,
+    },
+    body,
+  };
+}
+
+export function renderMessage(message: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false, reply?: ReplyIdentity, footer?: ReplyFooter) {
+  const { messageId, instance, role, text, streaming = false, threadId = "" } = message;
+  const key = `${instance}:${messageId}`;
+  if (role === "user") {
+    const { bubbleProps, body } = userMessageBubble(message, files, reveal);
+    return <CollapsibleUserBubble {...bubbleProps} key={key}>{body}</CollapsibleUserBubble>;
+  }
+  const long = text.length > 2000 || text.split("\n", 25).length >= 25;
+  const body = <AssistantBody reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} reply={reply} long={long} footer={footer} />;
   return <ReplyEntry identity={"reply:" + key} key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-meta text-secondary">{modelName}</p>}
     {body}
