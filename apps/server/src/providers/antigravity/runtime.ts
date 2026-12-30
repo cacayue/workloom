@@ -8,6 +8,7 @@ import { Effect, Queue, Stream, type Cause } from "effect";
 import { isRuntimeModeAbove } from "@workloom/contracts";
 import {
   selectionReasoningEffort,
+  ProviderSessionError,
   type ProviderOpenSessionInput,
   type ProviderOrchestrationMcpMount,
   type ProviderSessionRuntime,
@@ -22,6 +23,7 @@ import type { SessionUpdate } from "../acp/protocol/compat.ts";
 import { begin } from "../acp/turn.ts";
 import { isCompatibleSessionMode, configure } from "./models.ts";
 import { observe } from "./outcome.ts";
+import { executionModes, permissionDisposition } from "./permission.ts";
 function userPrompt(content: string) {
   const start = "<USER_REQUEST>\n";
   const end = content.lastIndexOf("\n</USER_REQUEST>");
@@ -59,11 +61,14 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
       isRuntimeModeAbove(runtimeMode, policy.maxRuntimeMode)
     )
       return yield* Effect.fail(failure("工作目录无效或权限超过当前上限"));
+    if (runtimeMode !== "read-only" &&
+      (!executionModes.includes(runtimeMode) || policy.interactionMode !== "default"))
+      return yield* Effect.fail(failure("Antigravity 无法执行当前运行权限或交互模式"));
     const scope = yield* Effect.scope;
     const connection =
       runtimeMode === "read-only"
         ? undefined
-        : yield* authenticated(config, cwd, runtimeMode);
+        : yield* authenticated(config, cwd);
     const client = connection?.client,
       hello = connection?.hello;
     const providerSessionId = crypto.randomUUID();
@@ -81,6 +86,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     let binding: string | undefined,
       owner: string | undefined,
       active: ReturnType<typeof begin> | undefined;
+    let nativeModeChanged = false;
     let latestTurn: ProviderThreadSnapshot["latestTurn"] = null;
     if (client)
       yield* client.handleSessionUpdate(({ sessionId, update }) =>
@@ -89,14 +95,20 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             if (latestTurn && sessionId === binding) insights.window(sessionId, selection.model, update);
             else if (!binding || sessionId === binding) initialWindow = { sessionId, update, at: new Date().toISOString() };
           }
-          if (sessionId === binding) active?.update(update);
+          if (sessionId !== binding) return;
+          if (update.sessionUpdate === "current_mode_update" && update.currentModeId !== "default" ||
+            update.sessionUpdate === "config_option_update" &&
+              !isCompatibleSessionMode({ modes: { currentModeId: "default" }, configOptions: update.configOptions })) {
+            nativeModeChanged = true;
+            active?.fail("原生 ACP 会话已离开 default 模式，未继续处理权限请求");
+            return;
+          }
+          active?.update(update);
         }),
       );
     if (client)
       yield* client.handleRequestPermission((request) =>
-        request.sessionId === binding &&
-        !request.toolCall.toolCallId.startsWith("interaction_") &&
-        active
+        request.sessionId === binding && !nativeModeChanged && active
           ? active.permission(request)
           : Effect.succeed({ outcome: { outcome: "cancelled" as const } }),
       );
@@ -138,13 +150,15 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         );
         if (!isCompatibleSessionMode(session))
           return yield* Effect.fail(failure("原生 ACP 会话模式不兼容"));
-        yield* configure(
+        const options = yield* configure(
           client,
           session.sessionId,
           session.configOptions ?? [],
           selection.model,
           selectionReasoningEffort(selection),
         );
+        if (!isCompatibleSessionMode({ ...session, configOptions: options }))
+          return yield* Effect.fail(failure("配置后原生 ACP 会话模式不兼容"));
         if (!previous)
           yield* Effect.tryPromise({
             try: () =>
@@ -176,6 +190,8 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
       startTurn: (turn) =>
         Effect.gen(function* () {
           const sessionId = binding;
+          if (nativeModeChanged)
+            return yield* Effect.fail(failure("原生 ACP 会话模式已变化"));
           if (
             !connection ||
             !client ||
@@ -242,6 +258,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
               latestTurn = { providerTurnId, ...outcome };
               active = undefined;
             },
+            (request, tool) => permissionDisposition(policy, request, tool, input.orchestrationMcp),
           );
           active = current;
           const text = [
@@ -293,13 +310,15 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             .pipe(Effect.mapError(() => failure("未能发送停止请求")));
         }),
       respondToRuntimeRequest: (answer) =>
-        Effect.suspend(() =>
-          answer.kind === "approval" &&
-          ["accept", "decline", "cancel"].includes(answer.decision) &&
-          active?.respond(answer.requestId, answer.decision)
-            ? Effect.void
-            : Effect.fail(failure("审批已失效或不支持此决定")),
-        ),
+        Effect.suspend(() => {
+          if (!active?.pending.has(answer.requestId))
+            return Effect.fail(new ProviderSessionError({
+              code: "acp.session", message: "请求已失效", requestGone: true,
+            }));
+          return active.respond(answer) ? Effect.void : Effect.fail(new ProviderSessionError({
+            code: "acp.session", message: "请求不支持此决定", dispatchDecision: "notSent",
+          }));
+        }),
       readThreadSnapshot: readLocalHistory(config, cwd, () => ({
         latestTurn, pendingRequests: [...(active?.pending.values() ?? [])],
       })),

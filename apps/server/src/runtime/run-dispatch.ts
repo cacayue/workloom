@@ -94,7 +94,7 @@ function prepareAttempt(
     const delegated = state.options.delegations?.activePolicyForRun(input.runId);
     const policy = delegated ? yield* Effect.try({
       try: () => resolveDelegationPolicy({
-        parentRuntimeMode: delegated.parentRuntimeMode, requestedMode: input.policy.runtimeMode,
+        ...delegated, requestedMode: input.policy.runtimeMode,
         requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
         capabilities, selectedOptions: input.selection.options,
       }),

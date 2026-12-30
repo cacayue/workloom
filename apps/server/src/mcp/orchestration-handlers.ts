@@ -307,9 +307,8 @@ export function createOrchestrationHandler(deps: Dependencies) {
           { parentThreadId, parentRunId, instanceId, context, recheck },
           input,
         );
-        const childRuntimeMode = input.runtimeMode ?? context.policy.runtimeMode;
         const waitReason = facade.checkoutWaitReason(context.policy);
-        const queueWait = queueNotice(waitReason(receipt.status, childRuntimeMode,
+        const queueWait = queueNotice(waitReason(receipt.status, receipt.runtimeMode,
           receipt.checkout?.root ?? receipt.adoption?.cwd ?? (input.isolation === "worktree" ? null : context.policy.cwd)));
         return {
           ...receipt,

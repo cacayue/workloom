@@ -556,7 +556,9 @@ export function recordFollowUp(tx: WriteTxDb, input: {
     throw new RuntimeError("Thread:ReadOnly");
   const inheritedRole = [...existing].reverse().find(item => item.role?.trim())?.role ?? undefined;
   const inheritedTitle = [...existing].reverse().find(item => item.title?.trim())?.title ?? undefined;
-  if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
+  const parentPolicy = source.firstContextJson.policy;
+  if (isRuntimeModeAbove(input.runtimeMode, parentPolicy.runtimeMode) ||
+    isRuntimeModeAbove(input.runtimeMode, parentPolicy.maxRuntimeMode))
     throw new DelegationAdmissionError("scope_not_enforceable");
   const inputRow = tx.select({ prompt: threadInputs.prompt, fragments: threadInputs.promptFragmentsJson }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
   const childCwd = input.runId
@@ -770,7 +772,12 @@ export function createDelegationStore(db: SqliteDb) {
       const row = db.select({ parent: parent.firstContextJson }).from(delegations)
         .innerJoin(parent, eq(parent.id, delegations.parentRunId))
         .where(and(eq(delegations.boundRunId, runId), active)).get();
-      return row && { parentRuntimeMode: row.parent.policy.runtimeMode };
+      if (!row) return undefined;
+      const { runtimeMode, maxRuntimeMode } = row.parent.policy;
+      return {
+        parentRuntimeMode: runtimeMode,
+        ...(maxRuntimeMode && { parentMaxRuntimeMode: maxRuntimeMode }),
+      };
     },
 
     getAdoptionSnapshot(runId: string, inputId: string) {
@@ -818,6 +825,7 @@ export function createDelegationStore(db: SqliteDb) {
         if (!parentRun) throw new DelegationAdmissionError("parent_run_not_found");
 
         if (isRuntimeModeAbove(runtimeMode, parentRun.context.policy.runtimeMode) ||
+          isRuntimeModeAbove(runtimeMode, parentRun.context.policy.maxRuntimeMode) ||
           input.firstContext.projectId !== parentRun.context.projectId ||
           (!input.isolated && (input.firstContext.policy.cwd !== parentRun.context.policy.cwd ||
             input.firstContext.worktreeId !== parentRun.context.worktreeId)))
