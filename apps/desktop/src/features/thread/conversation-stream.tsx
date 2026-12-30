@@ -400,6 +400,35 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     node: null,
   });
   rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+  // User inputs have no timeline seq. Anchor each delivered steer before the
+  // next assistant item without changing the order of tools or splitting a stream.
+  if (turn.steers?.length) {
+    const starts = new Map<string, string>();
+    for (const entry of [...(current?.timelineOrder ?? []), ...(turn.timeline ?? [])]) {
+      if (entry.kind === "assistant_message") starts.set(entry.refId, entry.startedAt);
+    }
+    const hasPromptEcho = turn.input?.sourceKind !== "delegation_result" && promptIndex < 0;
+    const echoes = messages.filter(m => m.role === "user").slice(hasPromptEcho ? 1 : 0);
+    const ids = new Set(turn.steers.map(item => item.id));
+    const legacy = echoes.filter(m => !ids.has(m.messageId));
+    for (const item of [...turn.steers].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))) {
+      // Reserve exact matches before consuming repeated legacy prompts by text.
+      let echo = echoes.find(m => m.messageId === item.id);
+      if (!echo) {
+        const index = legacy.findIndex(m => m.text === item.prompt);
+        if (index >= 0) echo = legacy.splice(index, 1)[0];
+      }
+      const id = "user_message:" + item.id;
+      const row = echo ? rows.find(r => r.message === echo) : {
+        id, key: id, process: false, node: <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} attachments={item.attachments} />,
+      };
+      if (!row) continue; // Already in the prompt prefix.
+      if (echo) rows.splice(rows.indexOf(row), 1);
+      const next = rows.findIndex(r => r.message?.role === "assistant" &&
+        (starts.get(r.message.messageId) ?? "") >= item.updatedAt);
+      rows.splice(next < 0 ? rows.length : next, 0, row);
+    }
+  }
   const unmatched = new Set(tasks);
   if (delegation) {
     for (let i = 0; i < rows.length; i++) {
@@ -596,18 +625,6 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const created = new Date(run.createdAt);
   const previousTime = turn.previousTime && new Date(turn.previousTime);
   const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
-  // Provider history can arrive after the Host confirms a steer. Prefer exact input IDs before text matching legacy echoes.
-  const hasPromptEcho = turn.input?.sourceKind !== "delegation_result" && promptIndex < 0;
-  const userMessages = !turn.steers?.length ? [] : messages.filter(message => message.role === "user").slice(hasPromptEcho ? 1 : 0);
-  const echoedSteerIds = new Set(turn.steers?.filter(steer => userMessages.some(message => message.messageId === steer.id)).map(steer => steer.id));
-  const unmatchedEchoTexts = userMessages.filter(message => !echoedSteerIds.has(message.messageId)).map(message => message.text);
-  const confirmedSteers = turn.steers?.filter(steer => {
-    if (echoedSteerIds.has(steer.id)) return false;
-    const textMatch = unmatchedEchoTexts.indexOf(steer.prompt);
-    if (textMatch < 0) return true;
-    unmatchedEchoTexts.splice(textMatch, 1);
-    return false;
-  });
   const rewind = input && turn.rewind && !offline && sourceRunId === undefined && "finishedAt" in run &&
       <ThreadRewind key={run.id + ":" + turn.rewind.throughSeq} input={input} run={run} attempts={attemptGroup} providers={providers} {...turn.rewind} />;
   const showTrace = !hasRunReview || !finished || processEntries.length > 0 || turn.deferred;
@@ -699,7 +716,6 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       {delegation && <TaskRows {...delegation} tasks={[...unmatched]
         .filter(task => !delegation.managesDecisions || !task.resultReady)
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))} />}
-      {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} threadId={threadId} runId={item.id} inputId={item.id} text={item.prompt} promptFragments={resolveExactPromptFragments(item, item.prompt)} attachments={item.attachments} />)}
       {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       {runJobs?.(threadId, run.id)}
       {historicalTasks}
