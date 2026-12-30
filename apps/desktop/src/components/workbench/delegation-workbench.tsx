@@ -3,7 +3,7 @@ import { useBreakpoint } from "./use-overlay-focus";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
-import { useContext } from "react";
+import { useContext, useImperativeHandle } from "react";
 import type { DelegationMemberSummary, DelegationResultView, DelegationSummary, ModelSelection, Project, QueueAction, ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { Badge, StatusDot } from "@/components/ui/badge";
@@ -32,7 +32,7 @@ export interface DelegationWorkbenchProps {
   project: Project | undefined;
   providers: readonly ServerProvider[];
   tasks?: readonly DelegationSummary[];
-  externalRoster?: boolean;
+  externalRoster?: React.Ref<(childThreadId: string) => void>;
   members?: readonly DelegationMemberSummary[] | undefined;
   results?: Readonly<Record<string, DelegationResultView>>;
   conversations?: Readonly<Record<string, MemberView>>;
@@ -179,6 +179,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     if (changed.size) useRightPanelStore.getState().renameMemberTabs(threadKey, changed);
   }, [threadKey, panel, list, identityByChild]);
 
+  useImperativeHandle(props.externalRoster, () => switchTo);
   function switchTo(id?: string) {
     props.board?.close();
     setExpanded(false);
