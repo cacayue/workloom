@@ -4,6 +4,7 @@
 
 ## 随仓证据 · 2026-12-30
 
+- [#828 输入框线程引用](issue-828/20261230/published/verification.md)
 - [#797 工作台概览和成员直达](issue-797/20261230/published/verification.md)
 - [#799 同一目录的排队诊断](issue-799/20261230/published/verification.md)
 - [#802 文件差异的展示条件](issue-802/20261230/published/verification.md)
