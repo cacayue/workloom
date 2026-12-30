@@ -16,6 +16,8 @@ import { InspectionBody } from "./run-inspection";
 import { LocateOriginal, OpenInspection } from "./run-inspection-context";
 import type { MemberReading } from "./run-relationships";
 import { ApprovalPreview } from "./runtime-request-card";
+import { getRunExecutionOutcome } from "./execution-outcomes";
+import { useThreadView } from "./thread-store";
 import { RunTechnicalDetails } from "./turn-run-details";
 import { useRunReviewPage } from "./use-run-review-page";
 
@@ -90,9 +92,10 @@ async function readLocatedRun(threadId: string, source: Exclude<InspectionSource
     const run = snapshot.runs.find(item => item.id === source.id && item.threadId === threadId);
     if (snapshot.thread.id !== threadId || !run) return null;
     const attempts = snapshot.attempts.filter(item => item.runId === run.id);
-    if (source.kind === "run") return { run, attempts, requests: [] };
+    const executionOutcome = getRunExecutionOutcome(snapshot.executionOutcomes, run.id);
+    if (source.kind === "run") return { run, attempts, requests: [], executionOutcome };
     if (!source.attemptId || !attempts.some(item => item.id === source.attemptId)) return null;
-    return { run, attempts, requests: snapshot.pendingRequests.filter(request =>
+    return { run, attempts, executionOutcome, requests: snapshot.pendingRequests.filter(request =>
       request.kind === "approval" && request.attemptId === source.attemptId) };
   } catch (error) {
     if (isDetailUnavailable(error)) return null;
@@ -111,7 +114,7 @@ function LocatedRun({ threadId, source, originals }: {
   });
   if (!isError && data && source.kind === "run") {
     return <InspectionReading target={{ by: "run", id: data.run.id }} revision={data.run.status}
-      diagnostics={<RunTechnicalDetails run={data.run} attempts={data.attempts} />} />;
+      diagnostics={<RunTechnicalDetails run={data.run} attempts={data.attempts} executionOutcome={data.executionOutcome} />} />;
   }
   const requests = source.kind === "approval" && originals.filter(request =>
     request.kind === "approval" && !!source.attemptId && request.attemptId === source.attemptId);
@@ -132,6 +135,16 @@ function InspectionVisit({ threadId, revision, session, onBack, reviewed, review
 }) {
   const { t } = useTranslation("workbench");
   const access = useContext(DelegationContext)?.originalMemberAccess;
+  const threadView = useThreadView(threadId);
+  const readingOutcome = session.kind === "reading" && session.origin.target.by === "run"
+    ? getRunExecutionOutcome(threadView?.snapshot.executionOutcomes, session.origin.target.id)
+    : undefined;
+  const readingRun = session.kind === "reading" && session.origin.target.by === "run"
+    ? threadView?.snapshot.runs.find(run => run.id === session.origin.target.id)
+    : undefined;
+  const readingAttempts = readingRun
+    ? threadView?.snapshot.attempts.filter(attempt => attempt.runId === readingRun.id) ?? []
+    : [];
   const [located, setLocated] = useState<Located>();
   const view = useRef<HTMLElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
@@ -168,6 +181,7 @@ function InspectionVisit({ threadId, revision, session, onBack, reviewed, review
     </header>
     {session.kind === "reading" && <div hidden={!!source} className={source ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
       <InspectionReading target={session.origin.target} revision={revision} reviewed={reviewed} review={review}
+        diagnostics={readingRun && readingOutcome ? <RunTechnicalDetails run={readingRun} attempts={readingAttempts} executionOutcome={readingOutcome} /> : undefined}
         locate={(source, button) => setLocated({ source, button })} />
     </div>}
     {source && (source.kind === "member" ? threadId === source.parentId && !access?.restricted.has(source.id)

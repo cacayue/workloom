@@ -1,7 +1,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { PendingRequest, ServerProvider, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ExecutionToolRef, PendingRequest, ServerProvider, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { isDetailUnavailable } from "./thread-failure";
 import { Button } from "@/components/ui/button";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
@@ -16,6 +16,8 @@ type Props = {
   threadId: string; projectId: string | null | undefined; tail: ThreadSnapshotWithHistory | undefined; snapshot: ThreadSnapshotWithHistory | undefined;
   live: ThreadLiveSnapshot | null; disconnected: boolean; visible: boolean; providers: readonly ServerProvider[];
   onReturn: (runId: string | undefined) => void; onRequest: (request: PendingRequest) => boolean;
+  onLocateCall?: ((ref: ExecutionToolRef, evidenceId?: string) => boolean) | undefined;
+  returnHighlight?: { readonly runId: string; readonly evidenceId?: string | undefined } | undefined;
 };
 
 export function ThreadRunReview(props: Props) {
@@ -53,12 +55,12 @@ function fillDeferredTools(execution: ReviewExecution, data: Awaited<ReturnType<
     if (item.kind !== "tool") return item;
     const tool = tools.get(item.key.slice("tool_call:".length));
     // The transcript can contain a tool stub without its result or command.
-    return tool === undefined ? item : { ...item, tool: tool?.call };
+    return tool === undefined ? item : { ...item, tool: tool?.call, ...(tool?.attemptId !== undefined && { attemptId: tool.attemptId }) };
   }) };
 }
 
 function ConnectedInsightPanel({ threadId, projectId, tail, snapshot, live, disconnected, visible, providers,
-  view, originRun, onReturn, onRequest }: Props & { view: InsightView; originRun: string | undefined }) {
+  view, originRun, returnHighlight, onReturn, onRequest, onLocateCall }: Props & { view: InsightView; originRun: string | undefined }) {
   const { t } = useTranslation("workbench");
   const locateOriginal = useContext(LocateOriginal);
   const [overviewOffset, setOverviewOffset] = useState<number>();
@@ -103,13 +105,16 @@ function ConnectedInsightPanel({ threadId, projectId, tail, snapshot, live, disc
   return <ConversationInsightPanel owner={owner} reader={reader} providers={providers} read={threads.insights} readRun={threads.runDetails}
     view={view} onViewChange={next => useRightPanelStore.getState().setRunReviewView(threadId, next.scope, next.scope === "run" ? next.runId : undefined)}
     latestRunId={latest?.id} latestStartedAt={currentLive?.startedAt ?? latest?.startedAt}
-    progress={progress} overview={overview} round={round} execution={execution} disconnected={disconnected} visible={visible}
+    progress={progress} overview={overview} round={round} execution={execution}
+    executionOutcomes={tail?.executionOutcomes}
+    highlightEvidenceId={view.scope === "run" && returnHighlight?.runId === view.runId ? returnHighlight.evidenceId : undefined}
+    disconnected={disconnected} visible={visible}
     revision={JSON.stringify([execution?.run.status, execution?.attempts.length, execution?.pending.map(item => item.id), disconnected])}
     overviewFallback={<HistoryFeedback read={overviewRead} onLatest={overviewOffset !== undefined ? () => setOverviewOffset(undefined) : undefined} />}
     overviewPaging={overviewPaging}
     runFallback={(!tail || (runOffset !== undefined && (runRead.isError || runRead.isPending))) && <HistoryFeedback read={runRead} />}
     toolRead={deferred && { loading: process.isFetching, failed: process.isError, retry: () => void process.refetch() }}
-    onReturn={() => onReturn(originRun)} onRequest={onRequest}
+    onReturn={() => onReturn(originRun)} onRequest={onRequest} onLocateCall={onLocateCall}
     onMember={locateOriginal ? (member, button, runId) => {
       if (member.parentThreadId !== threadId || !member.childThreadId) return;
       locateOriginal({ kind: "member", id: member.childThreadId, parentId: threadId, delegationId: member.id,

@@ -1,8 +1,9 @@
+import type { GitRefVerificationStore } from "./git-ref-verification.ts";
 import type { HistoryImports } from "./history-import.ts";
 import type { HandoffStore } from "./handoff.ts";
 import type { ConversationStore } from "./conversation.ts";
 import type { ConversationInsightsStore } from "./conversation-insights.ts";
-import type { HistoryRound } from "@workloom/contracts";
+import type { HistoryRound, ThreadExecutionOutcomes } from "@workloom/contracts";
 import type { BoardCaller, WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
@@ -105,6 +106,9 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
+  readonly gitRefVerification?: GitRefVerificationStore;
+  readonly withSnapshotRead?: <T>(read: () => T & (T extends PromiseLike<unknown> ? never : unknown)) => T;
+  readonly executionOutcomes?: (threadId: ThreadId, runId: string) => ThreadExecutionOutcomes | null;
   readonly imports?: HistoryImports;
   readonly trace: (query: TraceQuery) => AttemptTrace;
   readonly records?: ConversationStore;

@@ -1,4 +1,6 @@
-import { ReadRecovery } from "../../shared/read-recovery.ts";
+import { ReadOutcomes } from "../../shared/read-outcomes.ts";
+import { orderedImportTools } from "../../shared/ordered-import-tools.ts";
+import { executionWrite, journalTool } from "./execution-outcome-store.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { HistoryImportCommand, ThreadHistoryEntry, ThreadProviderBinding } from "@workloom/contracts";
@@ -10,7 +12,7 @@ import { withReadTx, withWriteTx, type SqliteDb, type WriteTxDb } from "../sqlit
 import { publishThreadState, threadSummary } from "./thread-read-store.ts";
 import { projects, attempts, conversationDeletions, conversationImportBlocks as blocks, conversationImports as jobs,
   conversationMessages as messages, conversationTools as tools, externalMessages, runs, threadEvents, threads, threadProviderBindings as bindings } from "./schema.ts";
-import { writeMessage, writeTool } from "./conversation-store.ts";
+import { recordReadOutcome, writeMessage, writeTool } from "./conversation-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 
 function key({ instanceId, providerThreadId }: ThreadProviderBinding) {
@@ -87,11 +89,28 @@ function importManaged(tx: WriteTxDb, job: ImportJob, snapshot: ProviderThreadSn
       if (result === "conflict" || ambiguous) conflicts++;
       else if (result === "accepted") imported++;
     }
-    const reads = new ReadRecovery();
-    for (const call of snapshot.toolCalls) {
-      if (call.providerTurnId === turn) writeTool(tx, job.threadId, attemptId, call, job.id, reads.observe(call));
-    }
   }
+  const knownOrder = orderedImportTools.get(snapshot);
+  const byTurn = new Map(attempts.map(row => [row.turn, row.attemptId]));
+  const seq = appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, snapshot.capturedAt);
+  executionWrite(tx, () => {
+    const accepted = snapshot.toolCalls.flatMap(call => {
+      const attemptId = byTurn.get(call.providerTurnId);
+      if (!attemptId) return [];
+      const owner = writeTool(tx, job.threadId, attemptId, call, job.id);
+      if (!owner) return [];
+      const order = knownOrder?.get(call);
+      journalTool(tx, attemptId, call.toolCallId, seq, order === undefined ? 1 : 2);
+      return order === undefined ? [] : [{ call, attemptId, runId: owner.runId, order }];
+    });
+    const trackers = new Map<string, ReadOutcomes>();
+    for (const { call, attemptId, runId, order } of accepted.sort((a,b) => a.order - b.order)) {
+      let reads = trackers.get(attemptId);
+      if (!reads) trackers.set(attemptId, reads = new ReadOutcomes());
+      recordReadOutcome(tx, reads, { threadId: job.threadId, runId, attemptId,
+        providerTurnId: call.providerTurnId, importBatch: job.id }, call, snapshot.capturedAt, seq, order)?.();
+    }
+  });
   return { imported, conflicts, issue: conflicts ? "identity_conflict" : issue };
 }
 
@@ -207,7 +226,8 @@ export function createHistoryImports(db: SqliteDb): HistoryImports {
       appendThreadEvent(tx, row.id, { kind: "threadUpdated", thread }, at);
       return thread;
     }),
-    history: (threadId, includeExternal) => withReadTx(db.$client, () => readImports(db, threadId, includeExternal)),
+    history: (threadId, includeExternal) => db.$client.isTransaction ? readImports(db, threadId, includeExternal)
+      : withReadTx(db.$client, () => readImports(db, threadId, includeExternal)),
     pending: () => db.select().from(jobs).where(inArray(jobs.state, ["pending", "reading"])).orderBy(sql`rowid`).all(),
     command: (threadId, command) => command.action === "status" ? withReadTx(db.$client, () => {
       const { current } = lookupBatch(db, threadId, command);
@@ -249,7 +269,7 @@ export function createHistoryImports(db: SqliteDb): HistoryImports {
       if (!tx.select().from(jobs).where(and(eq(jobs.id, job.id), eq(jobs.state, "reading"))).get()) return;
       const counts = job.external ? importExternal(tx, job, snapshot) : importManaged(tx, job, snapshot);
       tx.update(jobs).set({ state: "completed", ...counts }).where(eq(jobs.id, job.id)).run();
-      appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, snapshot.capturedAt);
+      if (job.external) appendThreadEvent(tx, job.threadId, { kind: "historyChanged" }, snapshot.capturedAt);
     }),
   };
 }

@@ -13,7 +13,7 @@ function Text({ activity, finished }: { activity: ReviewActivity; finished: bool
       const tool = activity.tool;
       if (!tool) return <>{t("reviewToolUnknown")}</>;
       return <span data-i18n-preserve>{actionLabel(tool, t)}
-        {tool.status !== "completed" && <span className={tool.status === "running" ? "text-secondary" : "text-danger"}>
+        {tool.status !== "completed" && <span className="text-secondary">
           {" · "}{t(finished && tool.status === "running" ? "reviewToolUnsettled" : toolStatus[tool.status])}
           {tool.detail?.exitCode !== undefined && " · " + t("exitCode", { code: tool.detail.exitCode })}
         </span>}

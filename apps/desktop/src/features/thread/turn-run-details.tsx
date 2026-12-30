@@ -5,11 +5,13 @@ import type { TFunction } from "i18next";
 import { Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { runExecutionResultSchema, type Attempt, type MemberRunAttemptDetail, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
+import { runExecutionResultSchema, type Attempt, type ExecutionToolRef, type MemberRunAttemptDetail, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
 import { formatDelegationTarget } from "@/lib/delegation-format";
 import { runLabelKeys, waitingLabelKey } from "@/lib/thread-status";
 import { StatusDot } from "@/components/ui/badge";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
+import type { RunExecutionOutcome } from "./execution-outcomes";
+import { ExecutionOutcomesSummary } from "./execution-outcome-view";
 
 const nativeLabelKeys = { completed: "completed", interrupted: "interrupted", cancelled: "cancelled", failed: "runFailed" } as const;
 const lossLabelKeys = { ackLost: "lossAckLost", streamLost: "lossStreamLost", hostRestart: "lossHostRestart" } as const;
@@ -63,7 +65,12 @@ export const WorkingTime = memo(function WorkingTime({ start, compact }: { start
   return <span className="whitespace-nowrap tabular-nums">{compact ? formatDuration(seconds, t) : t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
 });
 
-export function RunTechnicalDetails({ run, attempts }: { run: Run | MemberRunAttemptDetail; attempts: readonly DisplayAttempt[] }) {
+export function RunTechnicalDetails({ run, attempts, executionOutcome, onLocateCall }: {
+  run: Run | MemberRunAttemptDetail;
+  attempts: readonly DisplayAttempt[];
+  executionOutcome?: RunExecutionOutcome | undefined;
+  onLocateCall?: ((ref: ExecutionToolRef) => boolean) | undefined;
+}) {
   const { t, i18n } = useTranslation("workbench");
   const context = "firstContext" in run ? run.firstContext : undefined;
   const formattedCreatedAt = new Date(run.createdAt).toLocaleString(i18n.language);
@@ -89,13 +96,22 @@ export function RunTechnicalDetails({ run, attempts }: { run: Run | MemberRunAtt
         {attempts.map(attempt => <p key={attempt.id}>
           {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
         </p>)}
+        {executionOutcome && (
+          <ExecutionOutcomesSummary
+            runOutcome={executionOutcome}
+            onLocateCall={onLocateCall}
+            className="mt-2 border-t border-hairline pt-2 font-sans"
+          />
+        )}
   </>;
 }
 
-export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction, labelOnly }: {
+export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction, labelOnly, executionOutcome, onLocateCall }: {
   labelOnly?: boolean;
   detailsAction?: ReactNode;
   live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; hasAnswer: boolean;
+  executionOutcome?: RunExecutionOutcome | undefined;
+  onLocateCall?: ((ref: ExecutionToolRef) => boolean) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const hostRestarted = run.status === "cancelled" && attempts.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
@@ -122,7 +138,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
       </div>
       {run.status === "failed" && <p data-i18n-preserve className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
-        <RunTechnicalDetails run={run} attempts={attempts} />
+        <RunTechnicalDetails run={run} attempts={attempts} executionOutcome={executionOutcome} onLocateCall={onLocateCall} />
         {detailsAction}
       </CollapsiblePanel>
     </Collapsible.Root>
@@ -146,7 +162,7 @@ export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; revea
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-pulse text-sage" : ""}`} />
       <span data-i18n-preserve className="min-w-0 truncate" title={summary}>{summary}</span>
       {call.status === "running" && <span className="sr-only">{t("running")}</span>}
-      {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
+      {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-secondary">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
     </>;
     return body ? <RevealFold key={call.toolCallId} reveal={!!reveal}>
       <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">

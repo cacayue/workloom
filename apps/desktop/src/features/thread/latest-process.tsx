@@ -4,16 +4,26 @@ import { AlertCircle, Check, ChevronDown, History, LoaderCircle, ShieldCheck, Us
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
-import type { LivePlan, ThreadToolCall } from "@workloom/contracts";
+import type { ExecutionToolRef, LivePlan, ThreadToolCall } from "@workloom/contracts";
 import { Children, createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RevealFold } from "./assistant-turn-footer";
 import { CommandReading } from "./command-reading";
+import {
+  collectOutcomeCallSets,
+  executionToolRefKey,
+  outcomeLabelText,
+  outcomeReasonText,
+  outcomeStatusText,
+  type RunExecutionOutcome,
+} from "./execution-outcomes";
 import type { TaskRunStatus } from "./task-progress-card";
 
 export interface FocusStepTarget {
   readonly toolCallId?: string | undefined;
   readonly attemptId?: string | undefined;
+  readonly providerTurnId?: string | undefined;
+  readonly importBatch?: string | null | undefined;
 }
 
 export interface FocusStepRequest extends FocusStepTarget {
@@ -115,12 +125,14 @@ function CallDetailsRow({
   stepNumber,
   call,
   attemptId,
+  outcomeState,
 }: {
   expanded: boolean;
   live: boolean;
   stepNumber: number;
   call: ThreadToolCall;
   attemptId?: string | undefined;
+  outcomeState?: "blocked" | "recovered" | "plain" | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const scope = useContext(OutputScope);
@@ -139,6 +151,8 @@ function CallDetailsRow({
   const detail = held && output === undefined && call.detail
     ? { ...call.detail, output: held.output, ...(held.truncated !== undefined && { outputTruncated: held.truncated }) }
     : call.detail;
+  const isBlockedFailure = call.status === "failed" && outcomeState === "blocked";
+  const isRecovered = outcomeState === "recovered" || (outcomeState === undefined && call.readRecovered === true);
   const isCommand = call.actionKind === "command" || detail?.command !== undefined;
   const label = actionLabel(call, t);
   const file = call.target?.split(/[/\\]/).at(-1);
@@ -148,6 +162,8 @@ function CallDetailsRow({
   const attributes = {
     "data-call": call.toolCallId,
     "data-attempt-id": attemptId,
+    "data-provider-turn-id": call.providerTurnId,
+    "data-import-batch": call.importBatch ?? "",
     "data-step-number": stepNumber,
     "data-find-item": `tool_call:${call.toolCallId}`,
   };
@@ -159,7 +175,10 @@ function CallDetailsRow({
           {asCode ? <>{label.slice(0, -file.length)}<code className="rounded-sm bg-subtle px-1 font-mono-code">{file}</code></> : label}
         </span>
         {call.status === "failed" && (
-          <AlertCircle aria-label={t("processStatusFailed")} className="ml-auto size-3.5 shrink-0 text-muted" />
+          <>
+            <AlertCircle aria-label={t("processStatusFailed")} className={cn("ml-auto size-3.5 shrink-0", isBlockedFailure ? "text-danger" : "text-muted")} />
+            {isRecovered && <span className="text-muted">{t("outcomeRecoveredTag")}</span>}
+          </>
         )}
         {call.status === "declined" && (
           <span className="ml-auto shrink-0 text-muted">{t("processStatusStopped")}</span>
@@ -193,7 +212,7 @@ function CallDetailsRow({
           </p>
         )}
         {isCommand ? <CommandReading detail={detail} status={call.status} /> : <>
-          {detail.errorSummary && <p className="text-danger">{t("processErrorSummary")}: {detail.errorSummary}</p>}
+          {detail.errorSummary && <p className={isBlockedFailure ? "text-danger" : "text-secondary"}>{t("processErrorSummary")}: {detail.errorSummary}</p>}
           {detail.outputTruncated && <p className="text-muted">{t("processOutputTail")}</p>}
           {detail.output && (
             <pre
@@ -213,7 +232,7 @@ function CallDetailsRow({
           </pre>
         )}
         {!isCommand && detail.exitCode !== undefined && (
-          <p className={cn("tabular-nums", detail.exitCode !== 0 ? "text-danger" : "text-muted")}>
+          <p className={cn("tabular-nums", detail.exitCode !== 0 && isBlockedFailure ? "text-danger" : "text-muted")}>
             {t("exitCode", { code: detail.exitCode })}
           </p>
         )}
@@ -238,7 +257,11 @@ export function ProcessTrace({
   focusStepRequest,
   onFocusStep,
   deferred = false,
+  loadingDetails = false,
   extraFooter,
+  threadId,
+  runId,
+  runOutcome,
 }: {
   compact?: boolean;
   liveAttempt?: string | undefined;
@@ -254,12 +277,32 @@ export function ProcessTrace({
   focusStepRequest: FocusStepRequest | null;
   onFocusStep: (stepNumber: number, target?: FocusStepTarget) => void;
   deferred?: boolean | undefined;
+  loadingDetails?: boolean | undefined;
   extraFooter?: ReactNode;
   headerAction?: ReactNode;
+  threadId?: string | undefined;
+  runId?: string | undefined;
+  runOutcome?: RunExecutionOutcome | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const listRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const [focusMissingSeq, setFocusMissingSeq] = useState<number | null>(null);
+  const callSets = useMemo(() => collectOutcomeCallSets(runOutcome), [runOutcome]);
+  const callOutcomeState = (call: ThreadToolCall, attemptId: string | undefined): "blocked" | "recovered" | "plain" | undefined => {
+    if (!runOutcome || !threadId || !runId || !attemptId) return undefined;
+    const key = executionToolRefKey({
+      threadId,
+      runId,
+      attemptId,
+      providerTurnId: call.providerTurnId,
+      ...(call.importBatch !== undefined && { importBatch: call.importBatch }),
+      toolCallId: call.toolCallId,
+    });
+    if (callSets.blocked.has(key)) return "blocked";
+    if (callSets.recovered.has(key)) return "recovered";
+    return "plain";
+  };
   const failedSteps = useMemo(
     () =>
       entries
@@ -272,6 +315,8 @@ export function ProcessTrace({
           stepNumber: entry.stepNumber,
           toolCallId: entry.call.toolCallId,
           attemptId: entry.attemptId,
+          providerTurnId: entry.call.providerTurnId,
+          importBatch: entry.call.importBatch ?? null,
         })),
     [entries],
   );
@@ -287,22 +332,44 @@ export function ProcessTrace({
   const isActive = (runStatus === "running" || runStatus === "finalizing") && !stopping && !offline;
   const showSweep = isActive && !approvalPending;
   const history = compact && (runStatus === "succeeded" || runStatus === "failed" || runStatus === "stopped");
-  const unresolved = runStatus === "succeeded" ? failedSteps.filter(step => !step.recovered) : failedSteps;
-  const firstFailed = unresolved[0];
+  const blockedOutcomes = runOutcome?.outcomes.filter(item => item.status === "blocked") ?? [];
+  const unverifiedOutcomes = runOutcome?.outcomes.filter(item => item.status === "unverified") ?? [];
+  const retryingOutcomes = runOutcome?.outcomes.filter(item => item.retrying && item.status !== "blocked" && item.status !== "unverified") ?? [];
+  const plainFailedCount = runOutcome ? runOutcome.counts.failedCalls : failedSteps.length;
+  const firstFailed = failedSteps[0];
+  const locateRef = (ref: ExecutionToolRef) => {
+    setFocusMissingSeq(null);
+    onFocusStep(0, {
+      toolCallId: ref.toolCallId,
+      attemptId: ref.attemptId,
+      providerTurnId: ref.providerTurnId,
+      importBatch: ref.importBatch ?? null,
+    });
+  };
+  const focusMissing = focusStepRequest !== null && focusMissingSeq === focusStepRequest.seq;
 
   useEffect(() => {
-    if (!focusStepRequest || !expanded || deferred) return;
+    if (!focusStepRequest || !expanded || deferred || loadingDetails) return;
     const id = requestAnimationFrame(() => {
       const container = listRef.current;
-      if (!container) return;
-      // A delayed history page can change step numbers. Never substitute another attempt's call.
-      const details = Array.from(container.querySelectorAll<HTMLElement>("[data-call]")).find(el =>
-        el.dataset.attemptId === focusStepRequest.attemptId &&
-        (focusStepRequest.toolCallId !== undefined
+      if (!container) {
+        setFocusMissingSeq(focusStepRequest.seq);
+        return;
+      }
+      // A delayed history page can change step numbers. Never substitute another attempt, turn, or import batch.
+      const details = Array.from(container.querySelectorAll<HTMLElement>("[data-call]")).find(el => {
+        if (el.dataset.attemptId !== focusStepRequest.attemptId) return false;
+        if (focusStepRequest.providerTurnId !== undefined && el.dataset.providerTurnId !== focusStepRequest.providerTurnId) return false;
+        if (focusStepRequest.importBatch !== undefined && (el.dataset.importBatch ?? "") !== (focusStepRequest.importBatch ?? "")) return false;
+        return focusStepRequest.toolCallId !== undefined
           ? el.dataset.call === focusStepRequest.toolCallId
-          : el.dataset.stepNumber === String(focusStepRequest.stepNumber)),
-      );
-      if (!details) return;
+          : el.dataset.stepNumber === String(focusStepRequest.stepNumber);
+      });
+      if (!details) {
+        setFocusMissingSeq(focusStepRequest.seq);
+        return;
+      }
+      setFocusMissingSeq(null);
       if (details instanceof HTMLDetailsElement) details.open = true;
       const parentGroup = details.parentElement?.closest("details");
       if (parentGroup) parentGroup.open = true;
@@ -310,7 +377,7 @@ export function ProcessTrace({
       (details.querySelector("summary") ?? details).focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(id);
-  }, [focusStepRequest, expanded, deferred]);
+  }, [focusStepRequest, expanded, deferred, loadingDetails, entries]);
 
   const headerContent = history ? <>
     <History aria-hidden className="size-3.5 shrink-0" />
@@ -358,6 +425,57 @@ export function ProcessTrace({
           )}
 
           {headerAction && <div className="ml-auto min-w-0">{headerAction}</div>}
+          {blockedOutcomes.map(outcome => (
+            outcome.location ? (
+              <button
+                key={`${outcome.goal.goalId}:${outcome.goal.targetVersion}`}
+                type="button"
+                onClick={() => locateRef(outcome.location!)}
+                className={cn("inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-danger hover:bg-danger-soft/60 focus-visible:outline-1 focus-visible:outline-offset-1", history && "basis-full justify-start")}
+              >
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                <span>{outcomeStatusText(outcome, t)} · {outcomeLabelText(outcome.goal.label, t)} · {outcomeReasonText(outcome.reason, t)}</span>
+              </button>
+            ) : (
+              <span
+                key={`${outcome.goal.goalId}:${outcome.goal.targetVersion}`}
+                className={cn("inline-flex min-h-6 items-center gap-1 px-1.5 text-xs text-danger", history && "basis-full justify-start")}
+              >
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                <span>{outcomeStatusText(outcome, t)} · {outcomeLabelText(outcome.goal.label, t)} · {outcomeReasonText(outcome.reason, t)}</span>
+              </span>
+            )
+          ))}
+          {unverifiedOutcomes.map(outcome => (
+            outcome.location ? (
+              <button
+                key={`${outcome.goal.goalId}:${outcome.goal.targetVersion}`}
+                type="button"
+                onClick={() => locateRef(outcome.location!)}
+                className={cn("inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-amber hover:bg-amber-soft/50 focus-visible:outline-1 focus-visible:outline-offset-1", history && "basis-full justify-start")}
+              >
+                <span>{outcomeStatusText(outcome, t)} · {outcomeLabelText(outcome.goal.label, t)} · {outcomeReasonText(outcome.reason, t)}</span>
+              </button>
+            ) : (
+              <span
+                key={`${outcome.goal.goalId}:${outcome.goal.targetVersion}`}
+                className={cn("inline-flex min-h-6 items-center gap-1 px-1.5 text-xs text-amber", history && "basis-full justify-start")}
+              >
+                <span>{outcomeStatusText(outcome, t)} · {outcomeLabelText(outcome.goal.label, t)} · {outcomeReasonText(outcome.reason, t)}</span>
+              </span>
+            )
+          ))}
+          {retryingOutcomes.map(outcome => (
+            <span
+              key={`${outcome.goal.goalId}:${outcome.goal.targetVersion}`}
+              className="inline-flex min-h-6 items-center gap-1 px-1.5 text-xs text-secondary"
+            >
+              {t("outcomeStatusRetrying")} · {outcomeLabelText(outcome.goal.label, t)}
+            </span>
+          ))}
+          {focusMissing && (
+            <output className="basis-full text-xs text-secondary">{t("outcomeDetailUnavailable")}</output>
+          )}
         </div>
 
         {!approvalPending && latestActionText && (
@@ -387,6 +505,8 @@ export function ProcessTrace({
                       onFocusStep(firstFailed.stepNumber, {
                         toolCallId: firstFailed.toolCallId,
                         attemptId: firstFailed.attemptId,
+                        providerTurnId: firstFailed.providerTurnId,
+                        importBatch: firstFailed.importBatch,
                       })
                     }
                     className="inline-flex min-h-6 items-center gap-1 rounded-sm px-1.5 text-xs text-muted hover:bg-subtle focus-visible:outline-1 focus-visible:outline-offset-1"
@@ -394,7 +514,7 @@ export function ProcessTrace({
                     <AlertCircle className="size-3.5 shrink-0" aria-hidden />
                     <span className="tabular-nums">
                       {t("processFailuresLocate", {
-                        count: unresolved.length,
+                        count: plainFailedCount,
                         step: firstFailed.stepNumber,
                       })}
                     </span>
@@ -436,6 +556,7 @@ export function ProcessTrace({
                         stepNumber={first.stepNumber}
                         call={first.call}
                         attemptId={first.attemptId}
+                        outcomeState={callOutcomeState(first.call, first.attemptId)}
                       />
                     );
                   }
@@ -461,12 +582,13 @@ export function ProcessTrace({
                       <div className="mt-1 space-y-1 border-l border-hairline pl-3">
                         {item.items.map((sub) => (
                           <CallDetailsRow
-                            key={`${sub.attemptId ?? ""}:${sub.call.toolCallId}`}
+                            key={`${sub.attemptId ?? ""}:${sub.call.providerTurnId}:${sub.call.importBatch ?? ""}:${sub.call.toolCallId}`}
                             expanded={expanded}
                             live={!!liveAttempt && liveAttempt === sub.attemptId}
                             stepNumber={sub.stepNumber}
                             call={sub.call}
                             attemptId={sub.attemptId}
+                            outcomeState={callOutcomeState(sub.call, sub.attemptId)}
                           />
                         ))}
                       </div>

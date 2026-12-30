@@ -1,5 +1,13 @@
-import type { ThreadSummary, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ThreadExecutionOutcomes, ThreadSummary, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
+import {
+  getExecutionOutcomeWatermarks,
+  mergeRunExecutionOutcomes,
+  mergeSnapshotExecutionOutcomes,
+  recordObservedOutcomeSeq,
+  seedExecutionOutcomeWatermarks,
+  type ExecutionOutcomeWatermarks,
+} from "./execution-outcomes";
 import { forgetResume } from "./resume-command";
 
 export interface View {
@@ -9,6 +17,8 @@ export interface View {
   notices?: readonly SessionNotice[];
   settling?: { runId: string; attemptId: string };
   seeded?: boolean;
+  outcomeWatermarks?: ExecutionOutcomeWatermarks;
+  outcomeEpoch?: number;
 }
 export const threadViews = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, structuralSharing: false } } });
 const key = (id: string | undefined) => ["thread-view", id] as const;
@@ -102,6 +112,89 @@ export function putView(view: View) {
   trimViews();
 }
 
+const outcomeEpochs = new Map<string, number>();
+
+export function getThreadOutcomeEpoch(id: string | undefined): number {
+  return id ? (outcomeEpochs.get(id) ?? 0) : 0;
+}
+
+export function invalidateThreadOutcomes(id: string | undefined): number {
+  if (!id) return 0;
+  const next = (outcomeEpochs.get(id) ?? 0) + 1;
+  outcomeEpochs.set(id, next);
+  const latest = getView(id);
+  if (latest) putView({ ...latest, outcomeEpoch: next });
+  return next;
+}
+
+function viewWatermarks(view: View): ExecutionOutcomeWatermarks | undefined {
+  if (view.outcomeWatermarks) return view.outcomeWatermarks;
+  return view.snapshot.executionOutcomes
+    ? seedExecutionOutcomeWatermarks(view.snapshot.executionOutcomes)
+    : undefined;
+}
+
+export function recordThreadOutcomeObserved(id: string, runId: string, seq: number): void {
+  const latest = getView(id);
+  if (!latest?.snapshot.executionOutcomes) return;
+  const current = viewWatermarks(latest) ?? seedExecutionOutcomeWatermarks(latest.snapshot.executionOutcomes);
+  const next = recordObservedOutcomeSeq(current, runId, seq);
+  if (next === current) return;
+  putView({ ...latest, outcomeWatermarks: next });
+}
+
+export function applyThreadRunExecutionOutcomes(
+  id: string,
+  incoming: ThreadExecutionOutcomes,
+  options?: { minSeq?: number; expectedEpoch?: number; expectedRunId?: string },
+): boolean {
+  if (options?.expectedEpoch !== undefined && options.expectedEpoch !== getThreadOutcomeEpoch(id)) {
+    return false;
+  }
+  if (options?.expectedRunId !== undefined && incoming.runId !== options.expectedRunId) {
+    return false;
+  }
+  const latest = getView(id);
+  if (!latest?.snapshot.executionOutcomes) return false;
+  const current = viewWatermarks(latest) ?? seedExecutionOutcomeWatermarks(latest.snapshot.executionOutcomes);
+  const nextOutcomes = mergeRunExecutionOutcomes(latest.snapshot.executionOutcomes, incoming, {
+    watermarks: current,
+    minSeq: options?.minSeq ?? 0,
+  });
+  if (nextOutcomes === latest.snapshot.executionOutcomes) return false;
+  const nextWatermarks = getExecutionOutcomeWatermarks(nextOutcomes) ?? current;
+  putView({
+    ...latest,
+    outcomeWatermarks: nextWatermarks,
+    outcomeEpoch: getThreadOutcomeEpoch(id),
+    snapshot: {
+      ...latest.snapshot,
+      executionOutcomes: nextOutcomes,
+    },
+  });
+  return true;
+}
+
+export function applyThreadSnapshotExecutionOutcomes(
+  previous: View | undefined,
+  incomingSnapshot: ThreadSnapshotWithHistory,
+): { snapshot: ThreadSnapshotWithHistory; outcomeWatermarks?: ExecutionOutcomeWatermarks; outcomeEpoch: number } {
+  const epoch = getThreadOutcomeEpoch(incomingSnapshot.thread.id);
+  if (!incomingSnapshot.executionOutcomes) {
+    return { snapshot: incomingSnapshot, outcomeEpoch: epoch };
+  }
+  const prevOutcomes = previous?.snapshot.executionOutcomes;
+  const prevWatermarks = previous ? viewWatermarks(previous) : undefined;
+  const merged = mergeSnapshotExecutionOutcomes(prevOutcomes, incomingSnapshot.executionOutcomes, prevWatermarks);
+  return {
+    snapshot: merged.outcomes === incomingSnapshot.executionOutcomes
+      ? incomingSnapshot
+      : { ...incomingSnapshot, executionOutcomes: merged.outcomes },
+    outcomeWatermarks: merged.watermarks,
+    outcomeEpoch: epoch,
+  };
+}
+
 const readers = new Map<string, Set<() => void>>();
 export function onViewCleared(id: string, stop: () => void) {
   const listeners = readers.get(id) ?? new Set();
@@ -114,6 +207,7 @@ export function onViewCleared(id: string, stop: () => void) {
 }
 export function clearView(id: string | undefined, client: QueryClient) {
   if (!id) return;
+  outcomeEpochs.set(id, (outcomeEpochs.get(id) ?? 0) + 1);
   forgetResume(id);
   for (const stop of readers.get(id) ?? []) stop();
   const filters = { queryKey: key(id), exact: true };

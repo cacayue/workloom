@@ -1,11 +1,21 @@
-import type { ConversationInsightsPage, PendingRequest, ThreadToolCall } from "@workloom/contracts";
+import { useQueryClient } from "@tanstack/react-query";
+import type { ConversationInsightsPage, ExecutionToolRef, GitRefVerificationResult, PendingRequest, ThreadToolCall } from "@workloom/contracts";
 import { ArrowUpRight } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/badge";
 import { resolveDelegationDisplayState } from "@/lib/delegation-format";
+import { threads } from "./api";
+import { collectOutcomeCallSets, executionToolRefKey, type RunExecutionOutcome } from "./execution-outcomes";
+import { ExecutionCountsLine, ExecutionOutcomesSummary } from "./execution-outcome-view";
 import { RunReviewActions } from "./run-review-actions";
+import {
+  applyThreadRunExecutionOutcomes,
+  getThreadOutcomeEpoch,
+  recordThreadOutcomeObserved,
+  useThreadView,
+} from "./thread-store";
 import { InsightDetailRow, InsightDetailScope } from "./insight-detail-popover";
 import { activityGroups, actionLabel } from "./review-actions";
 import { AttemptUsageValues, InsightReadStatus, InsightReplyExcerpt } from "./run-insight-readings";
@@ -18,7 +28,11 @@ const toolStatus = { running: "running", completed: "completed", failed: "toolFa
 type ToolActivity = Extract<ReviewActivity, { kind: "tool" }>;
 type Member = ReviewExecution["members"][number];
 
-function ToolRow({ entries, finished }: { entries: readonly ToolActivity[]; finished: boolean }) {
+function ToolRow({ entries, finished, outcomeState }: {
+  entries: readonly ToolActivity[];
+  finished: boolean;
+  outcomeState?: "blocked" | "recovered" | "plain" | undefined;
+}) {
   const { t } = useTranslation("workbench");
   const first = entries[0]!;
   const tool = first.tool;
@@ -38,6 +52,8 @@ function ToolRow({ entries, finished }: { entries: readonly ToolActivity[]; fini
   const records = entries.map(entry => ({
     ...entry, status: entry.tool ? status(entry.tool) : t("reviewToolUnknown"), fields: entry.tool ? fields(entry.tool) : [],
   }));
+  const isBlocked = tool?.status === "failed" && outcomeState === "blocked";
+  const isRecovered = outcomeState === "recovered" || (outcomeState === undefined && tool?.readRecovered === true);
   return <InsightDetailRow id={first.key} detail={{
     title,
     ...(tool && { copy: records.map(record => [clock(record.at), record.status,
@@ -57,7 +73,10 @@ function ToolRow({ entries, finished }: { entries: readonly ToolActivity[]; fini
       <span className="min-w-0 break-words">{title}{entries.length > 1 && <span className="ml-1.5 text-meta text-secondary">×{entries.length}</span>}</span>
     </span>
     {tool && tool.status !== "completed" && <span className="block truncate pl-17 text-meta text-secondary">
-      <span className={tool.status === "failed" ? "text-danger" : undefined}>{status(tool)}</span>
+      <span className={isBlocked ? "text-danger" : undefined}>
+        {status(tool)}
+        {isRecovered && <span className="ml-1 text-muted">· {t("outcomeRecoveredTag")}</span>}
+      </span>
     </span>}
   </InsightDetailRow>;
 }
@@ -95,15 +114,19 @@ function RunUsage({ head, owner, runId, attempts, read, revoke, disconnected }: 
 }
 
 export function ConversationInsightRun({ execution, title, model, reader, owner, disconnected, read, readRun,
-  revision, visible, toolRead, onRequest, onMember }: {
+  revision, visible, toolRead, runOutcome, initialHighlightEvidenceId, onLocateCall, onRequest, onMember }: {
   execution: ReviewExecution; title: string; model?: string | undefined;
   reader: ReturnType<typeof useConversationInsights>; owner: Parameters<typeof useConversationInsights>[0]; disconnected: boolean;
   read: InsightsReader; readRun: ReviewPageReader; revision?: string | number | undefined;
   visible: boolean; toolRead?: { loading: boolean; failed: boolean; retry: () => void } | undefined;
+  runOutcome?: RunExecutionOutcome | undefined;
+  initialHighlightEvidenceId?: string | undefined;
+  onLocateCall?: ((ref: ExecutionToolRef, evidenceId?: string) => boolean) | undefined;
   onRequest: (request: PendingRequest) => boolean;
   onMember?: ((member: Member, source: HTMLButtonElement, runId: string) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
+  const queryClient = useQueryClient();
   const { run, activity, pending } = execution;
   const { start, status, duration } = runCaption(execution, t);
   const target = { by: "run" as const, id: run.id };
@@ -111,9 +134,58 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
   const heading = useRef<HTMLHeadingElement>(null);
   const unavailable = useRef<HTMLOutputElement>(null);
   const [requestGone, setRequestGone] = useState(false);
+  const [highlighted, setHighlighted] = useState<{ threadId: string; runId: string; evidenceId: string; epoch: number }>();
+  const currentView = useThreadView(owner.threadId);
+  const currentEpoch = currentView?.outcomeEpoch ?? getThreadOutcomeEpoch(owner.threadId);
+  const verifyFetchRef = useRef<AbortController | null>(null);
+  useEffect(() => () => verifyFetchRef.current?.abort(), []);
+  const handleGitRefVerified = useCallback((result: GitRefVerificationResult) => {
+    verifyFetchRef.current?.abort();
+    const controller = new AbortController();
+    verifyFetchRef.current = controller;
+    const expectedEpoch = getThreadOutcomeEpoch(owner.threadId);
+    recordThreadOutcomeObserved(owner.threadId, run.id, result.throughSeq);
+    setHighlighted({ threadId: owner.threadId, runId: run.id, evidenceId: result.evidenceId, epoch: expectedEpoch });
+    void queryClient.invalidateQueries({ queryKey: ["transcript-page", owner.threadId] });
+    void threads.executionOutcomes(owner.threadId, run.id, controller.signal).then(fetched => {
+      if (controller.signal.aborted || !fetched) return;
+      applyThreadRunExecutionOutcomes(owner.threadId, fetched, {
+        minSeq: result.throughSeq,
+        expectedEpoch,
+        expectedRunId: run.id,
+      });
+    }, () => {});
+  }, [owner.threadId, queryClient, run.id]);
+  const activeHighlightEvidenceId =
+    highlighted?.threadId === owner.threadId &&
+    highlighted.runId === run.id &&
+    highlighted.epoch === currentEpoch
+      ? highlighted.evidenceId
+      : initialHighlightEvidenceId;
+  const highlightEvidenceId =
+    visible &&
+    activeHighlightEvidenceId &&
+    runOutcome?.outcomes.some(outcome => outcome.evidence.some(item => item.evidenceId === activeHighlightEvidenceId))
+      ? activeHighlightEvidenceId
+      : undefined;
   const trace = useId();
   const tools = activity.filter((item): item is ToolActivity => item.kind === "tool");
   const failures = tools.filter(item => item.tool?.status === "failed");
+  const callSets = useMemo(() => collectOutcomeCallSets(runOutcome), [runOutcome]);
+  const entryOutcomeState = (item: ToolActivity): "blocked" | "recovered" | "plain" | undefined => {
+    if (!runOutcome || !item.tool || !item.attemptId) return undefined;
+    const key = executionToolRefKey({
+      threadId: owner.threadId,
+      runId: run.id,
+      attemptId: item.attemptId,
+      providerTurnId: item.tool.providerTurnId,
+      ...(item.tool.importBatch !== undefined && { importBatch: item.tool.importBatch }),
+      toolCallId: item.tool.toolCallId,
+    });
+    if (callSets.blocked.has(key)) return "blocked";
+    if (callSets.recovered.has(key)) return "recovered";
+    return "plain";
+  };
   const recorded = new Set(activity.flatMap(item => "request" in item ? [item.request.id] : []));
   const members = execution.members.filter(member => member.parentRunId === run.id);
   const attempts = execution.attempts.filter(item => item.dispatch.kind === "possiblyDelivered").map(item => item.id);
@@ -134,18 +206,43 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
         <StatusDot tone={run.status === "failed" ? "danger" : run.status === "succeeded" ? "sage" : pending.length ? "amber" : "muted"} />
         <p className="min-w-0 flex-1 text-page-title">{status}</p>
         {duration && <span className="shrink-0 font-mono text-section">{duration}</span>}
-        <RunReviewActions run={run} title={title} status={status} duration={duration} model={model} page={page} visible={visible} />
+        <RunReviewActions
+          run={run}
+          title={title}
+          status={status}
+          duration={duration}
+          model={model}
+          page={page}
+          visible={visible}
+          threadId={owner.threadId}
+          attempts={execution.attempts}
+          disconnected={disconnected}
+          onGitRefVerified={handleGitRefVerified}
+        />
       </div>
       <InsightReplyExcerpt text={execution.reply} />
       {(model || handoff || compacted) && <p className="break-words text-meta text-secondary">
         {[model, compacted && t("reviewContinuityCompacted"), handoff && t(handoff.session_reused === 1 ? "reviewContinuityReused" : "reviewContinuityUpdated")].filter(Boolean).join(" · ")}
       </p>}
       {run.status === "failed" && <p className="break-words text-pretty text-[13px]/[20px] text-danger">{run.error.message}</p>}
-      <p className="mt-1 text-meta text-secondary">
-        {t("reviewRecordedTools", { count: tools.length })}
-        {failures.length > 0 && <span className="text-danger"> · {t("reviewKnownFailures", { count: failures.length })}</span>}
-      </p>
+      {runOutcome ? (
+        <ExecutionCountsLine counts={runOutcome.counts} className="mt-1" />
+      ) : (
+        <p className="mt-1 text-meta text-secondary">
+          {t("reviewRecordedTools", { count: tools.length })}
+          {failures.length > 0 && <span> · {t("outcomeFailedCallsCount", { count: failures.length })}</span>}
+        </p>
+      )}
     </section>
+    {runOutcome && runOutcome.outcomes.length > 0 && (
+      <ExecutionOutcomesSummary
+        runOutcome={runOutcome}
+        onLocateCall={onLocateCall}
+        highlightEvidenceId={highlightEvidenceId}
+        showCounts={false}
+        className="border-b border-hairline pb-4"
+      />
+    )}
     <InsightDetailScope visible={visible}>
       <section aria-labelledby={trace} className="space-y-1">
         <h3 id={trace} className="text-section">{t("reviewTrace")}</h3>
@@ -154,7 +251,14 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
           {activityGroups(activity).map(group => {
             const item = group[0]!;
             if (item.kind === "reply" && execution.reply) return null;
-            if (item.kind === "tool") return <li key={item.key}><ToolRow entries={group.filter((entry): entry is ToolActivity => entry.kind === "tool")} finished={"finishedAt" in run} /></li>;
+            if (item.kind === "tool") {
+              const toolEntries = group.filter((entry): entry is ToolActivity => entry.kind === "tool");
+              const states = toolEntries.map(entryOutcomeState);
+              const state = states.includes("blocked") ? "blocked"
+                : states.every(s => s === "recovered") ? "recovered"
+                  : runOutcome ? "plain" : undefined;
+              return <li key={item.key}><ToolRow entries={toolEntries} finished={"finishedAt" in run} outcomeState={state} /></li>;
+            }
             if ("request" in item) return <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5">
               <div className="flex items-baseline gap-2">
                 <time dateTime={item.at} className="font-mono text-meta text-secondary">{clock(item.at).slice(0, 8)}</time>

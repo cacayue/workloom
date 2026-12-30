@@ -1,3 +1,6 @@
+import { confirmGitRefVerificationSchema, gitRefVerificationResultSchema, gitRefVerificationTargetSchema,
+  type GitRefVerificationResult, type GitRefVerificationTarget } from "./execution-outcomes.ts";
+import { threadExecutionOutcomesSchema, type ThreadExecutionOutcomes } from "./execution-outcomes.ts";
 import { jobViewSchema, jobControlSchema, type JobView } from "./background-jobs.ts";
 import {
   boardQuoteSchema,
@@ -137,6 +140,11 @@ const snapshotInput = z.object({ params, query: z.object({
   runsOffset: decimal(0, Number.MAX_SAFE_INTEGER).exactOptional(),
   includeHistory: z.enum(["true", "false"]).exactOptional(),
 }) });
+const gitVerificationScope = params.extend({ runId: nonBlank, attemptId: nonBlank });
+const gitVerificationPreview = z.object({ params: gitVerificationScope });
+const gitVerificationInput = gitVerificationPreview.extend({ body: confirmGitRefVerificationSchema });
+const gitVerificationPath = "/api/threads/{threadId}/runs/{runId}/attempts/{attemptId}/git-ref-verification";
+const executionOutcomesInput = z.object({ params: params.extend({ runId: nonBlank }) });
 const changesInput = z.object({ params, query: z.object({
   afterSeq: decimal(0, Number.MAX_SAFE_INTEGER).exactOptional(),
   limit,
@@ -295,6 +303,9 @@ export const threadsContract: {
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
   readonly historyImport: ThreadProcedure<z.infer<typeof importInput>, HistoryImportStatus, ConflictErrors>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
+  readonly previewGitRefVerification: ThreadProcedure<z.infer<typeof gitVerificationPreview>, GitRefVerificationTarget, ConflictErrors>;
+  readonly verifyGitRef: ThreadProcedure<z.infer<typeof gitVerificationInput>, GitRefVerificationResult, ConflictErrors>;
+  readonly executionOutcomes: ThreadProcedure<z.infer<typeof executionOutcomesInput>, ThreadExecutionOutcomes>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
   readonly reference: ThreadProcedure<z.infer<typeof referenceInput>, z.infer<typeof threadReferenceResultSchema>>;
   readonly send: ThreadProcedure<z.infer<typeof sendInput>, AcceptSendResult, ConflictErrors>;
@@ -334,6 +345,12 @@ export const threadsContract: {
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
   historyImport: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/history-import" }).input(importInput).output(importStatus),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
+  previewGitRefVerification: conflictProcedure.route({ method: "GET", path: gitVerificationPath })
+    .input(gitVerificationPreview).output(gitRefVerificationTargetSchema),
+  verifyGitRef: conflictProcedure.route({ method: "POST", path: gitVerificationPath })
+    .input(gitVerificationInput).output(gitRefVerificationResultSchema),
+  executionOutcomes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/runs/{runId}/execution-outcomes" })
+    .input(executionOutcomesInput).output(threadExecutionOutcomesSchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),
   reference: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/reference" }).input(referenceInput).output(threadReferenceResultSchema),
   send: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/send" }).input(sendInput).output(acceptSendResultSchema),

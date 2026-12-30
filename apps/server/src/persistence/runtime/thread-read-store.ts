@@ -1,3 +1,5 @@
+import { createGitRefVerificationStore } from "./git-ref-verification-store.ts";
+import { executionCursor, readExecutionOutcomes } from "./execution-outcome-store.ts";
 import { usageReport } from "./usage-report.ts";
 import { attemptTrace } from "./attempt-trace.ts";
 import { createHistoryImports } from "./import-store.ts";
@@ -312,10 +314,19 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   const records = createConversationStore(db);
+  const read = <T>(fn: () => T & (T extends PromiseLike<unknown> ? never : unknown)) =>
+    db.$client.isTransaction ? fn() : withReadTx(db.$client, fn);
   const visible = sql`NOT EXISTS (SELECT 1 FROM ${conversationDeletions} WHERE ${conversationDeletions.threadId} = ${threads.id})`;
   return {
     records,
+    withSnapshotRead: read,
+    gitRefVerification: createGitRefVerificationStore(db),
     imports: createHistoryImports(db),
+    executionOutcomes: (threadId, runId) => withReadTx(db.$client, () => {
+      if (records.blocked(threadId) || !db.select({ id: runs.id }).from(runs)
+        .where(and(eq(runs.threadId, threadId), eq(runs.id, runId), isNull(runs.rewoundAt))).get()) return null;
+      return readExecutionOutcomes(db, threadId, executionCursor(db, threadId), runId);
+    }),
     history: createThreadHistory(db),
     trace: query => withReadTx(db.$client, () => attemptTrace(db, records, query)),
     activeRun: threadId => withReadTx(db.$client, () =>
@@ -356,7 +367,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (!rawRows.length) return [];
       return projectSummaries(db, rawRows.map(mapThreadRow));
     }),
-    snapshot: (threadId, window) => withReadTx(db.$client, () => {
+    snapshot: (threadId, window) => read(() => {
       if (records.blocked(threadId)) return null;
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
@@ -463,9 +474,11 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           }),
         }
         : undefined;
+      const throughSeq = executionCursor(db, threadId);
       return {
         inputs,
         systemMarkers,
+        executionOutcomes: readExecutionOutcomes(db, threadId, throughSeq),
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
         ...(Object.keys(plansByAttempt).length && { plansByAttempt }),
         ...(pendingForks.length && { pendingForks }),
@@ -477,7 +490,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         runs: threadRuns,
         ...(outline && { outline, totalRuns: outline.length, runsOffset: offset, deferredProcess: [] }),
         ...(delegationSummary && { delegations: delegationSummary }),
-        throughSeq: db.select().from(threadClocks).where(eq(threadClocks.threadId, threadId)).get()?.highWater ?? 0,
+        throughSeq,
       };
     }),
     changes: ({ threadId, afterSeq, limit }) => withReadTx(db.$client, () => {

@@ -8,13 +8,14 @@ import { useRightPanelStore } from "@/stores/right-panel-store";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
+import type { ExecutionToolRef, PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { Banner } from "@/components/ui/banner";
 import { isAccessDenied } from "@/api/member-access";
 import { isThreadNotFound } from "./thread-failure";
 import { HISTORY_PAGE, threads } from "./api";
 import { ServerConversation } from "./conversation-stream";
+import type { LocateCallRequest } from "./execution-outcomes";
 import { ThreadFind, useFindHighlight, type FindHit } from "./thread-find";
 import { ReadingOutline, useOutlineGutter } from "./reading-outline";
 import { ReturnToBottom } from "@/features/thread/conversation/ConversationPane";
@@ -60,6 +61,9 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
   const destination = requested === "restore" ? undefined : requested;
   const [displayed, setDisplayed] = useState<Awaited<ReturnType<typeof threads.snapshot>>>();
   const [hit, setHit] = useState<FindHit>();
+  const [locateCallRequest, setLocateCallRequest] = useState<LocateCallRequest>();
+  const [locateOrigin, setLocateOrigin] = useState<{ threadId: string; runId: string; evidenceId?: string | undefined; seq: number }>();
+  const locateCallSeq = useRef(0);
   const [quote, setQuote] = useState("");
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState("");
@@ -213,6 +217,42 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
     });
     return true;
   }
+  function locateCall(ref: ExecutionToolRef, evidenceId?: string): boolean {
+    if (ref.threadId !== threadId) return false;
+    const onCurrentPage = snapshot?.runs.some(run => run.id === ref.runId);
+    const index = !onCurrentPage ? tail?.outline?.findIndex(item => item.runId === ref.runId) ?? -1 : -1;
+    if (!onCurrentPage && index < 0) return false;
+    const seq = ++locateCallSeq.current;
+    closeReview();
+    setHit(undefined);
+    setLocateCallRequest({ ref, seq });
+    setLocateOrigin({ threadId: ref.threadId, runId: ref.runId, evidenceId, seq });
+    if (onCurrentPage) {
+      requestAnimationFrame(() => {
+        const el = view.current?.querySelector<HTMLElement>(`[data-run-id="${CSS.escape(ref.runId)}"]`);
+        el?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      });
+    } else {
+      target.current = ref.runId;
+      anchor.current = null;
+      bottom.current = false;
+      const start = index - (index % HISTORY_PAGE);
+      setOffset(start >= latestOffset ? undefined : start);
+    }
+    return true;
+  }
+  const locateOriginRunExists = !!locateOrigin && (
+    snapshot?.runs.some(run => run.id === locateOrigin.runId) ||
+    tail?.runs.some(run => run.id === locateOrigin.runId) ||
+    tail?.outline?.some(item => item.runId === locateOrigin.runId)
+  );
+  const activeLocateOrigin = !denied && locateOrigin?.threadId === threadId && locateOriginRunExists ? locateOrigin : undefined;
+  const candidateLocateCall = !denied && !navigating && locateCallRequest?.ref.threadId === threadId ? locateCallRequest : undefined;
+  const activeLocateCall = candidateLocateCall && snapshot?.runs.some(r => r.id === candidateLocateCall.ref.runId) ? candidateLocateCall : undefined;
+  const returnToOriginReview = useCallback((runId: string) => {
+    if (!threadId || denied || !activeLocateOrigin || activeLocateOrigin.runId !== runId) return;
+    useRightPanelStore.getState().openRunReview(threadId, "run", activeLocateOrigin.runId);
+  }, [activeLocateOrigin, denied, threadId]);
   useLayoutEffect(() => {
     if (!view.current || !ready || !snapshot || navigating) return;
     const runId = target.current;
@@ -260,7 +300,8 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
         {denied ? <p className="p-4">{t("inspectUnavailable")}</p> : tail &&
           <Suspense fallback={<ConversationLoading className="block p-4 text-xs text-secondary" />}>
             <ThreadRunReview key={JSON.stringify([threadId, projectId])} threadId={threadId} projectId={projectId} tail={tail} snapshot={snapshot} live={props.live}
-              providers={props.providers} disconnected={!!props.offline} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} />
+              providers={props.providers} disconnected={!!props.offline} visible={!inspection} onReturn={backToMessage} onRequest={backToRequest} onLocateCall={locateCall}
+              returnHighlight={activeLocateOrigin ? { runId: activeLocateOrigin.runId, evidenceId: activeLocateOrigin.evidenceId } : undefined} />
           </Suspense>}
       </div>,
       reviewOutlet.node,
@@ -282,6 +323,8 @@ export function TranscriptReader({ outputScope, threadId, projectId, banners, sn
         {currentOffset > 0 && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
         <OutputScope.Provider value={!inspection && offset === undefined && !denied ? outputScope : undefined}>
           <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
+            locateCallRequest={activeLocateCall}
+            onReturnToReview={activeLocateOrigin ? returnToOriginReview : undefined}
             offline={props.offline}
             onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
         </OutputScope.Provider>
