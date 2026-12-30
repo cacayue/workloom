@@ -29,7 +29,7 @@ export function begin(
   projectUsage: (sample: PromptResponse["usage"]) => AttemptUsage | undefined,
   outlivesPrompt: (tool: ToolCallUpdate) => boolean,
   done: (outcome: ProviderTurnTerminalOutcome) => void,
-  disposition: (request: RequestPermissionRequest, tool: ToolCallUpdate) => "allow" | "ask" | "deny",
+  disposition: (request: RequestPermissionRequest, tool: ToolCallUpdate) => Effect.Effect<"allow" | "ask" | "deny">,
 ) {
   const envelope = () => ({
     ...ref,
@@ -118,20 +118,21 @@ export function begin(
       }
       const allow = request.options.find(o => o.kind === "allow_once" && o.optionId.trim());
       const deny = request.options.find(o => o.kind === "reject_once" && o.optionId.trim());
-      const decision = disposition(request, tool);
       if (allow && allow.optionId === deny?.optionId) return Effect.succeed(cancelled);
-      if (decision === "deny") return Effect.succeed(deny ? selected(deny.optionId) : cancelled);
-      if (decision === "allow" || !allow || !deny)
-        return Effect.succeed(decision === "allow" && allow ? selected(allow.optionId) : cancelled);
-      return suspendForDecision({
-        kind: "approval",
-        allowedDecisions: ["accept", "decline", "cancel"],
-        prompt: prompt ?? "允许此次工具调用？",
-      }, answer => {
-        if (answer.kind !== "approval") return undefined;
-        if (answer.decision === "accept") return selected(allow.optionId);
-        if (answer.decision === "decline") return selected(deny.optionId);
-        return answer.decision === "cancel" ? cancelled : undefined;
+      return Effect.flatMap(disposition(request, tool), decision => {
+        if (decision === "deny") return Effect.succeed(deny ? selected(deny.optionId) : cancelled);
+        if (decision === "allow" || !allow || !deny)
+          return Effect.succeed(decision === "allow" && allow ? selected(allow.optionId) : cancelled);
+        return suspendForDecision({
+          kind: "approval",
+          allowedDecisions: ["accept", "decline", "cancel"],
+          prompt: prompt ?? "允许此次工具调用？",
+        }, answer => {
+          if (answer.kind !== "approval") return undefined;
+          if (answer.decision === "accept") return selected(allow.optionId);
+          if (answer.decision === "decline") return selected(deny.optionId);
+          return answer.decision === "cancel" ? cancelled : undefined;
+        });
       });
     });
   }
