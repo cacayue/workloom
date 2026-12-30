@@ -45,6 +45,7 @@ export interface ComposerContextStripProps {
   slotsLoading: boolean;
   selectedSlotId: string | null | undefined;
   contextDisabled: boolean;
+  permissionDisabled?: boolean;
   sending: boolean;
   describedBy?: string | undefined;
   previousMode?: RuntimeMode | undefined;

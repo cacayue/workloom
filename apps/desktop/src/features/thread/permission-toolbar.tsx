@@ -33,7 +33,7 @@ export function PermissionMenu(props: Props) {
     const risk = value === "full-access";
     const hint = t(permissionCopy[value][1]);
     return <Menu.RadioItem key={value} value={value} closeOnClick
-      disabled={!allowed.includes(value) || props.contextDisabled || !!readonly}
+      disabled={!allowed.includes(value) || (props.permissionDisabled ?? props.contextDisabled) || !!readonly}
       aria-description={hint} title={risk ? undefined : hint}
       className={cn("group flex min-h-8 items-center gap-2 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-hover data-highlighted:ring-1 data-highlighted:ring-inset data-highlighted:ring-secondary data-disabled:not-aria-checked:opacity-50",
         mode === value && "bg-active", risk && "text-amber")}>

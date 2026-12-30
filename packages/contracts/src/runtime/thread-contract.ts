@@ -247,6 +247,7 @@ const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) 
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
 export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
 export const followUpBodySchema = z.strictObject({
+  runtimeMode: requestedPolicySchema.shape.runtimeMode,
   childThreadId: nonBlank, commandId: nonBlank, prompt: nonBlank,
   references: threadReferencesSchema.exactOptional(),
   deliveryMode: z.enum(["queue", "steer"]).exactOptional(),
