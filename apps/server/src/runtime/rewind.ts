@@ -19,7 +19,7 @@ interface Dependencies {
   close: () => Promise<void>;
   adapter: (instanceId: string) => Promise<ProviderAdapter>;
   history: (binding: ThreadProviderBinding, root: string) => Promise<ProviderThreadSnapshot | null>;
-  root: () => Promise<string | undefined>;
+  root: (ids: readonly string[]) => Promise<string | undefined>;
 }
 
 export async function rewind(threadId: string, runId: string, request: Request, deps: Dependencies) {
@@ -49,7 +49,7 @@ export async function rewind(threadId: string, runId: string, request: Request, 
   const previous = snap.attempts.findLast(a => !ids.includes(a.runId) && a.dispatch.kind === "possiblyDelivered");
   if (previous && (previous.instanceId !== first.instanceId || previous.native.kind !== "terminal")) return result("blocked");
   if (!previous && snap.systemMarkers?.some(m => m.marker.markerKind === "branchOrigin")) return result("blocked");
-  const root = await deps.root().catch(() => undefined);
+  const root = await deps.root(ids).catch(() => undefined);
   const plan = request.mode !== "conversation" && root && root === context.policy.cwd &&
     context.policy.runtimeMode !== "read-only" && tail.every(r => r.firstContext?.policy.cwd === root)
     ? await rewindFiles(root, threadId, ids, async () => {

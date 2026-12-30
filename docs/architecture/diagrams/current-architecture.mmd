@@ -28,7 +28,7 @@ flowchart TB
   subgraph HOST["本机 Host · apps/server（Node 24 + Effect Layer · host-program.ts）"]
     HTTP["127.0.0.1 HTTP / oRPC + WriteGuard<br/>双路 SSE（/api/threads/stream 与 :threadId/stream）<br/>附件与工作区文件守卫"]
     RT["RuntimeHost 单车道内核<br/>commandId 判重 · 队列/插话 · Run/Attempt · 重启收口"]
-    ORCH["OrchestrationFacade / DelegationKernel<br/>按原请求键查账 · 单层委派 · 写互斥 · CAS 取消"]
+    ORCH["OrchestrationFacade / DelegationKernel<br/>按原请求键查账 · 单层委派 · 共享写入 · CAS 取消"]
     SET["SettingsService 与 WorkspaceGit<br/>配置热读/诊断 · Worktree 与 Diff"]
     Q["运行详情 · 每页核权<br/>本机范围与活动 Agent 分开"]
     HTTP --> Q

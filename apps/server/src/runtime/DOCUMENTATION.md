@@ -150,9 +150,9 @@ Host 以原 Run 的已授权项目、worktree 和分支为边界。预期提交�
 
 [resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时核对父 Run 权限、适配器能力与交互模式。先应用父轮和槽位的强制上限。显式请求须在上限内按原档执行；未指定时，完全访问不降档，其余模式沿用 ADR 0028 的最高可执行档。预检返回 `resolvedPolicy.runtimeMode`；派工返回已固定的 `runtimeMode` 和 `adoption.requestedRuntimeMode`，原生已确认后才记录 `adoption.actualRuntimeMode`。交互模式采用显式选择，省略时继承父轮；目标驱动不支持所选模式或权限档，或请求越权时，返回 `scope_not_enforceable`。实际计划轮仍按该轮生效的交互模式执行。只读审查明确传 `read-only`，要求驱动能禁写。恢复和追问默认沿用已固定的模式。用户可在成员面板为下一轮指定权限，变更只排队，不插话。代理追问不能指定权限。受理和派发均复核父轮边界。线程的 `readOnly` 单独限制直接发送。
 
-同一规范化工作目录内，写任务可入队，但仅当没有已认领且未终结的写 Run 时才可启动。[认领](../persistence/runtime/execution-store.ts)和[队列预检](../persistence/runtime/queue-store.ts)在写事务中检查并把输入转为 `dispatched`。竞争失败仍为 `queued`，不返回权限错误、不暂停队列；其他目录与只读任务可继续。终结或清理完成后唤醒队列。结算只读取绑定的 Run 与 Attempt，不采集目录指纹。
+同一对话保留顺序，不同对话可在同一目录同时写入。[认领](../persistence/runtime/execution-store.ts)和[队列预检](../persistence/runtime/queue-store.ts)在写事务内查找同目录已派发的写入者，给重叠双方持久记录 `shared_checkout`。待清理或异常进程退出未确认时仍阻止写入。重叠期间不发布归属于单轮的完成快照；文件撤销还要检查整个待撤范围及目录当前写入者。撤销对话不回滚文件。
 
-委派默认共享检出，同目录可写运行严格保持单写者互斥：当 `agent_spawn` 或 `agent_ps` 看到可写子成员因共享目录被当前父写回合（或同目录其他活跃写者）占用而处于 `queued` 时，MCP 回执直接附带客观字段 `waitingForCheckout`（`"parent_turn" | "other_writer"`）与 `queueNotice`，提示并行写入应使用 `isolation: "worktree"` 或结束当前写回合，避免主线程盲等轮询或把 `queued` 误报为已启动/接手。并行开发使用 `agent_spawn` 的 `isolation: "worktree"`，运行权限由父级上限与适配器能力确定。Host 固定父检出当前 HEAD，忽略普通新工作树的远端起点偏好；子线程、槽位与首次执行上下文同事务登记。通过 `agent_ps` 的 checkout.root、branch、head 定位检出、分支与起始提交；工作区差异和提交均在该检出核对，不自动合并或删除。
+委派默认共享检出，可写成员不必等待父回合或同目录其他正常写入者结束。queued 只表示已排队，不代表已启动。需要隔离时指定 `isolation: "worktree"`。运行权限由父级上限与适配器能力确定。Host 固定父检出当前 HEAD，忽略普通新工作树的远端起点偏好；子线程、槽位与首次执行上下文同事务登记。通过 `agent_ps` 的 checkout.root、branch、head 定位检出、分支与起始提交；工作区差异和提交均在该检出核对，不自动合并或删除。
 
 ### 成员提问与审批
 

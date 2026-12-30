@@ -1425,8 +1425,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             close: () => Effect.runPromise(executor.closeSession(threadId)),
             adapter: id => Effect.runPromise(resolveAdapter(id)),
             history: (binding, root) => readImportHistory(binding, threadId, undefined, root),
-            root: async () => {
-              if (body.mode === "conversation" || !cancellation.checkoutAvailable(threadId, runId)) return undefined;
+            root: async ids => {
+              if (body.mode === "conversation" || ids.some(id => store.sharedCheckout(id)) || !cancellation.checkoutAvailable(threadId, runId)) return undefined;
               const root = (await workspace.prepare(binding, "read-only"))?.root;
               return binding.slot?.readonly || !root || isWriterBlockedForCwd(root) ? undefined : root;
             },

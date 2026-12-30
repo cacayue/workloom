@@ -5,7 +5,7 @@ import { sqliteRuntimeStoresLayer } from "../../persistence/runtime/sqlite-runti
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { makeRuntimeHostLayer, RuntimeHost } from "../runtime-host.ts";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -73,37 +73,8 @@ const makeFixture = (writable: boolean) => Effect.gen(function* () {
 
 const fixture = makeFixture(false);
 
-it.live("serializes claimed writers across connections, bypasses them for readers", () =>
-  Effect.scoped(Effect.gen(function* () {
-    const { store, second, exec, parent, start, complete, context, parentContext, cwd } = yield* makeFixture(true);
-    const peer = createRuntimeExecutionStore(second);
-    const enqueue = (requestKey: string, runtimeMode: "read-only" | "auto") => store.admit({
-      parentThreadId: "parent", parentRunId: parent.runId, requestKey, payloadHash: requestKey, prompt: requestKey,
-      requestedTarget: context.selection, firstContext: runtimeMode === "read-only" ? context : parentContext,
-      at, maxActiveSlots: 4,
-    }).delegation;
-    enqueue("write1", "auto");
-    enqueue("write2", "auto");
-    expect(peer.claimNext(at)).toBeNull();
-    const readers = [enqueue("read1", "read-only"), enqueue("read2", "read-only")];
-    const a = start();
-    const b = start();
-    expect(readers.map(row => row.boundRunId)).toEqual(expect.arrayContaining([a.runId, b.runId]));
-    complete(parent);
-    const writer = start();
-    expect(peer.claimNext(at)).toBeNull();
-    writeFileSync(join(cwd, "changed.ts"), "export const n = 1;");
-    for (const target of [writer, a]) {
-      complete(target);
-      const row = store.listByParent("parent").find(item => item.boundRunId === target.runId);
-      expect(row).toMatchObject({ status: "completed" });
-    }
-    expect(peer.claimNext(later)?.firstContext.policy.runtimeMode).toBe("auto");
-    expect(exec.claimNext(later)).toBeNull();
-  })));
-
-it.effect("locks follow-ups to the original write policy and defers parent preflight until release", () => Effect.gen(function* () {
-  const { db, store, exec, parent, complete, start, context, parentContext, pointers } = yield* makeFixture(true);
+it.effect("locks follow-ups to the original write policy", () => Effect.gen(function* () {
+  const { db, store, parent, complete, start, context, parentContext, pointers } = yield* makeFixture(true);
   const child = store.admit({ parentThreadId: "parent", parentRunId: parent.runId, requestKey: "write",
     payloadHash: "write", prompt: "write", requestedTarget: context.selection, firstContext: parentContext,
     at }).delegation;
@@ -118,13 +89,6 @@ it.effect("locks follow-ups to the original write policy and defers parent prefl
   expect(() => send(context)).toThrow("Runtime:PolicyNotAllowed");
   expect(send(parentContext).kind).toBe("accepted");
   expect(store.listByParent("parent").find(row => row.followUpInputId)?.runtimeMode).toBe("auto");
-  const follow = start();
-  const head = exec.nextInput()!;
-  expect(exec.finishPreflight(head, { firstContext: parentContext, binding: checkedBinding }, later)).toBeNull();
-  expect(exec.nextInput()).toBeNull();
-  expect(exec.claimNext(later)).toBeNull();
-  complete(follow);
-  expect(exec.claimNext(later)?.inputId).toBe(head.id);
 }));
 
 it.effect("cancel wins while a successful terminal callback is held; only audit survives", () => Effect.gen(function* () {

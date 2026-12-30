@@ -124,7 +124,6 @@ export interface ThreadReadStore {
   readonly threadIds: () => readonly string[];
   /** Undefined for a missing thread, null when the thread is idle. */
   readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;
-  readonly activeDelegationWriterRoots: (parentThreadId: ThreadId) => readonly string[];
   readonly runCheckout: (threadId: ThreadId, runId: RunId) => FirstExecutionContext["checkout"] | undefined;
   /** Order by updatedAt DESC, id DESC. The sidebar index also needs archived roots on reconnect. */
   readonly list: (input: {
@@ -237,6 +236,7 @@ export interface RuntimeExecutionStore {
     readonly attachmentRefs?: ThreadInput["attachments"];
     readonly firstContext: FirstExecutionContext;
   } | null;
+  readonly sharedCheckout: (runId: RunId) => boolean;
   readonly failPreparation: (input: {
     readonly runId: RunId;
     readonly at: IsoDateTime;

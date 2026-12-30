@@ -1,5 +1,4 @@
-import { realpathSync } from "node:fs";
-import { posix, resolve } from "node:path";
+import { posix } from "node:path";
 import { openWorkspaceFile } from "./workspace-file-guard.ts";
 import { readCheckpointFile } from "./git-diff-summary.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
@@ -248,7 +247,7 @@ interface OrchestrationFacadeDeps {
   readonly segment?: (query: ThreadSegmentQuery, options?: SegmentReadOptions) => Promise<ThreadSegment>;
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection" | "findInterruptReceipt" | "recordInterruptReceipt" | "recordResultDisposition" | "listRegisteredDeliverables" | "registerDeliverables"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
-  readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout" | "activeDelegationWriterRoots">;
+  readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout">;
   readonly routing?: (projectId?: string | null) => { mode: "prefer" | "only" | "free"; missing: number; presetIds: readonly string[] };
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
@@ -306,15 +305,6 @@ function extractVerifiedTurnId(row: DelegationRecord): string | undefined {
     // Ignore malformed legacy ref payloads.
   }
   return undefined;
-}
-
-function normalizeCheckoutCwd(cwd: string | null | undefined): string | null {
-  if (!cwd) return null;
-  try {
-    return realpathSync(cwd);
-  } catch {
-    return resolve(cwd);
-  }
 }
 
 export function createOrchestrationFacade({ routing, decisions, isolate, authorize, isCurrent, authorizeReferenceCutoff, send, interruptRun, isWriterBlockedForCwd, segment, store, kernel, readStore, resolvePreset, providers, readBody, readTurnCheckpointSummary, now }: OrchestrationFacadeDeps) {
@@ -520,21 +510,6 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
 
   return {
     checkout,
-    checkoutWaitReason(policy: { runtimeMode: string; cwd: string }, parentThreadId?: string) {
-      const parentCwd = normalizeCheckoutCwd(policy.cwd);
-      // One lazy lookup per authorized response, independent of the result filters.
-      let writers: Set<string | null> | undefined;
-      return (status: string, mode: string | undefined, root: string | null | undefined) => {
-        if (status !== "queued" || mode === "read-only") return;
-        const cwd = normalizeCheckoutCwd(root);
-        if (!cwd) return;
-        if (policy.runtimeMode !== "read-only" && cwd === parentCwd) return "parent_turn" as const;
-        // Spawn receipts may already be stale: the new child can itself be running.
-        if (!parentThreadId) return;
-        writers ??= new Set(readStore?.activeDelegationWriterRoots(parentThreadId).map(normalizeCheckoutCwd));
-        if (writers.has(cwd)) return "other_writer" as const;
-      };
-    },
     isWriterBlocked: (cwd: string | null | undefined) => Boolean(cwd && isWriterBlockedForCwd?.(cwd)),
     async answer(parent: ParentCaller, input: {
       handle: string; boundRunId: string; attemptId: string; requestId: string;

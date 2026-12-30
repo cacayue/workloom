@@ -21,17 +21,6 @@ import type { ReadAsAgent } from "../shared/ports/run-details.ts";
 
 const text = z.string().min(1);
 const nonBlankText = z.string().regex(/\S/);
-const PARENT_CHECKOUT_QUEUE_NOTICE =
-  "Shared writable child is queued behind your active write turn on this checkout; end this turn so it can start, or use isolation:'worktree' for parallel writes.";
-const OTHER_WRITER_QUEUE_NOTICE =
-  "Queued behind another active writer on the same checkout directory.";
-
-function queueNotice(waitingForCheckout: "parent_turn" | "other_writer" | undefined) {
-  if (!waitingForCheckout) return undefined;
-  return { waitingForCheckout, queueNotice: waitingForCheckout === "parent_turn"
-    ? PARENT_CHECKOUT_QUEUE_NOTICE : OTHER_WRITER_QUEUE_NOTICE };
-}
-
 const targetQuerySchema = z.strictObject({
   instanceId: text.exactOptional(),
   model: text.exactOptional(),
@@ -307,12 +296,8 @@ export function createOrchestrationHandler(deps: Dependencies) {
           { parentThreadId, parentRunId, instanceId, context, recheck },
           input,
         );
-        const waitReason = facade.checkoutWaitReason(context.policy);
-        const queueWait = queueNotice(waitReason(receipt.status, receipt.runtimeMode,
-          receipt.checkout?.root ?? receipt.adoption?.cwd ?? (input.isolation === "worktree" ? null : context.policy.cwd)));
         return {
           ...receipt,
-          ...(queueWait && queueWait),
           readResult: { name: "agent_read_result", arguments: { handle: receipt.handle } },
         };
       }
@@ -346,16 +331,12 @@ export function createOrchestrationHandler(deps: Dependencies) {
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
         if (match && !membersByChild.has(match.childThreadId)) return [];
         recheck();
-        // A queued Run may start while member access is checked. Read its status
-        // and the active writers together after the last asynchronous boundary.
         const { items } = facade.list(parentThreadId, query);
         if (match && items[0]?.id !== match.id) return [];
-        const waitReason = facade.checkoutWaitReason(context.policy, parentThreadId);
         return items.map(row => {
           const member = membersByChild.get(row.childThreadId);
           const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
           const rowCheckout = facade.checkout(row.childThreadId, row.boundRunId);
-          const queueWait = queueNotice(waitReason(row.status, row.runtimeMode, rowCheckout?.root ?? row.adoption?.cwd));
           const checkoutWriterBlocked = row.runtimeMode !== "read-only" && facade.isWriterBlocked(rowCheckout?.root ?? row.adoption?.cwd);
           return {
             ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
@@ -368,7 +349,6 @@ export function createOrchestrationHandler(deps: Dependencies) {
             ...(row.taskSummary && { taskSummary: row.taskSummary }),
             status: row.status,
             ...(checkoutWriterBlocked && { checkoutWriterBlocked: true }),
-            ...(queueWait && queueWait),
             requestedTarget: row.requestedTarget,
             actualTarget: row.actualTarget,
             ...(row.presetId && { presetId: row.presetId }),

@@ -363,7 +363,7 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
   const id = input?.id ?? randomUUID();
   if (input) {
     const rows = members(tx, input, row.id);
-    // A member awaiting an answer can own the same checkout's write slot.
+    // Answering a member question does not require write access.
     const question = row.status === "blocked";
     const nextRuntimeMode = stricterRuntimeMode(
       stricterRuntimeMode(input.policyJson?.runtimeMode, effective.policy.runtimeMode),

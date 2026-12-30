@@ -5,7 +5,7 @@ import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent,
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { activeQueue, canClaimCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
+import { activeQueue, admitCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -397,7 +397,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
         .innerJoin(threads, eq(threadInputs.threadId, threads.id))
-        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), activeQueue(), canClaimCheckout(db)))
+        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), activeQueue()))
         .orderBy(runs.createdAt, runs.id).all();
 
       for (const next of candidates) {
@@ -410,6 +410,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           continue;
         }
         if (options?.canClaim && !options.canClaim(next.firstContext)) continue;
+        if (!admitCheckout(db, next.runId, next.firstContext.policy)) continue;
         const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
           .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
         if (claimed.changes) {
@@ -430,6 +431,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       }
       return null;
     }, { source: "runtime", stage: "claim_next_tx" }),
+    sharedCheckout: runId => getRun(runId)?.sharedCheckout !== false,
     failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
       const run = getRun(runId);
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
