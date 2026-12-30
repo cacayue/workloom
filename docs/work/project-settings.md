@@ -16,10 +16,16 @@ ref: https://github.com/cacayue/workloom/issues/808
 ## 执行步骤（Tasks）
 
 - [x] B4 交互稿确认。
-- [ ] 同构 Story 签字后替换旧面板，核对 Host 保存与恢复。
+- [x] 同构 Story 签字后替换旧面板，核对 Host 保存与恢复。
 
 ## 验收证据
 
 B4 已确认，真实组件候选位于 Design-Only / Project Settings。首次快检发现工作项缺少本节，已补。Story 数据仅在本地内存中变更。
 
-候选 V1：design-only-project-settings--project、design-only-project-settings--long-name。Chrome 深色 900×900、浅色 400×900 下，项目行状态及恢复按钮同排；基线 dev → 全部恢复为自动、团队跟随全局 → 撤销回 dev → 切换 66Cafe 仍为自动。未接正式入口。
+候选 V1：design-only-project-settings--project、design-only-project-settings--long-name。Chrome 深色 900×900、浅色 400×900 下，项目行状态及恢复按钮同排；基线 dev → 全部恢复为自动、团队跟随全局 → 撤销回 dev → 切换 66Cafe 仍为自动。候选阶段未接正式入口。
+
+用户已明确通过 a28132d1d 的 Story V1。两个 Story 与正式设置共用 SelectedProjectPanel，移除旧布局。UI 偏离：沿用原设置外壳，空闲项目不显示运行中；无新增布局偏离。归档项目在选择器中标记，两个归档 Story 均能选中 LegacyNotes。
+
+Chrome + 隔离 Host：Demo808 指定 dev、本地、只读、显式无团队、模型和 high 选项。全部恢复与撤销各一次 PATCH 200；重启读回原五项，另一个项目仍是 worktree。再次恢复后新对话显示 main，重启读回仅余另一项目的覆盖。归档后可选中只读面板并恢复。未调用真实模型。
+
+首次接线快检发现未消费的类型导出，已改为模块内类型。pnpm run verify 六项检查、43 文件 434 测试通过。待独立验收。

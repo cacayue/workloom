@@ -74,12 +74,6 @@ export function SettingsWorkspaceSection({
   onCopyPath,
 }: SettingsWorkspaceSectionProps) {
   const { t } = useTranslation(["settings", "workbench"]);
-  const [emptyTab, setFilterTab] = useState<"active" | "archived">(() =>
-    projects.find((p) => p.project.id === selectedProjectId)?.project.status ===
-    "archived"
-      ? "archived"
-      : "active",
-  );
   const [worktreesDirDraft, setWorktreesDirDraft] = useState(
     policy.worktreesDirectory,
   );
@@ -99,20 +93,10 @@ export function SettingsWorkspaceSection({
     setWorktreesDirDraft(policy.worktreesDirectory);
   }
 
-  const activeProjects = projects.filter(
-    (item) => item.project.status === "active",
-  );
-  const archivedProjects = projects.filter(
-    (item) => item.project.status === "archived",
-  );
-  const filterTab =
-    projects.find((item) => item.project.id === selectedProjectId)?.project
-      .status ?? emptyTab;
-  const visibleProjects =
-    filterTab === "active" ? activeProjects : archivedProjects;
   const selectedAsset =
-    visibleProjects.find((item) => item.project.id === selectedProjectId) ??
-    visibleProjects[0] ??
+    projects.find((item) => item.project.id === selectedProjectId) ??
+    projects.find(item => item.project.status === "active") ??
+    projects[0] ??
     null;
 
   return (
@@ -225,43 +209,6 @@ export function SettingsWorkspaceSection({
       </div>
 
       <section hidden={!projectScope} id="settings-workspace-projects" className="space-y-3">
-        {!projectRead && <div className="flex flex-wrap items-center justify-end gap-2">
-          <div className="sr-only">
-            <h2 className="text-section font-semibold text-primary">
-              {t("workspaceProjectsGroup")}
-            </h2>
-          </div>
-          <div
-            className="flex shrink-0 gap-1 rounded-lg bg-subtle p-1 [&_button]:h-8 [&_button]:text-sm [&_button[aria-selected=true]]:bg-surface [&_button[aria-selected=true]]:text-primary"
-            role="tablist"
-          >
-            <Button
-              size="xs"
-              role="tab"
-              aria-selected={filterTab === "active"}
-              variant="ghost"
-              onClick={() => {
-                setFilterTab("active");
-                onSelectProject(activeProjects[0]?.project.id ?? "");
-              }}
-            >
-              {t("workspaceActiveTab")}
-            </Button>
-            <Button
-              size="xs"
-              role="tab"
-              aria-selected={filterTab === "archived"}
-              variant="ghost"
-              onClick={() => {
-                setFilterTab("archived");
-                onSelectProject(archivedProjects[0]?.project.id ?? "");
-              }}
-            >
-              {t("workspaceArchivedTab")}
-            </Button>
-          </div>
-        </div>}
-
         {projectScope && projectRead?.state === "pending" && projectRead.visible && (
           <output className="block px-1 py-2 text-xs text-muted">{t("workbench:projectsLoading")}</output>
         )}
@@ -270,7 +217,7 @@ export function SettingsWorkspaceSection({
             {t("workbench:projectsReadFailed")} <Button size="xs" onClick={projectRead.retry}>{t("workbench:attRetry")}</Button>
           </div>
         )}
-        {!projectRead && visibleProjects.length === 0 ? (
+        {!projectRead && projects.length === 0 ? (
           <p className="px-1 py-2 text-xs text-muted">
             {t("workspaceEmptyProjects")}
           </p>
@@ -280,7 +227,7 @@ export function SettingsWorkspaceSection({
         {selectedAsset ? (
           <SelectedProjectPanel
             key={`${selectedAsset.project.id}:${selectedAsset.project.status}`}
-            projects={visibleProjects}
+            projects={projects}
             onSelectProject={onSelectProject}
             asset={selectedAsset}
             globalEnv={policy.defaultThreadEnvMode}

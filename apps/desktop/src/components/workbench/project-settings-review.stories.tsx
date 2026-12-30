@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { apiQuery } from "@/api/orpc-client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ModelPreferencesContext, usePreferences } from "./model-preferences-context";
-import { ProjectSettingsReview } from "./project-settings-review";
+import { SelectedProjectPanel } from "./settings-project-panel";
 import { buildInitialProjectAssets, initialProviderInstances } from "./settings-page.stories";
 
 function fixtureClient() {
@@ -87,7 +87,7 @@ function Review({ long = false }: { long?: boolean }) {
           <main className="min-h-screen bg-canvas p-2 text-ui text-primary sm:p-8">
             <div className="mx-auto max-w-3xl rounded-xl border border-hairline bg-surface p-4 sm:p-8">
               <h1 className="mb-4 border-b border-hairline pb-3 text-page-title">{t("projectScope")}</h1>
-              <ProjectSettingsReview
+              <SelectedProjectPanel
                 key={id + asset.project.status}
                 projects={assets}
                 asset={asset}
