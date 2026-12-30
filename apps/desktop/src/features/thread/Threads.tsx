@@ -30,7 +30,7 @@ import {
 } from "./decision-receipt-lifecycle";
 import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
-import { DraftSaveWarning, LeaveRecovery, OtherDrafts } from "./recovery-exit";
+import { DraftSaveWarning, LeaveRecovery, OtherDrafts, RewindNoticeBar } from "./recovery-exit";
 import { FrozenTarget } from "./project-input";
 import { InspectionAction } from "./run-inspection";
 import { LiveRunInspection } from "./live-run-inspection";
@@ -363,6 +363,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             sending={sending} onEscape={cancelEdit} onSubmit={send} runControl={composer.runControl}
             message={<>
               <DraftSaveWarning />
+              {id && !edit && <RewindNoticeBar threadId={id} hasSavedDrafts={!!otherDrafts?.length} />}
               {composerMessage}
               {recoveryId && failure && (failure.kind === "resumeUnconfirmed" || failure.kind === "queueActionFailed" || failure.kind === "stopUnconfirmed") &&
                 <ThreadFailureMessage failure={failure} />}

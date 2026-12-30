@@ -136,8 +136,9 @@ export function TurnProcessFold({ running, count, duration, children, onOpenChan
   );
 }
 
-export function MessageActions({ markdown, children, diffShortcut, retryPending }: {
+export function MessageActions({ markdown, children, diffShortcut, retryPending, retryInputId }: {
   retryPending?: boolean | undefined;
+  retryInputId?: string | undefined;
   markdown?: string | undefined; children?: (close: () => void) => ReactNode;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
@@ -155,6 +156,7 @@ export function MessageActions({ markdown, children, diffShortcut, retryPending 
   }, [menuOpen]);
   const label = retryPending ? `${t("moreTurnActions")} · ${t("turnRetryPending")}` : t("moreTurnActions");
   const button = <Button native size="iconSm" variant="ghost" data-file-link={diffShortcut ? "" : undefined}
+    data-retry-input={retryPending && retryInputId ? retryInputId : undefined}
     className="text-muted aria-expanded:bg-hover" aria-label={label} title={label}
     ref={trigger} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => {
       setMounted(true);
@@ -182,10 +184,10 @@ export function MessageActions({ markdown, children, diffShortcut, retryPending 
 }
 
 export function AssistantTurnFooter({
-  markdown, timestamp, model, duration, details, retryPending, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, diffShortcut,
+  markdown, timestamp, model, duration, details, retryPending, retryInputId, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, diffShortcut,
 }: {
   markdown?: string | undefined; timestamp?: ReactNode; model?: string | undefined; duration?: string | null;
-  details: ReactNode; retryPending?: boolean; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
+  details: ReactNode; retryPending?: boolean; retryInputId?: string | undefined; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
   bodyAction?: ReactNode; compact?: boolean;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
@@ -196,7 +198,7 @@ export function AssistantTurnFooter({
   const retryHint = retryPending ? t("turnReplayHint") : undefined;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const menu = (
-    <MessageActions markdown={markdown} diffShortcut={diffShortcut} retryPending={retryPending}>
+    <MessageActions markdown={markdown} diffShortcut={diffShortcut} retryPending={retryPending} retryInputId={retryInputId}>
       {close => <>
         <button
           type="button"

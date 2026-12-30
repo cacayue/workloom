@@ -1,8 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
 import type { AttachmentRef, ModelSelection, RuntimeMode } from "@workloom/contracts";
+import { composerChips } from "./composer-ergonomics";
 import type { CrewMixSelection, DraftSession, ThreadInput } from "./draft-store";
 
 export type DraftContent = {
+  sourceInputId?: string | undefined;
   prompt: string;
   chipDoc?: JSONContent | undefined;
   attachments?: AttachmentRef[];
@@ -10,6 +12,16 @@ export type DraftContent = {
   selection?: ModelSelection | undefined;
   runtimeMode?: RuntimeMode | undefined;
 };
+
+export function hasDraftBody(input: Partial<Pick<DraftContent, "prompt" | "chipDoc" | "attachments" | "crewMix">> | undefined): boolean {
+  if (!input) return false;
+  return !!(
+    (input.prompt && /\S/.test(input.prompt)) ||
+    input.attachments?.length ||
+    composerChips(input.chipDoc).length > 0 ||
+    input.crewMix?.selectedPresetIds?.length
+  );
+}
 
 // Local v1 records can already hold the command and another prompt. Preserve the
 // editor-only parts of the original too: wire fragments are not an editable doc.
@@ -84,7 +96,7 @@ export function promotedInput(current: DraftSession, existing: ThreadInput | und
 export function exchangeDraft<T extends Input>(input: T, saved: DraftContent): T {
   if (!input.savedDrafts?.includes(saved)) return input;
   const others = input.savedDrafts.filter(item => item !== saved);
-  if (input.prompt || input.attachments?.length || input.chipDoc || input.crewMix) others.push(contentOf(input));
+  if (hasDraftBody(input) || input.crewMix?.baseCrewId) others.push(contentOf(input));
   const next: T = { ...input, prompt: saved.prompt, chipDoc: saved.chipDoc, attachments: saved.attachments ?? [],
     crewMix: saved.crewMix, selection: saved.selection, runtimeMode: saved.runtimeMode, savedDrafts: others };
   if (!others.length) delete next.savedDrafts;
