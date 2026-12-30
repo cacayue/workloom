@@ -102,7 +102,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 从名册进入成员会话时默认看最近任务。同一成员有多条任务时，标签前的任务号区分初次委派和追问。点任务摘要可切换任务；从成员消息打开「运行详情」时，时间轴留在该成员标签中，返回后仍读原任务。从父对话定位成员时，[原任务阅读](original-member.tsx)按父子线程、委派、运行和尝试核对，标题取原任务，关闭后回到父对话的原视图。
 
-发送回执弹窗只滚动正文，切页保留各页阅读位置。原消息下的[本轮变更](turn-evidence.tsx)仅接受同一运行的 checkpoint 摘要。首次执行上下文明示只读或没有检出目录时，Host 不采集快照，正文直接保留工具记录；缺少该上下文的旧运行仍查询快照。单文件和整轮补丁按原线程与运行读取，返回时还焦文件或总入口。截断清单沿用原差异检查器。没有快照时只展示本轮编辑工具的记录，不能用它核实 Agent 原文中的提交范围。文件入口折叠后返回本轮标题。审批预览锁定打开时同一线程、尝试和请求，队列移除只表示无法继续办理，不推断决定或过期。实时待办独立提交，由 Host 核权。
+发送回执弹窗只滚动正文，切页保留各页阅读位置。原消息下的[本轮变更](turn-evidence.tsx)仅接受同一运行的 checkpoint 摘要。首次执行上下文明示只读或没有检出目录时，Host 不采集快照，正文直接保留工具记录；缺少该上下文的旧运行仍查询快照。单文件和整轮补丁按原线程与运行读取，返回时还焦文件或总入口。截断清单沿用原差异检查器。没有快照时只展示本轮编辑工具的记录，不能用它核实 Agent 原文中的提交范围。文件入口折叠后返回本轮标题。审批预览锁定打开时同一线程、尝试和请求，队列移除只表示无法继续办理，不推断决定或过期。实时待办独立提交，由 Host 核权。待办 dock（[member-decisions.tsx](../../components/workbench/member-decisions.tsx) 与 [Threads.tsx](Threads.tsx)）共用[decision-receipt-lifecycle.ts](decision-receipt-lifecycle.ts)与[decision-receipt-history.tsx](decision-receipt-history.tsx)：严格按 `(threadId, attemptId, requestId)` 识别并过滤已决记录，绝不按标题去重；权威终态决定（`allowed`/`declined`/`cancelled`/`answered`）退出待办 dock 并在 dock 外默认收起为「已处理操作 · N」历史，重连或滞后快照不重弹；提问、提交中、未确认提交、失败核对、离线锁定与 `requestReviews` 待审仍留在待办 dock，含 `isSecret: true` 的提问摘要不从本地问题文本回退。
 
 ## 怎样核对一次发送的桌面耗时
 
