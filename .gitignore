@@ -41,8 +41,15 @@ __pycache__/
 .env.*
 !.env.example
 
-# 运行证据默认本地保留；只提交维护入口
-/artifacts/*
+# 运行原件留在本机；只开放经过审阅的报告和图片
+/.artifacts/
+/artifacts/**
+!/artifacts/issue-[0-9]*/
+!/artifacts/issue-[0-9]*/*/
+!/artifacts/issue-[0-9]*/*/published/
+!/artifacts/issue-[0-9]*/*/published/*.md
+!/artifacts/issue-[0-9]*/*/published/*.png
+!/artifacts/issue-[0-9]*/*/published/*.webp
 !/artifacts/README.md
 !/artifacts/AGENTS.md
 # 本地代码图谱索引（CodeGraph）
