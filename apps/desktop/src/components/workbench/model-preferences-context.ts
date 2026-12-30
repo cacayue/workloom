@@ -1,8 +1,14 @@
 import { createContext, useContext, useState } from "react";
-import type { ModelSelection } from "@workloom/contracts";
+import type { ModelSelection, SettingsSnapshot } from "@workloom/contracts";
 import type { ProvidersSettingsState } from "./settings-types";
 
+type ProjectDefaults = SettingsSnapshot["settings"]["projectOverrides"][string];
+
 export interface SavedPreferences {
+  projectDefaults?: {
+    values: Record<string, ProjectDefaults>;
+    replace(id: string, value?: ProjectDefaults): void;
+  };
   teams?: {
     global: string | null;
     projects: Record<string, string | null | undefined>;

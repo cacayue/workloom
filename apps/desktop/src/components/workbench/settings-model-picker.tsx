@@ -39,11 +39,13 @@ export function ModelPreferences({
 export function ModelPicker({
   scope,
   inherit = false,
+  groupReset = false,
   envLocked,
   description,
 }: {
   scope: string;
   inherit?: boolean;
+  groupReset?: boolean;
   envLocked?: SettingsEnvLock | undefined;
   description?: string | undefined;
 }) {
@@ -105,7 +107,7 @@ export function ModelPicker({
         title={t(inherit ? "projectModel" : "providersDefaultModelTitle")}
         description={description}
         envLocked={envLocked}
-        isModified={Boolean(value)}
+        isModified={!groupReset && Boolean(value)}
         onReset={() => set(null)}
         resetLabel={t("resetRow")}
         control={
