@@ -42,7 +42,7 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
-  const [memberId, setMemberId] = useState("");
+  const openMember = useRef<((id: string) => void) | null>(null);
   const pinned = wide && !hidden;
   useLayoutEffect(() => {
     const node = root.current!;
@@ -97,7 +97,6 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
     const pending = workbench.requests?.some(item => item.task.id === task.id) ?? false;
     return [{ member, task, state, pending }];
   }).sort((a, b) => Number(b.pending) - Number(a.pending));
-  const selected = people.find(item => item.member.childThreadId === memberId);
   const waiting = people.filter(item => item.pending).length;
   const alert = [jobs === "error" ? t("jobsError") : issues.length ? t("overviewIssues", { count: issues.length }) : "", waiting ? t("overviewWaiting", { count: waiting }) : ""].filter(Boolean).join(" · ");
   const [folded, fold] = useState<readonly string[]>([]);
@@ -137,7 +136,10 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
         <span className="mt-1 block text-xs text-secondary">{t("overviewRead")} →</span>
       </button>)}
     {people.length > 0 && section(t("overviewMembers"), String(people.length), people.map(({ member, task, state }) =>
-      <button key={member.childThreadId} className="flex w-full items-center gap-2 rounded-md py-2 text-left hover:bg-hover" onClick={() => setMemberId(member.childThreadId)}>
+      <button key={member.childThreadId} className="flex w-full items-center gap-2 rounded-md py-2 text-left hover:bg-hover" onClick={() => {
+        setOpen(false);
+        openMember.current?.(member.childThreadId);
+      }}>
         <Users className="size-3.5 text-secondary" /><span className="min-w-0 flex-1 truncate">{member.displayName}{task.role && " · " + task.role}</span>
         <span className={"text-xs " + state.textClass}>{state.label}</span>
       </button>))}
@@ -151,7 +153,7 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
   const persistent = pinned && hasContent;
   return <div ref={root} className={"relative flex min-w-0 flex-col bg-canvas text-primary " + (workbench.fullViewport ? "h-dvh" : "h-full")}>
     <Popover.Root open={open && !persistent} onOpenChange={next => {
-      if (!busy && !confirmation && !page && !memberId && !boardOpen) setOpen(next);
+      if (!busy && !confirmation && !page && !boardOpen) setOpen(next);
     }}>
       {(hasContent || workbench.showHeader) && <header className="flex h-10 shrink-0 items-center justify-end gap-2 border-b border-hairline px-3 text-sm">
         {!workbench.titleInBar && <h1 className="min-w-0 flex-1 truncate">{workbench.title}</h1>}
@@ -200,19 +202,7 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
             </div>
           </Dialog>
       <div className={persistent ? "min-h-0 flex-1 pr-[304px]" : "min-h-0 flex-1"}>
-        <WorkingBoardWorkbench {...workbench} externalRoster members={members} fullViewport={false} showHeader={false} renderParent={(dock, inspect) => <>
-      <Dialog open={!!selected} title={selected?.member.displayName ?? t("overviewMembers")} onOpenChange={() => setMemberId("")}>
-        {selected && <div className="space-y-3 text-sm"><p>{selected.task.role} · {selected.state.label}</p>
-          {blocks.filter(block => block.authorThreadId === memberId).map(block => <article key={block.blockId}>
-            <h3 className="font-medium">{block.title}</h3><p className="mt-1 text-secondary">{block.markdown}</p>
-          </article>)}
-          <Button variant="outline" onClick={() => {
-            setMemberId("");
-            setOpen(false);
-            inspect(selected.task.id);
-          }}>{t("overviewConversation")}</Button>
-        </div>}
-      </Dialog>
+        <WorkingBoardWorkbench {...workbench} externalRoster={openMember} members={members} fullViewport={false} showHeader={false} renderParent={(dock, inspect) => <>
           {renderConversation((owner, runId) => {
     if (threadId !== owner) return null;
     const tasks = rows.filter(job => job.runId === runId);
