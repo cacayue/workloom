@@ -297,7 +297,7 @@ function Original({ source, blockId, readSource, onRetry }: OriginalProps) {
   </blockquote>;
 }
 
-function BoardReader({ view, retry, readSource, offline, readOnly, onRespondProposal, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
+export function BoardReader({ view, retry, readSource, offline, readOnly, onRespondProposal, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
   const { t } = useTranslation("workbench");
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);

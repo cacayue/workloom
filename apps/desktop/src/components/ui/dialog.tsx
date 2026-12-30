@@ -21,6 +21,7 @@ const popup = cva("workspace-dialog motion-popover fixed left-1/2 top-1/2 z-30 m
 interface DialogProps {
   readonly size?: NonNullable<VariantProps<typeof popup>["size"]>;
   readonly chrome?: NonNullable<VariantProps<typeof popup>["chrome"]>;
+  readonly keepMounted?: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly dismissDisabled?: boolean;
@@ -34,6 +35,7 @@ interface DialogProps {
 export function Dialog({
   open,
   onOpenChange,
+  keepMounted = false,
   dismissDisabled = false,
   title,
   description,
@@ -52,7 +54,7 @@ export function Dialog({
         onOpenChange(next);
       }}
     >
-      <MaterialPortal as={Base.Portal}>
+      <MaterialPortal as={Base.Portal} keepMounted={keepMounted}>
         <Base.Backdrop className="workspace-backdrop motion-backdrop fixed inset-0 z-20 bg-overlay" />
         <Base.Popup
           initialFocus={initialFocus}
