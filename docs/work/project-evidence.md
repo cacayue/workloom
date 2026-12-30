@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/817
 ---
 
 # 项目设计与验收资料随仓交付 · 本地编号 2026123001
