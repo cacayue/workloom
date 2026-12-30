@@ -222,10 +222,8 @@ describe("J5 first dispatch after Host restart", () => {
     const create = execution.createRuntimeExecutionStore;
     const storeSpy = vi.spyOn(execution, "createRuntimeExecutionStore");
     const listenSpy = vi.spyOn(transport, "createHttpTransportServer");
-    let queuedId: string | undefined;
     let observed = 0;
     let endpoint = "";
-    let dbPath = "";
 
     async function observe() {
       while (observed < (tools ? 2 : 1)) {
@@ -238,17 +236,6 @@ describe("J5 first dispatch after Host restart", () => {
         const mount = provider.sessionByThread.get(turn.threadId)!.input.orchestrationMcp;
         if (!observed) {
           expect(trace).toContain("preflight:" + turn.runId);
-          if (tools) {
-            const db = new DatabaseSync(dbPath, { readOnly: true });
-            try {
-              const queued = await waitFor(() => Promise.resolve(db.prepare("SELECT id FROM runs WHERE status='queued'").get()), Boolean);
-              queuedId = String(queued!.id);
-              trace.push("queued:" + queuedId);
-            } finally { db.close(); }
-          }
-        } else {
-          expect(turn.runId).toBe(queuedId);
-          expect(trace).toContain("claim:" + turn.runId);
         }
         observed++;
         if (tools) {
@@ -279,16 +266,11 @@ describe("J5 first dispatch after Host restart", () => {
           .toEqual(["open:" + endpoint, "open:" + endpoint]);
       }, ctx => seed(ctx, tools ? 2 : 1, tools), undefined, { provider, prepare(paths) {
         paths.dbPath += ".snapshot";
-        dbPath = paths.dbPath;
         storeSpy.mockImplementation(db => {
           const store = create(db);
           return { ...store, finishPreflight(...args) {
             const claim = store.finishPreflight(...args);
             trace.push("preflight:" + (claim?.runId ?? "not dispatched"));
-            return claim;
-          }, claimNext(...args) {
-            const claim = store.claimNext(...args);
-            if (claim) trace.push("claim:" + claim.runId);
             return claim;
           } };
         });

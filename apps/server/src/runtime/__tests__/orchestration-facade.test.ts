@@ -889,16 +889,19 @@ it("enables traceable parent delegation by default on natural root threads while
     const memberB = await callNat("agent_spawn", { prompt: "记录逻辑", title: "记录逻辑", requestKey: "logic" });
     expect(memberA.isError).toBe(false);
     expect(memberB.isError).toBe(false);
-    expect(memberA.data).toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
-    expect(String(memberA.data.queueNotice)).toContain("isolation:'worktree'");
-    expect(memberB.data).toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
     const psDuringParent = await callNat("agent_ps", {});
     expect(psDuringParent.isError).toBe(false);
     expect(psDuringParent.data).toEqual(expect.arrayContaining([
-      expect.objectContaining({ title: "首屏布局", status: "queued", waitingForCheckout: "parent_turn" }),
-      expect.objectContaining({ title: "记录逻辑", status: "queued", waitingForCheckout: "parent_turn" }),
+      expect.objectContaining({ title: "首屏布局" }),
+      expect.objectContaining({ title: "记录逻辑" }),
     ]));
-    // Read-only child on the same checkout does not wait on parent's write turn.
+    const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
+    const childMount = provider.mountFor(childTurn1.threadId);
+    expect((await mcpCall(childMount.endpointUrl, childMount.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
+    await provider.completeTurn(childTurn1);
+    const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(childTurn2);
+
     const roSibling = await callNat("agent_spawn", { prompt: "只读核查", title: "只读核查", runtimeMode: "read-only", requestKey: "ro-check" });
     expect(roSibling.isError).toBe(false);
     expect(roSibling.data.waitingForCheckout).toBeUndefined();
@@ -909,13 +912,6 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(listNat.body.items.map(item => item.title)).toEqual(expect.arrayContaining(["首屏布局", "记录逻辑", "只读核查"]));
     expect(listNat.body.notDispatched).toEqual([]);
     await provider.completeTurn(natTurn);
-    const childTurn1 = await Effect.runPromise(Queue.take(provider.started));
-    const childMount = provider.mountFor(childTurn1.threadId);
-    expect((await mcpCall(childMount.endpointUrl, childMount.bearerToken, "agent_spawn", { prompt: "nested" })).data.code).toBe("caller_not_authorized");
-    await provider.completeTurn(childTurn1);
-    const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
-    await provider.completeTurn(childTurn2);
-
     // 2) Read-only root thread: allows read-only research child, rejects writable escalation.
     const roLaunch = await httpJson(url, "/api/threads/launch", {
       method: "POST",
@@ -1268,78 +1264,4 @@ it("isolates every Run page after a shrunk reference excludes a later turn", asy
     expect(JSON.stringify([start, end])).not.toContain("private-third");
     expect(await page(2)).toMatchObject({ runs: [], nextOffset: null });
   });
-});
-
-it("keeps shared checkout wait reasons stable across parent turns and agent_ps filters", async () => {
-  let onMemberCheck: ((id: string) => Promise<void>) | undefined;
-  await withDelegationHost(async ({ url, repo, provider }) => {
-    const post = <T>(path: string, body: object) =>
-      httpJson<T>(url, path, { method: "POST", body: JSON.stringify(body) });
-    const { body: project } = await post<{ id: string }>("/api/projects", { name: "Queue", workspaceRoot: repo });
-    const selection = { instanceId: "codex", model: "test" };
-    const threadId = "queue-parent";
-    expect((await post("/api/threads/launch", {
-      threadId, selection, commandId: "write", prompt: "Delegate", policy: { runtimeMode: "auto" },
-      binding: { projectId: project.id, worktreeId: null },
-    })).status).toBe(200);
-    const take = () => Effect.runPromise(Queue.take(provider.started));
-    const first = await take();
-    const call = (name: string, args = {}) => {
-      const mount = provider.mountFor(threadId);
-      return mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
-    };
-    await waitFor(() => call("agent_targets"), r => !r.isError);
-    for (const requestKey of ["A", "B"]) {
-      expect((await call("agent_spawn", { requestKey, prompt: requestKey, title: requestKey })).data)
-        .toMatchObject({ status: "queued", waitingForCheckout: "parent_turn" });
-    }
-    const isolated = await call("agent_spawn", { requestKey: "isolated", prompt: "Independent", isolation: "worktree" });
-    expect(isolated.isError).toBe(false);
-    expect(isolated.data.waitingForCheckout).toBeUndefined();
-    const independent = await take();
-    expect(independent.threadId).toBe(isolated.data.childThreadId);
-    await provider.completeTurn(first);
-    const writer = await take();
-    expect((await post("/api/threads/" + threadId + "/send", {
-      commandId: "observe", selection, prompt: "Observe", policy: { runtimeMode: "read-only" },
-    })).status).toBe(200);
-    const observer = await take();
-    expect(observer.threadId).toBe(threadId);
-    const before = await waitFor(() => call("agent_ps"), r => !r.isError);
-    const b = before.data.find((row: { title: string }) => row.title === "B");
-    const { delegationId, handle, boundRunId, childThreadId } = b;
-    expect(boundRunId).toEqual(expect.any(String));
-    const identity = { delegationId, handle, boundRunId, childThreadId };
-    const queued = { ...identity, status: "queued", checkout: expect.objectContaining({ root: repo }), consumptionState: null,
-      waitingForCheckout: "other_writer", queueNotice: expect.stringContaining("another active writer") };
-    const active = { title: "A", status: "running", boundRunId: writer.runId, checkout: expect.objectContaining({ root: repo }) };
-    const filters = [{ requestKey: "B" }, { handle }, { delegationId }, { boundRunId }];
-    const results = [];
-    for (const filter of filters) results.push((await call("agent_ps", filter)).data);
-    const after = await call("agent_ps");
-    for (const snapshot of [before, after]) {
-      expect(snapshot.data).toEqual(expect.arrayContaining([expect.objectContaining(active), expect.objectContaining(queued)]));
-    }
-    for (const rows of results) expect(rows).toMatchObject([queued]);
-    let promoted: ProviderTurnInput | undefined;
-    onMemberCheck = async id => {
-      if (id !== childThreadId) return;
-      onMemberCheck = undefined;
-      await provider.completeTurn(writer);
-      promoted = await take();
-    };
-    const crossing = await call("agent_ps", { requestKey: "B" });
-    const next = promoted;
-    if (!next) throw new Error("B was not promoted during member authorization");
-    expect(next).toMatchObject({ threadId: childThreadId, runId: boundRunId });
-    expect(crossing.data).toMatchObject([{ ...identity, status: "running" }]);
-    expect(crossing.data[0].waitingForCheckout).toBeUndefined();
-    const released = await waitFor(() => call("agent_ps", { boundRunId }), r => r.data[0]?.status === "running");
-    expect(released.data).toMatchObject([{ ...identity, consumptionState: null }]);
-    expect(released.data[0].waitingForCheckout).toBeUndefined();
-    expect(released.data[0].queueNotice).toBeUndefined();
-    await provider.completeTurn(next);
-    await provider.completeTurn(independent);
-    await provider.completeTurn(observer);
-  }, undefined, undefined, undefined, async (_, id) => onMemberCheck?.(id));
 });

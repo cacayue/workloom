@@ -7,7 +7,8 @@ import { publishThreadState } from "./thread-read-store.ts";
 import { ACTIVE_RUN_STATUSES, canSteerPrompt, executionMentionKey, executionTargetKey, extractExecutionRefsFromFragments, extractThreadRefsFromFragments, validatePromptFragmentsConsistency } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { alias } from "drizzle-orm/sqlite-core";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notInArray, notExists } from "drizzle-orm";
 import type { ExecutionMentionMarkerEntry, PromptFragment, ResumeTarget, Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
@@ -21,18 +22,30 @@ export function activeQueue() {
   return and(eq(threads.queueState, "active"), isNull(threads.archivedAt));
 }
 
-// The input transition to dispatched reserves the checkout before provider startup.
-// Both claim paths check this predicate and reserve inside the same BEGIN IMMEDIATE.
-export function canClaimCheckout(db: WriteTxDb) {
-  const owner = alias(runs, "write_owner");
-  const reserved = alias(inputs, "reserved_input");
-  const cleanup = alias(delegations, "pending_cleanup");
-  return or(sql`json_extract(${runs.firstContextJson}, '$.policy.runtimeMode') = 'read-only'`,
-    notExists(db.select({ id: owner.id }).from(owner).innerJoin(reserved, eq(owner.inputId, reserved.id))
-      .leftJoin(cleanup, eq(cleanup.boundRunId, owner.id))
-      .where(and(or(inArray(owner.status, [...ACTIVE_RUN_STATUSES]), eq(cleanup.cleanupState, "pending")), eq(reserved.status, "dispatched"),
-        sql`json_extract(${owner.firstContextJson}, '$.policy.runtimeMode') <> 'read-only'`,
-        sql`json_extract(${owner.firstContextJson}, '$.policy.cwd') = json_extract(${runs.firstContextJson}, '$.policy.cwd')`))));
+function directoryKey(path: string) {
+  try { return realpathSync(path); } catch { return resolve(path); }
+}
+
+// Called inside the same write transaction as the input's dispatched transition.
+export function checkoutWriters(db: WriteTxDb, cwd: string) {
+  const key = directoryKey(cwd);
+  return db.select({ id: runs.id, cwd: sql<string>`json_extract(${runs.firstContextJson}, '$.policy.cwd')`,
+    cleanup: delegations.cleanupState }).from(runs).innerJoin(inputs, eq(runs.inputId, inputs.id))
+    .leftJoin(delegations, eq(delegations.boundRunId, runs.id))
+    .where(and(or(inArray(runs.status, [...ACTIVE_RUN_STATUSES]), eq(delegations.cleanupState, "pending")),
+      eq(inputs.status, "dispatched"), sql`json_extract(${runs.firstContextJson}, '$.policy.runtimeMode') <> 'read-only'`))
+    .all().filter(row => directoryKey(row.cwd) === key);
+}
+
+export function admitCheckout(db: WriteTxDb, runId: string, policy: NonNullable<Run["firstContext"]>["policy"]) {
+  if (policy.runtimeMode === "read-only") return true;
+  const writers = checkoutWriters(db, policy.cwd);
+  if (writers.some(row => row.cleanup === "pending")) return false;
+  if (writers.length) {
+    db.update(runs).set({ sharedCheckout: true })
+      .where(inArray(runs.id, [runId, ...writers.map(row => row.id)])).run();
+  }
+  return true;
 }
 
 /** Includes queued inbox messages reserved for an in-flight promotion; excludes direct steer commands. */
@@ -199,7 +212,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         result.firstContext.policy.runtimeMode !== "read-only" &&
         options?.isWriterBlockedForCwd?.(result.firstContext.policy.cwd) === true;
       const available = !writerBlocked &&
-        Boolean(db.select({ id: runs.id }).from(runs).where(and(eq(runs.id, run.id), canClaimCheckout(db))).get());
+        admitCheckout(db, run.id, result.firstContext.policy);
       if (child) {
         const recovering = db.update(delegations).set({ status: restart ? "recovering" : available ? "starting" : "queued", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
           .where(eq(delegations.id, child.id)).returning().get();

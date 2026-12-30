@@ -16,7 +16,7 @@ subtitle: 文档 00–11 · 六组同步核心图（当前实现与目标架构�
 | 01 | [技术栈与构建边界](../01-technology-stack.md) | 选型理由、现行栈与未来路径 |
 | 02 | [运行核心与 Provider](../02-runtime-and-providers.md) | 执行者切换、原生会话与恢复 |
 | 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) | 实页、样稿、规划与快捷键边界 |
-| 04 | [协作、写入并发与审计](../04-collaboration.md) | 现行写互斥 vs 未来受控通道 |
+| 04 | [协作、写入并发与审计](../04-collaboration.md) | 现行共享写入 vs 未来受控通道 |
 | 05 | [项目管理与本地迭代](../05-project-management.md) | 仓内 `pnpm pm:gh`、M1.8 派发与 Later PM |
 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) | 开发期 CodeGraph 与 Later 产品能力分开 |
 | 07 | [知识库与记忆](../07-knowledge-memory.md) | 限定文档索引、项目经验、工作台与 Dream（M1.11 草案） |
@@ -55,7 +55,7 @@ subtitle: 文档 00–11 · 六组同步核心图（当前实现与目标架构�
 
 ## E 图 4 · 工作区并发与写入隔离
 
-![工作区并发隔离：现行单活跃写 Run 互斥与独立 Worktree，对比未来 Host 受控写入通道](workspace-concurrency.png)
+![工作区并发隔离：现行共享并行写入与独立 Worktree，对比未来 Host 受控写入通道](workspace-concurrency.png)
 
 [放大 SVG](workspace-concurrency.svg) · [PNG](workspace-concurrency.png) · [Mermaid 源](workspace-concurrency.mmd) · [协作与并发正文](../04-collaboration.md)
 

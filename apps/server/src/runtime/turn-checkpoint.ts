@@ -8,7 +8,7 @@ import { checkpointPrefix, summarizeRange } from "./git-diff-summary.ts";
 
 const exec = promisify(execFile);
 
-export async function captureCheckpoint(root: string, threadId: string, runId: string, phase: "before" | "after") {
+export async function captureCheckpoint(root: string, threadId: string, runId: string, phase: "before" | "after", shared?: () => boolean) {
   const prefix = checkpointPrefix(threadId, runId);
   if (!prefix) return false;
   const signal = AbortSignal.timeout(5000);
@@ -30,6 +30,8 @@ export async function captureCheckpoint(root: string, threadId: string, runId: s
       const tree = await git("write-tree");
       commit = await git("commit-tree", tree, ...(head ? ["-p", head] : []), "-m", "Workloom turn checkpoint");
     }
+    // Never publish an attributable range if a peer could have written during capture.
+    if (shared?.()) return false;
     await git("update-ref", prefix + "/" + phase, commit, "");
     if (phase === "after") {
       // update-ref just created the immutable after ref. Only before needs resolving.

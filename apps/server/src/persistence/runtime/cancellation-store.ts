@@ -1,6 +1,6 @@
 import { cancelNotificationBatch } from "./delegation-history.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { canClaimCheckout, pendingQueuedInput } from "./queue-store.ts";
+import { checkoutWriters, pendingQueuedInput } from "./queue-store.ts";
 import { buildRunAdoptionAndReceipt } from "./adoption-record.ts";
 import { settleDelegationCas } from "./delegation-store.ts";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
@@ -34,8 +34,10 @@ export function recoverPendingCancellations(db: WriteTxDb, at: string) {
 export function createCancellationStore(db: SqliteDb): CancellationStore {
   const runScope = (threadId: string, runId: string) => and(eq(runs.id, runId), eq(runs.threadId, threadId));
   return {
-    checkoutAvailable: (threadId, runId) => withWriteTx(db, tx =>
-      !!tx.select({ id: runs.id }).from(runs).where(and(runScope(threadId, runId), canClaimCheckout(tx))).get()),
+    checkoutAvailable: (threadId, runId) => withWriteTx(db, tx => {
+      const run = tx.select().from(runs).where(runScope(threadId, runId)).get();
+      return !!run && !run.sharedCheckout && !checkoutWriters(tx, run.firstContextJson.policy.cwd).length;
+    }),
     rewind: (threadId, ids, throughSeq, at, binding) => withWriteTx(db, tx => {
       const clock = tx.select().from(threadClocks).where(eq(threadClocks.threadId, threadId)).get();
       if (!ids.length || clock?.highWater !== throughSeq) return false;

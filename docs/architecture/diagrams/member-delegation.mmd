@@ -24,9 +24,9 @@ sequenceDiagram
   P->>H: agent_spawn（prompt + 可选 presetId / target / isolation / runtimeMode / refs / requestKey）
   Note over H: 1. 严格验参 · 按原键查重 · 目标与两步权限边界<br/>2. isolation=worktree 事务外建锁定检出，再按目标目录重验 Skill 和 refs<br/>3. 重验调用者 · store.admit 单事务验深度/槽位，登记槽位/子线程/queued Run<br/>提交后立即 wake()，与 MCP 回执无先后保证<br/>4. 事务外 Git 解锁（失败可仅警告）；失败或重放尝试回滚，脏树仅解锁保留现场
   par 受理提交后并发推进（不保证 MCP 回执先于异步认领）
-    H-->>P: 事务外解锁后返回 MCP 短句柄与 checkout（纯异步，不阻塞于写互斥）
+    H-->>P: 事务外解锁后返回 MCP 短句柄与 checkout（纯异步，受理不等于启动）
   and
-    H->>C: 异步调度 claimNext：同目录写任务在此验单活跃写 Run 互斥（冲突保持 queued）后启动执行
+    H->>C: 异步调度 claimNext：同目录允许并行，记录重叠后启动执行
   end
 
   opt 派发回执丢失

@@ -233,6 +233,7 @@ export const threadInputs = sqliteTable("thread_inputs", {
 const activeRun = sql`status IN (${sql.join(ACTIVE_RUN_STATUSES.map(status => sql`${status}`), sql`, `)})`.inlineParams();
 
 export const runs = sqliteTable("runs", {
+  sharedCheckout: integer("shared_checkout", { mode: "boolean" }).notNull().default(false),
   rewoundAt: text("rewound_at"),
   inputId: text("input_id").notNull().references(() => threadInputs.id),
   id: text("id").notNull().primaryKey(),

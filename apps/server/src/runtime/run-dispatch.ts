@@ -59,7 +59,7 @@ function prepareAttempt(
       Effect.promise(() => captureCheckpoint(root, input.threadId, input.runId, "before")))) ? root : undefined;
     const failPreparation = (error: RunExecutorError) => Effect.gen(function* () {
       if (checkpoint) yield* measureRun(measurement, "checkpoint_after", links,
-        Effect.promise(() => captureCheckpoint(checkpoint, input.threadId, input.runId, "after")));
+        Effect.promise(() => captureCheckpoint(checkpoint, input.threadId, input.runId, "after", () => state.options.store.sharedCheckout(input.runId))));
       state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) });
     });
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));

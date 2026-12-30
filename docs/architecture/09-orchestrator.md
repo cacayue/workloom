@@ -1,6 +1,6 @@
 # 09 多 Agent 协作编排底座
 
-**从一个人和一个主线程开始。** 人可直接指定执行者，也可授权主 Agent 在限定范围内分工；简单问题直接答，值得并行时才增加成员。Host 管身份、权限、执行、回执、写互斥与恢复；人和 Agent 决定如何调查、何时转实施、用哪些 Skill、如何判断交付。
+**从一个人和一个主线程开始。** 人可直接指定执行者，也可授权主 Agent 在限定范围内分工；简单问题直接答，值得并行时才增加成员。Host 管身份、权限、执行、回执、共享写入保护与恢复；人和 Agent 决定如何调查、何时转实施、用哪些 Skill、如何判断交付。
 
 - 查委派、预设与底稿工具的挂载范围、动态目标、权限边界、文件可读性与取消清理 → [09 委派与执行](09-delegation.md)
 - 查提问与审批、父唤醒与状态事件、插话资格、消费采纳、工作底稿与实页差距 → [09 协作与成果](09-collaboration.md)
@@ -14,7 +14,7 @@
 
 跨线程协作严格遵守 [总览全局公理](README.md#全局架构公理architectural-invariants)：
 
-- **INV-01（单协调中心）**：Host 持有父子谱系、槽位、写互斥、取消裁决与结果归属；前端重连按父/子各线程各自的 `throughSeq` 独立追平，不重发命令。
+- **INV-01（单协调中心）**：Host 持有父子谱系、槽位、共享写入保护、取消裁决与结果归属；前端重连按父/子各线程各自的 `throughSeq` 独立追平，不重发命令。
 - **INV-02（委派按需发生、默认可追溯）**：简单单人问题直接答复、不自动建团队；主线程默认允许按需调用 Workloom 可追溯委派（无需额外设置开关或审批，也不靠关键词强制派发），显式传入 `collaborationEnabled: false` 或托管子线程（`max_depth = 1`）严格禁用委派并隔离驱动原生子代理。M1.8 的线程 Board 默认可用，读写能力与委派权限分开，不自动注入内容。
 - **INV-03（事实各有来源）**：`host-state.db`保留输入、回执、运行关联、委派账本、待决请求、预设/Crew 与底稿修订；其中 `thread_inputs` 以结构化列（`prompt_fragments_json`、`execution_mentions_json`、`main_preset_json`）持久化提示片段、点名与主预设事实，`delegations` 以结构化列（`preset_source_json`、`adoption_snapshot_json`、`adoption_settled_json`）持久化预设来源与采用账本，不再借用系统事件标记字段保存状态。对话正文归 Provider 原生会话；代码与文档以实际工作区和 Git 为准。不自动改写 Plan，不另建平行文件总线。
 - **INV-04（人的决定）**：业务取舍由人决定；原生审批与敏感问题仅由有权用户对单笔有效请求裁决，父 Agent 仅可按已有决定回答非敏感普通提问。
@@ -29,7 +29,7 @@ flowchart TB
     U["L2 · 分工策略<br/>人与主 Agent · 按需用 Skill<br/>（M1.8 扩展：预设 / 计划 / 底稿）"]
     U -->|直接回答| K
     U -->|授权范围内按需委派| H
-    H["L1 · Host 协作编排（OrchestrationFacade / DelegationKernel）<br/>鉴权、槽位、动态目标、单活跃写互斥、取消 CAS 与结果归属"]
+    H["L1 · Host 协作编排（OrchestrationFacade / DelegationKernel）<br/>鉴权、槽位、动态目标、并发写入保护、取消 CAS 与结果归属"]
     H -->|托管子线程| K
     H <--> D[("host-state.db<br/>thread_inputs · runs · attempts · thread_events<br/>delegations · delegation_audit_events<br/>agent_presets · crews · board_revisions · board_access_cursors")]
     K <--> D
@@ -122,7 +122,7 @@ flowchart TB
 
 ## 实施验收场景（目标）
 
-- **M1.7（已交付，证据见 [m1.7-runtime-policy-recovery.md](../work/m1.7-runtime-policy-recovery.md) 与 [m1.7-f4b-delegation-ui-wiring-and-4a-verify.md](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)）**：覆盖[矩阵 A–G 35 项](09-subagent-matrix.md)的自主/点名派发、跨三驱动实调、共享目录写互斥与独立 Worktree 并行开发、只读禁写、追问返工、L0 审批与同号待办竞答、父级读后中断重读及取消/清理。
+- **M1.7（已交付，证据见 [m1.7-runtime-policy-recovery.md](../work/m1.7-runtime-policy-recovery.md) 与 [m1.7-f4b-delegation-ui-wiring-and-4a-verify.md](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)）**：覆盖[矩阵 A–G 35 项](09-subagent-matrix.md)的自主/点名派发、跨三驱动实调、共享目录共享写入保护与独立 Worktree 并行开发、只读禁写、追问返工、L0 审批与同号待办竞答、父级读后中断重读及取消/清理。
 - **M1.8（已交付，长路径实机与体验终审承接 [A2](../milestones/A2.md)）**：[H 域](09-subagent-matrix.md#h-执行预设与计划派发) 与 [I 域](09-subagent-matrix.md#i-从讨论到派发) 对应的历史回查、预设起步、两步目标重验、子线程续问、Board 纠偏与请求键查账均已接线并通过切片验真，6 项长路径/人工体验终审承接至 A2。
 - **M1.9（例外收口，待 A2 复验）**：按 [J 域](09-subagent-matrix.md#j-从切换到接管) 验证主/子线程换执行者、多次压缩、不同驱动压缩通知差异；并发接管仅作旧版迁移案例。
 
