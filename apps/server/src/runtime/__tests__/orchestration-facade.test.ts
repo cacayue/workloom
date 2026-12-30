@@ -912,11 +912,6 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(listNat.body.items.map(item => item.title)).toEqual(expect.arrayContaining(["首屏布局", "记录逻辑", "只读核查"]));
     expect(listNat.body.notDispatched).toEqual([]);
     await provider.completeTurn(natTurn);
-    // Consume the delegation_result wakeup before testing a different root on the shared queue.
-    const resultTurn = await Effect.runPromise(Queue.take(provider.started));
-    expect(resultTurn.threadId).toBe(natTurn.threadId);
-    await provider.completeTurn(resultTurn);
-
     // 2) Read-only root thread: allows read-only research child, rejects writable escalation.
     const roLaunch = await httpJson(url, "/api/threads/launch", {
       method: "POST",
@@ -929,8 +924,17 @@ it("enables traceable parent delegation by default on natural root threads while
       }),
     });
     expect(roLaunch.status).toBe(200);
-    const roTurn = await Effect.runPromise(Queue.take(provider.started));
-    expect(roTurn.threadId).toBe("ro-root");
+    // Result wakeups from earlier roots share the provider's start queue.
+    async function takeTurn(threadId: string, priorRoots: string[]) {
+      let turn = await Effect.runPromise(Queue.take(provider.started));
+      while (turn.threadId !== threadId) {
+        expect(priorRoots).toContain(turn.threadId);
+        await provider.completeTurn(turn);
+        turn = await Effect.runPromise(Queue.take(provider.started));
+      }
+      return turn;
+    }
+    const roTurn = await takeTurn("ro-root", ["natural-root"]);
     const roMount = provider.mountFor(roTurn.threadId);
     const roCall = (name: string, args: Record<string, unknown> = {}) => mcpCall(roMount.endpointUrl, roMount.bearerToken, name, args);
     const roDenied = await waitFor(() => roCall("agent_spawn", { prompt: "write", runtimeMode: "auto", requestKey: "escalate" }), r => r.data.code !== "caller_not_authorized");
@@ -939,7 +943,7 @@ it("enables traceable parent delegation by default on natural root threads while
     const roOk = await roCall("agent_spawn", { prompt: "research interval", runtimeMode: "read-only", requestKey: "ro-research" });
     expect(roOk.isError).toBe(false);
     await provider.completeTurn(roTurn);
-    const roChild = await Effect.runPromise(Queue.take(provider.started));
+    const roChild = await takeTurn(roOk.data.childThreadId, ["natural-root"]);
     await provider.completeTurn(roChild);
 
     // 3) Disabling collaboration keeps root scope and blocks agent_spawn.
@@ -956,11 +960,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     expect(disabled.status).toBe(200);
     expect(disabled.body.thread.collaborationEnabled).toBe(false);
-    let disTurn = await Effect.runPromise(Queue.take(provider.started));
-    while (disTurn.threadId !== "disabled-root") {
-      await provider.completeTurn(disTurn);
-      disTurn = await Effect.runPromise(Queue.take(provider.started));
-    }
+    const disTurn = await takeTurn("disabled-root", ["natural-root", "ro-root"]);
     const disMount = provider.mountFor(disTurn.threadId);
     expect(disMount.staticInstructions).not.toContain("agent_spawn");
     expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
