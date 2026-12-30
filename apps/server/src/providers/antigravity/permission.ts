@@ -85,15 +85,24 @@ export function permissionDisposition(
   if (isRuntimeModeAbove(policy.runtimeMode, policy.maxRuntimeMode) || tool.kind === "switch_mode") return "deny";
   const restricted = policy.runtimeMode === "read-only" || policy.interactionMode === "plan";
   const input = record(tool.rawInput);
-  const hasShellCommand = ["CommandLine", "command", "command_line", "commandLine"].some(key => typeof input?.[key] === "string");
-  if (hasShellCommand || (request.subject != null && request.subject.type !== "tool_call"))
+  if (request.subject != null && request.subject.type !== "tool_call")
     return restricted ? "deny" : "ask";
-  const observational = tool.kind === "read" || tool.kind === "search" || tool.kind === "think" || isProgressUpdate(tool);
   const warned = request.options.some(option => option._meta?.["agy.security.warning"] != null);
+  const commandKeys = ["CommandLine", "command", "command_line", "commandLine"]
+    .filter(key => input && Object.hasOwn(input, key));
+  // A command field must never inherit a read or edit exemption.
+  if (commandKeys.length || tool.kind === "execute") {
+    if (restricted) return "deny";
+    const command = commandKeys.length === 1 ? input?.[commandKeys[0]!] : undefined;
+    if (tool.kind === "execute" && typeof command === "string" && command.trim() &&
+        policy.runtimeMode === "full-access" && !warned) return "allow";
+    return "ask";
+  }
+  const observational = tool.kind === "read" || tool.kind === "search" || tool.kind === "think" || isProgressUpdate(tool);
   if (observational && !warned) return "allow";
   if (restricted) return "deny";
   if (warned || policy.runtimeMode !== "full-access") return "ask";
   if (isMountedTool(tool, mount) || (tool.kind === "edit" && isCheckoutEdit(tool, policy.cwd))) return "allow";
-  // A shell, deletion, move, external change or unknown operation still needs a decision.
+  // A deletion, move, external change or unknown operation still needs a decision.
   return "ask";
 }
