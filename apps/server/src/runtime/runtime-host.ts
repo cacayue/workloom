@@ -23,7 +23,7 @@ import { acceptsBinding } from "../shared/native-bindings.ts";
 import { randomUUID, createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardBlock, BoardSourceQuery, ConversationInsightsQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProposalResponseBody, ProposalResponseRecord, ProviderDriverKind, QueueAction, RequestedPolicy, ResolveTargetBody, RespondRuntimeRequestBody, ResumeTarget, RunId, RuntimeMode, SendCommandInput, ServerSettings, SetThreadBindingBody, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -783,9 +783,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const delegationSnapshot = yield* storeOperation(() =>
           delegations.getAdoptionSnapshot?.(claim.runId, claim.inputId) ?? null);
         ledgerRead?.();
-        const providerThreadId = threadSnapshot?.bindings.find(
+        const savedProviderThreadId = threadSnapshot?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
         )?.providerThreadId;
+        const previous = savedProviderThreadId && threadSnapshot?.attempts.findLast(attempt =>
+          attempt.instanceId === context.selection.instanceId && attempt.providerThreadId === savedProviderThreadId);
+        const previousContext = previous && threadSnapshot?.runs.find(run => run.id === previous.runId)?.firstContext;
+        // Native sessions may persist cwd. On a checkout change, keep historical IDs and seed a new session from the Host ledger.
+        const providerThreadId = previousContext && previousContext.policy.cwd !== context.policy.cwd
+          ? undefined : savedProviderThreadId;
         const continuityPlan = yield* measureRun(measurement, "context", links, storeOperation(() => buildContinuityPlan({
           snapshot: threadSnapshot,
           ledger: threadLedger,
@@ -1391,16 +1397,24 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         forks.set(targetThreadId, { threadId, runId, result });
         try { return await result; } finally { forks.delete(targetThreadId); }
       },
-      async setBinding(threadId: ThreadId, binding: ThreadBinding) {
+      async setBinding(threadId: ThreadId, binding: SetThreadBindingBody) {
         await authorizeMutation(threadId);
         return guarded(exclusive, async () => {
           const snap = readStore.snapshot(threadId);
           if (snap?.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
           if (snap?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
           jobs.assertIdle(threadId);
-          const thread = await workspace.setBinding(threadId, binding, now());
-          if (snap?.thread.projectId !== thread.projectId || snap.thread.worktreeId !== thread.worktreeId)
+          const thread = "isolateWorktree" in binding
+            ? await workspace.isolateThread(threadId, binding, now, async () => {
+              await authorizeMutation(threadId);
+              if (authorizeThreadAccess.isCurrent && !authorizeThreadAccess.isCurrent(LOCAL_COMMAND_SCOPE, threadId))
+                throw new RuntimeError("Thread:NotFound");
+            })
+            : await workspace.setBinding(threadId, binding, now());
+          if (snap?.thread.projectId !== thread.projectId || snap.thread.worktreeId !== thread.worktreeId) {
+            await closeIdleSession(threadId);
             invalidateReads([threadId]);
+          }
           return thread;
         });
       },

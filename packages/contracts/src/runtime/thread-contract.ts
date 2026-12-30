@@ -165,7 +165,16 @@ const respondResult = z.object({
   decision: runtimeRequestDecisionRecordSchema.exactOptional(),
 });
 
-const bindingInput = z.object({ params, body: threadBindingBodySchema });
+const isolationBindingBodySchema = z.strictObject({
+  projectId: nonBlank,
+  worktreeId: nonBlank.nullable(),
+  isolateWorktree: z.strictObject({ baseBranch: nonBlank.exactOptional() }),
+}).refine(body => body.worktreeId === null || body.isolateWorktree.baseBranch === undefined);
+const bindingInput = z.object({ params, body: z.union([
+  isolationBindingBodySchema,
+  ...threadBindingBodySchema.options.map(schema => schema.strict()),
+]) });
+export type SetThreadBindingBody = DeepReadonly<z.infer<typeof bindingInput>["body"]>;
 const renameInput = z.object({ params, body: z.object({
   title: z.string().refine(value => {
     const title = value.trim();

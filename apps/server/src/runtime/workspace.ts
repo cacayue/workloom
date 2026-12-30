@@ -3,7 +3,7 @@ import { git, readGitWorktrees, isDirty, workspaceGit } from "./workspace-git.ts
 import { constants } from "node:fs";
 import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import type { FirstExecutionContext, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
+import type { FirstExecutionContext, Project, RuntimeMode, SetThreadBindingBody, WorktreeSlotView } from "@workloom/contracts";
 import { expandHomePath } from "./filesystem.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { WorkspaceBinding, WorkspaceStore } from "../shared/ports/runtime-stores.ts";
@@ -91,9 +91,46 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
   async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
     return store.registerProject({ name: name.trim(), ...await inspectProject(workspaceRoot) });
   }
+  const worktrees = workspaceGit(store, inspectCheckout, settings, baseDir);
+  async function requireSlot(projectId: string, slotId: string) {
+    const { project, slot } = store.resolveBinding({ projectId, worktreeId: slotId });
+    if (project?.status !== "active" || slot?.projectId !== projectId || slot.checkoutPath === project.workspaceRoot)
+      throw unavailable();
+    await inspectCheckout(slot.checkoutPath, project, "read-only");
+  }
   return {
+    async isolateThread(id: string, request: Extract<SetThreadBindingBody, { isolateWorktree: unknown }>, now: () => string, authorize: () => Promise<void>) {
+      const { projectId, worktreeId, isolateWorktree } = request;
+      store.assertIsolationIdle(id, projectId);
+      const existing = store.readBinding(id).binding.worktreeId;
+      if (existing && worktreeId && existing !== worktreeId)
+        throw new RuntimeError("Runtime:ThreadBindingChanged");
+      const selected = existing ?? worktreeId;
+      if (selected) {
+        await requireSlot(projectId, selected);
+        await authorize();
+        return store.bindIsolation(id, projectId, selected, now());
+      }
+      const overview = await worktrees.gitOverview(projectId);
+      const base = isolateWorktree.baseBranch ?? settings?.().projectOverrides?.[projectId]?.defaultBaseBranch ??
+        overview.defaultBranch ?? overview.branch;
+      if (!base) throw new RuntimeError(overview.isGit ? "Git:BranchNotFound" : "Workspace:NotGitRepository");
+      await authorize();
+      const created = await worktrees.isolate(projectId, base, { outside: true });
+      let thread;
+      try {
+        await requireSlot(projectId, created.slot.id);
+        await authorize();
+        thread = store.bindIsolation(id, projectId, created.slot.id, now());
+      } catch (error) {
+        await created.rollback();
+        throw error;
+      }
+      await created.unlock().catch(error => console.warn("Thread isolation committed; could not unlock worktree", created.slot.id, error));
+      return thread;
+    },
     listProjects: store.listProjects,
-    ...workspaceGit(store, inspectCheckout, settings, baseDir),
+    ...worktrees,
     registerProject,
     async relocateProject(id: string, expectedRoot: string, workspaceRoot: string) {
       const current = store.getProject(id);

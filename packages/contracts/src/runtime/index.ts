@@ -77,7 +77,7 @@ export { DEFAULT_THREAD_TITLE, deriveRawThreadTitle, deriveThreadTitle } from ".
 export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { threadSegmentQuerySchema } from "./thread-read.ts";
-export { followUpBodySchema, type FollowUpBody, type ResumeTarget, type ResumeResult, type QueueAction, type HistoryImportCommand, type HistoryImportStatus, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
+export { followUpBodySchema, type FollowUpBody, type ResumeTarget, type ResumeResult, type QueueAction, type HistoryImportCommand, type HistoryImportStatus, threadsContract, type CancelRunResult, type ThreadBinding, type SetThreadBindingBody, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
 export {
   THREAD_CONTEXT_MIME,
   threadReferencesSchema,

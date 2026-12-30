@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { classifyBranch, SLUG_RE, SLICE_TYPES, collectFlowContext } from './flow-context.mts'
+import { classifyBranch, collectFlowContext } from './flow-context.mts'
 import { lockedBase, readPrReadiness, mergeVerifiedPr } from './lib/delivery-pr.mts'
 import { QUERY_TIMEOUT_MS, WRITE_TIMEOUT_MS, runGitRemote, runGhCmd, runGhJson, isProcessFailure, readbackPr, processError } from './lib/delivery-remote.mts'
-import { dirty, branches, fastForward, syncMain } from './lib/delivery-git.mts'
+import { syncMain } from './lib/delivery-git.mts'
 import { createSignalAbortController, runProcess } from './lib/process.mts'
 import { fail, git, worktrees, pnpmCommand, cliOptions } from './lib/repo.mts'
 import { doneErrors } from './pm/check.mts'
@@ -23,49 +23,10 @@ function findLocalWorkItem(root: string, issue: number) {
   return matches[0]
 }
 
-function deliveryTarget(branch: string, primary: string, requested: string | undefined) {
-  const { issue } = classifyBranch(branch)
-  if (!issue || classifyBranch(primary).role === 'milestone') {
-    const base = lockedBase(branch, primary)
-    if (requested !== undefined && requested !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
-    return { milestone: primary, base, baseRef: base }
-  }
-  if (!requested) fail('NO_ACTIVE_MILESTONE: 指定 --base')
-  const item = findLocalWorkItem(process.cwd(), issue)
-  if (!item) fail('WORK_ITEM_REQUIRED: #' + issue)
-  const milestone = 'milestone/' + item.milestone.toLowerCase()
-  const base = lockedBase(branch, milestone)
-  if (requested !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
-  return { milestone, base, baseRef: 'origin/' + base }
-}
+import { isAncestor, originTargetRef, refCommit, resolveDeliveryTarget } from './lib/delivery-target.mts'
+import { startSlice } from './lib/delivery-start.mts'
 
-export function inferSliceTypeFromIssue(labels: (string | { name: string })[]) {
-  const types: Record<string, string> = { feature: 'feat', bug: 'fix', docs: 'docs', refactor: 'refactor', chore: 'chore' }
-  const found = labels
-    .map(l => /^(?:type:)(.+)$/.exec(typeof l === 'string' ? l : l.name)?.[1])
-    .map(t => t && types[t])
-    .filter(Boolean)
-  if (found.length !== 1) fail('请显式指定 --type', 2)
-  return found[0]!
-}
-
-export function resolveBranchPlan({ issue, slug, type, branches }: { issue?: string | number; slug?: string; type?: string | undefined; branches: string[] }) {
-  if (
-    !/^[1-9]\d*$/.test(String(issue)) ||
-    !slug ||
-    !SLUG_RE.test(slug) ||
-    slug.length < 2 ||
-    slug.length > 48 ||
-    (type && !SLICE_TYPES.includes(type))
-  )
-    fail('检查 --issue、--slug、--type', 2)
-  const matches = branches.filter(b => classifyBranch(b).issue === Number(issue))
-  if (matches.length > 1) fail('CONFLICT_MULTIPLE_BRANCHES: ' + matches.join(', '))
-  if (matches.length) return { action: 'reuse', branch: matches[0]! }
-  if (!type) fail('请显式指定 --type', 2)
-  return { action: 'create', branch: type + '/issue-' + issue + '-' + slug }
-}
-
+export { inferSliceTypeFromIssue, resolveBranchPlan } from './lib/delivery-start.mts'
 export function buildPrPayload({
   branch,
   milestone,
@@ -112,78 +73,55 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
   const flags = Object.hasOwn(commands, key) ? commands[key] : undefined
   if (!flags || verb?.includes(' ') || (sub === 'create' && number) || Object.keys(v).some(k => !['json', 'dry-run', ...flags].includes(k)))
     fail('无效命令或选项', 2)
-  const trees = worktrees(),
-    root = trees[0]!.worktree!,
-    primary = trees[0]!.branch ?? ''
+  const trees = worktrees()
   const dry = v['dry-run']
-  if (verb === 'start') {
-    if (dirty(root)) fail('DIRTY_MAIN: git status')
-    const base = v.base ?? primary
-    if (!v.base && classifyBranch(base).role !== 'milestone')
-      fail('NO_ACTIVE_MILESTONE: 指定 --base')
-    git('check-ref-format', '--branch', base)
-    const local = branches()
-    let type = v.type
-    if (!type && !local.some(b => classifyBranch(b).issue === Number(v.issue))) {
-      if (!v.issue || !/^[1-9]\d*$/.test(v.issue)) fail('需要 --issue', 2)
-      try {
-        const res = await runGhJson<{ labels: { name: string }[] }>(['issue', 'view', v.issue, '--json', 'labels'], QUERY_TIMEOUT_MS, signal)
-        type = inferSliceTypeFromIssue(res.labels)
-      } catch (err) {
-        if (signal.aborted) throw isProcessFailure(err) ? err.error : err
-        fail('无法推导类型，请指定 --type', 2)
-      }
-    }
-    const plan = resolveBranchPlan({ ...v, type, branches: local })
-    let path = trees.find(t => t.branch === plan.branch)?.worktree ?? null
-    if (plan.action === 'create' && !dry) {
-      if (base !== primary && trees.some(t => t.branch === base))
-        fail('BASE_IN_USE: 核对基线工作树')
-      if (base === primary) {
-        try {
-          await runGitRemote(['fetch', 'origin', base], QUERY_TIMEOUT_MS, signal)
-        } catch (err) {
-          throw isProcessFailure(err) ? err.error : err
-        }
-        completed.push('fetch ' + base)
-        completed.push(fastForward(root, git('rev-parse', 'FETCH_HEAD')) + ' ' + base)
-      } else {
-        try {
-          await runGitRemote(['fetch', 'origin', base + ':refs/heads/' + base], QUERY_TIMEOUT_MS, signal)
-        } catch (err) {
-          throw isProcessFailure(err) ? err.error : err
-        }
-        completed.push('sync ' + base)
-      }
-      if (v.exec) {
-        path = resolve(root, '.worktrees', v.slug!)
-        try { git('worktree', 'add', '-b', plan.branch, path, base) }
-        catch (error) {
-          if (branches().includes(plan.branch)) completed.push('ref exists ' + plan.branch)
-          if (worktrees().some(t => t.worktree === path)) completed.push('worktree registered ' + path)
-          throw error
-        }
-        completed.push('worktree add ' + plan.branch + ' ' + path)
-        const [cmd, cmdArgs] = pnpmCommand(['run', 'worktree:setup'])
-        const setupRes = await runProcess(cmd, cmdArgs, { cwd: path, stdin: 'ignore', stdout: 'stderr', stderr: 'inherit', signal })
-        if (setupRes.outcome !== 'succeeded') throw processError('worktree:setup', setupRes)
-        completed.push('worktree:setup')
-      }
-    }
-    return {
-      ...plan,
-      completed,
-      base,
-      head: git('rev-parse', '--verify', plan.action === 'reuse' ? plan.branch : base),
-      existingWorktree: path,
-    }
-  }
   if (verb === 'sync') return syncMain(trees, !!dry, !!v.cleanup, completed, failures, signal)
-  const branch = git('branch', '--show-current')
-  const { milestone, base, baseRef } = deliveryTarget(branch, primary, v.base)
+  if (verb === 'start') return startSlice(v, trees, completed, signal, {
+    remote: async args => runGitRemote(args, QUERY_TIMEOUT_MS, signal)
+      .catch(err => { throw isProcessFailure(err) ? err.error : err }),
+    labels: async issue => runGhJson<{ labels: { name: string }[] }>(
+      ['issue', 'view', issue, '--json', 'labels'], QUERY_TIMEOUT_MS, signal,
+    ).then(result => result.labels).catch(err => { throw isProcessFailure(err) ? err.error : err }),
+  })
+  const branch = git('branch', '--show-current') || null
+  const info = classifyBranch(branch)
+  if (!branch || !info.valid || info.role === 'protected') fail('INVALID_BRANCH: pnpm flow')
+  const cwd = process.cwd()
+  const delivery = info.role === 'slice' ? resolveDeliveryTarget(cwd, branch, v.base) : undefined
+  if (delivery && info.issue) {
+    const primary = trees[0]!.branch
+    const item = findLocalWorkItem(cwd, info.issue)
+    const locked = primary && classifyBranch(primary).role === 'milestone' ? primary : undefined
+    if (!locked && !item) fail('WORK_ITEM_REQUIRED: #' + info.issue)
+    if (!locked && !delivery.start && !v.base) fail('NO_ACTIVE_MILESTONE: 指定 --base')
+    if ((locked && !delivery.start && locked !== delivery.target) ||
+        (item && 'milestone/' + item.milestone.toLowerCase() !== delivery.target))
+      fail('WRONG_BASE_BRANCH: 核对工作项与切片目标')
+  }
+  const milestone = delivery?.target ?? branch
+  const base = lockedBase(branch, milestone)
+  if (v.base !== undefined && v.base !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
+  const baseRef = delivery?.ref ?? (refCommit(cwd, originTargetRef(base)) ? originTargetRef(base) : base)
+  const baseTip = refCommit(cwd, baseRef)
   const head = git('rev-parse', 'HEAD')
+
+  async function verifyWriteTarget() {
+    if (delivery) {
+      const actual = resolveDeliveryTarget(cwd, branch, base)
+      if (actual.start !== delivery.start || actual.ref !== baseRef) fail('BASE_DRIFT: 切片绑定已变化')
+    }
+    const remote = await runGitRemote(['ls-remote', '--exit-code', '--heads', 'origin', 'refs/heads/' + base], QUERY_TIMEOUT_MS, signal)
+      .catch(err => { throw isProcessFailure(err) ? err.error : err })
+    if (remote.split(/\s+/)[0] !== baseTip || refCommit(cwd, baseRef) !== baseTip)
+      fail('BASE_DRIFT: git fetch origin，核对 ' + base + ' 后重试')
+    if (delivery?.start && baseTip && !isAncestor(cwd, baseTip, head))
+      fail('BASE_DRIFT: 切片未包含最新 ' + base + '，请核对并 rebase 后重试')
+    if (git('branch', '--show-current') !== branch || git('rev-parse', 'HEAD') !== head)
+      fail('HEAD_MOVED: 核对当前切片后重试')
+  }
+
   if (verb === 'push') {
-    const ctx = collectFlowContext({ base: classifyBranch(branch).role === 'slice' ? baseRef : undefined })
+    const ctx = collectFlowContext(info.role === 'slice' ? { base } : {})
     if (!ctx.commitAllowed) fail(ctx.reasons.join(' ') + ': ' + ctx.actionCmd)
     if (ctx.role === 'milestone' && !v['allow-milestone']) fail('PUSH_BLOCKED: pnpm flow')
     if (git('status', '--porcelain', '-uall').length) fail('DIRTY_WORKTREE: git status')
@@ -205,12 +143,15 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
         fail('REMOTE_DIVERGED: git fetch origin')
       }
     }
-    const checkArgs = ['run', 'check:fast', '--base', baseRef]
+    const checkArgs = ['run', 'check:fast', '--base', base]
     if (!dry) {
+      await verifyWriteTarget()
       if (!v['skip-check']) {
         const [cmd, cmdArgs] = pnpmCommand(checkArgs)
         const checkRes = await runProcess(cmd, cmdArgs, { stdin: 'ignore', stdout: 'stderr', stderr: 'inherit', signal })
         if (checkRes.outcome !== 'succeeded') throw processError('check:fast', checkRes)
+        await verifyWriteTarget()
+        if (git('status', '--porcelain', '-uall').length) fail('DIRTY_WORKTREE: git status')
       }
       try {
         await runGitRemote(['push', '-u', 'origin', 'HEAD'], WRITE_TIMEOUT_MS, signal)
@@ -257,6 +198,7 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
     })
     if (v.exec && !dry) {
       try {
+        await verifyWriteTarget()
         payload.url = await runGhCmd([
           'pr', 'create', '--head', branch, '--base', base, '--title', payload.title!,
           '--body', payload.body, ...(v.draft ? ['--draft'] : []),
@@ -305,6 +247,7 @@ async function main(completed: string[], failures: string[], signal: AbortSignal
     }
     if (sub === 'status') return result
     if (sub === 'merge') {
+      if (v.exec && !dry) await verifyWriteTarget()
       if (result.canVerifyLocally) return v.exec && !dry ? mergeVerifiedPr(result, expected, signal) : result
       if (!result.ready) fail(result.blockers.join(', ') + '：pnpm delivery pr status')
       if (v.exec && !dry) {

@@ -18,6 +18,7 @@ const itemStyle =
 
 interface MinimalBranchControl {
   readonly bindOnly?: boolean | undefined;
+  readonly canIsolate?: boolean | undefined;
   readonly projectGit: ProjectGitState;
   readonly branches: readonly BranchItem[];
   readonly isolateInWorktree: boolean;
@@ -140,13 +141,14 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
         {useUnifiedGitControl ? (
           <ComposerBranchControl
             bindOnly={branchControl.bindOnly}
+            canIsolate={branchControl.canIsolate}
             project={project}
             projectGit={branchControl.projectGit}
             slots={slots}
             selectedSlotId={selectedSlotId}
             isolateInWorktree={branchControl.isolateInWorktree}
             isolateBaseBranch={branchControl.isolateBaseBranch}
-            locked={branchControl.locked}
+            locked={branchControl.locked && !branchControl.canIsolate}
             disabled={contextDisabled || sending || project.status !== "active"}
             branches={branchControl.branches}
             loading={branchControl.loading}

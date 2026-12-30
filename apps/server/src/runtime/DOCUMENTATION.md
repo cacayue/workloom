@@ -16,6 +16,12 @@ Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores
 
 launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
 
+## 原对话按需隔离
+
+已在项目主目录的空闲对话，从原工作目录菜单进入「隔离工作树」并选择起点分支，或直接选该项目已登记的工作树。打开起点列表或取消不会建树。只有显式选择才调用 `PATCH /api/threads/{threadId}/binding`，正文、普通续发和恢复读回都不创建工作树。Host 先核线程权限、待处理输入、活动运行、委派和后台任务；核验目标后才提交绑定。同一对话已有有效绑定时复用，显式指定其他槽位时拒绝。失败不提交输入；客户端保留草稿，若结果未读到，重读线程和槽位，不以读失败触发创建。
+
+HTTP 请求例：`{"projectId":"P","worktreeId":null,"isolateWorktree":{}}`。新建复用 #775 项目基线与 origin 偏好；提供 `isolateWorktree.baseBranch` 可明确指定起点分支。指定非空 `worktreeId` 则只绑定已登记的目标，不接受同时指定起点。此请求不改变执行权限，也不改变委派从父检出 HEAD 起树的语义。旧 Run 仍记录旧目录；后续 Run 按新绑定执行。旧原生会话与新目录不符时，Host 从已持久化历史恢复上下文，不把旧目录的连接用作新目录执行器。
+
 ## 命令受理与恢复
 
 从[首发](launch-thread.ts)或[续发](send-message.ts)追到[受理事务](../persistence/runtime/runtime-store.ts)。先以 scope 和 commandId 找回执，原载荷一致才算重放；同键异载荷冲突。新请求校验模型、权限、绑定与待办，通过后写输入和回执。空闲可同时建 Run；积压时先入队，插话可指向现有 Run。提交后才派发。

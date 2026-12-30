@@ -369,6 +369,8 @@ export interface WorkspaceStore {
   readonly registerSlot: (input: Omit<WorktreeSlot, "id">, discoveredId?: string) => WorktreeSlot;
   readonly resolveBinding: (binding: ThreadBinding) => WorkspaceBinding;
   readonly readBinding: (threadId: ThreadId, purpose?: "send") => WorkspaceBinding;
+  readonly assertIsolationIdle: (threadId: ThreadId, projectId: ProjectId) => void;
+  readonly bindIsolation: (threadId: ThreadId, projectId: ProjectId, slotId: string, at: IsoDateTime) => ThreadSummary;
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
   readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;

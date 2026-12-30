@@ -1,6 +1,8 @@
 import { readStdin } from './lib/inputs.mts'
 import { createSignalAbortController } from './lib/process.mts'
-import { gitAt, readJson, worktrees } from './lib/repo.mts'
+import { parseArgs } from 'node:util'
+import { cliOptions, gitAt, readJson } from './lib/repo.mts'
+import { MILESTONE_BRANCH_RE, resolveDeliveryTarget } from './lib/delivery-target.mts'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { basename, posix, resolve, sep } from 'node:path'
 
@@ -19,7 +21,7 @@ const FULL_TYPECHECK_FILES = new Set([
 
 export const SLICE_TYPES = ['feat', 'fix', 'docs', 'refactor', 'chore', 'test']
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-export const MILESTONE_BRANCH_RE = /^milestone\/(m\d+(?:\.\d+)?)$/
+export { MILESTONE_BRANCH_RE } from './lib/delivery-target.mts'
 export const SLICE_BRANCH_RE = new RegExp(
   '^(' + SLICE_TYPES.join('|') + ')/issue-([1-9][0-9]*)-(' + SLUG_RE.source.slice(1, -1) + ')$',
 )
@@ -154,13 +156,12 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false, ba
   cwd = root
   const branch = git('branch', '--show-current').trimEnd() || null
   const branchInfo = classifyBranch(branch)
-  let target = base
-  if (!stagedOnly && !target && branchInfo.role === 'slice') {
-    const main = worktrees(cwd)[0]?.branch
-    target = main?.startsWith('milestone/') ? main : undefined
-    if (!target) throw Error('无法确定切片目标里程碑，请指定 --base')
-  }
-  const baseline = !stagedOnly && target ? git('merge-base', '--', target, 'HEAD').trim() : null
+  const delivery = !stagedOnly && branchInfo.role === 'slice'
+    ? resolveDeliveryTarget(cwd, branch, base)
+    : undefined
+  const target = delivery?.target ?? base
+  const ref = delivery?.ref ?? target
+  const baseline = !stagedOnly && ref ? git('merge-base', '--', ref, 'HEAD').trim() : null
   const local = stagedOnly
     ? parseGitRecords(git('diff', '--cached', '--name-status', '-z').split('\0'), true)
     : parseGitRecords(git('status', '--porcelain=v1', '-z', '-uall').split('\0'), false)
@@ -250,6 +251,7 @@ function formatFlowSummary(ctx: ReturnType<typeof collectFlowContext>) {
     'branch_valid: ' + (ctx.branchValid ? 'ok' : 'invalid'),
     'issue: ' + (ctx.issue ? '#' + ctx.issue : 'none'),
     'track: ' + ctx.track,
+    'target: ' + (ctx.target ?? 'none'),
     'scope: ' + (ctx.directPackages.map(p => p.name).join(',') || 'none'),
     'flags: ' + (ctx.flags.join(',') || 'none'),
     'verify: ' + ctx.verifyCmd,
@@ -260,14 +262,20 @@ function formatFlowSummary(ctx: ReturnType<typeof collectFlowContext>) {
 }
 
 async function runCli(args: string[], signal: AbortSignal) {
+  if (!args.some(arg => arg.startsWith('--guard-')) && args.some(arg => arg === '--base' || arg.startsWith('--base='))) {
+    const { values } = parseArgs({ args, options: cliOptions(['base'], ['json']) })
+    const ctx = collectFlowContext({ base: values.base })
+    console.log(values.json ? JSON.stringify(ctx) : formatFlowSummary(ctx))
+    return
+  }
   const [mode, arg, ...rest] = args
   if (mode === '-h' || mode === '--help') {
-    console.error('用法：pnpm flow [--json]')
+    console.error('用法：pnpm flow [--json] [--base <ref>]')
     return
   }
   const known = mode === undefined || ['--json', '--guard-push', '--guard-msg', '--guard-commit'].includes(mode)
   if (!known || rest.length || (mode !== '--guard-msg' && arg !== undefined) || (mode === '--guard-msg' && !arg)) {
-    console.error('用法：pnpm flow [--json]')
+    console.error('用法：pnpm flow [--json] [--base <ref>]')
     process.exitCode = 2
     return
   }

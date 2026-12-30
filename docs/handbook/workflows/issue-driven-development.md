@@ -2,7 +2,11 @@
 
 ## 接入任务
 
-按 [ADR 0021](../../decisions/0021-arch-driven-local-pm.md) 从本地工作项接手，GitHub 仅镜像。pnpm pm:status 查重，pnpm flow 判轨。只讨论、建单或跑已有检查就停在所求结果，缺项不自动授权补建。
+按 [ADR 0021](../../decisions/0021-arch-driven-local-pm.md) 从本地工作项接手，GitHub 仅镜像。pnpm pm:status 查重，pnpm flow 判轨。按用户要求的结果确定开工范围：
+
+- 分析、讨论、草案或只跑已有检查：沿用当前上下文，不自动建单或建树。仅要求建单则止于建单。
+- 明确要求计划入库或实施：先按目标与验收范围复用唯一匹配的本地工作项；无匹配且归属明确时直接补建。计划入库止于规划文档、工作项和索引，不自动进入开发。仅实施不推定远端写入权。
+- 已授权的 M1.x 切片交付：连续完成必要的建单、同步取号、准备工作树和交付，不逐步询问。重试先读回已有工作项、ref 和工作树；多匹配或归属冲突只问有分歧的一项。根规则单列的授权仍须单独取得。
 
 | 轨道 | 范围 | 提交后缀 |
 |---|---|---|
@@ -17,9 +21,15 @@ Track B 含计划、文档和配置。先复用匹配合同；无则获授权建
 
 ## 选择 worktree
 
-主仓留 milestone/<id>。核工作项、仓库、基线、分支、HEAD、归属与差量，复用已分配树。宿主管理禁另建未绑定 checkout。仓内路径须已忽略，不改忽略规则。
+不为开工切换主仓或腾出里程碑工作树。核工作项、仓库、基线、分支、HEAD、归属与差量，复用已分配树。宿主管理禁另建未绑定 checkout。仓内路径须已忽略，不改忽略规则。
 
 GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pnpm delivery start --issue <N> --slug <slug> --json；类型不明传 --type，多匹配先解冲突。T3 用绑定树或原生 handoff 与 PR；Claude 用 EnterWorktree；CLI 复用 existingWorktree，新建 start --exec，无原生 PR 用 pr --exec。Workloom Host 能绑定才消费 branch/base/head，否则 CLI。
+
+开工复用切片已绑定的目标；未绑定时沿用主仓检出的里程碑，否则只能自动选择唯一的 `origin/milestone/*`，多个目标用 `--base milestone/<id>` 明确指定。开工获取远端目标并固定起点，即使该里程碑已在另一树检出也不更新其本地分支。本地里程碑含远端未收录的提交时，先决定是否把这些提交纳入目标。已登记的树若有未提交改动，正式开工会停下供核对；如安装失败，回到回执所列的树运行 `pnpm run worktree:setup`，不另建一棵。
+
+`start --dry-run` 只读本地引用；不带 `--exec` 的正式开工会保存切片绑定，返回 `base`（交付目标）、`start`（固定起点）和 `head`（已有切片的当前提交，新切片则为起点）。`flow`、`push` 和 `pr` 复用该目标；显式参数与绑定冲突时停止。交付写入前若远端目标或本地 HEAD 变化，先获取并核对目标，再按需同步切片；目标已改写、不再包含起点时，先人工核对归属。里程碑自身仍以 `dev` 为交付目标。
+
+已在 Workloom 开始分析的项目对话，可以在空闲时用 Composer 原工作目录菜单进入「隔离工作树」。列表标出项目默认基线，可选其他起点；选定分支才建树。也可以选已登记的工作树。等新分支和路径读回后再发送实施输入；绑定失败时保留当前草稿。若绑定已成功但槽位列表暂时不可读，只重读，不再新建。这个入口用于原对话的独立执行目录；正式 Issue 切片的目标与分支仍由 `delivery start` 管理。
 
 并行只派文件零交集且 blockedBy: None 的独立项，优先宿主 worktree，纯 CLI 用主仓 .worktrees/，从当前里程碑起，治理热修按合同。子树不套建、不占主仓 dev 端口。
 
@@ -52,7 +62,7 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 
 ### 按 PR 目标选择质量门禁
 
-- 主工作树不在里程碑分支时，切片的 `delivery push` 和 `delivery pr create/status/watch/merge` 必须传 `--base milestone/<id>`。目标须匹配切片 Issue 绑定的本地工作项；比较差量使用 `origin/milestone/<id>`。主工作树已在里程碑分支时，仍锁定该里程碑，不能通过参数改目标。
+- 已绑定的切片沿用固定目标。未绑定且主工作树不在里程碑分支时，切片的 `delivery push` 和 `delivery pr create/status/watch/merge` 必须传 `--base milestone/<id>`。目标须匹配切片 Issue 绑定的本地工作项；比较差量使用 `origin/milestone/<id>`。未绑定且主工作树已在里程碑分支时，仍锁定该里程碑，不能通过参数改目标。
 - 同仓切片回里程碑一律采用本地合并树验证。远端没有检查或旧 Check 已通过时，`pr status` 和 `pr watch` 报 `LOCAL_VERIFY_REQUIRED`，不等待本地验证。草稿、冲突、待审及失败、未知检查仍阻断。旧 Check 失败时先单独处置。
 - 获权后运行 `pnpm delivery pr merge --exec`。本地模式要求 Linux、Bubblewrap、Git 2.38+、Node 24 和 pnpm。脚本在临时工作树冻结安装并运行 `pnpm run verify`，不向候选传递宿主凭据。无 `--exec` 或带 `--dry-run` 只读。
 - 写入前重读条件和两端提交，锁定来源。合入后读回父提交与树。目标可能在写入期间移动；如读回不符，报告已合入的提交并停止，不重试或回滚。
