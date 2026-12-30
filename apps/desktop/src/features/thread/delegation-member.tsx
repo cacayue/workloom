@@ -185,6 +185,12 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   const adoption = result?.adoption ?? task.adoption;
   const disposition = result?.resultDisposition ?? task.resultDisposition;
   const activeId = snapshot.thread.activeRun?.runId;
+  const boundToActiveRun = Boolean(
+    activeId &&
+    snapshot.thread.id === task.childThreadId &&
+    task.boundRunId === activeId &&
+    isDelegationActive(task.status),
+  );
   const runningTask = activeId && (member?.tasks.find(item => item.boundRunId === activeId && isDelegationActive(item.status))
     ?? (task.boundRunId === activeId ? task : undefined));
   const runningId = runningTask && ("id" in runningTask ? runningTask.id : runningTask.delegationId);
@@ -331,7 +337,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       </details>
     </section>}
     <div hidden={inspecting} className="space-y-4">
-      {historical ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
+      {historical && !boundToActiveRun ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
         <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
           isStopping={() => false} pendingMessage={undefined}
           onOpenReview={targetRunId => { setInspectRunId(targetRunId); setDiff(undefined); setInspecting(true); }}
