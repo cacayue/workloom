@@ -1,3 +1,4 @@
+import { filterActivePendingRequests } from "./decision-receipt-lifecycle";
 import { runningRunId } from "@/features/thread/run-activity";
 import { useConversationEntries } from "./message-entry";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
@@ -653,6 +654,5 @@ export function currentRequests({ snapshot, live }: ReturnType<typeof useThreadS
   // HTTP requests block sending until the first live snapshot; explicit null retires them.
   const requests = live === undefined ? snapshot?.pendingRequests ?? []
     : live && live.runId === thread?.activeRun?.runId ? live.pendingRequests : [];
-  return requests.filter(request => !snapshot?.requestReviews?.some(review =>
-    review.attemptId === request.attemptId && review.requestId === request.id));
+  return filterActivePendingRequests(requests, snapshot?.requestReviews, snapshot?.requestDecisions);
 }

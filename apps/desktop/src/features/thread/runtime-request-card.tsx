@@ -8,6 +8,7 @@ import type {
   RespondRuntimeRequestBody,
   RuntimeRequestAnswer,
   RuntimeRequestDecisionOutcome,
+  RuntimeRequestDecisionRecord,
   RuntimeRequestReview,
 } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
@@ -113,6 +114,7 @@ export function RuntimeRequestCard({
   offline,
   sourceLabel,
   sourceKind = "main",
+  onResolved,
 }: {
   threadId: string;
   request: PendingRequest;
@@ -121,6 +123,7 @@ export function RuntimeRequestCard({
   offline?: boolean | undefined;
   sourceLabel?: string | undefined;
   sourceKind?: "main" | "member" | undefined;
+  onResolved?: ((decision: RuntimeRequestDecisionRecord) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -134,7 +137,10 @@ export function RuntimeRequestCard({
         disabled={disabled || unconfirmed}
         onRespond={async body => {
           try {
-            await threads.respondRequest(threadId, request.id, body);
+            const result = await threads.respondRequest(threadId, request.id, body);
+            if (result.status === "resolved" && result.decision) {
+              onResolved?.(result.decision);
+            }
             refresh(true);
           } catch (cause) {
             const failure = toThreadFailure("respondUnconfirmed", cause);
@@ -212,6 +218,7 @@ export function RuntimeRequestView({
       await onRespond({ ...body, attemptId });
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
+    } finally {
       setBusy(false);
     }
   }

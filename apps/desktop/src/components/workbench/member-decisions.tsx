@@ -22,9 +22,16 @@ import { useTranslation } from "react-i18next";
 import { WifiOff } from "lucide-react";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
+import { DecisionReceiptHistory } from "@/features/thread/decision-receipt-history";
+import {
+  type DecisionReceiptItem,
+  decisionKey,
+  decisionPromptSummary,
+  isDurableDecisionOutcome,
+  requestIdentityKey,
+} from "@/features/thread/decision-receipt-lifecycle";
 import {
   type AnswerDrafts,
-  type DecisionReceiptDisplayOutcome,
   DecisionReceiptRow,
   RuntimeRequestView,
 } from "@/features/thread/runtime-request-card";
@@ -34,7 +41,7 @@ import { DelegationWorkbench, type DelegationWorkbenchProps } from "./delegation
 
 type Task = DelegationSummary;
 type Entry = { thread: string; request: PendingRequest; task?: Task };
-const identity = ({ thread, request }: Entry) => JSON.stringify([thread, request.attemptId, request.id]);
+const identity = ({ thread, request }: Entry) => requestIdentityKey(thread, request);
 const version = (entry: Entry) => JSON.stringify([identity(entry), entry.task?.id, entry.task?.boundRunId, entry.request]);
 type Outcome =
   | "checking" | "pending" | "gone" | "replaced" | "unverified"
@@ -46,7 +53,6 @@ const outcomeKey = {
   unknown: "decisionUnknown", allowed: "decisionAllowed", declined: "decisionDeclined",
   answered: "decisionAnswered", cancelled: "decisionCancelled",
 } as const;
-const DURABLE_OUTCOMES = new Set<Outcome>(["allowed", "declined", "cancelled", "answered"]);
 type Receipt = { entry: Entry; outcome: Outcome; decision?: RuntimeRequestDecisionRecord | undefined };
 
 export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderParent" | "requests" | "onRespond"> {
@@ -83,10 +89,6 @@ export function MemberDecisions(props: WorkspaceProps) {
     {props.state === "revoked" && props.retryAccess && <Button size="sm" onClick={props.retryAccess}>{t("decisionRetry")}</Button>}
   </output>;
   return <Workspace key={props.parentId} {...props} />;
-}
-
-function decisionKey(threadId: string, attemptId: string, requestId: string) {
-  return JSON.stringify([threadId, attemptId, requestId]);
 }
 
 function Workspace(props: WorkspaceProps) {
@@ -261,20 +263,25 @@ function Workspace(props: WorkspaceProps) {
     const visibleDurable = [...durableByIdentity.entries()].filter(([, item]) => matches(item.task));
     const activeRows = new Map(live.filter(visible).filter(entry => !durableFor(entry)).map(entry => [version(entry), entry]));
     for (const { entry, outcome } of receipts.values()) {
-      if (visible(entry) && !reviews.has(identity(entry)) && !durableFor(entry) && !DURABLE_OUTCOMES.has(outcome)) {
+      if (visible(entry) && !reviews.has(identity(entry)) && !durableFor(entry) && !isDurableDecisionOutcome(outcome)) {
         activeRows.set(version(entry), entry);
       }
     }
-    const readOnlyReceipts = new Map<string, { requestId: string; sourceLabel: string; sourceKind: "main" | "member"; outcome: DecisionReceiptDisplayOutcome; promptSummary?: string | undefined }>();
+    const reviewItems: DecisionReceiptItem[] = [];
     for (const [key, { review, task }] of reviews) {
       if (!matches(task)) continue;
-      readOnlyReceipts.set(key, {
-        requestId: review.requestId, sourceLabel: task ? name(task) : t("decisionSourceMain"),
-        sourceKind: task ? "member" : "main", outcome: review.state,
+      reviewItems.push({
+        key,
+        requestId: review.requestId,
+        sourceLabel: task ? name(task) : t("decisionSourceMain"),
+        sourceKind: task ? "member" : "main",
+        outcome: review.state,
       });
     }
+    const historyReceipts = new Map<string, DecisionReceiptItem>();
     for (const [idKey, { decision, task }] of visibleDurable) {
-      readOnlyReceipts.set(idKey, {
+      historyReceipts.set(idKey, {
+        key: idKey,
         requestId: decision.requestId,
         sourceLabel: task ? name(task) : t("decisionSourceMain"),
         sourceKind: task ? "member" : "main",
@@ -283,95 +290,107 @@ function Workspace(props: WorkspaceProps) {
       });
     }
     for (const { entry, outcome, decision } of receipts.values()) {
-      if (!visible(entry) || !DURABLE_OUTCOMES.has(outcome)) continue;
+      if (!visible(entry) || !isDurableDecisionOutcome(outcome)) continue;
       const idKey = entry.request.attemptId ? decisionKey(entry.thread, entry.request.attemptId, entry.request.id) : identity(entry);
-      if (readOnlyReceipts.has(idKey)) continue;
-      const promptSummary = decision?.promptSummary ?? (entry.request.kind === "approval" ? entry.request.prompt : entry.request.questions[0]?.prompt);
-      readOnlyReceipts.set(idKey, {
+      if (historyReceipts.has(idKey)) continue;
+      historyReceipts.set(idKey, {
+        key: idKey,
         requestId: entry.request.id,
         sourceLabel: entry.task ? name(entry.task) : t("decisionSourceMain"),
         sourceKind: entry.task ? "member" : "main",
-        outcome: outcome as RuntimeRequestDecisionOutcome,
-        promptSummary,
+        outcome,
+        promptSummary: decisionPromptSummary(entry.request, decision),
       });
     }
     const totalPending = activeRows.size;
-    if (!totalPending && !readOnlyReceipts.size && !isOffline) return null;
+    const showDock = totalPending > 0 || reviewItems.length > 0 || isOffline;
+    const historyItems = [...historyReceipts.values()];
+    if (!showDock && !historyItems.length) return null;
 
     const sortedActive = [...activeRows].sort(([, a], [, b]) => Number(pending.includes(b)) - Number(pending.includes(a)) || Number(!a.task) - Number(!b.task));
-    const receiptItems = [...readOnlyReceipts.entries()];
 
     return (
-      <section
-        tabIndex={-1}
-        aria-label={t("decisionInbox")}
-        data-pending-approval-dock={sortedActive.some(([key, entry]) => versions.has(key) && entry.request.kind === "approval") ? "" : undefined}
-        className={requestDockHeight + " relative z-10 mx-auto mb-2 w-full max-w-[792px] space-y-2 overflow-y-auto border-t border-hairline bg-surface px-2 pt-2 text-sm"}
-      >
-        {isOffline && (
-          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber/35 bg-amber-soft/35 px-3 py-1.5 text-xs text-amber">
-            <WifiOff className="size-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1">{t("decisionOffline")}</span>
-            <Button type="button" size="xs" variant="secondary" onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>
-              {t("decisionRetry")}
-            </Button>
-          </div>
-        )}
-        {totalPending > 1 && (
-          <p data-decision-header="" className="px-1 text-xs font-medium text-secondary">
-            {t("decisionPendingTotal", { count: totalPending })}
-          </p>
-        )}
-        {sortedActive.map(([key, entry]) => {
-          const { request, task } = entry;
-          const label = task ? name(task) : t("decisionSourceMain");
-          const sourceKind = task ? "member" : "main";
-          const outcome = receipts.get(key)?.outcome;
-          const gone = !versions.has(key);
-          const replacement = gone && live.some(item => item.thread === entry.thread && item.request.id === request.id);
-          const canRecheck = outcome === "unknown" || outcome === "unverified" || outcome === "pending";
-          const message = outcome ? t(outcomeKey[outcome])
-            : gone ? t(replacement ? "decisionReplaced" : "decisionGone")
-              : !writable(entry) && !isOffline ? t("decisionReadOnly") : undefined;
-          return (
-            <div key={key} data-group={task ? "member" : "parent"} data-recheck={canRecheck ? "" : undefined} tabIndex={-1} className="space-y-1">
-              <RuntimeRequestView
-                request={request}
-                source={label}
-                sourceKind={sourceKind}
-                offline={isOffline}
-                disabled={!!outcome || gone || (!isOffline && !writable(entry))}
-                saved={answers.get(key)}
-                onDraft={value => save(previous => new Map(previous).set(key, value))}
-                onRespond={body => submit(entry, body)}
-              />
-              {(message || canRecheck) && (
-                <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-secondary">
-                  {message && <output className={outcome === "unknown" || outcome === "unverified" ? "text-amber" : undefined}>{message}</output>}
-                  {canRecheck && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={isOffline || !respond}
-                      onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}
-                    >
-                      {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
-                    </Button>
+      <>
+        {showDock && (
+          <section
+            tabIndex={-1}
+            aria-label={t("decisionInbox")}
+            data-pending-approval-dock={sortedActive.some(([key, entry]) => versions.has(key) && entry.request.kind === "approval") ? "" : undefined}
+            className={requestDockHeight + " relative z-10 mx-auto mb-2 w-full max-w-[792px] space-y-2 overflow-y-auto border-t border-hairline bg-surface px-2 pt-2 text-sm"}
+          >
+            {isOffline && (
+              <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber/35 bg-amber-soft/35 px-3 py-1.5 text-xs text-amber">
+                <WifiOff className="size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1">{t("decisionOffline")}</span>
+                <Button type="button" size="xs" variant="secondary" onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>
+                  {t("decisionRetry")}
+                </Button>
+              </div>
+            )}
+            {totalPending > 1 && (
+              <p data-decision-header="" className="px-1 text-xs font-medium text-secondary">
+                {t("decisionPendingTotal", { count: totalPending })}
+              </p>
+            )}
+            {sortedActive.map(([key, entry]) => {
+              const { request, task } = entry;
+              const label = task ? name(task) : t("decisionSourceMain");
+              const sourceKind = task ? "member" : "main";
+              const outcome = receipts.get(key)?.outcome;
+              const gone = !versions.has(key);
+              const replacement = gone && live.some(item => item.thread === entry.thread && item.request.id === request.id);
+              const canRecheck = outcome === "unknown" || outcome === "unverified" || outcome === "pending";
+              const message = outcome ? t(outcomeKey[outcome])
+                : gone ? t(replacement ? "decisionReplaced" : "decisionGone")
+                  : !writable(entry) && !isOffline ? t("decisionReadOnly") : undefined;
+              return (
+                <div key={key} data-group={task ? "member" : "parent"} data-recheck={canRecheck ? "" : undefined} tabIndex={-1} className="space-y-1">
+                  <RuntimeRequestView
+                    request={request}
+                    source={label}
+                    sourceKind={sourceKind}
+                    offline={isOffline}
+                    disabled={!!outcome || gone || (!isOffline && !writable(entry))}
+                    saved={answers.get(key)}
+                    onDraft={value => save(previous => new Map(previous).set(key, value))}
+                    onRespond={body => submit(entry, body)}
+                  />
+                  {(message || canRecheck) && (
+                    <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-secondary">
+                      {message && <output className={outcome === "unknown" || outcome === "unverified" ? "text-amber" : undefined}>{message}</output>}
+                      {canRecheck && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          disabled={isOffline || !respond}
+                          onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}
+                        >
+                          {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-          );
-        })}
-        {receiptItems.length > 0 && (
-          <div aria-label={t("decisionReceiptsLabel")} className="space-y-1">
-            {receiptItems.map(([idKey, item]) => (
-              <DecisionReceiptRow key={idKey} {...item} />
-            ))}
-          </div>
+              );
+            })}
+            {reviewItems.length > 0 && (
+              <div className="space-y-1">
+                {reviewItems.map(item => (
+                  <DecisionReceiptRow
+                    key={item.key}
+                    requestId={item.requestId}
+                    sourceLabel={item.sourceLabel}
+                    sourceKind={item.sourceKind}
+                    outcome={item.outcome}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
         )}
-      </section>
+        <DecisionReceiptHistory items={historyItems} />
+      </>
     );
   }
 
@@ -430,12 +449,39 @@ function Workspace(props: WorkspaceProps) {
             ...(item.kind === "html" || item.kind === "report" ? { staticPreview: true } : {}),
           });
         };
+        const taskHistoryMap = new Map<string, DecisionReceiptItem>();
+        for (const decision of task.requestDecisions ?? []) {
+          const idKey = decisionKey(task.childThreadId, decision.attemptId, decision.requestId);
+          taskHistoryMap.set(idKey, {
+            key: idKey,
+            requestId: decision.requestId,
+            sourceLabel: name(task),
+            sourceKind: "member",
+            outcome: decision.outcome,
+            promptSummary: decision.promptSummary,
+          });
+        }
+        for (const { entry, outcome, decision } of receipts.values()) {
+          if (entry.task?.id !== task.id || !isDurableDecisionOutcome(outcome)) continue;
+          const idKey = entry.request.attemptId ? decisionKey(entry.thread, entry.request.attemptId, entry.request.id) : identity(entry);
+          if (taskHistoryMap.has(idKey)) continue;
+          taskHistoryMap.set(idKey, {
+            key: idKey,
+            requestId: entry.request.id,
+            sourceLabel: name(task),
+            sourceKind: "member",
+            outcome,
+            promptSummary: decisionPromptSummary(entry.request, decision),
+          });
+        }
+        const taskHistoryItems = [...taskHistoryMap.values()];
         return <div className="space-y-2">
           <p>{task.taskSummary}</p>
           <details><summary className="cursor-pointer">{t("decisionRuns")}</summary>
             {[...new Set(ordered.filter(other => other.childThreadId === task.childThreadId).map(other => other.boundRunId))]
               .map(run => run && <p key={run}>{run}</p>)}
           </details>
+          <DecisionReceiptHistory items={taskHistoryItems} />
           {(artifacts.length > 0 || prLinks.length > 0) && (
             <div className="space-y-2">
               <ArtifactCardGrid items={artifacts} onOpen={openArtifact} />

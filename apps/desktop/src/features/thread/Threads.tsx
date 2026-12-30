@@ -13,7 +13,7 @@ import { useContext, useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { apiQuery } from "@/api/orpc-client";
 import type { JSONContent } from "@tiptap/core";
-import type { ModelSelection, Project, RuntimeMode, ServerProvider } from "@workloom/contracts";
+import type { ModelSelection, Project, RuntimeMode, RuntimeRequestDecisionRecord, ServerProvider } from "@workloom/contracts";
 import { DelegationContext } from "./delegation-context";
 import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
@@ -21,6 +21,13 @@ import { Button } from "@/components/ui/button";
 import { TranscriptReader } from "./transcript-reader";
 import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
+import { DecisionReceiptHistory } from "./decision-receipt-history";
+import {
+  type DecisionReceiptItem,
+  decisionKey,
+  filterActivePendingRequests,
+  mergeDecisionRecords,
+} from "./decision-receipt-lifecycle";
 import { DecisionReceiptRow, RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
 import { DraftSaveWarning, LeaveRecovery, OtherDrafts } from "./recovery-exit";
@@ -176,8 +183,25 @@ export function Conversation(props: Parameters<typeof useConversationController>
       <InspectionAction target={{ by: "command", id: commandId }} />
     </div></Banner>
   </> : message;
+  const [localDecisions, setLocalDecisions] = useState<{ threadId: string; items: Map<string, RuntimeRequestDecisionRecord> } | null>(null);
+  const currentLocalDecisions = id && localDecisions?.threadId === id ? localDecisions.items : undefined;
+  const mergedDecisions = id && (snapshot?.requestDecisions?.length || currentLocalDecisions?.size)
+    ? mergeDecisionRecords(id, snapshot?.requestDecisions, currentLocalDecisions)
+    : undefined;
+  const activeRequests = id ? filterActivePendingRequests(requests, snapshot?.requestReviews, mergedDecisions) : requests;
+  const historyItems: DecisionReceiptItem[] = id && mergedDecisions?.length
+    ? mergedDecisions.map(decision => ({
+      key: decisionKey(id, decision.attemptId, decision.requestId),
+      requestId: decision.requestId,
+      sourceLabel: t("decisionSourceMain"),
+      sourceKind: "main",
+      outcome: decision.outcome,
+      promptSummary: decision.promptSummary,
+    }))
+    : [];
   const offline = !!props.model.hostOffline;
   const denied = isAccessDenied(error?.cause) || isThreadNotFound(error?.cause);
+  const requestOffline = offline || (!!error && !denied);
   const banners = (error || projectsFailed || offline) ? (
     <>
       {denied ? <ConversationReadFeedback state={{ kind: "revoked" }} />
@@ -194,7 +218,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t, delegation?.items ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
-              busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
+              busy={!!pending || stopping || cooldown || !!activeRequests.length} editingInputId={edit?.inputId}
               heldRun={activeRun?.status === "queued"}
               onResumeQueue={(!activeRun || (activeRun.status === "queued" && thread.queuePauseReason === "user_stop")) && !isSettled ? queue.continueThread : undefined}
               onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
@@ -220,8 +244,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
         message: t(queued ? "inputReviewQueued" : "inputReviewReceived"),
         onReturn: () => settleReviewedCommand(id, target.id),
       };
-    }} requests={requests} threadId={id ?? localDraft?.reservedThreadId}
-      revision={JSON.stringify([snapshot?.throughSeq, live?.phase, requests.length, !!error])}>
+    }} requests={activeRequests} threadId={id ?? localDraft?.reservedThreadId}
+      revision={JSON.stringify([snapshot?.throughSeq, live?.phase, activeRequests.length, !!error])}>
     <MemberNotices value={noticesView.scope}>
     <ConversationMotion navigationKey={navigationKey} promoted={!!props.promoted}>
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
@@ -253,7 +277,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             <TranscriptReader
               outputScope={props.model.active && !denied && !offline && targetCwdReady && !thread?.archivedAt && !thread?.readOnly
                 ? JSON.stringify([id, binding?.projectId, binding?.worktreeId, targetCwd, snapshot?.bindings]) : undefined}
-              stopRun={activeRun?.status === "running" && !stopping && !requests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
+              stopRun={activeRun?.status === "running" && !stopping && !activeRequests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
             onQuote={text => {
               const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
               const doc = composer.chipDoc;
@@ -268,45 +292,40 @@ export function Conversation(props: Parameters<typeof useConversationController>
         composerLead={
           <>
             {delegation?.dock}
-            {!delegation?.managesDecisions && (requests.length > 0 || !!snapshot?.requestReviews?.length || (snapshot?.requestDecisions?.length ?? 0) > 0) && (
-              <RuntimeRequestDock pendingApproval={requests.some(request => request.kind === "approval")}>
+            {!delegation?.managesDecisions && (activeRequests.length > 0 || !!snapshot?.requestReviews?.length) && (
+              <RuntimeRequestDock pendingApproval={activeRequests.some(request => request.kind === "approval")}>
                 {snapshot?.requestReviews?.map(review => (
-                  <DecisionReceiptRow key={JSON.stringify([review.attemptId, review.requestId])}
+                  <DecisionReceiptRow key={id ? decisionKey(id, review.attemptId, review.requestId) : JSON.stringify([review.attemptId, review.requestId])}
                     requestId={review.requestId} sourceLabel={t("decisionSourceMain")} outcome={review.state} />
                 ))}
-                {requests.length > 1 && (
+                {activeRequests.length > 1 && (
                   <p className="px-1 text-xs font-medium text-secondary">
-                    {t("decisionPendingTotal", { count: requests.length })}
+                    {t("decisionPendingTotal", { count: activeRequests.length })}
                   </p>
                 )}
-                {id && requests.map(request => (
+                {id && activeRequests.map(request => (
                   <RuntimeRequestCard
                     key={JSON.stringify([id, request.attemptId, request.id])}
                     threadId={id}
                     request={request}
                     sourceLabel={t("decisionSourceMain")}
                     sourceKind="main"
-                    offline={offline}
+                    offline={requestOffline}
                     disabled={!requestsReady}
                     refresh={refresh}
+                    onResolved={decision => {
+                      const key = decisionKey(id, decision.attemptId, decision.requestId);
+                      setLocalDecisions(prev => {
+                        const next = prev?.threadId === id ? new Map(prev.items) : new Map<string, RuntimeRequestDecisionRecord>();
+                        next.set(key, decision);
+                        return { threadId: id, items: next };
+                      });
+                    }}
                   />
                 ))}
-                {(snapshot?.requestDecisions?.length ?? 0) > 0 && (
-                  <div aria-label={t("decisionReceiptsLabel")} className="space-y-1">
-                    {snapshot?.requestDecisions?.map(decision => (
-                      <DecisionReceiptRow
-                        key={JSON.stringify([decision.attemptId, decision.requestId])}
-                        requestId={decision.requestId}
-                        sourceLabel={t("decisionSourceMain")}
-                        sourceKind="main"
-                        outcome={decision.outcome}
-                        promptSummary={decision.promptSummary}
-                      />
-                    ))}
-                  </div>
-                )}
               </RuntimeRequestDock>
             )}
+            {!delegation?.managesDecisions && <DecisionReceiptHistory items={historyItems} />}
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
         }
