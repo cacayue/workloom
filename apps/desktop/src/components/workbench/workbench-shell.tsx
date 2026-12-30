@@ -354,14 +354,14 @@ export function WorkbenchShell() {
   function openFromSidebar(withProject: boolean) {
     if (drawerOpen) setSidebarOpen(false);
     if (!withProject) { openGeneral(); return; }
-    const { projectId, worktreeId } = binding;
-    openNewDraft(projectId === null ? generalBinding : { projectId, worktreeId });
+    const { projectId } = binding;
+    openNewDraft(projectId === null ? generalBinding : { projectId, worktreeId: null });
     focusActiveComposer();
   }
 
   function openForProject(projectId: string | null) {
     if (drawerOpen) setSidebarOpen(false);
-    openNewDraft(projectId ? { projectId, worktreeId: useDraftStore.getState().lastWorktreeByProject[projectId] ?? null } : generalBinding);
+    openNewDraft(projectId ? { projectId, worktreeId: null } : generalBinding);
     focusActiveComposer();
   }
 
