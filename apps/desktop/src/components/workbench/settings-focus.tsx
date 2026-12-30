@@ -320,7 +320,7 @@ export function SettingsFocus({
           </div>
         </header>
 
-        <div className="px-4 @[640px]/settings-shell:px-8">
+        <div className="isolate px-4 @[640px]/settings-shell:px-8">
           <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-[640px] space-y-7">
             {refreshIssue && <Banner tone="amber" role="alert">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
