@@ -197,7 +197,8 @@ function CheckedChip({ target, ...props }: ChipProps & { target: string }) {
   const query = useReference(target, props.value);
   const ref = query.isSuccess ? query.data : undefined;
   return <ThreadChip {...props} {...(ref && { target })} status={ref?.status ?? props.status}
-    label={ref && ref.status !== "unavailable" ? [ref.projectName ?? t("freeReference"), ref.title].join(" · ") : props.label} />;
+    projectName={ref && ref.status !== "unavailable" ? ref.projectName ?? t("freeReference") : undefined}
+    label={ref && ref.status !== "unavailable" ? ref.title : props.label} />;
 }
 
 function LivePreview({ target, value }: { target: string; value: string }) {
@@ -267,16 +268,21 @@ function PreviewContent({ preview }: { preview: ThreadReferenceResult }) {
   );
 }
 
-function ThreadChip({ label, value, status, meta, preview, target, remove }: ChipProps & {
+function ThreadChip({ label, value, status, meta, preview, target, projectName, remove }: ChipProps & {
   preview?: ThreadReferenceResult | undefined;
+  projectName?: string | undefined;
   target?: string;
 }) {
   const [open, setOpen] = useState(false);
   const draft = !preview && !target && status !== "unavailable";
   const { t } = useTranslation("workbench");
   const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
-  const { projectHint } = useContext(MarkdownLinks);
-  const hint = status !== "unavailable" ? projectHint?.(value) : undefined;
+  const { projectHint, composerSource } = useContext(MarkdownLinks);
+  const origin = status !== "unavailable" ? composerSource?.(value) : undefined;
+  // The portable clipboard label includes the project. Strip only an exact, known pair.
+  if (draft && origin?.name && label === origin.name + " · " + origin.title) label = origin.title;
+  const hint = status !== "unavailable" ? [origin?.name ?? projectName, projectHint?.(value)].filter(Boolean).join(" · ") : undefined;
+  const showProject = hint && !origin?.sameProject;
   const title = status === "unavailable" ? t("referenceUnavailable") : source?.title ?? label;
   label = hint ? `${hint} · ${title}` : title;
   if (status === "archived") meta = t("referenceArchived");
@@ -296,18 +302,14 @@ function ThreadChip({ label, value, status, meta, preview, target, remove }: Chi
           remove();
         }}
         className={cn(
-          "inline-flex max-w-[260px] items-center gap-1 rounded px-1 py-px text-[13px]/5 font-medium select-none focus-visible:outline-2 focus-visible:outline-accent",
-          unavailable ? "bg-danger/10 text-danger line-through" : "bg-accent/10 text-accent",
+          "inline-flex min-w-0 max-w-[min(100%,20rem)] items-center gap-1 rounded-md border px-1.5 py-px text-[13px]/5 font-medium select-none focus-visible:outline-2 focus-visible:outline-accent",
+          unavailable ? "border-danger/30 bg-danger/10 text-danger line-through" : "border-hairline bg-hover text-primary",
         )}
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className={hint ? "min-w-0" : "contents"}>
-          {hint ? <span className="block whitespace-normal [overflow-wrap:anywhere]">
-            {hint} · <span className="inline-block max-w-full truncate align-bottom">{title}</span>
-          </span> : <span className="truncate">{title}</span>}
-          {draft && <span className="shrink-0 text-xs font-normal text-secondary">{!hint && "· "}{t("referenceCheckAtSend")}</span>}
-          {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">{!hint && "· "}{meta}</span>}
-        </span>
+        <span className="max-w-[16em] truncate">{title}</span>
+        {showProject && <span className="max-w-[35%] truncate border-l border-hairline pl-1 text-xs font-normal text-secondary">{hint}</span>}
+        {archived && <span className="shrink-0 text-xs font-normal text-secondary">{meta}</span>}
       </m.span>
   );
   return (
