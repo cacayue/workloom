@@ -15,7 +15,7 @@ import { RUNTIME_ERROR_CODES, executionTargetKey, THREAD_RUNTIME_MODE, type Queu
 import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
 import { slotsQuery, threads } from "./api";
-import { setLastRuntimeMode, setQueueEdit, saveBeforeSend, rememberModelOptions, editDraft, editDraftInput, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
+import { setLastRuntimeMode, setQueueEdit, saveBeforeSend, rememberModelOptions, editDraft, editDraftInput, emptyThreadInput, generalBinding, promoteDraft, rememberProject, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
 import { queuedDocument } from "./reference-clipboard";
 import { composerChips, extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
@@ -333,7 +333,7 @@ export function useConversationController({ model, actions, stream }: {
       editDraft(localDraft.id, { binding: next, ...(localDraft.binding.projectId !== projectId && {
         preferredCrewId: defaultCrew(settings, projectId),
       }) });
-      if (projectId) rememberWorktree(projectId, worktreeId);
+      if (projectId) rememberProject(projectId);
       return true;
     }
     if (requests.length || pending || runState || settling || error || !thread || !id || thread.readOnly || thread.archivedAt) return false;
@@ -345,7 +345,7 @@ export function useConversationController({ model, actions, stream }: {
     try {
       const updated = await threads.bind(id, isolation && projectId ? { projectId, worktreeId, isolateWorktree: isolation } : next);
       if (thread.projectId !== projectId) updateThreadInput(id, input => ({ ...input, preferredCrewId: null }));
-      if (updated.projectId) rememberWorktree(updated.projectId, updated.worktreeId);
+      if (updated.projectId) rememberProject(updated.projectId);
       onThreadChange(updated);
       if (isolation && updated.projectId) void client.invalidateQueries({ queryKey: slotsQuery(updated.projectId).queryKey });
       setBlockedSlot(old => old?.id === id ? undefined : old);
@@ -392,8 +392,7 @@ export function useConversationController({ model, actions, stream }: {
 
   async function selectProject(projectId: string | null) {
     if (projectId === null) { await bind(generalBinding); return; }
-    const worktreeId = useDraftStore.getState().lastWorktreeByProject[projectId] ?? null;
-    await bind({ projectId, worktreeId });
+    await bind({ projectId, worktreeId: null });
   }
 
   async function send(invert: boolean, submission?: ComposerSubmission) {
