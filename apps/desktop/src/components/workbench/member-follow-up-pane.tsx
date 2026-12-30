@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
 import { composerAction } from "@/features/thread/composer-action";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
+import type { TurnArtifactItem } from "@/features/thread/turn-reading-layout";
 import { memberReuseStatusMessage } from "@/features/thread/member-projection";
 import { chipReferences, queuedDocument } from "@/features/thread/reference-clipboard";
 import { CopyThreadReference } from "@/features/thread/thread-reference";
@@ -30,7 +31,7 @@ export function useMemberSubmissions() {
 export function MemberFollowUpPane({
   submissions,
   switchedSelection, onSelection,
-  evidence, headerSlot, offsets, onBack, returnFile, onSource, onReturnFile, onCancelMember, onQueueAction,
+  evidence, deliverableArtifacts, headerSlot, offsets, onBack, returnFile, onSource, onReturnFile, onCancelMember, onQueueAction,
   project,
   providers,
   results,
@@ -59,6 +60,7 @@ export function MemberFollowUpPane({
   onReturnFile: () => void;
   onBack: () => void;
   evidence: React.ReactNode;
+  deliverableArtifacts?: readonly TurnArtifactItem[] | undefined;
   selected: DelegationSummary;
   selectedMember?: DelegationMemberSummary | undefined;
   dock: React.ReactNode;
@@ -170,7 +172,12 @@ export function MemberFollowUpPane({
   }, [thread, selected.id, offsets, view?.status]);
 
   const [queueSlot, setQueueSlot] = useState<HTMLDivElement | null>(null);
+  const [composerOpenFor, setComposerOpenFor] = useState<string | null>(null);
+  const followUpTrigger = useRef<HTMLButtonElement>(null);
   const readOnly = historical || !onFollowUp || !canShowComposer;
+  const recipientName = selectedMember?.displayName ?? selected.title ?? selected.handle;
+  const mustShowComposer = Boolean(edit) || needsTargetReselection || invalidSwitchedSelection || awaitingResponse || Boolean(view?.status === "ready" && view.sendFailure);
+  const showComposer = composerOpenFor === thread || mustShowComposer;
   const queueTray = !historical && <div ref={setQueueSlot} />;
 
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
@@ -259,6 +266,7 @@ export function MemberFollowUpPane({
             <DelegationMember returnFile={returnFile} onSource={onSource} onReturnFile={onReturnFile}
               queueSlot={queueSlot} queueControls={queueControls} headerSlot={headerSlot} onCancelMember={onCancelMember}
               evidence={<>{evidence}{child && child.id === thread && <CopyThreadReference thread={child} projectName={project?.name} />}</>}
+              deliverableArtifacts={deliverableArtifacts}
               historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
               result={results[selected.id]} onResumeQueue={draftKey ? onResumeQueue : undefined} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
           </div>
@@ -277,8 +285,32 @@ export function MemberFollowUpPane({
         <p className="text-center text-sm text-muted">
           {!historical && selectedMember && !canShowComposer ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
           <Button size="sm" onClick={onBack}>{t("delegationBack")}</Button>
-        </p> :
-        <UnifiedComposer key={edit?.inputId ?? draftKey ?? thread}
+        </p> : !showComposer ?
+        <div className="mx-auto flex w-full max-w-[792px] items-center">
+          <Button ref={followUpTrigger} type="button" variant="outline" size="sm" data-member-follow-up-trigger=""
+            className="w-full justify-start text-secondary hover:text-primary"
+            onClick={() => {
+              setComposerOpenFor(thread);
+              requestAnimationFrame(() => {
+                scroll.current?.closest("[data-member-conversation]")?.querySelector<HTMLElement>("#member-message-input")?.focus();
+              });
+            }}>
+            <span className="truncate">{draftText.trim().length > 0 ? t("memberFollowUpContinue", { name: recipientName }) : t("memberFollowUpTrigger", { name: recipientName })}</span>
+          </Button>
+        </div> :
+        <div className="space-y-1.5">
+          {!mustShowComposer && (
+            <div className="mx-auto flex w-full max-w-[792px] justify-end">
+              <Button type="button" variant="ghost" size="xs" data-member-follow-up-collapse=""
+                onClick={() => {
+                  setComposerOpenFor(null);
+                  requestAnimationFrame(() => followUpTrigger.current?.focus({ preventScroll: true }));
+                }}>
+                {t("memberFollowUpCollapse")}
+              </Button>
+            </div>
+          )}
+          <UnifiedComposer key={edit?.inputId ?? draftKey ?? thread}
           editor={{
             queueTray,
             inputId: "member-message-input",
@@ -312,7 +344,8 @@ export function MemberFollowUpPane({
             mode: permission, supported: modes, allowed: modes, permissionDisabled: locked || !!edit,
             onProject: () => {}, onSlot: () => {}, onMode: mode => setChoice({ id: selected.id, mode }),
           }}
-        />}
+        />
+        </div>}
     />
   );
 }

@@ -6,6 +6,7 @@ import { ReviewOutlet } from "@/lib/review-slots";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArtifactCardGrid, PlainPrLink } from "@/features/thread/artifact-card";
 import { buildDeliverableArtifacts, type DeliverableArtifactItem } from "@/features/thread/artifact-projection";
+import type { TurnArtifactItem } from "@/features/thread/turn-reading-layout";
 import { MemberTaskLink } from "./member-task-reading";
 import { requestDockHeight } from "@/features/thread/request-dock-height";
 import { isAccessDenied } from "@/api/member-access";
@@ -260,7 +261,6 @@ function Workspace(props: WorkspaceProps) {
       return selected ? same : !same;
     };
     const visible = (entry: Entry) => permitted(entry) && matches(entry.task);
-    const visibleDurable = [...durableByIdentity.entries()].filter(([, item]) => matches(item.task));
     const activeRows = new Map(live.filter(visible).filter(entry => !durableFor(entry)).map(entry => [version(entry), entry]));
     for (const { entry, outcome } of receipts.values()) {
       if (visible(entry) && !reviews.has(identity(entry)) && !durableFor(entry) && !isDurableDecisionOutcome(outcome)) {
@@ -278,128 +278,175 @@ function Workspace(props: WorkspaceProps) {
         outcome: review.state,
       });
     }
-    const historyReceipts = new Map<string, DecisionReceiptItem>();
-    for (const [idKey, { decision, task }] of visibleDurable) {
-      historyReceipts.set(idKey, {
-        key: idKey,
-        requestId: decision.requestId,
-        sourceLabel: task ? name(task) : t("decisionSourceMain"),
-        sourceKind: task ? "member" : "main",
-        outcome: decision.outcome,
-        promptSummary: decision.promptSummary,
-      });
-    }
-    for (const { entry, outcome, decision } of receipts.values()) {
-      if (!visible(entry) || !isDurableDecisionOutcome(outcome)) continue;
-      const idKey = entry.request.attemptId ? decisionKey(entry.thread, entry.request.attemptId, entry.request.id) : identity(entry);
-      if (historyReceipts.has(idKey)) continue;
-      historyReceipts.set(idKey, {
-        key: idKey,
-        requestId: entry.request.id,
-        sourceLabel: entry.task ? name(entry.task) : t("decisionSourceMain"),
-        sourceKind: entry.task ? "member" : "main",
-        outcome,
-        promptSummary: decisionPromptSummary(entry.request, decision),
-      });
-    }
     const totalPending = activeRows.size;
     const showDock = totalPending > 0 || reviewItems.length > 0 || isOffline;
-    const historyItems = [...historyReceipts.values()];
-    if (!showDock && !historyItems.length) return null;
+    if (!showDock) return null;
 
     const sortedActive = [...activeRows].sort(([, a], [, b]) => Number(pending.includes(b)) - Number(pending.includes(a)) || Number(!a.task) - Number(!b.task));
 
     return (
-      <>
-        {showDock && (
-          <section
-            tabIndex={-1}
-            aria-label={t("decisionInbox")}
-            data-pending-approval-dock={sortedActive.some(([key, entry]) => versions.has(key) && entry.request.kind === "approval") ? "" : undefined}
-            className={requestDockHeight + " relative z-10 mx-auto mb-2 w-full max-w-[792px] space-y-2 overflow-y-auto border-t border-hairline bg-surface px-2 pt-2 text-sm"}
-          >
-            {isOffline && (
-              <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber/35 bg-amber-soft/35 px-3 py-1.5 text-xs text-amber">
-                <WifiOff className="size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1">{t("decisionOffline")}</span>
-                <Button type="button" size="xs" variant="secondary" onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>
-                  {t("decisionRetry")}
-                </Button>
-              </div>
-            )}
-            {totalPending > 1 && (
-              <p data-decision-header="" className="px-1 text-xs font-medium text-secondary">
-                {t("decisionPendingTotal", { count: totalPending })}
-              </p>
-            )}
-            {sortedActive.map(([key, entry]) => {
-              const { request, task } = entry;
-              const label = task ? name(task) : t("decisionSourceMain");
-              const sourceKind = task ? "member" : "main";
-              const outcome = receipts.get(key)?.outcome;
-              const gone = !versions.has(key);
-              const replacement = gone && live.some(item => item.thread === entry.thread && item.request.id === request.id);
-              const canRecheck = outcome === "unknown" || outcome === "unverified" || outcome === "pending";
-              const message = outcome ? t(outcomeKey[outcome])
-                : gone ? t(replacement ? "decisionReplaced" : "decisionGone")
-                  : !writable(entry) && !isOffline ? t("decisionReadOnly") : undefined;
-              return (
-                <div key={key} data-group={task ? "member" : "parent"} data-recheck={canRecheck ? "" : undefined} tabIndex={-1} className="space-y-1">
-                  <RuntimeRequestView
-                    request={request}
-                    source={label}
-                    sourceKind={sourceKind}
-                    offline={isOffline}
-                    disabled={!!outcome || gone || (!isOffline && !writable(entry))}
-                    saved={answers.get(key)}
-                    onDraft={value => save(previous => new Map(previous).set(key, value))}
-                    onRespond={body => submit(entry, body)}
-                  />
-                  {(message || canRecheck) && (
-                    <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-secondary">
-                      {message && <output className={outcome === "unknown" || outcome === "unverified" ? "text-amber" : undefined}>{message}</output>}
-                      {canRecheck && (
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          disabled={isOffline || !respond}
-                          onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}
-                        >
-                          {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
-                        </Button>
-                      )}
-                    </div>
+      <section
+        tabIndex={-1}
+        aria-label={t("decisionInbox")}
+        data-pending-approval-dock={sortedActive.some(([key, entry]) => versions.has(key) && entry.request.kind === "approval") ? "" : undefined}
+        className={requestDockHeight + " relative z-10 mx-auto mb-2 w-full max-w-[792px] space-y-2 overflow-y-auto border-t border-hairline bg-surface px-2 pt-2 text-sm"}
+      >
+        {isOffline && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber/35 bg-amber-soft/35 px-3 py-1.5 text-xs text-amber">
+            <WifiOff className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">{t("decisionOffline")}</span>
+            <Button type="button" size="xs" variant="secondary" onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>
+              {t("decisionRetry")}
+            </Button>
+          </div>
+        )}
+        {totalPending > 1 && (
+          <p data-decision-header="" className="px-1 text-xs font-medium text-secondary">
+            {t("decisionPendingTotal", { count: totalPending })}
+          </p>
+        )}
+        {sortedActive.map(([key, entry]) => {
+          const { request, task } = entry;
+          const label = task ? name(task) : t("decisionSourceMain");
+          const sourceKind = task ? "member" : "main";
+          const outcome = receipts.get(key)?.outcome;
+          const gone = !versions.has(key);
+          const replacement = gone && live.some(item => item.thread === entry.thread && item.request.id === request.id);
+          const canRecheck = outcome === "unknown" || outcome === "unverified" || outcome === "pending";
+          const message = outcome ? t(outcomeKey[outcome])
+            : gone ? t(replacement ? "decisionReplaced" : "decisionGone")
+              : !writable(entry) && !isOffline ? t("decisionReadOnly") : undefined;
+          return (
+            <div key={key} data-group={task ? "member" : "parent"} data-recheck={canRecheck ? "" : undefined} tabIndex={-1} className="space-y-1">
+              <RuntimeRequestView
+                request={request}
+                source={label}
+                sourceKind={sourceKind}
+                offline={isOffline}
+                disabled={!!outcome || gone || (!isOffline && !writable(entry))}
+                saved={answers.get(key)}
+                onDraft={value => save(previous => new Map(previous).set(key, value))}
+                onRespond={body => submit(entry, body)}
+              />
+              {(message || canRecheck) && (
+                <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-secondary">
+                  {message && <output className={outcome === "unknown" || outcome === "unverified" ? "text-amber" : undefined}>{message}</output>}
+                  {canRecheck && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={isOffline || !respond}
+                      onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}
+                    >
+                      {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}
+                    </Button>
                   )}
                 </div>
-              );
-            })}
-            {reviewItems.length > 0 && (
-              <div className="space-y-1">
-                {reviewItems.map(item => (
-                  <DecisionReceiptRow
-                    key={item.key}
-                    requestId={item.requestId}
-                    sourceLabel={item.sourceLabel}
-                    sourceKind={item.sourceKind}
-                    outcome={item.outcome}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+              )}
+            </div>
+          );
+        })}
+        {reviewItems.length > 0 && (
+          <div className="space-y-1">
+            {reviewItems.map(item => (
+              <DecisionReceiptRow
+                key={item.key}
+                requestId={item.requestId}
+                sourceLabel={item.sourceLabel}
+                sourceKind={item.sourceKind}
+                outcome={item.outcome}
+              />
+            ))}
+          </div>
         )}
-        <DecisionReceiptHistory items={historyItems} />
-      </>
+      </section>
     );
   }
+
+  const allHistoryMap = new Map<string, DecisionReceiptItem>();
+  for (const [idKey, { decision, task }] of durableByIdentity) {
+    allHistoryMap.set(idKey, {
+      key: idKey,
+      requestId: decision.requestId,
+      sourceLabel: task ? name(task) : t("decisionSourceMain"),
+      sourceKind: task ? "member" : "main",
+      outcome: decision.outcome,
+      promptSummary: decision.promptSummary,
+    });
+  }
+  for (const { entry, outcome, decision } of receipts.values()) {
+    if (!permitted(entry) || !isDurableDecisionOutcome(outcome)) continue;
+    const idKey = entry.request.attemptId ? decisionKey(entry.thread, entry.request.attemptId, entry.request.id) : identity(entry);
+    if (allHistoryMap.has(idKey)) continue;
+    allHistoryMap.set(idKey, {
+      key: idKey,
+      requestId: entry.request.id,
+      sourceLabel: entry.task ? name(entry.task) : t("decisionSourceMain"),
+      sourceKind: entry.task ? "member" : "main",
+      outcome,
+      promptSummary: decisionPromptSummary(entry.request, decision),
+    });
+  }
+  const allHistoryItems = [...allHistoryMap.values()];
+
+  const openArtifactItem = (item: DeliverableArtifactItem, button: HTMLButtonElement) => {
+    if (item.status !== "ready") return;
+    if (item.isHistorical && !item.originRunId) return;
+    reviewOutlet?.rememberReportTrigger?.(item.sourceThreadId, button);
+    const panel = useRightPanelStore.getState().byThreadId[parentId];
+    const active = panel?.tabs.find(tab => tab.id === panel.activeTabId);
+    const expectedOriginTab = memberTabId(item.sourceThreadId, item.delegationId, item.isHistorical);
+    const originTabId = active?.kind === "member"
+      && active.childThreadId === item.sourceThreadId
+      && (item.isHistorical ? active.delegationId === item.delegationId : !active.delegationId)
+      ? active.id
+      : expectedOriginTab;
+    useRightPanelStore.getState().openFileTab(parentId, item.pathOrRef, undefined, item.sourceThreadId, {
+      title: `${item.sourceLabel} · ${item.title}`,
+      originTabId,
+      ...(item.originRunId ? { originRunId: item.originRunId } : {}),
+      ...(item.kind === "html" || item.kind === "report" ? { staticPreview: true } : {}),
+    });
+  };
+
+  const buildMemberArtifacts = (task: Task, sourceLabel: string) => {
+    const member = shell.members?.find(item => item.childThreadId === task.childThreadId);
+    const isHistorical = Boolean(member && member.latestDelegationId !== task.id);
+    const unauthorized = member?.reuse.reasonCode === "caller_not_authorized";
+    return buildDeliverableArtifacts({
+      task,
+      deliverables: shell.results?.[task.id]?.deliverables ?? [],
+      sourceLabel,
+      isHistorical,
+      unauthorized,
+    });
+  };
 
   const workbench: DelegationWorkbenchProps = {
     ...shell,
     tasks: ordered,
     requests,
+    historyControl: allHistoryItems.length ? {
+      count: allHistoryItems.length,
+      content: <DecisionReceiptHistory items={allHistoryItems} embedded />,
+    } : undefined,
     decisionSurface: {
       dock,
+      artifacts: (task, sourceLabel): readonly TurnArtifactItem[] => {
+        const { artifacts } = buildMemberArtifacts(task, sourceLabel);
+        return artifacts.map(item => {
+          const disabled = item.status !== "ready" || (item.isHistorical && !item.originRunId);
+          return {
+            id: item.sourceKey,
+            kind: item.kind === "report" || item.kind === "html" ? "report" : "file",
+            label: item.title,
+            meta: item.status === "ready" || !item.statusReasonKey ? undefined : t(item.statusReasonKey),
+            disabled,
+            onOpen: disabled ? undefined : (button) => openArtifactItem(item, button),
+          };
+        });
+      },
       state: task => {
         if (requests.some(item => item.task.childThreadId === task.childThreadId)) return t("decisionWaiting");
         const receipt = [...receipts.values()].reverse().find(item => item.entry.task?.id === task.id);
@@ -411,7 +458,6 @@ function Workspace(props: WorkspaceProps) {
         return task.status === "blocked" ? t("decisionReadOnly") : undefined;
       },
       detail: (task, inspect, sourceLabel) => {
-        const member = shell.members?.find(item => item.childThreadId === task.childThreadId);
         const peers = new Map<string, Task>();
         for (const other of ordered) {
           if (!other.resultReady || other.parentRunId !== task.parentRunId) continue;
@@ -421,34 +467,8 @@ function Workspace(props: WorkspaceProps) {
         }
         const peer = task.resultReady && peers.size === 1 && peers.values().next().value;
         const comparison = peer && shell.results?.[peer.id];
-        const isHistorical = Boolean(member && member.latestDelegationId !== task.id);
-        const unauthorized = member?.reuse.reasonCode === "caller_not_authorized";
-        const { artifacts, prLinks } = buildDeliverableArtifacts({
-          task,
-          deliverables: shell.results?.[task.id]?.deliverables ?? [],
-          sourceLabel,
-          isHistorical,
-          unauthorized,
-        });
-        const openArtifact = (item: DeliverableArtifactItem, button: HTMLButtonElement) => {
-          if (item.status !== "ready") return;
-          if (item.isHistorical && !item.originRunId) return;
-          reviewOutlet?.rememberReportTrigger?.(item.sourceThreadId, button);
-          const panel = useRightPanelStore.getState().byThreadId[parentId];
-          const active = panel?.tabs.find(tab => tab.id === panel.activeTabId);
-          const expectedOriginTab = memberTabId(item.sourceThreadId, item.delegationId, item.isHistorical);
-          const originTabId = active?.kind === "member"
-            && active.childThreadId === item.sourceThreadId
-            && (item.isHistorical ? active.delegationId === item.delegationId : !active.delegationId)
-            ? active.id
-            : expectedOriginTab;
-          useRightPanelStore.getState().openFileTab(parentId, item.pathOrRef, undefined, item.sourceThreadId, {
-            title: `${item.sourceLabel} · ${item.title}`,
-            originTabId,
-            ...(item.originRunId ? { originRunId: item.originRunId } : {}),
-            ...(item.kind === "html" || item.kind === "report" ? { staticPreview: true } : {}),
-          });
-        };
+        const { artifacts, prLinks } = buildMemberArtifacts(task, sourceLabel);
+        const openArtifact = openArtifactItem;
         const taskHistoryMap = new Map<string, DecisionReceiptItem>();
         for (const decision of task.requestDecisions ?? []) {
           const idKey = decisionKey(task.childThreadId, decision.attemptId, decision.requestId);
@@ -477,9 +497,9 @@ function Workspace(props: WorkspaceProps) {
         const taskHistoryItems = [...taskHistoryMap.values()];
         return <div className="space-y-2">
           <p>{task.taskSummary}</p>
-          <details><summary className="cursor-pointer">{t("decisionRuns")}</summary>
+          <details><summary className="cursor-pointer">{t("memberTechnicalMeta")}</summary>
             {[...new Set(ordered.filter(other => other.childThreadId === task.childThreadId).map(other => other.boundRunId))]
-              .map(run => run && <p key={run}>{run}</p>)}
+              .map(run => run && <p data-i18n-preserve className="break-all font-mono-code text-xs text-secondary" key={run}>{run}</p>)}
           </details>
           <DecisionReceiptHistory items={taskHistoryItems} />
           {(artifacts.length > 0 || prLinks.length > 0) && (

@@ -1,7 +1,5 @@
-import { MaterialPortal } from "@/components/ui/material-portal";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { Popover } from "@base-ui/react/popover";
-import { ChevronDown, ChevronRight, Ellipsis, GitBranch, Info, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronRight, GitBranch, Info, RotateCcw } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMessageEntry } from "./message-entry";
@@ -9,7 +7,7 @@ import { CopyText } from "./code-block";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
-import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { TurnActionMenu, TurnToolbar } from "./turn-reading-layout";
 import { cn } from "@/lib/cn";
 
 const USER_COLLAPSE_THRESHOLD_PX = 216;
@@ -136,61 +134,51 @@ export function TurnProcessFold({ running, count, duration, children, onOpenChan
   );
 }
 
-export function MessageActions({ markdown, children, diffShortcut, retryPending, retryInputId }: {
+export function MessageActions({ markdown, children, diffShortcut, retryPending, retryInputId, onOpenChangeComplete, suppressFinalFocusRef }: {
   retryPending?: boolean | undefined;
   retryInputId?: string | undefined;
   markdown?: string | undefined; children?: (close: () => void) => ReactNode;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
+  onOpenChangeComplete?: ((open: boolean) => void) | undefined;
+  suppressFinalFocusRef?: React.RefObject<boolean> | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    if (!menuOpen) return;
-    const closeOnScroll = (event: Event) => {
-      if (event.target instanceof Node && event.target.contains(trigger.current)) setMenuOpen(false);
-    };
-    document.addEventListener("scroll", closeOnScroll, true);
-    return () => document.removeEventListener("scroll", closeOnScroll, true);
-  }, [menuOpen]);
   const label = retryPending ? `${t("moreTurnActions")} · ${t("turnRetryPending")}` : t("moreTurnActions");
-  const button = <Button native size="iconSm" variant="ghost" data-file-link={diffShortcut ? "" : undefined}
-    data-retry-input={retryPending && retryInputId ? retryInputId : undefined}
-    className="text-muted aria-expanded:bg-hover" aria-label={label} title={label}
-    ref={trigger} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => {
-      setMounted(true);
-      setMenuOpen(open => !open);
-    }}>
-    <Ellipsis className="size-3.5" aria-hidden="true" />
-  </Button>;
-  return <>
-    {button}
-    {mounted && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <MaterialPortal as={Popover.Portal}>
-        <Popover.Positioner anchor={trigger} side="bottom" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup finalFocus={trigger} className={popoverSurfaceClass("w-52 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs")}>
-            {diffShortcut && <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => {
-              setMenuOpen(false);
-              if (trigger.current) diffShortcut(trigger.current);
-            }}>{t("reviewGitDiff")}</Button>}
-            {markdown !== undefined && <CopyText text={markdown} label={t("streamCopyMessage")} showLabel />}
-            {children?.(() => setMenuOpen(false))}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </MaterialPortal>
-    </Popover.Root>}
-  </>;
+  return (
+    <TurnActionMenu
+      ariaLabel={label}
+      title={label}
+      dataFileLink={Boolean(diffShortcut)}
+      dataRetryInput={retryPending && retryInputId ? retryInputId : undefined}
+      onOpenChangeComplete={onOpenChangeComplete}
+      suppressFinalFocusRef={suppressFinalFocusRef}
+      items={diffShortcut ? [{
+        id: "review-git-diff",
+        label: t("reviewGitDiff"),
+        onSelect: (el) => {
+          if (el) diffShortcut(el);
+        },
+      }] : undefined}
+    >
+      {close => (
+        <>
+          {markdown !== undefined && <CopyText text={markdown} label={t("streamCopyMessage")} showLabel />}
+          {children?.(close)}
+        </>
+      )}
+    </TurnActionMenu>
+  );
 }
 
 export function AssistantTurnFooter({
-  markdown, timestamp, model, duration, details, retryPending, retryInputId, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, diffShortcut,
+  markdown, timestamp, model, duration, details, retryPending, retryInputId, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, diffShortcut, onOpenReview,
 }: {
   markdown?: string | undefined; timestamp?: ReactNode; model?: string | undefined; duration?: string | null;
   details: ReactNode; retryPending?: boolean; retryInputId?: string | undefined; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
   bodyAction?: ReactNode; compact?: boolean;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
+  onOpenReview?: (() => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const retryLabel = t(retryPending ? "replayTurnRetry" : "retryTurn");
@@ -198,7 +186,7 @@ export function AssistantTurnFooter({
   const retryHint = retryPending ? t("turnReplayHint") : undefined;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const menu = (
-    <MessageActions markdown={markdown} diffShortcut={diffShortcut} retryPending={retryPending} retryInputId={retryInputId}>
+    <MessageActions markdown={compact ? undefined : markdown} diffShortcut={diffShortcut} retryPending={retryPending} retryInputId={retryInputId}>
       {close => <>
         <button
           type="button"
@@ -214,7 +202,7 @@ export function AssistantTurnFooter({
           <span title={retryLabel}>{retryPending ? retryLabel : t("retryTurnShort")}</span>
         </button>
         {retryHint && <p id={retryHintId} className="px-2 pb-1.5 text-xs text-secondary">{retryHint}</p>}
-        <button
+        {!compact && <button
           type="button"
           disabled={!onFork}
           title={!onFork ? forkReason : undefined}
@@ -229,26 +217,38 @@ export function AssistantTurnFooter({
             <span>{t("forkTurn")}</span>
           </span>
           <ChevronRight className="size-3 text-muted" aria-hidden="true" />
-        </button>
-        {!onFork && (
+        </button>}
+        {!compact && !onFork && (
           <p className="px-2 pt-0.5 pb-1 text-[11px] text-muted">{forkReason ?? t("forkUnavailable")}</p>
         )}
-        {details && <button
+        {(details || onOpenReview) && <button
           type="button"
           onClick={() => {
             close();
-            setDetailsOpen(prev => !prev);
+            if (onOpenReview) onOpenReview();
+            else setDetailsOpen(prev => !prev);
           }}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover"
         >
           <Info className="size-3.5 text-secondary" aria-hidden="true" />
-          <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
+          <span>{onOpenReview ? t("runDetails") : t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
         </button>}
 
       </>}
     </MessageActions>
   );
-  if (compact) return <>{menu}{branchCount > 0 && <span className="inline-flex items-center gap-1 text-muted" title={t("branchCount", { count: branchCount })}><GitBranch aria-hidden className="size-3" />{branchCount}</span>}</>;
+  if (compact) return (
+    <TurnToolbar
+      copyText={markdown}
+      copyLabel={t("streamCopyMessage")}
+      onFork={onFork}
+      forkLabel={t("forkTurn")}
+      forkTitle={onFork ? t("forkTurn") : forkReason ?? t("forkUnavailable")}
+      forkDisabled={!onFork}
+      menu={menu}
+      trailing={branchCount > 0 ? <span className="inline-flex items-center gap-1 pl-0.5 text-muted" title={t("branchCount", { count: branchCount })}><GitBranch aria-hidden className="size-3" />{branchCount}</span> : undefined}
+    />
+  );
 
   return (
     <div className="space-y-2 pt-1">
