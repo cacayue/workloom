@@ -1,12 +1,13 @@
 ---
-milestone: A2
-feature: run-details
+milestone: M1.11
+feature: foundation
 status: verifying
 ref: https://github.com/cacayue/workloom/issues/807
 ---
 
 # 会话与成员栏 V2：统一每轮过程、回答、成果与操作
 
+本切片随 M1.11 交付设计候选和取消、恢复交互。正式接线另行交付，体验验收仍归 [A2 的单轮运行详情](../milestones/A2.md)。
 ## 验收标准
 
 - [x] 概念稿通过；同构候选 v2-inline 包含已完成、执行中、待授权、普通问答四场景。
