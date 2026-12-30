@@ -30,3 +30,38 @@
   & > div li + li { margin-block-start: var(--reply-item, 4px); }
   & > div :is(p, li) code { font-size: 0.9em; }
 }
+
+.reply-prose.reading-v1 {
+  --reply-measure: 46ic;
+  --reply-chapter: 28px;
+  --reply-item: 6px;
+  font-size: 16px;
+  line-height: 28px;
+
+  & > div > h2 { font-size: 20px; line-height: 30px; }
+  & > div > h3 { font-size: 17px; line-height: 26px; }
+  & > div:has(> :is(h2,h3):last-child) + div,
+  & > div > :is(h2,h3) + * { margin-block-start: 12px; }
+  & table { font-size: 14px; line-height: 24px; }
+  & table :is(td,th) { white-space: normal; overflow-wrap: break-word; min-width: 8ch; }
+  & pre { font-size: 14px; line-height: 22px; }
+  & section:has(:is([data-fence-language="text"],[data-fence-language="plaintext"])) {
+    position: relative;
+    border-radius: 0;
+    border-width: 0 0 0 3px;
+    & > div:first-child { position: absolute; inset: 0 0 auto auto; padding: 2px; background: transparent; }
+    &:has([aria-expanded]) > div:first-child { position: static; justify-content: flex-end; }
+    & [data-fence-language] { display: none; }
+    & pre { padding-right: 48px; white-space: pre-wrap; }
+  }
+  & [data-file-reference] {
+    background: transparent;
+    border: none;
+    & > :first-child > svg { display: none; }
+    & > :first-child span.truncate { display: none; }
+    & > :first-child span:last-child { max-width: 100%; }
+  }
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    & :is(section,[data-file-reference]):not(:hover,:focus-within) span:has(> output:empty) { opacity: 0; }
+  }
+}
