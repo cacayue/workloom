@@ -34,6 +34,7 @@ const DEFAULT_MODE_OPTION_IDS = new Set(["session_mode", "mode", "acp_session_mo
 interface DelegationPolicyInput {
   readonly parentInteractionMode?: RequestedPolicy["interactionMode"];
   readonly parentRuntimeMode: RuntimeMode;
+  readonly parentMaxRuntimeMode?: RuntimeMode;
   readonly requestedMode?: RuntimeMode | undefined;
   readonly requestedInteraction?: RequestedPolicy["interactionMode"];
   readonly capabilities: Pick<ProviderCapabilities, "supportedRuntimeModes" | "canEnforceReadOnly" | "supportedInteractionModes">;
@@ -57,10 +58,17 @@ export function resolveDelegationPolicy(input: DelegationPolicyInput): Policy {
   if (!supportsInteraction(capabilities, interactionMode))
     throw new DelegationScopeError("Unsupported delegation interaction mode");
 
-  const modes = delegationModes(capabilities, parentRuntimeMode);
-  const runtimeMode = input.requestedMode ?? modes.at(-1);
+  const ceiling = isRuntimeModeAbove(parentRuntimeMode, input.parentMaxRuntimeMode)
+    ? input.parentMaxRuntimeMode!
+    : parentRuntimeMode;
+  const modes = delegationModes(capabilities, ceiling);
+  const desired = input.requestedMode ?? ceiling;
+  // ADR 0028 still permits implicit narrowing below full-access. Explicit modes stay exact.
+  const runtimeMode = input.requestedMode === undefined && ceiling !== "full-access"
+    ? modes.at(-1)
+    : desired;
   if (!runtimeMode || !modes.includes(runtimeMode))
-    throw new DelegationScopeError("Requested mode is unavailable within parent permissions");
+    throw new DelegationScopeError(`Runtime mode '${desired}' is unavailable within parent permissions '${ceiling}'`);
 
   const forbiddenOptionIds = input.modeOptionIds?.length
     ? new Set([...DEFAULT_MODE_OPTION_IDS, ...input.modeOptionIds])

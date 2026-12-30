@@ -146,7 +146,10 @@ export interface DelegationStore {
   recoverDelegations(at: string): void;
   readDelegationResult(key: DelegationResultMeta, at: string, runId: string, parentAttemptId?: string, readKey?: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
-  activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
+  activePolicyForRun(runId: string): {
+    parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"];
+    parentMaxRuntimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
+  } | undefined;
   getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string, request?: { requestKey: string; presetId?: string }): void;
   findInterruptReceipt?(delegationId: string, requestKey: string): InterruptDelegationResult | null;

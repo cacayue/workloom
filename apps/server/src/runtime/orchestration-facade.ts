@@ -762,6 +762,7 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
         checkout: checkout(row.childThreadId, row.boundRunId),
         childThreadId: row.childThreadId, delegationId: row.id, handle: row.shortHandle,
         status: row.status, requestedTarget: row.requestedTarget, actualTarget: row.actualTarget,
+        runtimeMode: row.runtimeMode,
         ...(row.presetSource && { presetSource: row.presetSource }),
         ...(row.adoption && { adoption: row.adoption }),
       });
@@ -896,7 +897,7 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
             ...(skill.scope !== undefined && { scope: skill.scope }),
             ...(skill.path !== undefined && { path: skill.path }),
           }));
-          const requestedRuntimeMode = runtimeMode ?? verified.resolvedPolicy.runtimeMode;
+          const requestedRuntimeMode = runtimeMode ?? context.policy.runtimeMode;
           const firstContext: FirstExecutionContext = created ? {
             projectId: created.projectId, worktreeId: created.worktreeId,
             checkout: { root: created.path, branch: created.branch, head: created.head },

@@ -2,6 +2,7 @@ import { Effect, Deferred } from "effect";
 import { isPlanEntries } from "./protocol/compat.ts";
 import type { LivePlan, PendingRequest, AttemptUsage } from "@workloom/contracts";
 import type {
+  ProviderRuntimeRequestResponseInput,
   ProviderSessionEvent,
   ProviderTurnRef,
   ProviderTurnTerminalOutcome,
@@ -17,6 +18,10 @@ import type {
 const cancelled: RequestPermissionResponse = {
   outcome: { outcome: "cancelled" },
 };
+function selected(optionId: string): RequestPermissionResponse {
+  return { outcome: { outcome: "selected", optionId } };
+}
+
 export function begin(
   providerSessionId: string,
   ref: ProviderTurnRef,
@@ -24,6 +29,7 @@ export function begin(
   projectUsage: (sample: PromptResponse["usage"]) => AttemptUsage | undefined,
   outlivesPrompt: (tool: ToolCallUpdate) => boolean,
   done: (outcome: ProviderTurnTerminalOutcome) => void,
+  disposition: (request: RequestPermissionRequest, tool: ToolCallUpdate) => "allow" | "ask" | "deny",
 ) {
   const envelope = () => ({
     ...ref,
@@ -31,7 +37,10 @@ export function begin(
     at: new Date().toISOString(),
   });
   const pending = new Map<string, PendingRequest>();
-  const replies = new Map<string, (decision: string) => void>();
+  const replies = new Map<string, {
+    decode: (answer: ProviderRuntimeRequestResponseInput) => RequestPermissionResponse | undefined;
+    finish: (response: RequestPermissionResponse) => void;
+  }>();
   const tools = new Map<string, ToolCallUpdate>();
   const compactionSummaries = new Map<string, string>();
   const plans = new Map<string | null, LivePlan>();
@@ -40,13 +49,13 @@ export function begin(
     ended = false,
     text = "",
     index = 0;
-  function respond(id: string, decision: string) {
-    const request = pending.get(id),
-      reply = replies.get(id);
+  function resolveRequest(id: string, response: RequestPermissionResponse) {
+    const request = pending.get(id);
+    const reply = replies.get(id);
     if (!request || !reply) return false;
     pending.delete(id);
     replies.delete(id);
-    reply(decision);
+    reply.finish(response);
     publish({
       ...envelope(),
       type: "runtime_request.updated",
@@ -55,50 +64,75 @@ export function begin(
     });
     return true;
   }
-  function drain() {
-    for (const id of pending.keys()) respond(id, "cancel");
+  function respond(answer: ProviderRuntimeRequestResponseInput) {
+    const response = replies.get(answer.requestId)?.decode(answer);
+    return response !== undefined && resolveRequest(answer.requestId, response);
   }
-  function permission(request: RequestPermissionRequest) {
+  function drain() {
+    for (const id of pending.keys()) resolveRequest(id, cancelled);
+  }
+  function suspendForDecision(
+    request: Pick<Extract<PendingRequest, { kind: "approval" }>, "kind" | "prompt" | "allowedDecisions"> |
+      Pick<Extract<PendingRequest, { kind: "user_input" }>, "kind" | "questions">,
+    decode: (answer: ProviderRuntimeRequestResponseInput) => RequestPermissionResponse | undefined,
+  ) {
     return Effect.gen(function* () {
-      if (stopping || ended) return cancelled;
-      const allow = request.options.find((o) => o.kind === "allow_once");
-      const deny = request.options.find((o) => o.kind === "reject_once");
-      if (!allow || !deny) return cancelled;
       const id = crypto.randomUUID();
       const result = yield* Deferred.make<RequestPermissionResponse>();
       const item: PendingRequest = {
-        kind: "approval",
-        id,
+        ...request, id,
         attemptId: ref.attemptId,
         providerSessionId,
         providerTurnId: ref.providerTurnId,
         status: "pending",
-        allowedDecisions: ["accept", "decline", "cancel"],
-        prompt: request.toolCall.title ?? request.title ?? "允许此次工具调用？",
       };
       pending.set(id, item);
-      replies.set(id, (d) =>
-        Effect.runSync(
-          Deferred.succeed(
-            result,
-            d === "cancel"
-              ? cancelled
-              : {
-                  outcome: {
-                    outcome: "selected",
-                    optionId: d === "accept" ? allow.optionId : deny.optionId,
-                  },
-                },
-          ),
-        ),
-      );
-      publish({
-        ...envelope(),
-        type: "runtime_request.updated",
-        scope: "turn",
-        request: item,
-      });
+      replies.set(id, { decode, finish: response => Deferred.doneUnsafe(result, Effect.succeed(response)) });
+      publish({ ...envelope(), type: "runtime_request.updated", scope: "turn", request: item });
       return yield* Deferred.await(result);
+    });
+  }
+  function permission(request: RequestPermissionRequest) {
+    return Effect.suspend(() => {
+      if (stopping || ended) return Effect.succeed(cancelled);
+      const tracked = tools.get(request.toolCall.toolCallId);
+      const tool = { ...tracked, ...request.toolCall, kind: request.toolCall.kind ?? tracked?.kind ?? null };
+      const prompt = tool.title ?? request.title;
+      // agy sends its single-choice questions over the permission RPC with allow_once choices.
+      if (tool.toolCallId.startsWith("interaction_") &&
+        (request.subject == null || request.subject.type === "tool_call") &&
+        (tool.kind == null || tool.kind === "other") &&
+        request.options.length > 0 && request.options.every(option =>
+          option.kind === "allow_once" && option.optionId.trim() && option._meta?.["agy.security.warning"] == null) &&
+        new Set(request.options.map(option => option.optionId)).size === request.options.length) {
+        const options = request.options.map(option => ({ id: option.optionId, label: option.name.trim() || option.optionId }));
+        return suspendForDecision({
+          kind: "user_input",
+          questions: [{ id: tool.toolCallId, prompt: prompt ?? "请选择一项", options, multiSelect: false, allowCustomInput: false }],
+        }, answer => {
+          if (answer.kind !== "user_input") return undefined;
+          const value = answer.answers[tool.toolCallId];
+          const id = Array.isArray(value) && value.length === 1 ? value[0] : value;
+          return options.some(option => option.id === id) && typeof id === "string" ? selected(id) : undefined;
+        });
+      }
+      const allow = request.options.find(o => o.kind === "allow_once" && o.optionId.trim());
+      const deny = request.options.find(o => o.kind === "reject_once" && o.optionId.trim());
+      const decision = disposition(request, tool);
+      if (allow && allow.optionId === deny?.optionId) return Effect.succeed(cancelled);
+      if (decision === "deny") return Effect.succeed(deny ? selected(deny.optionId) : cancelled);
+      if (decision === "allow" || !allow || !deny)
+        return Effect.succeed(decision === "allow" && allow ? selected(allow.optionId) : cancelled);
+      return suspendForDecision({
+        kind: "approval",
+        allowedDecisions: ["accept", "decline", "cancel"],
+        prompt: prompt ?? "允许此次工具调用？",
+      }, answer => {
+        if (answer.kind !== "approval") return undefined;
+        if (answer.decision === "accept") return selected(allow.optionId);
+        if (answer.decision === "decline") return selected(deny.optionId);
+        return answer.decision === "cancel" ? cancelled : undefined;
+      });
     });
   }
   function update(u: SessionUpdate) {

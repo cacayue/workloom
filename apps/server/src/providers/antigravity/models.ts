@@ -22,7 +22,7 @@ export function isCompatibleSessionMode(session: {
   configOptions?: Options | null;
 }) {
   const mode = session.configOptions?.find((o) => o.category === "mode");
-  // Both launch policies use ACP default. Reject conflicting protocol fields.
+  // Client decisions require ACP default. Reject inherited or conflicting native modes.
   const current = session.modes?.currentModeId;
   const configured = mode?.type === "select" ? mode.currentValue : undefined;
   return (current ?? configured) === "default" &&

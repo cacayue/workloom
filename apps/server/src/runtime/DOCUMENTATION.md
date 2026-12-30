@@ -128,7 +128,7 @@ HTTP 请求例：`{"projectId":"P","worktreeId":null,"isolateWorktree":{}}`。�
 
 两个成员可以同时持有原生请求 0；单凭请求号不能路由。错配 Attempt、重复裁决或已取消的旧请求不能产生新动作。拒绝审批只拒绝该动作，运行结果以驱动回报为准。见[同号竞答与重连记录](../../../../docs/work/m1.7-f3d-child-decisions.md)。
 
-[resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时核对父 Run 权限、适配器能力与交互模式。缺省继承，必要时收窄；显式指定的 `runtimeMode` 不支持或越权时返回 `scope_not_enforceable`。只读审查明确传 `read-only`，要求驱动能禁写。追问沿用原模式。线程的 `readOnly` 单独限制直接发送。
+[resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时核对父 Run 权限、适配器能力与交互模式。先应用父轮和槽位的强制上限。显式请求须在上限内按原档执行；未指定时，完全访问不降档，其余模式沿用 ADR 0028 的最高可执行档。预检返回 `resolvedPolicy.runtimeMode`；派工返回已固定的 `runtimeMode` 和 `adoption.requestedRuntimeMode`，原生已确认后才记录 `adoption.actualRuntimeMode`。交互模式采用显式选择，省略时继承父轮；目标驱动不支持所选模式或权限档，或请求越权时，返回 `scope_not_enforceable`。实际计划轮仍按该轮生效的交互模式执行。只读审查明确传 `read-only`，要求驱动能禁写。恢复和追问沿用已固定的模式，并复核父轮边界。线程的 `readOnly` 单独限制直接发送。
 
 同一规范化工作目录内，写任务可入队，但仅当没有已认领且未终结的写 Run 时才可启动。[认领](../persistence/runtime/execution-store.ts)和[队列预检](../persistence/runtime/queue-store.ts)在写事务中检查并把输入转为 `dispatched`。竞争失败仍为 `queued`，不返回权限错误、不暂停队列；其他目录与只读任务可继续。终结或清理完成后唤醒队列。结算只读取绑定的 Run 与 Attempt，不采集目录指纹。
 

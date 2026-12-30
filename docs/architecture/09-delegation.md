@@ -66,8 +66,8 @@
 ## 3. 权限两步强制边界与运行隔离
 
 - **两步强制执行（[ADR 0027](../decisions/0027-delegation-readonly-enforcement.md) · [ADR 0028](../decisions/0028-delegation-runtime-mode.md)）**：
-  1. 先计算有效权限上界：**父 Run 权限 ∩ 项目/环境约束 ∩ 本次委派请求**（预设、角色与 Skill 均不扩权；省略 `runtimeMode` 时在父上限内取目标支持的最高档，显式指定则不得静默降档）；
-  2. 再映射到目标适配器能**真实强制执行**的模式与工具集。若目标适配器无法强制落实（例如无法强制禁写却请求 `read-only`，或尝试传递当前接口不支持的窄目录写授权），直接返回 `scope_not_enforceable` 拒绝，绝不靠自然语言提示或“不弹窗”假装隔离。
+  1. 先计算有效权限上界：**父 Run 权限 ∩ 项目/环境约束 ∩ 本次委派请求**（预设、角色与 Skill 均不扩权；省略 `runtimeMode` 时，完全访问必须原档兑现，其他有效上限沿用 ADR 0028 选最高可执行档；显式指定须在上限内按原档执行。交互模式另行判断：委派采用显式选择，省略时继承父轮，且须由目标驱动支持）；
+  2. 再映射到目标适配器能**真实强制执行**的模式与工具集。若目标适配器无法强制落实（例如无法强制禁写却请求 `read-only`，或不支持父轮的有效权限档），直接返回 `scope_not_enforceable` 拒绝，绝不靠自然语言提示或“不弹窗”假装隔离。
 - **结算与目录变化解耦**：共享目录可能同时存在父线程或用户的合法修改；Host 只按绑定 Run 与 Attempt 结算结果，不以目录指纹归因只读审查成员越权。
 - **工作区写入隔离与异步写互斥时机**：
   - **受理与写互斥分离**：`agent_spawn` 受理阶段仅做参数/权限/Stage 1 `resolveExecutionSpec`/隔离检出/Stage 2 `verifyWorkspaceContext`（`verifyDriverSkills` 与 `verifyWorkspaceRefs`）/槽位与深度校验并在数据库单事务内写入 `queued` 子 Run；提交后 `kernel.admit`（[delegation-kernel.ts](../../apps/server/src/runtime/delegation-kernel.ts)）立即 `wake()` 唤醒后台调度，与返回 MCP 短句柄并发推进（不承诺回执必然先于异步认领），而**单活跃写 Run 互斥**在后台调度器异步认领（`claimNext` / `canClaimCheckout`，见 [execution-store.ts](../../apps/server/src/persistence/runtime/execution-store.ts)）时执行，不在受理期同步阻塞。

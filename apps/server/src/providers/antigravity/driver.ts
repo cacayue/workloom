@@ -1,7 +1,7 @@
 import { probeModel } from "../probe-model.ts";
 import { makeLogin } from "./auth.ts";
 import { join } from "node:path";
-import { Effect, Fiber } from "effect";
+import { Effect } from "effect";
 import {
   editableProviderConfigSchema,
   type ProviderCapabilities,
@@ -16,11 +16,12 @@ import {
 } from "@workloom/provider-core";
 import { NodeServices } from "@effect/platform-node";
 import { homedir } from "node:os";
-import { discoverModes, loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
+import { loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
 import { isCompatibleSessionMode, configure, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
 import { openSession, readLocalHistory } from "./runtime.ts";
 import { connect, failure } from "../acp/session.ts";
+import { executionModes } from "./permission.ts";
 export const capabilities: ProviderCapabilities = {
   supportsMcpConfig: true,
   mcpToolsReachable: true,
@@ -125,7 +126,6 @@ export function antigravityDriver(
             if (!loggedIn) return yield* Effect.fail(loginRequired);
             const { client, hello } = yield* connect(profile);
             detected = { ...detected, version: hello.agentInfo?.version ?? null };
-            const modes = yield* Effect.forkScoped(discoverModes(profile, detected.version));
             const session = yield* client.agent
               .createSession({ cwd: profile.cwd, mcpServers: [] })
               .pipe(
@@ -146,7 +146,7 @@ export function antigravityDriver(
             lastModels = models;
             return {
               ...detected,
-              supportedRuntimeModes: yield* Fiber.join(modes),
+              supportedRuntimeModes: executionModes,
               models,
               checkedAt: new Date().toISOString(),
               status: "ready",
@@ -214,9 +214,7 @@ export function antigravityDriver(
             planSelectionTransition: () =>
               Effect.succeed({ kind: "reopen-session" as const }),
             readLocalHistory: cwd => readLocalHistory(launch, cwd),
-            openSession: (open) => snapshot.getSnapshot.pipe(
-              Effect.flatMap(current => openSession({ ...launch, version: current.version }, open)),
-            ),
+            openSession: (open) => openSession(launch, open),
           },
         };
       }),
