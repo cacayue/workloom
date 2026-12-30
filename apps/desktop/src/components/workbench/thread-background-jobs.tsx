@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { threads } from "@/features/thread/api";
 import { RunJobs } from "@/features/thread/run-jobs";
-import { BackgroundJobs } from "./background-jobs";
+import { FloatingJobs } from "./floating-jobs";
 import type { WorkingBoardWorkbench } from "./working-board";
 
 export function ThreadBackgroundJobs({ threadId, enabled, running, renderParent, ...shell }:
@@ -16,7 +16,7 @@ export function ThreadBackgroundJobs({ threadId, enabled, running, renderParent,
       ["ready", "running", "starting"].includes(job.status)) ? 2000 : 15000,
   });
   const data = enabled && !query.isError ? query.data : undefined;
-  return <BackgroundJobs {...shell} threadId={threadId}
+  return <FloatingJobs {...shell} threadId={threadId}
     jobs={data?.jobs ?? (enabled && query.isError ? "error" : [])}
     snapshots={data?.snapshots ?? []}
     refresh={() => void query.refetch()}

@@ -32,6 +32,7 @@ export interface DelegationWorkbenchProps {
   project: Project | undefined;
   providers: readonly ServerProvider[];
   tasks?: readonly DelegationSummary[];
+  externalRoster?: boolean;
   members?: readonly DelegationMemberSummary[] | undefined;
   results?: Readonly<Record<string, DelegationResultView>>;
   conversations?: Readonly<Record<string, MemberView>>;
@@ -139,7 +140,8 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const hasConfirmedCrew = Boolean(props.selectedCrew && props.selectedCrew.value.selectedPresetIds.length > 0);
   const board = !showingMember && props.board;
   const reading = board && board.panel;
-  const floating = !target && !rosterHidden && !narrow && !showingMember && !reading && (list.length > 0 || hasConfirmedCrew || !!board);
+  const internalRoster = !props.externalRoster && list.length > 0;
+  const floating = !target && !rosterHidden && !narrow && !showingMember && !reading && (internalRoster || hasConfirmedCrew || !!board);
 
   // Sync active right-panel member tab selection back to container so streams/details load lazily.
   const onMemberChangeRef = useRef(props.onMemberChange);
@@ -256,7 +258,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const waiting = new Set(requests.map(item => item.task.childThreadId));
   const runningCount = active.filter(member => !waiting.has(member.childThreadId)).length;
   const failedCount = history.filter(member => member.latestStatus === "failed").length;
-  const picker = !floating && list.length > 0 && <Popover.Root open={expanded} onOpenChange={setExpanded}>
+  const picker = !floating && internalRoster && <Popover.Root open={expanded} onOpenChange={setExpanded}>
     <Popover.Trigger data-member-picker="" render={<Button size="sm" />}>
       <Users aria-hidden="true" />{t("delegationListHeading")} · {list.length}
       {runningCount > 0 && <span className="hidden text-secondary sm:inline">{t("memberRunning", { count: runningCount })}</span>}
@@ -341,11 +343,11 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     <section ref={parent} onClickCapture={props.decisionSurface ? event => {
       if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
     } : undefined} tabIndex={-1} aria-label={title} className={((showingMember && !outlet) || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && (narrow || reading || (showingMember && !!outlet) || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="workspace-clear flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {(props.showHeader || (board && (narrow || !floating)) || list.length > 0 && ((narrow && internalRoster) || reading || (showingMember && !!outlet) || (showingMember && !props.titleInBar) || (!props.decisionSurface && !!pending.length))) && <header className="workspace-clear flex min-h-10 shrink-0 items-center justify-end gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {!props.titleInBar && <h1 ref={!showingMember ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>}
         {(!showingMember || !narrow) && pendingButton}
         {(narrow || !floating) && board && board.entry(true)}
-        {props.decisionSurface && !narrow && !showingMember && !!list.length && !board && !hasConfirmedCrew ?
+        {props.decisionSurface && !narrow && !showingMember && internalRoster && !board && !hasConfirmedCrew ?
           <Button size="sm" data-member-picker="" aria-expanded={!rosterHidden} onClick={() => hideRoster(!rosterHidden)}>
             <Users aria-hidden />{t("delegationListHeading")} · {list.length}
           </Button> : (!showingMember || outlet) && !floating && picker}
@@ -359,7 +361,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
         {floating && <aside className="workspace-popup absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
           {board && board.entry(false)}
-          {list.length > 0 && membersCard}
+          {internalRoster && membersCard}
         </aside>}
       </div>
     </section>

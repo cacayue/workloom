@@ -1,0 +1,246 @@
+import { resolveDelegationDisplayState } from "@/lib/delegation-format";
+import { representativeTaskForMember } from "@/features/thread/member-projection";
+import { Popover } from "@base-ui/react/popover";
+import { Dialog } from "@/components/ui/dialog";
+import { MaterialPortal } from "@/components/ui/material-portal";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { useTranslation } from "react-i18next";
+import { ChevronDown, PanelRightClose, Users, CircleAlert, CircleCheck, FileClock, LoaderCircle, Terminal, X } from "lucide-react";
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { JobView, BackgroundJob as Job } from "@workloom/contracts";
+import { Button } from "@/components/ui/button";
+import { SelectedCrewCard } from "./selected-crew-card";
+import { BoardReader, WorkingBoardWorkbench } from "./working-board";
+
+type Action = "stop" | "restart" | "retry";
+type Props = Omit<ComponentProps<typeof WorkingBoardWorkbench>, "jobs" | "renderParent"> & {
+  renderConversation: (content: (thread: string, run: string) => ReactNode, dock: ReactNode, inspect: (id: string) => void) => ReactNode;
+  jobs: readonly Job[] | "loading" | "error";
+  refresh: () => void;
+  threadId: string;
+  execute: (threadId: string, id: string, action: Action) => Promise<void>;
+  snapshots: JobView["snapshots"];
+  snapshot?: ReactNode;
+  live?: ReactNode;
+  deleted?: boolean;
+};
+const active = (job: Job) => ["ready", "running", "starting"].includes(job.status);
+
+export function FloatingJobs(props: Props) {
+  return <ThreadJobs key={props.threadId} {...props} />;
+}
+
+function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh, execute, snapshots, snapshot, live, deleted, renderConversation, ...workbench }: Props) {
+  const { t } = useTranslation("workbench");
+  const labels = { completed: t("jobsCompleted"), ready: t("jobsReady"), running: t("jobsRunning"), failed: t("jobsFailed"), stopped: t("jobsStopped"), unknown: t("jobsUnknown"), starting: t("jobsStarting") };
+  const [page, setPage] = useState<"log" | "live" | "snapshot" | null>(null);
+  const [id, select] = useState("");
+  const [confirmation, confirm] = useState<Action | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [memberId, setMemberId] = useState("");
+  const pinned = wide && !hidden;
+  useLayoutEffect(() => {
+    const node = root.current!;
+    const observer = new ResizeObserver(() => {
+      setWide(node.clientWidth >= 1120);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const rows = typeof jobs === "string" ? [] : jobs.filter(job => job.threadId === threadId);
+  const current = rows.find(job => job.id === id);
+  const count = rows.filter(active).length;
+  const issues = rows.filter(job => job.status === "failed" || job.status === "unknown");
+  const ordered = [...issues, ...rows.filter(active), ...rows.filter(job => !active(job) && !issues.includes(job))];
+  const saved = snapshots.find(item => item.id === id);
+  function navigate(next: typeof page, job?: Job) {
+    if (busy) return;
+
+    if (job) select(job.id);
+    confirm(null);
+    setError(false);
+
+    setPage(next);
+  }
+  async function run(action: Action) {
+    setBusy(true);
+    setError(false);
+    try {
+      await execute(threadId, id, action);
+      confirm(null);
+      setPage(null);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function launch(job: Job, label: string) {
+    if (!job.preview || job.status !== "ready") return null;
+    return live ? <Button variant="outline" onClick={() => { navigate("live", job); }}>{label}</Button>
+      : <a href={job.preview} target="_blank" rel="noreferrer" className="rounded-md border border-hairline px-2 py-1 text-xs hover:bg-hover">{label}</a>;
+  }
+  const blocks = board && typeof board.view !== "string" ? board.view.blocks.filter(block => !block.superseded) : [];
+  const latest = blocks.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const note = latest.find(block => block.kind === "decision") ?? latest[0];
+  const people = members.flatMap(member => {
+    const task = representativeTaskForMember(member, workbench.tasks ?? []);
+    if (!task) return [];
+    const state = resolveDelegationDisplayState(task, t, "member", workbench.requests ?? [], !!workbench.cancellingIds?.has(task.id), member.reuse.canFollowUp);
+    const pending = workbench.requests?.some(item => item.task.id === task.id) ?? false;
+    return [{ member, task, state, pending }];
+  }).sort((a, b) => Number(b.pending) - Number(a.pending));
+  const selected = people.find(item => item.member.childThreadId === memberId);
+  const waiting = people.filter(item => item.pending).length;
+  const alert = [jobs === "error" ? t("jobsError") : issues.length ? t("overviewIssues", { count: issues.length }) : "", waiting ? t("overviewWaiting", { count: waiting }) : ""].filter(Boolean).join(" · ");
+  const [folded, fold] = useState<readonly string[]>([]);
+  function section(title: string, info: string, content: ReactNode) {
+    const collapsed = folded.includes(title);
+    return <section className="p-3">
+      <button type="button" aria-expanded={!collapsed} className="flex w-full items-center gap-2 text-left font-medium hover:text-secondary"
+        onClick={() => fold(collapsed ? folded.filter(item => item !== title) : [...folded, title])}>
+        <ChevronDown className={collapsed ? "size-3.5 -rotate-90" : "size-3.5"} />{title}
+        <span className="ml-auto text-xs font-normal text-secondary">{info}</span>
+      </button>
+      {!collapsed && <div className="mt-2">{content}</div>}
+    </section>;
+  }
+  const crew = selectedCrew?.value.selectedPresetIds.length ? selectedCrew : undefined;
+  const summary = <div className="divide-y divide-hairline text-[13px]">
+    {crew && <SelectedCrewCard compact {...crew} />}
+    {(rows.length > 0 || typeof jobs === "string") && section(t("jobsTitle"), [issues.length ? t("overviewIssues", { count: issues.length }) : "", count ? t("overviewRunning", { count }) : ""].filter(Boolean).join(" · "), <>
+      {jobs === "loading" ? <output>{t("jobsLoading")}</output> : jobs === "error" ?
+        <p role="alert">{t("jobsError")}<Button onClick={refresh}>{t("jobsReload")}</Button></p> :
+        (all ? ordered : ordered.slice(0, Math.max(3, issues.length))).map(job =>
+          <div key={job.id} className="flex items-center gap-1 py-1.5">
+            <button className="min-w-0 flex-1 text-left" onClick={() => navigate("log", job)}>
+              <span className="flex gap-1.5"><Status job={job} /><span className="truncate" title={job.name}>{job.name}</span></span>
+              <span className={issues.includes(job) ? "block truncate text-xs text-danger" : "block truncate text-xs text-secondary"}>{(job.status === "failed" && job.reason) || labels[job.status]}</span>
+            </button>
+            {launch(job, t("jobsOpen"))}
+            <Button size="xs" onClick={() => navigate("log", job)}>{t("jobsLog")}</Button>
+            {active(job) && <Button size="xs" variant="outline" aria-label={t("jobsStop") + " " + job.name}
+              onClick={() => { select(job.id); setError(false); confirm("stop"); }}>{t("jobsStop")}</Button>}
+          </div>)}
+      {ordered.length > Math.max(3, issues.length) && <Button size="xs" onClick={() => setAll(!all)}>{all ? t("overviewLess") : t("overviewAll", { count: ordered.length })}</Button>}
+    </>)}
+    {board && (note || typeof board.view === "string") && section(t("boardTitle"), note?.kind === "decision" ? t("overviewDecision") : "",
+      <button id="board-open" className="w-full text-left hover:underline" onClick={() => setBoardOpen(true)}>
+        <span className="line-clamp-2 leading-5">{note?.title ?? (board.view === "loading" ? t("boardLoading") : t("boardFailed"))}</span>
+        <span className="mt-1 block text-xs text-secondary">{t("overviewRead")} →</span>
+      </button>)}
+    {people.length > 0 && section(t("overviewMembers"), String(people.length), people.map(({ member, task, state }) =>
+      <button key={member.childThreadId} className="flex w-full items-center gap-2 rounded-md py-2 text-left hover:bg-hover" onClick={() => setMemberId(member.childThreadId)}>
+        <Users className="size-3.5 text-secondary" /><span className="min-w-0 flex-1 truncate">{member.displayName}{task.role && " · " + task.role}</span>
+        <span className={"text-xs " + state.textClass}>{state.label}</span>
+      </button>))}
+  </div>;
+  const failure = error && <p role="alert" className="text-danger">{t("jobsActionError")}</p>;
+  function cancel() {
+    setError(false);
+    confirm(null);
+  }
+  const hasContent = !!(crew || rows.length || typeof jobs === "string" || note || people.length || (board && typeof board.view === "string"));
+  const persistent = pinned && hasContent;
+  return <div ref={root} className={"relative flex min-w-0 flex-col bg-canvas text-primary " + (workbench.fullViewport ? "h-dvh" : "h-full")}>
+    <Popover.Root open={open && !persistent} onOpenChange={next => {
+      if (!busy && !confirmation && !page && !memberId && !boardOpen) setOpen(next);
+    }}>
+      {(hasContent || workbench.showHeader) && <header className="flex h-10 shrink-0 items-center justify-end gap-2 border-b border-hairline px-3 text-sm">
+        {!workbench.titleInBar && <h1 className="min-w-0 flex-1 truncate">{workbench.title}</h1>}
+        {persistent ? <Button size="iconSm" aria-label={t("overviewCollapse")} onClick={() => setHidden(true)}><PanelRightClose /></Button> :
+          hasContent && (wide ? <Button onClick={() => { setHidden(false); setOpen(false); }}>{t("overviewTitle")} {alert}</Button> :
+          <Popover.Trigger render={<Button />}>{t("overviewTitle")} {alert}</Popover.Trigger>)}
+      </header>}
+      {persistent && <aside aria-label={t("overviewTitle")} className={popoverSurfaceClass("absolute right-3 top-13 z-10 max-h-[calc(100%-64px)] w-[280px] overflow-y-auto rounded-2xl")}>{summary}</aside>}
+      <MaterialPortal as={Popover.Portal}>
+        <Popover.Positioner align="end" sideOffset={6} collisionPadding={8} className="z-20">
+          <Popover.Popup aria-label={t("overviewTitle")} className={popoverSurfaceClass("max-h-[min(75dvh,var(--available-height))] w-[min(340px,94vw)] overflow-auto rounded-xl")}>{summary}</Popover.Popup>
+        </Popover.Positioner>
+      </MaterialPortal>
+      {board && <Dialog keepMounted size="lg" chrome="inspection" title={t("boardTitle")} open={boardOpen} onOpenChange={setBoardOpen}>
+        <BoardReader key={board.parentThreadId} {...board} members={members} onClose={() => setBoardOpen(false)} />
+      </Dialog>}
+      <Dialog open={page === "snapshot" || page === "live"} size="lg" title={page === "live" ? t("jobsLive") : saved?.name ?? t("jobsVersion")} onOpenChange={() => navigate(null)}>
+        {page === "live" ? live : !saved ? t("jobsRemoved") : snapshot ?? (<iframe title={saved.name} sandbox="allow-scripts" className="h-[65dvh] w-full bg-white" src={saved.url} />)}
+      </Dialog>
+          <Dialog open={page === "log"} size="lg" chrome="centered" title={t("jobsLogs")} dismissDisabled={busy}
+            onOpenChange={next => { if (!next) navigate(null); }}>
+            <header className="flex items-center gap-2 border-b border-hairline px-4 py-3 text-sm">
+              <h2 className="min-w-0 flex-1 truncate font-medium">{t("jobsLogs")} · {current?.name}</h2>
+              {current && labels[current.status]}
+              <Button size="iconSm" aria-label={t("jobsClose")} disabled={busy} onClick={() => navigate(null)}><X /></Button>
+            </header>
+            {!current ? <p className="p-4">{t("jobsMissing")}</p> : <>
+              <pre className="min-h-0 overflow-auto whitespace-pre-wrap break-all bg-canvas p-4 font-mono text-xs leading-6">{current.log}</pre>
+              <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline p-3 text-sm">
+                {!confirmation && failure}
+                {current.status === "unknown" ? t("jobsUnverified") :
+                  <Button variant="outline" disabled={busy} onClick={() => active(current) ? confirm("restart") : void run("retry")}>{busy ? t("jobsPending") : active(current) ? t("jobsRestart") : t("jobsRetry")}</Button>}
+              </footer>
+            </>}
+          </Dialog>
+          <Dialog open={!!confirmation} title={t("jobsConfirm")} closeLabel={t("jobsClose")} dismissDisabled={busy}
+            onOpenChange={next => { if (!next) cancel(); }}>
+            <p className="break-words text-sm">{!current ? t("jobsMissing") : !active(current) ? labels[current.status] :
+              t(confirmation === "stop" ? "jobsStopImpact" : "jobsRestartImpact", { name: current.name })}</p>
+            {failure}
+            <div className="flex justify-end gap-2">
+              <Button disabled={busy} onClick={cancel}>{t("jobsCancel")}</Button>
+              <Button variant="danger" disabled={busy || !current || !active(current)} onClick={() => confirmation && void run(confirmation)}>
+                {busy ? t("jobsPending") : t(confirmation === "stop" ? "jobsConfirmStop" : "jobsConfirmRestart")}
+              </Button>
+            </div>
+          </Dialog>
+      <div className={persistent ? "min-h-0 flex-1 pr-[304px]" : "min-h-0 flex-1"}>
+        <WorkingBoardWorkbench {...workbench} externalRoster members={members} fullViewport={false} showHeader={false} renderParent={(dock, inspect) => <>
+      <Dialog open={!!selected} title={selected?.member.displayName ?? t("overviewMembers")} onOpenChange={() => setMemberId("")}>
+        {selected && <div className="space-y-3 text-sm"><p>{selected.task.role} · {selected.state.label}</p>
+          {blocks.filter(block => block.authorThreadId === memberId).map(block => <article key={block.blockId}>
+            <h3 className="font-medium">{block.title}</h3><p className="mt-1 text-secondary">{block.markdown}</p>
+          </article>)}
+          <Button variant="outline" onClick={() => {
+            setMemberId("");
+            setOpen(false);
+            inspect(selected.task.id);
+          }}>{t("overviewConversation")}</Button>
+        </div>}
+      </Dialog>
+          {renderConversation((owner, runId) => {
+    if (threadId !== owner) return null;
+    const tasks = rows.filter(job => job.runId === runId);
+    const versions = snapshots.filter(item => item.runId === runId);
+    if (!tasks.length && !versions.length && !deleted && !snapshot) return null;
+    return <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface text-sm">
+      {(tasks.length > 0 || typeof jobs === "string" || !!snapshot) && <div className="flex flex-wrap items-center gap-2 p-3">
+        <Terminal className="size-4" /><span className="min-w-0 flex-1 break-words">{tasks.length > 1 ? t("jobsTitle") + " · " + tasks.length : tasks[0]?.name ?? t("jobsTitle")}</span>
+        {tasks.length === 1 && <span className="text-xs text-secondary">{labels[tasks[0]!.status]}</span>}
+        {wide ? <Button onClick={() => { setHidden(false); fold([]); setAll(true); }}>{t("jobsView")}</Button> :
+          <Popover.Trigger onClick={() => { fold([]); setAll(true); }} render={<Button />}>{t("jobsView")}</Popover.Trigger>}
+        {tasks.map(job => job.status === "ready" && <span key={job.id}>{launch(job, t("jobsLaunch"))}</span>)}
+      </div>}
+      {versions.map(item => <div key={item.id} className="flex flex-wrap items-center gap-2 p-3">
+        <FileClock className="size-4" /><span className="min-w-0 flex-1 break-words">{item.name}</span>
+        <Button variant="outline" onClick={() => { select(item.id); navigate("snapshot"); }}>{t("jobsSaved")}</Button>
+      </div>)}
+      {deleted && <p className="p-3">{t("jobsDeleted")}</p>}
+    </div>;
+  }, dock, inspect)}
+        </>} />
+      </div>
+    </Popover.Root>
+  </div>;
+}
+
+function Status({ job }: { job: Job }) {
+  const issue = job.status === "failed" || job.status === "unknown";
+  const Icon = issue ? CircleAlert : job.status === "ready" ? CircleCheck : job.status === "starting" ? LoaderCircle : Terminal;
+  return <Icon aria-hidden className={issue ? "mt-0.5 size-4 shrink-0 text-danger" : "mt-0.5 size-4 shrink-0 text-secondary"} />;
+}
