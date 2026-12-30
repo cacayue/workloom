@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { warnEvidenceLinks } from './lib/evidence-links.mts'
 import { collectFlowContext } from './flow-context.mts'
 import { govern, type Check } from './gov.mts'
 import { createSignalAbortController, runProcess, type ProcessResult } from './lib/process.mts'
@@ -161,6 +162,8 @@ async function main() {
     if (values.base === '') throw new Error('--base 需要 Git 基线')
     const c = collectFlowContext({ base: values.base })
     console.error('比较基线:', c.target ?? 'HEAD', c.baseline ?? '', '命中:', c.files.join(', ') || '无差量')
+
+    warnEvidenceLinks(c.files)
 
     if (c.closeoutOnly) {
       const closeoutGov: Check[] = ['conventions']
