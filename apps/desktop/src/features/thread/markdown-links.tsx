@@ -12,6 +12,7 @@ const defaults = {
 };
 
 export const MarkdownLinks = createContext<typeof defaults & {
+  currentProjectId?: string | null | undefined;
   binding?: (threadId: string) => Pick<ThreadSummary, "projectId" | "worktreeId"> | undefined;
   projectHint?: (threadId: string) => string | undefined;
 }>(defaults);

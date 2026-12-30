@@ -11,6 +11,7 @@ import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, us
 import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
+import { MarkdownLinks } from "./markdown-links";
 import { COMPOSER_EDITOR_EXTENSIONS, ComposerAgents, setComposerTwoStepBackspace } from "./composer-chip-extension";
 import {
   EMPTY_REFERENCE_DISPLAY_META,
@@ -249,6 +250,10 @@ function isChipFullyVisible(button: HTMLElement, scrollBox: HTMLElement): boolea
   return inBox && inViewport;
 }
 
+function isReadableThread(attrs: Record<string, unknown>) {
+  return attrs.kind === "thread" && attrs.status !== "unavailable";
+}
+
 export function TiptapComposer({
   compact = false,
   inlineReferences = false,
@@ -288,6 +293,9 @@ export function TiptapComposer({
   const { t } = useTranslation("workbench");
   const referenceScope = useContext(ReferenceScope);
   const inputAriaLabel = inputLabel ?? t(referenceOnly ? "assistInput" : "composer");
+  const { threadKey, projectHint } = useContext(MarkdownLinks);
+  const [hasThread, setHasThread] = useState(() => composerChips(chipDoc).some(isReadableThread));
+  const [pastedSource, setPastedSource] = useState<string>();
   const [serialized, setSerialized] = useState(value ?? initialText);
   const [docChips, setDocChips] = useState<readonly DocChipSnapshot[]>(() => (inlineReferences ? readInitialChipSnapshots(chipDoc) : []));
   const [offscreenSingleKey, setOffscreenSingleKey] = useState<string | null>(null);
@@ -426,7 +434,10 @@ export function TiptapComposer({
         const content = data && pastedContent(data);
         if (content) {
           event.preventDefault();
-          editor?.commands.insertContent(content);
+          if (editor?.commands.insertContent(content)) {
+            const source = content.find(item => item.attrs)?.attrs;
+            if (source) setPastedSource([projectHint?.(source.value), source.label].filter(Boolean).join(" · "));
+          }
           return true;
         }
         const files = Array.from(data?.files ?? []);
@@ -470,6 +481,9 @@ export function TiptapComposer({
     onTransaction: ({ editor: instance, transaction, appendedTransactions }) => {
       if (!transaction.docChanged && !appendedTransactions.some(tr => tr.docChanged)) return;
       const doc = instance.getJSON();
+      const chips = composerChips(doc);
+      setHasThread(chips.some(isReadableThread));
+      setPastedSource(undefined);
       syncDisplayMeta(doc);
       if (inlineReferencesRef.current) {
         setDocChips(readDocChipSnapshots(instance));
@@ -490,7 +504,7 @@ export function TiptapComposer({
       const nextText = instance.getText({ blockSeparator: "\n" });
       notifyUserEdit(nextText);
       setSerialized(nextText);
-      const hasChips = composerChips(doc).length > 0;
+      const hasChips = chips.length > 0;
       onChange?.(nextText, hasChips ? doc : undefined);
       syncTrigger(instance);
     },
@@ -905,6 +919,12 @@ export function TiptapComposer({
             <div data-composer-tray="" className={cn("mb-2.5", compact && "empty:mb-0")}>{attachmentTray}</div>
           </AnimatedHeight>
 
+          {threadKey === "__draft__" && hasThread && (
+            <output className="mb-1.5 flex items-baseline gap-2 text-xs text-secondary">
+              {pastedSource && <span className="truncate font-medium text-primary">{pastedSource}</span>}
+              <span className="shrink-0">{t("referenceCheckAtSend")}</span>
+            </output>
+          )}
           <div className="relative flow-root">
             {activeSerialized.length === 0 && (
               <span

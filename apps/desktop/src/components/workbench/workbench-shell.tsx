@@ -428,7 +428,7 @@ export function WorkbenchShell() {
           if (updated) setNotice(current => current === n ? null : current);
         }} />
       <ReviewOutlet.Provider value={{ target: memberOutlet && { ...memberOutlet, threadKey }, attach, setMemberThread, rememberReportTrigger, focusReportTrigger }}>
-        <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey,
+        <MarkdownLinks.Provider value={{ ...panelLinks(threadKey), threadKey, currentProjectId: projectId,
           binding: id => index.byId.get(id), projectHint: id => index.contexts[id]?.projectHint, openThread: id => selectFromSidebar(`thread:${id}`) }}>
           <div inert={drawerOpen} className="workspace-reading isolate flex min-w-0 flex-1 flex-col">
             <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
