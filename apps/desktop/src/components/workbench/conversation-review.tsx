@@ -125,7 +125,6 @@ function ReviewConversation({
     live: null,
     error: null,
     isStopping: () => false,
-    allowHistoryImport: false,
   };
 
   const readOnly = mode === "readonly" || mode === "cancelled";

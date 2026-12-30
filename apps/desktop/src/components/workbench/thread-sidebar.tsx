@@ -33,7 +33,7 @@ import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
-export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, cancelHistoryFocus, onFinish, openSameBranch, notice, onExpire, onUndo }: {
+export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, cancelHistoryFocus, onFinish, notice, onExpire, onUndo }: {
   modal: boolean;
   blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
@@ -51,7 +51,6 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   travel: (offset: -1 | 1) => void;
   cancelHistoryFocus: () => void;
   onFinish: (id: string, action: "settle" | "archive") => void;
-  openSameBranch: (thread: ThreadSummary) => void;
   notice: SidebarUndo | null; onExpire: () => void; onUndo: (notice: SidebarUndo) => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -98,6 +97,41 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const setCollapsed = useUiStore(state => state.setProjectCollapsed);
   const setPinned = useUiStore(state => state.setProjectPinned);
   const [importProject, setImportProject] = useState<Project>();
+  const [forkError, setForkError] = useState("");
+  const forkTargets = useRef(new Map<string, string>());
+  const forking = useRef(false);
+  async function forkLatest(id: string) {
+    if (forking.current) return;
+    forking.current = true;
+    setForkError("");
+    let dispatched = false;
+    try {
+      const source = await threads.snapshot(id, new AbortController().signal, true, { limit: 1 });
+      const run = source.runs.at(-1);
+      if (!run || source.thread.activeRun || !("finishedAt" in run)) {
+        setForkError(t("forkIncomplete"));
+        return;
+      }
+      const key = JSON.stringify([id, run.id]);
+      const target = forkTargets.current.get(key) ??
+        source.pendingForks?.findLast(item => item.runId === run.id)?.targetId ?? crypto.randomUUID();
+      forkTargets.current.set(key, target);
+      dispatched = true;
+      const result = await threads.fork(id, run.id, target);
+      if (result.kind === "created") {
+        forkTargets.current.delete(key);
+        index.seedThreadIfAbsent(result.thread);
+        open(`thread:${result.thread.id}`);
+      } else if (result.reason === "unknown") {
+        setForkError(t("forkUnknown", { id: target.slice(0, 8) }));
+      } else if (result.reason === "notSent" || result.reason === "rejected") {
+        setForkError(t("forkRejected", { id: target.slice(0, 8) }));
+      } else {
+        setForkError(t(result.reason === "unsupported" ? "forkUnavailable" : "forkIncomplete"));
+      }
+    } catch { setForkError(dispatched ? t("forkFailed") : errors("threads")); }
+    finally { forking.current = false; }
+  }
   const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
   const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
@@ -170,7 +204,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     const { thread } = row;
     const context = index.contexts[thread.id];
     switch (action) {
-      case "sameBranch": openSameBranch(thread); break;
+      case "fork": void forkLatest(thread.id); break;
       case "pin":
         focusAfterAction.current = thread.id;
         if (groupByProject && pins.has(thread.id) && collapsedProjects.includes(thread.projectId ?? "")) {
@@ -293,6 +327,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectLabel(filter)}</Button>}
         {modal && activeLifecycleError && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></div>}
+        {forkError && <p role="alert" className="px-2 py-1 text-xs text-danger">{forkError}</p>}
         {index.error && <div role="alert" className="px-2 py-1 text-[12px] text-danger"><DiagnosticError error={index.error} action="threads" /></div>}
 
         {needsProjects && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}

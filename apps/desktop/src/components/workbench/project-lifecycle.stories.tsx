@@ -112,12 +112,11 @@ export const Settings: Story = { parameters: { settings: true } };
 export const ArchiveProject: Story = { parameters: { settings: true, noThreads: true } };
 export const RestoreProject: Story = { parameters: { settings: true, noThreads: true, archived: true } };
 export const ComposerSlots: Story = { play: async () => {
-  await threadCommand(i18n.t("newSameBranch"));
+  await openProjectDraft(cafe.name);
   await ui().findByRole("heading", { name: i18n.t("draftHeadingInProject", { project: cafe.name }) });
 } };
-export const SameBranchFirstSend: Story = { play: async () => {
+export const ProjectFirstSend: Story = { play: async () => {
   await openProjectDraft(cafe.name);
-  await threadCommand(i18n.t("newSameBranch"));
   const prompt = "核对本分支的退款凭证";
   await ui().findByRole("heading", { name: i18n.t("draftHeadingInProject", { project: cafe.name }) });
   await userEvent.type(await ui().findByRole("textbox", { name: i18n.t("composer") }), prompt + "{Enter}");
