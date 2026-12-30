@@ -924,7 +924,17 @@ it("enables traceable parent delegation by default on natural root threads while
       }),
     });
     expect(roLaunch.status).toBe(200);
-    const roTurn = await Effect.runPromise(Queue.take(provider.started));
+    // Result wakeups from earlier roots share the provider's start queue.
+    async function takeTurn(threadId: string, priorRoots: string[]) {
+      let turn = await Effect.runPromise(Queue.take(provider.started));
+      while (turn.threadId !== threadId) {
+        expect(priorRoots).toContain(turn.threadId);
+        await provider.completeTurn(turn);
+        turn = await Effect.runPromise(Queue.take(provider.started));
+      }
+      return turn;
+    }
+    const roTurn = await takeTurn("ro-root", ["natural-root"]);
     const roMount = provider.mountFor(roTurn.threadId);
     const roCall = (name: string, args: Record<string, unknown> = {}) => mcpCall(roMount.endpointUrl, roMount.bearerToken, name, args);
     const roDenied = await waitFor(() => roCall("agent_spawn", { prompt: "write", runtimeMode: "auto", requestKey: "escalate" }), r => r.data.code !== "caller_not_authorized");
@@ -933,7 +943,7 @@ it("enables traceable parent delegation by default on natural root threads while
     const roOk = await roCall("agent_spawn", { prompt: "research interval", runtimeMode: "read-only", requestKey: "ro-research" });
     expect(roOk.isError).toBe(false);
     await provider.completeTurn(roTurn);
-    const roChild = await Effect.runPromise(Queue.take(provider.started));
+    const roChild = await takeTurn(roOk.data.childThreadId, ["natural-root"]);
     await provider.completeTurn(roChild);
 
     // 3) Disabling collaboration keeps root scope and blocks agent_spawn.
@@ -950,11 +960,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     expect(disabled.status).toBe(200);
     expect(disabled.body.thread.collaborationEnabled).toBe(false);
-    let disTurn = await Effect.runPromise(Queue.take(provider.started));
-    while (disTurn.threadId !== "disabled-root") {
-      await provider.completeTurn(disTurn);
-      disTurn = await Effect.runPromise(Queue.take(provider.started));
-    }
+    const disTurn = await takeTurn("disabled-root", ["natural-root", "ro-root"]);
     const disMount = provider.mountFor(disTurn.threadId);
     expect(disMount.staticInstructions).not.toContain("agent_spawn");
     expect((await mcpCall(disMount.endpointUrl, disMount.bearerToken, "agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
