@@ -183,7 +183,7 @@ export function SettingsFocus({
   useEffect(() => {
     const { target } = selection;
     if (!target) return;
-    const panel = content.current;
+    const panel = content.current?.querySelector("fieldset");
     if (!panel) return;
     for (const fold of panel.querySelectorAll("details")) {
       if (!fold.closest("[hidden]") && fold.textContent?.toLowerCase().includes(target)) fold.open = true;
@@ -303,8 +303,8 @@ export function SettingsFocus({
         </div>
       </nav>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="relative flex h-14 shrink-0 items-center justify-between gap-2 px-4 @[640px]/settings-shell:h-16 @[640px]/settings-shell:px-8">
+      <div ref={content} role={activeSection === "keybindings" ? "region" : "group"} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pt-14 pb-6 @[640px]/settings-shell:scroll-pt-16 @[640px]/settings-shell:[scrollbar-gutter:stable_both-edges]">
+        <header className="sticky top-0 z-10 flex h-14 bg-canvas shrink-0 items-center justify-between gap-2 px-4 @[640px]/settings-shell:h-16 @[640px]/settings-shell:px-8">
           <h1 className="mx-auto w-full max-w-[640px] truncate pr-8 font-semibold text-display tracking-tight text-primary">
             {t(currentSectionMeta.labelKey)}
           </h1>
@@ -320,7 +320,7 @@ export function SettingsFocus({
           </div>
         </header>
 
-        <div ref={content} role={activeSection === "keybindings" ? "region" : "group"} aria-label={t(currentSectionMeta.labelKey)} tabIndex={activeSection === "keybindings" ? 0 : -1} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @[640px]/settings-shell:px-8">
+        <div className="isolate px-4 @[640px]/settings-shell:px-8">
           <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-[640px] space-y-7">
             {refreshIssue && <Banner tone="amber" role="alert">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

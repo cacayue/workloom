@@ -32,7 +32,7 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 ### 设置与连接
 
-[设置容器](components/workbench/workbench-settings.tsx)组合[对话框](components/workbench/settings-shell.tsx)、[五区与损坏横幅](components/workbench/settings-focus.tsx)、[设置 Query](features/settings/use-settings.ts)和实例状态。先看哪个请求完成，再看哪次回调写缓存。
+[设置容器](components/workbench/workbench-settings.tsx)组合[对话框](components/workbench/settings-shell.tsx)、[五区与损坏横幅](components/workbench/settings-focus.tsx)、[设置 Query](features/settings/use-settings.ts)和实例状态。先看哪个请求完成，再看哪次回调写缓存。[工作台材质](components/workbench/workspace-material.css)仅在设置弹窗挂载期间把 `5px` 模糊从遮罩移到 `#root`（Storybook 为 `#storybook-root`），保留遮罩配色并避免影响同 `chrome="settings"` 的用量面板及其他弹窗。
 
 [窄矮窗的设置](components/workbench/short-window-settings.css)把关闭键移到搜索框旁，保留导航按钮间距。高亮项已经标明当前分区，表单不再重复显示标题。搜索滤掉当前项时标题重新显示，选中结果后才切换表单。
 

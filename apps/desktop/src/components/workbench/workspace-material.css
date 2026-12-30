@@ -44,6 +44,12 @@
     backdrop-filter: blur(5px);
   }
 
+  /* Move Settings' blur onto the app root so scrolling reuses a static layer;
+     keep the backdrop tint and leave Usage and other dialogs unchanged. */
+  &:has(> .workspace-dialog > .settings-center) > .workspace-backdrop {
+    backdrop-filter: none;
+  }
+
   /* Blur the workspace once. Nested Base dialogs share that backdrop;
      their own opaque underlay keeps the parent text out of the reading surface. */
   & .workspace-dialog {
@@ -215,4 +221,8 @@
       radial-gradient(ellipse at 95% 100%, var(--border-strong), transparent 48%),
       linear-gradient(135deg, var(--border-strong), var(--bg-surface) 35%, var(--bg-canvas));
   }
+}
+
+body:has([data-workspace-material] > .workspace-dialog > .settings-center) > :is(#root, #storybook-root) {
+  filter: blur(5px);
 }
