@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/api/orpc-client";
 import { sum, type aggregateChanges } from "./aggregate-changes";
 import { TurnDiffTreeCard, type TurnDiffTreeCardProps } from "./turn-diff-tree-card";
-import { Button } from "@/components/ui/button";
 
 type Props = ReturnType<typeof aggregateChanges> & {
   compact?: boolean;
@@ -42,7 +41,6 @@ export function RunChangedFilesCard({ context, tools, ...props }: RunProps & {
 }
 
 function CheckpointCard({ threadId, runId, frame, report: fallback, ...props }: RunProps & { report: React.ReactNode }) {
-  const { t } = useTranslation("workbench");
   const result = useQuery({ queryKey: ["turn-diff", threadId, runId], staleTime: Infinity, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
       // Let the transcript paint before starting one Git request per finished turn.
@@ -56,23 +54,7 @@ function CheckpointCard({ threadId, runId, frame, report: fallback, ...props }: 
   if (checkpoint && !frame) {
     return <TurnChangedFilesCard {...props} summary={checkpoint} />;
   }
-  const report = !result.isPending && fallback;
-  if (props.compact || frame) {
-    const message = result.error?.message ?? (result.data?.kind === "not_git" ? undefined : t("diffUnavailable"));
-    const notice = result.isFetching ? <output className="text-xs text-secondary">{t("diffLoading")}</output> : <>
-      {message && <div className="flex flex-wrap items-center gap-x-2 text-xs">
-        <span role="alert" className="text-danger">{message}</span>
-        <Button size="xs" variant="ghost" className="min-h-8" onClick={() => void result.refetch()}>{t("inspectRetry")}</Button>
-      </div>}{report}</>;
-    if (!frame) return notice;
-    return <>
-      {checkpoint ? <TurnDiffTreeCard frame={frame} summary={checkpoint} defaultOpen={false}
-        onOpenDiff={() => props.onOpenDiff?.()} onSelectFile={path => (props.onSelectFile ?? props.onOpenDiff)?.(path)} /> : frame()}
-      {!checkpoint && notice}
-    </>;
-  }
-  return <>
-    {result.isError && <p role="alert" className="text-xs text-danger">{result.error.message}</p>}
-    {report}
-  </>;
+  if (!checkpoint) return <>{frame?.()}{!result.isPending && fallback}</>;
+  return <TurnDiffTreeCard frame={frame} summary={checkpoint} defaultOpen={false}
+    onOpenDiff={() => props.onOpenDiff?.()} onSelectFile={path => (props.onSelectFile ?? props.onOpenDiff)?.(path)} />;
 }
