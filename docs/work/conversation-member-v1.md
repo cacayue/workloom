@@ -11,16 +11,18 @@ ref: https://github.com/cacayue/workloom/issues/807
 
 - [x] 概念稿通过；同构候选 v2-inline 包含已完成、执行中、待授权、普通问答四场景。
 - [x] 2026-12-30 用户明确通过 v2-inline 同构 Story（下列四场景），授权正式接线及 PR 交付。
-- [ ] 接入正式主会话和成员会话；过程、回答、成果、操作按轮归属，纯问答没有空栏。
-- [ ] 成功轮次折叠历史失败，展开仍能定位；实时进度跟随回复，审批仍在输入区。历史审批及内部标识不常驻。
-- [ ] 保留真实成员切换、草稿隔离、差异、审批、队列与恢复能力；窄屏返回及弹窗焦点正确。隔离 Host 独立复验。
+- [x] 接入正式主会话和成员会话；过程、回答、成果、操作按轮归属，纯问答没有空栏。
+- [x] 成功轮次折叠历史失败，展开仍能定位；实时进度跟随回复，审批仍在输入区。历史审批及内部标识不常驻。
+- [x] 保留真实成员切换、草稿隔离、差异、审批、队列与恢复能力；窄屏返回及弹窗焦点正确。隔离 Host 独立复验。
 
 ## 执行步骤（Tasks）
 
 - [x] 完成候选及独立补验。Story ID 前缀 workbench-conversation-member-v1--，后缀 completed、running、approval、plain-qa。
-- [ ] 正式接线、核对与候选的偏离、通过项目门禁，提交 PR 至 milestone/m1.11。保留人工终审，不含发版。
+- [x] 正式接线、核对与候选的偏离、通过项目门禁，提交 PR 至 milestone/m1.11。保留人工终审，不含发版。
 
 ## 验收证据
+
+[正式工作台独立复验与截图](../../artifacts/issue-807/20261230/published/verification.md)：PR #816 已提交，A2 人工终审待签。以下按验证阶段保留首次结果。
 
 2026-12-30：首次发现报告跳转略过摘要、消息链接操作缺失及键盘焦点丢失。修复后发现菜单弹窗焦点逃逸及中文注入改写背景草稿。v2-draft-build 三入口自动化复验通过，真实输入法未验证。v2-inline 补验通过：成功轮次展开可定位第 8 步，收起后无红条；进度随对话滚动，宽窄屏审批允许与拒绝均可用。共享树首次快检服务端委派测试失败，交付切片需独立验证。
 
@@ -54,4 +56,3 @@ ref: https://github.com/cacayue/workloom/issues/807
 - **未覆盖 / 待独立真实 Host 验收缺口**：
   - 正式 `DelegationWorkbench` / `Threads` 的右上角更多菜单 → `会话历史` 弹窗运行时 4A 未在现有 Story 触发（现有正式 Story 均未注入 durable `requestDecisions` / `parentDecisions` 或在 mock `respond` 返回 durable `decision`）；共享 `TurnActionMenu` 同一交接链路已在获签 Story 实测通过，正式端需在隔离 Host 独立验收补测。
   - 成员真实 Host `deliverables` 下方 `TurnArtifactList` 呈现与打开/权限过期态、真实流式执行、审批持久化/重连恢复、rewind、查找定位与真机 IME 组合输入待隔离 Host 独立验收。
-  - 本轮未提交、未推送、未修改测试或治理文件。
