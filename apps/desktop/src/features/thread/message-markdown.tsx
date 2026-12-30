@@ -149,7 +149,7 @@ function MessageBody(props: BodyProps) {
 function RecordedBody({ text, threadId, referenceInputId, files, reveal, reply, collapsed, assistant = true }: BodyProps & { assistant?: boolean }) {
   // Parse a confirmed document once. Only a growing reply needs incremental block boundaries.
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
-  return <div ref={body} className={assistant ? "reply-prose" : "space-y-2"}>
+  return <div ref={body} className={assistant ? "reply-prose reading-v1" : "space-y-2"}>
     <MessageMarkdown text={text} threadId={threadId} referenceInputId={referenceInputId} files={files} reveal={!!reveal} streaming={false} />
   </div>;
 }
