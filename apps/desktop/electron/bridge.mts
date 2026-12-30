@@ -1,4 +1,4 @@
-import { dialog, ipcMain, shell, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron";
 import { isAbsolute } from "node:path";
 import { windowActions, type WindowAction } from "../src/lib/desktop.ts";
 import type { Connection } from "./host.mts";
@@ -16,10 +16,20 @@ export function installBridge(window: BrowserWindow, current: () => Connection |
   ipcMain.on("desktop:act", (event, action) => {
     if (trusted(event) && typeof action === "string" && Object.hasOwn(windowActions, action)) act(action as WindowAction);
   });
+  let choosingDirectory = false;
   ipcMain.handle("desktop:choose-directory", async event => {
-    if (!trusted(event)) return null;
-    const result = await dialog.showOpenDialog(window, { properties: ["openDirectory"] });
-    return !result.canceled && trusted(event) ? result.filePaths[0] ?? null : null;
+    if (!trusted(event) || choosingDirectory) return null;
+    // GNOME Wayland can terminate Electron during parent surface export, before the promise settles.
+    const ozone = app.commandLine.getSwitchValue("ozone-platform");
+    const wayland = process.platform === "linux" && (ozone === "wayland" || (ozone !== "x11" && !!process.env.WAYLAND_DISPLAY));
+    const options: OpenDialogOptions = { properties: ["openDirectory"] };
+    choosingDirectory = true;
+    try {
+      const result = await (wayland ? dialog.showOpenDialog(options) : dialog.showOpenDialog(window, options));
+      return !result.canceled && trusted(event) ? result.filePaths[0] ?? null : null;
+    } finally {
+      choosingDirectory = false;
+    }
   });
   ipcMain.handle("desktop:open-external", async (event, href) => {
     if (!trusted(event) || typeof href !== "string" || href.length > 8192) return;
