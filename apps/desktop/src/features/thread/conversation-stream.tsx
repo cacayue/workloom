@@ -612,10 +612,13 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       />
     );
   });
-  const fileCard = (frame?: TurnDiffTreeCardProps["frame"]) => finished && <RunChangedFilesCard
+  const cancelledBeforeExecution = run.status === "cancelled" && !run.startedAt && !attemptGroup.length && !calls.length;
+  const fileCard = (frame?: TurnDiffTreeCardProps["frame"]) => finished && (cancelledBeforeExecution
+    ? frame?.()
+    : <RunChangedFilesCard
     context={run.firstContext} tools={calls} threadId={threadId} runId={run.id} duration={hasRunReview ? null : duration}
     compact={hasRunReview} frame={frame} {...aggregateChanges(run.id, entries)}
-    onOpenDiff={path => onOpenDiff?.(run.id, path)} />;
+    onOpenDiff={path => onOpenDiff?.(run.id, path)} />);
   const actionRow = (text?: string, collapse?: ReactNode) => {
     if (!finished) return null;
     const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
