@@ -277,9 +277,12 @@ function ThreadChip({ label, value, status, meta, preview, target, projectName, 
   const draft = !preview && !target && status !== "unavailable";
   const { t } = useTranslation("workbench");
   const source = preview?.status !== "unavailable" && status !== "unavailable" ? preview : undefined;
-  const { projectHint, binding, currentProjectId } = useContext(MarkdownLinks);
-  const hint = status !== "unavailable" ? projectHint?.(value) ?? projectName : undefined;
-  const showProject = hint && (!currentProjectId || binding?.(value)?.projectId !== currentProjectId);
+  const { projectHint, composerSource } = useContext(MarkdownLinks);
+  const origin = status !== "unavailable" ? composerSource?.(value) : undefined;
+  // The portable clipboard label includes the project. Strip only an exact, known pair.
+  if (draft && origin?.name && label === origin.name + " · " + origin.title) label = origin.title;
+  const hint = status !== "unavailable" ? [origin?.name ?? projectName, projectHint?.(value)].filter(Boolean).join(" · ") : undefined;
+  const showProject = hint && !origin?.sameProject;
   const title = status === "unavailable" ? t("referenceUnavailable") : source?.title ?? label;
   label = hint ? `${hint} · ${title}` : title;
   if (status === "archived") meta = t("referenceArchived");
