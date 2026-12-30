@@ -912,6 +912,11 @@ it("enables traceable parent delegation by default on natural root threads while
     expect(listNat.body.items.map(item => item.title)).toEqual(expect.arrayContaining(["首屏布局", "记录逻辑", "只读核查"]));
     expect(listNat.body.notDispatched).toEqual([]);
     await provider.completeTurn(natTurn);
+    // Consume the delegation_result wakeup before testing a different root on the shared queue.
+    const resultTurn = await Effect.runPromise(Queue.take(provider.started));
+    expect(resultTurn.threadId).toBe(natTurn.threadId);
+    await provider.completeTurn(resultTurn);
+
     // 2) Read-only root thread: allows read-only research child, rejects writable escalation.
     const roLaunch = await httpJson(url, "/api/threads/launch", {
       method: "POST",
@@ -925,6 +930,7 @@ it("enables traceable parent delegation by default on natural root threads while
     });
     expect(roLaunch.status).toBe(200);
     const roTurn = await Effect.runPromise(Queue.take(provider.started));
+    expect(roTurn.threadId).toBe("ro-root");
     const roMount = provider.mountFor(roTurn.threadId);
     const roCall = (name: string, args: Record<string, unknown> = {}) => mcpCall(roMount.endpointUrl, roMount.bearerToken, name, args);
     const roDenied = await waitFor(() => roCall("agent_spawn", { prompt: "write", runtimeMode: "auto", requestKey: "escalate" }), r => r.data.code !== "caller_not_authorized");
