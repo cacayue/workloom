@@ -27,6 +27,7 @@ import { queuedInputs, resumeTarget } from "./queue-actions";
 import { useResumeCommand } from "./resume-command";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { groupRuns } from "./stream-merge";
+import { TurnArtifactList, type TurnArtifactItem } from "./turn-reading-layout";
 
 export type MemberView =
   | { status: "loading" }
@@ -43,6 +44,18 @@ export interface MemberActions {
 }
 
 type OpenMemberSource = (runId: string, path: string, line?: number) => void;
+
+function formatSafeRefLabel(ref: unknown, fallback: string): string {
+  if (typeof ref === "string") return ref.trim() || fallback;
+  if (ref && typeof ref === "object") {
+    const record = ref as Record<string, unknown>;
+    for (const key of ["title", "label", "path", "url", "ref"]) {
+      const value = record[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+  }
+  return fallback;
+}
 
 function MemberPatch({ threadId, runId, path, onSource }: {
   threadId: string; runId: string; path: string; onSource?: OpenMemberSource | undefined;
@@ -103,7 +116,7 @@ function MemberDiff({ snapshot, runId, path, onSource, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, onCancelMember, historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
+export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, deliverableArtifacts, onCancelMember, historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
   returnFile?: { runId: string; path: string } | undefined;
   onSource?: OpenMemberSource | undefined;
   onReturnFile?: () => void;
@@ -111,6 +124,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   queueControls?: Partial<QueueTrayProps>;
   headerSlot?: HTMLElement | null;
   evidence?: React.ReactNode;
+  deliverableArtifacts?: readonly TurnArtifactItem[] | undefined;
   onCancelMember?: ((id: string) => Promise<void>) | undefined;
   historical?: boolean;
   task: DelegationSummary;
@@ -126,6 +140,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   const [confirmedTarget, setConfirmedTarget] = useState<string>();
   const inspectButton = useRef<HTMLButtonElement>(null);
   const [inspecting, setInspecting] = useState(!!returnFile);
+  const [inspectRunId, setInspectRunId] = useState<string | undefined>(returnFile?.runId);
   const inspectionBody = useRef<HTMLElement>(null);
   const [diff, setDiff] = useState<{ runId: string; path?: string | undefined } | undefined>(returnFile);
   useLayoutEffect(() => {
@@ -133,6 +148,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   }, [returnFile, view.status, onReturnFile]);
   function closeInspection() {
     setInspecting(false);
+    setInspectRunId(undefined);
     setDiff(undefined);
     inspectButton.current?.focus({ preventScroll: true });
   }
@@ -258,18 +274,23 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       {t("delegationInterruptRun")}
     </Button>}
     {interruptNote && <output className="block text-xs text-secondary">{interruptNote}</output>}
-    {!headerSlot && evidence}
+    {!headerSlot && evidence && (
+      <details className="rounded-lg border border-hairline bg-canvas/50 px-3 py-2 text-xs text-secondary">
+        <summary className="cursor-pointer py-0.5 font-medium text-primary">{t("memberOutputs")}</summary>
+        <div className="mt-2">{evidence}</div>
+      </details>
+    )}
     {inspecting && <section aria-label={t("memberInspect")} tabIndex={-1} data-member-inspection=""
       className="absolute inset-0 z-10 space-y-3 overflow-y-auto bg-canvas p-4 text-sm"
       ref={inspectionBody}>
       <details open>
         <summary className="cursor-pointer py-1 font-medium">{t("memberChanges")}</summary>
-        {diff || boundRunId ? <MemberDiff onSource={onSource} snapshot={snapshot} runId={diff?.runId ?? boundRunId!} path={diff?.path}
+        {diff || inspectRunId || boundRunId ? <MemberDiff onSource={onSource} snapshot={snapshot} runId={diff?.runId ?? inspectRunId ?? boundRunId!} path={diff?.path}
           onClose={closeInspection} /> : t("diffUnavailable")}
       </details>
       <details className="space-y-2">
         <summary className="cursor-pointer py-1 font-medium">{t("memberRuns")}</summary>
-        {boundRunId && <InspectionAction target={{ by: "run", id: boundRunId }} caption={t("runDetails")} />}
+        {(inspectRunId ?? boundRunId) && <InspectionAction target={{ by: "run", id: (inspectRunId ?? boundRunId)! }} caption={t("runDetails")} />}
         {disposition && <MemberDisposition disposition={disposition} />}
         {checkout && <details className="text-xs text-secondary">
           <summary className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2">
@@ -313,14 +334,23 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       {historical ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
         <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
           isStopping={() => false} pendingMessage={undefined}
-          onOpenDiff={(runId, path) => { setDiff({ runId, path }); setInspecting(true); }} />
+          onOpenReview={targetRunId => { setInspectRunId(targetRunId); setDiff(undefined); setInspecting(true); }}
+          onOpenDiff={(runId, path) => { setInspectRunId(runId); setDiff({ runId, path }); setInspecting(true); }} />
       : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
+
+      {deliverableArtifacts && deliverableArtifacts.length > 0 && (
+        <TurnArtifactList
+          ariaLabel={t("turnArtifactsHeading")}
+          className="mt-2"
+          items={deliverableArtifacts}
+        />
+      )}
 
       {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
         <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
-        {result.refs.map(ref => {
-          const label = typeof ref === "string" ? ref : JSON.stringify(ref);
-          return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
+        {result.refs.map((ref, index) => {
+          const label = formatSafeRefLabel(ref, t("delegationRefOpaque"));
+          return <p data-i18n-preserve className="break-all font-mono-code" key={`${label}-${index}`}>{label}</p>;
         })}
       </details>}
       {queueSlot === undefined && tray}

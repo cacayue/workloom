@@ -628,6 +628,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       bodyAction={singleLine ? undefined : collapse}
       compact={singleLine}
       diffShortcut={diffShortcut}
+      onOpenReview={onOpenReview ? () => onOpenReview(run.id) : undefined}
       onRetry={retry} />;
     if (!singleLine || !onOpenReview) return actions();
     return fileCard(files => <ReplyCompletionLine calls={calls}
@@ -704,7 +705,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
           {run.status === "running" && activePlan.length > 0 && <><span className="text-blue">{activePlan.filter(item => item.status === "completed").length}/{activePlan.length}</span> · </>}
           {(run.status === "running" || (run.status === "queued" && !turn.held)) && <WorkingTime compact start={run.status === "queued" ? run.createdAt : run.startedAt} />}
         </span>
-      </> : hasRunReview && finished ? t("processTraceLabel") : offline && (running || run.status === "running")
+      </> : hasRunReview && finished ? (duration ? `${t("processTraceLabel")} · ${duration}` : t("processTraceLabel")) : offline && (running || run.status === "running")
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
         : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>

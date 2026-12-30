@@ -9,8 +9,9 @@ import { CopyThreadReference } from "./thread-reference";
 import { ThreadLifecycleAction } from "./thread-lifecycle-action";
 import { ConversationMotionSuppressed } from "./composer-primary-action";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
+import { History } from "lucide-react";
 import { apiQuery } from "@/api/orpc-client";
 import type { JSONContent } from "@tiptap/core";
 import type { ModelSelection, Project, RuntimeMode, RuntimeRequestDecisionRecord, ServerProvider } from "@workloom/contracts";
@@ -18,6 +19,8 @@ import { DelegationContext } from "./delegation-context";
 import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { TurnActionMenu } from "./turn-reading-layout";
 import { TranscriptReader } from "./transcript-reader";
 import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
@@ -184,6 +187,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
     </div></Banner>
   </> : message;
   const [localDecisions, setLocalDecisions] = useState<{ threadId: string; items: Map<string, RuntimeRequestDecisionRecord> } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyTrigger = useRef<HTMLButtonElement>(null);
   const currentLocalDecisions = id && localDecisions?.threadId === id ? localDecisions.items : undefined;
   const mergedDecisions = id && (snapshot?.requestDecisions?.length || currentLocalDecisions?.size)
     ? mergeDecisionRecords(id, snapshot?.requestDecisions, currentLocalDecisions)
@@ -199,6 +204,23 @@ export function Conversation(props: Parameters<typeof useConversationController>
       promptSummary: decision.promptSummary,
     }))
     : [];
+  const standaloneHistory = !delegation?.managesDecisions && historyItems.length > 0;
+  const historyMenu = standaloneHistory && (
+    <TurnActionMenu
+      triggerRef={historyTrigger}
+      ariaLabel={t("sessionMoreActions")}
+      align="end"
+      dataTriggerAttr="data-session-more-trigger"
+      items={[
+        {
+          id: "session-history",
+          label: `${t("sessionHistoryTitle")} · ${historyItems.length}`,
+          icon: <History className="size-3.5 text-secondary" aria-hidden="true" />,
+          onSelect: () => setHistoryOpen(true),
+        },
+      ]}
+    />
+  );
   const offline = !!props.model.hostOffline;
   const denied = isAccessDenied(error?.cause) || isThreadNotFound(error?.cause);
   const requestOffline = offline || (!!error && !denied);
@@ -253,8 +275,11 @@ export function Conversation(props: Parameters<typeof useConversationController>
         <CopyThreadReference thread={thread} projectName={project?.name} />
       )}
       {thread && !thread.archivedAt && lifecycleTarget && createPortal(
-        <ThreadLifecycleAction title={thread.title} settled={isSettled} disabled={settling || !!pending || !!error}
-          blocked={settleBlocked} onChange={() => void changeLifecycle()} />,
+        <>
+          <ThreadLifecycleAction title={thread.title} settled={isSettled} disabled={settling || !!pending || !!error}
+            blocked={settleBlocked} onChange={() => void changeLifecycle()} />
+          {historyMenu}
+        </>,
         lifecycleTarget,
       )}
       {thread && !thread.archivedAt && isSettled && (
@@ -264,6 +289,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
           </div>
         </div>
       )}
+      <div inert={historyOpen} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ConversationPane
         active={Boolean(localDraft)}
         continuityId={localDraft ? localDraft.reservedThreadId : id}
@@ -325,7 +351,6 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ))}
               </RuntimeRequestDock>
             )}
-            {!delegation?.managesDecisions && <DecisionReceiptHistory items={historyItems} />}
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
         }
@@ -390,6 +415,14 @@ export function Conversation(props: Parameters<typeof useConversationController>
             mode={mode} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
+      </div>
+      {standaloneHistory && (
+        <Dialog open={historyOpen} onOpenChange={setHistoryOpen} title={t("sessionHistoryTitle")}
+          description={t("sessionHistoryHint")} size="md"
+          finalFocus={() => historyTrigger.current?.isConnected ? historyTrigger.current : true}>
+          <DecisionReceiptHistory items={historyItems} embedded />
+        </Dialog>
+      )}
     </ConversationMotion>
     </MemberNotices>
     </LiveRunInspection>
