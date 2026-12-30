@@ -119,7 +119,7 @@ const validatedProviders = providersSchema.parse({
   ],
 });
 
-const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
+export const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
   {
     instanceId: validatedProviders.providers[0]!.instanceId,
     driver: validatedProviders.providers[0]!.driver,
@@ -197,7 +197,7 @@ const initialSystemState: SystemSettingsState = {
   ],
 };
 
-function buildInitialProjectAssets(): readonly WorkspaceProjectAsset[] {
+export function buildInitialProjectAssets(): readonly WorkspaceProjectAsset[] {
   return [
     {
       project: validatedProjects[0]!,
@@ -577,7 +577,8 @@ export const ArchivedWorkspace: Story = {
   args: {initialSection:"workspace"},
   play: async () => {
     const body=within(document.body);
-    await userEvent.click(await body.findByRole("tab",{name:new RegExp(i18n.t("settings:workspaceArchivedTab"))}));
+    await userEvent.click(await body.findByRole("combobox", { name: i18n.t("settings:workspaceSelectProject") }));
+    await userEvent.click(await body.findByRole("option", { name: /LegacyNotes/ }));
     await body.findByText("/home/dev/Workspaces/LegacyNotes", {selector:"code"});
   }
 };

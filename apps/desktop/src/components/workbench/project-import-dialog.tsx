@@ -55,7 +55,7 @@ export function ProjectImportDialog({ project, onImported, onClose }: {
     : paused ? <output>{t("archivePaused")}</output>
     : failed ? <p role="alert">{t("importFailed", { n: failed })}</p> : null;
   return <ProjectSessionImport project={project.name} sessions={rows} feedback={feedback}
-    controls={!progress && <HistoryImport history={[]} batches={query.data?.batches}
+    controls={!progress && <HistoryImport batches={query.data?.batches}
       onChanged={() => { setDone([]); void query.refetch(); }} />}
     busy={!!progress} onClose={onClose} onImport={ids => void submit(ids)} />;
 }

@@ -77,7 +77,6 @@ interface DraftState {
   drafts: Record<string, DraftSession>;
   memberDrafts: Record<string, Pick<ThreadInput, "prompt" | "chipDoc">>;
   threadInputs: Record<string, ThreadInput>;
-  lastWorktreeByProject: Record<string, string | null>;
   lastUsedProjectId: string | null;
 }
 
@@ -91,7 +90,7 @@ function draftBinding(source: ThreadBinding): ThreadBinding {
 }
 
 export const useDraftStore = create<DraftState>()(persist(
-  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, memberDrafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
+  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, memberDrafts: {}, threadInputs: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => draftStorage),
@@ -194,7 +193,7 @@ export function openOrReuseDraft(source: ThreadBinding, replacing?: string, pref
   const removed = replaced && replaced.id !== id && reusableDraft(replaced) ? replaced.id : undefined;
   let draft: DraftSession = reusable ?? { id, preferredCrewId, isolateInWorktree: false, isolateBaseBranch: null, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
   if (fresh && reusable && reusable.preferredCrewId !== preferredCrewId) draft = { ...draft, preferredCrewId };
-  if (reusable && reusable.binding.worktreeId !== binding.worktreeId) {
+  if (reusable && (fresh || reusable.binding.worktreeId !== binding.worktreeId)) {
     draft = { ...draft, binding, environmentInitialized: binding.worktreeId !== null, isolateInWorktree: false, isolateBaseBranch: null };
   }
   if (draft !== reusable || removed) {
@@ -411,15 +410,12 @@ export function commitAcceptedSend(id: string, receipt: {
   });
 }
 
-export function rememberWorktree(projectId: string, worktreeId: string | null) {
-  setState(state => ({
-    lastUsedProjectId: projectId,
-    lastWorktreeByProject: { ...state.lastWorktreeByProject, [projectId]: worktreeId },
-  }));
+export function rememberProject(projectId: string) {
+  setState({ lastUsedProjectId: projectId });
 }
 
 export function bindUnboundDraft(draftId: string | undefined, projectId: string, preferredCrewId: string | null): boolean {
-  rememberWorktree(projectId, null);
+  rememberProject(projectId);
   if (!draftId) return false;
   const current = getState().drafts[draftId];
   if (!current || current.phase !== "editing" || current.pending || current.binding.projectId !== null) {

@@ -1,17 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Popover } from "@base-ui/react/popover";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowLeft,
   ChevronDown,
-  ChevronRight,
-  Ellipsis,
-  FileCheck2,
-  FileDiff,
-  Files,
-  FileText,
-  GitBranch,
-  GitMerge,
   PenLine,
   UsersRound,
   X,
@@ -19,10 +10,7 @@ import {
 import type { LivePlan } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { MaterialPortal } from "@/components/ui/material-portal";
-import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { CollapsibleUserBubble } from "@/features/thread/assistant-turn-footer";
-import { CopyText } from "@/features/thread/code-block";
 import {
   ProcessTrace,
   type FocusStepRequest,
@@ -30,29 +18,18 @@ import {
   type ProcessTraceEntry,
 } from "@/features/thread/latest-process";
 import { MessageMarkdown } from "@/features/thread/message-markdown";
+import {
+  TurnActionMenu,
+  TurnArtifactList,
+  TurnReadingFrame,
+  TurnToolbar,
+  type TurnArtifactItem,
+  type TurnMenuItem,
+} from "@/features/thread/turn-reading-layout";
 import { WorkingTime } from "@/features/thread/turn-run-details";
 import { cn } from "@/lib/cn";
 
-type TurnArtifactKind = "merge" | "diff" | "report" | "file" | "member_diff";
-
-export type TurnArtifactItem = {
-  id: string;
-  kind: TurnArtifactKind;
-  label: string;
-  meta?: string;
-  diffStats?: {
-    additions: number;
-    deletions: number;
-  };
-  onOpen: () => void;
-};
-
-export type TurnMenuItem = {
-  id: string;
-  label: string;
-  icon: ReactNode;
-  onSelect: (trigger: HTMLButtonElement | null) => void;
-};
+export type { TurnArtifactItem, TurnMenuItem };
 
 type TurnProcessData = {
   label: string;
@@ -118,22 +95,6 @@ type Props = {
   memberFocusRequest?: number | undefined;
   backgroundInert?: boolean | undefined;
 };
-
-function ArtifactIcon({ kind }: { kind: TurnArtifactKind }) {
-  const className = "size-4 shrink-0 text-sage";
-  switch (kind) {
-    case "merge":
-      return <GitMerge className={className} aria-hidden="true" />;
-    case "diff":
-      return <Files className={className} aria-hidden="true" />;
-    case "report":
-      return <FileCheck2 className={className} aria-hidden="true" />;
-    case "member_diff":
-      return <FileDiff className={className} aria-hidden="true" />;
-    default:
-      return <FileText className={className} aria-hidden="true" />;
-  }
-}
 
 function TurnProcessSummary({
   process,
@@ -214,103 +175,8 @@ function TurnProcessSummary({
 }
 
 /**
- * Candidate-local popover menu that hands focus cleanly to modal dialogs via Popover's own
- * lifecycle (`finalFocus` returns `false` and the follow-up runs in `onOpenChangeComplete`),
- * preventing `Popover.Popup` from pulling focus back behind an open Dialog.
- */
-function TurnMoreMenu({ items }: { items: readonly TurnMenuItem[] }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const pendingAfterCloseRef = useRef<((trigger: HTMLButtonElement | null) => void) | null>(null);
-
-  useLayoutEffect(() => {
-    if (!menuOpen) return;
-    const closeOnScroll = (event: Event) => {
-      if (event.target instanceof Node && event.target.contains(triggerRef.current)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener("scroll", closeOnScroll, true);
-    return () => document.removeEventListener("scroll", closeOnScroll, true);
-  }, [menuOpen]);
-
-  return (
-    <>
-      <Button
-        native
-        ref={triggerRef}
-        size="iconSm"
-        variant="ghost"
-        aria-label="更多消息操作"
-        title="更多消息操作"
-        aria-haspopup="dialog"
-        aria-expanded={menuOpen}
-        className="text-muted aria-expanded:bg-hover"
-        onClick={() => {
-          setMounted(true);
-          setMenuOpen((open) => !open);
-        }}
-      >
-        <Ellipsis className="size-3.5" aria-hidden="true" />
-      </Button>
-      {mounted && (
-        <Popover.Root
-          open={menuOpen}
-          onOpenChange={(next) => {
-            setMenuOpen(next);
-            if (!next && !pendingAfterCloseRef.current) {
-              pendingAfterCloseRef.current = null;
-            }
-          }}
-          onOpenChangeComplete={(next) => {
-            if (next) return;
-            const afterClose = pendingAfterCloseRef.current;
-            pendingAfterCloseRef.current = null;
-            afterClose?.(triggerRef.current);
-          }}
-        >
-          <MaterialPortal as={Popover.Portal}>
-            <Popover.Positioner
-              anchor={triggerRef}
-              side="bottom"
-              align="start"
-              sideOffset={6}
-              className="z-50"
-            >
-              <Popover.Popup
-                finalFocus={() => (pendingAfterCloseRef.current ? false : triggerRef.current)}
-                className={popoverSurfaceClass(
-                  "w-52 max-w-[calc(100vw-24px)] max-h-[var(--available-height)] overflow-y-auto p-1.5 text-xs",
-                )}
-              >
-                {items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover"
-                    onClick={() => {
-                      pendingAfterCloseRef.current = item.onSelect;
-                      setMenuOpen(false);
-                    }}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </Popover.Popup>
-            </Popover.Positioner>
-          </MaterialPortal>
-        </Popover.Root>
-      )}
-    </>
-  );
-}
-
-/**
- * Shared single-turn reading structure for both the main thread and every member panel.
- * Completed process traces collapse above the answer, pure Q&A omits empty shells,
- * and verifiable artifacts plus message tools sit cleanly below the answer body.
+ * Single-turn reading view reusing shared `TurnReadingFrame`, `TurnArtifactList`,
+ * `TurnToolbar`, and `TurnActionMenu` primitives across Story and formal entries.
  */
 function TurnReading({
   turn,
@@ -320,103 +186,81 @@ function TurnReading({
   variant?: "main" | "member";
 }) {
   const isMember = variant === "member";
-  const hasArtifacts = !!turn.artifacts?.length;
   const plainCopy = turn.copyText ?? `${turn.heading}\n\n${turn.markdown}`;
 
   return (
-    <div className="min-w-0" data-turn-reading={turn.id} data-turn-variant={variant}>
-      {turn.process && <TurnProcessSummary process={turn.process} />}
-
-      <div className={cn("min-w-0 [overflow-wrap:anywhere]", isMember ? "space-y-2" : "space-y-3")}>
-        <h2
-          className={cn(
-            "font-semibold tracking-tight text-primary",
-            isMember ? "text-[16px] leading-6" : "text-[19px] leading-7",
+    <TurnReadingFrame
+      dataTurnId={turn.id}
+      dataTurnVariant={variant}
+      process={turn.process && <TurnProcessSummary process={turn.process} />}
+      answer={
+        <div className={cn("min-w-0 [overflow-wrap:anywhere]", isMember ? "space-y-2" : "space-y-3")}>
+          <h2
+            className={cn(
+              "font-semibold tracking-tight text-primary",
+              isMember ? "text-[16px] leading-6" : "text-[19px] leading-7",
+            )}
+          >
+            {turn.heading}
+          </h2>
+          <div
+            className={cn(
+              "reply-prose text-primary [--reply-measure:100%]",
+              isMember && "[&]:text-[14px] [&]:leading-[1.7]",
+            )}
+          >
+            <MessageMarkdown text={turn.markdown} threadId={turn.threadId} files={[]} />
+          </div>
+          {turn.warning && (
+            <p className="border-l-2 border-amber pl-3 text-xs leading-5 text-amber">
+              {turn.warning}
+            </p>
           )}
-        >
-          {turn.heading}
-        </h2>
-        <div
-          className={cn(
-            "reply-prose text-primary [--reply-measure:100%]",
-            isMember && "[&]:text-[14px] [&]:leading-[1.7]",
-          )}
-        >
-          <MessageMarkdown text={turn.markdown} threadId={turn.threadId} files={[]} />
         </div>
-        {turn.warning && (
-          <p className="border-l-2 border-amber pl-3 text-xs leading-5 text-amber">
-            {turn.warning}
-          </p>
-        )}
-      </div>
-
-      {hasArtifacts && (
-        <div
-          aria-label="本轮成果"
-          className="mt-5 mb-2 divide-y divide-hairline border-y border-hairline"
-        >
-          {turn.artifacts!.map((artifact) => (
-            <button
-              key={artifact.id}
-              type="button"
-              onClick={artifact.onOpen}
-              className="flex min-h-[38px] w-full cursor-pointer items-center gap-2 rounded-sm px-1 text-left text-sm text-primary transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
-            >
-              <ArtifactIcon kind={artifact.kind} />
-              <span className="min-w-0 flex-1 truncate">{artifact.label}</span>
-              {artifact.meta && (
-                <span className="shrink-0 text-xs text-muted">{artifact.meta}</span>
-              )}
-              {artifact.diffStats && (
-                <span className="shrink-0 font-mono text-xs tabular-nums">
-                  <span className="text-sage">+{artifact.diffStats.additions}</span>
-                  {"　"}
-                  <span className="text-danger">−{artifact.diffStats.deletions}</span>
-                </span>
-              )}
-              <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      )}
-
-      {turn.showTools !== false && (
-        <footer className="mt-2 -ml-1 flex items-center gap-0.5 text-xs text-muted">
-          <CopyText text={plainCopy} label="复制回答" />
-          {turn.onFork && (
-            <Button
-              native
-              size="iconSm"
-              variant="ghost"
-              title="从此处分支"
-              aria-label="从此处分支"
-              className="text-muted hover:text-primary"
-              onClick={turn.onFork}
-            >
-              <GitBranch className="size-3.5" aria-hidden="true" />
-            </Button>
-          )}
-          <TurnMoreMenu
-            items={[
-              ...(turn.moreActions ?? []),
-              ...(turn.process
-                ? [
-                    {
-                      id: "run-details",
-                      label: turn.process.detailsLabel ?? "运行详情",
-                      icon: <Activity className="size-3.5 text-secondary" aria-hidden="true" />,
-                      onSelect: (trigger: HTMLButtonElement | null) =>
-                        turn.process?.onOpenDetails(trigger),
-                    },
-                  ]
-                : []),
-            ]}
+      }
+      artifacts={
+        turn.artifacts?.length ? (
+          <TurnArtifactList
+            ariaLabel="本轮成果"
+            className="mt-5 mb-2"
+            items={turn.artifacts}
           />
-          <time className="ml-auto shrink-0 tabular-nums text-muted">{turn.time}</time>
-        </footer>
-      )}
-    </div>
+        ) : null
+      }
+      footer={
+        turn.showTools !== false ? (
+          <footer className="mt-2 flex items-center gap-0.5 text-xs text-muted">
+            <TurnToolbar
+              copyText={plainCopy}
+              copyLabel="复制回答"
+              showFork={Boolean(turn.onFork)}
+              onFork={turn.onFork}
+              forkLabel="从此处分支"
+              menu={
+                <TurnActionMenu
+                  ariaLabel="更多消息操作"
+                  items={[
+                    ...(turn.moreActions ?? []),
+                    ...(turn.process
+                      ? [
+                          {
+                            id: "run-details",
+                            label: turn.process.detailsLabel ?? "运行详情",
+                            icon: <Activity className="size-3.5 text-secondary" aria-hidden="true" />,
+                            onSelect: (trigger: HTMLButtonElement | null) =>
+                              turn.process?.onOpenDetails(trigger),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              }
+            />
+            <time className="ml-auto shrink-0 tabular-nums text-muted">{turn.time}</time>
+          </footer>
+        ) : null
+      }
+    />
   );
 }
 
@@ -737,14 +581,20 @@ export function ConversationMemberV1(props: Props) {
           <span>成员 · {props.members.length}</span>
           <ChevronDown className="size-3.5 text-muted" aria-hidden="true" />
         </Button>
-        <Button
-          size="iconSm"
-          variant="ghost"
-          aria-label="主会话更多操作"
-          onClick={() => setMoreOpen(true)}
-        >
-          <Ellipsis className="size-4" aria-hidden="true" />
-        </Button>
+        <TurnActionMenu
+          ariaLabel="主会话更多操作"
+          align="end"
+          items={[
+            {
+              id: "session-history",
+              label:
+                props.historyCount !== undefined && props.historyCount > 0
+                  ? `会话历史 · ${props.historyCount}`
+                  : "会话历史",
+              onSelect: () => setMoreOpen(true),
+            },
+          ]}
+        />
       </header>
 
       <main className="flex min-h-0 flex-1">

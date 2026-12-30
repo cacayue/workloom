@@ -67,6 +67,6 @@ export function ReplySelection({ body, growing, children }: {
   body: RefObject<HTMLDivElement | null>; growing: boolean; children: ReactNode;
 }) {
   return <ReadingSelection body={body}>
-    <div ref={body} data-stream-growth={growing ? "" : undefined} className="reply-prose">{children}</div>
+    <div ref={body} data-stream-growth={growing ? "" : undefined} className="reply-prose reading-v1">{children}</div>
   </ReadingSelection>;
 }

@@ -3,7 +3,7 @@ import type { ThreadToolCall } from "@workloom/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CollapsibleUserBubble } from "@/features/thread/assistant-turn-footer";
-import { MessageMarkdown } from "@/features/thread/message-markdown";
+import { MessageMarkdown, renderMessage } from "@/features/thread/message-markdown";
 import { readingFontFamily } from "@/features/thread/reading-fonts";
 import { ToolTimeline } from "@/features/thread/turn-run-details";
 import "./paper-scale.css";
@@ -78,3 +78,41 @@ function Comparison() {
 
 export default { title: "Design-Only/Reply Typography", component: Comparison, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Comparison>;
 export const Compare: StoryObj<typeof Comparison> = { name: "回答排版 · 原版 / V1 舒适 / V2 均衡" };
+
+const baseline = [
+  "**优先使用你手动指定的基线。** 没有指定时，按以下顺序查找，找到可用项就停止。",
+  "## 如何确定比较基线？",
+  "```text\n项目默认基线 → 仓库默认分支 → 当前分支\n```",
+  "### 示例",
+  "| 当前设置 | 采用基线 |\n| --- | --- |\n| 手动指定 release，项目默认 dev | release |\n| 未手动指定，项目默认 dev | dev |",
+  "查看 `src/git/baseline.ts:90`，确认分支选择顺序。",
+  "```ts\nconst base = manual ?? project ?? remote ?? current;\n```",
+  answer,
+].join("\n\n");
+
+function ReadingReview() {
+  const [compare, setCompare] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  return <main className="min-h-screen bg-canvas px-4 pb-12 text-primary">
+    <div className="sticky top-0 z-10 flex justify-center gap-2 bg-canvas py-3">
+      <Button aria-pressed={compare} onClick={() => setCompare(!compare)}>{compare ? "只看阅读版" : "对照原版"}</Button>
+      <Button aria-pressed={streaming} onClick={() => setStreaming(!streaming)}>{streaming ? "显示完成态" : "显示生成态"}</Button>
+    </div>
+    <div className={compare ? "grid gap-8 lg:grid-cols-2" : ""}>
+      {(compare ? [false, true] : [true]).map(reading =>
+        <section key={String(reading)} className="mx-auto w-full min-w-0 max-w-[760px]">
+          <h1 className="mb-4 text-ui text-secondary">{reading ? "阅读版 · 16 / 28" : "原版 · 15px"}</h1>
+          <article style={{ fontFamily: readingFontFamily }} className={reading ? "[overflow-wrap:anywhere]" : "reply-prose [overflow-wrap:anywhere]"}>
+            {reading ? renderMessage({
+              instance: "reading", messageId: "baseline", threadId: "reading", role: "assistant",
+              text: baseline, streaming, complete: !streaming, stage: "answer", revision: 1,
+            }, ["src/git/baseline.ts"]) : (
+              <MessageMarkdown text={baseline} threadId="reading" files={["src/git/baseline.ts"]} streaming={streaming} />
+            )}
+          </article>
+        </section>)}
+    </div>
+  </main>;
+}
+
+export const ReadingV1: StoryObj = { name: "对话正文阅读版 v1", render: () => <ReadingReview /> };

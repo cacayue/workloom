@@ -28,7 +28,7 @@ import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
-import { bindUnboundDraft, discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
+import { bindUnboundDraft, discardDraft, draftHasUserContent, generalBinding, openOrReuseDraft, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadAdmission } from "@/features/thread/thread-admission";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { useHostStatus } from "@/features/host/api";
@@ -354,14 +354,14 @@ export function WorkbenchShell() {
   function openFromSidebar(withProject: boolean) {
     if (drawerOpen) setSidebarOpen(false);
     if (!withProject) { openGeneral(); return; }
-    const { projectId, worktreeId } = binding;
-    openNewDraft(projectId === null ? generalBinding : { projectId, worktreeId });
+    const { projectId } = binding;
+    openNewDraft(projectId === null ? generalBinding : { projectId, worktreeId: null });
     focusActiveComposer();
   }
 
   function openForProject(projectId: string | null) {
     if (drawerOpen) setSidebarOpen(false);
-    openNewDraft(projectId ? { projectId, worktreeId: useDraftStore.getState().lastWorktreeByProject[projectId] ?? null } : generalBinding);
+    openNewDraft(projectId ? { projectId, worktreeId: null } : generalBinding);
     focusActiveComposer();
   }
 
@@ -423,12 +423,6 @@ export function WorkbenchShell() {
             if (drawerOpen) setSidebarOpen(false);
             focusActiveComposer();
           }
-        }}
-        openSameBranch={({ projectId, worktreeId }) => {
-          if (drawerOpen) setSidebarOpen(false);
-          const id = openNewDraft(projectId ? { projectId, worktreeId } : generalBinding);
-          editDraft(id, { environmentInitialized: true, isolateInWorktree: false, isolateBaseBranch: null });
-          focusActiveComposer();
         }}
         notice={notice} onExpire={() => setNotice(null)} onUndo={async n => {
           const updated = await index[n.action === "settle" ? "unsettle" : "restore"](n.threadId);

@@ -54,6 +54,8 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 
 ## 提交与回写
 
+随仓资料按[证据规则](../../../artifacts/AGENTS.md)暂存后跑 pnpm run check:fast。EVIDENCE 提示针对 Git 索引中的引用，不代替脱敏和提交后读回。原始记录只供本机排查时无需入库。
+
 授权内按意图同提交实现、直接依赖和必要已授权测试。只暂存本次文件，查 git diff --cached，跑适用检查。Conventional Commit，按钩子报错修正。
 
 - M1.x 独立 Verifier 完成 L2、4A 实机并归档证据才可 done，PR 用 Closes #N。A1/A2 或指定人工项 verifying，用 Refs #N，退回 open，通过补证后 done。

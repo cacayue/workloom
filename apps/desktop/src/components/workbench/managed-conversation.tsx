@@ -619,7 +619,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       }
       return snapshot;
     },
-    titleInBar: props.model.titleInBar, title: parent?.thread.title ?? "", providers,
+    titleInBar: props.model.titleInBar, headerActionSlot: props.model.lifecycleTarget, title: parent?.thread.title ?? "", providers,
     project: activeProject, tasks, members, results: { ...loadedDeliveryResults, ...results },
     conversations: member ? { [member]: view } : {}, cancellingIds: cancelling,
     selectedCrew: selectedCrewProps,

@@ -3,15 +3,17 @@ import { useBreakpoint } from "./use-overlay-focus";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
-import { useContext } from "react";
+import { useContext, useImperativeHandle } from "react";
 import type { DelegationMemberSummary, DelegationResultView, DelegationSummary, ModelSelection, Project, QueueAction, ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
-import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, History, Users, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { TurnActionMenu, type TurnArtifactItem } from "@/features/thread/turn-reading-layout";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { MemberActions, MemberView } from "@/features/thread/delegation-member";
 import { computeMemberIdentityMeta, taskSourceLabel, representativeTaskForMember, resolveSelectedMember } from "@/features/thread/member-projection";
@@ -32,7 +34,7 @@ export interface DelegationWorkbenchProps {
   project: Project | undefined;
   providers: readonly ServerProvider[];
   tasks?: readonly DelegationSummary[];
-  externalRoster?: boolean;
+  externalRoster?: React.Ref<(childThreadId: string) => void>;
   members?: readonly DelegationMemberSummary[] | undefined;
   results?: Readonly<Record<string, DelegationResultView>>;
   conversations?: Readonly<Record<string, MemberView>>;
@@ -45,8 +47,10 @@ export interface DelegationWorkbenchProps {
     dock: (task?: DelegationSummary, excluded?: DelegationSummary) => React.ReactNode;
     state: (task: DelegationSummary) => string | undefined;
     detail: (task: DelegationSummary, inspect: (id: string) => void, sourceLabel: string) => React.ReactNode;
+    artifacts?: ((task: DelegationSummary, sourceLabel: string) => readonly TurnArtifactItem[]) | undefined;
   };
   titleInBar?: boolean | undefined;
+  headerActionSlot?: HTMLElement | null | undefined;
   showHeader?: boolean | undefined;
   fullViewport?: boolean | undefined;
   renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
@@ -59,6 +63,7 @@ export interface DelegationWorkbenchProps {
   onRespond?: MemberActions["onRespond"] | undefined;
   onRetry?: MemberActions["onRetry"] | undefined;
   board?: { entry: (compact: boolean) => React.ReactNode; panel: React.ReactNode; close: () => void };
+  historyControl?: { count: number; content: React.ReactNode } | undefined;
   selectedCrew?: SelectedCrewCardProps | undefined;
 }
 
@@ -179,6 +184,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     if (changed.size) useRightPanelStore.getState().renameMemberTabs(threadKey, changed);
   }, [threadKey, panel, list, identityByChild]);
 
+  useImperativeHandle(props.externalRoster, () => switchTo);
   function switchTo(id?: string) {
     props.board?.close();
     setExpanded(false);
@@ -285,6 +291,25 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     if (outlet && activeMemberTab?.id) heading.current?.focus({ preventScroll: true });
   }, [outlet, activeMemberTab?.id]);
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyTrigger = useRef<HTMLButtonElement>(null);
+  const hasHistory = Boolean(props.historyControl && props.historyControl.count > 0);
+  const historyMenu = hasHistory && props.historyControl && (
+    <TurnActionMenu
+      triggerRef={historyTrigger}
+      ariaLabel={t("sessionMoreActions")}
+      align="end"
+      dataTriggerAttr="data-session-more-trigger"
+      items={[
+        {
+          id: "session-history",
+          label: `${t("sessionHistoryTitle")} · ${props.historyControl.count}`,
+          icon: <History className="size-3.5 text-secondary" aria-hidden="true" />,
+          onSelect: () => setHistoryOpen(true),
+        },
+      ]}
+    />
+  );
   const memberPane = (
     <section hidden={!showingMember} data-member-conversation="" aria-label={selectedIdentity?.title ?? t("delegationListHeading")}
       className={outlet ? "flex min-h-0 min-w-0 flex-1 flex-col" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
@@ -308,6 +333,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
         <MemberFollowUpPane
           submissions={submissions}
           evidence={props.decisionSurface?.detail(selected, switchTo, selectedIdentity.title)}
+          deliverableArtifacts={props.decisionSurface?.artifacts?.(selected, selectedIdentity.title)}
           project={props.project}
           providers={props.providers}
           results={results}
@@ -338,7 +364,9 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       )}
     </section>
   );
-  return <div ref={container} className={`workspace-clear relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
+  return <>
+  {props.headerActionSlot && historyMenu && createPortal(historyMenu, props.headerActionSlot)}
+  <div ref={container} inert={historyOpen} className={`workspace-clear relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.fullViewport ? "h-dvh" : "h-full"}`}>
     {props.showHeader && !props.titleInBar && narrow && (showingMember || reading) && <h1 className="sr-only">{title}</h1>}
     <section ref={parent} onClickCapture={props.decisionSurface ? event => {
       if (!showingMember && event.target instanceof Element) decisionOrigin.current = event.target.closest("button");
@@ -351,6 +379,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           <Button size="sm" data-member-picker="" aria-expanded={!rosterHidden} onClick={() => hideRoster(!rosterHidden)}>
             <Users aria-hidden />{t("delegationListHeading")} · {list.length}
           </Button> : (!showingMember || outlet) && !floating && picker}
+        {!props.headerActionSlot && historyMenu}
       </header>}
       <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
         {!showingMember && props.actionError}
@@ -367,5 +396,13 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     </section>
     {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
     {outlet ? createPortal(memberPane, outlet) : memberPane}
-  </div>;
+  </div>
+  {hasHistory && props.historyControl && (
+    <Dialog open={historyOpen} onOpenChange={setHistoryOpen} title={t("sessionHistoryTitle")}
+      description={t("sessionHistoryHint")} size="md"
+      finalFocus={() => historyTrigger.current?.isConnected ? historyTrigger.current : true}>
+      {props.historyControl.content}
+    </Dialog>
+  )}
+  </>;
 }

@@ -1640,7 +1640,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           const items = result?.delegations?.items ?? [];
           const allowed = await readableIds(items.map(item => item.childThreadId));
           try { await authorizeLocalRead(id); } catch { return null; }
-          if (result?.history && !result.attempts.length && !result.runs.length && !result.totalRuns) {
+          if (result?.history && !result.runsOffset) {
             const origin = result.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
             if (origin?.markerKind === "branchOrigin") {
               const { threadId: sourceId, runId } = origin;

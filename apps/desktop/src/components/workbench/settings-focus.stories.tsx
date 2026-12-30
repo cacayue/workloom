@@ -55,7 +55,8 @@ export const Archived: Story = {
   args: { initialSection: "workspace" },
   play: async () => {
     const body = within(document.body);
-    await userEvent.click(await body.findByRole("tab", { name: i18n.t("settings:workspaceArchivedTab") }));
+    await userEvent.click(await body.findByRole("combobox", { name: i18n.t("settings:workspaceSelectProject") }));
+    await userEvent.click(await body.findByRole("option", { name: /LegacyNotes/ }));
   },
 };
 
