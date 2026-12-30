@@ -295,7 +295,7 @@ export function prepareEntry(
       }
     }
 
-    const resumeId = current.providerThreadId;
+    const resumeId = current.policy.cwd === policy.cwd ? current.providerThreadId : input.providerThreadId;
     state.entries.delete(threadId);
     yield* Scope.close(current.scope, Exit.succeed(undefined));
     return yield* openEntry(state, input, resumeId);

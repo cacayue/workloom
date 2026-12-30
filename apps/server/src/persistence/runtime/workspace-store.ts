@@ -74,6 +74,19 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
         or(eq(threads.projectId, id), sql`json_extract(${runs.firstContextJson}, '$.projectId') = ${id}`))).get();
     if (active) throw new RuntimeError("Workspace:Busy");
   }
+  function assertIsolationIdle(db: SqliteDb, id: string, projectId: string) {
+    const row = requireWritableThread(id);
+    if (row.archivedAt) throw new RuntimeError("Thread:Archived");
+    if (row.parentThreadId !== null || row.projectId !== projectId)
+      throw new RuntimeError("Runtime:ThreadBindingChanged");
+    if (readActiveRun(db, id) ||
+        db.select({ id: threadInputs.id }).from(threadInputs)
+          .where(and(eq(threadInputs.threadId, id), eq(threadInputs.status, "queued"))).get() ||
+        db.select({ id: delegations.id }).from(delegations)
+          .where(and(eq(delegations.parentThreadId, id), sql`${delegations.settledAt} IS NULL`)).get())
+      throw new RuntimeError("Workspace:Busy");
+    return row;
+  }
   return {
     forkBoundary: (targetId, sourceId, runId) => {
       const intent = db.select().from(forkIntents).where(eq(forkIntents.targetId, targetId)).get();
@@ -192,6 +205,16 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       if (purpose === "send" && archivedAt !== null) throw new RuntimeError("Thread:Archived");
       if (purpose === "send" && readOnly && !managedChild(db, id)) throw new RuntimeError("Thread:ReadOnly");
       return readWorkspaceBinding(db, normalizeThreadBinding({ projectId, worktreeId }));
+    }),
+    assertIsolationIdle: (id, projectId) => { assertIsolationIdle(db, id, projectId); },
+    bindIsolation: (id, projectId, worktreeId, at) => withWriteTx(db, tx => {
+      const current = assertIsolationIdle(tx, id, projectId);
+      if (current.worktreeId !== null && current.worktreeId !== worktreeId)
+        throw new RuntimeError("Runtime:ThreadBindingChanged");
+      const { project, slot } = readWorkspaceBinding(tx, { projectId, worktreeId });
+      if (project?.status !== "active" || slot?.projectId !== projectId)
+        throw new RuntimeError("Runtime:WorktreeUnavailable");
+      return current.worktreeId === worktreeId ? threadSummary(tx, current) : changeThread(tx, id, { worktreeId }, at);
     }),
     setBinding: (id, binding, at) => withWriteTx(db, db => {
       requireWritableThread(id);

@@ -71,14 +71,14 @@ async function outsideCheckout(root: string, directory: string) {
   }
 }
 
-async function createIsolation(root: string, base: string | { head: string }, baseDir: string, settings?: ServerSettings) {
+async function createIsolation(root: string, base: string | { head: string }, baseDir: string, settings?: ServerSettings, outside = false) {
   const args = ["-C", root];
   if (typeof base === "string" && !await gitRefExists(args, "refs/heads/" + base)) throw new RuntimeError("Git:BranchNotFound");
   const uuid = randomUUID();
   const slug = new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + uuid.slice(0, 6);
   const branch = "wl/" + slug;
   const parent = join(settings?.worktreesDirectory || join(baseDir, "worktrees"), basename(root));
-  if (typeof base !== "string") await outsideCheckout(root, parent);
+  if (outside || typeof base !== "string") await outsideCheckout(root, parent);
   await mkdir(parent, { recursive: true });
   const path = join(await realpath(parent), slug);
   let start = typeof base === "string" ? "refs/heads/" + base : base.head;
@@ -86,28 +86,29 @@ async function createIsolation(root: string, base: string | { head: string }, ba
     const remote = "refs/remotes/origin/" + base;
     if (await gitRefExists(args, remote)) start = remote;
   }
+  if (typeof base === "string" && outside) start = (await git([...args, "rev-parse", "--verify", start + "^{commit}"])).trim();
   const unlock = () => git([...args, "worktree", "unlock", "--", path]);
   const reason = "wl-create-" + uuid;
   try {
     await git([...args, "worktree", "add", "--lock", "--reason", reason, "--no-track", "-b", branch, "--", path, start]);
   } catch (error) {
-    if (typeof base !== "string") {
+    if (outside || typeof base !== "string") {
       const records = await git([...args, "worktree", "list", "--porcelain", "-z"]);
       const fields = records.split("\0\0").map(record => record.split("\0"))
         .find(record => record[0] === "worktree " + path);
       if (fields?.includes("locked " + reason) && fields.includes("branch refs/heads/" + branch)) {
-        console.warn("Delegation checkout failed; retained for recovery", path);
+        console.warn("Isolation checkout failed; retained for recovery", path);
         await unlock();
       }
     }
     throw error;
   }
   return { path, branch, unlock, async rollback() {
-    if (typeof base !== "string") {
+    if (outside || typeof base !== "string") {
       const state = (await readGitWorktrees(args)).get(path);
       if (state?.head !== start || state.branch !== branch || await isDirty(path)) {
         await unlock();
-        console.warn("Retained changed delegation worktree", path);
+        console.warn("Retained changed isolation worktree", path);
         return;
       }
       await unlock();
@@ -175,11 +176,11 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
       const created = await createIsolation(root, { head }, baseDir, settings?.());
       return { ...created, head, projectId, worktreeId: randomUUID() };
     },
-    async isolate(projectId: string, base: string) {
+    async isolate(projectId: string, base: string, options?: { outside: boolean }) {
       const project = store.getProject(projectId);
       if (project.status !== "active") throw new RuntimeError("Project:Archived");
       if (!await inspectCheckout(project.workspaceRoot, project, "full-access")) throw new RuntimeError("Workspace:NotGitRepository");
-      const created = await createIsolation(project.workspaceRoot, base, baseDir, settings?.());
+      const created = await createIsolation(project.workspaceRoot, base, baseDir, settings?.(), options?.outside);
       try {
         const slot = store.registerSlot({ projectId, checkoutPath: created.path, readonly: false });
         return { slot, unlock: created.unlock, async rollback() { await created.rollback(); store.deleteSlot(slot.id); } };

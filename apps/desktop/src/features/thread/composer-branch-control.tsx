@@ -20,6 +20,7 @@ const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] w-[min(3
 export interface ComposerBranchControlProps {
   readonly project: Project;
   readonly bindOnly?: boolean | undefined;
+  readonly canIsolate?: boolean | undefined;
   readonly projectGit: ProjectGitState;
   readonly slots: readonly WorktreeSlotView[];
   readonly selectedSlotId: string | null | undefined;
@@ -53,6 +54,7 @@ export function ComposerBranchControl({
   isolateBaseBranch,
   locked = false,
   bindOnly = false,
+  canIsolate = false,
   disabled = false,
   branches,
   rootUnavailable,
@@ -68,6 +70,8 @@ export function ComposerBranchControl({
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [choosingIsolation, setChoosingIsolation] = useState(false);
+  const showingBases = isolateInWorktree || (canIsolate && choosingIsolation);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const chosenSlot = slots.find(slot => slot.id === selectedSlotId);
@@ -102,6 +106,7 @@ export function ComposerBranchControl({
       open={open && !disabled}
       onOpenChange={next => {
         if (next) setQuery("");
+        else setChoosingIsolation(false);
         setOpen(next);
         onOpenChange?.(next);
       }}
@@ -138,7 +143,7 @@ export function ComposerBranchControl({
           const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
           const exactExists = branches.some(item => item.name.toLowerCase() === needle);
           const canCreate = (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
-          const dirtyInMain = !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
+          const dirtyInMain = !canIsolate && !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
           return <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
           <Popover.Popup initialFocus={searchRef} className={popupStyle}>
             <Popover.Title className="sr-only">{t("workingDirectory")}</Popover.Title>
@@ -146,28 +151,38 @@ export function ComposerBranchControl({
             <div className="grid grid-cols-2 gap-1 border-b border-hairline bg-subtle p-1.5 max-[260px]:grid-cols-1">
               <Button
                 size="xs"
-                aria-pressed={!isolateInWorktree}
+                aria-pressed={!showingBases}
                 className="h-auto min-h-6 justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
-                onClick={() => onSetIsolate(false)}
+                onClick={() => {
+                  if (canIsolate) { setChoosingIsolation(false); setQuery(""); }
+                  else onSetIsolate(false);
+                }}
               >
                 <GitBranch className="size-3.5" aria-hidden="true" />
                 {t("workspaceModeMain")}
               </Button>
               <Button
                 size="xs"
-                disabled={bindOnly || !branches.length}
-                aria-pressed={isolateInWorktree}
+                disabled={(bindOnly && !canIsolate) || !branches.length}
+                aria-pressed={showingBases}
                 className="h-auto min-h-6 justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
-                onClick={() => onSetIsolate(true, baseBranch)}
+                onClick={() => {
+                  if (canIsolate) { setChoosingIsolation(true); setQuery(""); }
+                  else onSetIsolate(true, baseBranch);
+                }}
               >
                 <FolderGit2 className="size-3.5" aria-hidden="true" />
                 {t("workspaceModeIsolated")}
               </Button>
             </div>
 
-            {isolateInWorktree && (
+            {showingBases && (
               <p className="border-b border-hairline bg-subtle/60 px-2.5 py-1.5 text-[11px] text-secondary">
-                {t("workspaceIsolatedHint", { branch: baseBranch })}
+                {canIsolate
+                  ? isolateBaseBranch
+                    ? t("workspaceChooseBaseWithDefault", { branch: isolateBaseBranch })
+                    : t("workspaceChooseBase")
+                  : t("workspaceIsolatedHint", { branch: baseBranch })}
               </p>
             )}
 
@@ -176,8 +191,8 @@ export function ComposerBranchControl({
                 ref={searchRef}
                 value={query}
                 onValueChange={setQuery}
-                aria-label={t(!branches.length && !projectGit.head ? "inputSearch" : isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
-                placeholder={t(!branches.length && !projectGit.head ? "inputSearch" : isolateInWorktree ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
+                aria-label={t(!branches.length && !projectGit.head ? "inputSearch" : showingBases ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
+                placeholder={t(!branches.length && !projectGit.head ? "inputSearch" : showingBases ? "workspaceSearchBaseBranches" : "workspaceSearchBranches")}
                 className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs text-primary placeholder:text-muted focus:border-strong"
               />
             </div>
@@ -229,7 +244,7 @@ export function ComposerBranchControl({
                 <p className="px-2 py-3 text-center text-xs text-secondary">{t("workspaceBranchesLoading")}</p>
               ) : !branches.length && !projectGit.head && !error ? (
                 <p className="px-2 py-3 text-xs text-secondary">{t("inputUnborn")}</p>
-              ) : isolateInWorktree ? (
+              ) : showingBases ? (
                 allBaseBranches.length === 0 ? error ? null : (
                   <p className="px-2 py-3 text-center text-xs text-muted">{t("workspaceBranchesEmpty")}</p>
                 ) : (
@@ -240,17 +255,18 @@ export function ComposerBranchControl({
                         <Button
                           key={item.name}
                           size="sm"
-                          aria-pressed={item.name === baseBranch}
+                          aria-pressed={item.name === (canIsolate ? isolateBaseBranch : baseBranch)}
                           className="h-auto w-full justify-between gap-2 px-2 py-1.5 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
                           onClick={() => {
                             onSetIsolate(true, item.name);
+                            setChoosingIsolation(false);
                             setOpen(false);
                           }}
                         >
                           <span data-i18n-preserve className="truncate font-mono-code text-xs text-primary">
                             {item.name}
                           </span>
-                          {item.name === baseBranch && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+                          {item.name === (canIsolate ? isolateBaseBranch : baseBranch) && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
                         </Button>
                       ))}
                     </div>

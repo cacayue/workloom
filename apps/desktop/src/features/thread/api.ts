@@ -3,7 +3,7 @@ import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import type {
   JobControl, BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, ProposalResponseBody, QueueAction, RequestedPolicy, ResumeTarget,
-  LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
+  LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, SetThreadBindingBody,
   ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
   InterruptDelegationBody, RunDetailsQuery, ConversationInsightsQuery,
 } from "@workloom/contracts";
@@ -130,7 +130,7 @@ export const threads = {
   resumeThread: (threadId: string, commandId: string, expectedTarget: ResumeTarget) =>
     api.threads.resumeThread({ params: { threadId }, body: { commandId, expectedTarget } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
-  bind: (id: string, body: ThreadBinding) =>
+  bind: (id: string, body: SetThreadBindingBody) =>
     api.threads.setBinding({ params: { threadId: id }, body }),
   rename: (id: string, title: string) => api.threads.rename({ params: { threadId: id }, body: { title } }),
   settle: (id: string) => api.threads.settle({ params: { threadId: id } }),

@@ -57,7 +57,7 @@ export const branches = (...args: string[]) =>
   git('branch', ...args, '--format=%(refname:short)')
     .split('\n')
     .filter(Boolean)
-export function fastForward(root: string, remote: string) {
+function fastForward(root: string, remote: string) {
   if (dirty(root)) fail('DIRTY_MAIN: git status')
   try {
     git('-C', root, 'merge', '--ff-only', remote)

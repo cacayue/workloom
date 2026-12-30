@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { existsSync } from 'node:fs'
 import { delimiter, dirname, join, relative, matchesGlob } from 'node:path'
 
@@ -28,7 +29,7 @@ export function pnpmCommand(args: string[]): [string, string[]] {
   return ['pnpm.exe', args]
 }
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { read, volatileInputs } from './inputs.mts'
 export { readJson } from './inputs.mts'
 export function fail(message: string, code = 1): never {
@@ -37,6 +38,21 @@ export function fail(message: string, code = 1): never {
 export const gitAt = (cwd:string, ...args:string[]) =>
   execFileSync('git', ['-C',cwd,...args], {encoding:'utf8',maxBuffer:32*1024*1024})
 export const git = (...args: string[]) => gitAt(process.cwd(),...args).trimEnd()
+export async function writeLocalGitConfig(cwd: string, key: string, value: string) {
+  for (const delay of [20, 50, 100, 200, 0]) {
+    const result = spawnSync('git', ['-C', cwd, 'config', '--local', key, value], {
+      encoding: 'utf8',
+      env: { ...process.env, LC_ALL: 'C' },
+    })
+    if (result.error) throw result.error
+    if (result.status === 0) return
+    const detail = result.stderr.trim()
+    if (!delay || !/^error: could not lock config file .*: File exists$/m.test(detail))
+      fail(detail || 'git config 失败：' + key)
+    await sleep(delay)
+  }
+}
+
 export interface WorktreeRecord {
   readonly worktree: string
   readonly head?: string
