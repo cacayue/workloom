@@ -31,7 +31,7 @@ export function useMemberSubmissions() {
 export function MemberFollowUpPane({
   submissions,
   switchedSelection, onSelection,
-  evidence, deliverableArtifacts, headerSlot, offsets, onBack, returnFile, onSource, onReturnFile, onCancelMember, onQueueAction,
+  evidence, deliverableArtifacts, headerSlot, onBack, returnFile, onSource, onReturnFile, onCancelMember, onQueueAction,
   project,
   providers,
   results,
@@ -54,7 +54,6 @@ export function MemberFollowUpPane({
   conversations: Readonly<Record<string, MemberView>>;
   requests: DelegationRequests;
   headerSlot: HTMLDivElement | null;
-  offsets: React.RefObject<Map<string, number>>;
   returnFile: { runId: string; path: string } | undefined;
   onSource: ((runId: string, path: string, line?: number) => void) | undefined;
   onReturnFile: () => void;
@@ -166,10 +165,8 @@ export function MemberFollowUpPane({
   useLayoutEffect(() => {
     const node = scroll.current;
     if (!node || view?.status !== "ready") return;
-    const positions = offsets.current;
-    node.scrollTop = positions.get(selected.id) ?? 0;
-    return () => { positions.set(selected.id, node.scrollTop); };
-  }, [thread, selected.id, offsets, view?.status]);
+    node.scrollTop = node.scrollHeight;
+  }, [thread, selected.id, view?.status]);
 
   const [queueSlot, setQueueSlot] = useState<HTMLDivElement | null>(null);
   const readOnly = historical || !onFollowUp || !canShowComposer;

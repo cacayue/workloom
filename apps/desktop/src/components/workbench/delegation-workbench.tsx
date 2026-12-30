@@ -81,7 +81,6 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   }, []);
   const submissions = useMemberSubmissions();
   const [selectionDrafts, setSelectionDrafts] = useState<Record<string, ModelSelection | undefined>>({});
-  const offsets = useRef(new Map<string, number>());
   const [returnFile, setReturnFile] = useState<{ task: string; runId: string; path: string }>();
   const [selectedId, setSelectedId] = useState(props.initialTask);
   const [expanded, setExpanded] = useState(false);
@@ -352,7 +351,6 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
               { originRunId: runId, originTabId: activeMemberTab.id, staticPreview: true });
           } : undefined}
           onReturnFile={() => setReturnFile(undefined)}
-          offsets={offsets}
           switchedSelection={selectionDrafts[selected.childThreadId]}
           onSelection={value => setSelectionDrafts(previous => ({ ...previous, [selected.childThreadId]: value }))}
           headerSlot={headerSlot}
