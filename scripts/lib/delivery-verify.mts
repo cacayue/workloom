@@ -1,12 +1,42 @@
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { QUERY_TIMEOUT_MS, runGitRemote, isProcessFailure } from './delivery-remote.mts'
-import { runProcess } from './process.mts'
+import { runGitRemote, isProcessFailure } from './delivery-remote.mts'
+import { runPipeline, runProcess } from './process.mts'
 
 export interface MergeInputs {
   baseSha: string
   headSha: string
+}
+
+const OBJECT_TRANSFER_TIMEOUT_MS = 180_000
+
+async function importMergeObjects(remote: string, { baseSha, headSha }: MergeInputs, sandbox: string[], signal: AbortSignal) {
+  const tips = [baseSha, headSha]
+  const env = { ...process.env, GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1' }
+  const local = await runProcess('git', ['rev-list', '--objects', '--no-object-names', '--missing=print', ...tips], {
+    env, signal, stdin: 'ignore',
+  })
+  if (signal.aborted) throw signal.reason
+  if (local.outcome !== 'succeeded' || /^\?/m.test(local.stdout)) {
+    // Negotiate against the existing repository, without moving its refs or FETCH_HEAD.
+    try {
+      await runGitRemote(['fetch', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', '--', remote, ...tips],
+        OBJECT_TRANSFER_TIMEOUT_MS, signal)
+    } catch (error) {
+      if (signal.aborted) throw signal.reason
+      throw new Error('LOCAL_VERIFY_FETCH: ' + (isProcessFailure(error) ? error.error.message : String(error)))
+    }
+  }
+
+  // Only the pack crosses the sandbox boundary. Never share alternates or mount the source repository.
+  const imported = await runPipeline([
+    { name: 'pack', command: 'git', args: ['pack-objects', '--revs', '--stdout'], env },
+    { name: 'index', command: 'bwrap', args: [...sandbox, 'git', 'index-pack', '--stdin', '--strict'] },
+  ], { stdin: tips.join('\n') + '\n', signal })
+  if (signal.aborted) throw signal.reason
+  if (imported.outcome !== 'succeeded')
+    throw new Error('LOCAL_VERIFY_IMPORT: ' + imported.failedStage + ' exited ' + imported.exitCode)
 }
 
 export async function verifyMergeTree(remote: string, inputs: MergeInputs, signal: AbortSignal) {
@@ -44,15 +74,7 @@ export async function verifyMergeTree(remote: string, inputs: MergeInputs, signa
 
   try {
     await execute('SANDBOX', 'bwrap', [...sandbox, 'git', 'init', '--quiet', '--template='])
-    // Only this transport step uses the caller's authentication. It runs before
-    // any checkout, in our new repository, and does not save an origin URL.
-    try {
-      await runGitRemote(['-C', dir, 'fetch', '--no-tags', '--no-write-fetch-head', '--', remote, baseSha, headSha],
-        QUERY_TIMEOUT_MS, signal)
-    } catch (error) {
-      if (signal.aborted) throw signal.reason
-      throw new Error('LOCAL_VERIFY_FETCH: ' + (isProcessFailure(error) ? error.error.message : String(error)))
-    }
+    await importMergeObjects(remote, inputs, sandbox, signal)
     const tree = await execute('MERGE_TREE', 'bwrap', [...sandbox, 'git', 'merge-tree', '--write-tree', baseSha, headSha])
     const candidate = await execute('COMMIT_TREE', 'bwrap', [
       ...sandbox, 'git', 'commit-tree', tree, '-p', baseSha, '-p', headSha, '-m', 'Verify PR merge tree',
