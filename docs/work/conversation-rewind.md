@@ -99,10 +99,12 @@ PR #744 的 f167d277 复验保留 600/644，拒绝错位修改和执行位变化
     - 首次 `500`：`calls=2`，`saved=[{ id: "in-exec", prompt: "已派发消息A" }]`，B 不变，无成功提示。
     - 重试 `500 → blocked`（复用 `existing`）：`calls=3`，`saved=[{ id: "in-exec", prompt: "已派发消息A" }]`（恰 1 份），B 不变，弹窗显示「未能确认撤销」，无成功提示。
     - 关闭弹窗并展开草稿列表：A 完好留在草稿中、B 可编辑。
-  - 截图：[s4-500-then-blocked-dialog.png](../../.local/ui-verify-rewind/s4-retry/s4-500-then-blocked-dialog.png) · [s4-500-then-blocked-drafts.png](../../.local/ui-verify-rewind/s4-retry/s4-500-then-blocked-drafts.png)。
+  - 截图：s4-500-then-blocked-dialog.png（`s4-500-then-blocked-dialog.png`） · s4-500-then-blocked-drafts.png（`s4-500-then-blocked-drafts.png`）。
 
 **剩余限制**
 
 - 本次为开发自验，非独立验真或人工签字；未运行真实 Codex 多轮原生回退/续问（无真实账号授权）。
 - S4 已派发确认框分支使用 Playwright 路由模拟 `preview`、`blocked`、HTTP 500 与 `files_failed`，真实 Codex 文件恢复部分失败仍待独立环境复验。
 - 未执行 `pnpm test` 单元/集成套件（当前共享树仅做前端实现与 4A 自验，`pnpm flow` 因无 base 无法识别；若合入前需要全仓门禁可再补跑 `pnpm test`）。
+
+本机取证目录：`.local/ui-verify-rewind/s4-retry/`。上列文件名供本机复核，原始日志和画面不随仓库分发。
