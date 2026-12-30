@@ -258,7 +258,13 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
               latestTurn = { providerTurnId, ...outcome };
               active = undefined;
             },
-            (request, tool) => permissionDisposition(policy, request, tool, input.orchestrationMcp),
+            (request, tool) => {
+              const decision = permissionDisposition(policy, request, tool, input.orchestrationMcp);
+              return Effect.logInfo("Antigravity ACP permission policy").pipe(
+                Effect.annotateLogs(decision),
+                Effect.as(decision.disposition),
+              );
+            },
           );
           active = current;
           const text = [
