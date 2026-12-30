@@ -4,7 +4,6 @@ import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useTranslation } from "react-i18next";
-import { createPortal } from "react-dom";
 
 export interface OutlineTurnItem {
   readonly runId: string;
@@ -27,13 +26,12 @@ export function useOutlineGutter() {
   return { paneRef, sideGutter };
 }
 
-export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initiallyOpen = false, header }: {
+export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initiallyOpen = false }: {
   turns: readonly OutlineTurnItem[];
   activeRunId: string;
   sideGutter: number;
   onSelect: (id: string) => void;
   initiallyOpen?: boolean;
-  header?: HTMLElement | null | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(initiallyOpen);
@@ -61,7 +59,7 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
     const bounds = list.getBoundingClientRect();
     if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
     else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
-  }, [activeRunId, open, overlay, header, turns.length]);
+  }, [activeRunId, open, overlay, turns.length]);
 
   if (!turns.length) return null;
 
@@ -74,13 +72,11 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
     if (event.key === "Escape" && open) close();
   }
 
-  const inHeader = overlay && header;
-  const outline = (
+  return (
     <aside
       aria-label={t("readingOutline")}
-      style={overlay ? undefined : { left: sideGutter - 64 }}
-      className={cn("pointer-events-auto z-20", inHeader ? "relative @max-[18rem]/thread-header:static" : "absolute",
-        overlay ? !header && "left-2 top-1" : "top-6")}
+      style={{ left: Math.max(0, sideGutter - 64) }}
+      className="pointer-events-auto absolute top-6 z-20"
       ref={panel}
     >
       <div className="flex h-8 w-8 items-center justify-center">
@@ -92,9 +88,7 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
       </div>
       {open ? (
         <nav aria-label={t("streamTurns")} className={cn("absolute w-56 text-xs",
-          overlay ? "workspace-popup left-0 top-9 rounded-lg border border-hairline bg-surface p-2 shadow-popover" : "pointer-events-none right-0 top-0",
-          // The wrapped header can put the trigger at the far right. Anchor to the whole bar instead.
-          inHeader && "@max-[18rem]/thread-header:inset-x-2 @max-[18rem]/thread-header:top-full @max-[18rem]/thread-header:z-20 @max-[18rem]/thread-header:w-auto")}>
+          overlay ? "workspace-popup left-0 top-9 rounded-lg border border-hairline bg-surface p-2 shadow-popover" : "pointer-events-none right-0 top-0")}>
           <div className={cn("flex h-8 items-center px-3 font-medium text-muted", !overlay && "mr-8")}>{t("readingOutline")}</div>
           <div className="pointer-events-auto mt-1 max-h-[min(52vh,440px)] space-y-0.5 overflow-y-auto">
             {turns.map(turn => {
@@ -107,31 +101,30 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
                     if (overlay) close();
                   }}
                   className={cn("relative flex w-full items-center gap-2 rounded-md px-3 text-left hover:bg-hover",
-                    inHeader ? "min-h-8 py-1" : "h-8",
+                    overlay ? "min-h-8 py-1" : "h-8",
                     current ? "bg-active font-medium text-primary" : "text-secondary")}>
                   {current && <span className="absolute left-0 h-4 w-0.5 rounded-full bg-signal" />}
-                  <span className={inHeader ? "min-w-0 [overflow-wrap:anywhere]" : "truncate"}>{turn.promptSummary}</span>
+                  <span className={overlay ? "min-w-0 [overflow-wrap:anywhere]" : "truncate"}>{turn.promptSummary}</span>
                   {turn.status === "running" && <span className="ml-auto flex shrink-0 items-center" title={t("processStatusRunning")}><StatusDot tone="sage" /><span className="sr-only">{t("processStatusRunning")}</span></span>}
                 </button>
               );
             })}
           </div>
         </nav>
-      ) : !overlay && turns.length > 1 && (
+      ) : turns.length > 1 && (
         <div className="mt-2 flex max-h-[min(52vh,440px)] flex-col overflow-y-auto">
           {turns.map(turn => (
             <button key={turn.runId} type="button" aria-label={turn.promptSummary}
               aria-current={turn.runId === activeRunId ? "location" : undefined}
               title={turn.promptSummary + "\n" + turn.answerSnippet}
               onClick={() => onSelect(turn.runId)}
-              className="group flex h-5 w-8 shrink-0 items-center justify-center rounded-sm hover:bg-hover">
-              <span className={cn("h-0.5 rounded-full transition-colors group-hover:w-5",
-                turn.runId === activeRunId ? "w-4 bg-signal" : "w-2 bg-muted/50")} />
+              className={cn("group flex h-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover", sideGutter < 40 ? "w-3" : "w-8")}>
+              <span className={cn("h-0.5 rounded-full transition-colors", sideGutter < 40 ? "max-w-2" : "group-hover:w-5",
+                turn.runId === activeRunId ? "w-4 bg-signal" : sideGutter < 40 ? "w-1 bg-muted/50" : "w-2 bg-muted/50")} />
             </button>
           ))}
         </div>
       )}
     </aside>
   );
-  return overlay && header ? createPortal(outline, header) : outline;
 }

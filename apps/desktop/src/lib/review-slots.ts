@@ -14,7 +14,7 @@ export const ReviewOutlet = createContext<{
   focusReportTrigger?: (sourceThreadId: string) => boolean;
 } | null>(null);
 
-export const RunReviewOutlet = createContext<{ threadKey: string; outlineHeader?: HTMLDivElement | null; node: HTMLDivElement | null } | null>(null);
+export const RunReviewOutlet = createContext<{ threadKey: string; node: HTMLDivElement | null } | null>(null);
 
 export function closeVisibleRunReview(threadKey: string): boolean {
   const close = document.querySelector<HTMLButtonElement>(

@@ -145,12 +145,12 @@ export function ConversationErgonomicsPreview({
   return (
     <div className="relative flex h-[740px] w-full flex-col overflow-hidden rounded-xl border border-hairline bg-surface text-primary">
       {readingOutline && (
-        <div className={cn("pointer-events-none absolute inset-0", sideGutter >= 268 && "top-10")}>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 top-10">
           <ReadingOutline turns={outlineItems} activeRunId={activeRunId} sideGutter={sideGutter}
             onSelect={jumpToRun} initiallyOpen={readingOutline === "open"} />
         </div>
       )}
-      <header style={readingOutline && sideGutter < 268 ? { paddingLeft: 44 } : undefined} className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-canvas px-4 text-xs">
+      <header className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-canvas px-4 text-xs">
         <div className="flex min-w-0 items-center gap-2">
           <span className="rounded-sm bg-subtle px-1.5 py-0.5 font-mono-code text-[11px] font-medium text-secondary">
             {projectName}
