@@ -43,6 +43,22 @@ const procedures = new Map<string, Procedure>([
 
 type RequestContext = SendContext & { projectListStarted?: () => () => void };
 
+let hostInstance: string | null = null;
+const instanceListeners = new Set<() => void>();
+function recordHostInstance(response: Response) {
+  const next = response.headers.get("x-workloom-instance");
+  if (!next || next === hostInstance) return;
+  hostInstance = next;
+  for (const listener of instanceListeners) listener();
+}
+export function subscribeHostInstance(listener: () => void) {
+  instanceListeners.add(listener);
+  return () => { instanceListeners.delete(listener); };
+}
+export function getHostInstance() {
+  return hostInstance;
+}
+
 const localHeaders = { "X-Workloom-Local": "1" };
 async function requestBody(request: Request, init: RequestInit, context: RequestContext) {
   let response: Response;
@@ -53,6 +69,7 @@ async function requestBody(request: Request, init: RequestInit, context: Request
     const pending = fetch(request, init);
     finishProjectList = context.projectListStarted?.();
     response = await pending;
+    recordHostInstance(response);
     body = await response.text();
   } catch (error) {
     finish?.("network_failure");

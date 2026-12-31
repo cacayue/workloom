@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { SquarePen, Undo2, X } from "lucide-react";
+import { CircleDot, SquarePen, Undo2, X } from "lucide-react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { canDiscardDraft, type DraftSession } from "@/features/thread/draft-store";
 import { cn } from "@/lib/cn";
@@ -113,6 +113,10 @@ export function CompactThreadRow({ thread, project, compactProject, active, sett
         <ProjectCaption label={project} compact={compactProject} />
       </span>}
     </span>
+    {(thread.pendingRequestCount ?? 0) > 0 && <span className="shrink-0 text-amber" title={t("activityAttention")}>
+      <CircleDot className="size-3.5" aria-hidden="true" />
+      <span className="sr-only">{t("activityAttention")}</span>
+    </span>}
     {project && !compactProject && <span title={project} className="max-w-[28%] truncate text-meta text-muted">{project}</span>}
     <SidebarTime value={thread.archivedAt ?? thread.updatedAt} />
   </button>;

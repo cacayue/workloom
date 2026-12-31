@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ProjectContextMenu } from "./sidebar-context-menus";
-import { SidebarProjectGroup } from "./sidebar-project-group";
+import { ProjectTreeGroup } from "./sidebar-project-tree";
 import { ProjectSessionImport } from "./project-session-import";
 
 export default { title: "Workbench/ProjectSessionImport", parameters: { layout: "fullscreen" } };
@@ -24,10 +24,10 @@ export function ProjectMenu() {
         if (action === "pin") setPinned(!pinned);
         else setStatus({ settings: "项目设置", newThread: "新建对话", copyPath: "复制路径" }[action]);
       }}>
-        <SidebarProjectGroup name="MyAgent" projectId="myagent" count={saved.length} signal={null} pinned={pinned}
+        <ProjectTreeGroup name="MyAgent" projectId="myagent" unassigned={false} count={saved.length} signal={null} pinned={pinned}
           open={expanded} onToggle={() => setExpanded(!expanded)} onNew={() => setStatus("新建对话")}>
           {saved.map(row => <p key={row.id} className="px-3 py-2 text-xs">{row.title}</p>)}
-        </SidebarProjectGroup>
+        </ProjectTreeGroup>
       </ProjectContextMenu>
     </aside>
     <output className="py-2 text-secondary">{status}</output>
