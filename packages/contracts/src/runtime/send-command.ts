@@ -9,6 +9,7 @@ import type { DeepReadonly } from "../shared/primitives.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 
 export const requestedPolicySchema = z.object({
+  fullAccessPolicy: z.literal("turn").exactOptional(),
   runtimeMode: z.enum(RUNTIME_MODES).exactOptional(),
   interactionMode: z.enum(["default", "plan"]).exactOptional(),
 });

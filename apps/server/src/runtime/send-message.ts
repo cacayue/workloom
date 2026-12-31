@@ -38,6 +38,7 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
   if (references?.length) payload = [...payload, ["references", ...references.map(ref => ref.threadId)]];
   if (executionMentions?.length) payload = [...payload, ["executionMentions", ...executionMentions.map(executionMentionFingerprintKey)]];
   if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
+  if (policy?.fullAccessPolicy) payload = [...payload, ["fullAccessPolicy", policy.fullAccessPolicy]];
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");

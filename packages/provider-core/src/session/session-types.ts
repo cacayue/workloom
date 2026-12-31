@@ -7,6 +7,7 @@ import type {
 } from "@workloom/contracts";
 
 export interface ProviderRuntimePolicy {
+  readonly fullAccessPolicy?: "turn";
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly cwd: string;

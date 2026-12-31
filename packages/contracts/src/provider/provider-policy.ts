@@ -9,6 +9,13 @@ export const RUNTIME_MODES = [
 ] as const;
 
 export type RuntimeMode = (typeof RUNTIME_MODES)[number];
+// Absence is the pre-turn-policy contract. Narrowing or merging must never mint a grant.
+type GrantSource = { readonly fullAccessPolicy?: "turn" | undefined } | undefined;
+export function turnGrant(mode: RuntimeMode | undefined, source: GrantSource, ...limits: GrantSource[]): { fullAccessPolicy?: "turn" } {
+  return mode === "full-access" && source?.fullAccessPolicy === "turn" && limits.every(limit => limit?.fullAccessPolicy === "turn")
+    ? { fullAccessPolicy: "turn" } : {};
+}
+
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
 export const DEFAULT_DRAFT_RUNTIME_MODE = "auto" satisfies RuntimeMode;
 export const THREAD_RUNTIME_MODE = "read-only";

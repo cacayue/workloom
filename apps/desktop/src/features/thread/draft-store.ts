@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { draftStorage, useDraftSaveError } from "./draft-persistence";
-import { originalDoc, promotedInput, recoverSubmission, startNextDraft, type SendDraft } from "./send-draft";
+import { draftPolicy, originalDoc, promotedInput, recoverSubmission, startNextDraft, type SendDraft } from "./send-draft";
 import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { create } from "zustand";
@@ -210,7 +210,7 @@ export function preferDraftCrew(id: string, preferredCrewId: string | null) {
   });
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "preferredCrewId" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "fullAccessPolicy" | "preferredCrewId" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -231,7 +231,7 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "preferr
 }
 
 // The launch target stays frozen. Only the visible, local editor may change.
-export function editDraftInput(id: string, patch: Partial<Pick<DraftSession, "prompt" | "chipDoc" | "attachments" | "crewMix" | "selection" | "runtimeMode">>) {
+export function editDraftInput(id: string, patch: Partial<Pick<DraftSession, "fullAccessPolicy" | "prompt" | "chipDoc" | "attachments" | "crewMix" | "selection" | "runtimeMode">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current?.pending) return editDraft(id, patch);
@@ -352,7 +352,7 @@ function clearAcceptedDraft(input: ThreadInput): ThreadInput {
   if (input.editedSinceSend) return withoutCommand(input);
   return {
     ...withoutCommand(input),
-    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined }),
+    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined, fullAccessPolicy: undefined }),
     prompt: "",
     crewMix: undefined,
     chipDoc: undefined,
@@ -438,7 +438,7 @@ function beginPromotion(id: string, commandId: string, submission: ComposerSubmi
     ...(draft.mainPresetId && { mainPresetId: draft.mainPresetId }),
     ...(submission.promptFragments && { promptFragments: submission.promptFragments }),
     attachments: draft.attachments ?? [],
-    policy: { runtimeMode },
+    policy: draftPolicy(runtimeMode, draft.fullAccessPolicy),
     ...(selection && { selection }),
   });
   if (!pending) return;

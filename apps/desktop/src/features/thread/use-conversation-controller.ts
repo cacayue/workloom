@@ -22,7 +22,7 @@ import { queuedDocument } from "./reference-clipboard";
 import { composerChips, extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import type { ComposerSubmission } from "./tiptap-composer";
 import { useDraftSaveError } from "./draft-persistence";
-import { originalDoc, recoverSubmission, startNextDraft } from "./send-draft";
+import { draftPolicy, originalDoc, recoverSubmission, startNextDraft } from "./send-draft";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction, STOP_COOLDOWN_MS, type ComposerRunControl } from "./composer-action";
@@ -154,6 +154,8 @@ export function useConversationController({ model, actions, stream }: {
   const threadMode = draft.runtimeMode ?? (presetBaseline !== undefined ? baselineMode : previousMode ?? rememberedMode);
   const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only"
     : localDraft ? localDraft.runtimeMode ?? defaultBaseMode : threadMode;
+  const fullAccessPolicy = draft.runtimeMode !== undefined || presetBaseline !== undefined
+    ? draft.fullAccessPolicy : lastContextRun?.firstContext?.policy.fullAccessPolicy;
   // A promoted summary admits this thread, but carries no execution policy yet.
   const awaitingThread = !localDraft && (!snapshot || stream.seeded);
   const policyFailed = (!localDraft && error) || (binding?.worktreeId && slotsRead.isError);
@@ -210,6 +212,7 @@ export function useConversationController({ model, actions, stream }: {
       presetBaseline: presetId && presetSelection ? { selection: presetSelection, runtimeMode: defaultBaseMode } : undefined,
       selection: presetSelection,
       runtimeMode: defaultBaseMode,
+      fullAccessPolicy: undefined,
     });
   }
   const emptyCrewMix: CrewMixSelection = { baseCrewId: null, selectedPresetIds: [] };
@@ -223,9 +226,10 @@ export function useConversationController({ model, actions, stream }: {
       editDraft(localDraft.id, {
         selection: presetSelection,
         runtimeMode: defaultBaseMode,
+        fullAccessPolicy: undefined,
       });
     } else if (id) {
-      updateThreadInput(id, input => ({ ...editInput(input), selection: undefined, runtimeMode: undefined }));
+      updateThreadInput(id, input => ({ ...editInput(input), selection: undefined, runtimeMode: undefined, fullAccessPolicy: undefined }));
     }
   }
   const chipDoc = (edit ?? localDraft ?? draft).chipDoc;
@@ -280,7 +284,7 @@ export function useConversationController({ model, actions, stream }: {
     return composerAction({
       runState, stopping, cooldown, prompt: content.prompt, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked || inputBlocked,
-      steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
+      steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.fullAccessPolicy === draftPolicy(mode, fullAccessPolicy).fullAccessPolicy && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: resume?.kind === "manual_resume" && !instructionOnly && !original, settled: !!thread?.settledAt,
     }, invert);
@@ -478,7 +482,7 @@ export function useConversationController({ model, actions, stream }: {
         return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
       });
       const command = draft.pendingCommand ?? (selection && submission && {
-        commandId, prompt: submission.prompt, selection, policy: { runtimeMode: mode },
+        commandId, prompt: submission.prompt, selection, policy: draftPolicy(mode, fullAccessPolicy),
         ...(deliveryMode && { deliveryMode }), attachments,
         ...(submission.promptFragments && { promptFragments: submission.promptFragments }),
       });
@@ -596,10 +600,11 @@ export function useConversationController({ model, actions, stream }: {
     }
   }
   function setMode(value: typeof mode) {
-    if (localDraft) editDraftInput(localDraft.id, { runtimeMode: value });
+    const permission = { runtimeMode: value, fullAccessPolicy: value === "full-access" ? "turn" as const : undefined };
+    if (localDraft) editDraftInput(localDraft.id, permission);
     else {
       if (id && draft.pendingCommand) clearDraftFailure();
-      if (id) updateThreadInput(id, input => ({ ...editInput(input), runtimeMode: value }));
+      if (id) updateThreadInput(id, input => ({ ...editInput(input), ...permission }));
       if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }

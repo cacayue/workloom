@@ -312,6 +312,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
         if (!target || row.referencesJson?.length || hasSteerBlockingTarget(db, threadId, row) || !canSteerPrompt(row.prompt) ||
           (!row.selectionJson || executionTargetKey(row.selectionJson) !== executionTargetKey(target.context.selection)) ||
+          row.policyJson?.fullAccessPolicy !== target.context.policy.fullAccessPolicy ||
           row.policyJson?.runtimeMode !== target.context.policy.runtimeMode ||
           row.policyJson?.interactionMode !== target.context.policy.interactionMode)
           throw new RuntimeError("Runtime:SteerUnavailable");
