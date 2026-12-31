@@ -118,9 +118,11 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
               aria-current={turn.runId === activeRunId ? "location" : undefined}
               title={turn.promptSummary + "\n" + turn.answerSnippet}
               onClick={() => onSelect(turn.runId)}
-              className={cn("group flex h-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover", sideGutter < 40 ? "w-3" : "w-8")}>
-              <span className={cn("h-0.5 rounded-full transition-colors", sideGutter < 40 ? "max-w-2" : "group-hover:w-5",
-                turn.runId === activeRunId ? "w-4 bg-signal" : sideGutter < 40 ? "w-1 bg-muted/50" : "w-2 bg-muted/50")} />
+              className={cn("group/turn flex h-5 shrink-0 items-center justify-center rounded-sm", sideGutter < 40 ? "w-3" : "w-8")}>
+              <span className={cn("h-0.5 rounded-full transition-colors",
+                turn.runId === activeRunId
+                  ? ["bg-signal", sideGutter < 40 ? "w-2" : "w-4"]
+                  : ["bg-muted/50 group-hover/turn:bg-primary", sideGutter < 40 ? "w-1" : "w-2"])} />
             </button>
           ))}
         </div>
