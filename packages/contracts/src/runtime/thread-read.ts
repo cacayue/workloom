@@ -29,6 +29,7 @@ const threadProviderBindingSchema = z.object({
 const activeRunSummarySchema = z.object({
   runId: z.string(),
   status: z.enum(ACTIVE_RUN_STATUSES),
+  originalResume: z.literal(true).exactOptional(),
 });
 
 const summaryFields = {

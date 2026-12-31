@@ -822,6 +822,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
               ? presets.routingHint(context.projectId) : null),
         ]);
         const skills = selectedSkills(threadSnapshot?.inputs?.find(item => item.id === claim.inputId)?.promptFragments);
+        if (claim.originalResume) {
+          const parentId = threadSnapshot?.thread.parentThreadId;
+          yield* Effect.promise(() => authorizeLocalRead(claim.threadId, ...(parentId ? [parentId] : [])));
+          if (executor.listPendingRequests(claim.threadId).length)
+            throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+        }
         yield* executor.dispatchClaimed(
           { ...claim, ...(skills?.length && { skills }), blocks, ...(continuityPlan && { continuity: continuityPlan.continuity }) },
           providerThreadId,
@@ -1511,10 +1517,44 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return { status: "resolved" as const, decision };
       },
       async resumeThread(threadId: string, commandId: string, expectedTarget?: ResumeTarget) {
-        // Resuming consumes the visible queue. A revoked reader must also lose its live projection.
+        // A revoked reader must also lose its live projection.
         await authorizeLocalRead(threadId);
         const snap = readStore.snapshot(threadId);
         const latestRun = snap?.runs.at(-1);
+        if (expectedTarget?.kind === "original_run") {
+          const parentId = snap?.thread.parentThreadId;
+          if (parentId) await authorizeLocalRead(parentId);
+          const receipt = store.readResumeReceipt(threadId, commandId, true);
+          if (receipt) return receipt;
+          const context = latestRun?.id === expectedTarget.sourceRunId && latestRun.status === "cancelled"
+            ? latestRun.firstContext : undefined;
+          let preparation: NonNullable<Parameters<typeof store.resumeThread>[5]>["originalPreparation"];
+          if (context && context.projectId === expectedTarget.binding.projectId && context.worktreeId === expectedTarget.binding.worktreeId) {
+            try {
+              const { selection, policy: { runtimeMode, interactionMode } } = context;
+              const binding = workspaceStore.readBinding(threadId);
+              if (binding.binding.projectId === context.projectId && binding.binding.worktreeId === context.worktreeId) {
+                preparation = await prepare({ scope: LOCAL_COMMAND_SCOPE, commandId, threadId, prompt: CONTINUE_PROMPT,
+                  selection, policy: { runtimeMode, interactionMode } }, binding, "queue");
+              }
+            } catch (error) {
+              preparation = { error };
+            }
+          }
+          // Probe/prepare can yield. Reauthorize before the synchronous admission transaction.
+          await authorizeLocalRead(threadId, ...(parentId ? [parentId] : []));
+          const preparedPolicy = preparation && "firstContext" in preparation ? preparation.firstContext.policy : undefined;
+          const sourceWriterBlocked = !!context && context.policy.runtimeMode !== "read-only" && isWriterBlockedForCwd(context.policy.cwd);
+          const writerBlocked = sourceWriterBlocked ||
+            (!!preparedPolicy && preparedPolicy.runtimeMode !== "read-only" && isWriterBlockedForCwd(preparedPolicy.cwd));
+          const writerExitUnconfirmed = !!context && context.policy.runtimeMode !== "read-only" &&
+            (sourceWriterBlocked || executor.hasOpenSession(threadId));
+          const result = store.resumeThread(threadId, commandId, CONTINUE_PROMPT, now(),
+            executor.listPendingRequests(threadId).length > 0,
+            { expectedTarget, writerBlocked, writerExitUnconfirmed, ...(preparation && { originalPreparation: preparation }) });
+          if (result.kind === "original_run") Queue.offerUnsafe(wake, undefined);
+          return result;
+        }
         const queuedHead = (snap?.inputs ?? [])
           .filter(item => item.status === "queued" && item.deliveryMode !== "steer")
           .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0];

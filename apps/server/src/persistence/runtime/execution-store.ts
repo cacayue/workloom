@@ -1,14 +1,15 @@
 import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
-import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
+import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, recordFollowUp, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { activeQueue, admitCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
+import { admitCheckout, createQueueStore, matchesResumeTarget, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { isMaintenanceCommand } from "@workloom/contracts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import type { HostExecutionStore, RestartCandidate } from "../../shared/ports/runtime-stores.ts";
@@ -17,11 +18,12 @@ import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, planProjection, timelineProjection } from "./thread-events.ts";
 import { createRequestAnswerStore, hasOutstandingAnswer, recoverRequestAudits } from "./request-answer-store.ts";
-import { normalizeThreadBinding } from "./workspace-store.ts";
+import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 import { recordAttemptUsage } from "./usage-observation.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
+  const originalResume = sql`json_extract(${threadInputs.continuationJson}, '$.originalResume') = 1`;
   const records = createConversationStore(db);
   const pendingDelivery = and(eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome));
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -70,7 +72,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     if (run.status !== "queued" || run.awaitingRequest || latestRun(run.threadId)?.id !== run.id) return false;
     const input = tx.select().from(threadInputs).where(eq(threadInputs.id, run.inputId)).get();
     if (!input || input.threadId !== run.threadId || input.status !== "queued" || input.targetRunId !== null ||
-      input.deliveryMode === "steer" || input.continuationJson?.kind === "restart_auto" ||
+      input.deliveryMode === "steer" || input.continuationJson?.kind === "restart_auto" || input.continuationJson?.originalResume ||
       tx.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
     const thread = tx.select().from(threads).where(eq(threads.id, run.threadId)).get();
     if (!thread || thread.archivedAt || thread.settledAt) return false;
@@ -126,43 +128,51 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     return candidates;
   }, { source: "runtime", stage: "settle_active_tx" });
   const latestRun = (threadId: string) => db.select().from(runs).where(and(eq(runs.threadId, threadId), isNull(runs.rewoundAt))).orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
-  function blocked(thread: typeof threads.$inferSelect, pending: boolean, held = false) {
+  function blocked(thread: typeof threads.$inferSelect, pending: boolean, held = false, original = false) {
     const threadId = thread.id;
     if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
-    if (thread.readOnly && !(thread.queueState === "paused" && db.select().from(delegations)
+    if (thread.readOnly && !((original || thread.queueState === "paused") && db.select().from(delegations)
       .where(eq(delegations.childThreadId, threadId)).get())) throw new RuntimeError("Thread:ReadOnly");
     if (thread.settledAt !== null) return "settled" as const;
     if (!held && db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get()) return "busy" as const;
     if (pending) return "pending_request" as const;
     return null;
   }
-  function continuation(db: WriteTxDb, run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string) {
+  function continuation(db: WriteTxDb, run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string, original = false) {
     const id = randomUUID();
     const { projectId, worktreeId, selection, policy: { runtimeMode, interactionMode } } = run.firstContextJson;
     const expectedBindingJson = normalizeThreadBinding({ projectId, worktreeId });
-    db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation", continuationJson: { kind, sourceRunId: run.id },
+    const meta = { kind, sourceRunId: run.id, ...(original && { originalResume: true as const }) };
+    db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation",
+      continuationJson: meta,
       deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
     appendThreadEvent(db, run.threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "continuation_notice",
-      inputId: id, continuation: { kind, sourceRunId: run.id } } }, at);
+      inputId: id, continuation: meta } }, at);
     return id;
   }
+  const scope = "resume";
+  const readResumeReceipt: HostExecutionStore["readResumeReceipt"] = (threadId, commandId, original) => {
+    const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
+    if (!receipt) return;
+    const kind = receipt.payloadHash;
+    if (receipt.threadId === threadId &&
+      ((original && kind === "original_run") || (!original && (kind === "resumed_queue" || kind === "manual_resume")))) {
+      return { kind, inputId: receipt.inputId };
+    }
+    return { kind: "commandConflict" };
+  };
   return {
+    readResumeReceipt,
     resumeThread: (threadId, commandId, prompt, at, pending, options) => withWriteTx(db, db => {
-      const scope = "resume";
-      const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
-      if (receipt) {
-        if (receipt.threadId !== threadId) return { kind: "commandConflict" };
-        if (receipt.payloadHash === "resumed_queue" || receipt.payloadHash === "manual_resume") {
-          return { kind: receipt.payloadHash, inputId: receipt.inputId };
-        }
-        return { kind: "commandConflict" };
-      }
+      const original = options?.expectedTarget?.kind === "original_run";
+      const receipt = readResumeReceipt(threadId, commandId, original);
+      if (receipt) return receipt;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!thread) throw new RuntimeError("Thread:NotFound");
       const latest = latestRun(threadId);
       const held = latest && thread.queueState === "paused" && thread.queuePauseReason === "user_stop" && undelivered(db, latest);
-      const reason = blocked(thread, pending, !!held);
+      const reason = blocked(thread, pending, !!held && !original, original);
       if (reason) return { kind: "blocked", reason };
       const head = held ? null : db.select({ id: threadInputs.id }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
@@ -171,11 +181,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         return { kind: "blocked", reason: "target_changed" };
       }
       if (options?.writerBlocked) return { kind: "blocked", reason: "busy" };
-      const kind = held || head ? "resumed_queue" : "manual_resume";
+      const kind = original ? "original_run" : held || head ? "resumed_queue" : "manual_resume";
       let inputId;
-      if (held) {
+      if (!original && held) {
         inputId = latest.inputId;
-      } else if (head) {
+      } else if (!original && head) {
         if (thread.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
         inputId = head.id;
         // The resume receipt names only the head. Record each released send in the same transaction.
@@ -195,7 +205,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
           .where(eq(threadInputs.id, inputId)).run();
       } else {
-        if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
+        if (!latest || (latest.status !== "cancelled" && (original || latest.status !== "failed"))) {
+          return { kind: "blocked", reason: "no_interrupted_run" };
+        }
         const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
           .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
         if (latestAttempt && latestAttempt.nativeOutcome === null) {
@@ -210,9 +222,39 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             return { kind: "blocked", reason: "busy" };
           }
         }
-        inputId = continuation(db, latest, "manual_resume", prompt, at);
+        if (original) {
+          const binding = normalizeThreadBinding(thread);
+          const sourceInput = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get();
+          if (!latestAttempt && !latest.startedAt && !sourceInput?.continuationJson?.originalResume)
+            return { kind: "blocked", reason: "no_interrupted_run" };
+          const prepared = options?.originalPreparation;
+          if (!isDeepStrictEqual(binding, normalizeThreadBinding(latest.firstContextJson)) || !prepared) {
+            return { kind: "blocked", reason: "target_changed" };
+          }
+          if ("error" in prepared) throw prepared.error;
+          if (!isDeepStrictEqual(prepared.checkedBinding, readWorkspaceBinding(db, binding)))
+            return { kind: "blocked", reason: "target_changed" };
+          const child = thread.readOnly ? db.select().from(delegations).where(and(
+            eq(delegations.childThreadId, threadId), eq(delegations.boundRunId, latest.id),
+          )).get() : null;
+          if (thread.readOnly && (!child || child.cancelRequestedAt || child.cleanupState === "pending" ||
+            child.parentThreadId !== thread.parentThreadId || child.runtimeMode !== prepared.firstContext.policy.runtimeMode)) {
+            return { kind: "blocked", reason: "busy" };
+          }
+          inputId = continuation(db, latest, "manual_resume", prompt, at, true);
+          const run = { id: randomUUID(), inputId, threadId, status: "queued", createdAt: at, firstContext: prepared.firstContext } satisfies Run;
+          db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
+          if (child) {
+            recordFollowUp(db, { parentThreadId: child.parentThreadId, parentRunId: child.parentRunId, childThreadId: threadId,
+              inputId, runId: run.id, payloadHash: kind, runtimeMode: child.runtimeMode, selection: run.firstContext.selection, at });
+          }
+          appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+        } else {
+          inputId = continuation(db, latest, "manual_resume", prompt, at);
+        }
       }
-      db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
+      db.update(threads).set({ updatedAt: at, ...(!original && { queueState: "active" as const, queuePauseReason: null }) })
+        .where(eq(threads.id, threadId)).run();
       publishThreadState(db, threadId, at);
       db.insert(commandReceipts).values({ scope, commandId, threadId, inputId, payloadHash: kind, createdAt: at }).run();
       return { kind, inputId };
@@ -393,11 +435,13 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         prompt: threadInputs.prompt,
         attachmentRefs: threadInputs.attachmentsJson,
         firstContext: runs.firstContextJson,
+        originalResume: sql<number | null>`json_extract(${threadInputs.continuationJson}, '$.originalResume')`,
       })
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
         .innerJoin(threads, eq(threadInputs.threadId, threads.id))
-        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), activeQueue()))
+        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), isNull(threads.archivedAt),
+          or(eq(threads.queueState, "active"), originalResume)))
         .orderBy(runs.createdAt, runs.id).all();
 
       for (const next of candidates) {
@@ -426,6 +470,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
             prompt: next.prompt,
             attachmentRefs: next.attachmentRefs,
             firstContext: next.firstContext,
+            ...(next.originalResume === 1 && { originalResume: true as const }),
           };
         }
       }

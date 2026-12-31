@@ -241,8 +241,8 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const tray = thread && <QueueTray resumeKey={queue.resumeKey} items={toQueueTrayItems(queued, ctx, t, delegation?.items ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={!!pending || stopping || cooldown || !!activeRequests.length} editingInputId={edit?.inputId}
-              heldRun={activeRun?.status === "queued"}
-              onResumeQueue={(!activeRun || (activeRun.status === "queued" && thread.queuePauseReason === "user_stop")) && !isSettled ? queue.continueThread : undefined}
+              heldRun={!!queue.held}
+              onResumeQueue={queue.resumeQueue}
               onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
               onEdit={editQueued}
               onCancelEdit={cancelEdit}
@@ -313,8 +313,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
               ] });
             }}
             onRetry={thread?.archivedAt ? undefined : retryTurn}
-            resumeControl={composer.runControl?.mode === "resume" ? composer.runControl : undefined}
-            resumeTargetRunId={snapshot?.runs.at(-1)?.status === "cancelled" ? snapshot.runs.at(-1)?.id : undefined}
+            resumeControl={!offline && !denied ? transcript.turnResumeControl : undefined}
             providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} />
           </MessageEntries.Provider>
         }

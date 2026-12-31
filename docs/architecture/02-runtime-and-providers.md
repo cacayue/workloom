@@ -49,7 +49,7 @@ Host 在固定 `local` 作用域内按 `commandId` 查 `command_receipts`：
 
 Run 描述 Host 编排状态，Attempt 记录单次派发并挂接可空的原生回合引用与观察字段（当前单 Attempt 对应单回合；未确认结束不写原生结束时间）。原生回合结束不自动等于 Run 结束（必要结算/后处理完成后 Run 才终结）；编排失败或事件通道断开不反推外部动作失败，也不新增 `Run.unknown` 状态。
 
-**领取有两条路径**：已有 queued Run 经 [claimNext](../../apps/server/src/persistence/runtime/execution-store.ts) 领取；尚无 Run 的队首输入（含合格的自动续跑）经 [finishPreflight](../../apps/server/src/persistence/runtime/queue-store.ts) 建 Run，资源可用时直接 dispatched，否则等待领取。两处都可能认领通知。插话进入已有 Run。
+**领取有两条路径**：已有 queued Run 经 [claimNext](../../apps/server/src/persistence/runtime/execution-store.ts) 领取；尚无 Run 的队首输入（含合格的自动续跑）经 [finishPreflight](../../apps/server/src/persistence/runtime/queue-store.ts) 建 Run，资源可用时直接 dispatched，否则等待领取。两处都可能认领通知。插话进入已有 Run。原轮确认新建的专用续跑 Run 可单独领取，原暂停队列不参与领取。
 
 [会话](../../apps/server/src/runtime/session-entry.ts)可跨 Attempt 复用，但每次调用都重查当前活动绑定。需要工具时，打开 Provider 前申请[挂载资源](../../apps/server/src/shared/ports/session-mount.ts)，成功后绑定会话，打开失败或会话关闭时撤销凭据。复用还要求挂载角色一致、凭据仍绑定当前线程、实例和 Provider 会话。[前缀去重](../../apps/server/src/mcp/mcp-session-registry.ts)限同一 Host、同一注册表内匹配的原生线程和指纹；重启不保证沿用。
 
@@ -58,7 +58,7 @@ Run 描述 Host 编排状态，Attempt 记录单次派发并挂接可空的原�
 - **界面断线补读**：单线程快照与游标取自同一数据库读事务；单线程 SSE 按 `afterSeq = throughSeq` 补读，差距超过 500 序号、载荷解码失败或收到 `sync.resync_required` 时重拉快照。对话正文按绑定读回原生历史，高频流式 delta 不逐 token 落库。**刷新与重连只同步事实，绝不重发命令。**
 - **Host 重启收口与可选续跑（[ADR 0013](../decisions/0013-t3-restart-recovery-and-process-cleanup.md) · [ADR 0017](../decisions/0017-optional-restart-continuation.md)）**：启动时保留可证实未派发的原排队 Run：输入仍在队列、未预留派发、零 Attempt，且线程和委派仍有效。开关开启时按原顺序重新检查工作区和写锁，关闭时暂停，用户可继续队列或停止原 Run。其余活动 Run 收口为 `cancelled`，缺原生终态的 Attempt 记通道丢失。自动续跑默认关闭；开启后仅对符合资格的原 `running` Run 新建 `continuation: { kind: "restart_auto", sourceRunId }` 输入；遇队列暂停、待处理输入、待答请求、已请求取消、5 分钟 3 次熔断或受管旧进程未确认退出（按工作目录隔离；目录不明时阻断全部）则不续跑。
 
-恢复先结算失联执行、判断自动续跑，再恢复委派。后台消费可早于 HTTP 地址发布。需要 MCP 的任务在地址发布前不领取、不把队首输入提升为 Run。消费跳过该线程，其他无 MCP 的线程仍可执行。发布后重新扫描并核实权限；若监听失败，下次启动处理的是原排队输入，不重放旧 Run。普通继续有暂停队列时放行队首；无队列时只检查最近一次 Run 是否失败或取消，不能指定[因模块停用受阻的动作](03-workbench-and-tools.md#启停配置在-host-重启后生效)。
+恢复先结算失联执行、判断自动续跑，再恢复委派。后台消费可早于 HTTP 地址发布。需要 MCP 的任务在地址发布前不领取、不把队首输入提升为 Run。消费跳过该线程，其他无 MCP 的线程仍可执行。发布后重新扫描并核实权限；若监听失败，下次启动核对原排队输入，不重放旧 Run。显式恢复队列放行保留项或队首；确认继续原轮只受理该取消轮的新续跑，不改变原队列暂停。旧的无目标继续仍优先处理队列、无队列才检查最近的失败或取消轮；不能指定[因模块停用受阻的动作](03-workbench-and-tools.md#启停配置在-host-重启后生效)。
 
 ## Agent 接入采用 T3 Code 的多驱动路线
 

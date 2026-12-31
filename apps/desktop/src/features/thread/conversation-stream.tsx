@@ -3,7 +3,6 @@ import { RunJobs } from "./run-jobs";
 import { isActiveRunStatus } from "./run-activity";
 import { heldRunId } from "@/lib/thread-status";
 import { Dialog } from "@/components/ui/dialog";
-import type { ComposerRunControl } from "./composer-action";
 import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
@@ -143,13 +142,14 @@ function PendingConversationMessage({ threadId, runId, inputId, entryRunId = run
   );
 }
 
+export type TurnResumeControl = { sourceRunId: string; instructionOnly?: true; invoke: () => void };
+
 type ConversationProps = {
 
   onOpenReview?: ((runId: string) => void) | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
   onRetry?: ((input: RetryInput) => void) | undefined;
-  resumeControl?: ComposerRunControl | undefined;
-  resumeTargetRunId?: string | undefined;
+  resumeControl?: TurnResumeControl | undefined;
   providers: readonly ServerProvider[];
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
@@ -253,7 +253,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, resumeControl, resumeTargetRunId, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, resumeControl, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t, i18n } = useTranslation("workbench");
   // A formatter captures the system time zone. Recreate it when reopening a thread.
   const times = useMemo(() => ({
@@ -300,12 +300,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     ))}
     <ConversationMessages messages={groups.withoutRun} />
     {groups.turns.map(turn => {
-      const matchesResume = Boolean(
-        resumeControl &&
-        resumeControl.mode === "resume" &&
-        turn.run.status === "cancelled" &&
-        (resumeTargetRunId ? turn.run.id === resumeTargetRunId : turn.run.id === runs.at(-1)?.id),
-      );
+      const matchesResume = !offline && turn.run.status === "cancelled" && turn.run.id === resumeControl?.sourceRunId;
       return <ConversationTurn key={turn.run.id} turn={turn} team={delegations.get(turn.run.id)}
         current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
         pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
@@ -327,7 +322,7 @@ type TurnProps = {
   runOutcome?: RunExecutionOutcome | undefined;
   locateCallRequest?: LocateCallRequest | undefined;
   onReturnToReview?: ((runId: string) => void) | undefined;
-  resumeControl?: ComposerRunControl | undefined;
+  resumeControl?: TurnResumeControl | undefined;
   onOpenReview: ConversationProps["onOpenReview"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 };
@@ -363,7 +358,8 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
   const [focusStepRequest, setFocusStepRequest] = useState<FocusStepRequest | null>(null);
-  const [resumeConfirmOpen, setResumeConfirmOpen] = useState(false);
+  const [resumeConfirmation, setResumeConfirmation] = useState<TurnResumeControl>();
+  const resumeDialog = resumeConfirmation ?? resumeControl;
   const resumeTriggerRef = useRef<HTMLButtonElement>(null);
   const handledLocateSeq = useRef<number | null>(null);
   const locateStep = (stepNumber: number, target?: FocusStepTarget) => {
@@ -863,10 +859,10 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
             type="button"
             data-run-control=""
             data-v3-resume=""
-            onClick={() => setResumeConfirmOpen(true)}
+            onClick={() => setResumeConfirmation(resumeControl)}
             className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-[13.5px] font-medium text-sage transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
           >
-            {t(resumeControl.manual === "instruction" ? "continueInstruction" : "resumeRun")}
+            {t(resumeControl.instructionOnly ? "continueInstruction" : "resumeRun")}
           </button>
           {onOpenReview && (
             <button
@@ -903,16 +899,16 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       {runJobs?.(threadId, run.id)}
       {historicalTasks}
     </div>
-    {resumeControl && run.status === "cancelled" && (
+    {resumeDialog && run.status === "cancelled" && !offline && (
       <Dialog
-        open={resumeConfirmOpen}
+        open={!!resumeConfirmation}
         title={t("resumeConfirmTitle")}
         finalFocus={() => resumeTriggerRef.current ?? true}
-        onOpenChange={setResumeConfirmOpen}
+        onOpenChange={open => { if (!open) setResumeConfirmation(undefined); }}
       >
         <div className="space-y-3 text-sm text-secondary">
           <p className="leading-6 [overflow-wrap:anywhere]">
-            {t(resumeControl.manual === "instruction" ? "continueInstructionHint" : "resumeConfirmBody")}
+            {t(resumeDialog.instructionOnly ? "continueInstructionHint" : "resumeConfirmBody")}
           </p>
           {sentText && (
             <div className="rounded-lg bg-subtle px-3 py-2 text-xs text-primary">
@@ -921,15 +917,15 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
             </div>
           )}
           <div className="flex items-center justify-end gap-2 pt-1">
-            <Button variant="outline" size="md" onClick={() => setResumeConfirmOpen(false)}>
+            <Button variant="outline" size="md" onClick={() => setResumeConfirmation(undefined)}>
               {t("cancelRequest")}
             </Button>
             <Button
               variant="ink"
               size="md"
               onClick={() => {
-                setResumeConfirmOpen(false);
-                resumeControl.invoke();
+                setResumeConfirmation(undefined);
+                resumeConfirmation?.invoke();
               }}
             >
               {t("resumeConfirmAction")}

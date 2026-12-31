@@ -16,8 +16,15 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { seq, at, cha
     case "threadUpdated": return { ...next, thread: change.thread };
     case "inputUpdated":
       return { ...next, inputs: upsert(next.inputs ?? [], change.input, i => i.id).sort((a,b) => a.position-b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) };
-    case "runUpdated": return { ...next, thread: { ...next.thread, activeRun: isActiveRunStatus(change.run.status)
-      ? { runId: change.run.id, status: change.run.status } : next.thread.activeRun?.runId === change.run.id ? null : next.thread.activeRun }, runs: upsert(next.runs, change.run, r => r.id) };
+    case "runUpdated": {
+      const { run } = change;
+      const previous = next.thread.activeRun;
+      const originalResume = next.inputs?.find(input => input.id === run.inputId)?.continuation?.originalResume;
+      const activeRun = isActiveRunStatus(run.status)
+        ? { runId: run.id, status: run.status, ...(originalResume && { originalResume }) }
+        : previous?.runId === run.id ? null : previous;
+      return { ...next, thread: { ...next.thread, activeRun }, runs: upsert(next.runs, run, r => r.id) };
+    }
     case "attemptUpdated": return { ...next, attempts: upsert(next.attempts, change.attempt, a => a.id) };
     case "bindingUpdated": return { ...next, bindings: upsert(next.bindings, change.binding, b => b.instanceId) };
     case "systemMarkerRecorded": return { ...next, systemMarkers: [...next.systemMarkers ?? [], { seq, marker: change.marker }] };

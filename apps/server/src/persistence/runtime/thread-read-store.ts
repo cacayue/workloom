@@ -12,7 +12,7 @@ import { requestReviewProjection } from "./request-answer-store.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
 import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
-  ACTIVE_RUN_STATUSES,
+  type ACTIVE_RUN_STATUSES,
   delegationPermissions,
   formatPromptFragmentsText,
   serializePromptFragments,
@@ -74,9 +74,9 @@ function readAttempts(db: SqliteDb, threadId: string, ids?: string[]) {
 }
 
 export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["activeRun"] {
-  const active = db.select({ id: runs.id, status: runs.status }).from(runs)
-    .where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get();
-  return active ? { runId: active.id, status: active.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
+  const hit = getReadStoreStmts(db.$client).activeRunByThread.get(threadId) as RawActiveRunRow | undefined;
+  return hit ? { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number],
+    ...(hit.original_resume === 1 && { originalResume: true }) } : null;
 }
 
 type ThreadRow = typeof threads.$inferSelect;
@@ -95,7 +95,7 @@ type RawThreadRow = {
   created_at: string;
   updated_at: string;
 };
-type RawActiveRunRow = { thread_id: string; id: string; status: string };
+type RawActiveRunRow = { id: string; status: string; original_resume: number | null };
 type RawRunSummaryRow = {
   id: string;
   status: Run["status"];
@@ -123,7 +123,8 @@ function getReadStoreStmts(client: DatabaseSync) {
   if (cached) return cached;
   cached = {
     activeRunByThread: client.prepare(
-      `SELECT thread_id, id, status FROM runs WHERE thread_id = ? AND status IN ('queued', 'running')`,
+      `SELECT r.id, r.status, json_extract(i.continuation_json, '$.originalResume') AS original_resume
+       FROM runs r JOIN thread_inputs i ON i.id = r.input_id WHERE r.thread_id = ? AND r.status IN ('queued', 'running')`,
     ),
     runsDescByThread: client.prepare(
       `SELECT id, status, finished_at, error_code, error_message, first_context_json FROM runs WHERE thread_id = ? AND rewound_at IS NULL ORDER BY created_at DESC, id DESC`,
@@ -247,9 +248,7 @@ function buildSummary(
 
 export function threadSummary(db: SqliteDb, row: ThreadRow): ThreadSummary {
   const stmts = getReadStoreStmts(db.$client);
-  const hit = stmts.activeRunByThread.get(row.id) as RawActiveRunRow | undefined;
-  const activeRun = hit ? { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
-  const thread = projectOneSummary(stmts, row, activeRun);
+  const thread = projectOneSummary(stmts, row, readActiveRun(db, row.id));
   if (!row.readOnly || !row.parentThreadId) return thread;
   const child = stmts.childDelegationMode.get(row.id, row.parentThreadId) as RawDelegationModeRow | undefined;
   return { ...thread, canFollowUp: !!child, runtimeMode: child?.runtimeMode ?? "read-only" };
@@ -281,11 +280,7 @@ function projectOneSummary(stmts: ReturnType<typeof getReadStoreStmts>, row: Thr
 
 function projectSummaries(db: SqliteDb, page: ThreadRow[]) {
   const stmts = getReadStoreStmts(db.$client);
-  return page.map(row => {
-    const hit = stmts.activeRunByThread.get(row.id) as RawActiveRunRow | undefined;
-    const activeRun = hit ? { runId: hit.id, status: hit.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
-    return projectOneSummary(stmts, row, activeRun);
-  });
+  return page.map(row => projectOneSummary(stmts, row, readActiveRun(db, row.id)));
 }
 
 function summary(row: typeof threads.$inferSelect, latestProvider: string | null, activeRun: ThreadSummary["activeRun"]): ThreadSummary {

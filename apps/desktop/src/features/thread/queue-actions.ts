@@ -14,21 +14,40 @@ export function queuedInputs(snapshot: ThreadSnapshotWithHistory | undefined) {
     .sort((a, b) => a.position - b.position);
 }
 
+function resumeBinding(snapshot: ThreadSnapshotWithHistory, thread: ThreadSummary): ThreadBinding | undefined {
+  const { projectId, worktreeId } = thread;
+  if (snapshot.thread.id !== thread.id || snapshot.thread.projectId !== projectId || snapshot.thread.worktreeId !== worktreeId) return;
+  return projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
+}
+
 // Freeze the displayed scope. Never fetch a newer target to satisfy an old click.
 export function resumeTarget(snapshot: ThreadSnapshotWithHistory, thread: ThreadSummary,
   queued: readonly ThreadInput[], heldRunId: string | null): ResumeTarget | undefined {
-  const { projectId, worktreeId, queuePauseReason } = thread;
-  if (snapshot.thread.id !== thread.id || snapshot.thread.projectId !== projectId || snapshot.thread.worktreeId !== worktreeId) return;
-  const binding: ThreadBinding = projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
+  const binding = resumeBinding(snapshot, thread);
+  if (!binding) return;
   if (heldRunId || queued.length) {
     if (thread.queueState !== "paused") return;
-    return { kind: "paused_queue", binding, heldRunId, pauseReason: queuePauseReason, throughSeq: snapshot.throughSeq,
+    return { kind: "paused_queue", binding, heldRunId, pauseReason: thread.queuePauseReason, throughSeq: snapshot.throughSeq,
       pendingInputIds: queued.map(item => item.id) };
   }
   const source = snapshot.runs.at(-1);
   if (source?.status === "cancelled" || source?.status === "failed") {
     return { kind: "manual_resume", sourceRunId: source.id, binding };
   }
+}
+
+export function originalRunTarget(snapshot: ThreadSnapshotWithHistory, thread: ThreadSummary, queued: readonly ThreadInput[]):
+  Extract<ResumeTarget, { kind: "original_run" }> | undefined {
+  const binding = resumeBinding(snapshot, thread);
+  const source = snapshot.runs.at(-1);
+  const pending = queued.filter(item => item.deliveryMode !== "steer")
+    .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  if (!binding || thread.activeRun || thread.archivedAt || thread.settledAt ||
+    source?.status !== "cancelled" ||
+    (cancelledBeforeStart(snapshot) && !snapshot.inputs?.find(item => item.id === source.inputId)?.continuation?.originalResume) ||
+    (pending.length && thread.queueState !== "paused")) return;
+  return { kind: "original_run", sourceRunId: source.id, binding, queueState: thread.queueState,
+    pauseReason: thread.queuePauseReason, throughSeq: snapshot.throughSeq, pendingInputIds: pending.map(item => item.id) };
 }
 
 // Cancelling a retained head leaves an eligible manual command, but no original turn to continue.

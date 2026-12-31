@@ -42,7 +42,7 @@ export async function requestResume(snapshot: ThreadSnapshotWithHistory, target:
         ? "resumeTargetChanged" : "resumeUnavailable" };
     }
   } catch (error) {
-    feedback = { status: "failed", failure: queueFailure(error, snapshot, queued) };
+    feedback = { status: "failed", failure: queueFailure(error, snapshot, target.kind === "paused_queue" ? queued : []) };
   }
   // A late reply cannot recreate state after access was revoked.
   const current = useCommands.getState();

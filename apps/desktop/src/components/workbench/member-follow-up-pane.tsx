@@ -41,7 +41,7 @@ export function MemberFollowUpPane({
   selectedMember,
   dock,
   onFollowUp,
-  onResumeQueue,
+  onResume,
   onInterrupt,
   onRetry,
 }: {
@@ -64,7 +64,7 @@ export function MemberFollowUpPane({
   selectedMember?: DelegationMemberSummary | undefined;
   dock: React.ReactNode;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
-  onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
+  onResume?: MemberActions["onResume"] | undefined;
   onQueueAction?: ((thread: string, inputId: string, action: QueueAction) => Promise<boolean>) | undefined;
   onCancelMember?: ((id: string) => Promise<void>) | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
@@ -260,7 +260,7 @@ export function MemberFollowUpPane({
               evidence={<>{evidence}{child && child.id === thread && <CopyThreadReference thread={child} projectName={project?.name} />}</>}
               deliverableArtifacts={deliverableArtifacts}
               historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
-              result={results[selected.id]} onResumeQueue={draftKey ? onResumeQueue : undefined} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
+              result={results[selected.id]} onResume={draftKey ? onResume : undefined} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
           </div>
         </div>
       }

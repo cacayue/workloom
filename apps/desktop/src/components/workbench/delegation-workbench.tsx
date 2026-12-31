@@ -56,7 +56,7 @@ export interface DelegationWorkbenchProps {
   renderParent: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
   onMemberChange?: (id: string | undefined) => void;
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
-  onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
+  onResume?: MemberActions["onResume"] | undefined;
   onQueueAction?: ((thread: string, inputId: string, action: QueueAction) => Promise<boolean>) | undefined;
   onCancelMember?: ((id: string) => Promise<void>) | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
@@ -355,7 +355,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           onSelection={value => setSelectionDrafts(previous => ({ ...previous, [selected.childThreadId]: value }))}
           headerSlot={headerSlot}
           onFollowUp={props.onFollowUp}
-          onResumeQueue={props.onResumeQueue}
+          onResume={props.onResume}
           onInterrupt={props.onInterrupt}
           onRetry={props.onRetry}
         />
