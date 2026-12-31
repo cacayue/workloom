@@ -62,6 +62,16 @@
     & > :first-child span:last-child { max-width: 100%; }
   }
   @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-    & :is(section,[data-file-reference]):not(:hover,:focus-within) span:has(> output:empty) { opacity: 0; }
+    & :is(section:not([data-reading-block]),[data-file-reference]):not(:hover,:focus-within) span:has(> output:empty) { opacity: 0; }
   }
+}
+
+
+.reply-prose.reading-v1 [data-reading-block] {
+  & [data-wrap="false"] pre { white-space: pre; overflow-wrap: normal; }
+  & [data-wrap="true"] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  & pre code { background: transparent; padding: 0; font-size: inherit; }
+  & pre.font-sans { font-size: 15px; line-height: 24px; }
+  & table :is(th,td) { min-width: calc(8ch + 1rem); overflow-wrap: anywhere; }
+  & table th { white-space: nowrap; }
 }

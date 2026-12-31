@@ -18,6 +18,7 @@ import { CollapsibleUserBubble } from "./assistant-turn-footer";
 import { previewAttachment } from "./attachment-client";
 import { MessageAttachments } from "./message-attachments";
 import { SafeMarkdownImage } from "./safe-markdown-image";
+import { ReadingFence, ReadingTable } from "./reply-reading";
 import { CodeBlock } from "./code-block";
 import { MermaidDiagram } from "./mermaid-diagram";
 import { StaticHtmlCodeBlock } from "./rich-code-previews";
@@ -33,7 +34,7 @@ import { MarkdownLinks } from "./markdown-links";
 import { useReplyMeasurement, type ReplyIdentity } from "./use-reply-measurement";
 
 const noFiles: readonly string[] = [];
-type BodyProps = { referenceInputId?: string | null | undefined; incremental?: boolean; added?: number; lead?: number; spread?: number; basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
+type BodyProps = { readingId?: string | undefined; offset?: number; incomplete?: boolean; referenceInputId?: string | null | undefined; incremental?: boolean; added?: number; lead?: number; spread?: number; basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[];
   reply?: ReplyIdentity | undefined; collapsed?: boolean };
 const BodyContext = createContext<BodyProps>({ text: "", threadId: "", files: [] });
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -77,11 +78,21 @@ const components: Components = {
     return <SafeMarkdownImage zoomable threadId={threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
   },
   pre: function Fence({ node, children }) {
-    const { streaming, reveal } = useContext(BodyContext);
+    const { streaming, reveal, readingId, offset = 0, text, incomplete } = useContext(BodyContext);
     const code = node?.children[0];
     if (code?.type !== "element" || code.tagName !== "code") return <pre>{children}</pre>;
     const source = code.children.map(child => child.type === "text" ? child.value : "").join("").replace(/\n$/, "");
     const language = /(?:^| )language-(\S+)/.exec(String(code.properties.className ?? ""))?.[1];
+    const start = node?.position?.start.offset ?? 0;
+    const raw = text.slice(start, node?.position?.end.offset).trimEnd();
+    const marker = /^(`{3,}|~{3,})/.exec(raw)?.[1];
+    const end = raw.slice(raw.lastIndexOf("\n") + 1).trim();
+    const closed = marker && raw.includes("\n") && end.startsWith(marker) && [...end].every(c => c === marker[0]);
+    const partial = Boolean((streaming || incomplete) && !closed);
+    if (readingId && (partial || reveal || !/^(mermaid|html?)$/i.test(language ?? "") || !source.trim())) {
+      const identity = JSON.stringify([readingId, offset + start]);
+      return <ReadingFence key={identity} identity={identity} source={source} language={language ?? ""} partial={partial} reveal={!!reveal} />;
+    }
     if (language?.toLowerCase() === "mermaid" && !streaming && !reveal && source.trim()) return <MermaidDiagram key={source} source={source} />;
     if (!streaming && !reveal && /^(html|htm)$/i.test(language ?? "")) return <StaticHtmlCodeBlock source={source} />;
     return <CodeBlock {...(reveal && { expanded: true })} source={source} {...(language && { language })}>
@@ -89,8 +100,17 @@ const components: Components = {
     </CodeBlock>;
   },
   table: function Table({ node, children }) {
-    const { text } = useContext(BodyContext);
-    return <MarkdownTable markdown={text.slice(node?.position?.start.offset, node?.position?.end.offset)}>{children}</MarkdownTable>;
+    const { text, readingId, streaming, incomplete } = useContext(BodyContext);
+    const markdown = text.slice(node?.position?.start.offset, node?.position?.end.offset);
+    if (readingId) {
+      const rows = node?.children.filter(child => child.type === "element" && child.tagName === "tbody");
+      const head = node?.children.find(child => child.type === "element" && child.tagName === "thead");
+      const row = head?.type === "element" && head.children.find(child => child.type === "element");
+      const columns = row && row.type === "element" ? row.children.filter(child => child.type === "element").length : 0;
+      const count = rows?.[0]?.type === "element" ? rows[0].children.filter(child => child.type === "element").length : 0;
+      return <ReadingTable markdown={markdown} dimensions={`${count} × ${columns}`} partial={!!(streaming || incomplete)}>{children}</ReadingTable>;
+    }
+    return <MarkdownTable markdown={markdown}>{children}</MarkdownTable>;
   },
   code: function InlineCode({ children }) {
     const links = useContext(MarkdownLinks);
@@ -136,28 +156,33 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
     [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
     {renderBlock(props, links.transform)}
   </div></BodyContext.Provider>;
-}, (a, b) => a.referenceInputId === b.referenceInputId && a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
+}, (a, b) => a.readingId === b.readingId && a.offset === b.offset && a.incomplete === b.incomplete && a.referenceInputId === b.referenceInputId && a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
 function MessageBody(props: BodyProps) {
   return props.incremental ? <StreamingBody {...props} /> : <RecordedBody {...props} />;
 }
 
-function RecordedBody({ text, threadId, referenceInputId, files, reveal, reply, collapsed, assistant = true }: BodyProps & { assistant?: boolean }) {
+function RecordedBody({ readingId, incomplete, text, threadId, referenceInputId, files, reveal, reply, collapsed, assistant = true }: BodyProps & { assistant?: boolean }) {
   // Parse a confirmed document once. Only a growing reply needs incremental block boundaries.
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
   return <div ref={body} className={assistant ? "reply-prose reading-v1" : "space-y-2"}>
-    <MessageMarkdown text={text} threadId={threadId} referenceInputId={referenceInputId} files={files} reveal={!!reveal} streaming={false} />
+    <MessageMarkdown readingId={readingId} incomplete={!!incomplete} text={text} threadId={threadId} referenceInputId={referenceInputId} files={files} reveal={!!reveal} streaming={false} />
   </div>;
 }
 
-function StreamingBody({ text: source, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
+function StreamingBody({ readingId, incomplete, text: source, streaming, threadId, files, reveal, reply, collapsed }: BodyProps) {
   const { text, growing, added, lead, spread } = usePacedReply(source, !!streaming && !reveal && reply?.delivery !== "snapshot");
   const [split] = useState(createMarkdownSplitter);
   const parts = useMemo(() => split(text), [split, text]);
   const body = useReplyMeasurement(threadId, reply, !!collapsed, text);
-  return <ReplySelection body={body} growing={growing}>{parts.blocks.map((block, index) =>
-    <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</ReplySelection>;
+  const starts = [0];
+  for (const block of parts.blocks) starts.push(starts.at(-1)! + block.length);
+  return <ReplySelection body={body} growing={growing}>{parts.blocks.map((block, index) => {
+    const start = starts[index]!;
+    const last = index === parts.blocks.length - 1;
+    return <MessageMarkdown key={index} readingId={readingId} offset={start} incomplete={!!incomplete && last} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && last} />;
+  })}</ReplySelection>;
 }
 
 type ReplyActions = (collapse?: ReactNode) => ReactNode;
@@ -322,7 +347,7 @@ export function renderMessage(message: DisplayMessage, files: readonly string[] 
     return <CollapsibleUserBubble {...bubbleProps} key={key}>{body}</CollapsibleUserBubble>;
   }
   const long = text.length > 2000 || text.split("\n", 25).length >= 25;
-  const body = <AssistantBody reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} reply={reply} long={long} footer={footer} />;
+  const body = <AssistantBody readingId={JSON.stringify([threadId, key])} incomplete={message.complete === false} reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} reply={reply} long={long} footer={footer} />;
   return <ReplyEntry identity={"reply:" + key} key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-meta text-secondary">{modelName}</p>}
     {body}

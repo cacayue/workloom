@@ -100,7 +100,22 @@ export function MermaidCodeBlock({
   );
 }
 
-const StaticHtmlPreview = lazy(() => import("./static-html-preview"));
+function UnavailableHtmlPreview({ source }: { source: string }) {
+  const { t } = useTranslation("workbench");
+  return <>
+    <output className="block px-3 py-2 text-xs text-secondary">{t("streamHtmlUnavailable")}</output>
+    <FenceCode source={source} language="html" />
+  </>;
+}
+
+// A missing preview chunk must not take down the transcript or its copy action.
+const StaticHtmlPreview = lazy(async () => {
+  try {
+    return await import("./static-html-preview");
+  } catch {
+    return { default: UnavailableHtmlPreview };
+  }
+});
 
 export function StaticHtmlCodeBlock({
   source,

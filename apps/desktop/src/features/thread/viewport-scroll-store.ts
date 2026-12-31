@@ -245,6 +245,18 @@ export function useReadingViewport(
       if (fold.anchor && !fold.anchor.matches("button")) unlock();
       if (!range || range.isCollapsed || !view.contains(range.anchorNode)) return;
       release();
+      // A find match in a clipped fence owns the next scroll. Pinning the
+      // entire answer here would undo its reveal when ResizeObserver fires.
+      const fence = range.focusNode?.parentElement?.closest("[data-reading-block] pre");
+      if (fence && range.rangeCount) {
+        const match = range.getRangeAt(0).getBoundingClientRect();
+        const bounds = fence.getBoundingClientRect();
+        const viewport = view.getBoundingClientRect();
+        if (match.top < Math.max(bounds.top, viewport.top) || match.bottom > Math.min(bounds.bottom, viewport.bottom)) {
+          unlock();
+          return;
+        }
+      }
       // A trace changes order relative to the answer and loses its command
       // line on settlement. Anchor the side the reader actually selected.
       const selected = range.anchorNode?.parentElement?.closest('details[data-call] pre, [data-find-item^="assistant_message:"]');
