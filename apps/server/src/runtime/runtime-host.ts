@@ -1,3 +1,4 @@
+import { turnGrant } from "@workloom/contracts";
 import { compareGitRef, prepareGitRefVerification } from "./git-ref-verification.ts";
 import type { GitVerificationScope } from "../shared/ports/git-ref-verification.ts";
 import { BackgroundJobs } from "../process/background-jobs.ts";
@@ -286,7 +287,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const runtimeMode = stricterRuntimeMode(fallbackPolicy?.runtimeMode, latestPolicy?.runtimeMode);
       const interactionMode = stricterInteractionMode(fallbackPolicy?.interactionMode, latestPolicy?.interactionMode);
       const policy: RequestedPolicy | undefined = runtimeMode !== undefined || interactionMode !== undefined
-        ? { ...(runtimeMode !== undefined && { runtimeMode }), ...(interactionMode !== undefined && { interactionMode }) }
+        ? { ...turnGrant(runtimeMode, fallbackPolicy, effectiveContext?.policy), ...(runtimeMode !== undefined && { runtimeMode }), ...(interactionMode !== undefined && { interactionMode }) }
         : undefined;
       return { selection, policy };
     };
@@ -600,6 +601,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         });
         ({ checkout, cwd } = await prepareWorkspace(policy.runtimeMode));
       }
+
+      // A stored full-access value alone predates turn-wide approval.
+      policy = { ...policy, ...turnGrant(policy.runtimeMode, command.policy) };
 
       if (isolated) {
         const files = command.promptFragments?.flatMap(fragment => fragment.kind === "file" ? [fragment.path] : []);
@@ -1085,7 +1089,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (userMode && (caller || command.deliveryMode === "steer")) throw new RuntimeError("Runtime:PolicyNotAllowed");
         if (userMode) {
           const parent = readStore.snapshot(child.parentThreadId)?.runs.find(run => run.id === child.parentRunId)?.firstContext?.policy;
-          if (!parent || isRuntimeModeAbove(userMode, parent.runtimeMode) || isRuntimeModeAbove(userMode, parent.maxRuntimeMode))
+          if (!parent || (command.policy?.fullAccessPolicy && !parent.fullAccessPolicy) || isRuntimeModeAbove(userMode, parent.runtimeMode) || isRuntimeModeAbove(userMode, parent.maxRuntimeMode))
             throw new RuntimeError("Runtime:PolicyNotAllowed");
         }
         const effectiveSelection = command.selection || userMode
@@ -1103,7 +1107,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }, checkAdmission);
       const result = await guarded(1, () => submit({ ...command, selection: effectiveSelection,
         deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
-        policy: { runtimeMode: userMode ?? child.context.policy.runtimeMode, interactionMode: child.context.policy.interactionMode } }, signal));
+        policy: {
+          runtimeMode: userMode ?? child.context.policy.runtimeMode,
+          interactionMode: child.context.policy.interactionMode,
+          ...turnGrant(userMode ?? child.context.policy.runtimeMode, userMode ? command.policy : child.context.policy),
+        } }, signal));
       if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
       return result;
     }
@@ -1137,8 +1145,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           return null;
         }
       },
-      send: ({ childThreadId, runtimeMode, ...body }, caller, checkAdmission) =>
-        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission, runtimeMode),
+      send: ({ childThreadId, runtimeMode, fullAccessPolicy, ...body }, caller, checkAdmission) =>
+        sendManaged({ ...body, ...(fullAccessPolicy && { policy: { fullAccessPolicy } }), threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission, runtimeMode),
       interruptRun: cancelRunInternal,
       isWriterBlockedForCwd,
       segment: createSegmentReader(readStore.history, threadRead, readStore.records!),
@@ -1535,7 +1543,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
               const binding = workspaceStore.readBinding(threadId);
               if (binding.binding.projectId === context.projectId && binding.binding.worktreeId === context.worktreeId) {
                 preparation = await prepare({ scope: LOCAL_COMMAND_SCOPE, commandId, threadId, prompt: CONTINUE_PROMPT,
-                  selection, policy: { runtimeMode, interactionMode } }, binding, "queue");
+                  selection, policy: { runtimeMode, interactionMode, ...turnGrant(runtimeMode, context.policy) } }, binding, "queue");
               }
             } catch (error) {
               preparation = { error };

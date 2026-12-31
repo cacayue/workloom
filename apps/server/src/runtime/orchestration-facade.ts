@@ -1,3 +1,4 @@
+import { turnGrant } from "@workloom/contracts";
 import { posix } from "node:path";
 import { openWorkspaceFile } from "./workspace-file-guard.ts";
 import { readCheckpointFile } from "./git-diff-summary.ts";
@@ -873,14 +874,18 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
             ...(skill.path !== undefined && { path: skill.path }),
           }));
           const requestedRuntimeMode = runtimeMode ?? context.policy.runtimeMode;
+          const memberPolicy = {
+            ...verified.resolvedPolicy,
+            ...turnGrant(verified.resolvedPolicy.runtimeMode, presetId ? undefined : context.policy),
+          };
           const firstContext: FirstExecutionContext = created ? {
             projectId: created.projectId, worktreeId: created.worktreeId,
             checkout: { root: created.path, branch: created.branch, head: created.head },
-            selection: verified.resolvedSelection, policy: { ...verified.resolvedPolicy, cwd: created.path },
+            selection: verified.resolvedSelection, policy: { ...memberPolicy, cwd: created.path },
           } : {
             ...context,
             selection: verified.resolvedSelection,
-            policy: { ...verified.resolvedPolicy, cwd: context.policy.cwd },
+            policy: { ...memberPolicy, cwd: context.policy.cwd },
           };
           recheck?.();
           const reselectionReason = selection.reselectionReason(verified.resolvedSelection, presetId);

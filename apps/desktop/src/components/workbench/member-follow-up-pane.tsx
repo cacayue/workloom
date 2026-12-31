@@ -97,7 +97,8 @@ export function MemberFollowUpPane({
   const permission = choice?.id === selected.id ? choice.mode : originalMode;
   const provider = providers.find(item => item.instanceId === currentSelection?.instanceId);
   const modes = provider ? delegationModes(provider) : [originalMode];
-  const steerRunId = permission === originalMode && view?.status === "ready" && view.snapshot.thread.queueState !== "paused" &&
+  const grantTurn = choice?.id === selected.id && permission === "full-access";
+  const steerRunId = !grantTurn && permission === originalMode && view?.status === "ready" && view.snapshot.thread.queueState !== "paused" &&
     activeContext && activeContext.policy.runtimeMode === delegationPermissions(selected).runtimeMode &&
     activeContext.policy.interactionMode === "default" && sameSteerTarget &&
     providers.some(provider => provider.instanceId === activeTarget?.instanceId && provider.supportsSteer)
@@ -221,7 +222,7 @@ export function MemberFollowUpPane({
       pausedQueue: child?.queueState === "paused", interrupted: false, settled: false,
     }, invert);
     const expectedRunId = action.mode === "steer" ? steerRunId ?? undefined : undefined;
-    const selectionKey = JSON.stringify([permission, switchedSelection && executionTargetKey(switchedSelection), references]);
+    const selectionKey = JSON.stringify([permission, grantTurn, switchedSelection && executionTargetKey(switchedSelection), references]);
     setInFlight(previous => new Set(previous).add(thread));
     try {
       const last = attempts.current.get(thread);
@@ -230,7 +231,8 @@ export function MemberFollowUpPane({
       const accepted = await withSendClick(thread, commandId, last?.commandId === commandId, async click => onFollowUp({
         commandId,
         childThreadId: thread,
-        ...(permission !== originalMode && { runtimeMode: permission }),
+        ...((permission !== originalMode || grantTurn) && { runtimeMode: permission }),
+        ...(grantTurn && { fullAccessPolicy: "turn" as const }),
         prompt,
         ...(references.length && { references }),
         ...(switchedSelection && { selection: switchedSelection }),

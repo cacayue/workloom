@@ -1,3 +1,4 @@
+import { turnGrant } from "@workloom/contracts";
 import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { recordFollowUp } from "./delegation-store.ts";
@@ -134,13 +135,16 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Thread:ReadOnly");
       // Only a queued user request may change mode. recordFollowUp checks both parent ceilings in this transaction.
       const requested = followUp && !followUp.agentFollowUp && !steerRunId && followUp.userMode;
-      const expectedPolicy = requested && child
-        ? { ...child.context.policy, runtimeMode: requested, maxRuntimeMode: requested }
-        : child?.context.policy;
+      let expectedPolicy = child?.context.policy;
+      if (requested && expectedPolicy) {
+        const { fullAccessPolicy: _previous, ...base } = expectedPolicy;
+        expectedPolicy = { ...base, runtimeMode: requested, maxRuntimeMode: requested,
+          ...(requested === "full-access" && command.policy?.fullAccessPolicy && { fullAccessPolicy: command.policy.fullAccessPolicy }) };
+      }
       if (followUp && (!child || !isDeepStrictEqual(expectedPolicy, firstContext.policy)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const bind = (inputId: string, runId: string | null) => {
-        if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
+        if (followUp && child) recordFollowUp(db, { ...followUp, ...turnGrant(firstContext.policy.runtimeMode, firstContext.policy), runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
       };
       const activeRun = readActiveRun(db, threadId);
@@ -174,7 +178,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           deliveryMode: target ? normalizeDeliveryMode(command.deliveryMode) : "queue", status: "queued", targetRunId: target ?? null,
           position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
           selectionJson: firstContext.selection,
-          policyJson: { runtimeMode: firstContext.policy.runtimeMode, interactionMode: firstContext.policy.interactionMode },
+          policyJson: { ...turnGrant(firstContext.policy.runtimeMode, firstContext.policy), runtimeMode: firstContext.policy.runtimeMode, interactionMode: firstContext.policy.interactionMode },
           referencesJson: command.references,
           ...executionInputColumns(command, resolvedExecution),
           attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();

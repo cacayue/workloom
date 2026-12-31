@@ -1,3 +1,4 @@
+import { turnGrant } from "@workloom/contracts";
 import { createConversationStore } from "./conversation-store.ts";
 import { observedWrite } from "./observed-write.ts";
 import { claimNotifications, cancelNotificationBatch } from "./delegation-history.ts";
@@ -145,7 +146,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     const meta = { kind, sourceRunId: run.id, ...(original && { originalResume: true as const }) };
     db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation",
       continuationJson: meta,
-      deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
+      deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode, ...turnGrant(runtimeMode, run.firstContextJson.policy) },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
     appendThreadEvent(db, run.threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "continuation_notice",
       inputId: id, continuation: meta } }, at);

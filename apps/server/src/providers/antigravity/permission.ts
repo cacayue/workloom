@@ -92,15 +92,28 @@ export function permissionDisposition(
   mount?: ProviderOrchestrationMcpMount,
 ) {
   const restricted = policy.runtimeMode === "read-only" || policy.interactionMode === "plan";
-  const input = record(tool.rawInput);
-  const mountMatch = matchMountedTool(input, mount);
-  const decide = (disposition: "allow" | "ask" | "deny", reason: string) => ({ disposition, reason, mountMatch });
+  const decide = (disposition: "allow" | "ask" | "deny", reason: string) => ({ disposition, reason });
   if (isRuntimeModeAbove(policy.runtimeMode, policy.maxRuntimeMode)) return decide("deny", "parent_ceiling");
   if (tool.kind === "switch_mode") return decide("deny", "mode_switch");
   if (request.options.some(option => option._meta?.["agy.security.warning"] != null))
     return decide(restricted ? "deny" : "ask", "native_warning");
   if (request.subject != null && request.subject.type !== "tool_call")
     return decide(restricted ? "deny" : "ask", "unsupported_subject");
+  // ACP questions are handled before this callback. Never choose an answer for
+  // a malformed question or a request with ambiguous approval options.
+  if (tool.toolCallId.startsWith("interaction_")) return decide("deny", "invalid_question");
+  if (!restricted && policy.runtimeMode === "full-access" && policy.fullAccessPolicy === "turn") {
+    const choices = request.options.filter(option => option.kind === "allow_once");
+    return choices.length === 1 ? decide("allow", "turn_full_access") : decide("deny", "ambiguous_options");
+  }
+  return scopedDisposition(policy, tool, restricted, mount);
+}
+
+// Historical full-access grants and explicit review still require per-operation checks.
+function scopedDisposition(policy: ProviderRuntimePolicy, tool: ToolCallUpdate, restricted: boolean, mount?: ProviderOrchestrationMcpMount) {
+  const input = record(tool.rawInput);
+  const mountMatch = matchMountedTool(input, mount);
+  const decide = (disposition: "allow" | "ask" | "deny", reason: string) => ({ disposition, reason, mountMatch });
   const commandKeys = ["CommandLine", "command", "command_line", "commandLine"]
     .filter(key => input && Object.hasOwn(input, key));
   if (mountMatch !== "not_mcp") {
