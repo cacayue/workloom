@@ -160,7 +160,19 @@ desktop-file-install --dir="$data/applications" --set-key=Icon --set-value="$ico
 先运行 `pnpm product:version show` 核对版本。[版本与送验流程](../../docs/handbook/workflows/issue-driven-development.md#产品版本与送验)说明何时换号。
 
 - `pnpm desktop:unpacked`：开发版入口为 `.local/desktop/<版本>/linux-unpacked/workloom`；候选与正式版在 `.local/desktop/unpacked/<版本>/` 下解包。
-- `pnpm desktop:package`：只在 `.local/desktop/<版本>/` 生成当前版本的 deb 和 AppImage。打包成功后自动删除本次暂存目录和临时解包文件，不清理已有的解包版、安装包历史或备份。失败时保留暂存目录供排查。deb 将预发布分隔符转成 `~`。升级验证使用保留的上一版和本次真实产物，不再构造两个版本。
+- `pnpm desktop:package`：只在 `.local/desktop/<版本>/` 生成当前版本的 deb 和 AppImage。成功后释放本次暂存目录。开发版按下述规则轮换；RC、正式版和历史备份不参与轮换。deb 将预发布分隔符转成 `~`。升级验证使用保留的上一版和本次真实产物，不再构造两个版本。
 - 在「设置 → 通用 → 关于 Workloom」复制版本信息或查看 GitHub 发布记录。开发版低于同目标的 RC，请用解包入口试用，不要覆盖已安装的 RC。
+
+### 开发版留存与回滚
+
+首次用 `pnpm desktop:retention list` 盘点本地目录、分配字节数和保护原因。只管理本流程新生成的开发版本，未登记的同名目录不会被覆盖。由验收人员按完整版本号登记：
+
+- 当前使用的版本：`pnpm desktop:retention current VERSION`。换版前先确认可正常启动并核对桌面与 Host 的构建标识。
+- 完成回滚实测的版本：`pnpm desktop:retention verify VERSION`。保留最近登记的两个非当前回滚版；登记只记录人工结果，不替代实测。
+- 验收开始前：`pnpm desktop:retention pin VERSION`；结束后用 `pnpm desktop:retention unpin VERSION` 解除额外保护。保护中的同名版本不能覆盖。
+
+成功发布后保留最新候选，核对受管旧版目录清单，用 Linux lsof 检查占用；有变动、在用或无法判定时保留。升级和数据回退仍按上文备份流程执行。
+
+开发版打包失败时保留日志和最近一份完整现场。发布前收到 SIGTERM、SIGINT 或 SIGHUP 时，等待在途构建步骤结束，按失败处理。下次成功后清掉未变动且空闲的失败现场，保留日志。SIGKILL 等强杀遗留和未登记目录仅列出。
 
 构建中的 Electron 主进程、preload 和浏览器工作台分别检查类型。运行时由主进程启动私有 Host，工作台固定使用 `workloom://app`。首次构建需取得 Electron、AppImage 和 FPM 工具。制品只写到本地。

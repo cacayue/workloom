@@ -17,6 +17,7 @@ import { gitDiffSummary } from "./git-diff-summary.ts";
 import { createSegmentReader } from "./thread-segment.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import type { SelectMount } from "../shared/ports/session-mount.ts";
+import { delegationRetention } from "./delegation-retention.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
 import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
@@ -1128,9 +1129,25 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         throw error;
       }
     };
+    const retention = delegationRetention(paths.stateDir, workspaceStore, workspace.isolateDelegation,
+      async action => {
+        // Never queue an old occupancy decision behind a foreground checkout operation.
+        if (!Effect.runSync(checkoutGate.takeIfAvailable(exclusive))) return false;
+        try { await action(); return true; }
+        finally { Effect.runSync(checkoutGate.release(exclusive)); }
+      }, (id, path) => {
+        if (!accepting || executor.hasOpenSession(id) || isWriterBlockedForCwd(path) ||
+            delegations.hasPendingWork(id)) return false;
+        jobs.assertCheckoutIdle(path);
+        return true;
+      });
+    yield* Effect.promise(retention.sweep).pipe(
+      Effect.catchCause(cause => Effect.logError("委派工作树复查失败", cause)),
+      Effect.uninterruptible, Effect.andThen(Effect.sleep("15 minutes")), Effect.forever, Effect.forkScoped,
+    );
     const orchestrationFacade = createOrchestrationFacade({
       routing: presets.routing,
-      isolate: workspace.isolateDelegation,
+      isolate: retention.isolate,
       decisions: executor,
       store: delegations,
       kernel: delegationKernel,

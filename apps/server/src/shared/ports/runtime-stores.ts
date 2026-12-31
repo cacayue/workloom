@@ -372,6 +372,7 @@ export interface WorkspaceStore {
   readonly setProjectStatus: (id: ProjectId, status: Project["status"]) => Project;
   readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
   readonly deleteSlot: (id: string) => void;
+  readonly releasedDelegation: (projectId: ProjectId, worktreeId: string, path: string) => string | undefined;
   readonly requireCheckoutIdle: (projectId: ProjectId, worktreeId: string | null, path: string) => void;
   readonly listSlots: (projectId: ProjectId) => WorktreeSlot[];
   readonly registerSlot: (input: Omit<WorktreeSlot, "id">, discoveredId?: string) => WorktreeSlot;
