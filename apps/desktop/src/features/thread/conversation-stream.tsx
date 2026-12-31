@@ -273,24 +273,20 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     groupedSnapshots.set(snapshot, groups);
   }
   const origin = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
-  const sourceLink = origin?.markerKind === "branchOrigin" && (
-    <a href={"?" + new URLSearchParams({ threadId: origin.threadId, runId: origin.runId })}
-      className="inline-flex min-w-0 items-center gap-1.5 text-secondary hover:text-primary hover:underline">
-      <GitBranch className="size-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{origin.turnNumber ? t("branchOriginTurn", { title: origin.title, turn: origin.turnNumber }) : t("branchOrigin", { title: origin.title })}</span>
-    </a>
-  );
+  const branched = !!origin || !!snapshot.branchDefaults;
   return <MessageTimes.Provider value={times}>
-    {snapshot.branchHistory?.messages.length ? <details key={snapshot.thread.id} className="group/history">
-      <summary className="flex cursor-pointer items-center gap-2 text-xs text-secondary">
-        {sourceLink}
-        <span className="shrink-0">{t("branchHistory", { count: snapshot.branchHistory.messages.length })}</span>
-        <ChevronRight className="size-3 shrink-0 group-open/history:rotate-90" aria-hidden="true" />
-      </summary>
-      {snapshot.branchHistory.messages.map((message, index) => <p key={index} data-i18n-preserve
-        className={message.role === "user" ? "my-3 whitespace-pre-wrap break-words rounded-lg bg-subtle p-3" : "my-3 whitespace-pre-wrap break-words"}>{message.text}</p>)}
-    </details> : sourceLink && <p className="flex text-xs">{sourceLink}</p>}
-    {snapshot.branchHistory?.incomplete && <Banner tone="amber" role="alert">{t("branchGap")}</Banner>}
+    {origin?.markerKind === "branchOrigin" ? (
+      <p className="flex min-w-0 text-xs">
+        <a href={"?" + new URLSearchParams({ threadId: origin.threadId, runId: origin.runId })}
+          className="inline-flex min-w-0 items-center gap-1.5 text-secondary hover:text-primary hover:underline"
+          title={origin.title}>
+          <GitBranch className="size-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("branchOrigin", { title: origin.title })}</span>
+          {origin.turnNumber && <span className="shrink-0">{t("branchOriginTurn", { turn: origin.turnNumber })}</span>}
+          <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+        </a>
+      </p>
+    ) : branched && <p className="text-xs text-secondary">{t("branchSourceUnavailable")}</p>}
     {notices.filter(n => n.source !== "provider" || n.level !== "info").map(n => <Banner key={n.noticeId} tone={n.level === "warning" ? "amber" : n.level === "error" ? "danger" : "neutral"} role={n.level === "info" ? "note" : "alert"}>
       <strong data-i18n-preserve>{n.title}</strong><p data-i18n-preserve className="whitespace-pre-wrap break-words">{n.message}</p>
     </Banner>)}
@@ -301,7 +297,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     ) : null)}
     {!snapshot.thread.projectId && !!snapshot.importBatches?.length && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
       threadId={snapshot.thread.id} batches={snapshot.importBatches} />}
-    {history?.map(entry => (!snapshot.branchHistory || runs.length > 0) && entry.status === "unavailable" && (
+    {history?.map(entry => (!branched || runs.length > 0) && entry.status === "unavailable" && (
       <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
         {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message === "Local history unavailable" ? t("archiveGap") : entry.message })}
       </Banner>

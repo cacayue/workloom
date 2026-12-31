@@ -362,7 +362,8 @@ export interface WorkspaceStore {
   readonly claimFork: (identity: ForkIdentity) => { fresh: true } | { fresh: false; nativeId: string | null; failure: ForkFailure | null };
   readonly rejectFork: (targetId: string, failure: ForkFailure) => void;
   readonly confirmFork: (targetId: string, nativeId: string) => void;
-  readonly forkBoundary: (targetId: string, sourceId: string, runId: string) => number | undefined;
+  readonly branchChildren: (ids: readonly string[]) => readonly string[];
+  readonly hasSourceRun: (threadId: string, runId: string) => boolean;
   readonly recordFork: (sourceId: string, runId: string, turnNumber: number, childId: string, providerThreadId: string, context: FirstExecutionContext, at: string) => ThreadSummary;
   readonly projectThreadIds: (id: ProjectId) => ThreadId[];
   readonly listProjects: () => Project[];
