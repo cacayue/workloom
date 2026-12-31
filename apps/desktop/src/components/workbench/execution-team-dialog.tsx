@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import type { MessageSource } from "./message-sources";
 import { useConfigurationAssistant, type Configure } from "./live-configuration-assistant";
 import type {
@@ -323,7 +324,6 @@ function ExecutionTeamDialogBody({
 
   const nested = subview === "preset-editor" && returnSubview !== "list";
   const [discard, setDiscard] = useState<{ name: string; reason: string }>();
-  const resume = useRef<HTMLButtonElement>(null);
   const confirmingEnter = useRef(false);
   function leave(closeWindow = false) {
     const { form, assistant } = registry.parts;
@@ -361,14 +361,9 @@ function ExecutionTeamDialogBody({
         }
       }}
       onKeyUpCapture={event => { if (event.key === "Enter") confirmingEnter.current = false; }}>
-      {discard && <Dialog open initialFocus={resume} onOpenChange={open => { if (!open) setDiscard(undefined); }}
-        title={t("discardTitle", { name: discard.name })} description={discard.reason} closeLabel={t("closePanel")}>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="danger"
-            onClick={() => { setDiscard(undefined); handleBackFromSubview(); }}>{t("discardChanges")}</Button>
-          <Button variant="ink" ref={resume} onClick={() => setDiscard(undefined)}>{t("continueEditing")}</Button>
-        </div>
-      </Dialog>}
+      {discard && <ConfirmDialog open emphasizeCancel title={t("discardTitle", { name: discard.name })}
+        description={discard.reason} cancelLabel={t("continueEditing")} confirmLabel={t("discardChanges")}
+        onCancel={() => setDiscard(undefined)} onConfirm={() => { setDiscard(undefined); handleBackFromSubview(); }} />}
       {!assistantHeader && <header className={subview !== "list" ? "shrink-0 border-b border-hairline px-4 py-2 [@media(max-height:420px)]:py-1" : "workspace-pane shrink-0 space-y-2.5 border-b border-hairline bg-surface px-5 py-3"}>
         <div className="flex items-center justify-between gap-2">
           {subview === "list" ? (

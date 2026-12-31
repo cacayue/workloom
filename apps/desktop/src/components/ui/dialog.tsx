@@ -9,6 +9,7 @@ const popup = cva("workspace-dialog motion-popover fixed left-1/2 top-1/2 z-30 m
     size: { adaptive: "w-[min(580px,92vw)] has-[[data-configuration]]:h-[min(760px,96dvh)] has-[[data-configuration]]:w-[min(1100px,96vw)]", sm: "w-[min(440px,92vw)]", md: "w-[min(580px,92vw)]", lg: "w-[min(760px,94vw)]", xl: "w-[min(960px,94vw)]" },
     chrome: {
       default: "space-y-4 p-5 [overflow-wrap:anywhere]",
+      action: "space-y-5 p-6 [overflow-wrap:anywhere]",
       palette: "top-[min(14vh,120px)] flex max-h-[min(76vh,560px)] translate-y-0 flex-col overflow-hidden rounded-[12px] p-0",
       settings: "flex h-[min(86vh,720px)] max-h-[92vh] flex-col overflow-hidden rounded-[12px] p-0",
       inspection: "flex h-[min(86dvh,720px)] flex-col overflow-hidden rounded-[12px] p-0",
@@ -61,7 +62,12 @@ export function Dialog({
           finalFocus={finalFocus}
           className={popup({ size, chrome })}
         >
-          {chrome === "inspection" ? null : chrome === "palette" || chrome === "settings" || chrome === "centered" ? (
+          {chrome === "action" ? (
+            <header className="space-y-2">
+              <Base.Title className="text-base font-semibold">{title}</Base.Title>
+              <Base.Description className="text-sm leading-relaxed text-secondary">{description}</Base.Description>
+            </header>
+          ) : chrome === "inspection" ? null : chrome === "palette" || chrome === "settings" || chrome === "centered" ? (
             <>
               <Base.Title className="sr-only">{title}</Base.Title>
               {description ? <Base.Description className="sr-only">{description}</Base.Description> : null}

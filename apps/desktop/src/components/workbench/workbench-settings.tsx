@@ -1,3 +1,5 @@
+import { MessageDialog } from "@/components/ui/action-dialogs";
+import { readDiagnosticError } from "@/api/error-message";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -60,7 +62,14 @@ export function WorkbenchSettings({
   const { t } = useTranslation("settings");
   const open = useUiStore((s) => s.settingsOpen);
   const { snapshot, change } = settings;
+  const { t: errors } = useTranslation("errors");
   if (!open) return null;
+  if (!snapshot.data && snapshot.error) {
+    const { raw } = readDiagnosticError(snapshot.error);
+    return <MessageDialog open title={errors("settingsUnavailable")} description={errors("settingsReadFailed")}
+      details={raw} closeLabel={t("close")} onClose={() => useUiStore.getState().setSettingsOpen(false)}
+      pending={snapshot.isFetching} primaryAction={{ label: t("diagnosticReload"), onClick: () => void snapshot.refetch() }} />;
+  }
   if (!snapshot.data)
     return (
       <Dialog
@@ -69,14 +78,7 @@ export function WorkbenchSettings({
         title={t("title")}
         closeLabel={t("close")}
       >
-        {snapshot.error ? <p role="alert">{snapshot.error.message}</p> : (
-          <DelayedFeedback><output>{t("loadingSettings")}</output></DelayedFeedback>
-        )}
-        {snapshot.error && (
-          <button onClick={() => void snapshot.refetch()}>
-            {t("diagnosticReload")}
-          </button>
-        )}
+        <DelayedFeedback><output>{t("loadingSettings")}</output></DelayedFeedback>
       </Dialog>
     );
   return (

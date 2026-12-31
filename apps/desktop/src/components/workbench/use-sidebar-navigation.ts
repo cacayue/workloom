@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { draftHasUserContent, type DraftSession } from "@/features/thread/draft-store";
 import { beginThreadOpen, type useThreadAdmission } from "@/features/thread/thread-admission";
 import type { useThreadIndex } from "@/features/thread/thread-index";
@@ -105,7 +105,10 @@ export function useSidebarNavigation({
     if (admission.ready && !drawerOpen) focusAdmittedEditor();
   }, [activeId, admission, drawerOpen, setSidebarOpen, surfaceModal]);
 
-  function selectFromSidebar(id: WorkbenchTabId) {
+  const [jobsTarget, setJobsTarget] = useState<{ threadId: string }>();
+  if (jobsTarget && (activeId !== `thread:${jobsTarget.threadId}` || admission.error)) setJobsTarget(undefined);
+
+  function selectFromSidebar(id: WorkbenchTabId, revealJobs = false) {
     // Re-selecting the pending destination must not abort its only snapshot.
     if (id === activeId && !admission.ready && !admission.error) return;
     // Record the click now so Tab, Escape or window blur can revoke the handoff
@@ -123,7 +126,8 @@ export function useSidebarNavigation({
         if (admission.error) admission.retry();
         else if (!drawerOpen && !surfaceModal) focusAdmittedEditor();
       }
-      if (drawerOpen && id === activeId) setSidebarOpen(false);
+      if (drawerOpen && (revealJobs || id === activeId)) setSidebarOpen(false);
+      if (revealJobs && target.kind === "thread") setJobsTarget({ threadId: target.value });
       return tabs.open(id);
     }, () => {
       if (sidebarFocus.current !== pending) return;
@@ -134,5 +138,6 @@ export function useSidebarNavigation({
     });
   }
 
-  return { cancelHistoryFocus, dismissDrawer, selectFromSidebar, travel };
+  const jobsRequest = admission.ready && !drawerOpen ? jobsTarget ?? null : null;
+  return { cancelHistoryFocus, dismissDrawer, selectFromSidebar, travel, jobsRequest };
 }
