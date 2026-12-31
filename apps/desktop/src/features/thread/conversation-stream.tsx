@@ -19,7 +19,9 @@ import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { readTurnProcess } from "./api";
-import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
+import { ProcessSummary } from "./process-summary";
+import { waitingLabelKey } from "@/lib/thread-status";
+import { WorkingTime, ToolTimeline, runElapsed } from "./turn-run-details";
 import { ReplyCompletionLine } from "./reply-footer";
 import { runReviewModel } from "./run-review-model";
 import { Button } from "@/components/ui/button";
@@ -534,7 +536,6 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   }
   const process = rows.filter(row => row.process);
   const duration = runElapsed(run, t);
-  const running = run.status === "running" && !stopping && current?.phase !== "waiting_request" && !current?.pendingRequests.length;
   const approvalPending = run.status === "running" && ((current?.pendingRequests.length ?? 0) > 0 || current?.phase === "waiting_request");
   const match = process.find(step => step.id === hit?.item);
   const calls = [...tools.values()];
@@ -580,14 +581,6 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const callEntries = processEntries.filter(
     (entry): entry is Extract<ProcessTraceEntry, { kind: "call" }> => entry.kind === "call",
   );
-  // Keep latest action anchored to the active attempt's most recent call so a late failure on an older attempt never overwrites it.
-  const latestPool = callEntries
-    .filter(entry => !activeAttemptId || entry.attemptId === activeAttemptId)
-    .map(entry => entry.call);
-  const latestCall = latestPool.findLast(call => call.status === "running");
-  const latestActionText = latestCall
-    ? (latestCall.title ?? latestCall.target ?? latestCall.name).replace(/\s+/g, " ")
-    : "";
   const firstFailedForAttempt = (attemptId: string | undefined) => {
     if (!attemptId) return undefined;
     return callEntries.find(entry => entry.attemptId === attemptId && entry.call.status === "failed");
@@ -614,12 +607,16 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
               ? "finalizing"
               : "running";
   const finished = "finishedAt" in run;
-  const liveLine = !finished;
-  const currentStep = activePlan.find(item => item.status === "inProgress");
-  const activity = finished ? "" : turn.held ? t("phaseHeld") : run.status === "queued" ? t("queued") : current?.phase === "preparing" ? t("phasePreparing")
-    : taskRunStatus === "finalizing" ? t("taskProgressFinalizingNoPlan")
-    : currentStep?.step || latestActionText
-      || (current?.phase === "responding" ? t("phaseResponding") : t("phaseThinking"));
+  const interrupted = run.status === "cancelled" && attemptGroup.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
+  const summaryState = interrupted ? "interrupted" : finished ? taskRunStatus
+    : offline ? "offline"
+    : stopping ? "stopping"
+    : turn.held ? "held"
+    : approvalPending ? waitingLabelKey(current?.pendingRequests ?? [])
+    : taskRunStatus;
+  const elapsed = run.status === "running"
+    ? <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />
+    : run.status === "queued" && !turn.held ? <WorkingTime compact start={run.createdAt} /> : duration;
   const historicalPlans = activeAttemptId
     ? turn.attemptPlans.filter(item => item.attemptId !== activeAttemptId)
     : turn.attemptPlans;
@@ -692,10 +689,8 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       plan={footerPlan?.plan} finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files}
       onOpen={() => onOpenReview(run.id)} />);
   };
-  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || Boolean(settledPlan?.length) || turn.deferred
-    || (runOutcome !== undefined && (runOutcome.outcomes.some(o => o.status === "blocked" || o.status === "unverified" || o.retrying) || runOutcome.counts.failedCalls > 0));
   const visibleRows = rows.filter(row => !row.process);
-  const content = visibleRows.flatMap((row, rowIndex) => {
+  const content = visibleRows.flatMap(row => {
     const message = row.message;
     const assistant = message?.role === "assistant";
     const steer = message?.role === "user" ? steerInputsByMessage.get(message) : undefined;
@@ -711,12 +706,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     ) : row.node;
     const isPromptRow = Boolean(row.prompt || steer);
     const anchorInputId = steer?.id ?? row.inputId;
-    const collapseGap = isPromptRow
-      ? liveLine
-        ? (showTrace || rowIndex < visibleRows.length - 1 ? "-mb-3" : undefined)
-        : "mb-0"
-      : undefined;
-    return [<Fragment key={row.key}><div data-find-item={row.id} data-input-id={anchorInputId} tabIndex={isPromptRow ? -1 : undefined} className={collapseGap}>
+    return [<Fragment key={row.key}><div data-find-item={row.id} data-input-id={anchorInputId} tabIndex={isPromptRow ? -1 : undefined}>
       {message?.stage === "plan" && <span className="text-xs text-secondary">{t("recordPlan")}</span>}
       {finished && message?.complete === false && <output>{t("recordPartial")}</output>}
       {node}</div>
@@ -740,7 +730,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
     </Button>
   );
   const traceHeaderAction = returnAction;
-  const trace = showTrace && <ProcessTrace
+  const trace = <ProcessTrace
       headerAction={traceHeaderAction}
       compact
       threadId={threadId}
@@ -752,11 +742,8 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       approvalPending={approvalPending}
       stopping={stopping}
       offline={offline}
-      livePlan={liveLine ? activePlan : undefined}
-      settledPlan={settledPlan}
-      liveTool={liveLine ? latestCall : undefined}
+      detailPlan={finished ? settledPlan : activePlan}
       onOpenReview={onOpenReview ? () => onOpenReview(run.id) : undefined}
-      latestActionText=""
       expanded={expanded || !!match}
       onExpandedChange={open => {
         setExpanded(open);
@@ -766,22 +753,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       onFocusStep={locateStep}
       deferred={!!turn.deferred && !details?.data}
       loadingDetails={!!details?.isFetching}
-      durationLabel={liveLine && !offline && !approvalPending && !stopping ? <>
-        <span className="min-w-0 truncate" title={activity}>{activity}</span>
-        <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
-          {(run.status === "running" || (run.status === "queued" && !turn.held)) && <WorkingTime compact start={run.status === "queued" ? run.createdAt : run.startedAt} />}
-        </span>
-      </> : hasRunReview && finished ? (
-        run.status === "cancelled"
-          ? (duration ? `${t("cancelled")} · ${duration}` : t("cancelled"))
-          : run.status === "failed"
-            ? (duration ? `${t("runFailed")} · ${duration}` : t("runFailed"))
-            : (duration ? `${t("progressWorked")} ${duration}` : t("reviewRunDone"))
-      ) : offline && (running || run.status === "running")
-        ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
-        : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
-        : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
-        : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} executionOutcome={runOutcome} />}
+      summary={<ProcessSummary state={summaryState} elapsed={elapsed} />}
       extraFooter={(details?.isFetching || details?.isError || match) && <>
         {details?.isFetching && <ConversationLoading />}
         {details?.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}

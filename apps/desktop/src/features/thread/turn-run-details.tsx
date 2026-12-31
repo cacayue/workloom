@@ -103,8 +103,7 @@ export function RunTechnicalDetails({ run, attempts, executionOutcome, onLocateC
   </>;
 }
 
-export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction, labelOnly, executionOutcome, onLocateCall }: {
-  labelOnly?: boolean;
+export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction, executionOutcome, onLocateCall }: {
   detailsAction?: ReactNode;
   live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; hasAnswer: boolean;
   executionOutcome?: RunExecutionOutcome | undefined;
@@ -117,7 +116,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
     ? live.phase === "waiting_request" ? waitingLabelKey(live.pendingRequests) : phaseKeys[live.phase]
     : runLabelKeys[run.status];
   const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(phase);
-  if (labelOnly) return <>{label} {elapsed ?? (run.status === "running" && <WorkingTime compact start={resolveRunStartTime(run, live)} />)}</>;
+
   return (
     <Collapsible.Root>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary">
