@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: done
+ref: https://github.com/cacayue/workloom/issues/864
 ---
 
 # [Docs] 会话分叉核心重构规划 · 本地编号 2026123101
