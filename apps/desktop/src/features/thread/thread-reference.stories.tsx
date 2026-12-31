@@ -27,7 +27,7 @@ const previews = new Map([
   })],
 ]);
 
-function InlineComposerPreview({ mode }: { mode: "conversation" | "edge" | "long" }) {
+function InlineComposerPreview({ mode }: { mode: "draft" | "conversation" | "edge" | "long" }) {
   const { t } = useTranslation("workbench");
   const initialContent =
     mode !== "edge"
@@ -99,7 +99,7 @@ function InlineComposerPreview({ mode }: { mode: "conversation" | "edge" | "long
     <TooltipProvider>
       <main className="flex min-h-dvh flex-col justify-end bg-canvas px-4 py-8 text-[13.5px]/6 text-primary">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-          <div className="flex flex-col gap-3">
+          {mode !== "draft" && <div className="flex flex-col gap-3">
             <div className="ml-auto max-w-[85%] rounded-2xl bg-subtle px-3.5 py-2.5 text-primary">
               <span>结合 </span>
               <ThreadReferenceLink reference={mode === "conversation" ? activeRef : archivedRef} onOpen={() => {}} />
@@ -115,10 +115,10 @@ function InlineComposerPreview({ mode }: { mode: "conversation" | "edge" | "long
             <p className="max-w-[85%] px-1 text-secondary">
               已只读关联来源线程上下文；点击行内引用可跳回原对话，输入框内光标按 Backspace 可整块删除芯片。
             </p>
-          </div>
+          </div>}
 
           <div className="rounded-composer border border-hairline bg-elevated px-3.5 pt-3 pb-2.5 shadow-composer focus-within:border-strong">
-            <ThreadPreviewContext.Provider value={previews}>
+            <ThreadPreviewContext.Provider value={mode === "draft" ? null : previews}>
               <EditorContent editor={editor} />
             </ThreadPreviewContext.Provider>
             <div className="mt-2 flex items-center justify-between">
@@ -147,6 +147,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const Draft: Story = { args: { mode: "draft" } };
 export const InConversation: Story = { args: { mode: "conversation" } };
 export const UnavailableAndArchived: Story = { args: { mode: "edge" } };
 

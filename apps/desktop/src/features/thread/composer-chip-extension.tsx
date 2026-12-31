@@ -302,24 +302,36 @@ function ThreadChip({ label, value, status, meta, preview, target, projectName, 
           remove();
         }}
         className={cn(
-          "inline-flex min-w-0 max-w-[min(100%,20rem)] items-center gap-1 rounded-md border px-1.5 py-px text-[13px]/5 font-medium select-none focus-visible:outline-2 focus-visible:outline-accent",
-          unavailable ? "border-danger/30 bg-danger/10 text-danger line-through" : "border-hairline bg-hover text-primary",
+          "group/thread inline-flex min-w-0 max-w-[min(100%,20rem)] items-center gap-1 rounded-md border px-1.5 py-px text-[13px]/5 font-medium select-none focus-visible:outline-2 focus-visible:outline-accent",
+          unavailable ? "border-danger/30 bg-danger/10 text-danger" : "border-hairline bg-hover text-primary",
         )}
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="max-w-[16em] truncate">{title}</span>
         {showProject && <span className="max-w-[35%] truncate border-l border-hairline pl-1 text-xs font-normal text-secondary">{hint}</span>}
         {archived && <span className="shrink-0 text-xs font-normal text-secondary">{meta}</span>}
+        <button
+          type="button"
+          aria-label={t("referenceRemove", { title })}
+          onMouseDown={event => event.preventDefault()}
+          onClick={event => {
+            event.stopPropagation();
+            remove();
+          }}
+          className={cn(
+            "inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent [.ProseMirror[contenteditable=false]_&]:hidden",
+            !unavailable && "pointer-fine:opacity-0 group-hover/thread:opacity-100 group-focus-within/thread:opacity-100",
+          )}
+        >
+          <X className="size-3" aria-hidden="true" />
+        </button>
       </m.span>
   );
   return (
     <NodeViewWrapper as="span" className="mx-0.5 inline-flex max-w-[calc(100%-4px)] align-baseline">
       <Tooltip side="top" className="max-w-[min(22rem,90vw)] px-3 py-2" onOpenChange={setOpen} content={
         unavailable ? <PreviewContent preview={{ status: "unavailable" }} />
-          : draft ? <span className="min-w-0 [overflow-wrap:anywhere]">
-            <span className="block font-medium">{label}</span>
-            <span className="mt-1 block text-secondary">{t("referenceCheckAtSend")}</span>
-          </span>
+          : draft ? <span className="font-medium [overflow-wrap:anywhere]">{label}</span>
           : preview ? <PreviewContent preview={preview} />
           : open && target ? <LivePreview target={target} value={value} /> : null
       }>
