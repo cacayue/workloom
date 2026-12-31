@@ -196,6 +196,7 @@ export const presetsApi = {
     body: {
       name: body.name,
       description: body.description,
+      ...(body.inheritTurnGrant !== undefined ? { inheritTurnGrant: body.inheritTurnGrant } : {}),
       selection: wireSelection(body.selection),
       ...(body.id !== undefined ? { id: body.id } : {}),
       ...(body.skills !== undefined ? { skills: body.skills.map(skill => ({ ...skill })) } : {}),

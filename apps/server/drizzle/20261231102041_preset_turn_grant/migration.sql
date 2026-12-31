@@ -1,0 +1,1 @@
+ALTER TABLE `agent_presets` ADD `inherit_turn_grant` integer DEFAULT false NOT NULL;

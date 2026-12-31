@@ -44,6 +44,7 @@ export const presetSourceVersionSchema = z.object({
 export type PresetSourceVersion = DeepReadonly<z.infer<typeof presetSourceVersionSchema>>;
 
 export const targetResolutionPresetSnapshotSchema = z.object({
+  inheritTurnGrant: z.boolean().exactOptional(),
   id: nonBlank,
   name: nonBlank,
   updatedAt: timestamp,

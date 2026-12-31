@@ -368,6 +368,7 @@ export interface PresetEditorViewProps {
 }
 
 interface PresetDraft {
+  readonly inheritTurnGrant: boolean;
   readonly id?: string | undefined;
   readonly name: string;
   readonly description: string;
@@ -409,6 +410,7 @@ function buildDraftFromPreset(
     const inherited = resolveDefaultModelSelection(defaultSelection, providers);
     return {
       name: "",
+      inheritTurnGrant: true,
       description: "",
       projectId: activeProjectId,
       instanceId: inherited.instanceId,
@@ -422,6 +424,7 @@ function buildDraftFromPreset(
   return {
     id: preset.id,
     name: preset.name,
+    inheritTurnGrant: preset.inheritTurnGrant === true,
     description: preset.description,
     projectId: preset.projectId ?? null,
     instanceId: preset.selection.instanceId,
@@ -739,6 +742,7 @@ function PresetForm({
     const candidate: SaveAgentPresetBody = {
       ...(draft.id ? { id: draft.id } : {}),
       name: draft.name.trim(),
+      ...(draft.id && draft.inheritTurnGrant === original.inheritTurnGrant ? {} : { inheritTurnGrant: draft.inheritTurnGrant }),
       description: draft.description.trim(),
       selection: {
         instanceId: draft.instanceId,
@@ -917,6 +921,16 @@ function PresetForm({
           <textarea rows={2} className={editorTextArea}
             value={draft.description} placeholder={t("presetFieldDescPlaceholder")}
             onChange={event => { const description = event.currentTarget.value; setDraft(prev => ({ ...prev, description })); }} />
+        </label>
+
+        <label className="flex items-start gap-2 text-sm text-secondary">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" disabled={busy}
+            checked={draft.inheritTurnGrant}
+            onChange={event => {
+              const inheritTurnGrant = event.currentTarget.checked;
+              setDraft(prev => ({ ...prev, inheritTurnGrant }));
+            }} />
+          {t("presetInheritGrant")}
         </label>
 
         {renderAssistant ? <>

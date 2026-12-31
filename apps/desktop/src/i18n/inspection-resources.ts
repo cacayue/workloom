@@ -1,5 +1,6 @@
 export const inspectionResources = {
   "zh-Hans": {
+    policyScopedApproval: "部分操作需审批",
     policyThis: "本次",
     policyTitle: "本次请求权限",
     policyNext: "下一条消息请求的权限",
@@ -213,6 +214,7 @@ export const inspectionResources = {
     inspectInspect: "查看发送详情",
   },
   en: {
+    policyScopedApproval: "Some actions require approval",
     policyThis: "Request",
     policyTitle: "Requested access",
     policyNext: "Requested access for the next message",

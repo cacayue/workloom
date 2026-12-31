@@ -414,7 +414,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 requestAnimationFrame(() => { if (editor?.isConnected) editor.focus(); });
                 return true;
               }} /> : undefined}
-            mode={mode} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
+            mode={mode} scopedApproval={composer.scopedApproval} policyState={composer.policyState} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
       </div>
