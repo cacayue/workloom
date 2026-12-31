@@ -220,7 +220,7 @@ export interface RuntimeExecutionStore {
   }) => boolean;
   /** An unanswered request or an unresolved submission prevents automatic continuation of its Run. */
   setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean; readonly refresh?: boolean }) => void;
-  /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
+  /** Claim a prepared Run from an active queue, or one explicitly admitted as an original-run continuation. */
   readonly claimNext: (
     at: IsoDateTime,
     options?: {
@@ -235,6 +235,7 @@ export interface RuntimeExecutionStore {
     readonly references: ThreadInput["references"] | null;
     readonly attachmentRefs?: ThreadInput["attachments"];
     readonly firstContext: FirstExecutionContext;
+    readonly originalResume?: true;
   } | null;
   readonly sharedCheckout: (runId: RunId) => boolean;
   readonly failPreparation: (input: {
@@ -300,18 +301,21 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   /** ACK dispatches, explicit rejection releases/cancels, and unknown delivery reserves the input until the user reconciles it. */
   readonly finishSteer: (id: string, ok: boolean | "unknown" | "unavailable", at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime, continueQueue?: boolean) => RestartCandidate[];
-  /**
-   * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).
-   * Compare expectedTarget only on first admission, after any original receipt has been read.
-   * Receipts in `command_receipts` (`scope = 'resume'`) store the resumed kind in `payload_hash`; cross-thread `commandId` reuse returns `commandConflict`.
-   */
+  /** Read the original command receipt before doing asynchronous original-run preparation. */
+  readonly readResumeReceipt: (threadId: string, commandId: string, original: boolean) => ResumeResult | undefined;
+  /** Check the target on first admission only. An original-run continuation leaves the queue state unchanged. */
   readonly resumeThread: (
     threadId: string,
     commandId: string,
     prompt: string,
     at: string,
     pending: boolean,
-    options?: { readonly writerExitUnconfirmed?: boolean; readonly writerBlocked?: boolean; readonly expectedTarget?: ResumeTarget | undefined },
+    options?: {
+      readonly writerExitUnconfirmed?: boolean;
+      readonly writerBlocked?: boolean;
+      readonly expectedTarget?: ResumeTarget | undefined;
+      readonly originalPreparation?: { firstContext: FirstExecutionContext; checkedBinding: WorkspaceBinding } | { error: unknown };
+    },
   ) => ResumeResult;
   /** Enqueue a circuit-broken `restart_auto` continuation (`scope = 'system'`, `payload_hash = 'restart_auto'`). */
   readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number, enabled: boolean) => "queued" | "skipped" | "limited";

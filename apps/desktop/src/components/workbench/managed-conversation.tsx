@@ -646,7 +646,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
         if (id === member) child.refresh(true);
       }
     } : undefined,
-    onResumeQueue: canManage && canStreamChild && childSnapshot && childSnapshot.thread.id === member ? async target => {
+    onResume: canManage && canStreamChild && childSnapshot && childSnapshot.thread.id === member ? async target => {
       setFailure("");
       await requestResume(childSnapshot, target, queuedInputs(childSnapshot));
       child.refresh(true);

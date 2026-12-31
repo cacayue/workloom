@@ -18,7 +18,7 @@ import { agentPresets, attempts, commandReceipts, continuityAnchors, crews, dele
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
-export function activeQueue() {
+function activeQueue() {
   return and(eq(threads.queueState, "active"), isNull(threads.archivedAt));
 }
 
@@ -65,8 +65,12 @@ export function matchesResumeTarget(db: WriteTxDb, expected: ResumeTarget, curre
   const { thread, latest, held, hasHead } = current;
   if (thread.projectId !== expected.binding.projectId || thread.worktreeId !== expected.binding.worktreeId) return false;
   if (expected.kind === "manual_resume") return !held && !hasHead && latest?.id === expected.sourceRunId;
-  if ((!held && !hasHead) || thread.queueState !== "paused" || thread.queuePauseReason !== expected.pauseReason
-    || (held ? latest?.id : null) !== expected.heldRunId) return false;
+  if (thread.queuePauseReason !== expected.pauseReason) return false;
+  if (expected.kind === "original_run") {
+    if (held || latest?.id !== expected.sourceRunId || thread.queueState !== expected.queueState ||
+      (hasHead && thread.queueState !== "paused")) return false;
+  } else if ((!held && !hasHead) || thread.queueState !== "paused" ||
+    (held ? latest?.id : null) !== expected.heldRunId) return false;
 
   const pending = pendingQueuedInput(db);
   const scope = db.select({ id: inputs.id, lastSeq: continuityAnchors.lastSeq }).from(inputs)

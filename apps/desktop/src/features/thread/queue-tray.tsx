@@ -168,15 +168,14 @@ export function QueueTray({
     <section
       aria-label={t("queueTitle")}
       className={cn(
-        "mb-2 overflow-hidden rounded-lg border border-hairline bg-surface text-primary",
+        "mb-2 space-y-2 text-primary",
         className,
       )}
     >
       {isUserStop && (
         <div
           className={cn(
-            "flex flex-wrap items-center justify-between gap-2 bg-elevated px-2.5 py-1.5 text-[12px]",
-            items.length > 0 && "border-b border-hairline",
+            "flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle/80 px-3 py-2 text-[12px]",
           )}
         >
           <output className="flex min-w-0 items-center gap-2">
@@ -207,10 +206,7 @@ export function QueueTray({
       {isPreflightFailed && (
         <div
           role="alert"
-          className={cn(
-            "flex flex-wrap items-start justify-between gap-2 bg-elevated px-2.5 py-2 text-[12px]",
-            items.length > 0 && "border-b border-hairline",
-          )}
+          className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-subtle/80 px-3 py-2 text-[12px]"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2">
@@ -241,7 +237,7 @@ export function QueueTray({
       )}
 
       {!isUserStop && !isPreflightFailed && items.length > 0 && (
-        <div className="flex items-center justify-between gap-2 border-b border-hairline bg-elevated px-2.5 py-1 text-[11px] text-secondary">
+        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-secondary">
           <div className="flex items-center gap-1.5">
             <StatusDot tone="sage" />
             {notices > 0 && users + notices === items.length ? <>
@@ -253,7 +249,7 @@ export function QueueTray({
       )}
 
       {visibleItems.length > 0 && (
-        <ol className="divide-y divide-hairline">
+        <ol className="space-y-2">
           {visibleItems.map((item, index) => {
             const canRevise = canReviseQueued(item);
             const uncertain = item.targetRunId != null && item.lastPreflightError?.code === "Runtime:OutcomeUnknown";
@@ -272,7 +268,7 @@ export function QueueTray({
                 <li
                   key={item.id}
                   data-editing="true"
-                  className="flex items-center justify-between gap-2 bg-draft px-2.5 py-1.5 text-[12px]"
+                  className="flex items-center justify-between gap-2 rounded-lg bg-draft px-3 py-2 text-[12px]"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="w-5 shrink-0 font-mono-code text-[11px] tabular-nums text-amber">
@@ -303,7 +299,7 @@ export function QueueTray({
               <li
                 key={item.id}
                 className={cn(
-                  "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1.5 text-[12px] hover:bg-hover/50 motion-safe:transition-colors",
+                  "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-subtle/75 px-3 py-2 text-[12px] hover:bg-hover/60 motion-safe:transition-colors",
                   isHeadError && "bg-danger-soft/40",
                 )}
               >
@@ -407,7 +403,7 @@ export function QueueTray({
         <button
           type="button"
           onClick={() => setExpanded(!effectiveExpanded)}
-          className="flex w-full items-center justify-center gap-1 border-t border-hairline bg-surface px-2.5 py-1 text-[11px] text-secondary hover:bg-hover"
+          className="flex w-full items-center justify-center gap-1 rounded-lg bg-subtle/50 px-2.5 py-1 text-[11px] text-secondary hover:bg-hover"
         >
           {effectiveExpanded ? (
             <>

@@ -40,7 +40,7 @@ import { promptFragmentsSchema, validatePromptFragmentsConsistency } from "./pro
 import { targetResolutionInputSchema, targetResolutionResultSchema, type TargetResolutionResult } from "./target-resolution.ts";
 import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
 import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
-import { hasMessageContent, attachmentListSchema, queuePauseReasonSchema } from "./thread-input.ts";
+import { hasMessageContent, attachmentListSchema, queuePauseReasonSchema, queueStateSchema } from "./thread-input.ts";
 import { respondRuntimeRequestBodySchema, runtimeRequestDecisionRecordSchema } from "./runtime-request.ts";
 import { oc, type ContractProcedure } from "@orpc/contract";
 import { z } from "zod";
@@ -226,11 +226,17 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
   if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
 });
 export type QueueAction = DeepReadonly<z.infer<typeof queueActionSchema>>;
+const resumeQueueSnapshot = {
+  pauseReason: queuePauseReasonSchema, pendingInputIds: z.array(nonBlank), throughSeq: z.int().nonnegative(),
+};
 const resumeTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("manual_resume"), sourceRunId: nonBlank, binding: threadBindingBodySchema }),
   z.strictObject({
-    kind: z.literal("paused_queue"), binding: threadBindingBodySchema, pauseReason: queuePauseReasonSchema,
-    heldRunId: nonBlank.nullable(), pendingInputIds: z.array(nonBlank), throughSeq: z.int().nonnegative(),
+    kind: z.literal("paused_queue"), binding: threadBindingBodySchema, heldRunId: nonBlank.nullable(), ...resumeQueueSnapshot,
+  }),
+  z.strictObject({
+    kind: z.literal("original_run"), sourceRunId: nonBlank, binding: threadBindingBodySchema,
+    queueState: queueStateSchema, ...resumeQueueSnapshot,
   }),
 ]);
 export type ResumeTarget = DeepReadonly<z.infer<typeof resumeTargetSchema>>;
@@ -241,6 +247,7 @@ const resumeInput = z.object({ params, body: z.object({
 export const resumeResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("resumed_queue"), inputId: nonBlank }),
   z.object({ kind: z.literal("manual_resume"), inputId: nonBlank }),
+  z.object({ kind: z.literal("original_run"), inputId: nonBlank }),
   z.object({
     kind: z.literal("blocked"),
     reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run", "target_changed"]),

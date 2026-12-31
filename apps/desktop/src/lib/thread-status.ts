@@ -2,7 +2,8 @@ import type { PendingRequest, ThreadSummary } from "@workloom/contracts";
 
 /** A paused queue can also sit behind a running task. Only the retained head is on hold. */
 export function heldRunId(thread: ThreadSummary | undefined) {
-  return thread?.activeRun?.status === "queued" && thread.queueState === "paused" && thread.queuePauseReason === "user_stop"
+  return thread?.activeRun?.status === "queued" && !thread.activeRun.originalResume &&
+    thread.queueState === "paused" && thread.queuePauseReason === "user_stop"
     ? thread.activeRun.runId : undefined;
 }
 

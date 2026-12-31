@@ -1,11 +1,12 @@
 import { filterActivePendingRequests } from "./decision-receipt-lifecycle";
+import type { TurnResumeControl } from "./conversation-stream";
 import { runningRunId } from "@/features/thread/run-activity";
 import { useConversationEntries } from "./message-entry";
 import { useRefreshProviders } from "@/api/use-refresh-providers";
 import { defaultCrew, useThreadSettings } from "./thread-settings";
 import { useTranslation } from "react-i18next";
 import { releaseAttachment } from "./attachment-client";
-import type { AttachmentRef } from "@workloom/contracts";
+import type { AttachmentRef, ResumeTarget } from "@workloom/contracts";
 import { optimisticMessage } from "./thread-reducer";
 import { currentThread, getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
@@ -31,7 +32,7 @@ import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailu
 import { heldRunId } from "@/lib/thread-status";
 import { dismissResume, requestResume, useResumeCommand } from "./resume-command";
 import { beginInFlightSend, endInFlightSend } from "./rewind-notice";
-import { cancelledBeforeStart, canReviseQueued, queuedHead, queuedInputs, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
+import { cancelledBeforeStart, canReviseQueued, originalRunTarget, queuedHead, queuedInputs, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -246,16 +247,25 @@ export function useConversationController({ model, actions, stream }: {
   const unsaved = useDraftSaveError(state => state === "unsaved");
   const sendBlocked = !!(unsaved || awaitingDefaults || sending || pending || settling || staleEdit || requests.length || policyState ||
       slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (!modeAllowed || !currentModel || staleOptions)));
-  const resume = thread && snapshot && !thread.settledAt && activeRun?.status !== "running"
-    ? resumeTarget(snapshot, thread, queued, activeRun?.status === "queued" ? activeRun.runId : null)
+  const held = heldRunId(thread);
+  const resume = thread && snapshot && !thread.settledAt && (!activeRun || held)
+    ? resumeTarget(snapshot, thread, queued, held ?? null)
     : undefined;
   const resumeKey = resume && JSON.stringify(resume);
-  const cancelHeld = !!heldRunId(thread);
+  const cancelHeld = !!held;
   const instructionOnly = resume?.kind === "manual_resume" && !!snapshot && cancelledBeforeStart(snapshot);
+  const original = snapshot && thread && originalRunTarget(snapshot, thread, queued);
+  const turnResumeControl: TurnResumeControl | undefined =
+    snapshot && !error && !stopping && !cooldown && !runState && !pending && !edit && !requests.length && !settling
+      ? original ? { sourceRunId: original.sourceRunId, invoke: () => void continueThread(original) }
+        : instructionOnly && resume?.kind === "manual_resume" && !recoveryId && !sendBlocked
+          ? { sourceRunId: resume.sourceRunId, instructionOnly: true, invoke: () => void continueThread(resume) }
+          : undefined
+      : undefined;
   const runControl: ComposerRunControl | undefined = stopping || cooldown ? undefined
     : runId && (runState === "running" || queuedRunInput) ? { mode: "stop", target: cancelHeld ? "held:" + runId : runId, cancelHeld, invoke: stop }
-    : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked
-      ? { mode: "resume", target: resumeKey, invoke: continueThread,
+    : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked && (resume.kind === "paused_queue" || !original)
+      ? { mode: "resume", target: resumeKey, invoke: () => void continueThread(),
         ...(resume.kind === "manual_resume" && { manual: instructionOnly ? "instruction" : "run" }) }
       : undefined;
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
@@ -272,7 +282,7 @@ export function useConversationController({ model, actions, stream }: {
       blocked: sendBlocked || inputBlocked,
       steerCompatible: !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && ctx.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
-      interrupted: resume?.kind === "manual_resume" && !instructionOnly, settled: !!thread?.settledAt,
+      interrupted: resume?.kind === "manual_resume" && !instructionOnly && !original, settled: !!thread?.settledAt,
     }, invert);
   };
 
@@ -298,11 +308,11 @@ export function useConversationController({ model, actions, stream }: {
     }
   }
 
-  async function continueThread() {
+  async function continueThread(target: ResumeTarget | undefined = resume) {
     if (!id || snapshot?.thread.id !== id || pending) return;
     setFailure(null);
     setNotice(undefined);
-    if (resume) await requestResume(snapshot, resume, queued);
+    if (target) await requestResume(snapshot, target, queued);
     else setNotice({ id, text: t("resumeTargetChanged") });
     refresh(true);
   }
@@ -646,9 +656,9 @@ export function useConversationController({ model, actions, stream }: {
   } : undefined;
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
-    transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
+    transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun, turnResumeControl },
     composer: { runControl, policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
-    queue: { resumeKey, continueThread, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
+    queue: { resumeKey, held, resumeQueue: resume?.kind === "paused_queue" ? () => void continueThread(resume) : undefined, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }
 

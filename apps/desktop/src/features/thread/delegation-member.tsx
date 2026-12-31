@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { cn } from "@/lib/cn";
 import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
+import { heldRunId } from "@/lib/thread-status";
 import { ServerConversation } from "./conversation-stream";
 import { LiveRunInspection } from "./live-run-inspection";
 import { MemberDisposition } from "./member-disposition";
@@ -23,10 +24,12 @@ import type { SendClick } from "@/api/send-measurement";
 import { useQuery } from "@tanstack/react-query";
 import { toQueueTrayItems } from "./composer-options";
 import { QueueTray, type QueueTrayProps } from "./queue-tray";
-import { queuedInputs, resumeTarget } from "./queue-actions";
+import { originalRunTarget, queuedInputs, resumeTarget } from "./queue-actions";
 import { useResumeCommand } from "./resume-command";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { groupRuns } from "./stream-merge";
+import { filterSafeMemberRefs } from "./member-safe-refs";
+import { buildDeliverableArtifacts } from "./artifact-projection";
 import { TurnArtifactList, type TurnArtifactItem } from "./turn-reading-layout";
 
 export type MemberView =
@@ -38,24 +41,12 @@ export type MemberView =
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
   onFollowUp: (command: FollowUpBody, click?: SendClick) => Promise<false | { inputId: string }>;
-  onResumeQueue?: (target: ResumeTarget) => Promise<void>;
+  onResume?: (target: ResumeTarget) => Promise<void>;
   onInterrupt?: (delegationId: string, expectedRunId: string) => Promise<InterruptDelegationResult | undefined>;
   onRetry: (id: string) => void;
 }
 
 type OpenMemberSource = (runId: string, path: string, line?: number) => void;
-
-function formatSafeRefLabel(ref: unknown, fallback: string): string {
-  if (typeof ref === "string") return ref.trim() || fallback;
-  if (ref && typeof ref === "object") {
-    const record = ref as Record<string, unknown>;
-    for (const key of ["title", "label", "path", "url", "ref"]) {
-      const value = record[key];
-      if (typeof value === "string" && value.trim()) return value.trim();
-    }
-  }
-  return fallback;
-}
 
 function MemberPatch({ threadId, runId, path, onSource }: {
   threadId: string; runId: string; path: string; onSource?: OpenMemberSource | undefined;
@@ -116,7 +107,7 @@ function MemberDiff({ snapshot, runId, path, onSource, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, deliverableArtifacts, onCancelMember, historical, task, member, view, result, onResumeQueue, onInterrupt, onRetry }: {
+export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, deliverableArtifacts, onCancelMember, historical, task, member, view, result, onResume, onInterrupt, onRetry }: {
   returnFile?: { runId: string; path: string } | undefined;
   onSource?: OpenMemberSource | undefined;
   onReturnFile?: () => void;
@@ -131,7 +122,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   member?: DelegationMemberSummary | undefined;
   view: MemberView;
   result: DelegationResultView | undefined;
-  onResumeQueue?: MemberActions["onResumeQueue"] | undefined;
+  onResume?: MemberActions["onResume"] | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRetry: MemberActions["onRetry"];
 }) {
@@ -198,15 +189,19 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   const confirm = !!cancelId && confirmedTarget === cancelId;
   const canInterruptActiveRun = Boolean(!historical && onInterrupt && runningTask && isDelegationActive(runningTask.status));
   const queue = queuedInputs(snapshot);
-  const held = snapshot.thread.activeRun?.status === "queued" && snapshot.thread.queuePauseReason === "user_stop";
-  const resumeQueueTarget = !historical && snapshot.thread.queueState === "paused" && (!activeId || held) &&
-    snapshot.thread.id === task.childThreadId && onResumeQueue
-    ? resumeTarget(snapshot, snapshot.thread, queue, held ? activeId ?? null : null) : undefined;
-  async function resumeQueue() {
-    if (!resumeQueueTarget || !onResumeQueue || busy) return;
+  const held = heldRunId(snapshot.thread);
+  const canResume = !historical && snapshot.thread.id === task.childThreadId && onResume;
+  const queueTarget = canResume && (!activeId || held)
+    ? resumeTarget(snapshot, snapshot.thread, queue, held ?? null) : undefined;
+  const resumeQueueTarget = queueTarget?.kind === "paused_queue" ? queueTarget : undefined;
+  const requests = view.live?.pendingRequests ?? snapshot.pendingRequests;
+  const original = canResume && !busy && !queueControls?.busy && !requests?.length
+    ? originalRunTarget(snapshot, snapshot.thread, queue) : undefined;
+  async function resumeTargetInMember(target: ResumeTarget) {
+    if (!onResume || busy) return;
     setBusy(true);
     try {
-      await onResumeQueue(resumeQueueTarget);
+      await onResume(target);
     } finally {
       setBusy(false);
     }
@@ -235,10 +230,34 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   }
   const receipts = snapshot.inputs?.filter(input => input.lastPreflightError?.code === "Runtime:OutcomeUnknown" ||
     (input.deliveryMode === "steer" && input.status === "queued")) ?? [];
+  const projectedForDedup = result?.deliverables?.length
+    ? buildDeliverableArtifacts({
+        task,
+        deliverables: result.deliverables,
+        sourceLabel: task.title ?? task.handle,
+        isHistorical: Boolean(historical),
+      })
+    : undefined;
+  const seenDeliverablePaths = new Set(projectedForDedup?.artifacts.map(item => item.pathOrRef));
+  const seenDeliverableUrls = new Set(
+    projectedForDedup?.prLinks.map(item => {
+      try {
+        const u = new URL(item.url);
+        return `url:${u.origin}${u.pathname}`;
+      } catch {
+        return `url:${item.url}`;
+      }
+    }),
+  );
+  const { safeRefs, opaqueRefCount } = filterSafeMemberRefs({
+    rawRefs: result?.refs ?? [],
+    seenPaths: seenDeliverablePaths,
+    seenUrls: seenDeliverableUrls,
+  });
   // Keep inspection actions under this member’s provider even when the tray lives above the editor.
-  const tray = !historical && (held || queue.length > 0) && <QueueTray heldRun={held} {...queueControls}
-        busy={busy || queueControls?.busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
-        resumeKey={JSON.stringify(resumeQueueTarget)} onResumeQueue={resumeQueueTarget ? () => void resumeQueue() : undefined}
+  const tray = !historical && (held || queue.length > 0) && <QueueTray heldRun={!!held} {...queueControls}
+        busy={busy || queueControls?.busy || !!requests?.length}
+        resumeKey={JSON.stringify(resumeQueueTarget)} onResumeQueue={resumeQueueTarget ? () => void resumeTargetInMember(resumeQueueTarget) : undefined}
         items={toQueueTrayItems(queue.filter(input => input.deliveryMode !== "steer" &&
           input.lastPreflightError?.code !== "Runtime:OutcomeUnknown"), run?.firstContext, t, snapshot.delegations?.items)}
         queueState={snapshot.thread.queueState} queuePauseReason={snapshot.thread.queuePauseReason}
@@ -334,12 +353,24 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       <details>
         <summary className="cursor-pointer py-1 font-medium">{t("memberOutputs")}</summary>
         {evidence}
+        {result && result.refs.length > 0 && (
+          <details className="mt-2 space-y-1 text-xs text-secondary">
+            <summary className="cursor-pointer text-muted">
+              {t("delegationRawRefsDiagnostics")} · {result.refs.length}
+              {opaqueRefCount > 0 && ` · ${t("delegationOpaqueFiltered", { count: opaqueRefCount })}`}
+            </summary>
+            <pre data-i18n-preserve className="mt-1.5 max-h-48 overflow-auto rounded-md bg-subtle p-2 font-mono-code text-[11px] leading-5 text-secondary">
+              {JSON.stringify(result.refs, null, 2)}
+            </pre>
+          </details>
+        )}
       </details>
     </section>}
-    <div hidden={inspecting} className="space-y-4">
+    <div hidden={inspecting} className="min-w-0 space-y-4">
       {historical && !boundToActiveRun ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
         <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
           isStopping={() => false} pendingMessage={undefined}
+          resumeControl={original && { sourceRunId: original.sourceRunId, invoke: () => void resumeTargetInMember(original) }}
           onOpenReview={targetRunId => { setInspectRunId(targetRunId); setDiff(undefined); setInspecting(true); }}
           onOpenDiff={(runId, path) => { setInspectRunId(runId); setDiff({ runId, path }); setInspecting(true); }} />
       : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
@@ -347,18 +378,19 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       {deliverableArtifacts && deliverableArtifacts.length > 0 && (
         <TurnArtifactList
           ariaLabel={t("turnArtifactsHeading")}
-          className="mt-2"
+          className="-mx-1 mt-2 divide-y-0 border-y-0"
           items={deliverableArtifacts}
         />
       )}
 
-      {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
-        <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
-        {result.refs.map((ref, index) => {
-          const label = formatSafeRefLabel(ref, t("delegationRefOpaque"));
-          return <p data-i18n-preserve className="break-all font-mono-code" key={`${label}-${index}`}>{label}</p>;
-        })}
-      </details>}
+      {safeRefs.length > 0 && (
+        <details className="min-w-0 space-y-1 text-xs text-secondary">
+          <summary className="cursor-pointer">{t("delegationRefsHeading")} · {safeRefs.length}</summary>
+          {safeRefs.map(ref => (
+            <p data-i18n-preserve className="break-all font-mono-code" key={ref.key}>{ref.label}</p>
+          ))}
+        </details>
+      )}
       {queueSlot === undefined && tray}
       {!historical && receipts.map(input => {
         const unknown = input.lastPreflightError?.code === "Runtime:OutcomeUnknown";

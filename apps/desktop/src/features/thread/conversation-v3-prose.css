@@ -1,0 +1,128 @@
+/* Shared V3.1 prose & inline file reference styles used by formal main/member turns and signed V3 Story. */
+.v3-turn-prose [data-file-reference],
+.v3-turn-prose .reply-prose.reading-v1 [data-file-reference] {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 2px;
+  max-width: calc(100% - 1.2em);
+  margin-inline: 0;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-active);
+  vertical-align: bottom;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.v3-turn-prose [data-file-reference] > span:first-child,
+.v3-turn-prose [data-file-reference] > button[data-file-link] {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  overflow: visible;
+  white-space: normal;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.v3-turn-prose [data-file-reference] > span:first-child {
+  cursor: auto;
+}
+
+.v3-turn-prose [data-file-reference] > button[data-file-link]:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.v3-turn-prose [data-file-reference] > button[data-file-link]:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+.v3-turn-prose [data-file-reference] > span:first-child > svg,
+.v3-turn-prose [data-file-reference] > button[data-file-link] > svg,
+.v3-turn-prose .reply-prose.reading-v1 [data-file-reference] > :first-child > svg {
+  display: inline;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.v3-turn-prose [data-file-reference] > span:first-child > span,
+.v3-turn-prose [data-file-reference] > button[data-file-link] > span {
+  display: inline;
+  overflow: visible;
+  white-space: normal;
+}
+
+.v3-turn-prose [data-file-reference] > span:first-child > span > span,
+.v3-turn-prose [data-file-reference] > button[data-file-link] > span > span,
+.v3-turn-prose .reply-prose.reading-v1 [data-file-reference] > :first-child span.truncate {
+  display: inline;
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  text-overflow: clip;
+}
+
+.v3-turn-prose [data-file-reference] > span:first-child > span > span:not(:last-child)::after,
+.v3-turn-prose [data-file-reference] > button[data-file-link] > span > span:not(:last-child)::after {
+  content: "\200B";
+}
+
+.v3-turn-prose [data-file-reference] > span:first-child > span > span:last-child::before,
+.v3-turn-prose [data-file-reference] > button[data-file-link] > span > span:last-child::before {
+  content: "\200B";
+}
+
+.v3-turn-prose [data-file-reference] > span:last-child {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: 2px;
+  margin-bottom: -1px;
+}
+
+.v3-turn-prose [data-file-reference] output:empty {
+  display: none;
+}
+
+.v3-turn-prose [data-file-reference][data-auth-expired="true"] {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  row-gap: 2px;
+  max-width: 100%;
+  padding: 3px 6px;
+  background: var(--accent-danger-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-danger);
+}
+
+.v3-turn-prose [data-file-reference][data-auth-expired="true"] > button[data-file-link] {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.v3-turn-prose [data-file-reference][data-auth-expired="true"]::after {
+  content: "权限已失效";
+  flex: 1 0 100%;
+  margin-left: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--accent-danger);
+  white-space: nowrap;
+}

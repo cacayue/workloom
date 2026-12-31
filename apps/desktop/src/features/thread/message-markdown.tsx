@@ -9,10 +9,7 @@ import { ReplySelection } from "./reply-selection";
 import { ReplyEntry } from "./message-entry";
 import { CanvasProse } from "./canvas-prose";
 import { usePacedReply } from "./use-paced-reply";
-import { useThreadSettings } from "./thread-settings";
-import { Button } from "@/components/ui/button";
-import { useTranslation } from "react-i18next";
-import { Children, createContext, createElement, memo, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, createContext, createElement, memo, useContext, useMemo, useState, type ReactNode } from "react";
 import type { AttachmentRef, PromptFragment, ThreadHistoryMessage } from "@workloom/contracts";
 import { getView } from "./thread-store";
 import compileMarkdown, { type Components, type ExtraProps } from "react-markdown";
@@ -163,70 +160,16 @@ function StreamingBody({ text: source, streaming, threadId, files, reveal, reply
     <MessageMarkdown key={index} added={added} lead={lead} spread={spread} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</ReplySelection>;
 }
 
-function LongReply(props: BodyProps & { long: boolean }) {
-  const collapse = useThreadSettings()?.workbench.collapseLongReplies;
-  const [manual, setManual] = useState<boolean>();
-  const open = !props.long || props.reveal || (manual ?? !collapse);
-  const { t } = useTranslation("workbench");
-  return <><div className={open ? "" : "max-h-64 overflow-hidden"}><MessageBody {...props} collapsed={!open} /></div>
-    {props.long && <Button native size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button>}</>;
-}
-
 type ReplyActions = (collapse?: ReactNode) => ReactNode;
 
 type ReplyFooter = { actions?: ReplyActions; inlineFold?: boolean };
 
-function AssistantBody({ footer, long, ...props }: BodyProps & { long: boolean; footer: ReplyFooter | undefined }) {
-  // Keep the live block tree through confirmation. Cold history still parses
-  // once and short recorded messages pay no disclosure or animation cost.
+function AssistantBody({ footer, ...props }: BodyProps & { long: boolean; footer: ReplyFooter | undefined }) {
+  // V3.1 keeps assistant answer bodies permanently uncollapsed while preserving
+  // the streaming block tree across settlement for smooth incremental rendering.
   const [incremental, setIncremental] = useState(!!props.streaming);
   if (props.streaming && !incremental) setIncremental(true);
-  if (!incremental && !long) return <><RecordedBody {...props} />{footer?.actions?.()}</>;
-  return footer ? <FoldedReply {...props} {...footer} long={long} incremental={incremental} />
-    : <LongReply {...props} long={long} incremental={incremental} />;
-}
-
-function FoldedReply({ actions, inlineFold, ...props }: BodyProps & ReplyFooter & { long: boolean }) {
-  const collapse = useThreadSettings()?.workbench.collapseLongReplies;
-  const [manual, setManual] = useState<boolean>();
-  const open = !props.long || props.reveal || (manual ?? !collapse);
-  const { t } = useTranslation("workbench");
-  const id = useId();
-  const body = useRef<HTMLDivElement>(null);
-  const expand = useRef<HTMLButtonElement>(null);
-  const transfer = useRef(false);
-  useLayoutEffect(() => {
-    if (!transfer.current) return;
-    transfer.current = false;
-    if (open) body.current?.focus({ preventScroll: true });
-    else {
-      expand.current?.focus({ preventScroll: true });
-      body.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-      expand.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-    }
-  }, [open]);
-  function toggle() {
-    transfer.current = true;
-    setManual(!open);
-  }
-  const foldLabel = t(open ? "replyCollapseBody" : "replyExpandBody");
-  const fold = props.long && !props.reveal && <Button native ref={open ? undefined : expand} size="xs" variant="ghost"
-    className={open && !inlineFold ? "ml-auto min-h-8 shrink-0" : "min-h-8 shrink-0 px-1.5 @max-[280px]/turn-footer:px-1"}
-    aria-label={inlineFold ? foldLabel : undefined} aria-expanded={open} aria-controls={id} onClick={toggle}>
-    {inlineFold ? <>
-      <span className="@max-[400px]/turn-footer:hidden">{foldLabel}</span>
-      <span className="hidden @max-[400px]/turn-footer:inline">{t(open ? "streamLess" : "streamMore")}</span>
-    </> : foldLabel}
-  </Button>;
-  return <>
-    <div className={open ? "" : "border-b border-hairline pb-1"}>
-      <div id={id} ref={body} tabIndex={-1} inert={!open} className={open ? "" : "max-h-64 overflow-hidden"}>
-        <MessageBody {...props} collapsed={!open} />
-      </div>
-    </div>
-    {!inlineFold && !open && fold}
-    {actions ? actions(props.long && (inlineFold || open) ? fold : undefined) : open && fold}
-  </>;
+  return <><MessageBody {...props} incremental={incremental} />{footer?.actions?.()}</>;
 }
 
 function RecordedMarkdown({ parts, threadId, files, reveal }: {

@@ -37,12 +37,9 @@ function formatDuration(seconds: number, t: TFunction<"workbench">) {
   });
 }
 
-export function runElapsed(run: Run, t: TFunction<"workbench">, compact = false) {
+export function runElapsed(run: Run, t: TFunction<"workbench">) {
   if (!("finishedAt" in run) || !run.startedAt) return null;
   const seconds = Math.max(0, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000));
-  if (compact) return seconds < 60
-    ? t("durationCompactSeconds", { seconds })
-    : t("durationCompactMinutesSeconds", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
   return formatDuration(seconds, t);
 }
 

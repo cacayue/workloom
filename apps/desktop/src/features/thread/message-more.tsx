@@ -19,7 +19,7 @@ export function MessageMore({ actions, bodyAction, plan = [], running = false, f
   const tone = failure ? "text-danger" : running ? "text-blue" : complete ? "text-sage" : "text-secondary";
   const Icon = failure ? AlertCircle : running ? LoaderCircle : complete ? Check : Circle;
   return <div className="space-y-1 text-xs text-secondary">
-    <div className="flex flex-wrap items-center justify-between gap-x-2">
+    <div className="flex h-8 flex-wrap items-center justify-between gap-x-2">
       <div className="flex items-center whitespace-nowrap">
         {bodyAction}
         {actions}

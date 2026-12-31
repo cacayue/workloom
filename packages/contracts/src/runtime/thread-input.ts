@@ -27,7 +27,10 @@ export const attachmentListSchema = z.array(attachmentRefSchema).max(MAX_MESSAGE
   .refine(refs => refs.reduce((total, ref) => total + (ref.kind === "image" ? ref.sizeBytes : 0), 0) <= MAX_TOTAL_IMAGE_BYTES);
 export const hasMessageContent = (body: { prompt: string; attachments?: readonly AttachmentRef[] }) =>
   body.prompt.trim().length > 0 || !!body.attachments?.length;
-export const continuationMetaSchema = z.object({ kind: z.enum(["restart_auto", "manual_resume"]), sourceRunId: z.string() });
+export const continuationMetaSchema = z.object({
+  kind: z.enum(["restart_auto", "manual_resume"]), sourceRunId: z.string(),
+  originalResume: z.literal(true).exactOptional(),
+});
 export type ContinuationMeta = z.infer<typeof continuationMetaSchema>;
 export const delegationResultMetaSchema = z.object({
   delegationId: z.string().min(1),
