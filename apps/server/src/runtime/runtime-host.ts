@@ -1461,7 +1461,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           await authorizeMutation(threadId);
           const binding = workspaceStore.readBinding(threadId, "send");
           return rewind(threadId, runId, body, {
-            read: readStore.snapshot, commit: cancellation.rewind,
+            read: readStore.snapshot,
+            commit: (...args) => {
+              const committed = cancellation.rewind(...args);
+              if (committed) invalidateReads([threadId]);
+              return committed;
+            },
             check: () => authorizeMutation(threadId),
             busy: () => !!threadCounts(threadId).pendingRequestCount || delegations.hasPendingWork(threadId),
             close: () => Effect.runPromise(executor.closeSession(threadId)),

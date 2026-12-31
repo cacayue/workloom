@@ -579,6 +579,7 @@ function BranchReview({ running = false, gap = false }) {
         }),
       },
     }) ?? null,
+    branchDefaults: { selection, policy },
     systemMarkers: [{ seq: 1, marker: {
       markerKind: "branchOrigin", title: "架构评审", threadId: "source",
       runId: "run-1", turnNumber: 2, policy, selection,

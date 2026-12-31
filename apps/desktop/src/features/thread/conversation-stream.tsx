@@ -275,7 +275,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
   const origin = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
   const branched = !!origin || !!snapshot.branchDefaults;
   return <MessageTimes.Provider value={times}>
-    {origin?.markerKind === "branchOrigin" ? (
+    {snapshot.branchDefaults && origin?.markerKind === "branchOrigin" ? (
       <p className="flex min-w-0 text-xs">
         <a href={"?" + new URLSearchParams({ threadId: origin.threadId, runId: origin.runId })}
           className="inline-flex min-w-0 items-center gap-1.5 text-secondary hover:text-primary hover:underline"
