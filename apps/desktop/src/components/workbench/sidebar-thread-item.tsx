@@ -49,7 +49,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
         {running > 0 && (
           <span className="shrink-0 text-xs text-secondary" title={memberLabel ?? undefined}
             aria-label={memberLabel ?? t("delegationRunningCount", { count: running })}>
-            {memberLabel && quickActions && !decisions ? <>
+            {memberLabel && quickActions && state === "idle" && !decisions ? <>
               <span className="absolute right-2 top-1/2 max-w-[calc(5rem+2ch)] -translate-y-1/2 truncate group-hover/row:hidden group-has-[:focus-visible]/row:hidden [@media(hover:none)]:hidden">{memberLabel}</span>
               <span className="invisible group-hover/row:visible group-has-[:focus-visible]/row:visible [@media(hover:none)]:visible">↳{running}</span>
             </> : !quickActions && memberLabel ? memberLabel : `↳${running}`}
