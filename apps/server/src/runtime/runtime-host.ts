@@ -1288,8 +1288,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           ? `proposal-execute:${createHash("sha256").update(JSON.stringify([threadId, blockId, input.revision])).digest("hex")}`
           : `proposal-revision:${createHash("sha256").update(JSON.stringify([threadId, blockId, input.requestKey])).digest("hex")}`;
         const prompt = executing ? [
-          `请执行已确认的方案《${block.title}》v${input.revision}，完成后报告结果和验证情况。`,
-          `先调用 board_read({ blockId: ${JSON.stringify(blockId)} }) 核对版本。若无法读取、版本已改变或已被替代，停止并说明原因。仅执行该版本，遵守原有权限和审批要求。`,
+          `用户仅授权以下动作和范围：${JSON.stringify(block.nextAction)}。完成后报告结果和验证情况。`,
+          `先调用 board_read({ blockId: ${JSON.stringify(blockId)} }) 核对版本。若无法读取、版本已改变或已被替代，停止并说明原因。该版本仅作参考，不执行范围外的其他步骤。遵守原有权限和审批要求。`,
         ].join("\n") : [
           "请仅修订以下方案，不得执行方案、不得修改工作区文件、不得派发或转交子线程、不得代为确认。",
           "",
@@ -1301,7 +1301,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           "",
           "执行要求：",
           `1. 先调用 board_read({ blockId: ${JSON.stringify(block.blockId)} }) 读取当前版本，确认 revision 仍为 ${input.revision}。若版本已变更，请先核对最新版本并在回复中说明，不要覆盖新版。`,
-          `2. 仅调用 board_write 更新该块：blockId=${JSON.stringify(block.blockId)}，baseRevision=${input.revision}，kind="proposal"，使用新的 requestKey；省略 visibility、memberThreadIds 与 sources 以保留原有可见范围与来源。`,
+          `2. 仅调用 board_write 更新该块：blockId=${JSON.stringify(block.blockId)}，baseRevision=${input.revision}，kind="proposal"，使用新的 requestKey；不得设置 nextAction；省略 visibility、memberThreadIds 与 sources 以保留原有可见范围与来源。`,
           "3. 除调用 board_read / board_write 外不得执行任何方案步骤或改动代码。若当前会话无法调用 board_write，请直接说明原因，不要声称已生成新版。",
         ].join("\n");
         const replaySignal = Symbol("proposal-replay");

@@ -138,8 +138,12 @@ export function ProposalCard({
   );
 
   const isReadOnly = !isLatest || viewed.superseded || Boolean(confirmedForViewed) || readOnly || !onRespond;
-  const canExecute = isLatest && !execution && !readOnly && !offline && Boolean(onRespond) && submitting === null;
-  const canAct = canExecute && !confirmedForViewed;
+  const action = viewed.nextAction;
+  const revising = revisionsForViewed.some(item => item.delivery?.status === "queued");
+  const pending = isLatest && !revising && !readOnly && !offline && Boolean(onRespond);
+  const canRespond = pending && !execution && submitting === null;
+  const canAct = canRespond && !confirmedForViewed;
+  const canExecute = canRespond && Boolean(action) && !editingRevision;
 
   function describeError(error: unknown, executing = false) {
     if (error instanceof ApiClientError) {
@@ -181,6 +185,7 @@ export function ProposalCard({
       const record = await onRespond(block.blockId, {
         requestKey,
         revision: latest.revision,
+        ...(execute && action && { nextAction: action }),
         action: execute ? "execution_requested" : "confirmed",
       });
       pendingKeyRef.current = null;
@@ -232,7 +237,7 @@ export function ProposalCard({
       data-proposal-readonly={isReadOnly ? "true" : "false"}
       className={cn(
         "overflow-hidden rounded-xl border bg-surface",
-        isLatest && !confirmedForViewed ? "border-blue/40" : "border-hairline",
+        pending && !confirmedForViewed ? "border-blue/40" : "border-hairline",
       )}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-subtle/70 px-3.5 py-2">
@@ -253,8 +258,8 @@ export function ProposalCard({
           </output>
         ) : (
           <span className="ml-auto">
-            <Badge tone={isLatest ? "blue" : "neutral"}>
-              {t(isLatest ? "proposalBadgeCurrent" : "proposalBadgeReadOnly")}
+            <Badge tone={pending ? "blue" : "neutral"}>
+              {t(revising && isLatest ? "proposalRevising" : pending ? "proposalBadgeCurrent" : "proposalBadgeReadOnly")}
             </Badge>
           </span>
         )}
@@ -341,18 +346,18 @@ export function ProposalCard({
 
         {execution?.delivery ? (
           <ExecutionStatus threadId={threadId} inputId={execution.delivery.inputId} />
-        ) : confirmedForViewed && (
+        ) : confirmedForViewed && action && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted">{t("proposalConfirmedNotExecuted")}</p>
+            <p className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">{action.scope}</p>
             {isLatest && !readOnly && onRespond && (
-              <Button type="button" size="xs" variant="primary" disabled={!canExecute} onClick={() => void handleConfirm(true)}>
-                {t(submitting === "execute" ? "proposalConfirming" : "proposalStart")}
+              <Button type="button" size="xs" variant="primary" className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!canExecute} onClick={() => void handleConfirm(true)}>
+                {submitting === "execute" ? t("proposalConfirming") : action.label}
               </Button>
             )}
           </div>
         )}
 
-        {isLatest && !confirmedForViewed && (
+        {isLatest && !confirmedForViewed && !revising && (
           <div className="space-y-2 border-t border-hairline pt-2.5">
             {offline ? (
               <p className="text-xs text-amber">{t("proposalResponseOffline")}</p>
@@ -361,8 +366,8 @@ export function ProposalCard({
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-muted">{t("proposalConfirmHint")}</span>
-                  <div className="flex flex-wrap items-center gap-2">
+                  {action && <span className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">{action.scope}</span>}
+                  <div className="ml-auto flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       size="xs"
@@ -379,15 +384,17 @@ export function ProposalCard({
                     <Button
                       type="button"
                       size="xs"
-                      variant="outline"
-                      disabled={!canAct}
+                      variant={action ? "outline" : "primary"}
+                      disabled={!canAct || editingRevision}
                       onClick={() => void handleConfirm()}
                     >
-                      {t(submitting === "confirm" ? "proposalConfirming" : "proposalConfirmButton")}
+                      {t(submitting === "confirm" ? "proposalConfirming" : action ? "proposalConfirmButton" : "proposalApprove")}
                     </Button>
-                    <Button type="button" size="xs" variant="primary" disabled={!canExecute || editingRevision} onClick={() => void handleConfirm(true)}>
-                      {t(submitting === "execute" ? "proposalConfirming" : "proposalExecute")}
-                    </Button>
+                    {action && (
+                      <Button type="button" size="xs" variant="primary" className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!canExecute} onClick={() => void handleConfirm(true)}>
+                        {submitting === "execute" ? t("proposalConfirming") : t("proposalApproveAndAct", { action: action.label })}
+                      </Button>
+                    )}
                   </div>
                 </div>
 

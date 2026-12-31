@@ -23,20 +23,28 @@ export const boardReadSchema = z.strictObject({
   after: z.int().nonnegative().exactOptional(),
 }).refine(q => q.blockId === undefined || q.after === undefined);
 
+const nextAction = z.strictObject({
+  label: z.string().min(1).max(40).regex(/^\S(?:[^\r\n]*\S)?$/),
+  scope: z.string().min(1).max(500).regex(/^\S(?:[^\r\n]*\S)?$/),
+});
+
 export const boardWriteSchema = z.strictObject({
   requestKey: id,
   blockId: id.exactOptional(),
   baseRevision: revision.exactOptional(),
   title: z.string().max(256).regex(/\S/),
   markdown: z.string().max(32768).regex(/\S/),
+  nextAction: nextAction.exactOptional(),
   kind: kind.exclude(["decision"]),
   visibility: visibility.exactOptional(),
   memberThreadIds: z.array(id).min(1).max(128).exactOptional(),
   sources: z.array(position).max(32).exactOptional(),
-}).refine(v => (v.blockId === undefined) === (v.baseRevision === undefined))
+}).refine(v => !v.nextAction || (v.kind === "proposal" && Boolean(v.sources?.length)))
+  .refine(v => (v.blockId === undefined) === (v.baseRevision === undefined))
   .refine(v => (v.visibility === "members") === (v.memberThreadIds !== undefined));
 
 const block = z.object({
+  nextAction: nextAction.exactOptional(),
   blockId: id, revision, title: z.string(), markdown: z.string(), kind,
   ownerThreadId: id, authorThreadId: id, authorHidden: z.literal(true).exactOptional(), authorRunId: id, updatedAt: z.string(),
   visibility, memberThreadIds: z.array(id).exactOptional(),
@@ -49,9 +57,11 @@ export type ProposalResponseKind = (typeof PROPOSAL_RESPONSE_KINDS)[number];
 export const proposalResponseBodySchema = z.strictObject({
   requestKey: id,
   revision,
+  nextAction: nextAction.exactOptional(),
   action: z.enum(PROPOSAL_RESPONSE_KINDS),
   note: z.string().trim().min(1).max(2000).exactOptional(),
-}).refine(v => v.action !== "revision_requested" || v.note !== undefined, {
+}).refine(v => (v.action === "execution_requested") === Boolean(v.nextAction))
+  .refine(v => v.action !== "revision_requested" || v.note !== undefined, {
   path: ["note"],
   message: "Revision request requires feedback note",
 });
@@ -67,6 +77,7 @@ export const proposalRevisionDeliverySchema = z.object({
 export const proposalResponseRecordSchema = z.object({
   blockId: id,
   revision,
+  nextAction: nextAction.exactOptional(),
   action: z.enum(PROPOSAL_RESPONSE_KINDS),
   requestKey: id,
   note: z.string().max(2000).exactOptional(),
