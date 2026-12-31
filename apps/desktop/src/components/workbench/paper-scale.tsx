@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import type { ThreadSummary } from "@workloom/contracts";
+import type { SidebarStatus } from "./sidebar-status";
 import { ProjectBadge } from "./project-badge";
 
 export function InspectThread(props: ThreadFactsProps) {
@@ -20,7 +21,7 @@ export function InspectThread(props: ThreadFactsProps) {
 
 export interface SidebarThread {
   thread: ThreadSummary;
-  state: "attention" | "working" | "failed" | "unread" | "idle";
+  state: SidebarStatus;
   branch: string | null;
   path: string | null;
   model: string | null;

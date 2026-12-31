@@ -1,5 +1,6 @@
+import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiQuery } from "@/api/orpc-client.ts";
+import { apiQuery, getHostInstance, subscribeHostInstance } from "@/api/orpc-client.ts";
 
 export function healthQueryOptions() {
   return apiQuery.health.queryOptions({
@@ -11,4 +12,8 @@ export function useHostStatus() {
   const health = useQuery(healthQueryOptions());
   if (health.isPending) return "checking";
   return health.isSuccess && health.data.status === "ok" ? "online" : "offline";
+}
+
+export function useHostInstance() {
+  return useSyncExternalStore(subscribeHostInstance, getHostInstance);
 }
