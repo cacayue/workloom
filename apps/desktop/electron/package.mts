@@ -1,8 +1,10 @@
+import { finishStage, publishDevelopment } from "./retention.mts";
 import { buildInfo, checkReleaseTag } from "../../../scripts/version.mts";
-import builder from "electron-builder";
+import builder, { type PackagerOptions } from "electron-builder";
 import { build } from "esbuild";
 import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { constants } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 process.umask(0o022);
@@ -27,38 +29,23 @@ if (distribution && info.stage !== "dev") {
   checkReleaseTag(info);
   mkdirSync(destination);
 }
+// Let active build steps settle before moving their files into the failure archive.
+const interruption = new AbortController();
+function interrupt(signal: NodeJS.Signals) {
+  if (interruption.signal.aborted) return;
+  const code = 128 + constants.signals[signal];
+  process.exitCode = code;
+  // Builder cleanup can call process.exit(0) even after a failed build.
+  process.once("exit", () => { process.exitCode = code; });
+  interruption.abort(new Error("Packaging interrupted by " + signal));
+}
+if (info.stage === "dev") {
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
+  process.on("SIGHUP", interrupt);
+}
 // A distribution must never reuse the runnable directory from desktop:unpacked.
 const staging = mkdtempSync(join(output, "stage-"));
-const projectDir = join(staging, "app");
-mkdirSync(projectDir);
-const host = join(projectDir, "host");
-const packageOutput = distribution ? join(staging, "dist")
-  : info.stage === "dev" ? destination : join(output, "unpacked", version);
-const electronDist = dirname(createRequire(import.meta.url)("electron"));
-cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
-cpSync(join(desktop, "dist/electron/preload.cjs"), join(projectDir, "preload.cjs"));
-cpSync(join(desktop, "electron/workloom.png"), join(projectDir, "workloom.png"));
-chmodSync(join(projectDir, "workloom.png"), 0o644);
-cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
-  recursive: true, filter: path => path !== join(desktop, "dist/electron"),
-});
-
-await build({
-  entryPoints: {
-    main: join(server, "main.js"),
-    "diagnostic-recorder": join(server, "diagnostics/recorder.js"),
-    ...(info.stage !== "stable" && { "run-details": join(server, "../scripts/run-details-deb.mts"), doctor: join(server, "../scripts/doctor.mts") }),
-  },
-  outdir: join(host, "bin"),
-  bundle: true, platform: "node", format: "esm", target: "node24", minifyWhitespace: true,
-  banner: { js: "import {createRequire as nodeRequire} from 'node:module';const require=nodeRequire(import.meta.url);" },
-});
-cpSync(join(server, "../src/providers/acp/protocol/LICENSE"), join(host, "LICENSE.acp.txt"));
-writeFileSync(join(host, "package.json"), '{"type":"module"}');
-cpSync(join(server, "version.json"), join(host, "version.json"));
-cpSync(join(server, "build-id"), join(host, "build-id"));
-cpSync(join(server, "drizzle"), join(host, "drizzle"), { recursive: true });
-
 function secureDistribution(directory: string) {
   chmodSync(directory, 0o755);
   for (const name of readdirSync(directory)) {
@@ -73,14 +60,47 @@ function secureDistribution(directory: string) {
 }
 
 async function packageDesktop() {
+  const projectDir = join(staging, "app");
+  mkdirSync(projectDir);
+  const host = join(projectDir, "host");
+  const packageOutput = distribution || info.stage === "dev" ? join(staging, "dist") : join(output, "unpacked", version);
+  const electronDist = dirname(createRequire(import.meta.url)("electron"));
+  cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
+  cpSync(join(desktop, "dist/electron/preload.cjs"), join(projectDir, "preload.cjs"));
+  cpSync(join(desktop, "electron/workloom.png"), join(projectDir, "workloom.png"));
+  chmodSync(join(projectDir, "workloom.png"), 0o644);
+  cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
+    recursive: true, filter: path => path !== join(desktop, "dist/electron"),
+  });
+
+  await build({
+    entryPoints: {
+      main: join(server, "main.js"),
+      "diagnostic-recorder": join(server, "diagnostics/recorder.js"),
+      ...(info.stage !== "stable" && {
+        "run-details": join(server, "../scripts/run-details-deb.mts"),
+        doctor: join(server, "../scripts/doctor.mts"),
+      }),
+    },
+    outdir: join(host, "bin"),
+    bundle: true, platform: "node", format: "esm", target: "node24", minifyWhitespace: true,
+    banner: { js: "import {createRequire as nodeRequire} from 'node:module';const require=nodeRequire(import.meta.url);" },
+  });
+  interruption.signal.throwIfAborted();
+  cpSync(join(server, "../src/providers/acp/protocol/LICENSE"), join(host, "LICENSE.acp.txt"));
+  writeFileSync(join(host, "package.json"), '{"type":"module"}');
+  cpSync(join(server, "version.json"), join(host, "version.json"));
+  cpSync(join(server, "build-id"), join(host, "build-id"));
+  cpSync(join(server, "drizzle"), join(host, "drizzle"), { recursive: true });
+
   const debName = `workloom_${version}_amd64.deb`;
   writeFileSync(join(projectDir, "package.json"), JSON.stringify({
     name: "workloom", version, type: "module", main: "main.js", desktopName: "workloom.desktop",
     description: "Workloom local agent workbench", homepage: "https://github.com/cacayue/workloom",
     author: { name: "cacayue", email: "cacayue@users.noreply.github.com" },
   }));
-  await builder.build({
-    projectDir, publish: "never",
+  const options: PackagerOptions = {
+    projectDir,
     targets: builder.Platform.LINUX.createTarget(candidate ? ["deb"] : distribution ? ["deb", "AppImage"] : ["dir"], builder.Arch.x64),
     config: {
       appId: "io.workloom.desktop", productName: "Workloom", electronVersion: pkg.devDependencies.electron, electronDist,
@@ -109,21 +129,41 @@ exec "$appdir/workloom" "$appdir/resources/host/bin/${client}.js" "$@"
       appImage: { artifactName: "Workloom-${version}-x86_64.AppImage" },
       deb: { artifactName: debName },
     },
-  });
+  };
+  // The publish wrapper cancels on SIGINT before pending file copies settle.
+  // Development builds only need the packager; we own interruption and publication.
+  if (info.stage === "dev") await new builder.Packager(options).build();
+  else await builder.build({ ...options, publish: "never" });
+  interruption.signal.throwIfAborted();
   if (distribution) {
     const files = candidate ? [debName] : [debName, `Workloom-${version}-x86_64.AppImage`];
     for (const name of files) {
       const stat = lstatSync(join(packageOutput, name));
       if (!stat.isFile() || !stat.size) throw Error("Invalid package: " + name);
     }
-    mkdirSync(destination, { recursive: true });
-    for (const name of files) {
-      renameSync(join(packageOutput, name), join(destination, name));
-      console.log("Packaged:", join(destination, name));
-    }
+    if (info.stage === "dev") await publishDevelopment(output, version, packageOutput, files, interruption.signal);
+    else for (const name of files) renameSync(join(packageOutput, name), join(destination, name));
+    for (const name of files) console.log("Packaged:", join(destination, name));
+  } else if (info.stage === "dev") {
+    await publishDevelopment(output, version, packageOutput, ["linux-unpacked"], interruption.signal);
   }
 }
 
-await packageDesktop();
-// Keep the staging directory on failure for diagnosis.
-rmSync(staging, { recursive: true });
+let failure: { error: unknown } | undefined;
+try {
+  await packageDesktop();
+} catch (error) {
+  failure = { error: interruption.signal.reason ?? error };
+} finally {
+  try {
+    if (info.stage === "dev") await finishStage(output, staging, failure);
+    else if (!failure) rmSync(staging, { recursive: true });
+  } catch (error) {
+    console.warn("Check packaging stage:", staging, error);
+    failure ??= { error };
+  }
+}
+if (failure) {
+  if (!interruption.signal.aborted) throw failure.error;
+  console.error(failure.error);
+}

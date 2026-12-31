@@ -179,6 +179,22 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       return project;
     }),
     deleteSlot: id => { db.delete(worktreeSlots).where(eq(worktreeSlots.id, id)).run(); },
+    releasedDelegation: (projectId, worktreeId, path) => withReadTx(db.$client, () => {
+      const slots = db.select().from(worktreeSlots).where(eq(worktreeSlots.checkoutPath, path)).all();
+      const slot = slots[0];
+      if (slots.length !== 1 || !slot || slot.id !== worktreeId || slot.projectId !== projectId || slot.readonly) return;
+      const owners = db.select().from(threads).where(eq(threads.worktreeId, worktreeId)).all();
+      const child = owners[0];
+      if (owners.length !== 1 || !child?.parentThreadId || child.projectId !== projectId || blocked(child.id)) return;
+      const parent = getThread(child.parentThreadId);
+      if (!parent.settledAt && !parent.archivedAt) return;
+      const member = managedChild(db, child.id);
+      if (member?.context.worktreeId !== worktreeId || member.context.checkout?.root !== path) return;
+      const latest = db.select().from(delegations).where(eq(delegations.childThreadId, child.id))
+        .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
+      if (latest?.status !== "completed" || !latest.settledAt || latest.cleanupState === "pending") return;
+      return child.id;
+    }),
     requireCheckoutIdle: (projectId, worktreeId, path) => {
       const active = db.select({ id: runs.id }).from(runs).where(and(inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
         or(sql`json_extract(${runs.firstContextJson}, '$.checkout.root') = ${path}`, and(

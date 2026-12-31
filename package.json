@@ -24,6 +24,7 @@
     "typecheck": "pnpm -r run typecheck && pnpm run typecheck:scripts",
     "build": "pnpm -r run build",
     "product:version": "node scripts/version.mts",
+    "desktop:retention": "node apps/desktop/electron/retention.mts",
     "desktop:unpacked": "pnpm run build && pnpm --filter desktop run package:electron",
     "desktop:package": "pnpm run build && pnpm --filter desktop run package:electron --linux",
     "verify": "pnpm run check && pnpm test",
