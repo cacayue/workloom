@@ -59,10 +59,16 @@ export function CheckpointFiles({ summary, renderFiles, duration, open }: {
 
 export function ToolReport({ count, tools }: { count: number; tools: readonly ThreadToolCall[] }) {
   const { t } = useTranslation("workbench");
+  const rows = tools.flatMap(tool => {
+    const paths = tool.detail?.files?.map(file => file.path).filter(path => path.trim());
+    const target = paths?.join(", ") || tool.target;
+    return target?.trim() ? [<p className="break-all" key={tool.toolCallId}>
+      <code>{tool.name} · {target}</code>
+    </p>] : [];
+  });
+  if (!rows.length) return null;
   return <details>
     <summary className="cursor-pointer text-section">{count ? t("inspectToolFiles", { count }) : t("inspectToolUnknown")}</summary>
-    {tools.map(tool => <p className="break-all" key={tool.toolCallId}>
-      <code>{tool.name} · {tool.detail?.files?.map(file => file.path).join(", ") || tool.target}</code>
-    </p>)}
+    {rows}
   </details>;
 }
