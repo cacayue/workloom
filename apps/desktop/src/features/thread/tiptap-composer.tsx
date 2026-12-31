@@ -4,6 +4,7 @@ import { executionTargetKey, serializePromptFragments, type PromptFragment } fro
 import { handleInternalComposerCopy, pasteInternalComposerSlice, pastedContent } from "./reference-clipboard";
 import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { Fragment, Slice } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { ArrowUp, ChevronLeft, ChevronRight, CircleAlert, Paperclip } from "lucide-react";
@@ -416,6 +417,14 @@ export function TiptapComposer({
       handleDOMEvents: {
         copy: (view, event) => (inlineReferencesRef.current ? handleInternalComposerCopy(view, event) : false),
         cut: (view, event) => (inlineReferencesRef.current ? handleInternalComposerCopy(view, event) : false),
+      },
+      // ProseMirror's default plain-text parser merges consecutive newlines.
+      // An open slice joins the outer lines to the existing selection's edges.
+      clipboardTextParser(text, context) {
+        const schema = context.doc.type.schema;
+        const lines = text.split(/\r\n?|\n/).map(line =>
+          schema.node("paragraph", null, line ? schema.text(line) : undefined));
+        return new Slice(Fragment.fromArray(lines), 1, 1);
       },
       handlePaste: (view, event) => {
         const data = event.clipboardData;
