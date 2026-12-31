@@ -15,6 +15,7 @@ import { Effect } from "effect";
 import { SettingsService } from "../../settings/settings-service.ts";
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { RuntimeHost } from "../../runtime/runtime-host.ts";
+import { linkedThread } from "../../runtime/thread-read.ts";
 import { errorEnvelope, mapHttpError, runtimeResponse } from "./error-mapper.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { hostResources } from "../../shared/runtime-paths.ts";
@@ -130,6 +131,8 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               throw new ORPCError("UNAUTHORIZED");
             if (privateReads || /^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
+            if (req.method === "GET" && /^\/api\/threads\/[^/?]+(?:\/changes)?(?:\?|$)/.test(req.url ?? ""))
+              res.setHeader("cache-control", "private, no-store");
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined, previews)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
@@ -188,13 +191,14 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                     if ((await host.threadRead.readableIds([event.thread.id])).size) write(event);
                     return;
                   }
-                  if (event.type === "sync.event" && event.entry.change.kind === "delegationUpdated") {
-                    const child = event.entry.change.delegation.childThreadId;
-                    if (!(await host.threadRead.readableIds([child])).size)
-                      event = { ...event, entry: { ...event.entry, change: { kind: "historyChanged" } } };
-                  }
                   if (id) {
-                    try { await host.threadRead.authorizeLocalRead(id); }
+                    try {
+                      const peer = event.type === "sync.event" ? linkedThread(event.entry.change) : undefined;
+                      const allowed = peer === undefined || (await host.threadRead.readableIds([peer])).has(peer);
+                      await host.threadRead.authorizeLocalRead(id);
+                      if (event.type === "sync.event" && peer !== undefined && (!allowed || !host.threadRead.currentLocalRead(peer)))
+                        event = { ...event, entry: { ...event.entry, change: { kind: "historyChanged" } } };
+                    }
                     catch (error) {
                       if (error instanceof RuntimeError && error.code === "Thread:NotFound") telemetry?.close("access_revoked", queued);
                       throw error;

@@ -1,4 +1,4 @@
-import { historyOwner } from "./history-owner";
+import { branchDefaults, historyOwner } from "./history-owner";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -17,7 +17,7 @@ function matches(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot |
     if (runId || !branched) items.set(JSON.stringify([runId, item]), { runId, item, text });
   };
   const echoed = new Set<string>();
-  const branched = snapshot.systemMarkers?.some(e => e.marker.markerKind === "branchOrigin");
+  const branched = Boolean(branchDefaults(snapshot));
   const inputs = new Map(snapshot.inputs?.map(i => [i.id, i]));
   const runsById = new Map(snapshot.runs.map(run => [run.id, run]));
   const inputForTurnMessage = (runId: string, messageId: string): ThreadInput | undefined => {

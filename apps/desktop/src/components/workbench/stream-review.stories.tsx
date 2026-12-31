@@ -579,17 +579,11 @@ function BranchReview({ running = false, gap = false }) {
         }),
       },
     }) ?? null,
+    branchDefaults: { selection, policy },
     systemMarkers: [{ seq: 1, marker: {
       markerKind: "branchOrigin", title: "架构评审", threadId: "source",
       runId: "run-1", turnNumber: 2, policy, selection,
     } }],
-    branchHistory: {
-      incomplete: gap,
-      messages: [
-        { role: "user", text: "先检查本期文档。" },
-        { role: "assistant", text: "四份计划缺少交叉引用。" },
-      ],
-    },
   });
   const notices = [
     { noticeId: "context", level: "info", title: "上下文", message: "0 / 1048576" },

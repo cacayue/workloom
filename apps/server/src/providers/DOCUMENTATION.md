@@ -42,6 +42,10 @@ Codex 工作区菜单按当前目录请求 `skills/list`，保留同名技能的
 
 [路由](../transport/http/routers.ts)分别提供快照、全量检测与单实例检测。按实例读回可用状态、模型和选项；用量汇总来自[历史读仓](../persistence/runtime/thread-read-store.ts)，不是当前账号限额。见[登录探测与发送限制](../../../../docs/work/m1.6.1-agy-probe.md)。
 
+## Codex 原生分叉与续发
+
+创建分支时，[适配器](codex/codex-adapter.ts)核对新会话 ID、父会话 ID 和指定的最后一轮。首次续发和重开后，若需要 `thread/resume`，回执中的会话 ID 必须与请求绑定一致。目标不符时在 `turn/start` 前返回未发送，不采用回执中的其他会话，也不自动新建。历史能否展开不能代替这项核对。
+
 ## Codex 原生计划
 
 [适配器](codex/codex-adapter.ts)每轮在 `turn/start` 显式发送 `collaborationMode`（`plan` 或 `default`）。省略它可能让恢复的原生线程沿用计划模式。模式设置优先于顶层选型，因此其中的模型和推理档位取自本轮选择；沙箱和审批仍按有效权限下发。确认方案本身不构成执行授权。

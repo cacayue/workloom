@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { threads } from "@/features/thread/api";
 import { formatPromptFragmentsText, resolveExactPromptFragments } from "@/features/thread/composer-review";
-import { historyOwner } from "@/features/thread/history-owner";
+import { branchDefaults, historyOwner } from "@/features/thread/history-owner";
 
 export type MessageSource = { id: string; projectId: string | null; project: string; title: string };
 type Message = { role: "user" | "assistant"; messageId: string; text: string };
@@ -12,7 +12,7 @@ async function readRounds(source: MessageSource, signal: AbortSignal) {
   if (snapshot.thread.id !== source.id || snapshot.thread.projectId !== source.projectId) throw new Error("Source changed");
   const resolve = historyOwner(snapshot.attempts);
   const rounds = new Map<string, Message[]>();
-  const branched = snapshot.systemMarkers?.some(e => e.marker.markerKind === "branchOrigin");
+  const branched = Boolean(branchDefaults(snapshot));
   const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
   const runsById = new Map(snapshot.runs.map(run => [run.id, run]));
   const inputForTurnMessage = (runId: string | undefined, messageId: string) => {

@@ -1,34 +1,40 @@
 import { recordedHistory } from "./record-history.ts";
 import { withChildRequests } from "./child-decisions.ts";
-import type { ThreadHistoryEntry, ThreadId, ThreadProviderBinding, ThreadSnapshotWithHistory } from "@workloom/contracts";
-import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
+import type { ThreadChange, ThreadHistoryEntry, ThreadId, ThreadProviderBinding, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ThreadReadStore, WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 
 type HistoryWindow = { limit: number; offset?: number; details?: boolean };
 
-// Project the source on demand. A branch never owns copies of its parent's records.
-export function readBranchHistory(store: ThreadReadStore, boundary: { sourceId: string; runId: string; maxEventRowId: number }) {
-  const { sourceId, runId, maxEventRowId } = boundary;
-  const source = store.snapshot(sourceId);
-  const end = source?.runs.findIndex(run => run.id === runId) ?? -1;
-  const allowed = store.history.authorizedInputIdsThrough?.(sourceId, { maxEventRowId, excludeDelegationResults: true })?.allowedInputIds;
-  if (!source || end < 0 || !allowed || !store.records) return;
-  const runs = source.runs.slice(0, end + 1);
-  const byRun = new Map(runs.map(run => [run.id, { inputs: [] as string[], answers: [] as string[] }]));
-  const rootRuns = new Map(runs.map(run => [run.inputId, run.id]));
-  for (const input of source.inputs ?? []) {
-    if (!allowed.has(input.id) || input.status !== "dispatched") continue;
-    const runId = rootRuns.get(input.id) ?? (input.deliveryMode === "steer" && input.targetRunId);
-    if (runId) byRun.get(runId)?.inputs.push(input.prompt);
-  }
-  const turns = new Map(source.attempts.filter(a => byRun.has(a.runId)).map(a => [a.id, a.runId]));
-  for (const row of store.records.read(sourceId, [...turns.keys()], maxEventRowId)) {
-    if (row.kind === "answer" || row.kind === "unknown") byRun.get(turns.get(row.attemptId)!)?.answers.push(row.body);
-  }
-  const messages = [...byRun.values()].flatMap(({ inputs, answers }) => [
-    ...inputs.map(text => ({ role: "user" as const, text })),
-    ...answers.map(text => ({ role: "assistant" as const, text })),
-  ]);
-  return { messages, incomplete: [...byRun.values()].some(row => !row.inputs.length || !row.answers.length) };
+export function linkedThread(change: ThreadChange) {
+  if (change.kind === "delegationUpdated") return change.delegation.childThreadId;
+  if (change.kind !== "systemMarkerRecorded") return;
+  if (change.marker.markerKind === "branchOrigin") return change.marker.threadId;
+  if (change.marker.markerKind === "branchCreated") return change.marker.childThreadId;
+}
+
+// Read the child alone. Source access controls the link, not the child's model or policy.
+export function projectBranchLinks(
+  snapshot: ThreadSnapshotWithHistory,
+  visible: (id: ThreadId) => boolean,
+  hasSourceRun: WorkspaceStore["hasSourceRun"],
+): ThreadSnapshotWithHistory {
+  const markers = snapshot.systemMarkers;
+  if (!markers) return snapshot;
+  const origins = markers.flatMap(({ marker }) => marker.markerKind === "branchOrigin" ? [marker] : []);
+  const origin = origins.length === 1 ? origins[0] : undefined;
+  const systemMarkers = markers.filter(({ marker }) => {
+    if (marker.markerKind === "branchCreated") return visible(marker.childThreadId);
+    if (marker.markerKind !== "branchOrigin") return true;
+    return marker === origin && visible(marker.threadId) && hasSourceRun(marker.threadId, marker.runId);
+  });
+  if (!origin) return systemMarkers.length === markers.length ? snapshot : { ...snapshot, systemMarkers };
+  const { runtimeMode, interactionMode } = origin.policy;
+  return {
+    ...snapshot, systemMarkers,
+    branchDefaults: { selection: origin.selection, policy: {
+      ...(runtimeMode !== undefined && { runtimeMode }), ...(interactionMode !== undefined && { interactionMode }),
+    } },
+  };
 }
 
 export function createThreadRead(
