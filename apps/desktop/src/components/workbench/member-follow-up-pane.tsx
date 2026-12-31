@@ -254,7 +254,7 @@ export function MemberFollowUpPane({
   return (
     <ConversationPane active={false}
       conversation={
-        <div ref={scroll} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto">
+        <div ref={scroll} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto [scrollbar-width:none]">
           <div className="mx-auto w-full min-w-0 max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
 
             <DelegationMember returnFile={returnFile} onSource={onSource} onReturnFile={onReturnFile}
