@@ -5,6 +5,7 @@ import { StreamReview, type Phase, type ReviewScope } from "./stream-review";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  threadLiveStreamEventSchema,
   livePlanSchema,
   threadsContract,
   type ThreadToolCall,
@@ -12,6 +13,7 @@ import {
   diffPatchResponseSchema,
 } from "@workloom/contracts";
 import {
+  context,
   approval,
   at,
   row,
@@ -558,3 +560,58 @@ export const Answer = {
 };
 
 export const UserFirst = { render: () => <Demo concise /> };
+
+function BranchReview({ running = false, gap = false }) {
+  const { policy, selection } = context("gpt-5.4");
+  const base = snapshot(running ? 1 : 3, calls.slice(0, 2));
+  const [startedAt] = useState(() => running ? new Date(Date.now() - 136_000).toISOString() : at);
+  const view = threadsContract.snapshot["~orpc"].outputSchema!.parse({
+    ...base,
+    runs: base.runs.map(run => ({
+      ...run, createdAt: startedAt, startedAt,
+      ...(!running && { finishedAt: "2026-11-30T08:31:33Z" }),
+    })),
+    history: base.history?.map(entry => entry.status !== "available" ? entry : {
+      ...entry, value: {
+        ...entry.value,
+        messages: entry.value.messages.map(message => message.role === "user" ? message : {
+          ...message, stage: message.text === first ? "process" : "answer",
+        }),
+      },
+    }) ?? null,
+    systemMarkers: [{ seq: 1, marker: {
+      markerKind: "branchOrigin", title: "架构评审", threadId: "source",
+      runId: "run-1", turnNumber: 2, policy, selection,
+    } }],
+    branchHistory: {
+      incomplete: gap,
+      messages: [
+        { role: "user", text: "先检查本期文档。" },
+        { role: "assistant", text: "四份计划缺少交叉引用。" },
+      ],
+    },
+  });
+  const notices = [
+    { noticeId: "context", level: "info", title: "上下文", message: "0 / 1048576" },
+    { noticeId: "model", level: "info", title: "Antigravity", message: "实际模型：gemini-4-neon-high" },
+    ...(gap ? [{ noticeId: "failed", level: "warning", title: "上下文压缩失败", message: "连接中断" }] : []),
+  ].map(notice => {
+    const event = threadLiveStreamEventSchema.parse({
+      type: "live.notice", threadId: row.id, notice: { source: "provider", ...notice },
+    });
+    if (event.type !== "live.notice") throw new Error(event.type);
+    return event.notice;
+  });
+  return <QueryClientProvider client={client}>
+    <div className="min-h-screen bg-surface text-primary">
+      <div className="mx-auto max-w-3xl space-y-5 p-5">
+        <ServerConversation snapshot={view} providers={[]} live={null} notices={notices}
+          isStopping={() => false} pendingMessage={undefined} error={null} />
+      </div>
+    </div>
+  </QueryClientProvider>;
+}
+
+export const BranchFinished = { render: () => <BranchReview /> };
+export const BranchRunning = { render: () => <BranchReview running /> };
+export const BranchWarning = { render: () => <BranchReview gap /> };
