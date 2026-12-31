@@ -276,6 +276,12 @@ export const attemptPlanSnapshotSchema = z.object({
 });
 export type AttemptPlanSnapshot = DeepReadonly<z.infer<typeof attemptPlanSnapshotSchema>>;
 
+// Execution defaults belong to the child and remain available when its origin is hidden.
+const branchDefaults = z.object({
+  selection: modelSelectionSchema,
+  policy: requestedPolicySchema,
+});
+
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),
   thread: threadSummarySchema,
@@ -284,10 +290,12 @@ const threadSnapshotSchema = z.object({
   executionOutcomes: threadExecutionOutcomesSchema.exactOptional(),
   inputs: z.array(threadInputSchema).exactOptional(),
   pendingForks: z.array(z.object({ runId: segmentId, targetId: z.uuid(), failed: z.boolean() })).exactOptional(),
+  // Older Hosts may still send source messages. New branches link to the source instead.
   branchHistory: z.object({
     messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string() })),
     incomplete: z.boolean(),
   }).exactOptional(),
+  branchDefaults: branchDefaults.exactOptional(),
   systemMarkers: z.array(z.object({ seq: sequence, marker })).exactOptional(),
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),

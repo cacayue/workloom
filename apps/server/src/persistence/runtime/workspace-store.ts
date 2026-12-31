@@ -12,6 +12,7 @@ import { forkIntents, attempts, conversationDeletions, commandReceipts, delegati
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
+import { executionStatement } from "./execution-statements.ts";
 
 export function normalizeThreadBinding(
   { projectId, worktreeId }: Pick<ThreadBinding, "projectId" | "worktreeId">,
@@ -44,7 +45,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     if (!row) throw new RuntimeError("Thread:NotFound");
     return row;
   };
-  const terminalBoundary = (sourceId: string, runId: string) => db.select({ id: sql<number>`rowid` })
+  const terminalBoundary = (sourceId: string, runId: string) => db.select({ id: sql`rowid`.mapWith(Number) })
     .from(threadEvents).where(and(eq(threadEvents.threadId, sourceId), eq(threadEvents.runId, runId),
       eq(threadEvents.eventType, "runUpdated"), sql`json_extract(${threadEvents.payloadJson}, '$.run.finishedAt') is not null`,
     )).orderBy(threadEvents.seq).get()?.id;
@@ -88,12 +89,14 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     return row;
   }
   return {
-    forkBoundary: (targetId, sourceId, runId) => {
-      const intent = db.select().from(forkIntents).where(eq(forkIntents.targetId, targetId)).get();
-      // Branches created before fork intents only have the committed origin marker.
-      if (!intent) return terminalBoundary(sourceId, runId);
-      if (intent.recordedAt && intent.sourceId === sourceId && intent.runId === runId) return intent.maxEventRowId;
-    },
+    branchChildren: ids => executionStatement(db, `
+      SELECT DISTINCT thread_id AS id FROM thread_events
+      WHERE event_type = 'systemMarkerRecorded'
+        AND json_extract(payload_json, '$.marker.markerKind') = 'branchOrigin'
+        AND json_extract(payload_json, '$.marker.threadId') IN (SELECT value FROM json_each(?))
+    `).all(JSON.stringify(ids)).map(row => String(row.id)),
+    hasSourceRun: (threadId, runId) => !!db.select({ id: runs.id }).from(runs)
+      .where(and(eq(runs.threadId, threadId), eq(runs.id, runId), sql`${runs.rewoundAt} is null`)).get(),
     claimFork: identity => withWriteTx(db, tx => {
       const source = requireWritableThread(identity.sourceId);
       if (source.archivedAt) throw new RuntimeError("Thread:Archived");

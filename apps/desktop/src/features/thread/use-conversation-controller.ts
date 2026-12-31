@@ -1,4 +1,5 @@
 import { filterActivePendingRequests } from "./decision-receipt-lifecycle";
+import { branchDefaults } from "./history-owner";
 import type { TurnResumeControl } from "./conversation-stream";
 import { runningRunId } from "@/features/thread/run-activity";
 import { useConversationEntries } from "./message-entry";
@@ -133,8 +134,7 @@ export function useConversationController({ model, actions, stream }: {
   const worktreeIssue = draft.pendingCommand ? "" : slotInvalid ? t(localDraft ? "worktreeUnavailable" : "boundWorktreeUnavailable") : workspaceProbeFailed
     ? t("worktreeVerifyFailed") : "";
 
-  const origin = snapshot?.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
-  const inherited = origin?.markerKind === "branchOrigin" ? origin : undefined;
+  const inherited = snapshot && branchDefaults(snapshot);
   const settings = useThreadSettings();
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
   const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);

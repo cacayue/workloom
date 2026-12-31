@@ -190,9 +190,13 @@ const makeSessionRuntime = (options: {
           sandbox: options.policy.sandbox,
         })
         .pipe(
-          Effect.tap(res => Effect.sync(() => insights?.bind(res.thread.id, res.model, false))),
-          Effect.asVoid,
-          Effect.mapError((error) => toProviderSessionError(error)),
+          Effect.mapError(toProviderSessionError),
+          Effect.flatMap(res => res.thread.id === input.providerThreadId
+            ? Effect.sync(() => { insights?.bind(res.thread.id, res.model, false); })
+            : Effect.fail(codexSessionError("codex.resume_mismatch", {
+              message: "Codex 恢复的会话与请求目标不一致，本次消息未发送。",
+              dispatchDecision: "notSent",
+            }))),
         );
 
     // Session acquisition may precede a long context build or a busy intent write.

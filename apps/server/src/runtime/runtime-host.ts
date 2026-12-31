@@ -60,7 +60,7 @@ import { createSendMessageUseCase } from "./send-message.ts";
 import { DelegationScopeError, resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
 import { createTargetResolver } from "./target-resolution.ts";
 import { createWorkspace } from "./workspace.ts";
-import { createThreadRead, readBranchHistory } from "./thread-read.ts";
+import { createThreadRead, linkedThread, projectBranchLinks } from "./thread-read.ts";
 
 function normalizeCommandFragments<T extends SendCommandInput>(command: T, operation: "launch" | "send"): T {
   let next = command;
@@ -184,6 +184,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     const pendingListeners = new Set<(id: ThreadId) => void>();
     const invalidationListeners = new Set<(ids: readonly ThreadId[]) => void>();
+    const directReadInvalidations = new Set<(ids: readonly ThreadId[]) => void>();
     const unconfirmedWriteCwds = new Map<string, Set<string>>();
     let executorRef: RunExecutorShape | undefined;
     let accepting = true;
@@ -351,7 +352,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }, () => Queue.offerUnsafe(wake, undefined), { targetResolution: targetResolutionDeps });
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
     function invalidateReads(ids: readonly ThreadId[]) {
-      if (ids.length) for (const notify of invalidationListeners) notify(ids);
+      if (!ids.length) return;
+      for (const notify of directReadInvalidations) notify(ids);
+      if (!invalidationListeners.size) return;
+      const affected = [...new Set([...ids, ...workspaceStore.branchChildren(ids)])];
+      for (const notify of invalidationListeners) notify(affected);
     }
     async function finishDeletion(threadId: ThreadId) {
       const ids = workspaceStore.prepareDelete(threadId, now());
@@ -876,6 +881,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         throw new RuntimeError("Thread:NotFound");
       }
       requireOpen();
+    }
+    function currentLocalRead(id: ThreadId) {
+      try {
+        return !readStore.records?.blocked(id) &&
+          (authorizeThreadAccess.isCurrent?.(LOCAL_COMMAND_SCOPE, id) ?? true);
+      } catch { return false; }
     }
     async function authorizeLocalRead(...ids: ThreadId[]) {
       try { await checkLocalRead(...ids); }
@@ -1450,7 +1461,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           await authorizeMutation(threadId);
           const binding = workspaceStore.readBinding(threadId, "send");
           return rewind(threadId, runId, body, {
-            read: readStore.snapshot, commit: cancellation.rewind,
+            read: readStore.snapshot,
+            commit: (...args) => {
+              const committed = cancellation.rewind(...args);
+              if (committed) invalidateReads([threadId]);
+              return committed;
+            },
             check: () => authorizeMutation(threadId),
             busy: () => !!threadCounts(threadId).pendingRequestCount || delegations.hasPendingWork(threadId),
             close: () => Effect.runPromise(executor.closeSession(threadId)),
@@ -1678,6 +1694,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       threadRead: {
         ...threadRead,
         authorizeLocalRead,
+        currentLocalRead,
         readableIds,
         async list(input: Parameters<typeof threadRead.list>[0]) {
           const rows = threadRead.list(input);
@@ -1692,37 +1709,45 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           await authorizeLocalRead(input.threadId);
           const page = threadRead.changes(input);
           if (page.resyncRequired) return page;
-          const allowed = await readableIds(page.events.flatMap(({ change }) =>
-            change.kind === "delegationUpdated" ? [change.delegation.childThreadId] : []));
+          const peers = page.events.map(({ change }) => linkedThread(change));
+          const allowed = await readableIds(peers.filter((id): id is string => id !== undefined));
           await authorizeLocalRead(input.threadId);
-          return { ...page, events: page.events.map(entry => entry.change.kind === "delegationUpdated" &&
-            !allowed.has(entry.change.delegation.childThreadId) ? { ...entry, change: { kind: "historyChanged" as const } } : entry) };
+          return { ...page, events: page.events.map((entry, index) => {
+            const peer = peers[index];
+            return peer !== undefined && (!allowed.has(peer) || !currentLocalRead(peer))
+              ? { ...entry, change: { kind: "historyChanged" as const } } : entry;
+          }) };
         },
         async snapshot(...args: Parameters<typeof threadRead.snapshot>) {
-          const [id] = args;
-          try { await authorizeLocalRead(id); } catch { return null; }
-          let result = await threadRead.snapshot(...args);
-          const items = result?.delegations?.items ?? [];
-          const allowed = await readableIds(items.map(item => item.childThreadId));
-          try { await authorizeLocalRead(id); } catch { return null; }
-          if (result?.history && !result.runsOffset) {
-            const origin = result.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
-            if (origin?.markerKind === "branchOrigin") {
-              const { threadId: sourceId, runId } = origin;
-              try { await checkLocalRead(id, sourceId); }
-              catch { return result; }
-              const maxEventRowId = workspaceStore.forkBoundary(id, sourceId, runId);
-              const branchHistory = maxEventRowId && readBranchHistory(readStore, { sourceId, runId, maxEventRowId });
-              if (branchHistory) result = { ...result, branchHistory };
+          const [id, , signal] = args;
+          const invalidated = new Set<ThreadId>();
+          const track = (ids: readonly ThreadId[]) => { for (const changed of ids) invalidated.add(changed); };
+          directReadInvalidations.add(track);
+          try {
+            try { await authorizeLocalRead(id); } catch { return null; }
+            let result = await threadRead.snapshot(...args);
+            if (!result || signal?.aborted) return null;
+            const items = result.delegations?.items ?? [];
+            const peers = items.map(item => item.childThreadId);
+            for (const { marker } of result.systemMarkers ?? []) {
+              if (marker.markerKind === "branchOrigin") peers.push(marker.threadId);
+              if (marker.markerKind === "branchCreated") peers.push(marker.childThreadId);
             }
-          }
-          if (result?.delegations && items.some(item => !allowed.has(item.childThreadId))) {
-            const visible = items.filter(item => allowed.has(item.childThreadId));
-            return { ...result, delegations: { ...result.delegations, items: visible },
-              thread: { ...result.thread, pendingRequestCount: result.pendingRequests.length +
-                visible.reduce((count, item) => count + (item.pendingRequests?.length ?? 0), 0) } };
-          }
-          return result;
+            const allowed = await readableIds(peers);
+            try { await authorizeLocalRead(id); } catch { return null; }
+            if (signal?.aborted || invalidated.has(id)) return null;
+            for (const peer of allowed) {
+              if (invalidated.has(peer) || !currentLocalRead(peer)) allowed.delete(peer);
+            }
+            result = projectBranchLinks(result, peer => allowed.has(peer), workspaceStore.hasSourceRun);
+            if (result.delegations && items.some(item => !allowed.has(item.childThreadId))) {
+              const visible = items.filter(item => allowed.has(item.childThreadId));
+              return { ...result, delegations: { ...result.delegations, items: visible },
+                thread: { ...result.thread, pendingRequestCount: result.pendingRequests.length +
+                  visible.reduce((count, item) => count + (item.pendingRequests?.length ?? 0), 0) } };
+            }
+            return result;
+          } finally { directReadInvalidations.delete(track); }
         },
       },
       subscribeLiveStream: liveHub.subscribe.bind(liveHub),

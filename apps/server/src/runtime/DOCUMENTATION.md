@@ -14,6 +14,14 @@ Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores
 
 ## 依赖方向与外部契约
 
+### 分支历史与原生接续
+
+分支快照只提供直接来源的定位标记。Host 校验来源可读、目标轮次仍属于该线程且未撤回，不为分支读取来源正文，也不沿祖先链拼接消息。来源权限撤销时通知直接分支刷新；快照、增量及实时流都过滤未授权的来源标记。旧 Host 的 branchHistory 仅作兼容解码。
+
+来源标记不可见时，子会话仍有自己的模型和运行模式默认值。历史读取与原生分叉回执分别核对；重新读取不调用分叉。创建结果未知时只核对原目标，明确另建才产生新目标。
+
+### 发送与执行
+
 launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
 
 ## 原对话按需隔离
