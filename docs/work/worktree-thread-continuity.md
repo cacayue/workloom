@@ -2,6 +2,7 @@
 milestone: Workbench
 feature: foundation
 status: open
+ref: https://github.com/cacayue/workloom/issues/865
 ---
 
 # 同一对话切换工作树并保留上下文
