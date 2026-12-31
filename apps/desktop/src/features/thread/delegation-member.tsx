@@ -306,7 +306,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       </details>
     )}
     {inspecting && <section aria-label={t("memberInspect")} tabIndex={-1} data-member-inspection=""
-      className="absolute inset-0 z-10 space-y-3 overflow-y-auto bg-canvas p-4 text-sm"
+      className="absolute inset-0 z-10 space-y-3 overflow-y-auto [scrollbar-width:none] bg-canvas p-4 text-sm"
       ref={inspectionBody}>
       <details open>
         <summary className="cursor-pointer py-1 font-medium">{t("memberChanges")}</summary>

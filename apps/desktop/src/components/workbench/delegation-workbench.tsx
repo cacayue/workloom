@@ -272,7 +272,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
     </Popover.Trigger>
     <MaterialPortal as={Popover.Portal}>
       <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-30">
-        <Popover.Popup className={popoverSurfaceClass("max-h-[65dvh] w-[280px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl")}>
+        <Popover.Popup className={popoverSurfaceClass("max-h-[65dvh] w-[280px] max-w-[calc(100vw-24px)] overflow-y-auto [scrollbar-width:none] rounded-2xl")}>
           {membersCard}
         </Popover.Popup>
       </Popover.Positioner>
@@ -385,7 +385,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           <SelectedCrewCard compact {...props.selectedCrew} />
         )}
         {props.renderParent((!showingMember || !narrow) && dock, switchTo)}
-        {floating && <aside className="workspace-popup absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
+        {floating && <aside className="workspace-popup absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto [scrollbar-width:none] rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
           {board && board.entry(false)}
           {internalRoster && membersCard}

@@ -112,7 +112,7 @@ export function ReadingOutline({ turns, activeRunId, sideGutter, onSelect, initi
           </div>
         </nav>
       ) : turns.length > 1 && (
-        <div className="mt-2 flex max-h-[min(52vh,440px)] flex-col overflow-y-auto">
+        <div className="mt-2 flex max-h-[min(52vh,440px)] flex-col overflow-y-auto [scrollbar-width:none]">
           {turns.map(turn => (
             <button key={turn.runId} type="button" aria-label={turn.promptSummary}
               aria-current={turn.runId === activeRunId ? "location" : undefined}

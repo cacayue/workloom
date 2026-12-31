@@ -363,7 +363,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     >
       {controls}
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2 [scrollbar-width:none]">
         {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectLabel(filter)}</Button>}
         {modal && activeLifecycleError && activeLifecycleError.action !== "archive" && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></div>}
         {forkError && <p role="alert" className="px-2 py-1 text-xs text-danger">{forkError}</p>}
