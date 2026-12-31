@@ -1,12 +1,12 @@
 import type { PrepareMount } from "../shared/ports/session-mount.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
-import { boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
+import { diagnosticTools, boardTools, orchestrationTools, rootTools } from "./orchestration-tools.ts";
 
 import { instructions, rootInstructions, boardInstructions } from "../shared/orchestration-instructions.ts";
 export { STATIC_ORCHESTRATION_PREFIXES } from "../shared/orchestration-instructions.ts";
 
-function profile(prefix: string, definitions: typeof orchestrationTools | typeof rootTools | typeof boardTools) {
+function profile(prefix: string, definitions: readonly (typeof orchestrationTools[number] | typeof rootTools[number] | typeof boardTools[number] | typeof diagnosticTools[number])[]) {
   return {
     definitions,
     instructions: prefix,
@@ -14,11 +14,16 @@ function profile(prefix: string, definitions: typeof orchestrationTools | typeof
     tools: Object.freeze(definitions.map(tool => tool.name)),
   };
 }
-const profiles = {
-  board: profile(boardInstructions, boardTools),
-  root: profile(rootInstructions, rootTools),
-  parent: profile(instructions, orchestrationTools),
-};
+function createProfiles(capture: boolean) {
+  const extra = capture ? diagnosticTools : [];
+  return {
+    board: profile(boardInstructions, [...boardTools, ...extra]),
+    root: profile(rootInstructions, [...rootTools, ...extra]),
+    parent: profile(instructions, [...orchestrationTools, ...extra]),
+  };
+}
+const profiles = createProfiles(true);
+const defaultProfiles = createProfiles(false);
 export type McpScope = keyof typeof profiles;
 const knownTools = new Set<string>(Object.values(profiles).flatMap(profile => profile.tools));
 const issuers = new WeakMap<ProviderOrchestrationMcpMount, McpSessionRegistry>();
@@ -40,6 +45,9 @@ export interface McpIdentity {
 
 /** Owned by one Host. A credential cannot authorize calls before openSession returns. */
 export class McpSessionRegistry {
+  private readonly activeProfiles: typeof profiles;
+  constructor(capture = false) { this.activeProfiles = capture ? profiles : defaultProfiles; }
+
   private readonly sessions = new Map<string, McpIdentity>();
   private readonly prefixes = new Map<string, string>();
   private readonly mounts = new Map<McpScope, PrepareMount>();
@@ -64,7 +72,7 @@ export class McpSessionRegistry {
     return prepare;
   }
 
-  definitions(scope: McpScope) { return profiles[scope].definitions; }
+  definitions(scope: McpScope) { return this.activeProfiles[scope].definitions; }
 
   resolveTools(mount: ProviderOrchestrationMcpMount) {
     const session = this.lookup(mount.bearerToken);
@@ -73,14 +81,14 @@ export class McpSessionRegistry {
 
   // Unknown names retain the protocol's role-specific error handling.
   excludes(scope: McpScope, name: string) {
-    return knownTools.has(name) && !profiles[scope].tools.some(tool => tool === name);
+    return knownTools.has(name) && !this.activeProfiles[scope].tools.some(tool => tool === name);
   }
 
   lookup(token: string) { return this.sessions.get(token); }
   revoke(token: string) { this.sessions.delete(token); }
 
   issue(threadId: string, instanceId: string, resumeId?: string, scope: keyof typeof profiles = "parent") {
-    const { fingerprint, tools, instructions: prefix } = profiles[scope];
+    const { fingerprint, tools, instructions: prefix } = this.activeProfiles[scope];
     const key = (id: string) => JSON.stringify([threadId, instanceId, id]);
     const bearerToken = randomBytes(32).toString("base64url");
     const identity = { sessionKey: randomUUID(), threadId, scope, instanceId, createdAt: Date.now() };

@@ -587,6 +587,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     parentDecisions: parent?.requestDecisions,
     parentReviews: parent?.requestReviews,
     parentReady: stream.requestsReady,
+    memberReady: stream.syncReady && !!freshDirectory && !stream.delegationError,
     offline: !!stream.error,
     state: parentDenied ? "revoked" : stream.error && (tasks.length || parent?.pendingRequests.length) ? "error" : "ready",
     onDenied: revoke,

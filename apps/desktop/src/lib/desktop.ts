@@ -1,3 +1,8 @@
+import type { SessionDiagnosticStreamPoint } from "@workloom/contracts";
+
+export type DesktopDiagnosticMode = "observe" | "fault" | "finish" | "persist";
+export type DesktopDiagnosticPoint = Extract<SessionDiagnosticStreamPoint, { source: "desktop" }>;
+
 export type WindowState = {
   maximized: boolean;
   tray: boolean;
@@ -30,5 +35,6 @@ export type DesktopBridge = {
   act: (action: WindowAction) => void;
   onState: (listener: (state: WindowState) => void) => () => void;
   onMenu: (listener: (command: DesktopCommand) => void) => () => void;
+  recordDiagnostic?: (point: DesktopDiagnosticPoint, mode: DesktopDiagnosticMode, threadId: string) => void;
 };
 declare global { interface Window { workloomDesktop?: DesktopBridge } }

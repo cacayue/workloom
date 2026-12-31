@@ -28,6 +28,14 @@ const runDetailsTool = {
   outputSchema: runDetailsPageSchema.toJSONSchema(),
 } as const;
 
+export const diagnosticTools = [
+  { name: "diagnostics_status", description: "Check current thread diagnostic coverage, not live service health.", inputSchema: object({}) },
+  { name: "diagnostics_list_incidents", description: "List current thread connection failures. Page by cursor.",
+    inputSchema: object({ cursor: string, limit: { type: "integer" } }) },
+  { name: "diagnostics_inspect_incident", description: "Read one current thread incident by id, up to 50 events per page.",
+    inputSchema: object({ id: string, offset: { type: "integer" } }, ["id"]) },
+] as const;
+
 const sharedBoardTools = [
   { name: "job_start", description: "Run a full-access background command in this thread. preview: http://127.0.0.1:port/path",
     inputSchema: object({ name: string, command: string, args: { type: "array", items: string }, requestKey: string, preview: string }, ["name", "command", "args", "requestKey"]) },
@@ -122,7 +130,7 @@ function check(schema: unknown) {
 }
 
 export function assertOrchestrationToolSchemas() {
-  for (const tool of [...orchestrationTools, ...rootTools, ...boardTools]) {
+  for (const tool of [...orchestrationTools, ...rootTools, ...boardTools, ...diagnosticTools]) {
     if (tool.inputSchema.type !== "object") throw new Error("Invalid MCP input schema: " + tool.name);
     check(tool.inputSchema);
   }

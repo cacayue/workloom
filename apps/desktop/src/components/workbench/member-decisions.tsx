@@ -62,6 +62,7 @@ export interface DecisionProps extends Omit<DelegationWorkbenchProps, "renderPar
   background?: { enabled: boolean; running: boolean };
   workingBoard?: React.ComponentProps<typeof WorkingBoardWorkbench>["board"];
   parentReady?: boolean;
+  memberReady?: boolean;
   parentId: string;
   parentRequests: readonly PendingRequest[];
   parentReviews?: ThreadSnapshotWithHistory["requestReviews"];
@@ -111,7 +112,7 @@ function Workspace(props: WorkspaceProps) {
   }, [isOffline]);
 
   if (props.state === "draft") return <WorkingBoardWorkbench {...props.draft} />;
-  const { workingBoard, background, parentReady = true, parentId, parentRequests, parentDecisions, parentReviews,
+  const { workingBoard, background, parentReady = true, memberReady = true, parentId, parentRequests, parentDecisions, parentReviews,
     tasks, respond, state: _state, offline: _offline, retry, onDenied, readCurrent, renderParent, ...shell } = props;
   const ordered = tasks.filter(task => task.parentThreadId === parentId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -175,7 +176,7 @@ function Workspace(props: WorkspaceProps) {
   if ([...answers.keys()].some(key => !keepAnswer(key))) save(new Map([...answers].filter(([key]) => keepAnswer(key))));
   if ([...receipts.values()].some(item => !permitted(item.entry))) update(new Map([...receipts].filter(([, item]) => permitted(item.entry))));
 
-  const writable = (entry: Entry) => !!respond && !isOffline && (!!entry.task || parentReady) && !!entry.request.attemptId;
+  const writable = (entry: Entry) => !!respond && !isOffline && (entry.task ? memberReady : parentReady) && !!entry.request.attemptId;
   const pending = live.filter(entry => {
     const key = version(entry);
     if (durableFor(entry) || receipts.has(key)) return false;
@@ -244,7 +245,7 @@ function Workspace(props: WorkspaceProps) {
 
   function reopen(entry: Entry) {
     const key = version(entry);
-    if (!versions.has(key) || receipts.get(key)?.outcome !== "pending" || isOffline || durableFor(entry)) return;
+    if (!versions.has(key) || receipts.get(key)?.outcome !== "pending" || !writable(entry) || durableFor(entry)) return;
     update(previous => {
       const next = new Map(previous);
       next.delete(key);
@@ -336,7 +337,7 @@ function Workspace(props: WorkspaceProps) {
                       type="button"
                       size="xs"
                       variant="outline"
-                      disabled={isOffline || !respond}
+                      disabled={isOffline || !respond || (outcome === "pending" && !writable(entry))}
                       onClick={() => outcome === "pending" ? reopen(entry) : void check(entry)}
                     >
                       {t(outcome === "pending" ? "decisionReopen" : "decisionRecheck")}

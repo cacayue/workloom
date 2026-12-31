@@ -1,7 +1,7 @@
 import { requestDockHeight } from "@/features/thread/request-dock-height";
 import { RUNTIME_ERROR_CODES } from "@workloom/contracts";
 import { CheckCircle2, LoaderCircle, MessageSquare, Square, WifiOff, XCircle } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useRef, useState } from "react";
 import type {
   PendingRequest,
   ProviderUserInputQuestion,
@@ -140,6 +140,8 @@ export function RuntimeRequestCard({
             const result = await threads.respondRequest(threadId, request.id, body);
             if (result.status === "resolved" && result.decision) {
               onResolved?.(result.decision);
+            } else {
+              setUnconfirmed(true);
             }
             refresh(true);
           } catch (cause) {
@@ -187,6 +189,7 @@ export function RuntimeRequestView({
 }) {
   const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
+  const submittingRef = useRef(false);
   const attemptId = request.attemptId;
   const [error, setError] = useState<ThreadFailure>();
   const rejected = error?.code === RUNTIME_ERROR_CODES.RequestExpired || error?.code === RUNTIME_ERROR_CODES.RequestNotFound;
@@ -211,7 +214,8 @@ export function RuntimeRequestView({
     return [q.id, q.multiSelect ? values.filter(value => value.trim()) : values[0] ?? ""];
   })) as Record<string, string | string[]>;
   async function submit(body: RuntimeRequestAnswer) {
-    if (blocked) return;
+    if (blocked || submittingRef.current) return;
+    submittingRef.current = true;
     setBusy(true);
     setError(undefined);
     try {
@@ -219,6 +223,7 @@ export function RuntimeRequestView({
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   }

@@ -99,10 +99,22 @@ const psArgsSchema = z.strictObject({
   includeTerminal: z.boolean().exactOptional(),
 });
 
+const diagnosticQuery = z.discriminatedUnion("name", [
+  z.strictObject({ name: z.literal("diagnostics_status"), args: z.strictObject({}) }),
+  z.strictObject({ name: z.literal("diagnostics_list_incidents"), args: z.strictObject({
+    cursor: z.uuid().optional(), limit: z.int().min(1).max(50).default(20),
+  }) }),
+  z.strictObject({ name: z.literal("diagnostics_inspect_incident"), args: z.strictObject({
+    id: z.uuid(), offset: z.int().nonnegative().default(0),
+  }) }),
+]);
+export type DiagnosticQuery = z.infer<typeof diagnosticQuery>;
+
 type Dependencies = {
   jobs?: BackgroundJobs;
   previews?: JobPreviews;
   runDetails?: ReadAsAgent;
+  diagnostics?: (session: Parameters<ReadAsAgent>[0], query: DiagnosticQuery) => Promise<unknown>;
   board: WorkingBoardStore;
   now: () => string;
   sessions: McpSessionRegistry;
@@ -183,6 +195,21 @@ export function createOrchestrationHandler(deps: Dependencies) {
         if (error instanceof z.ZodError) reject("invalid_arguments");
         if (error instanceof RuntimeError && error.code === "Run:NotFound") reject("not_found");
         throw new ToolError("job_failed", "Check the directory, task state and request key.");
+      }
+    }
+    if (name.startsWith("diagnostics_")) {
+      if (!deps.diagnostics || !providerSessionId) reject("caller_not_authorized");
+      const query = diagnosticQuery.parse({ name, args });
+      try {
+        return await deps.diagnostics({
+          sessionKey: session.sessionKey, scope: session.scope, threadId: parentThreadId, instanceId, providerSessionId,
+          assertLive() {
+            if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          },
+        }, query);
+      } catch (cause) {
+        if (cause instanceof BoardError) reject("caller_not_authorized");
+        throw cause;
       }
     }
     if (name === "agent_query_run_details") {

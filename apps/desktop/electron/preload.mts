@@ -14,6 +14,9 @@ if (process.isMainFrame && location.origin === "workloom://app" && location.path
     revealFile: (id, path) => ipcRenderer.invoke("desktop:reveal", id, path),
     openExternal: url => ipcRenderer.invoke("desktop:open-external", url),
     act: action => ipcRenderer.send("desktop:act", action),
+    ...(process.argv.includes("--session-diagnostics") && { recordDiagnostic: (point, mode, threadId) => {
+      try { ipcRenderer.send("desktop:diagnostic", { point, mode, threadId }); } catch { /* best effort */ }
+    } }),
     onMenu: listener => subscribe<DesktopCommand>("desktop:menu", listener),
     onState: listener => {
       const unsubscribe = subscribe<WindowState>("desktop:state", listener);

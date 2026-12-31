@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "doctor": "node scripts/doctor.mts",
     "test": "vitest run",
     "dev": "node --watch src/main.ts",
     "start": "node dist/main.js",

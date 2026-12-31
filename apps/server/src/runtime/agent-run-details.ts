@@ -1,13 +1,12 @@
-import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
 import type { ReadAsAgent, RunDetailsReader } from "../shared/ports/run-details.ts";
 import type { RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { BoardError } from "../shared/ports/working-board.ts";
 
-export function bindAgentRunDetails(
+export function bindAgentRead<Query, Result>(
   authorizeAgent: RuntimeStores["authorizeAgent"],
   rootCollaborationEnabled: RuntimeStores["delegations"]["rootCollaborationEnabled"],
-  read: (reader: RunDetailsReader, query: RunDetailsQuery) => Promise<RunDetailsPage>,
-): ReadAsAgent {
+  read: (reader: RunDetailsReader, query: Query) => Promise<Result>,
+): (session: Parameters<ReadAsAgent>[0], query: Query) => Promise<Result> {
   return async (session, query) => {
     const { threadId, instanceId, providerSessionId } = session;
     const authorize = () => {
