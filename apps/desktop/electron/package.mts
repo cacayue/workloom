@@ -46,7 +46,8 @@ cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
 await build({
   entryPoints: {
     main: join(server, "main.js"),
-    ...(info.stage !== "stable" && { "run-details": join(server, "../scripts/run-details-deb.mts") }),
+    "diagnostic-recorder": join(server, "diagnostics/recorder.js"),
+    ...(info.stage !== "stable" && { "run-details": join(server, "../scripts/run-details-deb.mts"), doctor: join(server, "../scripts/doctor.mts") }),
   },
   outdir: join(host, "bin"),
   bundle: true, platform: "node", format: "esm", target: "node24", minifyWhitespace: true,
@@ -96,11 +97,11 @@ async function packageDesktop() {
           writeFileSync(join(appOutDir, "AppRun"), launcher.replaceAll("@DEB_PACKAGE@", debName), { mode: 0o755 });
         }
         if (info.stage !== "stable") {
-          writeFileSync(join(appOutDir, "workloom-run-details"), `#!/bin/sh
+          for (const client of ["run-details", "doctor"]) writeFileSync(join(appOutDir, `workloom-${client}`), `#!/bin/sh
 set -eu
 appdir=$(dirname "$(readlink -f -- "$0")")
 export ELECTRON_RUN_AS_NODE=1
-exec "$appdir/workloom" "$appdir/resources/host/bin/run-details.js" "$@"
+exec "$appdir/workloom" "$appdir/resources/host/bin/${client}.js" "$@"
 `, { mode: 0o755 });
         }
         secureDistribution(appOutDir);

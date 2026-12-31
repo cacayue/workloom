@@ -1,8 +1,10 @@
 import { app, BrowserWindow, dialog, protocol, session } from "electron";
-import { mkdirSync, realpathSync, lstatSync } from "node:fs";
+import { sessionDiagnosticIdSchema, type SessionDiagnosticBuild } from "@workloom/contracts";
+import { mkdirSync, readFileSync, realpathSync, lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WindowAction, WindowState } from "../src/lib/desktop.ts";
+import { pathToFileURL } from "node:url";
+import type { DesktopDiagnosticMode, DesktopDiagnosticPoint, WindowAction, WindowState } from "../src/lib/desktop.ts";
 import { installBridge } from "./bridge.mts";
 import { windowPlacement } from "./geometry.mts";
 import { manageHost } from "./host.mts";
@@ -11,6 +13,7 @@ import { origin, serve, trustedPage } from "./protocol.mts";
 import { observeTasks } from "./tasks.mts";
 
 const home = resolve(process.env.WORKLOOM_HOME ?? join(homedir(), app.isPackaged ? ".workloom" : ".workloom-dev"));
+const stateDir = resolve(process.env.WORKLOOM_STATE_DIR ?? join(home, "state"));
 const measure = app.isPackaged && app.getVersion() === "1.10.0-a2.2" && process.argv.includes("--a2-measurements");
 if (measure) {
   if (home !== join(homedir(), ".workloom-a2-455") || process.env.WORKLOOM_STATE_DIR !== undefined || process.env.WORKLOOM_SETTINGS_PATH !== undefined)
@@ -32,12 +35,58 @@ protocol.registerSchemesAsPrivileged([{
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
 }]);
 
+type DiagnosticRecorder = {
+  record: (point: DesktopDiagnosticPoint, mode?: DesktopDiagnosticMode) => void;
+  stop: () => Promise<void>;
+};
+
+const diagnosticsEnabled = process.env.WORKLOOM_SESSION_DIAGNOSTICS !== "0";
+
+function resolveDiagnosticBuild(hostDirectory: string): SessionDiagnosticBuild {
+  if (!app.isPackaged) return { kind: "development" };
+  try {
+    const raw = readFileSync(join(hostDirectory, "build-id"), "utf8").trim();
+    const parsed = sessionDiagnosticIdSchema.safeParse(raw);
+    return parsed.success ? { kind: "release", id: parsed.data } : { kind: "unknown" };
+  } catch {
+    return { kind: "unknown" };
+  }
+}
+
+function loadDiagnosticRecorder(hostDirectory: string): Promise<DiagnosticRecorder | undefined> {
+  if (!diagnosticsEnabled) return Promise.resolve(undefined);
+  const entry = pathToFileURL(join(hostDirectory, "bin", "diagnostic-recorder.js")).href;
+  return import(entry).then(module => {
+    const factory = (module as {
+      createSessionDiagnosticRecorder?: (options: {
+        stateDir: string;
+        source: "desktop";
+        build: SessionDiagnosticBuild;
+      }) => DiagnosticRecorder;
+    }).createSessionDiagnosticRecorder;
+    if (typeof factory !== "function") return undefined;
+    return factory({ stateDir, source: "desktop", build: resolveDiagnosticBuild(hostDirectory) });
+  }).catch(() => undefined);
+}
+
 function start() {
+  const hostDirectory = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "host");
+  let diagnostics: DiagnosticRecorder | undefined;
+  let stopping = false;
+  const diagnosticsReady = loadDiagnosticRecorder(hostDirectory).then(recorder => {
+    if (!recorder) return undefined;
+    if (stopping) {
+      void recorder.stop().catch(() => {});
+      return undefined;
+    }
+    diagnostics = recorder;
+    return recorder;
+  });
   const icon = join(app.getAppPath(), "workloom.png");
   const placement = windowPlacement(profile);
   const window = new BrowserWindow({
     ...placement.size, show: false, frame: false, autoHideMenuBar: true, icon, title: "Workloom",
-    webPreferences: { additionalArguments: measure ? ["--a2-measurements"] : [], sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(app.getAppPath(), "preload.cjs") },
+    webPreferences: { additionalArguments: [...(measure ? ["--a2-measurements"] : []), ...(diagnosticsEnabled ? ["--session-diagnostics"] : [])], sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(app.getAppPath(), "preload.cjs") },
   });
   placement.track(window);
   session.defaultSession.setPermissionRequestHandler((contents, permission, respond, details) =>
@@ -53,7 +102,6 @@ function start() {
   app.on("second-instance", restore);
   app.on("activate", restore);
   let zh = app.getLocale().startsWith("zh");
-  let stopping = false;
   let released = false;
   let ready = false;
   let connectedOnce = false;
@@ -82,13 +130,20 @@ function start() {
       setTimeout(() => { if (!signal.aborted) watch(); }, 2500);
     });
   }
+  // Host replacement reloads the renderer. Keep only outstanding stream identities
+  // in this window; never forward the routing key to the diagnostic writer.
+  const interrupted = new Map<string, { streamId: string; until: number }>();
+  let resuming = new Map<string, { streamId: string; until: number }>();
   const host = manageHost({
-    home, measure, directory: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "host"),
+    home, measure, directory: hostDirectory,
     connected() {
       if (window.isDestroyed()) return;
       watch();
       // A replacement Host needs a fresh renderer view; first connection preserves the local draft and focus.
-      if (connectedOnce && window.webContents.getURL()) window.reload();
+      if (connectedOnce && window.webContents.getURL()) {
+        resuming = new Map(interrupted);
+        window.reload();
+      }
       connectedOnce = true;
     },
     disconnected() {
@@ -119,7 +174,8 @@ function start() {
     if (stopping) return;
     stopping = true;
     menus.dispose();
-    void host.stop().finally(() => { released = true; app.quit(); });
+    const stopDiagnostics = diagnosticsReady.then(recorder => (recorder ?? diagnostics)?.stop());
+    void Promise.allSettled([host.stop(), stopDiagnostics]).finally(() => { released = true; app.quit(); });
   }
   function requestQuit() {
     if (stopping) return;
@@ -143,7 +199,22 @@ function start() {
     ready = true;
     if (zh !== chinese) { zh = chinese; menus.language(zh); }
     sync({});
-  });
+  }, diagnosticsEnabled ? (point, mode, threadId) => {
+    if (!diagnostics) return;
+    const now = performance.now();
+    for (const [id, entry] of interrupted) {
+      if (entry.until <= now) { interrupted.delete(id); resuming.delete(id); }
+    }
+    const prior = resuming.get(threadId);
+    const streamId = prior?.streamId ?? point.streamId;
+    if (mode === "fault") interrupted.set(threadId, { streamId, until: now + 60_000 });
+    const recovered = point.kind === "desktop_recovery" && point.phase === "operable";
+    if (recovered || (point.kind === "desktop_close" && point.reason !== "reconnect")) {
+      interrupted.delete(threadId);
+      resuming.delete(threadId);
+    }
+    diagnostics.record({ ...point, streamId }, prior && recovered ? "finish" : mode);
+  } : undefined);
   menus.discover(tray => sync({ tray }));
   window.webContents.on("did-start-navigation", (_event, _url, inPlace, main) => {
     if (main && !inPlace) ready = false;

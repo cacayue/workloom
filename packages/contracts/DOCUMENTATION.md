@@ -29,3 +29,5 @@ recheck_when: src/index.ts、src/provider/providers-contract.ts、src/runtime/de
 ## 不能破坏的约束
 
 保持浏览器可用。不要引入 Node 或 Effect。不要在解码时补默认值或改写报文；可选键与显式 null 分开定义，见 [ADR 0009](../../docs/decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)。
+
+- [会话诊断事件](src/shared/session-diagnostics.ts)与旧性能测量协议独立；版本、连接键与严格解码同时供浏览器、Node 记录器和 CLI 使用。参见[采集与读回](../../apps/server/src/diagnostics/DOCUMENTATION.md)。

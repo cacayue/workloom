@@ -27,18 +27,20 @@ import { makeProviderRegistryLayer } from "./providers/provider-registry.ts";
 import { resolveScratchDirectory } from "./runtime/scratch-directory.ts";
 import { makeRuntimeHostLayer, RuntimeHost } from "./runtime/runtime-host.ts";
 import { RuntimeStores } from "./shared/ports/runtime-stores.ts";
-import { bindAgentRunDetails } from "./runtime/agent-run-details.ts";
-import type { QueryRunDetails } from "./shared/ports/run-details.ts";
+import { queryDiagnostics } from "./diagnostics/query.ts";
+import type { DiagnosticQuery } from "./mcp/orchestration-handlers.ts";
+import { bindAgentRead } from "./runtime/agent-run-details.ts";
+import type { ReadAsAgent, QueryRunDetails } from "./shared/ports/run-details.ts";
 import { SettingsService, makeSettingsLayer } from "./settings/settings-service.ts";
 import { createHttpTransportServer } from "./transport/http/http-server.ts";
 
 function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined,
-  queryRunDetails: QueryRunDetails, mcp: ReturnType<typeof createMcpServer>, measurement?: HostMeasurement) {
+  queryRunDetails: QueryRunDetails, mcp: ReturnType<typeof createMcpServer>, measurement?: HostMeasurement, diagnosticsStateDir?: string) {
   return Effect.gen(function* () {
     const db = yield* HostStateDb;
     const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
     return yield* createHttpTransportServer({
-      queryRunDetails, mcp, measurement, drivers, bus, reads: createThreadReadStore(db),
+      queryRunDetails, mcp, measurement, diagnosticsStateDir, drivers, bus, reads: createThreadReadStore(db),
       port, session, host: "127.0.0.1", threadCursor: createThreadCursor(db),
     });
   });
@@ -71,7 +73,8 @@ export const createHostProgram = (
       const settings = service.snapshot();
       const providerHost = createProviderHost(service.snapshot, service.changes.pipe(Stream.map(state => state.settings)), paths);
       const providerDrivers = new ProviderDriverRegistry(providerHost);
-      const sessions = new McpSessionRegistry();
+      const diagnosticsStateDir = process.env.WORKLOOM_SESSION_DIAGNOSTICS !== "0" ? paths.stateDir : undefined;
+      const sessions = new McpSessionRegistry(diagnosticsStateDir !== undefined);
       const registered: readonly ProviderDriver<unknown>[] = drivers === undefined
         ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>, piDriver(spawner, mount => sessions.resolveTools(mount)), antigravityDriver(spawner)]
         : Array.isArray(drivers) ? drivers : [drivers];
@@ -106,14 +109,25 @@ export const createHostProgram = (
       const { authorizeAgent, delegations, board } = yield* RuntimeStores.pipe(Effect.provide(context));
       const queryRunDetails: QueryRunDetails = ({ by, id }, cursor, limit) =>
         queryFacts({ kind: "local" }, { by, id, ...(cursor !== undefined && { cursor }), ...(limit !== undefined && { limit }) });
-      const readAsAgent = bindAgentRunDetails(authorizeAgent, delegations.rootCollaborationEnabled,
+      const readAsAgent: ReadAsAgent = bindAgentRead(authorizeAgent, delegations.rootCollaborationEnabled,
         (reader, query) => queryFacts({ kind: "agent", reader }, query));
+      let lookup: ((id: string) => { streamId: string; connectionId: string | undefined }[]) | undefined;
+      const diagnostics = bindAgentRead(authorizeAgent, delegations.rootCollaborationEnabled,
+        async (reader, query: DiagnosticQuery) => {
+          await host.threadRead.authorizeLocalRead(reader.threadId);
+          const result = await queryDiagnostics(paths.stateDir, lookup?.(reader.threadId), query);
+          await host.threadRead.authorizeLocalRead(reader.threadId);
+          return result;
+        });
       const handler = createOrchestrationHandler({
+        diagnostics,
         sessions, board, jobs: host.jobs, previews: host.jobPreviews, store: delegations, facade: host.orchestration.facade, presets: host.presets,
         now: () => new Date().toISOString(), runDetails: readAsAgent,
       });
       const mcp = createMcpServer(sessions, handler);
-      const transport = yield* makeHttpTransport(providerDrivers, port, session, queryRunDetails, mcp, measurement).pipe(Effect.provide(context));
+      const transport = yield* makeHttpTransport(providerDrivers, port, session, queryRunDetails, mcp, measurement, diagnosticsStateDir)
+        .pipe(Effect.provide(context));
+      lookup = transport.diagnosticAssociationsForThread;
       sessions.endpointUrl = transport.url + MCP_PATH;
       yield* Deferred.succeed(mountSelector, role => sessions.mountFor(role));
       ready?.();

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { receiveFrame, liveReceived, replayReceived, snapshotReceived } from "@/api/send-measurement";
+import { appendConnectionId, classifyDecodeFailure, classifySnapshotStatus, createStreamDiagnostic, newDiagnosticId } from "@/api/session-diagnostics";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadStreamEvent } from "@workloom/contracts";
 import { ThreadAccessRecheckError, checkedHistory, onHistoryDenied, threads } from "./api";
@@ -64,7 +65,13 @@ export function useThreadStream(id: string | undefined, active: boolean) {
   const client = useQueryClient();
   const cachedView = useThreadView(id);
   const [retrySession, setRetrySession] = useState(0);
-  const [liveThread, setLiveThread] = useState<string>();
+  const [streamReady, setStreamReady] = useState<{
+    scope: string;
+    session: number;
+    generation: number;
+    live: boolean;
+    syncReady: boolean;
+  } | null>(null);
   const streamScope = active && id ? id : null;
   const permitted = hasThreadGrant(id, cachedView?.snapshot);
   const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1, permitted }));
@@ -92,8 +99,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const signal = controller.signal;
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
+    const diag = createStreamDiagnostic(id);
     const session: {
       generation: number;
+      connectionId?: string | undefined;
+      retryTrigger?: "stream_error" | "resync" | "snapshot_error" | "manual";
+      closedReason?: "switch" | "access_revoked";
       source?: EventSource;
       boardRequest?: AbortController;
       timer?: ReturnType<typeof setTimeout>;
@@ -179,14 +190,22 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     async function read(admission?: Promise<ThreadSnapshotWithHistory>) {
       if (signal.aborted) return;
       clearTimeout(session.timer);
+      if (session.retryTrigger) {
+        diag.recovery(session.connectionId, "retry", { trigger: session.retryTrigger });
+        delete session.retryTrigger;
+      }
       // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
       if (!current()?.settling) clearBoard();
       const request = ++session.generation;
-      session.source?.close(); delete session.source;
-      setLiveThread(undefined);
+      if (session.source) {
+        diag.close(session.connectionId, "reconnect");
+        session.source.close(); delete session.source;
+      }
+      setStreamReady(null);
       try {
         const value = await (admission ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
+        diag.recovery(session.connectionId, "snapshot_returned", { throughSeq: value.throughSeq });
         const previous = current();
         if (!acceptsDetail(id!, previous, value.thread.id, value.throughSeq, "snapshot")) {
           throw new Error("Unexpected or outdated thread snapshot");
@@ -227,6 +246,19 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         connect();
       } catch (cause) {
         if (!signal.aborted && request === session.generation) {
+          if (isThreadRevoked(cause)) {
+            if (!session.closedReason) {
+              session.closedReason = "access_revoked";
+              diag.close(session.connectionId, "access_revoked");
+            }
+          } else {
+            diag.failure(session.connectionId, {
+              reason: "snapshot_error",
+              stage: "snapshot",
+              status: classifySnapshotStatus(cause),
+            });
+            session.retryTrigger = "snapshot_error";
+          }
           clearBoard();
           setError({ cause });
           if (isThreadRevoked(cause)) clearView(id, client);
@@ -253,19 +285,36 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     function connect() {
       const cached = current();
       if (!cached || signal.aborted) return;
-      const stream = new EventSource(`${THREAD_STREAM_PATH.replace(":threadId", encodeURIComponent(id!))}?afterSeq=${cached.snapshot.throughSeq}`);
+      const connectionId = newDiagnosticId();
+      session.connectionId = connectionId;
+      const url = appendConnectionId(
+        `${THREAD_STREAM_PATH.replace(":threadId", encodeURIComponent(id!))}?afterSeq=${cached.snapshot.throughSeq}`,
+        connectionId,
+      );
+      const stream = new EventSource(url);
+      const streamGeneration = session.generation;
       session.source = stream;
+      diag.open(connectionId, cached.snapshot.throughSeq);
       stream.onerror = () => {
         if (signal.aborted || session.source !== stream) return;
+        diag.failure(connectionId, { reason: "stream_error" });
+        session.retryTrigger = "stream_error";
         invalidateThreadOutcomes(id);
         clearBoard();
         stream.close(); delete session.source;
-        setLiveThread(undefined);
+        setStreamReady(null);
         setError({ cause: new ThreadStreamDisconnected("Thread stream disconnected") });
         // EventSource hides 403/404. Recheck access on the local snapshot before reconnecting.
         retry(read);
       };
       let ready = false;
+      let liveObserved = false;
+      let operableReported = false;
+      const reportOperable = (throughSeq?: number) => {
+        if (operableReported || !ready || !liveObserved) return;
+        operableReported = true;
+        diag.recovery(connectionId, "operable", { throughSeq });
+      };
       let buffered: ThreadLiveSnapshot | null = null;
       let missedTerminal: { runId: string; attemptId: string } | undefined;
       const receive = (frame: MessageEvent<string>) => {
@@ -273,7 +322,11 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (signal.aborted || session.source !== stream || !previous) return;
         let event;
         try { event = decodeSseFrame(threadStreamEventSchema, frame.data); }
-        catch (cause) { setError({ cause }); void read(); return; }
+        catch (cause) {
+          diag.failure(connectionId, { reason: "decode_error", ...classifyDecodeFailure(cause) });
+          session.retryTrigger = "resync";
+          setError({ cause }); void read(); return;
+        }
         if ("threadId" in event && event.threadId !== id || event.type === "live.snapshot" && event.snapshot && event.snapshot.threadId !== id) return;
         receiveFrame(event);
         const activeRunId = previous.snapshot.thread.activeRun?.runId;
@@ -290,16 +343,35 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         }
         if (event.type === "live.snapshot" && event.snapshot === null) buffered = null;
         if (activeRunId && incomingRunId && activeRunId !== incomingRunId) return;
-        if (event.type === "sync.resync_required") { void read(); return; }
+        if (event.type === "sync.resync_required") {
+          diag.failure(connectionId, { reason: "resync_required" });
+          session.retryTrigger = "resync";
+          void read();
+          return;
+        }
         if (event.type === "sync.ready") {
           ready = true; setError(null);
+          diag.recovery(connectionId, "sync_ready", { throughSeq: event.throughSeq });
           refreshBoard();
-          if (missedTerminal) { putView({ ...previous, settling: missedTerminal }); void read(); }
+          if (missedTerminal) { putView({ ...previous, settling: missedTerminal }); void read(); return; }
+          setStreamReady(prev => ({
+            scope: id!,
+            session: activeSession,
+            generation: streamGeneration,
+            live: prev && prev.scope === id && prev.session === activeSession && prev.generation === streamGeneration ? prev.live : false,
+            syncReady: true,
+          }));
+          reportOperable(event.throughSeq);
           return;
         }
         if (event.type === "sync.event") {
           if (!acceptsDetail(id!, previous, event.entry.threadId, event.entry.seq, "delta")) return;
-          if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
+          if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) {
+            diag.failure(connectionId, { reason: "sequence_gap" });
+            session.retryTrigger = "resync";
+            void read();
+            return;
+          }
           const change = event.entry.change;
           if (change.kind === "historyChanged") {
             void client.invalidateQueries({ queryKey: ["transcript-page", id] });
@@ -333,6 +405,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           }
           const snapshot = reduceChange(previous.snapshot, event.entry);
           if (snapshot !== previous.snapshot) {
+            diag.watermark(connectionId, event.entry.seq, snapshot.throughSeq);
             const delegationSeq = isDelegationRelevantChange(previous.snapshot, snapshot, change)
               ? (previous.delegationSeq ?? 0) + 1
               : previous.delegationSeq ?? 0;
@@ -343,7 +416,16 @@ export function useThreadStream(id: string | undefined, active: boolean) {
             putView({ ...previous, delegationSeq, snapshot, ...(restored && { live: restored, notices: restored.notices ?? previous.notices ?? [] }) });
             if (restored) {
               buffered = null;
-              setLiveThread(id);
+              liveObserved = true;
+              diag.recovery(connectionId, "requests_checked", { throughSeq: snapshot.throughSeq });
+              setStreamReady(prev => ({
+                scope: id!,
+                session: activeSession,
+                generation: streamGeneration,
+                live: true,
+                syncReady: prev && prev.scope === id && prev.session === activeSession && prev.generation === streamGeneration ? prev.syncReady : false,
+              }));
+              reportOperable(snapshot.throughSeq);
             }
             if (ready && change.kind === "threadUpdated") {
               const archivedChanged = previous.snapshot.thread.archivedAt !== snapshot.thread.archivedAt;
@@ -386,7 +468,23 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           if (event.snapshot === null && previous.live === null) return;
           if (event.snapshot) liveReceived(previous.snapshot, event.snapshot);
           putView({ ...previous, live: event.snapshot, ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
-          setLiveThread(event.snapshot ? id : undefined);
+          liveObserved = true;
+          diag.recovery(connectionId, "requests_checked", { throughSeq: previous.snapshot.throughSeq });
+          setStreamReady(prev => {
+            if (event.snapshot) {
+              return {
+                scope: id!,
+                session: activeSession,
+                generation: streamGeneration,
+                live: true,
+                syncReady: prev && prev.scope === id && prev.session === activeSession && prev.generation === streamGeneration ? prev.syncReady : false,
+              };
+            }
+            return prev && prev.scope === id && prev.session === activeSession && prev.generation === streamGeneration
+              ? { ...prev, live: false }
+              : null;
+          });
+          reportOperable(previous.snapshot.throughSeq);
         } else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
         else if (event.type !== "live.heartbeat") {
           const live = reduceLive(previous.live ?? null, event);
@@ -396,7 +494,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       };
       for (const schema of threadStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
-    refreshRef.current = (threadId, force) => { if (id === threadId && (force || current()?.settling || !current())) void read(); };
+    refreshRef.current = (threadId, force) => {
+      if (id === threadId && (force || current()?.settling || !current())) {
+        if (force) session.retryTrigger = "manual";
+        void read();
+      }
+    };
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read(initial?.result);
     else if (initial?.authorized === cached.snapshot) {
@@ -423,10 +526,16 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       retryDelegations.current = () => {};
       session.boardRequest?.abort();
       controller.abort();
-      session.source?.close();
-      delete session.source;
+      if (session.source) {
+        session.source.close();
+        delete session.source;
+        if (!session.closedReason) {
+          session.closedReason = "switch";
+          diag.close(session.connectionId, "switch");
+        }
+      }
       clearTimeout(session.timer);
-      setLiveThread(undefined);
+      setStreamReady(null);
     };
     const unsubscribe = onViewCleared(id, () => {
       close();
@@ -438,6 +547,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     });
     const stopDenied = onHistoryDenied((threadId, cause) => {
       if (threadId === id) {
+        if (!session.closedReason) {
+          session.closedReason = "access_revoked";
+          diag.close(session.connectionId, "access_revoked");
+        }
         setSessionState(prev => prev.session !== activeSession ? prev : { ...prev, permitted: false });
         setError({ cause });
         if (!signal.aborted) clearView(id, client);
@@ -445,13 +558,16 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     });
     return () => { stopDenied(); unsubscribe(); close(); };
   }, [id, active, activeSession, client, retrySession]);
+  const syncReady = Boolean(active && !error && streamScope && streamReady?.scope === streamScope &&
+    streamReady.session === activeSession && streamReady.syncReady);
   return {
     board: active && board?.session === activeSession ? board.value : "loading" as const,
     retryBoard: useCallback(() => retryBoard.current(), []),
     delegationError: active && view && delegationFailure?.session === activeSession ? delegationFailure.cause : undefined,
     retryDelegations: useCallback(() => retryDelegations.current(), []),
     snapshot: view?.snapshot, seeded: !!view?.seeded, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
-    requestsReady: active && !!view?.live && liveThread === id && !error,
+    syncReady,
+    requestsReady: syncReady && !!view?.live && !!streamReady?.live,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
   };
 }

@@ -1,3 +1,5 @@
+import { createSessionDiagnosticRecorder } from "../../diagnostics/recorder.ts";
+import { createHostStreamDiagnostics } from "../../diagnostics/host-stream.ts";
 import { observe } from "../../shared/measurement-context.ts";
 import type { TransportMeasurement } from "../../shared/measurement.ts";
 import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
@@ -5,7 +7,7 @@ import type { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
-import { desktopMeasurementBatch, THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
+import { desktopMeasurementBatch, sessionDiagnosticIdSchema, THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
@@ -36,6 +38,7 @@ interface TransportOptions {
   queryRunDetails: QueryRunDetails;
   mcp: ReturnType<typeof createMcpServer>;
   measurement?: TransportMeasurement | undefined;
+  diagnosticsStateDir?: string | undefined;
   drivers: ProviderDriverRegistry;
   bus: ThreadEventBus;
   reads: Pick<ThreadReadStore, "changes" | "list" | "records">;
@@ -45,7 +48,7 @@ interface TransportOptions {
   session: string | undefined;
 }
 
-export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
+export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, diagnosticsStateDir, drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
@@ -64,13 +67,24 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
   const launch = process.env.WORKLOOM_DEV_LAUNCH;
   const stopPreviews = host.subscribeReadInvalidations(ids => previews.invalidate(ids));
   yield* Effect.addFinalizer(() => Effect.sync(stopPreviews));
-  const streams = new Set<ServerResponse>();
+  const diagnosticBuild = sessionDiagnosticIdSchema.safeParse(buildId);
+  const recorder = diagnosticsStateDir === undefined ? undefined : yield* Effect.acquireRelease(
+    Effect.sync(() => createSessionDiagnosticRecorder({
+      stateDir: diagnosticsStateDir, source: "host",
+      build: import.meta.filename.endsWith(".ts") ? { kind: "development" } :
+        diagnosticBuild.success ? { kind: "release", id: diagnosticBuild.data } : { kind: "unknown" },
+    })),
+    recorder => Effect.promise(recorder.stop),
+  );
+  const diagnostics = recorder && createHostStreamDiagnostics(recorder);
+  const streams = new Map<ServerResponse, () => void>();
   let closing: Promise<void> | undefined;
   const server = yield* Effect.acquireRelease(
     Effect.tryPromise(() => new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
       const handle = (req: IncomingMessage, res: ServerResponse, connected?: () => void, excludeQuery?: () => void) => {
         const controller = new AbortController();
         res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+        let onStreamFailure: (() => void) | undefined;
         void (async () => {
           try {
             guardLoopbackHost(req);
@@ -122,25 +136,45 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             const index = req.method === "GET" && req.url?.split("?")[0] === THREAD_INDEX_STREAM_PATH;
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
-              const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);
+              const query = new URL(req.url!, "http://localhost").searchParams;
+              const cursor = integerQuery(query.get("afterSeq") ?? undefined, 0);
               if (id) await host.threadRead.authorizeLocalRead(id);
               const cursorForThread = id ? threadCursor(id) : undefined;
               if (id && cursorForThread === undefined) throw new RuntimeError("Thread:NotFound");
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
+              let queued = 0;
+              const telemetry = id ? diagnostics?.open(id, query, cursor, cursorForThread!, res) : undefined;
+              if (telemetry) {
+                res.once("close", () => telemetry.close("peer_closed", queued));
+                res.on("error", () => telemetry.close("write_failed", queued, undefined, "response_error"));
+                onStreamFailure = () => telemetry.close("delivery_failed", queued);
+              }
               const write = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
                 if (res.destroyed || res.writableEnded) return;
-                if (res.writableLength > SSE_MAX_BUFFERED_BYTES) { res.destroy(); return; }
+                const buffered = res.writableLength;
+                if (buffered > SSE_MAX_BUFFERED_BYTES) {
+                  telemetry?.close("buffer_limit", queued, SSE_MAX_BUFFERED_BYTES);
+                  res.destroy(); return;
+                }
                 try { res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); }
-                catch { res.destroy(); }
+                catch {
+                  telemetry?.close("write_failed", queued, undefined, "sync_throw");
+                  res.destroy(); return;
+                }
+                if (telemetry && event.type !== "threads.snapshot" && event.type !== "thread.upserted" && event.type !== "threads.heartbeat")
+                  telemetry.wrote(event, queued, buffered);
               };
               // Serialize authorization with delivery so asynchronous policies cannot reorder replay and live frames.
               let delivery = Promise.resolve();
-              let queued = 0;
               const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
                 if (res.destroyed || res.writableEnded) return;
-                if (++queued > MAX_REPLAY_EVENTS + 2) { res.destroy(); return; }
+                if (++queued > MAX_REPLAY_EVENTS + 2) {
+                  telemetry?.close("queue_limit", queued, MAX_REPLAY_EVENTS + 2);
+                  res.destroy(); return;
+                }
+                telemetry?.sample(queued, res.writableLength);
                 delivery = delivery.then(async () => {
                   queued--;
                   if (res.destroyed || res.writableEnded) return;
@@ -159,9 +193,15 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                     if (!(await host.threadRead.readableIds([child])).size)
                       event = { ...event, entry: { ...event.entry, change: { kind: "historyChanged" } } };
                   }
-                  if (id) await host.threadRead.authorizeLocalRead(id);
+                  if (id) {
+                    try { await host.threadRead.authorizeLocalRead(id); }
+                    catch (error) {
+                      if (error instanceof RuntimeError && error.code === "Thread:NotFound") telemetry?.close("access_revoked", queued);
+                      throw error;
+                    }
+                  }
                   write(event);
-                }).catch(() => { res.end(); });
+                }).catch(() => { onStreamFailure?.(); res.end(); });
               };
               let unsubscribe: () => void;
               if (id) {
@@ -177,11 +217,14 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
                   const frames = page.resyncRequired ? null : bus.frames(page.events);
                   const unavailable = frames?.find(frame => frame.type === "sync.resync_required");
                   if (!frames || unavailable) send(unavailable ?? { type: "sync.resync_required", reason: "replay_limit_exceeded" });
-                  else { for (const frame of frames) send(frame); send({ type: "sync.ready", throughSeq: highWater }); }
+                  else { telemetry?.replay(frames.length); for (const frame of frames) send(frame); send({ type: "sync.ready", throughSeq: highWater }); }
                 }
                 const off = host.subscribeLiveStream(id, send);
                 const onInvalidation = host.subscribeReadInvalidations(ids => {
-                  if (ids.includes(id)) res.end();
+                  if (ids.includes(id)) {
+                    telemetry?.close("read_invalidated", queued);
+                    res.end();
+                  }
                 });
                 unsubscribe = () => { unbind(); off(); onInvalidation(); };
               } else {
@@ -199,7 +242,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
               }
               if (res.destroyed) { unsubscribe(); return; }
               connected?.();
-              streams.add(res);
+              streams.set(res, () => telemetry?.close("shutdown", queued));
               const heartbeat = setInterval(() => send({ type: id ? "live.heartbeat" : "threads.heartbeat", at: new Date().toISOString() }), 15_000);
               const cleanup = () => { clearInterval(heartbeat); unsubscribe(); streams.delete(res); };
               res.once("close", cleanup);
@@ -215,7 +258,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
             }
             if (!result.matched) throw new ORPCError("NOT_FOUND");
           } catch (cause) {
-            if (res.headersSent || res.destroyed) { res.destroy(); return; }
+            if (res.headersSent || res.destroyed) { onStreamFailure?.(); res.destroy(); return; }
             const error = mapHttpError(cause);
             res.writeHead(error.status, { "content-type": "application/json" });
             res.end(JSON.stringify(errorEnvelope(error)));
@@ -249,12 +292,13 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
   );
   function close(server: ReturnType<typeof createServer>) {
     return closing ??= new Promise<void>((resolve, reject) => {
-      for (const res of streams) res.destroy();
+      for (const [res, noteShutdown] of streams) { noteShutdown(); res.destroy(); }
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections?.();
     });
   }
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-  return { server, port: address.port, instance, buildId, url: `http://${hostname}:${address.port}`, close: () => close(server) };
+  return { server, port: address.port, instance, buildId, url: `http://${hostname}:${address.port}`, diagnosticAssociationsForThread: diagnostics?.associationsForThread,
+    diagnosticStatus: recorder?.status, close: () => close(server) };
 });

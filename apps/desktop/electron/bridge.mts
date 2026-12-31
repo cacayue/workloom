@@ -1,11 +1,20 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron";
+import { SESSION_DIAGNOSTIC_MAX_EVENT_BYTES, sessionDiagnosticPointSchema } from "@workloom/contracts";
 import { isAbsolute } from "node:path";
-import { windowActions, type WindowAction } from "../src/lib/desktop.ts";
+import { z } from "zod";
+import { windowActions, type DesktopDiagnosticMode, type DesktopDiagnosticPoint, type WindowAction } from "../src/lib/desktop.ts";
 import type { Connection } from "./host.mts";
 import { trustedPage } from "./protocol.mts";
 
+const diagnosticIpcSchema = z.strictObject({
+  mode: z.enum(["observe", "fault", "finish", "persist"]).default("observe"),
+  point: sessionDiagnosticPointSchema,
+  threadId: z.string().min(1).max(512),
+});
+
 export function installBridge(window: BrowserWindow, current: () => Connection | undefined,
-  act: (action: WindowAction) => void, ready: (zh: boolean) => void) {
+  act: (action: WindowAction) => void, ready: (zh: boolean) => void,
+  recordDiagnostic?: (point: DesktopDiagnosticPoint, mode: DesktopDiagnosticMode, threadId: string) => void) {
   function trusted(event: IpcMainEvent | IpcMainInvokeEvent) {
     const frame = event.senderFrame;
     return !window.isDestroyed() && event.sender === window.webContents && frame === window.webContents.mainFrame && trustedPage(frame.url);
@@ -15,6 +24,18 @@ export function installBridge(window: BrowserWindow, current: () => Connection |
   });
   ipcMain.on("desktop:act", (event, action) => {
     if (trusted(event) && typeof action === "string" && Object.hasOwn(windowActions, action)) act(action as WindowAction);
+  });
+  ipcMain.on("desktop:diagnostic", (event, payload) => {
+    if (!recordDiagnostic || !trusted(event) || !payload || typeof payload !== "object") return;
+    try {
+      const encoded = JSON.stringify(payload);
+      if (!encoded || Buffer.byteLength(encoded) > SESSION_DIAGNOSTIC_MAX_EVENT_BYTES) return;
+      const parsed = diagnosticIpcSchema.safeParse(payload);
+      if (!parsed.success || parsed.data.point.source !== "desktop" || !("streamId" in parsed.data.point)) return;
+      recordDiagnostic(parsed.data.point, parsed.data.mode, parsed.data.threadId);
+    } catch {
+      // Never let malformed diagnostic IPC affect business paths.
+    }
   });
   let choosingDirectory = false;
   ipcMain.handle("desktop:choose-directory", async event => {
