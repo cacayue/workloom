@@ -78,8 +78,8 @@ export function DecisionReceiptRow({
       ) : (
         <Square className={cn("size-3 shrink-0", meta.toneClass)} aria-hidden />
       )}
-      <span data-i18n-preserve className="shrink-0 font-medium text-primary">{sourceLabel}</span>
-      <span className={cn("min-w-0 font-medium", meta.toneClass)}>{t(meta.labelKey)}</span>
+      <span data-i18n-preserve className="min-w-0 max-w-1/3 truncate font-medium text-primary" title={sourceLabel}>{sourceLabel}</span>
+      <span className={cn("shrink-0 font-medium", meta.toneClass)}>{t(meta.labelKey)}</span>
       {promptSummary && (
         <span data-i18n-preserve className="min-w-0 flex-1 truncate text-muted" title={promptSummary}>
           {promptSummary}

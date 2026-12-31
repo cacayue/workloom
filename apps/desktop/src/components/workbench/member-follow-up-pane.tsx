@@ -73,6 +73,7 @@ export function MemberFollowUpPane({
   const { t } = useTranslation("workbench");
   const preference = useDraftStore(state => state.followUpBehavior);
   const scroll = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
   const thread = selected.childThreadId;
   const historical = !!evidence && !!selectedMember && selectedMember.latestDelegationId !== selected.id;
   const view = conversations[thread];
@@ -164,11 +165,16 @@ export function MemberFollowUpPane({
       ? t("modelUnavailable")
       : undefined;
 
+  // The child run can render before the parent publishes its new delegation ID.
+  const latestRunId = view?.status === "ready" ? view.snapshot.runs.at(-1)?.id : undefined;
+  const historicalTask = historical ? selected.id : undefined;
+  useLayoutEffect(() => {
+    atBottom.current = true;
+  }, [thread, historicalTask, view?.status]);
   useLayoutEffect(() => {
     const node = scroll.current;
-    if (!node || view?.status !== "ready") return;
-    node.scrollTop = node.scrollHeight;
-  }, [thread, selected.id, view?.status]);
+    if (node && atBottom.current && view?.status === "ready") node.scrollTop = node.scrollHeight;
+  }, [thread, historicalTask, view?.status, latestRunId]);
 
   const [queueSlot, setQueueSlot] = useState<HTMLDivElement | null>(null);
   const readOnly = historical || !onFollowUp || !canShowComposer;
@@ -255,7 +261,10 @@ export function MemberFollowUpPane({
   return (
     <ConversationPane active={false}
       conversation={
-        <div ref={scroll} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto [scrollbar-width:none]">
+        <div ref={scroll} className="min-h-0 min-w-0 flex-1 scroll-pb-20 overflow-y-auto [scrollbar-width:none]"
+          onScroll={({ currentTarget }) => {
+            atBottom.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 1;
+          }}>
           <div className="mx-auto w-full min-w-0 max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
 
             <DelegationMember returnFile={returnFile} onSource={onSource} onReturnFile={onReturnFile}

@@ -6,11 +6,25 @@ import { attachmentRefSchema, presetsContract, runDetailsContract } from "@workl
 import { projectResponses, type WorkspaceFixture } from "./story-projects";
 import { themeStorageKey } from "@/stores/theme-key";
 import { THREAD_INDEX_STREAM_PATH, defaultServerSettings, settingsContract, workspaceFileReadResponseSchema, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
-  type PromptFragment, type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+  type RuntimeRequestDecisionRecord, type RespondRuntimeRequestBody, type PromptFragment, type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { threadViews } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
 import { useUiStore } from "@/stores/ui-store";
 import { approval, at, binding, busy, context, earlier, project, provider, question, row, slot, storyReply, storyRunError } from "./story-data";
+
+function storyReceipt(request: PendingRequest, answer: RespondRuntimeRequestBody, runId: string): RuntimeRequestDecisionRecord {
+  const prompt = request.kind === "approval" ? request.prompt
+    : request.questions.some(question => question.isSecret) ? undefined
+    : request.questions[0]?.header || request.questions[0]?.prompt;
+  const promptSummary = prompt?.replace(/\s+/g, " ").trim().slice(0, 240);
+  return {
+    requestId: request.id, attemptId: answer.attemptId, runId, kind: request.kind,
+    outcome: answer.kind === "user_input" ? "answered" : answer.decision === "decline" ? "declined"
+      : answer.decision === "cancel" ? "cancelled" : "allowed",
+    ...(answer.kind === "approval" && { approvalDecision: answer.decision }),
+    ...(promptSummary && { promptSummary }), decidedBy: "user", decidedAt: at,
+  };
+}
 
 const scenes = ["draft", "sidebar", "conversation", "approval", "question", "failure", "healthy", "degraded", "offline", "reconnect"] as const;
 export type Scene = typeof scenes[number];
@@ -104,6 +118,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     tasks: member.tasks.map(task => ({ ...task, parentRunId: busy.runId })) }));
   const delegations = team && { notDispatched: [], items: team.tasks.map(task => ({
     ...task, parentThreadId: row.id, parentRunId: busy.runId,
+    requestDecisions: team.snapshots[task.childThreadId]?.requestDecisions ?? [],
     pendingRequests: team.snapshots[task.childThreadId]?.pendingRequests ?? [],
   })) };
   const workspace = options.workspace;
@@ -117,6 +132,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   const panel = { open: !!options.surface, tabs: [], activeTabId: null };
   useRightPanelStore.setState({ byThreadId: { __draft__: panel, [row.id]: panel } });
   let throughSeq = 2;
+  const decisions: RuntimeRequestDecisionRecord[] = [];
   let pending: PendingRequest[] = scene === "question" ? [question] : scene === "approval" ? [approval] : [];
   let activeId: string | undefined = ["conversation", "approval", "question"].includes(scene) ? row.id : undefined;
   const sendOutcomes = [...options.sendOutcomes ?? []];
@@ -419,22 +435,28 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     if (method === "POST" && path.endsWith("/respond")) {
       const [, , , thread, , id] = path.split("/");
       const child = team?.snapshots[thread!];
-      const decision = child?.pendingRequests.find(item => item.id === id && item.attemptId === body.attemptId);
-      if (child && decision && team) {
-        team.snapshots[thread!] = { ...child, pendingRequests: child.pendingRequests.filter(item => item !== decision) };
+      const requestId = decodeURIComponent(id!);
+      const memberRequest = child?.pendingRequests.find(item => item.id === requestId && item.attemptId === body.attemptId);
+      if (child?.thread.activeRun && memberRequest && team) {
+        const decision = storyReceipt(memberRequest, body, child.thread.activeRun.runId);
+        const requestDecisions = [...(child.requestDecisions ?? []), decision];
+        const pendingRequests = child.pendingRequests.filter(item => item !== memberRequest);
+        team.snapshots[thread!] = { ...child, pendingRequests, requestDecisions };
         const task = delegations?.items.find(item => item.childThreadId === thread);
-        if (task) task.pendingRequests = team.snapshots[thread!]!.pendingRequests;
+        if (task) Object.assign(task, { pendingRequests, requestDecisions });
         sources.get(thread!)?.onerror?.();
         sources.get(row.id)?.onerror?.();
-        return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved" });
+        return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved", decision });
       }
-      const match = pending.find(item => item.attemptId === body.attemptId && item.id === decodeURIComponent(id!));
+      const match = pending.find(item => item.attemptId === body.attemptId && item.id === requestId);
       if (decodeURIComponent(thread!) !== activeId || !match) return json(errorEnvelopeSchema,
         { error: { code: "Runtime:RequestExpired", message: "Request expired" } }, 409);
+      const decision = storyReceipt(match, body, busy.runId);
+      decisions.push(decision);
       pending = pending.filter(item => item !== match);
       upsert(indexRow(rows.find(item => item.id === activeId)!));
       sources.get(row.id)?.publish();
-      return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved" });
+      return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved", decision });
     }
     const threadId = decodeURIComponent(path.split("/")[3] ?? "");
     if (method === "POST" && path === `/api/threads/${activeId}/runs/${busy.runId}/cancel`) {
@@ -628,6 +650,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       ]] : []);
       const queued = queuedRun && thread.id === row.id;
       const snapshot: ThreadSnapshotWithHistory = { ...(delegations && thread.id === row.id && { delegations }), inputs: threadInputs, thread: { ...thread, activeRun: queued ? { ...busy, status: "queued" } : running ? busy : thread.activeRun }, throughSeq: cursors.get(thread.id) ?? 2,
+        ...(thread.id === row.id && { requestDecisions: decisions }),
         pendingRequests: running ? pending : [], bindings: [binding], attempts: thread.id === row.id ? steps[Math.min(attemptStep++, steps.length - 1)] ?? [] : [],
         ...(resumed && { systemMarkers: [{ seq: 2, marker: { markerKind: "continuation_notice", inputId: "input-2", continuation: { kind: "restart_auto", sourceRunId: "run-1" } } }] }),
         runs: [...(extended ? [{ inputId: "input-1", id: "run-1", threadId: thread.id, ...(resumed ? { status: "cancelled" as const } : { status: "succeeded" as const, result: null }), createdAt: earlier, startedAt: earlier, finishedAt: earlier, firstContext: context(resumed || options.pagedReview || options.composerReview ? "gpt-5.4" : "gpt-5.3") }] : []),
