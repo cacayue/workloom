@@ -117,7 +117,8 @@ function checkProposalTarget(
   const existing = proposalResponseProjection(db, scope.rootId);
   const replay = existing.find(item => item.blockId === blockId && item.requestKey === input.requestKey);
   if (replay) {
-    if (replay.revision !== input.revision || replay.action !== input.action || replay.note !== input.note) {
+    if (replay.revision !== input.revision || replay.action !== input.action || replay.note !== input.note ||
+        !isDeepStrictEqual(replay.nextAction, input.nextAction)) {
       throw new BoardError("request_key_conflict");
     }
     return { kind: "replay", record: replay, scope };
@@ -128,6 +129,13 @@ function checkProposalTarget(
   if (current.superseded || current.revision !== input.revision) throw new BoardError("revision_conflict");
   const decisions = existing.filter(item => item.blockId === blockId && item.revision === input.revision);
   const execution = decisions.find(item => item.action === "execution_requested");
+  if (decisions.some(item => item.action === "revision_requested" && item.delivery)) {
+    throw new BoardError("revision_conflict");
+  }
+  if (input.action === "execution_requested" &&
+      (!current.nextAction || !isDeepStrictEqual(current.nextAction, input.nextAction))) {
+    throw new BoardError("invalid_arguments");
+  }
   if (execution && input.action === "execution_requested") return { kind: "replay", record: execution, scope };
   if (execution || (input.action !== "execution_requested" && decisions.some(item => item.action === "confirmed"))) {
     throw new BoardError("already_confirmed");
@@ -181,7 +189,15 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
       const sources = previous && !input.sources
         ? previous.sources.filter(source => mayReadSource(scope, source.threadId))
         : locate(tx, scope, input.sources);
+      if (input.nextAction) {
+        const latest = latestUserInput(tx, rootId);
+        if (viewer !== rootId || !latest || !input.sources?.some(source =>
+          source.threadId === rootId && source.inputId === latest.inputId)) {
+          throw new BoardError("invalid_arguments");
+        }
+      }
       const block: BoardBlock = {
+        ...(input.nextAction && { nextAction: input.nextAction }),
         blockId: input.blockId ?? randomUUID(), revision: (previous?.revision ?? 0) + 1,
         kind: input.kind, markdown: input.markdown, title: input.title, ...access,
         ownerThreadId: previous?.ownerThreadId ?? viewer, authorThreadId: viewer, authorRunId: runId,
@@ -214,6 +230,7 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
         blockId,
         revision: input.revision,
         action: input.action,
+        ...(input.nextAction && { nextAction: input.nextAction }),
         requestKey: input.requestKey,
         ...(input.note !== undefined ? { note: input.note } : {}),
         decidedAt: at,

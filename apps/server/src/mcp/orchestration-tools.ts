@@ -51,6 +51,7 @@ const sharedBoardTools = [
   }) },
   { name: "board_write", description: "Save goal changes, vetoes, key findings or handoffs. Edit with blockId + baseRevision.", inputSchema: object({
     requestKey: string, blockId: string, baseRevision: { type: "integer" }, title: string, markdown: string,
+    nextAction: object({ label: string, scope: string }, ["label", "scope"]),
     kind: { type: "string", enum: ["proposal", "counterexample", "question", "note"] },
     visibility: { type: "string", enum: ["parent", "members", "shared"] },
     memberThreadIds: { type: "array", items: string },
