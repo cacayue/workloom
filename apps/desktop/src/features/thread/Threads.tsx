@@ -312,7 +312,10 @@ export function Conversation(props: Parameters<typeof useConversationController>
                 ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
               ] });
             }}
-            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} />
+            onRetry={thread?.archivedAt ? undefined : retryTurn}
+            resumeControl={composer.runControl?.mode === "resume" ? composer.runControl : undefined}
+            resumeTargetRunId={snapshot?.runs.at(-1)?.status === "cancelled" ? snapshot.runs.at(-1)?.id : undefined}
+            providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} />
           </MessageEntries.Provider>
         }
         composerLead={

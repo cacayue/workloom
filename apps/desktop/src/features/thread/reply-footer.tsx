@@ -1,7 +1,7 @@
-import { ArrowUpRight, Check, ChevronDown, Circle } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { MessageMore } from "./message-more";
 import type { LivePlan, Run, ThreadToolCall } from "@workloom/contracts";
-import { useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,20 +26,15 @@ export function ReplyRunSummary({ run, duration, onOpen }: {
   </div>;
 }
 
-export function ReplyCompletionLine({ bodyAction, plan = [], finishedAt, actions, files, extraArtifacts, duration, compactDuration, calls = [], onOpen }: {
+export function ReplyCompletionLine({ bodyAction, finishedAt, actions, files, extraArtifacts }: {
   bodyAction?: ReactNode; plan?: LivePlan | undefined; finishedAt?: string;
   actions: (diffShortcut?: TurnFooterFiles["onOpenDiff"]) => ReactNode;
   calls?: ThreadToolCall[];
   files?: TurnFooterFiles | undefined;
   extraArtifacts?: readonly TurnArtifactItem[] | undefined;
-  duration: string | null; compactDuration: string | null; onOpen: () => void;
+  onOpen: () => void;
 }) {
   const { t } = useTranslation("workbench");
-  const [open, setOpen] = useState(false);
-  const panel = useId();
-  const done = plan.filter(item => item.status === "completed").length;
-  const elapsed = compactDuration ?? duration;
-  const hasProcessMeta = plan.length > 0 || calls.length > 0;
   const artifactItems: TurnArtifactItem[] = [
     ...(files ? [{
       id: "turn-diff",
@@ -60,45 +55,18 @@ export function ReplyCompletionLine({ bodyAction, plan = [], finishedAt, actions
         artifacts={
           <TurnArtifactList
             ariaLabel={t("turnArtifactsHeading")}
-            className="mt-3 mb-1.5"
+            className="-mx-1 mt-2.5 divide-y-0 border-y-0"
             items={artifactItems}
           />
         }
         footer={
-          <>
+          <div className="mt-1.5 h-8 opacity-0 transition-opacity duration-150 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 group-has-[button[aria-expanded=true]]/turn:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none">
             <MessageMore
               actions={actions()}
               bodyAction={bodyAction}
               finishedAt={finishedAt}
-              review={hasProcessMeta ? (
-                <Button size="xs" variant="ghost" data-review="" aria-expanded={open} aria-controls={panel}
-                  className="min-h-8 gap-1 whitespace-nowrap px-1.5 font-normal text-secondary tabular-nums" onClick={() => setOpen(!open)}>
-                  {done < plan.length && <span className="text-amber">{done}/{plan.length} · </span>}
-                  {elapsed ? <><span className="@max-[340px]/turn-footer:hidden">{t("durationLabel")}</span>{elapsed}</> : t("runDetails")}
-                  <ChevronDown aria-hidden className={open ? "size-3 rotate-180" : "size-3"} />
-                </Button>
-              ) : undefined}
             />
-            {hasProcessMeta && (
-              <div hidden={!open} id={panel} className="space-y-3 py-2">
-                {plan.length > 0 && <section>
-                  <h4 className="mb-1 font-medium">{t("recordPlan")} · {done}/{plan.length}</h4>
-                  {plan.map(({ step, status }, index) => {
-                    const Icon = status === "completed" ? Check : Circle;
-                    return <div key={index} className="flex items-start gap-2 py-1">
-                      <Icon aria-label={t(status === "completed" ? "progressDone" : "progressPending")} className="size-3.5 shrink-0" />
-                      <span data-i18n-preserve>{step}</span>
-                    </div>;
-                  })}
-                </section>}
-                <div className="flex items-center justify-end">
-                  <Button size="xs" variant="ghost" className="ml-auto min-h-8" onClick={onOpen}>
-                    {t("fullRunDetails")}<ArrowUpRight aria-hidden className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </>
+          </div>
         }
       />
     </div>

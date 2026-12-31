@@ -108,7 +108,7 @@ function Candidate({ scene, runId, initialRead }: { scene: InsightScene; runId?:
             const duration = runElapsed(run, t);
             const onOpen = () => show({ kind: "insights", view: { scope: "run", runId: run.id } }, document.activeElement as HTMLElement);
             const footer = (files?: TurnFooterFiles) => run.status === "succeeded"
-              ? <ReplyCompletionLine files={files} duration={duration} compactDuration={runElapsed(run, t, true)} onOpen={onOpen}
+              ? <ReplyCompletionLine files={files} onOpen={onOpen}
                 actions={diffShortcut => <AssistantTurnFooter compact markdown={reply} timestamp={new Date(run.finishedAt).toLocaleString()}
                   details={false} diffShortcut={diffShortcut} />} />
               : <ReplyRunSummary run={run} duration={duration} onOpen={onOpen} />;

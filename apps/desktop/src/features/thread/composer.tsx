@@ -49,7 +49,7 @@ import { ComposerContextStrip, type ComposerContextStripProps } from "./composer
 import { ComposerControl, ComposerPopupContent } from "./composer-control";
 import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionLabel, formatOptionValue, readyModels } from "./composer-options";
 import { useRunClickGuard, type ComposerRunControl } from "./composer-action";
-import { ComposerPrimaryAction, DraftResumeControl, RunningDraftStop, type ComposerPrimaryActionProps } from "./composer-primary-action";
+import { ComposerPrimaryAction, RunningDraftStop, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
 import { TiptapComposer, type ComposerFocusHandle, type ComposerSubmission, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
@@ -599,20 +599,10 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
         retrying: target.retrying,
         onRetry: () => { void target.retry(); },
       } : null}>
-      {!primaryControl && runControl?.mode === "stop" && (
-        <div className="mb-2 flex items-center gap-2 text-xs text-secondary">
-          {t(runControl.cancelHeld ? "phaseHeld" : "running")}
-          <RunningDraftStop control={runControl} />
-        </div>
-      )}
-      {!primaryControl && runControl?.manual && !blocked && (
-        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <DraftResumeControl control={runControl} />
-        </div>
-      )}
       <UnifiedComposer
         configure={configure}
         teamPicker={execution?.teamPicker}
+        delivery={!primaryControl && runControl?.mode === "stop" ? <RunningDraftStop control={runControl} /> : undefined}
         inputFeedback={<>
           <output className="text-xs text-secondary empty:sr-only">
             {target.checking ? (blockedAttempt ? t("checkingInputsNotSent") :

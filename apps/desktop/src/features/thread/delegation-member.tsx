@@ -27,6 +27,8 @@ import { queuedInputs, resumeTarget } from "./queue-actions";
 import { useResumeCommand } from "./resume-command";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { groupRuns } from "./stream-merge";
+import { filterSafeMemberRefs } from "./member-safe-refs";
+import { buildDeliverableArtifacts } from "./artifact-projection";
 import { TurnArtifactList, type TurnArtifactItem } from "./turn-reading-layout";
 
 export type MemberView =
@@ -44,18 +46,6 @@ export interface MemberActions {
 }
 
 type OpenMemberSource = (runId: string, path: string, line?: number) => void;
-
-function formatSafeRefLabel(ref: unknown, fallback: string): string {
-  if (typeof ref === "string") return ref.trim() || fallback;
-  if (ref && typeof ref === "object") {
-    const record = ref as Record<string, unknown>;
-    for (const key of ["title", "label", "path", "url", "ref"]) {
-      const value = record[key];
-      if (typeof value === "string" && value.trim()) return value.trim();
-    }
-  }
-  return fallback;
-}
 
 function MemberPatch({ threadId, runId, path, onSource }: {
   threadId: string; runId: string; path: string; onSource?: OpenMemberSource | undefined;
@@ -235,6 +225,30 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   }
   const receipts = snapshot.inputs?.filter(input => input.lastPreflightError?.code === "Runtime:OutcomeUnknown" ||
     (input.deliveryMode === "steer" && input.status === "queued")) ?? [];
+  const projectedForDedup = result?.deliverables?.length
+    ? buildDeliverableArtifacts({
+        task,
+        deliverables: result.deliverables,
+        sourceLabel: task.title ?? task.handle,
+        isHistorical: Boolean(historical),
+      })
+    : undefined;
+  const seenDeliverablePaths = new Set(projectedForDedup?.artifacts.map(item => item.pathOrRef));
+  const seenDeliverableUrls = new Set(
+    projectedForDedup?.prLinks.map(item => {
+      try {
+        const u = new URL(item.url);
+        return `url:${u.origin}${u.pathname}`;
+      } catch {
+        return `url:${item.url}`;
+      }
+    }),
+  );
+  const { safeRefs, opaqueRefCount } = filterSafeMemberRefs({
+    rawRefs: result?.refs ?? [],
+    seenPaths: seenDeliverablePaths,
+    seenUrls: seenDeliverableUrls,
+  });
   // Keep inspection actions under this member’s provider even when the tray lives above the editor.
   const tray = !historical && (held || queue.length > 0) && <QueueTray heldRun={held} {...queueControls}
         busy={busy || queueControls?.busy || !!(view.live?.pendingRequests ?? snapshot.pendingRequests)?.length}
@@ -334,9 +348,20 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       <details>
         <summary className="cursor-pointer py-1 font-medium">{t("memberOutputs")}</summary>
         {evidence}
+        {result && result.refs.length > 0 && (
+          <details className="mt-2 space-y-1 text-xs text-secondary">
+            <summary className="cursor-pointer text-muted">
+              {t("delegationRawRefsDiagnostics")} · {result.refs.length}
+              {opaqueRefCount > 0 && ` · ${t("delegationOpaqueFiltered", { count: opaqueRefCount })}`}
+            </summary>
+            <pre data-i18n-preserve className="mt-1.5 max-h-48 overflow-auto rounded-md bg-subtle p-2 font-mono-code text-[11px] leading-5 text-secondary">
+              {JSON.stringify(result.refs, null, 2)}
+            </pre>
+          </details>
+        )}
       </details>
     </section>}
-    <div hidden={inspecting} className="space-y-4">
+    <div hidden={inspecting} className="min-w-0 space-y-4">
       {historical && !boundToActiveRun ? task.boundRunId && <InspectionAction target={{ by: "run", id: task.boundRunId }} caption={t("runDetails")} /> : snapshot.runs.length ?
         <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
           isStopping={() => false} pendingMessage={undefined}
@@ -347,18 +372,19 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       {deliverableArtifacts && deliverableArtifacts.length > 0 && (
         <TurnArtifactList
           ariaLabel={t("turnArtifactsHeading")}
-          className="mt-2"
+          className="-mx-1 mt-2 divide-y-0 border-y-0"
           items={deliverableArtifacts}
         />
       )}
 
-      {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
-        <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
-        {result.refs.map((ref, index) => {
-          const label = formatSafeRefLabel(ref, t("delegationRefOpaque"));
-          return <p data-i18n-preserve className="break-all font-mono-code" key={`${label}-${index}`}>{label}</p>;
-        })}
-      </details>}
+      {safeRefs.length > 0 && (
+        <details className="min-w-0 space-y-1 text-xs text-secondary">
+          <summary className="cursor-pointer">{t("delegationRefsHeading")} · {safeRefs.length}</summary>
+          {safeRefs.map(ref => (
+            <p data-i18n-preserve className="break-all font-mono-code" key={ref.key}>{ref.label}</p>
+          ))}
+        </details>
+      )}
       {queueSlot === undefined && tray}
       {!historical && receipts.map(input => {
         const unknown = input.lastPreflightError?.code === "Runtime:OutcomeUnknown";

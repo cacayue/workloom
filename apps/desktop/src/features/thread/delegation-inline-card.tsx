@@ -91,12 +91,12 @@ function TaskRow({
   return (
     <div
       className={cn(
-        "@container rounded-lg border px-2.5 py-2 transition-colors hover:bg-hover",
+        "@container rounded-lg px-2 py-1.5 transition-colors hover:bg-hover",
         isOpen
-          ? "border-strong bg-active/70"
+          ? "bg-active/70"
           : isDelegationActive(task.status)
-            ? "border-hairline bg-subtle/80"
-            : "border-transparent bg-subtle/30",
+            ? "bg-subtle/60"
+            : "bg-transparent",
       )}
     >
       <div className="flex items-center gap-2">

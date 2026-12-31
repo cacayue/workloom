@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowUp,
@@ -83,22 +83,6 @@ export function RunningDraftStop({ control }: { control: ComposerRunControl }) {
       </Button>
     </Tooltip>
   );
-}
-
-export function DraftResumeControl({ control }: { control: ComposerRunControl }) {
-  const { t } = useTranslation("workbench");
-  const hint = useId();
-  const instruction = control.manual === "instruction";
-  return <>
-    <Button key={control.target} data-run-control="" ref={releaseActionFocus} variant="outline" size="sm"
-      className="h-auto min-h-[26px] max-w-full py-1 leading-tight"
-      aria-describedby={hint}
-      onMouseDown={event => event.preventDefault()} onClick={control.invoke}>
-      <Play className="size-3 fill-current" aria-hidden />
-      {t(instruction ? "continueInstruction" : "resumeRun")}
-    </Button>
-    <span id={hint} className="min-w-0 text-xs text-secondary">{t(instruction ? "continueInstructionHint" : "resumeWithDraft")}</span>
-  </>;
 }
 
 export function ComposerPrimaryAction({

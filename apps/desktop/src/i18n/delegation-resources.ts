@@ -2,6 +2,8 @@ export const delegationResources = {
   "zh-Hans": {
     delegationResultRetry: "重试读取",
     delegationRefsHeading: "附带引用",
+    delegationRawRefsDiagnostics: "原始引用记录（仅诊断）",
+    delegationOpaqueFiltered_other: "已过滤 {{count}} 项未解析内部引用",
     delegationAgentsHeading: "模型实例",
     delegationFilesHeading: "文件",
     delegationAgentReady: "可用",
@@ -65,6 +67,9 @@ export const delegationResources = {
   en: {
     delegationResultRetry: "Retry",
     delegationRefsHeading: "References",
+    delegationRawRefsDiagnostics: "Raw reference records (diagnostics only)",
+    delegationOpaqueFiltered_one: "{{count}} unresolved internal reference hidden",
+    delegationOpaqueFiltered_other: "{{count}} unresolved internal references hidden",
     delegationAgentsHeading: "Model instances",
     delegationFilesHeading: "Files",
     delegationAgentReady: "Available",

@@ -1,6 +1,6 @@
 import { actionLabel } from "./review-actions";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { AlertCircle, Check, ChevronDown, History, LoaderCircle, ShieldCheck, Users } from "lucide-react";
+import { ArrowUpRight, AlertCircle, Check, ChevronDown, ChevronRight, ListChecks, LoaderCircle, ShieldCheck, Users } from "lucide-react";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
@@ -252,6 +252,10 @@ export function ProcessTrace({
   stopping = false,
   offline = false,
   latestActionText,
+  livePlan,
+  settledPlan,
+  liveTool,
+  onOpenReview,
   expanded,
   onExpandedChange,
   focusStepRequest,
@@ -272,6 +276,10 @@ export function ProcessTrace({
   stopping?: boolean | undefined;
   offline?: boolean | undefined;
   latestActionText: string;
+  livePlan?: LivePlan | undefined;
+  settledPlan?: LivePlan | undefined;
+  liveTool?: ThreadToolCall | undefined;
+  onOpenReview?: (() => void) | undefined;
   expanded: boolean;
   onExpandedChange: (open: boolean) => void;
   focusStepRequest: FocusStepRequest | null;
@@ -287,6 +295,7 @@ export function ProcessTrace({
   const { t } = useTranslation("workbench");
   const listRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const [planOpen, setPlanOpen] = useState(false);
   const [focusMissingSeq, setFocusMissingSeq] = useState<number | null>(null);
   const callSets = useMemo(() => collectOutcomeCallSets(runOutcome), [runOutcome]);
   const callOutcomeState = (call: ThreadToolCall, attemptId: string | undefined): "blocked" | "recovered" | "plain" | undefined => {
@@ -324,7 +333,8 @@ export function ProcessTrace({
     () => entries.filter((entry) => entry.kind === "call").length,
     [entries],
   );
-  const expandable = entries.length > 0 || Children.toArray(extraFooter).length > 0 || deferred;
+  const hasSettledPlan = Boolean(settledPlan?.length);
+  const expandable = entries.length > 0 || hasSettledPlan || Boolean(onOpenReview) || Children.toArray(extraFooter).length > 0 || deferred;
   const [hasOpened, setHasOpened] = useState(false);
   // A kept-mounted Base UI panel measures its animation even when first
   // rendered closed. Keep nested disclosure state only after the first reveal.
@@ -332,6 +342,10 @@ export function ProcessTrace({
   const isActive = (runStatus === "running" || runStatus === "finalizing") && !stopping && !offline;
   const showSweep = isActive && !approvalPending;
   const history = compact && (runStatus === "succeeded" || runStatus === "failed" || runStatus === "stopped");
+  const activeLivePlan = !history && livePlan?.length ? livePlan : undefined;
+  const activeLivePlanDone = activeLivePlan ? activeLivePlan.filter(item => item.status === "completed").length : 0;
+  const activeLivePlanStep = activeLivePlan?.find(item => item.status === "inProgress") ?? activeLivePlan?.find(item => item.status === "pending");
+  const settledDone = settledPlan ? settledPlan.filter(item => item.status === "completed").length : 0;
   const blockedOutcomes = runOutcome?.outcomes.filter(item => item.status === "blocked") ?? [];
   const unverifiedOutcomes = runOutcome?.outcomes.filter(item => item.status === "unverified") ?? [];
   const retryingOutcomes = runOutcome?.outcomes.filter(item => item.retrying && item.status !== "blocked" && item.status !== "unverified") ?? [];
@@ -379,10 +393,12 @@ export function ProcessTrace({
     return () => cancelAnimationFrame(id);
   }, [focusStepRequest, expanded, deferred, loadingDetails, entries]);
 
-  const headerContent = history ? <>
-    <History aria-hidden className="size-3.5 shrink-0" />
-    <span className="text-[13px] tabular-nums">{durationLabel}{callCount > 0 && ` · ${callCount}`}</span>
-  </> : (
+  const headerContent = history ? (
+    <>
+      {runStatus === "failed" && <StatusDot tone="danger" />}
+      <span className="text-[13px] tabular-nums">{durationLabel}</span>
+    </>
+  ) : (
     <>
       <StatusDot
         tone={
@@ -406,20 +422,20 @@ export function ProcessTrace({
   );
 
   return (
-    <div data-process-trace="" className={compact ? "text-sm text-secondary" : "border-b border-hairline pb-2 text-sm text-secondary"}>
+    <div data-process-trace="" className={compact ? "text-[13px] text-muted" : "border-b border-hairline pb-2 text-sm text-secondary"}>
       <div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", compact && "mb-2 border-b border-hairline pb-2")}>
           {expandable ? (
             <button type="button" aria-expanded={expanded} aria-controls={hasOpened ? panelId : undefined}
-              style={compact && !history ? { width: "100%", minWidth: 0 } : undefined} onClick={() => onExpandedChange(!expanded)} className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-sm hover:text-primary focus-visible:outline-1 focus-visible:outline-offset-2">
+              style={compact && !history ? { width: "100%", minWidth: 0 } : undefined} onClick={() => onExpandedChange(!expanded)} className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 text-left text-[13px] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue">
               {headerContent}
-              <ChevronDown
+              <ChevronRight
                 aria-hidden
-                className="size-3.5 shrink-0 text-muted transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+                className="size-3.5 shrink-0 text-muted transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
               />
             </button>
           ) : (
-            <span style={compact && !history ? { width: "100%", minWidth: 0 } : undefined} className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm">
+            <span style={compact && !history ? { width: "100%", minWidth: 0 } : undefined} className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-[13px]">
               {headerContent}
             </span>
           )}
@@ -478,7 +494,60 @@ export function ProcessTrace({
           )}
         </div>
 
-        {!approvalPending && latestActionText && (
+        {activeLivePlan && (
+          <Collapsible.Root open={planOpen} onOpenChange={setPlanOpen} className="my-1">
+            <Collapsible.Trigger
+              data-live-tasks=""
+              className="group inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-md py-0.5 text-left text-[13px] text-muted transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
+            >
+              <ListChecks className="size-4 shrink-0" aria-hidden="true" />
+              <span className="shrink-0 tabular-nums">
+                {t("progressTasks")} {activeLivePlanDone}/{activeLivePlan.length}
+              </span>
+              {activeLivePlanStep && (
+                <span data-i18n-preserve className="min-w-0 truncate">· {activeLivePlanStep.step}</span>
+              )}
+              <ChevronRight
+                className={cn(
+                  "size-3.5 shrink-0 transition-transform motion-reduce:transition-none",
+                  planOpen && "rotate-90",
+                )}
+                aria-hidden="true"
+              />
+            </Collapsible.Trigger>
+            <CollapsiblePanel className="mt-1.5 pl-6">
+              <ol className="space-y-1 text-[13px] text-secondary">
+                {activeLivePlan.map((item, idx) => (
+                  <li key={`${idx}:${item.step}`} className="flex items-start gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-0.5 w-4 shrink-0 text-center text-xs leading-4",
+                        item.status === "completed" ? "text-sage" : item.status === "inProgress" ? "text-blue" : "text-muted",
+                      )}
+                    >
+                      {item.status === "completed" ? "✓" : item.status === "inProgress" ? "◉" : "○"}
+                    </span>
+                    <span className={cn("min-w-0 break-words", item.status === "completed" ? "text-secondary" : "text-primary")}>
+                      {item.step}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </CollapsiblePanel>
+          </Collapsible.Root>
+        )}
+
+        {!history && liveTool && !approvalPending && (
+          <div className="my-0.5 flex min-h-7 items-center gap-2 py-0.5 text-[13px] text-muted">
+            <LoaderCircle className={cn("size-3.5 shrink-0 text-sage", showSweep && "motion-safe:animate-spin")} aria-hidden="true" />
+            <span data-i18n-preserve title={actionLabel(liveTool, t)} className={cn("min-w-0 truncate", showSweep && "review-action")}>
+              {actionLabel(liveTool, t)}
+            </span>
+          </div>
+        )}
+
+        {!liveTool && !approvalPending && latestActionText && (
           <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-secondary">
             <span
               data-i18n-preserve
@@ -495,9 +564,49 @@ export function ProcessTrace({
             <CollapsiblePanel id={panelId} keepMounted>
               <div
                 ref={listRef}
-                className="mt-2 space-y-1 border-l border-tree-guide pl-2.5 text-xs text-secondary"
+                className="mt-2 space-y-2 border-l border-tree-guide pl-2.5 text-xs text-secondary"
                 aria-label={t("processTraceLabel")}
               >
+                {history && (settledPlan?.length || callCount > 0) && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                    {settledPlan?.length ? (
+                      <span className="tabular-nums">
+                        {t(
+                          runStatus === "failed" || runStatus === "stopped"
+                            ? "processTaskStoppedSummary"
+                            : settledDone < settledPlan.length
+                              ? "processTaskActiveSummary"
+                              : "processTaskCompletedSummary",
+                          { done: settledDone, total: settledPlan.length },
+                        )}
+                      </span>
+                    ) : (
+                      <span className="tabular-nums">
+                        {t("processStepsTotal", { count: callCount })}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {history && settledPlan && settledPlan.length > 0 && (
+                  <ol className="space-y-1 text-[13px] text-secondary">
+                    {settledPlan.map((item, idx) => (
+                      <li key={`${idx}:${item.step}`} className="flex items-start gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "mt-0.5 w-4 shrink-0 text-center text-xs leading-4",
+                            item.status === "completed" ? "text-sage" : item.status === "inProgress" ? "text-blue" : "text-muted",
+                          )}
+                        >
+                          {item.status === "completed" ? "✓" : item.status === "inProgress" ? "◉" : "○"}
+                        </span>
+                        <span className={cn("min-w-0 break-words", item.status === "completed" ? "text-secondary" : "text-primary")}>
+                          {item.step}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 {firstFailed && (
                   <button
                     type="button"
@@ -596,6 +705,19 @@ export function ProcessTrace({
                   );
                 })}
                 {extraFooter}
+                {onOpenReview && (
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      data-review=""
+                      onClick={onOpenReview}
+                      className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-1 text-[13px] font-medium text-sage transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
+                    >
+                      <span>{t("fullRunDetails")}</span>
+                      <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
             </CollapsiblePanel>
           </Collapsible.Root>

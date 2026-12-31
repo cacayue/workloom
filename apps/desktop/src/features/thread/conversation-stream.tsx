@@ -1,6 +1,9 @@
+import "./conversation-v3-prose.css";
 import { RunJobs } from "./run-jobs";
 import { isActiveRunStatus } from "./run-activity";
 import { heldRunId } from "@/lib/thread-status";
+import { Dialog } from "@/components/ui/dialog";
+import type { ComposerRunControl } from "./composer-action";
 import { MessageTimes } from "./message-more";
 import { HistoryImport } from "./history-import";
 import { ConversationLoading } from "./conversation-loading";
@@ -18,11 +21,11 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { readTurnProcess } from "./api";
 import { WorkingTime, RunRow, ToolTimeline, runElapsed } from "./turn-run-details";
-import { ReplyCompletionLine, ReplyRunSummary } from "./reply-footer";
+import { ReplyCompletionLine } from "./reply-footer";
 import { runReviewModel } from "./run-review-model";
 import { Button } from "@/components/ui/button";
 import { InspectionAction } from "./run-inspection";
-import { Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { ArrowUpRight, Brain, ChevronRight, CornerDownRight, Cpu, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { type TurnDelegation, useTurnDelegations } from "./delegation-context";
 import { matchTask } from "./delegation-match";
@@ -145,6 +148,8 @@ type ConversationProps = {
   onOpenReview?: ((runId: string) => void) | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
   onRetry?: ((input: RetryInput) => void) | undefined;
+  resumeControl?: ComposerRunControl | undefined;
+  resumeTargetRunId?: string | undefined;
   providers: readonly ServerProvider[];
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
@@ -248,7 +253,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   return { turns, withoutRun: groups.withoutRun };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, resumeControl, resumeTargetRunId, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t, i18n } = useTranslation("workbench");
   // A formatter captures the system time zone. Recreate it when reopening a thread.
   const times = useMemo(() => ({
@@ -294,13 +299,22 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       </Banner>
     ))}
     <ConversationMessages messages={groups.withoutRun} />
-    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn} team={delegations.get(turn.run.id)}
-      current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
-      pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
-      runOutcome={getRunExecutionOutcome(snapshot.executionOutcomes, turn.run.id)}
-      locateCallRequest={locateCallRequest?.ref.runId === turn.run.id ? locateCallRequest : undefined}
-      onReturnToReview={locateCallRequest?.ref.runId === turn.run.id ? onReturnToReview : undefined}
-      onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
+    {groups.turns.map(turn => {
+      const matchesResume = Boolean(
+        resumeControl &&
+        resumeControl.mode === "resume" &&
+        turn.run.status === "cancelled" &&
+        (resumeTargetRunId ? turn.run.id === resumeTargetRunId : turn.run.id === runs.at(-1)?.id),
+      );
+      return <ConversationTurn key={turn.run.id} turn={turn} team={delegations.get(turn.run.id)}
+        current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} offline={offline} providers={providers}
+        pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
+        runOutcome={getRunExecutionOutcome(snapshot.executionOutcomes, turn.run.id)}
+        locateCallRequest={locateCallRequest?.ref.runId === turn.run.id ? locateCallRequest : undefined}
+        onReturnToReview={locateCallRequest?.ref.runId === turn.run.id ? onReturnToReview : undefined}
+        resumeControl={matchesResume ? resumeControl : undefined}
+        onOpenReview={onOpenReview} onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />;
+    })}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </MessageTimes.Provider>;
 }
@@ -313,6 +327,7 @@ type TurnProps = {
   runOutcome?: RunExecutionOutcome | undefined;
   locateCallRequest?: LocateCallRequest | undefined;
   onReturnToReview?: ((runId: string) => void) | undefined;
+  resumeControl?: ComposerRunControl | undefined;
   onOpenReview: ConversationProps["onOpenReview"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 };
@@ -324,7 +339,7 @@ const ConversationTurn = memo(function ConversationTurn(props: TurnProps) {
     : <TurnBody {...props} expanded={expanded} setExpanded={setExpanded} />;
 }, (a, b) => a.team === b.team && a.current === b.current && a.stopping === b.stopping && a.offline === b.offline && a.providers === b.providers &&
   a.pendingMessage === b.pendingMessage && a.runOutcome === b.runOutcome && a.locateCallRequest === b.locateCallRequest &&
-  a.onReturnToReview === b.onReturnToReview &&
+  a.onReturnToReview === b.onReturnToReview && a.resumeControl === b.resumeControl &&
   a.onOpenReview === b.onOpenReview && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
   a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);
 
@@ -339,7 +354,7 @@ function DeferredTurn(props: ExpandableTurn) {
   return <TurnBody {...props} details={details} />;
 }
 
-function TurnBody({ turn, team, current, stopping, offline, providers, pendingMessage, runOutcome, locateCallRequest, onReturnToReview, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
+function TurnBody({ turn, team, current, stopping, offline, providers, pendingMessage, runOutcome, locateCallRequest, onReturnToReview, resumeControl, onOpenReview, onOpenDiff, onRetry, onFork, hit, expanded, setExpanded, details }: ExpandableTurn & {
   details?: UseQueryResult<Awaited<ReturnType<typeof readTurnProcess>>>;
 }) {
   const times = useContext(MessageTimes)!;
@@ -348,6 +363,8 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
   const sourceRunId = continuation?.sourceRunId;
   const [focusStepRequest, setFocusStepRequest] = useState<FocusStepRequest | null>(null);
+  const [resumeConfirmOpen, setResumeConfirmOpen] = useState(false);
+  const resumeTriggerRef = useRef<HTMLButtonElement>(null);
   const handledLocateSeq = useRef<number | null>(null);
   const locateStep = (stepNumber: number, target?: FocusStepTarget) => {
     setExpanded(true);
@@ -611,7 +628,10 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const singleLine = hasRunReview && run.status === "succeeded";
   const footerPlan = singleLine && historicalPlans.at(-1)?.attemptId === attemptGroup.at(-1)?.id
     ? historicalPlans.at(-1) : undefined;
-  const historicalTasks = historicalPlans.filter(item => item !== footerPlan).map((savedPlan) => {
+  const settledPlan = hasRunReview && finished && historicalPlans.at(-1)?.attemptId === attemptGroup.at(-1)?.id
+    ? historicalPlans.at(-1)?.plan
+    : undefined;
+  const historicalTasks = historicalPlans.filter(item => item !== footerPlan && item.plan !== settledPlan).map((savedPlan) => {
     const attempt = attemptById.get(savedPlan.attemptId);
     const attemptIndex = attemptOrdinal.get(savedPlan.attemptId);
     const attemptFailedEntry = firstFailedForAttempt(savedPlan.attemptId);
@@ -667,10 +687,10 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       onRetry={retry} />;
     if (!singleLine || !onOpenReview) return actions();
     return fileCard(files => <ReplyCompletionLine calls={calls}
-      plan={footerPlan?.plan} finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files} duration={duration} compactDuration={runElapsed(run, t, true)}
+      plan={footerPlan?.plan} finishedAt={run.finishedAt} bodyAction={collapse} actions={actions} files={files}
       onOpen={() => onOpenReview(run.id)} />);
   };
-  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || turn.deferred
+  const showTrace = !hasRunReview || !finished || processEntries.length > 0 || Boolean(settledPlan?.length) || turn.deferred
     || (runOutcome !== undefined && (runOutcome.outcomes.some(o => o.status === "blocked" || o.status === "unverified" || o.retrying) || runOutcome.counts.failedCalls > 0));
   const visibleRows = rows.filter(row => !row.process);
   const content = visibleRows.flatMap((row, rowIndex) => {
@@ -730,6 +750,10 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       approvalPending={approvalPending}
       stopping={stopping}
       offline={offline}
+      livePlan={liveLine ? activePlan : undefined}
+      settledPlan={settledPlan}
+      liveTool={liveLine ? latestCall : undefined}
+      onOpenReview={onOpenReview ? () => onOpenReview(run.id) : undefined}
       latestActionText=""
       expanded={expanded || !!match}
       onExpandedChange={open => {
@@ -743,27 +767,26 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       durationLabel={liveLine && !offline && !approvalPending && !stopping ? <>
         <span className="min-w-0 truncate" title={activity}>{activity}</span>
         <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
-          {run.status === "running" && activePlan.length > 0 && <><span className="text-blue">{activePlan.filter(item => item.status === "completed").length}/{activePlan.length}</span> · </>}
           {(run.status === "running" || (run.status === "queued" && !turn.held)) && <WorkingTime compact start={run.status === "queued" ? run.createdAt : run.startedAt} />}
         </span>
-      </> : hasRunReview && finished ? (duration ? `${t("processTraceLabel")} · ${duration}` : t("processTraceLabel")) : offline && (running || run.status === "running")
+      </> : hasRunReview && finished ? (
+        run.status === "cancelled"
+          ? (duration ? `${t("cancelled")} · ${duration}` : t("cancelled"))
+          : run.status === "failed"
+            ? (duration ? `${t("runFailed")} · ${duration}` : t("runFailed"))
+            : (duration ? `${t("progressWorked")} ${duration}` : t("reviewRunDone"))
+      ) : offline && (running || run.status === "running")
         ? <>{t("processDisconnected")} {duration ?? (run.status === "running" && <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} />)}</>
         : running ? <>{t("progressElapsed")} <WorkingTime compact start={run.startedAt ?? current?.startedAt ?? run.createdAt} /></>
         : run.status === "succeeded" && duration ? <>{t("progressWorked")} {duration}</>
         : <RunRow labelOnly hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} executionOutcome={runOutcome} />}
-      extraFooter={((liveLine && activePlan.length > 0) || details?.isFetching || details?.isError || match) && <>
-        {liveLine && activePlan.length > 0 && <ol className="space-y-1">
-        {activePlan.map((item, index) => <li key={index} className="flex gap-2">
-          <span>{item.status === "completed" ? "✓" : item.status === "inProgress" ? "◉" : "○"}</span>
-          <span className="min-w-0 break-words">{item.step}</span>
-        </li>)}
-      </ol>}
+      extraFooter={(details?.isFetching || details?.isError || match) && <>
         {details?.isFetching && <ConversationLoading />}
         {details?.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
         {match && <div data-find-item={match.id}>{match.node}</div>}
       </>}
     />;
-  return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
+  return <section data-run-id={run.id} data-input-id={run.inputId} tabIndex={-1} className={index ? "group/turn space-y-3 pt-7" : "group/turn space-y-3"}>
     {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{times.divider.format(created)}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
@@ -831,10 +854,32 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         {!badgesAttached && badges}
       </>;
     })()}
-    {/* Reordering the trace with two JSX slots remounts every open tool on settlement.
-        Keep both the trace and the answer in place; only the live visual order differs. */}
-    <div className={liveLine ? "grid grid-cols-1 gap-3 [&>[data-process-trace]]:order-last" : "space-y-3 empty:hidden"}>
+    <div className="v3-turn-prose min-w-0 max-w-full space-y-3 empty:hidden [overflow-wrap:anywhere]">
       {trace}
+      {resumeControl && run.status === "cancelled" && (
+        <div className="flex flex-wrap items-center gap-2 py-0.5">
+          <button
+            ref={resumeTriggerRef}
+            type="button"
+            data-run-control=""
+            data-v3-resume=""
+            onClick={() => setResumeConfirmOpen(true)}
+            className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-[13.5px] font-medium text-sage transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
+          >
+            {t(resumeControl.manual === "instruction" ? "continueInstruction" : "resumeRun")}
+          </button>
+          {onOpenReview && (
+            <button
+              type="button"
+              onClick={() => onOpenReview(run.id)}
+              className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[13px] text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
+            >
+              <span>{t("runDetails")}</span>
+              <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
         events={rejected.map(record => ({ kind: "rejected", record }))} />}
       {content}
@@ -854,19 +899,62 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       {delegation && <TaskRows {...delegation} tasks={[...unmatched]
         .filter(task => !delegation.managesDecisions || !task.resultReady)
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))} />}
-      {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words border-l-2 border-danger pl-3 text-[13.5px] leading-6 text-danger">{run.error.message}</p>}
       {runJobs?.(threadId, run.id)}
       {historicalTasks}
     </div>
+    {resumeControl && run.status === "cancelled" && (
+      <Dialog
+        open={resumeConfirmOpen}
+        title={t("resumeConfirmTitle")}
+        finalFocus={() => resumeTriggerRef.current ?? true}
+        onOpenChange={setResumeConfirmOpen}
+      >
+        <div className="space-y-3 text-sm text-secondary">
+          <p className="leading-6 [overflow-wrap:anywhere]">
+            {t(resumeControl.manual === "instruction" ? "continueInstructionHint" : "resumeConfirmBody")}
+          </p>
+          {sentText && (
+            <div className="rounded-lg bg-subtle px-3 py-2 text-xs text-primary">
+              <p className="mb-1 text-muted">{t("resumeOriginalInstruction")}</p>
+              <p data-i18n-preserve className="whitespace-pre-wrap [overflow-wrap:anywhere]">{sentText}</p>
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button variant="outline" size="md" onClick={() => setResumeConfirmOpen(false)}>
+              {t("cancelRequest")}
+            </Button>
+            <Button
+              variant="ink"
+              size="md"
+              onClick={() => {
+                setResumeConfirmOpen(false);
+                resumeControl.invoke();
+              }}
+            >
+              {t("resumeConfirmAction")}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    )}
     {retryPending && <output className="block text-xs text-secondary">{t("turnRetryPending")} · {t("turnReplayHint")}</output>}
     {onOpenReview && !answer && run.status === "failed" && retry &&
-      <Button size="xs" variant="outline" data-retry-input={input?.id} onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>
-        {t(retryPending ? "replayTurnRetry" : "retryTurn")}
-      </Button>}
-    {singleLine ? !answer && actionRow() : <div className={hasRunReview ? "space-y-2 empty:hidden" : "flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden"}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="xs" variant="outline" data-retry-input={input?.id} onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>
+          {t(retryPending ? "replayTurnRetry" : "retryTurn")}
+        </Button>
+        <Button size="xs" variant="ghost" onClick={() => onOpenReview(run.id)}>
+          {t("runDetails")}<ArrowUpRight aria-hidden="true" className="size-3.5 text-secondary" />
+        </Button>
+      </div>}
+    {singleLine ? !answer && actionRow() : hasRunReview ? (
+      <div className="space-y-2 empty:hidden">
+        {fileCard()}
+      </div>
+    ) : <div className="flex flex-wrap items-start gap-x-5 gap-y-2 empty:hidden">
       {fileCard()}
-      {onOpenReview ? <ReplyRunSummary run={run} duration={duration} onOpen={() => onOpenReview(run.id)} /> :
-        <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />}
+      <InspectionAction target={{ by: "run", id: run.id }} caption={t("runDetails")} />
     </div>}
   </section>;
 }
