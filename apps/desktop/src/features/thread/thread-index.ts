@@ -4,7 +4,7 @@ import { clearReading } from "./viewport-scroll-store";
 import { clearView, currentThread, getView, seedThreadView, subscribeThreadTargets } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { useProjectLabels, useUnknownProjectLabel } from "./project-read-label";
 import { FEEDBACK_DELAY_MS } from "@/components/ui/use-delayed-feedback";
@@ -163,6 +163,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     setThreads(rows => rows?.some(row => row.id === thread.id) ? rows : mergeThreads([thread, ...(rows ?? [])]));
   }, []);
 
+  const [refreshVersion, refreshList] = useReducer((version: number) => version + 1, 0);
   useEffect(() => {
     const denied = new Set<string>();
     let source: EventSource | undefined;
@@ -213,7 +214,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       if (current) { current.onerror = null; current.close(); }
       clearTimeout(timer);
     };
-  }, [applyIndexEvent, forget]);
+  }, [applyIndexEvent, forget, refreshVersion]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
     if (thread.projectId && thread.worktreeId) {
@@ -343,7 +344,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     settle: (id: string) => changeLifecycle(id, "settle"),
     unsettle: (id: string) => changeLifecycle(id, "unsettle"),
     settlingIds,
-    lifecycleErrors,
+    lifecycleErrors, clearLifecycleError, refreshList,
     loading: !listedThreads && !error,
     error,
   };

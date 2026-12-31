@@ -1,3 +1,5 @@
+import { RevealJobs } from "@/features/thread/run-jobs";
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { representativeTaskForMember } from "@/features/thread/member-projection";
 import { Popover } from "@base-ui/react/popover";
@@ -6,7 +8,7 @@ import { MaterialPortal } from "@/components/ui/material-portal";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, PanelRightClose, Users, CircleAlert, CircleCheck, FileClock, LoaderCircle, Terminal, X } from "lucide-react";
-import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import type { JobView, BackgroundJob as Job } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { SelectedCrewCard } from "./selected-crew-card";
@@ -100,6 +102,15 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
   const waiting = people.filter(item => item.pending).length;
   const alert = [jobs === "error" ? t("jobsError") : issues.length ? t("overviewIssues", { count: issues.length }) : "", waiting ? t("overviewWaiting", { count: waiting }) : ""].filter(Boolean).join(" · ");
   const [folded, fold] = useState<readonly string[]>([]);
+  const reveal = useContext(RevealJobs);
+  const [handled, setHandled] = useState<typeof reveal>(null);
+  if (reveal?.threadId === threadId && handled !== reveal) {
+    setHandled(reveal);
+    setHidden(false);
+    setOpen(!wide);
+    setAll(true);
+    fold(folded.filter(title => title !== t("jobsTitle")));
+  }
   function section(title: string, info: string, content: ReactNode) {
     const collapsed = folded.includes(title);
     return <section className="p-3">
@@ -114,10 +125,10 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
   const crew = selectedCrew?.value.selectedPresetIds.length ? selectedCrew : undefined;
   const summary = <div className="divide-y divide-hairline text-[13px]">
     {crew && <SelectedCrewCard compact {...crew} />}
-    {(rows.length > 0 || typeof jobs === "string") && section(t("jobsTitle"), [issues.length ? t("overviewIssues", { count: issues.length }) : "", count ? t("overviewRunning", { count }) : ""].filter(Boolean).join(" · "), <>
+    {(all || rows.length > 0 || typeof jobs === "string") && section(t("jobsTitle"), [issues.length ? t("overviewIssues", { count: issues.length }) : "", count ? t("overviewRunning", { count }) : ""].filter(Boolean).join(" · "), <>
       {jobs === "loading" ? <output>{t("jobsLoading")}</output> : jobs === "error" ?
         <p role="alert">{t("jobsError")}<Button onClick={refresh}>{t("jobsReload")}</Button></p> :
-        (all ? ordered : ordered.slice(0, Math.max(3, issues.length))).map(job =>
+        !rows.length ? <p>{t("jobsEmpty")}</p> : (all ? ordered : ordered.slice(0, Math.max(3, issues.length))).map(job =>
           <div key={job.id} className="flex items-center gap-1 py-1.5">
             <button className="min-w-0 flex-1 text-left" onClick={() => navigate("log", job)}>
               <span className="flex gap-1.5"><Status job={job} /><span className="truncate" title={job.name}>{job.name}</span></span>
@@ -149,7 +160,7 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
     setError(false);
     confirm(null);
   }
-  const hasContent = !!(crew || rows.length || typeof jobs === "string" || note || people.length || (board && typeof board.view === "string"));
+  const hasContent = !!(all || crew || rows.length || typeof jobs === "string" || note || people.length || (board && typeof board.view === "string"));
   const persistent = pinned && hasContent;
   return <div ref={root} className={"relative flex min-w-0 flex-col bg-canvas text-primary " + (workbench.fullViewport ? "h-dvh" : "h-full")}>
     <Popover.Root open={open && !persistent} onOpenChange={next => {
@@ -189,18 +200,13 @@ function ThreadJobs({ selectedCrew, board, members = [], threadId, jobs, refresh
               </footer>
             </>}
           </Dialog>
-          <Dialog open={!!confirmation} title={t("jobsConfirm")} closeLabel={t("jobsClose")} dismissDisabled={busy}
-            onOpenChange={next => { if (!next) cancel(); }}>
-            <p className="break-words text-sm">{!current ? t("jobsMissing") : !active(current) ? labels[current.status] :
-              t(confirmation === "stop" ? "jobsStopImpact" : "jobsRestartImpact", { name: current.name })}</p>
-            {failure}
-            <div className="flex justify-end gap-2">
-              <Button disabled={busy} onClick={cancel}>{t("jobsCancel")}</Button>
-              <Button variant="danger" disabled={busy || !current || !active(current)} onClick={() => confirmation && void run(confirmation)}>
-                {busy ? t("jobsPending") : t(confirmation === "stop" ? "jobsConfirmStop" : "jobsConfirmRestart")}
-              </Button>
-            </div>
-          </Dialog>
+          <ConfirmDialog open={!!confirmation} title={t("jobsConfirm")} intent="danger" pending={busy}
+            description={!current ? t("jobsMissing") : !active(current) ? labels[current.status] :
+              t(confirmation === "stop" ? "jobsStopImpact" : "jobsRestartImpact", { name: current.name })}
+            error={error ? t("jobsActionError") : ""} cancelLabel={t("jobsCancel")}
+            confirmLabel={busy ? t("jobsPending") : t(confirmation === "stop" ? "jobsConfirmStop" : "jobsConfirmRestart")}
+            confirmDisabled={!current || !active(current)} onCancel={cancel}
+            onConfirm={() => confirmation && void run(confirmation)} />
       <div className={persistent ? "min-h-0 flex-1 pr-[304px]" : "min-h-0 flex-1"}>
         <WorkingBoardWorkbench {...workbench} externalRoster={openMember} members={members} fullViewport={false} showHeader={false} renderParent={(dock, inspect) => <>
           {renderConversation((owner, runId) => {

@@ -1,11 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
 import { Copy, Menu as MenuIcon, Minus, PanelBottomClose, Power, Square, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { windowActions, type WindowState, type DesktopBridge } from "@/lib/desktop";
 import { StatusDot } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Dialog } from "../ui/dialog";
+import { ConfirmDialog } from "../ui/action-dialogs";
 import { SkipLinkTarget } from "./composer-skip-link";
 import { Kbd } from "../ui/kbd";
 import { popoverSurfaceClass } from "../ui/popover-surface";
@@ -35,7 +35,6 @@ export function DesktopFrame({ state, act, children }: {
   state: WindowState; act: DesktopBridge["act"]; children: ReactNode;
 }) {
   const { t } = useTranslation(["workbench", "settings"]);
-  const cancel = useRef<HTMLButtonElement>(null);
   const [skipTarget, setSkipTarget] = useState<HTMLDivElement | null>(null);
   const { maximized, running, confirming, tray } = state;
   const close = t(tray ? "trayClose" : "windowClose");
@@ -91,13 +90,8 @@ export function DesktopFrame({ state, act, children }: {
     <div className="min-h-0 flex-1 [&>div]:h-full" inert={running === "offline"}>
       <SkipLinkTarget value={skipTarget}>{children}</SkipLinkTarget>
     </div>
-    <Dialog open={confirming} title={t("quitTitle")} closeLabel={t("settings:close")}
-      description={warning}
-      initialFocus={cancel} onOpenChange={open => { if (!open) act(windowActions.cancel); }}>
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" ref={cancel} onClick={() => act(windowActions.cancel)}>{t("quitCancel")}</Button>
-        <Button variant="danger" onClick={() => act(windowActions.confirm)}>{t("quitConfirm")}</Button>
-      </div>
-    </Dialog>
+    <ConfirmDialog open={confirming} title={t("quitTitle")} description={warning} intent="danger"
+      cancelLabel={t("quitCancel")} confirmLabel={t("quitConfirm")}
+      onCancel={() => act(windowActions.cancel)} onConfirm={() => act(windowActions.confirm)} />
   </div>;
 }

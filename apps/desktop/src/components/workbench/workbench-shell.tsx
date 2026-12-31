@@ -1,3 +1,4 @@
+import { RevealJobs } from "@/features/thread/run-jobs";
 import { WorkspaceMaterial } from "@/components/ui/material-portal";
 import { prepareReadingFonts } from "@/features/thread/reading-fonts";
 import { ConversationReadFeedback } from "@/features/thread/conversation-read-feedback";
@@ -21,6 +22,7 @@ import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { useApprovalClearance } from "./use-approval-clearance";
+import { ArchiveFailureDialog } from "./archive-failure-dialog";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -256,7 +258,7 @@ export function WorkbenchShell() {
   }, [activeThreadId, completedAt]);
 
   const activeDraft = activeParsed?.kind === "draft" ? drafts[activeParsed.value] : undefined;
-  const { travel, cancelHistoryFocus, dismissDrawer, selectFromSidebar } = useSidebarNavigation({
+  const { travel, cancelHistoryFocus, dismissDrawer, selectFromSidebar, jobsRequest } = useSidebarNavigation({
     tabs, latestTabs, contexts: index.contexts, admission, activeDraft, drawerOpen, surfaceModal, setSidebarOpen,
   });
   const toggleSidebar = useCallback(() => {
@@ -393,9 +395,10 @@ export function WorkbenchShell() {
 
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running" || (row.activeDelegationCount ?? 0) > 0);
+  const archiveFailure = Object.values(index.lifecycleErrors).find(item => item.action === "archive" && index.byId.has(item.threadId));
   const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
   return (
-    <WorkspaceMaterial value>
+    <WorkspaceMaterial value><RevealJobs value={jobsRequest}>
     <div data-workspace-material="" onClickCapture={event => {
       const targetEl = event.target instanceof Element ? event.target : null;
       if (!drawerOpen && !targetEl?.closest('[data-draft-return="history"]')) cancelHistoryFocus();
@@ -406,6 +409,17 @@ export function WorkbenchShell() {
       const link = targetEl?.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights], article [data-member-row], [data-reading-viewport] [data-file-link], [data-reading-viewport] [data-member-row]");
       if (link) source.current = link;
     }} className="workspace-ambient paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
+      {archiveFailure && <ArchiveFailureDialog key={archiveFailure.threadId}
+        title={index.byId.get(archiveFailure.threadId)!.title} error={archiveFailure.error}
+        onJobs={() => {
+          index.clearLifecycleError(archiveFailure.threadId);
+          selectFromSidebar(`thread:${archiveFailure.threadId}`, true);
+        }}
+        onRefresh={() => {
+          index.clearLifecycleError(archiveFailure.threadId);
+          index.refreshList();
+        }}
+        onClose={() => index.clearLifecycleError(archiveFailure.threadId)} />}
       <ComposerSkipLink blocked={drawerOpen || surfaceModal} />
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
@@ -439,7 +453,7 @@ export function WorkbenchShell() {
             <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
               title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : activeBinding?.title ?? null}
               sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
-            {!drawerOpen && activeLifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
+            {!drawerOpen && activeLifecycleError && activeLifecycleError.action !== "archive" && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
             <div className="relative flex min-h-0 flex-1">
               <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 inert:isolate">
                 {(admission.pending || admission.error) && <div className="mx-auto max-w-[760px] p-4">
@@ -488,6 +502,6 @@ export function WorkbenchShell() {
         </MarkdownLinks.Provider>
       </ReviewOutlet.Provider>
     </div>
-    </WorkspaceMaterial>
+    </RevealJobs></WorkspaceMaterial>
   );
 }
