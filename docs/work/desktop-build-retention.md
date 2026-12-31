@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/858
 ---
 
 # 桌面开发版留存、回滚保护与失败现场轮换（#563 A）

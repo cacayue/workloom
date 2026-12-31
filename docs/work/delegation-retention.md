@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/857
 ---
 
 # 受管委派工作树合入后延迟回收（#563 B）
