@@ -876,7 +876,7 @@ export function createOrchestrationFacade({ routing, decisions, isolate, authori
           const requestedRuntimeMode = runtimeMode ?? context.policy.runtimeMode;
           const memberPolicy = {
             ...verified.resolvedPolicy,
-            ...turnGrant(verified.resolvedPolicy.runtimeMode, presetId ? undefined : context.policy),
+            ...turnGrant(verified.resolvedPolicy.runtimeMode, presetId === undefined || presetSnapshot?.inheritTurnGrant ? context.policy : undefined),
           };
           const firstContext: FirstExecutionContext = created ? {
             projectId: created.projectId, worktreeId: created.worktreeId,

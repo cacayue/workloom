@@ -28,6 +28,7 @@ const presetSelectionSchema = modelSelectionSchema.extend({
 });
 
 export const agentPresetSchema = z.object({
+  inheritTurnGrant: z.boolean().exactOptional(),
   id: nonBlank,
   name: nonBlank,
   description: z.string(),
@@ -43,6 +44,7 @@ export const agentPresetSchema = z.object({
 export type AgentPreset = DeepReadonly<z.infer<typeof agentPresetSchema>>;
 
 export const saveAgentPresetBodySchema = z.object({
+  inheritTurnGrant: z.boolean().exactOptional(),
   // Omit id to create with a Host-generated ID; pass id only to update an existing preset (missing id rejects with NOT_FOUND).
   id: nonBlank.exactOptional(),
   name: nonBlank,

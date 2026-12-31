@@ -458,6 +458,7 @@ export const delegationAuditEvents = sqliteTable("delegation_audit_events", {
 ]);
 
 export const agentPresets = sqliteTable("agent_presets", {
+  inheritTurnGrant: integer("inherit_turn_grant", { mode: "boolean" }).notNull().default(false),
   id: text("id").notNull().primaryKey(),
   name: text("name").notNull(),
   description: text("description").notNull(),

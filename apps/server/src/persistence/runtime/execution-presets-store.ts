@@ -8,6 +8,7 @@ import { agentPresets, crews } from "./schema.ts";
 function toAgentPreset(row: typeof agentPresets.$inferSelect): Mutable<AgentPreset> {
   return {
     id: row.id,
+    inheritTurnGrant: row.inheritTurnGrant,
     name: row.name,
     description: row.description,
     selection: {
@@ -91,6 +92,7 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
 
     savePreset: (body: SaveAgentPresetBody, at) => withWriteTx(db, tx => {
       const values = {
+        ...(body.inheritTurnGrant !== undefined && { inheritTurnGrant: body.inheritTurnGrant }),
         name: body.name,
         description: body.description,
         instanceId: body.selection.instanceId,
@@ -111,7 +113,7 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
         updatedAt: at,
       };
       if (body.id === undefined) {
-        const row = tx.insert(agentPresets).values({ id: randomUUID(), ...values, createdAt: at }).returning().get()!;
+        const row = tx.insert(agentPresets).values({ id: randomUUID(), inheritTurnGrant: true, ...values, createdAt: at }).returning().get()!;
         return toAgentPreset(row);
       }
       const row = tx.update(agentPresets).set(values).where(eq(agentPresets.id, body.id)).returning().get();

@@ -382,9 +382,10 @@ export interface ConnectedComposerExecution {
   }) => ReactNode) | undefined;
 }
 
-export function ConnectedComposer({ draftSession, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
+export function ConnectedComposer({ draftSession, scopedApproval, previousMode, frozenAttachments, unconfirmed, allowTargetMentions = false, execution, attachments, changeAttachments, thread, projectsRead, projectsFailed, projectsWaiting, retryProjects, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, retryOptions, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, runControl, message, worktreeIssue, recovery, workspaceInvalid = false, keepWorkspaceRecovery = false, mode, policyState, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   draftSession?: TiptapComposerProps["draftSession"];
+  scopedApproval?: boolean | undefined;
   previousMode?: RuntimeMode | undefined;
   policyState?: ComposerContextStripProps["policyState"];
   frozenAttachments?: readonly AttachmentRef[] | undefined;
@@ -642,7 +643,7 @@ export function ConnectedComposer({ draftSession, previousMode, frozenAttachment
         context={{
           project, projects, projectsRead, projectsFailed, projectsWaiting, selectedProjectId: thread?.projectId, slots, branchControl,
           slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled: contextDisabled || recoveryShown, sending,
-          describedBy: worktreeIssue || recoveryShown ? issueId : undefined, mode, policyState, previousMode, supported, allowed, onProject, onSlot, onMode,
+          describedBy: worktreeIssue || recoveryShown ? issueId : undefined, mode, policyState, scopedApproval, previousMode, supported, allowed, onProject, onSlot, onMode,
           providerState: providersLoading ? "pending" : retryProviders ? "failed" : undefined,
         }}
       />

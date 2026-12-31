@@ -48,6 +48,7 @@ export interface ComposerContextStripProps {
   permissionDisabled?: boolean;
   sending: boolean;
   describedBy?: string | undefined;
+  scopedApproval?: boolean | undefined;
   previousMode?: RuntimeMode | undefined;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];

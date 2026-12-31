@@ -54,7 +54,7 @@ export function PermissionMenu(props: Props) {
     <Menu.Root>
       <Menu.Trigger disabled={props.sending} render={<ComposerControl className={cn(trigger, full && "bg-amber/10 text-amber")} />}>
         <Icon aria-hidden />
-        {allowed.length ? t("policyThis") + " · " + label(mode, true) : unavailable ?? t("policyNone")}
+        {allowed.length ? t("policyThis") + " · " + (full && props.scopedApproval ? t("policyScopedApproval") : label(mode, true)) : unavailable ?? t("policyNone")}
         <ChevronDown className="size-3" aria-hidden />
       </Menu.Trigger>
       <MaterialPortal as={Menu.Portal}>

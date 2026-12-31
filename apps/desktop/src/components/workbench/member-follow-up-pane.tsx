@@ -93,7 +93,8 @@ export function MemberFollowUpPane({
     !!activeTarget && executionTargetKey(normalizedCurrent) === executionTargetKey(activeTarget)
   );
   const [choice, setChoice] = useState<{ id: string; mode: RuntimeMode }>();
-  const originalMode = delegationPermissions(selected).runtimeMode;
+  const memberPolicy = view?.status === "ready" ? view.snapshot.runs.at(-1)?.firstContext?.policy : undefined;
+  const originalMode = memberPolicy?.runtimeMode ?? delegationPermissions(selected).runtimeMode;
   const permission = choice?.id === selected.id ? choice.mode : originalMode;
   const provider = providers.find(item => item.instanceId === currentSelection?.instanceId);
   const modes = provider ? delegationModes(provider) : [originalMode];
@@ -311,6 +312,7 @@ export function MemberFollowUpPane({
           context={{
             project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,
+            scopedApproval: provider?.driver === "antigravity" && !grantTurn && memberPolicy?.fullAccessPolicy !== "turn",
             mode: permission, supported: modes, allowed: modes, permissionDisabled: locked || !!edit,
             onProject: () => {}, onSlot: () => {}, onMode: mode => setChoice({ id: selected.id, mode }),
           }}
