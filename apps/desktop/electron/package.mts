@@ -1,7 +1,7 @@
 import { buildInfo, checkReleaseTag } from "../../../scripts/version.mts";
 import builder from "electron-builder";
 import { build } from "esbuild";
-import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 
@@ -10,8 +10,6 @@ const desktop = resolve(import.meta.dirname, "..");
 const server = resolve(desktop, "../server/dist");
 const output = resolve(desktop, "../../.local/desktop");
 mkdirSync(output, { recursive: true });
-const projectDir = mkdtempSync(join(output, "stage-"));
-const host = join(projectDir, "host");
 const pkg = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
 const info = buildInfo();
 const { version } = info;
@@ -29,6 +27,13 @@ if (distribution && info.stage !== "dev") {
   checkReleaseTag(info);
   mkdirSync(destination);
 }
+// A distribution must never reuse the runnable directory from desktop:unpacked.
+const staging = mkdtempSync(join(output, "stage-"));
+const projectDir = join(staging, "app");
+mkdirSync(projectDir);
+const host = join(projectDir, "host");
+const packageOutput = distribution ? join(staging, "dist")
+  : info.stage === "dev" ? destination : join(output, "unpacked", version);
 const electronDist = dirname(createRequire(import.meta.url)("electron"));
 cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
 cpSync(join(desktop, "dist/electron/preload.cjs"), join(projectDir, "preload.cjs"));
@@ -79,7 +84,7 @@ async function packageDesktop() {
     config: {
       appId: "io.workloom.desktop", productName: "Workloom", electronVersion: pkg.devDependencies.electron, electronDist,
       npmRebuild: false, toolsets: { appimage: "1.0.3" },
-      directories: { output: distribution || info.stage === "dev" ? destination : join(output, "unpacked", version) }, files: ["main.js", "preload.cjs", "workloom.png", "renderer/**/*"],
+      directories: { output: packageOutput }, files: ["main.js", "preload.cjs", "workloom.png", "renderer/**/*"],
       extraResources: [{ from: host, to: "host" }],
       linux: { icon: "workloom.png", executableName: "workloom", syncDesktopName: true, category: "Development", executableArgs: [] },
       afterPack: async ({ appOutDir }) => {
@@ -104,6 +109,20 @@ exec "$appdir/workloom" "$appdir/resources/host/bin/run-details.js" "$@"
       deb: { artifactName: debName },
     },
   });
+  if (distribution) {
+    const files = candidate ? [debName] : [debName, `Workloom-${version}-x86_64.AppImage`];
+    for (const name of files) {
+      const stat = lstatSync(join(packageOutput, name));
+      if (!stat.isFile() || !stat.size) throw Error("Invalid package: " + name);
+    }
+    mkdirSync(destination, { recursive: true });
+    for (const name of files) {
+      renameSync(join(packageOutput, name), join(destination, name));
+      console.log("Packaged:", join(destination, name));
+    }
+  }
 }
 
 await packageDesktop();
+// Keep the staging directory on failure for diagnosis.
+rmSync(staging, { recursive: true });

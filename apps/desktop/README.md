@@ -160,7 +160,7 @@ desktop-file-install --dir="$data/applications" --set-key=Icon --set-value="$ico
 先运行 `pnpm product:version show` 核对版本。[版本与送验流程](../../docs/handbook/workflows/issue-driven-development.md#产品版本与送验)说明何时换号。
 
 - `pnpm desktop:unpacked`：开发版入口为 `.local/desktop/<版本>/linux-unpacked/workloom`；候选与正式版在 `.local/desktop/unpacked/<版本>/` 下解包。
-- `pnpm desktop:package`：只在 `.local/desktop/<版本>/` 生成当前版本的 deb 和 AppImage。deb 将预发布分隔符转成 `~`。升级验证使用保留的上一版和本次真实产物，不再构造两个版本。
+- `pnpm desktop:package`：只在 `.local/desktop/<版本>/` 生成当前版本的 deb 和 AppImage。打包成功后自动删除本次暂存目录和临时解包文件，不清理已有的解包版、安装包历史或备份。失败时保留暂存目录供排查。deb 将预发布分隔符转成 `~`。升级验证使用保留的上一版和本次真实产物，不再构造两个版本。
 - 在「设置 → 通用 → 关于 Workloom」复制版本信息或查看 GitHub 发布记录。开发版低于同目标的 RC，请用解包入口试用，不要覆盖已安装的 RC。
 
 构建中的 Electron 主进程、preload 和浏览器工作台分别检查类型。运行时由主进程启动私有 Host，工作台固定使用 `workloom://app`。首次构建需取得 Electron、AppImage 和 FPM 工具。制品只写到本地。
