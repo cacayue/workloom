@@ -2,6 +2,10 @@
 
 按 issue-N/run 保存实际执行记录。每次运行记录目标 commit、环境、命令、结果、时间及相关 Issue。任务 verification.md 索引证据，不在此维护任务状态。
 
+## 随仓证据 · 2026-12-31
+
+- [#807 主会话与成员原轮续跑复验](issue-807/20261231/published/verification.md)
+
 ## 随仓证据 · 2026-12-30
 
 - [#828 输入框线程引用](issue-828/20261230/published/verification.md)
