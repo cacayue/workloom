@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: bugfix
 status: verifying
+ref: https://github.com/cacayue/workloom/issues/842
 ---
 
 # 侧栏归档失败按目标对话反馈

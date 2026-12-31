@@ -2,6 +2,7 @@
 milestone: M1.11
 feature: foundation
 status: done
+ref: https://github.com/cacayue/workloom/issues/843
 ---
 
 # [Docs] 执行记录与结果判定重构规划
