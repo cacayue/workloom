@@ -39,7 +39,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
         title={thread.title + " · " + context}
         onClick={() => onOpen(thread.id)} className={cn(
           "workspace-item motion-interactive flex min-h-9 py-1.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
-          quickActions && (thread.activeRun ? "pr-14" : "pr-20"),
+          quickActions && (thread.activeRun ? "pr-16" : "pr-20"),
           active ? "bg-active text-primary" : "text-secondary hover:bg-hover hover:text-primary",
         )}>
         {showProject && <ProjectBadge compact projectId={thread.projectId} name={project?.name ?? ""} />}
@@ -58,7 +58,7 @@ export const SidebarThreadItem = memo(function SidebarThreadItem({ position, pro
         {decisions > 0 && <span className="text-xs text-amber" aria-label={t("delegationPending", { count: decisions })}>{decisions}</span>}
         <span className={cn(ink, state === "idle" && "sr-only")} title={status}><span className="sr-only">{status}</span>{held ? <Pause className="size-3.5 text-amber" aria-hidden /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span>
         {quickActions && !memberLabel && <span className={cn("absolute right-2 top-1/2 -translate-y-1/2 truncate group-hover/row:hidden group-has-[:focus-visible]/row:hidden [@media(hover:none)]:hidden",
-          thread.activeRun ? "max-w-12" : "max-w-18")}><SidebarTime value={thread.updatedAt} /></span>}
+          thread.activeRun ? "max-w-14" : "max-w-18")}><SidebarTime value={thread.updatedAt} /></span>}
       </button>
       {quickActions && <div className={cn(
         "motion-crossfade pointer-events-none absolute right-1 flex items-center rounded-md opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
