@@ -15,7 +15,7 @@ interface Props {
 
 export function ArchiveFailureDialog({ title, error, onClose, onJobs, onRefresh }: Props) {
   const { t } = useTranslation("errors");
-  const { code, raw } = readDiagnosticError(error);
+  const { code, details } = readDiagnosticError(error);
   const jobs = code === RUNTIME_ERROR_CODES.WorkspaceBusy;
   const running = code === RUNTIME_ERROR_CODES.ThreadBusyCannotArchive;
   if (jobs || running) {
@@ -24,6 +24,10 @@ export function ArchiveFailureDialog({ title, error, onClose, onJobs, onRefresh 
       closeLabel={t(jobs ? "dialogCancel" : "dialogClose")}
       {...(jobs && { primaryAction: { label: t("viewJobs"), onClick: onJobs } })} />;
   }
+  if (error instanceof ApiClientError && code === RUNTIME_ERROR_CODES.ThreadLifecycleConflict) {
+    return <MessageDialog open title={t("archiveTarget", { title })} description={t("archive")}
+      closeLabel={t("dialogClose")} onClose={onClose} />;
+  }
   if (error instanceof ApiClientError && code && [RUNTIME_ERROR_CODES.ThreadNotFound,
     RUNTIME_ERROR_CODES.ThreadReadOnly, RUNTIME_ERROR_CODES.ThreadArchived, RUNTIME_ERROR_CODES.PolicyNotAllowed,
     RUNTIME_ERROR_CODES.ProjectArchived].some(known => known === code)) {
@@ -31,7 +35,7 @@ export function ArchiveFailureDialog({ title, error, onClose, onJobs, onRefresh 
       description={formatPreflightError(error.errorInfo, t) ?? t("archive")}
       closeLabel={t("dialogClose")} onClose={onClose} />;
   }
-  return <MessageDialog open title={t("archiveUnknown", { title })} description={t("archiveCheck")}
-    details={raw} closeLabel={t("dialogClose")} onClose={onClose}
+  return <MessageDialog open {...(details && { details })} title={t("archiveUnknown", { title })} description={t("archiveCheck")}
+    closeLabel={t("dialogClose")} onClose={onClose}
     primaryAction={{ label: t("refreshList"), onClick: onRefresh }} />;
 }

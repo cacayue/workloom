@@ -11,7 +11,49 @@ import { isAccessDenied } from "@/api/member-access";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
+import { ChangeNotSent, OutstandingChange, guardedChange, pendingChange } from "@/api/guarded-change";
+import { MemberOutcome } from "./member-outcome";
 import { threads } from "./api";
+
+type Verification = { attemptId: string; target: GitRefVerificationTarget; before: number };
+const verificationKey = (thread: string, run: string) => "git-ref:" + JSON.stringify([thread, run]);
+const describe = ({ target }: Verification) => target.ref + " · " + target.expectedCommit.slice(0, 12);
+
+async function inspectVerification(threadId: string, runId: string, pending: Verification) {
+  const signal = AbortSignal.timeout(10000);
+  const page = await threads.executionOutcomes(threadId, runId, signal);
+  if (!page || page.throughSeq < pending.before) return;
+  const record = page.runs.find(row => row.runId === runId)?.outcomes.find(({ goal }) =>
+    goal.kind === "git_ref_sync" && goal.scope.threadId === threadId && goal.scope.runId === runId &&
+    goal.scope.attemptId === pending.attemptId && goal.targetKey === pending.target.targetKey);
+  const started = record?.evidence.findLast(item => item.source === "trusted_host" &&
+    item.recordedSeq > pending.before && item.reason === "retry_started");
+  const evidence = started && record?.evidence.find(item => item.source === "trusted_host" &&
+    item.order === started.order + 1 && item.verdict !== "retrying");
+  if (record && evidence) {
+    return { throughSeq: page.throughSeq, goalId: record.goal.goalId, evidenceId: evidence.evidenceId };
+  }
+  if (started) return;
+  const current = await threads.previewGitRefVerification(threadId, runId, pending.attemptId, signal);
+  if (current.targetKey === pending.target.targetKey) return;
+  return "changed";
+}
+
+function restoreVerification(threadId: string, runId: string) {
+  let original: string | undefined;
+  let result: Awaited<ReturnType<typeof inspectVerification>>;
+  try {
+    const guard = pendingChange<Verification>(verificationKey(threadId, runId), item => {
+      original = item.attemptId;
+      return describe(item);
+    }, async item => {
+      result = await inspectVerification(threadId, runId, item);
+      return result !== undefined;
+    });
+    if (!guard || !original) return;
+    return { original, subject: guard.subject, check: async () => await guard.check() ? result : undefined };
+  } catch { return undefined; }
+}
 
 type Phase =
   | { kind: "previewing" }
@@ -41,10 +83,10 @@ function formatVerificationError(error: unknown, t: ReturnType<typeof useTransla
       }
       return { message: t("gitRefVerifyConflict"), canRepreview: true };
     }
-    return { message: t("gitRefVerifyFailed", { message: error.errorInfo.message || error.errorInfo.code || `HTTP ${error.status ?? ""}` }), canRepreview: true };
+    return { message: t("gitRefVerifyFailed"), canRepreview: true };
   }
   return {
-    message: t("gitRefVerifyFailed", { message: error instanceof Error ? error.message : String(error) }),
+    message: t("gitRefVerifyFailed"),
     canRepreview: true,
   };
 }
@@ -57,6 +99,7 @@ function GitRefVerifyBody({
   onSelectAttempt,
   cancelRef,
   onBusyChange,
+  onUnknown,
   onClose,
   onVerified,
 }: {
@@ -67,6 +110,7 @@ function GitRefVerifyBody({
   onSelectAttempt: (id: string) => void;
   cancelRef: RefObject<HTMLButtonElement | null>;
   onBusyChange: (busy: boolean) => void;
+  onUnknown: () => void;
   onClose: () => void;
   onVerified: (result: GitRefVerificationResult) => void;
 }) {
@@ -123,14 +167,24 @@ function GitRefVerifyBody({
 
   const confirm = async () => {
     if (phase.kind !== "ready" || !attemptId) return;
+    const key = verificationKey(threadId, runId);
     const submitted = phase.target;
     abortActive();
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase({ kind: "confirming", target: submitted });
     onBusyChange(true);
+    let operation: Verification | undefined;
     try {
-      const result = await threads.verifyGitRef(
+      const baseline = await threads.executionOutcomes(threadId, runId, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!baseline) {
+        onBusyChange(false);
+        setPhase({ kind: "error", message: t("gitRefVerifyNotFound"), canRepreview: false });
+        return;
+      }
+      operation = { attemptId, target: submitted, before: baseline.throughSeq };
+      const result = await guardedChange(key, operation, () => threads.verifyGitRef(
         threadId,
         runId,
         attemptId,
@@ -142,7 +196,7 @@ function GitRefVerifyBody({
           confirm: true,
         },
         controller.signal,
-      );
+      ), describe, async item => !!await inspectVerification(threadId, runId, item));
       if (controller.signal.aborted) return;
       onBusyChange(false);
       onClose();
@@ -150,7 +204,15 @@ function GitRefVerifyBody({
     } catch (error) {
       if (controller.signal.aborted) return;
       onBusyChange(false);
-      if (error instanceof ApiClientError && error.status === 409) {
+      if (error instanceof OutstandingChange) {
+        onUnknown();
+        return;
+      }
+      if (error instanceof ChangeNotSent) {
+        setPhase({ kind: "error", message: t("operationNotSaved"), canRepreview: true });
+        return;
+      }
+      if (operation && error instanceof ApiClientError && error.status === 409) {
         // Never resubmit a stale preview. Clear it and fetch a fresh preview requiring a new explicit confirm.
         const reasonCode = error.errorInfo.params?.reasonCode;
         if (reasonCode === "git_ref_local_target_required" || error.errorInfo.code === "Runtime:WorktreeUnavailable") {
@@ -267,7 +329,28 @@ export function GitRefVerifyDialog({
     ? selectedAttemptId
     : defaultAttemptId;
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const key = verificationKey(threadId, run.id);
+  const [unknown, showUnknown] = useState(false);
+  const [, refresh] = useState(0);
   const shown = open && visible;
+  const pending = !busy && restoreVerification(threadId, run.id);
+  if (pending) {
+    if (!visible || !attempts.some(item => item.id === pending.original)) return null;
+    return <MemberOutcome key={key + open} initialOpen={unknown || open} label={t("gitWriteUnknown")}
+      description={pending.subject + " — " + t("gitCheckOnly")} check={async () => {
+        const result = await pending.check();
+        if (!result) return;
+        showUnknown(false);
+        refresh(value => value + 1);
+        if (result === "changed") {
+          setSelectedAttemptId(pending.original);
+          onOpenChange(true);
+        } else {
+          onOpenChange(false);
+          onVerified(result);
+        }
+      }} />;
+  }
 
   const attemptOptions = pool.map(item => ({
     value: item.id,
@@ -299,6 +382,7 @@ export function GitRefVerifyDialog({
           onSelectAttempt={setSelectedAttemptId}
           cancelRef={cancelRef}
           onBusyChange={setBusy}
+          onUnknown={() => { showUnknown(true); onOpenChange(false); }}
           onClose={() => onOpenChange(false)}
           onVerified={onVerified}
         />

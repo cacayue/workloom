@@ -9,7 +9,6 @@ export const providerResources = {
     "providerCli": "CLI",
     "installed": "已安装",
     "notInstalled": "未安装",
-    "versionUnknown": "版本未知",
     "auth": "认证",
     "modelsModes": "模型 / 模式",
     "notDeclared": "未声明",
@@ -32,13 +31,6 @@ export const providerResources = {
     "skillDisabled": "停用",
     "versionNotice": "版本",
     "compatibilityNotice": "兼容性",
-    "statusReady": "就绪 (ready)",
-    "statusWarning": "警告 (warning)",
-    "statusError": "异常 (error)",
-    "statusDisabled": "已禁用 (disabled)",
-    "authYes": "已认证 (authenticated)",
-    "authNo": "未认证 (unauthenticated)",
-    "authUnknown": "未知 (unknown)"
   },
   "en": {
     "providerInstances": "Provider instances",
@@ -50,7 +42,6 @@ export const providerResources = {
     "providerCli": "CLI",
     "installed": "Installed",
     "notInstalled": "Not installed",
-    "versionUnknown": "Version unknown",
     "auth": "Authentication",
     "modelsModes": "Models / modes",
     "notDeclared": "Not declared",
@@ -76,12 +67,5 @@ export const providerResources = {
     "skillDisabled": "Disabled",
     "versionNotice": "Version",
     "compatibilityNotice": "Compatibility",
-    "statusReady": "Ready",
-    "statusWarning": "Warning",
-    "statusError": "Error",
-    "statusDisabled": "Disabled",
-    "authYes": "Authenticated",
-    "authNo": "Not authenticated",
-    "authUnknown": "Unknown"
   }
 } as const;

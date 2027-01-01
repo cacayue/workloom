@@ -1,4 +1,5 @@
-import { useContext, useState } from "react";
+import { useCopiedValue } from "@/lib/use-copied-value";
+import { useContext } from "react";
 import { MarkdownLinks } from "./markdown-links";
 import { Button } from "@/components/ui/button";
 import { copyThreadReference } from "./reference-clipboard";
@@ -10,11 +11,10 @@ import { cn } from "@/lib/cn";
 
 export function CopyThreadReference({ thread, projectName }: { thread: ThreadSummary; projectName: string | undefined }) {
   const { t } = useTranslation("workbench");
-  const [feedback, setFeedback] = useState<"attCopied" | "attCopyFailed">();
-  return <Button size="xs" onBlur={() => setFeedback(undefined)}
-    onClick={() => void copyThreadReference(thread, thread.projectId ? projectName : t("freeReference"))
-      .then(() => setFeedback("attCopied"), () => setFeedback("attCopyFailed"))}>
-    {t(feedback ?? "copyThreadRef")}
+  const { copied, copy } = useCopiedValue(thread.id);
+  return <Button size="xs" onClick={() => void copy(thread.id,
+    () => copyThreadReference(thread, thread.projectId ? projectName : t("freeReference")))}>
+    {t(copied === thread.id ? "attCopied" : "copyThreadRef")}
   </Button>;
 }
 
@@ -24,7 +24,7 @@ export function ThreadReferenceLink({ reference, onOpen, showCutoff = true }: {
   onOpen: (threadId: string) => void;
 }) {
   const { t } = useTranslation("workbench");
-  const [feedback, setFeedback] = useState<"referenceReady" | "attCopyFailed">();
+  const { copied, copy } = useCopiedValue(reference.status !== "unavailable" && reference.threadId);
   const { projectHint } = useContext(MarkdownLinks);
   if (reference.status === "unavailable") {
     return (
@@ -55,11 +55,9 @@ export function ThreadReferenceLink({ reference, onOpen, showCutoff = true }: {
         {status === "archived" && <span className="shrink-0 text-[11px] font-normal text-secondary">· {t("referenceArchived")}</span>}
       </button>
     </Tooltip>
-    {until && <Tooltip content={t(feedback ?? "renewReference")}>
+    {until && <Tooltip content={t(copied === threadId ? "referenceReady" : "renewReference")}>
       <button type="button" aria-label={t("renewReference")} className="inline-flex items-center align-middle text-secondary hover:text-accent"
-        onBlur={() => setFeedback(undefined)}
-        onClick={() => void navigator.clipboard.writeText(threadMarkdown({ threadId, title: label }))
-          .then(() => setFeedback("referenceReady"), () => setFeedback("attCopyFailed"))}>
+        onClick={() => void copy(threadId, () => navigator.clipboard.writeText(threadMarkdown({ threadId, title: label })))}>
         <RefreshCw className="size-3.5" aria-hidden="true" />
       </button>
     </Tooltip>}

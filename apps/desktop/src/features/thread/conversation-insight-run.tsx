@@ -1,3 +1,5 @@
+import { attemptLabel, missingAttemptLabel } from "./attempt-label";
+import { formatKnownErrorCode } from "@/features/thread/thread-failure";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ConversationInsightsPage, ExecutionToolRef, GitRefVerificationResult, PendingRequest, ThreadToolCall } from "@workloom/contracts";
 import { ArrowUpRight } from "lucide-react";
@@ -128,6 +130,7 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
   onMember?: ((member: Member, source: HTMLButtonElement, runId: string) => void) | undefined;
 }) {
   const { t } = useTranslation("workbench");
+  const { t: errorText } = useTranslation("errors");
   const queryClient = useQueryClient();
   const { run, activity, pending } = execution;
   const { start, status, duration } = runCaption(execution, t);
@@ -195,7 +198,7 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
     execution.attempts.map((attempt, index) => ({
       id: attempt.id,
       labelIndex: index + 1,
-      runStatus: deriveAttemptRunStatus(run, attempt),
+      runStatus: deriveAttemptRunStatus(attempt),
       snapshot: execution.plansByAttempt?.[attempt.id],
     })),
   [execution.attempts, execution.plansByAttempt, run]);
@@ -231,11 +234,16 @@ export function ConversationInsightRun({ execution, title, model, reader, owner,
           onGitRefVerified={handleGitRefVerified}
         />
       </div>
+      {!execution.attempts.length && "finishedAt" in run && <p className="text-meta text-secondary">{missingAttemptLabel(run, t)}</p>}
+      {execution.attempts.map((attempt, index) => <p key={attempt.id} className="text-meta text-secondary">
+        {execution.attempts.length > 1 && t("taskPlanAttemptTab", { index: index + 1 }) + " · "}
+        {attemptLabel(attempt, t)}
+      </p>)}
       <InsightReplyExcerpt text={execution.reply} />
       {(model || handoff || compacted) && <p className="break-words text-meta text-secondary">
         {[model, compacted && t("reviewContinuityCompacted"), handoff && t(handoff.session_reused === 1 ? "reviewContinuityReused" : "reviewContinuityUpdated")].filter(Boolean).join(" · ")}
       </p>}
-      {run.status === "failed" && <p className="break-words text-pretty text-[13px]/[20px] text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p className="break-words text-pretty text-[13px]/[20px] text-danger">{formatKnownErrorCode(run.error, errorText) ?? errorText("codeExecutionFailed")}</p>}
       {runOutcome ? (
         <ExecutionCountsLine counts={runOutcome.counts} className="mt-1" />
       ) : (

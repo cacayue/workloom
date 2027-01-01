@@ -1,8 +1,12 @@
 export { healthContract } from "./shared/health.ts";
+export type { RecoveryCommandKey } from "./runtime/recovery-command.ts";
 export * from "./provider/index.ts";
 export {
   RUNTIME_ERROR_CODES,
   type RuntimeErrorCode,
+  providerExecutionReasonSchema,
+  type ProviderExecutionReason,
+  rpcFailureSchema, type RpcFailure,
   errorEnvelopeSchema,
   type ErrorInfo,
   type ErrorEnvelope,

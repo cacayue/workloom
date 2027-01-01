@@ -7,16 +7,17 @@ import { createPortal } from "react-dom";
 import { ConversationLoading } from "./conversation-loading";
 import { useRightPanelStore } from "@/stores/right-panel-store";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import type { CitationFragment, ExecutionToolRef, PendingRequest, Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
+import type { CitationFragment, ExecutionToolRef, PendingRequest, Run, ThreadSummary } from "@workloom/contracts";
 import { TranscriptCitationOverlay } from "./transcript-citation-overlay";
 import type { CitationBodyEntry } from "./citation-anchor";
 import type { CitationNavigationCommand, CitationNavigationResult } from "./use-thread-citations";
 import { Button } from "@/components/ui/button";
-import { Banner } from "@/components/ui/banner";
+import { MessageDialog } from "@/components/ui/action-dialogs";
 import { isAccessDenied } from "@/api/member-access";
 import { isThreadNotFound } from "./thread-failure";
+import { requestFork, useForks } from "./fork-command";
 import { HISTORY_PAGE, threads } from "./api";
 import { ServerConversation } from "./conversation-stream";
 import type { LocateCallRequest } from "./execution-outcomes";
@@ -89,30 +90,31 @@ export function TranscriptReader({
   const [locateOrigin, setLocateOrigin] = useState<{ threadId: string; runId: string; evidenceId?: string | undefined; seq: number }>();
   const locateCallSeq = useRef(0);
   const [forking, setForking] = useState(false);
-  const [forkError, setForkError] = useState("");
-  const [unconfirmed, setUnconfirmed] = useState<{ runId: string; targetId: string; failed?: boolean }>();
-  const pendingForks = [...(tail?.pendingForks ?? []).filter(item => item.targetId !== unconfirmed?.targetId),
-    ...(unconfirmed ? [unconfirmed] : [])];
-  const forkIds = useRef(new Map<string, string>());
+  const hostForks = tail?.pendingForks;
+  const forks = useForks();
+  const localForks = useMemo(() => [...forks.values()].filter(item => item.sourceId === threadId), [forks, threadId]);
+  const [retried, setRetried] = useState(new Set<string>());
+  const [forkReadFailed, setForkReadFailed] = useState(false);
   const actions = useRef({ onRetry: props.onRetry, onForked });
   useLayoutEffect(() => { actions.current = { onRetry: props.onRetry, onForked }; }, [props.onRetry, onForked]);
-  const retry = useCallback((input: ThreadInput) => actions.current.onRetry?.(input), []);
-  const submitFork = useCallback(async (runId: string, target: string) => {
+  const retry = useCallback<NonNullable<typeof props.onRetry>>((input, report) => actions.current.onRetry?.(input, report), []);
+  const submitFork = useCallback(async (runId: string) => {
     if (!threadId) return;
-    forkIds.current.set(runId, target);
-    setUnconfirmed(undefined);
-    setForking(true); setForkError("");
+    const pending = hostForks?.find(item => item.runId === runId && !item.failed && !retried.has(item.targetId) &&
+      !localForks.some(local => local.targetId === item.targetId && local.failed));
+    setForking(true);
     try {
-      const result = await threads.fork(threadId, runId, target);
-      if (result.kind === "created") { forkIds.current.delete(runId); actions.current.onForked?.(result.thread); }
-      else if (result.reason === "unknown") setUnconfirmed({ runId, targetId: target });
-      else if (result.reason === "notSent" || result.reason === "rejected") setUnconfirmed({ runId, targetId: target, failed: true });
-      else setForkError(t(result.reason === "unsupported" ? "forkUnavailable" : "forkIncomplete"));
-    } catch { setForkError(t("forkFailed")); setUnconfirmed({ runId, targetId: target }); }
-    finally { setForking(false); }
-  }, [threadId, t]);
-  const fork = useCallback((run: Run) => submitFork(run.id, forkIds.current.get(run.id) ??
-    tail?.pendingForks?.findLast(item => item.runId === run.id)?.targetId ?? crypto.randomUUID()), [submitFork, tail?.pendingForks]);
+      const child = await requestFork(threadId, runId, pending?.targetId);
+      if (child) {
+        const prior = hostForks?.filter(item => item.runId === runId && (item.failed || item.targetId === child.id)) ?? [];
+        if (prior.length) setRetried(previous => new Set([...previous, ...prior.map(item => item.targetId)]));
+        actions.current.onForked?.(child);
+      }
+    } catch {
+      setForkReadFailed(true);
+    } finally { setForking(false); }
+  }, [threadId, hostForks, localForks, retried]);
+  const fork = useCallback((run: Run) => submitFork(run.id), [submitFork]);
   const page = useQuery({ queryKey: ["transcript-page", threadId, destination], gcTime: 0, enabled: !!threadId && !!tail && !accessDenied && destination !== undefined,
     queryFn: ({ signal }) => threads.snapshot(threadId!, signal, true, { offset: destination!, limit: HISTORY_PAGE }), retry: false });
   // Keep the displayed page and its live state together until the destination succeeds.
@@ -538,18 +540,12 @@ export function TranscriptReader({
     <div ref={setViewRef} data-reading-viewport data-reading-tail={offset === undefined ? "true" : undefined} style={{ contain: "size layout", containerType: "size" }} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] px-4 pt-5 sm:px-6">
       <div style={{ fontFamily: readingFontFamily }} className="@container mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
         {banners}
-        {snapshot && onForked && !snapshot.thread.archivedAt && !snapshot.thread.readOnly &&
-          pendingForks.map(({ runId, targetId, failed }) =>
-            <Banner key={targetId} tone="amber" role="alert">
-              {(unconfirmed?.targetId === targetId && forkError) || t(failed ? "forkRejected" : "forkUnknown", { id: targetId.slice(0, 8) })}
-              {!failed && <Button size="xs" disabled={forking} onClick={() => void submitFork(runId, targetId)}>{t("checkFork")}</Button>}
-              <Button size="xs" variant="outline" disabled={forking} onClick={() => void submitFork(runId, crypto.randomUUID())}>{t("anotherFork")}</Button>
-            </Banner>)}
-        {!!forkError && !unconfirmed && <Banner tone="amber" role="alert">{forkError}</Banner>}
+        {forkReadFailed && !denied && <MessageDialog open title={t("forkTurn")} description={t("forkReadFailed")}
+          closeLabel={t("outcomeClose")} onClose={() => setForkReadFailed(false)} />}
         {page.isError && <Button size="xs" disabled={page.isFetching} onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={navigating && page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
         <OutputScope.Provider value={!inspection && offset === undefined && !denied ? outputScope : undefined}>
-          <ServerConversation {...props} onOpenReview={reviewOutlet && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
+          <ServerConversation {...props} onHistoryReload={displayed ? () => void page.refetch() : props.onHistoryReload} onOpenReview={reviewOutlet && threadId ? openReview : undefined} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={pendingMessage} hit={hit}
             locateCallRequest={activeLocateCall}
             onReturnToReview={activeLocateOrigin ? returnToOriginReview : undefined}
             offline={props.offline}

@@ -1,3 +1,4 @@
+import { isAccessDenied } from "@/api/member-access";
 import type { BoardBlock, BoardView, BoardQuote, BoardSourceQuery, DelegationMemberSummary } from "@workloom/contracts";
 import { BookOpen, ChevronRight, X } from "lucide-react";
 import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -268,7 +269,9 @@ function Original({ source, blockId, readSource, onRetry }: OriginalProps) {
     void readSource(query, request.signal).then(quote => {
       if (request.signal.aborted) return;
       setOriginal(quote?.prompt && quote.blockId === blockId && sourceKey(quote) === sourceKey(query) ? quote : "unavailable");
-    }, () => { if (!request.signal.aborted) setOriginal("failed"); });
+    }, error => {
+      if (!request.signal.aborted) setOriginal(isAccessDenied(error) ? "unavailable" : "failed");
+    });
     return () => request.abort();
   }, [blockId, threadId, inputId, acceptedSeq, readSource, attempt]);
 

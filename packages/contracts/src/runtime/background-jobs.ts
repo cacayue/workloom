@@ -7,7 +7,11 @@ const job = z.strictObject({
   reason: z.string().exactOptional(), log: z.string(), preview: z.string().nullable(),
 });
 export const jobListSchema = z.array(job);
-export const jobControlSchema = z.strictObject({ id: z.string().min(1), action: z.enum(["stop", "restart"]) });
+export const jobControlSchema = z.discriminatedUnion("action", [
+  z.strictObject({ id: z.string().min(1), action: z.literal("stop") }),
+  // The new task uses restartId so the existing jobs read can confirm admission.
+  z.strictObject({ id: z.string().min(1), action: z.literal("restart"), restartId: z.uuid().exactOptional() }),
+]);
 export const jobViewSchema = z.strictObject({
   jobs: jobListSchema,
   snapshots: z.array(z.strictObject({ id: z.string(), runId: z.string(), name: z.string(), url: z.string(), createdAt: z.string() })),

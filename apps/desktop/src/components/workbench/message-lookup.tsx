@@ -48,11 +48,11 @@ function LookupDialog({ sources, term, dismiss, close }: LookupProps & { close: 
   }} title={t(current ? "lookupRound" : "lookupAction")} closeLabel={t("lookupReturn")} finalFocus={false}
     description={t(current ? "lookupReadonly" : "lookupScope")}>
     {query.isPending && <output>{t("loading")}</output>}
-    {(query.isError || query.data?.incomplete) && <p role="alert" className="text-xs text-secondary">{t("lookupPartial")}</p>}
+    {(query.isError || query.data?.incomplete) && <p role="alert" className="text-xs text-secondary">{t("lookupPartial")} <Button size="xs" disabled={query.isFetching} onClick={() => void query.refetch()}>{t("inspectRetry")}</Button></p>}
     {current ? <>
       <SourceText source={current} term={term} />
       <Button size="sm" variant="outline" onClick={() => select(undefined)}>{t("lookupBack")}</Button>
-    </> : query.data && <>
+    </> : query.data && (hits.length > 0 || (!query.isError && !query.data.incomplete)) && <>
       <p className="text-sm wrap-anywhere">{t("lookupCount", { term, total: hits.length })}</p>
       {hits.map(source => {
         const text = source.messages.find(message => message.text.toLowerCase().includes(term.toLowerCase()))!.text;

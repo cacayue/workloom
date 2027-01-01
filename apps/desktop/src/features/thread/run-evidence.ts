@@ -1,4 +1,5 @@
 import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
+import { isRejectionCode } from "./thread-failure";
 import type { TFunction } from "i18next";
 
 type Entry = RunDetailsPage["entries"][number];
@@ -57,12 +58,18 @@ export function stageName(stage: string, t: TFunction<"workbench">) {
 
 export function summary(page: RunDetailsPage, target: RunDetailsQuery, t: TFunction<"workbench">) {
   const command = target.by === "command" && facts(page, "command").find(row => row.command_id === target.id);
-  const inputId = target.by === "input" ? target.id : command && command.input_id;
-  const input = facts(page, "input").find(row => inputId && row.id === inputId);
   const runs = facts(page, "run");
+  const inputId = target.by === "input" ? target.id : target.by === "run"
+    ? runs.find(row => row.id === target.id)?.input_id : command && command.input_id;
+  const input = facts(page, "input").find(row => inputId && row.id === inputId);
   const run = target.by === "run" ? runs.find(row => row.id === target.id) :
     input && runs.find(row => row.input_id === input.id);
-  const refusal = facts(page, "rejection")[0];
+  const receipt = command || (target.by !== "command" && inputId &&
+    facts(page, "command").find(row => row.input_id === inputId));
+  const attempts = run ? facts(page, "attempt").filter(row => row.run_id === run.id) : [];
+  const definite = (reason: unknown) => reason === "command_conflict" || isRejectionCode(reason);
+  const refusal = target.by === "command" && !command && !page.hasMore
+    ? facts(page, "rejection").find(row => definite(row.reason)) : undefined;
   const observations = page.entries.filter((e): e is Observation => "point" in e);
   const local = observations.filter(({ point }) => point.source === "runtime" || point.source === "provider");
   // A steer target contributes context, not the outcome of this send.
@@ -72,8 +79,10 @@ export function summary(page: RunDetailsPage, target: RunDetailsQuery, t: TFunct
     !latest || latest.point.receivedAtMs <= item.point.receivedAtMs ? item : latest, undefined);
   const awaiting = run?.status === "running" && !!run.awaiting_request;
   const approval = awaiting && (run.wait_kind === "approval" || run.wait_kind === "both");
-  const rejected = input?.delivery === "rejected" || !!refusal || (target.by === "command" && local.some(({ point }) =>
-    point.stage === "rejected" && point.commandId === target.id));
+  // Admission and provider delivery are independent. A later refused request cannot undo a receipt.
+  const refused = !command && !page.hasMore && target.by === "command" && (!!refusal || local.some(({ point }) =>
+    point.source === "runtime" && point.stage === "rejected" && definite(point.reason) && point.commandId === target.id));
+  const rejected = input?.delivery === "rejected" || refused;
   const status = () => {
     if (!page.entries.length) return t("inspectEmpty");
     if (target.by === "thread") return t("inspectHistory");
@@ -92,12 +101,16 @@ export function summary(page: RunDetailsPage, target: RunDetailsQuery, t: TFunct
     if (input?.delivery === "queued") return t("inspectQueued");
     if (input?.delivery === "withdrawn") return t("inspectWithdrawn");
     if (input?.delivery === "delivered") return t("inspectDelivered");
-    if (rejected) return t("inspectRejected");
+    if (refused) return t("inspectRejected");
+    if (command) return t("inspectAccepted");
     return t("inspectNoRun");
   };
   const tone = run?.status === "failed" || (!run && rejected) ? "danger"
     : awaiting || !run ? "amber" : run.status === "succeeded" ? "sage" : "muted";
-  return { status: status(), tone, run, input, approval, last, observations, refusal } as const;
+  return { status: status(), tone, run, input, approval, last, observations, refusal,
+    attempts, admission: receipt ? "accepted" : refused ? "rejected" : "unknown",
+    delivery: input?.delivery ?? "unknown",
+  } as const;
 }
 
 // A notification can end after several independent reads and a disposition.

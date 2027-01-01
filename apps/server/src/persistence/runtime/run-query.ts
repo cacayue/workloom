@@ -156,7 +156,9 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       FROM thread_inputs i LEFT JOIN continuity_anchors a ON a.thread_id=i.thread_id AND a.kind='inputUpdated'
         AND a.subject_id=i.id WHERE i.thread_id=? ORDER BY i.rowid`, owner);
     const targetRun = inputs.find(i => i.id === input)?.target_run_id;
-    const runs = all("SELECT id,input_id,status,created_at,started_at,finished_at,awaiting_request FROM runs WHERE thread_id=?", owner)
+    const runs = all(`SELECT id,input_id,status,created_at,started_at,finished_at,awaiting_request,
+      CASE WHEN json_valid(error_params_json) THEN json_extract(error_params_json,'$.dispatch')='notSent' END not_sent
+      FROM runs WHERE thread_id=?`, owner)
       .filter(r => by === "thread" || (by === "run" ? r.id === id : r.input_id === input ||
         targetRun === r.id));
     const runIds = new Set(runs.map(r => r.id));
@@ -167,7 +169,8 @@ export function createRunQuery(db: DatabaseSync, authorize: Authorize, directory
       .filter(c => inputIds.has(c.input_id));
     const commandIds = new Set(commands.map(c => c.command_id));
     if (by === "command") commandIds.add(id);
-    const attempts = all(`SELECT a.id,a.run_id,a.dispatched_at,a.dispatch_kind,a.dispatch_decided_at,a.lost_at,
+    const attempts = all(`SELECT a.id,a.run_id,a.dispatched_at,a.dispatch_kind,a.dispatch_decided_at,a.lost_at,a.loss_reason,
+      a.native_outcome,a.native_terminal_observed_at,
       a.provider_turn_id IS NOT NULL observed,c.version anchor_version,CASE WHEN c.version IN (0,1) THEN c.first_seq END dispatch_seq
       FROM attempts a JOIN runs r ON r.id=a.run_id LEFT JOIN continuity_anchors c ON c.thread_id=r.thread_id
       AND c.kind='attemptUpdated' AND c.subject_id=a.id WHERE r.thread_id=? ORDER BY a.rowid`, owner).filter(a => runIds.has(a.run_id));

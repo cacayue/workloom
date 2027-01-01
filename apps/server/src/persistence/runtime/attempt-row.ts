@@ -1,10 +1,10 @@
-import type { AttemptNative, Attempt } from "@workloom/contracts";
+import type { AttemptNative, Attempt, ErrorInfo } from "@workloom/contracts";
 import type { attempts } from "./schema.ts";
 
 type Row = typeof attempts.$inferSelect;
 
-function errorInfo(message: string, code: string | null) {
-  return code === null ? { message } : { code, message };
+function errorInfo(message: string, code: string | null, params?: ErrorInfo["params"] | null): ErrorInfo {
+  return { message, ...(code !== null && { code }), ...(params && { params }) };
 }
 
 function nativeFromRow(row: Row): AttemptNative {
@@ -23,7 +23,7 @@ export function rowToAttempt(row: Row): Attempt {
     dispatchedAt: row.dispatchedAt,
     dispatch: row.dispatchKind === "possiblyDelivered"
       ? { kind: row.dispatchKind, loss: row.lossReason === null ? null : { reason: row.lossReason, at: row.lostAt! } }
-      : { kind: row.dispatchKind, at: row.dispatchDecidedAt!, error: errorInfo(row.dispatchErrorMessage!, row.dispatchErrorCode) },
+      : { kind: row.dispatchKind, at: row.dispatchDecidedAt!, error: errorInfo(row.dispatchErrorMessage!, row.dispatchErrorCode, row.dispatchErrorParamsJson) },
     native: nativeFromRow(row),
     ...(row.cancelDelivery === null ? {} : {
       cancellation: { requestedAt: row.cancelRequestedAt!, delivery: row.cancelDelivery },
@@ -41,6 +41,7 @@ export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessi
     ...identity, ...binding, cancelRequestedAt: cancellation?.requestedAt ?? null,
     cancelDelivery: cancellation?.delivery ?? null, dispatchKind: dispatch.kind, dispatchDecidedAt: decision?.at ?? null,
     dispatchErrorCode: decision?.error.code ?? null, dispatchErrorMessage: decision?.error.message ?? null,
+    dispatchErrorParamsJson: decision?.error.params ?? null,
     lostAt: loss?.at ?? null, lossReason: loss?.reason ?? null,
     providerTurnId: native.kind === "unobserved" ? null : native.turnId,
     nativeStartedAt: native.kind === "unobserved" ? null : native.startedAt,

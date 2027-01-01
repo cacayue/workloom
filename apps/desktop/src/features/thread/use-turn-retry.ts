@@ -1,9 +1,7 @@
 import { toExecutionMentionRef, type ExecutionMentionMarkerEntry, type ModelSelection, type RuntimeMode, type ThreadInput } from "@workloom/contracts";
 import { threads, type FollowUpCommand } from "./api";
 import { withSendClick } from "@/api/send-measurement";
-import { saveBeforeSend, updateThreadInput, useDraftStore } from "./draft-store";
-import { hasLegacyFrozenCommand, pruneLegacyFrozenCommand } from "./legacy-draft-migration";
-import { facts } from "./run-evidence";
+import { discardPendingRetry, saveBeforeSend, updateThreadInput, useDraftStore } from "./draft-store";
 import { isSendRejected, toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export type RetryInput = ThreadInput & {
@@ -25,92 +23,58 @@ function newRetry(input: RetryInput, commandId: string, selection: ModelSelectio
   };
 }
 
+export function settleTurnRetry(threadId: string, inputId: string, commandId: string) {
+  discardPendingRetry(threadId, inputId, commandId);
+}
+
+export async function checkTurnRetry(threadId: string, inputId: string, commandId: string) {
+  const signal = AbortSignal.timeout(10000);
+  const page = await threads.runDetails({ by: "command", id: commandId, limit: 500 }, signal);
+  if (page === "unavailable" || page.entries.some(row => row.key.startsWith("rejection:"))) return;
+  const command = page.entries.find(row => "fact" in row && row.key.startsWith("command:") && row.fact.command_id === commandId);
+  if (!command || !("fact" in command) || !command.fact.input_id) return;
+  const snapshot = await threads.snapshot(threadId, signal, false, null);
+  if (snapshot.thread.id !== threadId || !snapshot.inputs?.some(item => item.threadId === threadId &&
+      item.id === command.fact.input_id && item.sourceKind === "user" && item.retryOfInputId === inputId)) return;
+  settleTurnRetry(threadId, inputId, commandId);
+}
+
 export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode: RuntimeMode, {
-  blocked, setBusy, setFailure, refresh,
+  blocked, setBusy, refresh, review,
 }: {
-  blocked: boolean; setBusy: (busy: boolean) => void; setFailure: (failure: ThreadFailure | null) => void; refresh: (force: boolean) => void;
+  review: (owner: string, key: string) => void; blocked: boolean; setBusy: (busy: boolean) => void; refresh: (force: boolean) => void;
 }) {
   if (blocked || !selection) return undefined;
-  return async (input: RetryInput, revision?: {
+  return async (input: RetryInput, report: (failure: ThreadFailure | null) => void, revision?: {
     body: Omit<FollowUpCommand, "commandId" | "retryOfInputId">;
     accepted: () => void;
   }) => {
-    // Keep a lost receipt independent of the editable composer, even across remounts.
-    const storeState = useDraftStore.getState();
-    const frozen = storeState.threadInputs[input.threadId]?.pendingRetries?.[input.id];
-    if (frozen && hasLegacyFrozenCommand(storeState.legacyFrozenCommands, "thread_pending_retry", `${input.threadId}:${input.id}`, frozen.commandId)) {
-      // Legacy frozen full-access retry: verify read-only receipt/snapshot first; never resend automatically.
-      setBusy(true);
-      setFailure(null);
-      try {
-        const signal = AbortSignal.timeout(10_000);
-        const [snapshot, page] = await Promise.all([
-          threads.snapshot(input.threadId, signal, false),
-          threads.runDetails({ by: "command", id: frozen.commandId }, signal),
-        ]);
-        const command = page !== "unavailable" && !facts(page, "rejection").length
-          ? facts(page, "command").find(row => row.command_id === frozen.commandId)
-          : undefined;
-        const inputId = typeof command?.input_id === "string" ? command.input_id : undefined;
-        const recorded = inputId ? snapshot.inputs?.find(item => item.threadId === input.threadId && item.id === inputId) : undefined;
-        const fact = inputId && page !== "unavailable" ? facts(page, "input").find(row => row.id === inputId) : undefined;
-        if (recorded && fact && fact.status === recorded.status && fact.delivery_mode === recorded.deliveryMode) {
-          useDraftStore.setState(state => {
-            const draft = state.threadInputs[input.threadId];
-            if (draft?.pendingRetries?.[input.id]?.commandId !== frozen.commandId) return state;
-            const pendingRetries = { ...draft.pendingRetries };
-            delete pendingRetries[input.id];
-            return {
-              threadInputs: { ...state.threadInputs, [input.threadId]: { ...draft, pendingRetries } },
-              legacyFrozenCommands: pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_retry", `${input.threadId}:${input.id}`, frozen.commandId),
-            };
-          });
-          return;
-        }
-      } catch {
-        // Missing or unknown receipt must not trigger a resend.
-      } finally {
-        refresh(true);
-        setBusy(false);
-      }
-      setFailure({ kind: "sendUnconfirmed", commandId: frozen.commandId });
-      return;
-    }
-    const commandId = frozen?.commandId ?? crypto.randomUUID();
-    return withSendClick(input.threadId, commandId, !!frozen, async click => {
-      if (!revision && !frozen && input.executionMentions?.some(entry => entry.kind === "crew" && !entry.presetIds?.length)) {
-        setFailure({ kind: "retryCrewUnknown" });
+    const draft = useDraftStore.getState().threadInputs[input.threadId];
+    if (draft?.pendingRetries?.[input.id] || draft?.pendingCommand || draft?.commandId) return;
+    const commandId = crypto.randomUUID();
+    return withSendClick(input.threadId, commandId, false, async click => {
+      if (!revision && input.executionMentions?.some(entry => entry.kind === "crew" && !entry.presetIds?.length)) {
+        report({ kind: "retryCrewUnknown" });
         return;
       }
-      const command = frozen ?? (revision
-        ? { ...revision.body, commandId, retryOfInputId: input.id }
-        : newRetry(input, commandId, selection, runtimeMode));
-      if (!frozen && !saveBeforeSend(() => updateThreadInput(input.threadId, draft => ({
+      const command = revision ? { ...revision.body, commandId, retryOfInputId: input.id }
+        : newRetry(input, commandId, selection, runtimeMode);
+      if (!saveBeforeSend(() => updateThreadInput(input.threadId, draft => ({
         ...draft, pendingRetries: { ...draft.pendingRetries, [input.id]: command },
       })))) return;
-      function forget() {
-        useDraftStore.setState(state => {
-          const draft = state.threadInputs[input.threadId];
-          if (draft?.pendingRetries?.[input.id]?.commandId !== command.commandId) return state;
-          const pendingRetries = { ...draft.pendingRetries };
-          delete pendingRetries[input.id];
-          return {
-            threadInputs: { ...state.threadInputs, [input.threadId]: { ...draft, pendingRetries } },
-            legacyFrozenCommands: pruneLegacyFrozenCommand(state.legacyFrozenCommands, "thread_pending_retry", `${input.threadId}:${input.id}`, command.commandId),
-          };
-        });
-      }
       setBusy(true);
-      setFailure(null);
+      report(null);
       try {
         const result = await threads.send(input.threadId, command, "retry", click);
-        forget();
+        settleTurnRetry(input.threadId, input.id, commandId);
         if (result.kind === "accepted") revision?.accepted();
-        else setFailure({ kind: "sendCommandConflict" });
+        else report({ kind: "retryConflict" });
       } catch (error) {
-        const rejected = !frozen && isSendRejected(error);
-        if (rejected) forget();
-        setFailure({ ...toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error), commandId });
+        // An unknown result stays on the turn for read-only command inspection.
+        if (isSendRejected(error)) {
+          settleTurnRetry(input.threadId, input.id, commandId);
+          report(toThreadFailure("retryRejected", error));
+        } else review(input.threadId, commandId);
       } finally {
         refresh(true);
         setBusy(false);

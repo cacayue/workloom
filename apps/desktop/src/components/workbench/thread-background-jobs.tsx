@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RevealJobs } from "@/features/thread/run-jobs";
 import { useContext, type ComponentProps } from "react";
 import { threads } from "@/features/thread/api";
+import { requestJobControl } from "@/features/thread/job-restart";
 import { RunJobs } from "@/features/thread/run-jobs";
 import { FloatingJobs } from "./floating-jobs";
 import type { WorkingBoardWorkbench } from "./working-board";
@@ -23,15 +24,21 @@ export function ThreadBackgroundJobs({ threadId, enabled, running, taskProgress,
       ["ready", "running", "starting"].includes(job.status)) ? 2000 : 15000,
   });
   const data = enabled && !query.isError ? query.data : undefined;
-  return <FloatingJobs {...shell} threadId={threadId} taskProgress={taskProgress}
+  return <FloatingJobs {...shell} threadId={threadId} controlsEnabled={enabled} taskProgress={taskProgress}
     jobs={data?.jobs ?? (enabled && query.isError ? "error" : enabled && query.isPending && reveal?.threadId === threadId ? "loading" : [])}
     snapshots={data?.snapshots ?? []}
     refresh={() => void query.refetch()}
     execute={async (owner, id, action) => {
       if (!enabled || owner !== threadId) throw new Error("任务不可用");
-      const view = await threads.controlJob(owner, { id, action: action === "stop" ? "stop" : "restart" });
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, view);
+      const write = async (body: Parameters<typeof threads.controlJob>[1]) => {
+        try {
+          return await threads.controlJob(owner, body);
+        } finally {
+          void client.invalidateQueries({ queryKey });
+        }
+      };
+      const read = async () => (await query.refetch({ throwOnError: true })).data;
+      await requestJobControl(owner, id, action, write, read);
     }}
     renderConversation={(content, ...args) =>
       <RunJobs.Provider value={content}>{renderParent(...args)}</RunJobs.Provider>}

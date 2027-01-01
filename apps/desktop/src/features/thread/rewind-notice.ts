@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { ThreadInput } from "./draft-store";
 
 export type RewindNotice =
+  | { readonly kind: "unknown"; readonly saved: boolean; readonly sourceInputId: string }
   | { readonly kind: "saved"; readonly sourceInputId: string }
   | { readonly kind: "files_failed"; readonly saved: boolean; readonly sourceInputId?: string | undefined };
 
@@ -74,7 +75,7 @@ export function onRewindDraftRecovered(threadId: string, sourceInputId?: string)
   const current = useRewindFeedbackStore.getState().notices[threadId];
   if (!current || !sourceInputId || current.sourceInputId !== sourceInputId) return;
   if (current.kind === "saved") clearRewindNotice(threadId);
-  else if (current.saved) setRewindNotice(threadId, { kind: "files_failed", saved: false });
+  else if (current.saved) setRewindNotice(threadId, { ...current, saved: false });
 }
 
 export function openSavedDrafts(threadId: string, sourceInputId?: string) {

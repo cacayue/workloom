@@ -18,6 +18,7 @@ import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { agentPresets, attempts, commandReceipts, continuityAnchors, crews, delegations, runs, threadEvents, threadInputs as inputs, threads } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
+import { executionCursor } from "./execution-outcome-store.ts";
 
 function directoryKey(path: string) {
   try { return realpathSync(path); } catch { return resolve(path); }
@@ -62,6 +63,7 @@ export function matchesResumeTarget(db: WriteTxDb, expected: ResumeTarget, curre
   const { thread, latest, held, hasHead } = current;
   if (thread.projectId !== expected.binding.projectId || thread.worktreeId !== expected.binding.worktreeId) return false;
   if (expected.kind === "manual_resume") return !held && !hasHead && latest?.id === expected.sourceRunId;
+  if (expected.throughSeq > executionCursor(db, thread.id)) return false;
   if (thread.queuePauseReason !== expected.pauseReason) return false;
   if (expected.kind === "original_run") {
     if (held || latest?.id !== expected.sourceRunId || thread.queueState !== expected.queueState ||
@@ -153,8 +155,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   const queued = pendingQueuedInput(db);
   const order = [inputs.position, inputs.createdAt, inputs.id] as const;
   const inbox = (threadId: string) => db.select().from(inputs).where(and(queued, eq(inputs.threadId, threadId))).orderBy(...order).all();
+  // An edit in the same clock tick must invalidate an earlier promotion.
+  const nextRevision = (previous: string, at: string) =>
+    Date.parse(at) > Date.parse(previous) ? at : new Date(Date.parse(previous) + 1).toISOString();
   const updatePositions = (rows: ReturnType<typeof inbox>, at: string) => rows.forEach((entry, position) => {
-    if (entry.position !== position) db.update(inputs).set({ position, updatedAt: at }).where(eq(inputs.id, entry.id)).run();
+    if (entry.position !== position) db.update(inputs).set({ position, updatedAt: nextRevision(entry.updatedAt, at) }).where(eq(inputs.id, entry.id)).run();
   });
   function eligibleHead(threadId?: string, retryOnly = false, skipThreads?: ReadonlySet<string>) {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
@@ -324,7 +329,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           ...(action.selection !== undefined && { selectionJson: action.selection }),
           ...(action.policy !== undefined && { policyJson: action.policy }),
           expectedBindingJson,
-          updatedAt: at,
+          updatedAt: nextRevision(row.updatedAt, at),
         }).where(eq(inputs.id, id)).run();
         if (mentionsUpdated && nextMentionEntries.length > 0) {
           db.update(threads).set({ collaborationEnabled: true, updatedAt: at }).where(eq(threads.id, threadId)).run();
@@ -334,6 +339,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           }
         }
       } else if (action.kind === "promote_to_steer") {
+        if (action.expected && (action.expected.runId !== steerRunId || action.expected.updatedAt !== row.updatedAt))
+          throw new RuntimeError("Runtime:QueueConflict");
         const target = steerRunId && db.select({ inputId: runs.inputId, context: runs.firstContextJson }).from(runs)
           .innerJoin(threads, eq(threads.id, runs.threadId))
           .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),

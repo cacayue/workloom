@@ -17,7 +17,7 @@ import {
   outcomeStatusText,
   type RunExecutionOutcome,
 } from "./execution-outcomes";
-export type ProcessRunStatus = "queued" | "running" | "succeeded" | "failed" | "stopped";
+export type ProcessRunStatus = "queued" | "running" | "succeeded" | "failed" | "stopped" | "unknown";
 
 export interface FocusStepTarget {
   readonly toolCallId?: string | undefined;
@@ -336,7 +336,7 @@ export function ProcessTrace({
   if (expandable && expanded && !hasOpened) setHasOpened(true);
   const isActive = runStatus === "running" && !stopping && !offline;
   const showSweep = isActive && !approvalPending;
-  const history = compact && (runStatus === "succeeded" || runStatus === "failed" || runStatus === "stopped");
+  const history = compact && (runStatus === "succeeded" || runStatus === "failed" || runStatus === "stopped" || runStatus === "unknown");
   const blockedOutcomes = runOutcome?.outcomes.filter(item => item.status === "blocked") ?? [];
   const unverifiedOutcomes = runOutcome?.outcomes.filter(item => item.status === "unverified") ?? [];
   const retryingOutcomes = runOutcome?.outcomes.filter(item => item.retrying && item.status !== "blocked" && item.status !== "unverified") ?? [];

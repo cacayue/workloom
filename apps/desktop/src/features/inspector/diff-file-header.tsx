@@ -1,3 +1,4 @@
+import { useCopiedValue } from "@/lib/use-copied-value";
 import { Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
@@ -11,16 +12,19 @@ interface DiffFileHeaderProps {
   readonly file: DiffFileStat;
   readonly directory?: string | undefined;
   readonly isCollapsed: boolean;
-  readonly copiedPath: string | null;
   readonly toggleSection: (path: string) => void;
   readonly onOpenSourceFile: (path: string) => void;
+  readonly copiedPath?: string | null;
   readonly handleCopy: (path: string) => void;
+  readonly copyDisabled?: boolean;
 }
 
 export function DiffFileHeader({
-  file, directory, isCollapsed, copiedPath, toggleSection, onOpenSourceFile, handleCopy,
+  file, directory, isCollapsed, toggleSection, onOpenSourceFile, handleCopy, copiedPath, copyDisabled,
 }: DiffFileHeaderProps) {
   const { t } = useTranslation("workbench");
+  const { copied, copy } = useCopiedValue(file.path);
+  const succeeded = (copiedPath === undefined ? copied : copiedPath) === file.path;
   const status = STATUS_BADGE[file.status];
   const name = file.path.split("/").at(-1)!;
   const oldName = file.oldPath?.split("/").at(-1);
@@ -64,9 +68,10 @@ export function DiffFileHeader({
               <ExternalLink aria-hidden="true" className="size-3" />
             </Button>
           </Tooltip>
-          <Tooltip content={copiedPath === file.path ? t("diffCopyDone") : t("diffCopy")} side="bottom">
-            <Button size="iconSm" aria-label={t("diffCopyPath", { path: file.path })} onClick={() => handleCopy(file.path)}>
-              {copiedPath === file.path ? <Check aria-hidden="true" className="size-3 text-sage" /> : <Copy aria-hidden="true" className="size-3" />}
+          <Tooltip content={succeeded ? t("diffCopyDone") : t("diffCopy")} side="bottom">
+            <Button size="iconSm" aria-label={t("diffCopyPath", { path: file.path })} disabled={copyDisabled} className="[&_svg]:pointer-events-none"
+              onClick={() => void copy(file.path, () => handleCopy(file.path))}>
+              {succeeded ? <Check aria-hidden="true" className="size-3 text-sage" /> : <Copy aria-hidden="true" className="size-3" />}
             </Button>
           </Tooltip>
         </span>

@@ -61,6 +61,28 @@ export function inferInspectorFileFormat(path: string): InspectorFileFormat {
   return "code";
 }
 
+// Only an attachment response starts a native download. An error document loads
+// in the sandbox instead, without navigating the workspace or buffering the file.
+export function downloadWorkspaceFile(url: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    frame.sandbox.add("allow-downloads");
+    frame.src = url;
+    // Attachments (including cancelled saves) do not fire a document load.
+    const cleanup = window.setTimeout(() => {
+      frame.remove();
+      resolve();
+    }, 60_000);
+    frame.onload = () => {
+      window.clearTimeout(cleanup);
+      frame.remove();
+      reject(new Error("Workspace download unavailable"));
+    };
+    document.body.append(frame);
+  });
+}
+
 export function workspaceAssetUrl(threadId: string, path: string, route: "workspace-image" | "workspace-file/download") {
   return `/api/threads/${encodeURIComponent(threadId)}/${route}?${new URLSearchParams({ path })}`;
 }

@@ -6,5 +6,5 @@ export function SettingsContainer({
 }: {
   render: (settings: ReturnType<typeof useSettings>) => ReactNode;
 }) {
-  return render(useSettings());
+  return render(useSettings(true));
 }

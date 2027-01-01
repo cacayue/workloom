@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 type Row = Record<string, SQLOutputValue>;
 
 export function deliveryFacts(inputs: Row[], runs: Row[], attempts: Row[], gaps: Set<string>) {
-  const byInput = new Map(runs.map(r => [r.input_id, r.id]));
+  const byInput = new Map(runs.map(r => [r.input_id, r]));
   const active = new Map<SQLOutputValue | undefined, Row>();
   for (const attempt of attempts) {
     if (!active.get(attempt.run_id)?.observed) active.set(attempt.run_id, attempt);
@@ -12,14 +12,14 @@ export function deliveryFacts(inputs: Row[], runs: Row[], attempts: Row[], gaps:
   }
   for (const input of inputs) {
     const run = byInput.get(input.id);
-    const attempt = active.get(run);
+    const attempt = active.get(run?.id);
     const steer = input.delivery_mode === "steer";
     if (input.anchor_version !== 1) gaps.add("input_anchor_incomplete");
     input.delivery = input.uncertain ? "unknown"
       : input.status === "cancelled" ? steer ? "rejected" : "withdrawn"
       : input.status === "queued" ? input.target_run_id ? "unknown" : "queued"
       : steer ? "delivered" : !run ? "unknown"
-      : !attempt ? "notSent" : attempt.dispatch_kind !== "possiblyDelivered" ? attempt.dispatch_kind!
+      : !attempt ? run.not_sent ? "notSent" : "unknown" : attempt.dispatch_kind !== "possiblyDelivered" ? attempt.dispatch_kind!
       : attempt.observed ? "delivered" : "unknown";
     input.delivery_seq = input.delivery === "delivered" ? (steer ? input.steer_seq : attempt?.dispatch_seq) ?? null : null;
   }

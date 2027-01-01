@@ -3,7 +3,7 @@ import type { LocalePreference } from "@/i18n/locale";
 import { create } from "zustand";
 
 import type { SettingsSectionId } from "@/components/workbench/settings-types";
-type SettingsTarget = { section?: SettingsSectionId; projectId?: string };
+type SettingsTarget = { section?: SettingsSectionId; providerId?: string; projectId?: string };
 type Theme = "dark" | "light";
 let themeTransitionFrame = 0;
 const visitedKey = "workloom:thread-visited:v1";

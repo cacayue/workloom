@@ -30,7 +30,8 @@ export function hasDraftBody(input: Partial<Pick<DraftContent, "prompt" | "chipD
 export interface SendDraft {
   // Conversation preference, independent of the submitted message and its @ references.
   preferredCrewId?: string | null;
-  editedSinceSend?: boolean;
+  // Legacy true protects user edits even if the text matches the original.
+  editedSinceSend?: boolean | "settings";
   submitted?: Pick<DraftContent, "chipDoc" | "crewMix"> & { raw?: string };
   savedDrafts?: DraftContent[];
 }
@@ -65,7 +66,11 @@ export function recoverSubmission<T extends Input>(input: T, command: Command, r
     crewMix: input.submitted?.crewMix,
   };
   const next = { ...input };
-  if (!input.editedSinceSend) {
+  if (input.editedSinceSend === "settings") {
+    if (input.submitted) Object.assign(next, {
+      prompt: original.prompt, chipDoc: original.chipDoc, attachments: original.attachments, crewMix: original.crewMix,
+    });
+  } else if (!input.editedSinceSend) {
     if (input.submitted) Object.assign(next, original);
   } else if (rejected) {
     // Rejection is not a retry ticket. Keep the original as an editable draft,
@@ -91,7 +96,9 @@ export function promotedInput(current: DraftSession, existing: ThreadInput | und
   const savedDrafts = [...current.savedDrafts ?? [], ...existing?.savedDrafts ?? []];
   let next = existing ?? { prompt: "" };
   if (current.editedSinceSend) {
-    const followUp = contentOf(current);
+    const followUp: DraftContent = current.editedSinceSend === "settings"
+      ? { prompt: "", selection: current.selection, runtimeMode: current.runtimeMode }
+      : contentOf(current);
     if (!existing) next = followUp;
     else if (followUp.prompt || followUp.attachments?.length || followUp.chipDoc) savedDrafts.push(followUp);
   }

@@ -1,3 +1,4 @@
+import { formatKnownErrorCode } from "./thread-failure";
 import type { RunDetailsPage, RunDetailsQuery } from "@workloom/contracts";
 import { Activity, ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
 import { type Dispatch, type SetStateAction, useCallback, useContext, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
@@ -42,9 +43,10 @@ export function InspectionBody({ stable, page, target, locate, reading, setReadi
   diagnostics?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
+  const { t: errorText } = useTranslation("errors");
   const offsets = useRef<Partial<Record<View, number>>>({});
   const [view, setView] = useState<View>("timeline");
-  const { status, tone, run, approval, last, observations, refusal } = summary(page, target, t);
+  const { status, tone, run, approval, last, observations, refusal, admission, attempts } = summary(page, target, t);
   const measurementOff = page.gaps.includes("measurement_disabled") && !observations.length
     && !page.timings.length && !page.clickToVisible.length;
   const reportedGaps = measurementOff
@@ -57,10 +59,31 @@ export function InspectionBody({ stable, page, target, locate, reading, setReadi
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6">
       <div className="min-w-0 space-y-1">
         <h2 className="flex items-center gap-2 text-heading"><StatusDot tone={tone} />{status}</h2>
+        {target.by !== "thread" && page.entries.length > 0 && <>
+          <p className="text-meta text-secondary">{t("inspectAdmission")} · {t(admission === "accepted" ? "inspectAccepted"
+            : admission === "rejected" ? "inspectRejected" : "usageUnknown")}</p>
+          {run && !attempts.length && !page.hasMore && <p className="text-meta text-secondary">
+            {t("inspectDispatch")} · {t(run.not_sent === 1 ? "attemptNotSent" : "usageUnknown")}
+          </p>}
+          {attempts.map((attempt, index) => {
+            const dispatch = attempt.dispatch_kind === "notSent" ? "attemptNotSent"
+              : attempt.dispatch_kind === "rejected" ? "attemptRejected"
+              : attempt.observed === 1 ? "attemptIdentified"
+              : attempt.loss_reason === "ackLost" ? "lossAckLost" : "usageUnknown";
+            const terminal = attempt.native_outcome === "completed" ? "completed"
+              : attempt.native_outcome === "failed" ? "runFailed"
+              : attempt.native_outcome === "interrupted" ? "interrupted"
+              : attempt.native_outcome === "cancelled" ? "cancelled" : "usageUnknown";
+            return <p key={String(attempt.id)} className="text-meta text-secondary">
+              {attempts.length > 1 && t("taskPlanAttemptTab", { index: index + 1 }) + " · "}
+              {t("inspectDispatch")} · {t(dispatch)} / {t("providerTerminal")} · {t(terminal)}
+            </p>;
+          })}
+        </>}
         {last && <p className="text-meta text-secondary">{t(page.hasMore ? "inspectLoadedLatest" : "inspectLatest", { stage: stageName(last.point.stage, t) })}
           {" · "}<code>{clock(last.point.receivedAtMs)}</code></p>}
         {!run && refusal && <p className="break-words text-meta text-secondary">
-          {refusal.reason === "Runtime:ModelUnavailable" ? t("modelUnavailable") : <code>{refusal.reason}</code>}
+          {typeof refusal.reason === "string" && formatKnownErrorCode({ code: refusal.reason }, errorText)}
           {typeof refusal.observed_at_ms === "number" && <> · {t("inspectObserved")} <code>{clock(refusal.observed_at_ms)}</code></>}
         </p>}
       </div>
@@ -138,12 +161,13 @@ function InspectionEntry(props: Props) {
   const request = useRef<AbortController | null>(null);
   const origin = useRef<InspectionOrigin | null>(null);
   const previous = useRef<RunDetailsPage | undefined>(undefined);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const page = typeof state === "object" ? state : undefined;
   const revision = "revision" in props ? props.revision : undefined;
   const live = revision !== undefined && state !== "unavailable" && !!target;
 
   function close() {
-    if (target && page && !page.hasMore && !loading) props.onReviewed?.(target, page);
+    if (!refreshFailed && target && page && !page.hasMore && !loading) props.onReviewed?.(target, page);
     request.current?.abort();
     request.current = null;
     previous.current = undefined;
@@ -170,9 +194,12 @@ function InspectionEntry(props: Props) {
       const next = await props.read(last ? { ...query, cursor: last.cursor } : query, current.signal);
       if (current.signal.aborted) return;
       previous.current = next === "unavailable" ? undefined : mergeInspectionPage(last, next);
+      setRefreshFailed(false);
       setState(previous.current ?? "unavailable");
     } catch {
-      if (!current.signal.aborted) setState("error");
+      if (current.signal.aborted) return;
+      if (last?.entries.length) setRefreshFailed(true);
+      else setState("error");
     } finally {
       if (!current.signal.aborted) {
         request.current = null;
@@ -186,7 +213,10 @@ function InspectionEntry(props: Props) {
     if (target && state !== "unavailable" && !document.hidden) void load(target);
   });
   useEffect(() => {
-    if (revision !== undefined) refresh();
+    if (revision === undefined) return;
+    let current = true;
+    queueMicrotask(() => { if (current) refresh(); });
+    return () => { current = false; };
   }, [revision]);
   // A member read, a new measurement or a permission change need not advance the thread sequence.
   useEffect(() => {
@@ -231,8 +261,9 @@ function InspectionEntry(props: Props) {
             : <DialogClose render={<Button size="sm" />}><ArrowLeft aria-hidden="true" />{t("inspectBack")}</DialogClose>}
         </div>
       </header>
+      {page && refreshFailed && <output className="px-4 py-2 text-xs text-amber">{t("inspectError")}</output>}
       {target && page && (page.entries.length > 0 || page.gaps.length > 0) ?
-        <InspectionBody stable={!!props.presentation} reading={reading} setReading={setReading} target={target} page={page} locate={props.onLocate && ((source, button) => { close(); props.onLocate?.(source, button); })} /> :
+        <InspectionBody key={JSON.stringify([target.by, target.id])} stable={!!props.presentation} reading={reading} setReading={setReading} target={target} page={page} locate={props.onLocate && ((source, button) => { close(); props.onLocate?.(source, button); })} /> :
         <div className="flex flex-col items-center gap-4 px-4 py-12 text-body text-secondary">
           <output>{state === "loading" ? t("inspectReading") : state === "error" ? t("inspectError") :
             state === "unavailable" ? t("inspectUnavailable") : t("inspectEmpty")}</output>
@@ -246,6 +277,10 @@ function InspectionEntry(props: Props) {
 
   return <OpenInspection.Provider value={from => {
     if (origin.current?.target.by !== from.target.by || origin.current.target.id !== from.target.id) {
+      request.current?.abort();
+      request.current = null;
+      previous.current = undefined;
+      setRefreshFailed(false);
       setReading({ expanded: new Set() });
     }
     origin.current = from;

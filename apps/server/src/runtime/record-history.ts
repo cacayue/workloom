@@ -2,16 +2,39 @@ import { answerCitationSource } from "../shared/citation-source.ts";
 import type { ThreadHistoryEntry, ThreadHistoryMessage, ThreadProviderBinding, ThreadSnapshot } from "@workloom/contracts";
 import type { ConversationStore } from "../shared/ports/conversation.ts";
 
-export function recordedHistory(store: ConversationStore, snapshot: Omit<ThreadSnapshot, "pendingRequests">, binding: ThreadProviderBinding): ThreadHistoryEntry | undefined {
+export function missingRecordedMessages(expected: readonly string[], rows: ReturnType<ConversationStore["read"]>) {
+  const visible = new Set(rows.map(row => row.id));
+  return expected.filter(id => !visible.has(id));
+}
+
+export function hasMissingTurnMessage(missing: readonly string[], attemptId: string, providerTurnId: string) {
+  // Live message IDs encode [attempt, native turn, message]. A legacy
+  // opaque anchor cannot assign a missing body to a specific turn.
+  const turnPrefix = JSON.stringify([attemptId, providerTurnId]).slice(0, -1) + ",";
+  return missing.some(id => id.startsWith(turnPrefix));
+}
+
+export function recordedHistory(store: ConversationStore, snapshot: Omit<ThreadSnapshot, "pendingRequests">, binding: ThreadProviderBinding): ThreadHistoryEntry {
   const attempts = snapshot.attempts.filter(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
   const ids = attempts.map(a => a.id);
-  const rows = store.read(snapshot.thread.id, ids);
-  const toolCalls = store.tools(snapshot.thread.id, ids, snapshot.throughSeq);
-  if (!rows.length && !toolCalls.length) return;
+  let rows: ReturnType<ConversationStore["read"]>;
+  let toolCalls: ReturnType<ConversationStore["tools"]>;
+  try {
+    rows = store.read(snapshot.thread.id, ids);
+    toolCalls = store.tools(snapshot.thread.id, ids, snapshot.throughSeq);
+  } catch {
+    return { binding, status: "unavailable", reason: "read_failed", message: "Local history unavailable" };
+  }
   const conflicts = rows.filter(row => row.integrity === "conflict").map(row => ({
     messageId: row.id, attemptId: row.attemptId, nativeId: row.nativeId, source: row.source,
     reason: row.source.startsWith("weak") ? "weak_identity" as const : "version_mismatch" as const,
   }));
+  const expected = [...new Set(attempts.map(attempt => attempt.runId))].flatMap(runId =>
+    (snapshot.timelineByRun?.[runId] ?? []).filter(item => item.kind === "assistant_message").map(item => item.refId));
+  const missing = missingRecordedMessages(expected, rows);
+  const gaps = attempts.flatMap(attempt =>
+    attempt.native.kind !== "unobserved" && hasMissingTurnMessage(missing, attempt.id, attempt.native.turnId)
+      ? [{ attemptId: attempt.id, providerTurnId: attempt.native.turnId, reason: "record_missing" as const }] : []);
   const messages: ThreadHistoryMessage[] = [];
   const inputs = snapshot.inputs ?? [];
   const sent = new Set<string>();
@@ -28,7 +51,7 @@ export function recordedHistory(store: ConversationStore, snapshot: Omit<ThreadS
         ...(input.citationSource && { citationSource: input.citationSource }), text: input.prompt, ...(input.attachments.length && { attachments: input.attachments }) } });
     }
     for (const row of rows) {
-      if (row.attemptId !== attempt.id || row.integrity === "conflict") continue;
+      if (row.attemptId !== attempt.id || row.turn !== providerTurnId || row.integrity === "conflict") continue;
       const citationSource = run && answerCitationSource(row, run, attempt.native.kind === "terminal");
       events.push({ at: row.startedAt, message: { attemptId: attempt.id, messageId: row.id, role: "assistant", providerTurnId,
         ...(citationSource && { citationSource }), source: row.source, ...(row.importBatch && { importBatch: row.importBatch }),
@@ -38,6 +61,6 @@ export function recordedHistory(store: ConversationStore, snapshot: Omit<ThreadS
   }
   return { binding, status: "available", value: {
     threadId: snapshot.thread.id, providerThreadId: binding.providerThreadId, capturedAt: new Date().toISOString(),
-    title: snapshot.thread.title, ...(conflicts.length && { conflicts }), latestTurn: null, messages, toolCalls, pendingRequests: [],
+    title: snapshot.thread.title, ...(conflicts.length && { conflicts }), ...(gaps.length && { gaps }), latestTurn: null, messages, toolCalls, pendingRequests: [],
   } };
 }

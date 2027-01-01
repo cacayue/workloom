@@ -359,6 +359,9 @@ const threadHistoryValueSchema = z.object({
     z.object({ providerTurnId: z.string(), status: z.literal("failed"), error: errorInfoSchema }),
   ]).nullable(),
   reasonings: z.array(threadReasoningSchema).exactOptional(),
+  gaps: z.array(z.object({
+    attemptId: z.string(), providerTurnId: z.string(), reason: z.literal("record_missing"),
+  })).exactOptional(),
   messages: z.array(threadHistoryMessageSchema),
   toolCalls: z.array(threadToolCallSchema),
   pendingRequests: z.array(pendingRequestSchema),
@@ -366,7 +369,10 @@ const threadHistoryValueSchema = z.object({
 
 const threadHistoryEntrySchema = z.discriminatedUnion("status", [
   z.object({ binding: threadProviderBindingSchema, status: z.literal("available"), value: threadHistoryValueSchema }),
-  z.object({ binding: threadProviderBindingSchema, status: z.literal("unavailable"), message: z.string() }),
+  z.object({
+    binding: threadProviderBindingSchema, status: z.literal("unavailable"), message: z.string(),
+    reason: z.enum(["read_failed", "store_unavailable"]).exactOptional(),
+  }),
 ]);
 
 export const importStatus = z.object({
@@ -376,6 +382,9 @@ export const importStatus = z.object({
 
 export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
   citationVersion: z.literal(CITATION_VERSION).exactOptional(),
+  lifecycleFence: z.literal(true).exactOptional(),
+  renameFence: z.literal(true).exactOptional(),
+  acceptedFollowUpInputId: z.string().min(1).exactOptional(),
   history: z.array(threadHistoryEntrySchema).nullable(),
   importBatches: z.array(importStatus.extend(threadProviderBindingSchema.shape)).exactOptional(),
   deferredProcess: z.array(z.string()).exactOptional(),

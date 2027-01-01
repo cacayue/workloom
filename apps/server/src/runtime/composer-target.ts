@@ -3,9 +3,12 @@ import {
   type TargetResolutionInput,
   type TargetResolutionResult,
   type ThreadBinding,
+  type WorkspaceExecutionCheck,
+  type RuntimeMode,
 } from "@workloom/contracts";
 import type { ThreadReadStore, WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import type { createWorkspace } from "./workspace.ts";
+import { resolveExecutionPolicy } from "./policy-resolver.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { verifyWorkspaceFiles } from "./workspace-skills-refs.ts";
 import {
@@ -40,12 +43,26 @@ export function checkComposerTarget(
   prepare: ReturnType<typeof createWorkspace>["prepare"],
   reads: ThreadReadStore,
   authorize: (scope: string, id: string) => void | Promise<void>,
+  resolveModel: (selection: WorkspaceExecutionCheck["selection"], mode: WorkspaceExecutionCheck["policy"]["interactionMode"]) =>
+    Promise<{ supportedRuntimeModes: readonly RuntimeMode[] }>,
   targetDeps?: Omit<TargetResolutionDeps, "verifyCwd">,
 ) {
-  const check = async ({ cwd, projectId, files = [], references = [] }: { cwd: string; projectId?: string | null; files?: string[]; references?: string[] }) => {
+  const check = async ({ cwd, projectId, files = [], references = [], execution }: {
+    cwd: string; projectId?: string | null; files?: string[]; references?: string[]; execution?: WorkspaceExecutionCheck;
+  }) => {
     const binding = bindingFor(store, cwd);
     if (projectId !== undefined && binding.projectId !== projectId) throw new RuntimeError("Workspace:InvalidPath");
-    await prepare(store.resolveBinding(binding), "read-only");
+    const workspace = store.resolveBinding(binding);
+    let mode: RuntimeMode = "read-only";
+    if (execution) {
+      const { policy, selection } = execution;
+      const resolved = await resolveModel(selection, policy.interactionMode);
+      mode = resolveExecutionPolicy({
+        requestedMode: policy.runtimeMode, requestedInteraction: policy.interactionMode,
+        supportedModes: resolved.supportedRuntimeModes, slotReadonly: workspace.slot?.readonly === true,
+      }).runtimeMode;
+    }
+    await prepare(workspace, mode);
     const checked = files.length
       ? await verifyWorkspaceFiles(cwd, files, { allowSymlinkInsideRoot: false })
       : { results: [] as { file: string; ok: boolean }[] };

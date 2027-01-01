@@ -12,11 +12,12 @@ import { optimisticMessage } from "./thread-reducer";
 import { currentThread, getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CITATION_VERSION, RUNTIME_ERROR_CODES, executionTargetKey, THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError, apiQuery } from "@/api/orpc-client";
 import { withSendClick } from "@/api/send-measurement";
-import { slotsQuery, threads } from "./api";
+import { pendingBinding, pendingStop, reconcileStops, requestBinding, requestStop } from "./binding-stop-command";
+import { checkedHistory, slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, saveBeforeSend, rememberModelOptions, editDraft, editDraftInput, emptyThreadInput, generalBinding, promoteDraft, rememberProject, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import { hasLegacyFrozenCommand } from "./legacy-draft-migration";
 import type { JSONContent } from "@tiptap/core";
@@ -34,7 +35,7 @@ import { isSendRejected, isThreadNotFound, isWorkspaceUnavailable, toThreadFailu
 import { heldRunId } from "@/lib/thread-status";
 import { dismissResume, requestResume, useResumeCommand } from "./resume-command";
 import { beginInFlightSend, endInFlightSend } from "./rewind-notice";
-import { cancelledBeforeStart, canReviseQueued, originalRunTarget, queuedHead, queuedInputs, queueFailure, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
+import { cancelledBeforeStart, canReviseQueued, originalRunTarget, pendingQueueAction, queuedHead, queuedInputs, requestQueueAction, resumeTarget, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -81,14 +82,14 @@ export function useConversationController({ model, actions, stream }: {
     onDelete?: ((thread: ThreadSummary) => Promise<boolean> | void) | undefined;
     onForked?: (thread: ThreadSummary) => void;
     onPromoted: (draftId: string, thread: ThreadSummary) => void;
-    renderReconnectError?: (error: unknown) => ReactNode;
   };
 }) {
-  function editInput(input: typeof emptyThreadInput) {
-    return input.pendingCommand || input.commandId ? { ...input, editedSinceSend: true } : withoutCommand(input);
+  function editInput(input: typeof emptyThreadInput, settings = false): typeof emptyThreadInput {
+    if (!input.pendingCommand && !input.commandId) return withoutCommand(input);
+    return { ...input, editedSinceSend: settings && input.editedSinceSend !== true ? "settings" : true };
   }
   const { lifecycleTarget, threadId: id, draftId, initialThread, active, settling, projectList, providers, providersLoading } = model;
-  const { onThreadChange, onSettle, onUnsettle, onPromoted, onForked, renderReconnectError } = actions;
+  const { onThreadChange, onSettle, onUnsettle, onPromoted, onForked } = actions;
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
@@ -99,7 +100,7 @@ export function useConversationController({ model, actions, stream }: {
   const entries = useConversationEntries(id);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
   const [pendingByThread, setPendingByThread] = useState<Record<string, "bind" | "verify" | "send" | "queue" | undefined>>({});
-  const resumeState = useResumeCommand(snapshot?.thread.id === id ? id : undefined);
+  const resumeState = useResumeCommand(snapshot?.thread.id === id ? snapshot : undefined);
   const pending = resumeState?.status === "pending" ? "queue" : id ? pendingByThread[id] : undefined;
   function setPending(value: typeof pending) {
     if (id) setPendingByThread(previous => {
@@ -128,7 +129,7 @@ export function useConversationController({ model, actions, stream }: {
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
   const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
-  const { overview, slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active, true);
+  const { overview, slots: slotsRead, branchControl, branchReview, switching } = useWorkspaceBranches(project, localDraft, active, true);
   const slots = slotsRead.data ?? [];
   const slot = slots.find(option => option.id === binding?.worktreeId);
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode
@@ -204,7 +205,7 @@ export function useConversationController({ model, actions, stream }: {
   const running = snapshot?.runs.find(run => run.id === runId);
   const edit = useDraftStore(state => id ? state.edits[id] : undefined);
   const preference = useDraftStore(state => state.followUpBehavior);
-  const [localNotice, setNotice] = useState<{ id: string; text: string }>();
+  const [localNotice, setNotice] = useState<{ id: string; text: string; recall?: boolean }>();
   const notice = id && resumeState?.status === "blocked" ? { id, text: t(resumeState.reason) } : localNotice;
   const [cooldown, setCooldown] = useState(false);
   const previous = useRef({ id, runId });
@@ -219,6 +220,20 @@ export function useConversationController({ model, actions, stream }: {
   }, [id, runId]);
   const queuedRunInput = queuedHead(snapshot);
   const queued = queuedInputs(snapshot);
+  const [checkingBinding, setCheckingBinding] = useState(false);
+  const bindingCheck = id && (pending !== "bind" || checkingBinding) ? pendingBinding(id) : undefined;
+  const stopDelivery = snapshot?.attempts.findLast(item => item.runId === runId)?.cancellation?.delivery;
+  const currentStop = id && runId && stopRequest?.threadId === id && stopRequest.runId === runId ? stopRequest : undefined;
+  const stopCheck = id && runId && currentStop?.phase !== "waiting" &&
+    (currentStop?.phase === "timeout" || (stopDelivery !== "acknowledged" && stopDelivery !== "pending")) && stopDelivery !== "rejected" &&
+    pendingStop(id, runId) ? runId : undefined;
+  const queueChecks = snapshot && !pending ? queued.filter(input => pendingQueueAction(snapshot, input)) : [];
+  const [review, setReview] = useState<{ owner: string; key: string }>();
+  const [confirmQueue, setConfirmQueue] = useState<string>();
+  if (!active && (review || confirmQueue)) {
+    setReview(undefined);
+    setConfirmQueue(undefined);
+  }
   const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId && canReviseQueued(item));
   const failedEdit = !!edit && actionFailure?.target === id && actionFailure?.failure.editInputId === edit.inputId;
   useQueueEditFocus(id, edit?.inputId, !pending && (staleEdit || failedEdit));
@@ -260,7 +275,7 @@ export function useConversationController({ model, actions, stream }: {
       });
     } else if (id) {
       updateThreadInput(id, input => {
-        const next = { ...editInput(input), selection: undefined, runtimeMode: undefined };
+        const next = { ...editInput(input, true), selection: undefined, runtimeMode: undefined };
         delete next.legacyPermission;
         return next;
       });
@@ -282,8 +297,7 @@ export function useConversationController({ model, actions, stream }: {
     else if (localDraft) editDraftInput(localDraft.id, { attachments: change(state.drafts[localDraft.id]?.attachments ?? []) });
     else if (id) updateThreadInput(id, input => ({ ...editInput(input), attachments: change(input.attachments ?? []) }));
   }
-  function cancelEdit() { if (id && edit) { for (const ref of attachments) void releaseAttachment(ref.id).catch(error => setNotice({ id, text: String(error) })); setQueueEdit(id); } }
-  const currentStop = id && runId && stopRequest?.threadId === id && stopRequest.runId === runId ? stopRequest : undefined;
+  function cancelEdit() { if (id && edit) { for (const ref of attachments) void releaseAttachment(ref.id).catch(() => undefined); setQueueEdit(id); } }
   const hostPending = !!running && running.status === "running" && isAttemptCancelPending(snapshot, running.id);
   const hostUnconfirmed = !!running && running.status === "running" && isAttemptCancelUnconfirmed(snapshot, running.id);
   const activeRunState = runState === "running" || runState === "queued";
@@ -322,13 +336,14 @@ export function useConversationController({ model, actions, stream }: {
   }, [stopTimerKey, activeStopAttempt, id, runId, refresh]);
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const unsaved = useDraftSaveError(state => state === "unsaved");
-  const sendBlocked = !!(unsaved || awaitingDefaults || sending || pending || settling || staleEdit || requests.length || policyState ||
+  const sendBlocked = !!((localDraft && switching) || bindingCheck || (edit && queueChecks.some(item => item.id === edit.inputId)) || unsaved || awaitingDefaults || sending || pending || settling || staleEdit || requests.length || policyState ||
       slotInvalid || slotUnknown || (!localDraft?.pending && !draft.pendingCommand && (reselectionRequired || !modeAllowed || !currentModel || staleOptions)));
   const held = heldRunId(thread);
   const resume = thread && snapshot && !thread.settledAt && (!activeRun || held)
     ? resumeTarget(snapshot, thread, queued, held ?? null)
     : undefined;
   const resumeKey = resume && JSON.stringify(resume);
+  if (confirmQueue && confirmQueue !== JSON.stringify([id, resume])) setConfirmQueue(undefined);
   const cancelHeld = !!held;
   const instructionOnly = resume?.kind === "manual_resume" && !!snapshot && cancelledBeforeStart(snapshot);
   const original = snapshot && thread && originalRunTarget(snapshot, thread, queued);
@@ -341,7 +356,7 @@ export function useConversationController({ model, actions, stream }: {
           ? { sourceRunId: resume.sourceRunId, instructionOnly: true, invoke: () => void continueThread(resume) }
           : undefined
       : undefined;
-  const runControl: ComposerRunControl | undefined = stopping || cooldown ? undefined
+  const runControl: ComposerRunControl | undefined = stopCheck || stopping || cooldown ? undefined
     : runId && (runState === "running" || queuedRunInput || stopTimedOut) ? { mode: "stop", target: cancelHeld ? "held:" + runId : runId, cancelHeld, invoke: stop }
     : resume && resumeKey && !runState && !edit && !recoveryId && !sendBlocked && !resumeBlocked && (resume.kind === "paused_queue" || !original)
       ? { mode: "resume", target: resumeKey, invoke: () => void continueThread(),
@@ -349,18 +364,19 @@ export function useConversationController({ model, actions, stream }: {
       : undefined;
   const citationSupported = snapshot?.citationVersion === CITATION_VERSION;
   const action = (invert: boolean, content: Pick<ComposerSubmission, "prompt" | "chipDoc"> = { prompt, chipDoc }, inputBlocked = false): ComposerPrimaryActionProps => {
-    if (stopTimedOut && !stopping && !cooldown) return { mode: "stop", cancelHeld };
+    if (stopTimedOut && !stopCheck && !stopping && !cooldown) return { mode: "stop", cancelHeld };
     if (draft.pendingCommand && !edit && !sendBlocked && !inputBlocked && !stopping && !cooldown) {
       const delivery = draft.pendingCommand.deliveryMode;
       return { mode: delivery === "steer" || delivery === "queue" ? delivery : "send" };
     }
+    if (stopCheck && !edit && (queuedRunInput || sendBlocked || inputBlocked || (!content.prompt.trim() && !attachments.length))) return { mode: "blocked" };
     if (queuedRunInput && !edit && !stopping && !cooldown) return { mode: "stop", cancelHeld };
     const hasSteerBlockingChip = composerChips(content.chipDoc).some(
       chip => chip.kind === "thread" || chip.kind === "preset" || chip.kind === "crew" || chip.kind === "child_thread" || chip.kind === "target",
     );
     const runningMode = running?.continuationRuntimeMode ?? ctx?.policy.runtimeMode;
     return composerAction({
-      runState, stopping, cooldown, stopUnconfirmed: stopTimedOut, prompt: content.prompt, hasAttachments: !!attachments.length,
+      runState, stopping, cooldown, stopUnconfirmed: stopTimedOut && !stopCheck, prompt: content.prompt, hasAttachments: !!attachments.length,
       hasCitations: docHasCitationBlock(content.chipDoc), preference, editing: !!edit,
       blocked: sendBlocked || inputBlocked,
       steerCompatible: !reselectionRequired && !running?.continuationBlocked && !hasSteerBlockingChip && steerReady && !!ctx && !!selection && executionTargetKey(ctx.selection) === executionTargetKey(selection) && runningMode === mode && ctx.policy.interactionMode === "default",
@@ -371,17 +387,18 @@ export function useConversationController({ model, actions, stream }: {
 
   const retryTurn = useTurnRetry(selection, mode, {
     blocked: !!(sendBlocked || runState || cooldown || edit || queued.length || draft.pendingCommand || draft.commandId),
-    setBusy: busy => setPending(busy ? "send" : undefined), setFailure, refresh,
+    review: (owner, key) => setReview({ owner, key }),
+    setBusy: busy => setPending(busy ? "send" : undefined), refresh,
   });
 
   const reviseHead = useTurnRetry(selection, mode, {
     blocked: !!(sendBlocked || runState || cooldown || draft.pendingCommand || draft.commandId),
-    setBusy: busy => setPending(busy ? "queue" : undefined), setFailure, refresh,
+    setBusy: busy => setPending(busy ? "queue" : undefined), review: (owner, key) => setReview({ owner, key }), refresh,
   });
 
   function editQueued(key: string) {
     const item = queued.find(i => i.id === key);
-    if (id && item && canReviseQueued(item) && !edit) {
+    if (id && item && canReviseQueued(item) && !edit && !queueChecks.includes(item)) {
       if (actionFailure?.target === id && actionFailure.failure.editInputId) setFailure(null);
       setNotice(undefined);
       dismissResume(id);
@@ -396,7 +413,11 @@ export function useConversationController({ model, actions, stream }: {
     }
   }
 
-  async function continueThread(target: ResumeTarget | undefined = resume) {
+  async function continueThread(target: ResumeTarget | undefined = resume, confirmed = false) {
+    if (target?.kind === "paused_queue" && !confirmed) {
+      setConfirmQueue(JSON.stringify([id, target]));
+      return;
+    }
     if (!id || snapshot?.thread.id !== id || pending) return;
     setFailure(null);
     setNotice(undefined);
@@ -414,17 +435,32 @@ export function useConversationController({ model, actions, stream }: {
     dismissResume(id);
     setPending("queue");
     try {
-      await threads.queueAction(id, inputId, change);
-      if (change.kind === "edit") setQueueEdit(id);
+      const applied = await requestQueueAction(snapshot, inputId, change);
+      if (!applied) {
+        const original = queued.find(item => item.id === inputId);
+        if (original && pendingQueueAction(snapshot, original)) setReview({ owner: id, key: inputId });
+        else setNotice({ id, text: t("queueChangeBlocked") });
+      }
+      if (applied && change.kind === "edit" && useDraftStore.getState().edits[id] === edit) setQueueEdit(id);
     } catch (error) {
-      setFailure(queueFailure(error, snapshot, queued, inputId, change));
+      if (change.kind === "edit" && useDraftStore.getState().edits[id] !== edit) return;
+      if (isSendRejected(error)) setFailure({
+        ...toThreadFailure("queueActionFailed", error),
+        ...(change.kind === "edit" && { editInputId: inputId }),
+      });
     } finally {
       refresh(true);
       setPending(undefined);
     }
   }
 
-  async function bind(next: ThreadBinding, recheck = false, isolation?: { baseBranch?: string }) {
+  const bindingScope = useMemo(() => ({ id }), [id]);
+  const bindingOwner = useRef<typeof bindingScope | undefined>(bindingScope);
+  useLayoutEffect(() => {
+    bindingOwner.current = bindingScope;
+    return () => { bindingOwner.current = undefined; };
+  }, [bindingScope]);
+  async function bind(next: ThreadBinding, recheck = false, isolation?: { baseBranch?: string }, readOnly = false) {
     const { projectId, worktreeId } = next;
     if (localDraft) {
       if (localDraft.pending || sending) return false;
@@ -434,41 +470,56 @@ export function useConversationController({ model, actions, stream }: {
       if (projectId) rememberProject(projectId);
       return true;
     }
-    if (requests.length || pending || runState || settling || error || !thread || !id || thread.readOnly || thread.archivedAt) return false;
+    if ((!readOnly && (requests.length || runState || settling)) || pending || error || !thread || !id || thread.id !== id || bindingOwner.current !== bindingScope || thread.readOnly || thread.archivedAt) return false;
     const current = useDraftStore.getState().threadInputs[id];
-    if (current?.pendingCommand || current?.commandId) return false;
-    if (thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid && !recheck && !isolation) return false;
+    if (!readOnly && (current?.pendingCommand || current?.commandId)) return false;
+    const unchanged = thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid && !recheck && !isolation;
+    setCheckingBinding(readOnly);
     setPending("bind");
     setFailure(null);
     try {
-      const updated = await threads.bind(id, isolation && projectId ? { projectId, worktreeId, isolateWorktree: isolation } : next);
-      if (thread.projectId !== projectId) updateThreadInput(id, input => ({ ...input, preferredCrewId: null }));
+      const expectedBinding = thread.projectId
+        ? { projectId: thread.projectId, worktreeId: thread.worktreeId } : generalBinding;
+      const result = await requestBinding(id, isolation && projectId
+        ? { projectId, worktreeId, isolateWorktree: isolation }
+        : { ...next, expectedBinding }, unchanged, readOnly);
+      if (bindingOwner.current !== bindingScope) return false;
+      if (!result) {
+        if (!readOnly && pendingBinding(id)) setReview({ owner: id, key: "binding" });
+        refresh(true);
+        return false;
+      }
+      const { updated, isolated, checked } = result;
+      if (thread.projectId !== updated.projectId) updateThreadInput(id, input => ({ ...input, preferredCrewId: null }));
       if (updated.projectId) rememberProject(updated.projectId);
       onThreadChange(updated);
-      if (isolation && updated.projectId) void client.invalidateQueries({ queryKey: slotsQuery(updated.projectId).queryKey });
+      if (isolated && updated.projectId) void client.invalidateQueries({ queryKey: slotsQuery(updated.projectId).queryKey });
       setBlockedSlot(old => old?.id === id ? undefined : old);
       // Rechecking a repaired directory does not change the reference query's binding key.
-      if (thread.projectId === projectId && thread.worktreeId === worktreeId) {
+      if (thread.projectId === updated.projectId && thread.worktreeId === updated.worktreeId) {
         void client.resetQueries({ queryKey: ["thread-reference", id] });
       }
       const diffQueries = [{ queryKey: ["turn-diff", id] }, { queryKey: ["inspector-diff", id] }];
       // Invalidation alone reuses an in-flight first fetch when there is no cached data.
       await Promise.all(diffQueries.map(filter => client.cancelQueries(filter)));
       for (const filter of diffQueries) void client.invalidateQueries(filter);
-      const checkout = worktreeId ? slots.find(item => item.id === worktreeId)?.checkoutPath
-        : projects.find(item => item.id === projectId)?.workspaceRoot;
+      const checkout = updated.worktreeId ? slots.find(item => item.id === updated.worktreeId)?.checkoutPath
+        : projects.find(item => item.id === updated.projectId)?.workspaceRoot;
       if (checkout) void client.resetQueries({
         predicate: ({ queryKey }) => queryKey[0] === "composer-target" &&
           typeof queryKey[1] === "object" && queryKey[1] !== null &&
           "cwd" in queryKey[1] && queryKey[1].cwd === checkout,
       });
       refresh(true);
-      return true;
+      return !checked || (updated.projectId === projectId && updated.worktreeId === worktreeId);
     } catch (error) {
+      if (bindingOwner.current !== bindingScope) return false;
+      if (readOnly) throw error;
       setFailure(toThreadFailure("bindContext", error));
       if (isolation) refresh(true);
       return false;
     } finally {
+      setCheckingBinding(false);
       setPending(undefined);
     }
   }
@@ -494,7 +545,7 @@ export function useConversationController({ model, actions, stream }: {
   }
 
   async function send(invert: boolean, submission?: ComposerSubmission) {
-    if (pending === "bind") return;
+    if (pending === "bind" || bindingCheck || (edit && queueChecks.some(item => item.id === edit.inputId))) return;
     const frozen = edit ? undefined : localDraft?.pending ?? draft.pendingCommand;
     const operation = action(invert, frozen ? { prompt: frozen.prompt, chipDoc } : submission).mode;
     if (operation === "edit_save" && edit && submission) {
@@ -509,7 +560,7 @@ export function useConversationController({ model, actions, stream }: {
         snapshot?.thread.queuePauseReason === "preflight_failed") {
         if (!id || !selection || !reviseHead) return;
         const mentions = extractExecutionMentionRefs(submission.chipDoc);
-        return reviseHead(original, {
+        return reviseHead(original, setFailure, {
           body: {
             prompt: submission.prompt, attachments, selection, policy: { runtimeMode: mode },
             ...(submission.promptFragments?.length && { promptFragments: submission.promptFragments }),
@@ -654,8 +705,25 @@ export function useConversationController({ model, actions, stream }: {
     });
   }
 
+  // A later delivery fact supersedes the receipt, even if a subsequent read omits the attempt.
+  if (runId && currentStop?.phase === "waiting" && snapshot?.thread.id === id) {
+    const delivery = snapshot?.attempts.findLast(item => item.runId === runId)?.cancellation?.delivery;
+    if (delivery === "rejected" || delivery === "unconfirmed") {
+      setStopRequest(undefined);
+      if (delivery === "unconfirmed" && id) setReview({ owner: id, key: runId });
+      if (!actionFailure || actionFailure.failure.stopRunId === runId) {
+        setFailure(delivery === "rejected"
+          ? { kind: "stopRejected", code: RUNTIME_ERROR_CODES.CancelRejected, stopRunId: runId }
+          : { kind: "stopUnconfirmed", stopRunId: runId });
+      }
+    }
+  }
+  useEffect(() => {
+    if (!snapshot || snapshot.thread.id !== id) return;
+    reconcileStops(snapshot);
+  }, [id, snapshot]);
   async function stop() {
-    if (!id || !runId || stopping) return;
+    if (!id || !runId || stopping || stopCheck || previous.current.id !== id || previous.current.runId !== runId) return;
     const targetThreadId = id;
     const targetRunId = runId;
     const attempt = ++stopAttemptRef.current;
@@ -666,18 +734,16 @@ export function useConversationController({ model, actions, stream }: {
     setStopRequest({ threadId: targetThreadId, runId: targetRunId, attempt, phase: "waiting" });
     setFailure(null);
     try {
-      await threads.cancel(targetThreadId, targetRunId);
+      const status = await requestStop(targetThreadId, targetRunId);
+      if (!isCurrent() || status === "requested") return;
+      setStopRequest(undefined);
+      if (status === "unknown") setReview({ owner: id, key: runId });
+      if (status === "rejected") setFailure({ kind: "stopRejected", code: RUNTIME_ERROR_CODES.CancelRejected, stopRunId: runId });
     } catch (error) {
       if (!isCurrent()) return;
-      const hardRejection = error instanceof ApiClientError && (
-        error.errorInfo.code === RUNTIME_ERROR_CODES.CancelRejected ||
-        error.errorInfo.code === RUNTIME_ERROR_CODES.RunNotCancellable
-      );
-      setStopRequest(prev => {
-        if (!prev || prev.threadId !== targetThreadId || prev.runId !== targetRunId || prev.attempt !== attempt) return prev;
-        return hardRejection ? undefined : { threadId: targetThreadId, runId: targetRunId, attempt, phase: "timeout" };
-      });
-      setFailure({ ...toThreadFailure("stopUnconfirmed", error), stopRunId: targetRunId });
+      setStopRequest(undefined);
+      if (isSendRejected(error)) setFailure({ ...toThreadFailure("stopRejected", error), stopRunId: runId });
+      else setNotice({ id, text: t("operationNotSaved") });
     } finally {
       if (currentThreadRef.current === targetThreadId) refresh(true);
     }
@@ -697,13 +763,13 @@ export function useConversationController({ model, actions, stream }: {
     refresh(true);
   }
 
-  const contextDisabled = localDraft ? !!localDraft.pending : !!recoveryId || !!requests.length || !thread || awaitingThread || !!error || !!runState || !!pending || settling;
+  const contextDisabled = localDraft ? !!localDraft.pending : !!bindingCheck || !!recoveryId || !!requests.length || !thread || awaitingThread || !!error || !!runState || !!pending || settling;
   const onNativeEdit = !edit && (localDraft?.pending || draft.pendingCommand) ? () => {
     const state = useDraftStore.getState();
     if (localDraft?.pending && state.drafts[localDraft.id]?.pending === localDraft.pending) {
-      if (!state.drafts[localDraft.id]?.editedSinceSend) editDraftInput(localDraft.id, {});
+      if (state.drafts[localDraft.id]?.editedSinceSend !== true) editDraftInput(localDraft.id, {});
     } else if (id && draft.pendingCommand && state.threadInputs[id]?.pendingCommand === draft.pendingCommand) {
-      if (!state.threadInputs[id]?.editedSinceSend) updateThreadInput(id, editInput);
+      if (state.threadInputs[id]?.editedSinceSend !== true) updateThreadInput(id, editInput);
       clearDraftFailure();
     }
   } : undefined;
@@ -734,7 +800,7 @@ export function useConversationController({ model, actions, stream }: {
     else {
       if (id && draft.pendingCommand) clearDraftFailure();
       if (id) updateThreadInput(id, input => {
-        const next = { ...editInput(input), ...permission };
+        const next = { ...editInput(input, true), ...permission };
         delete next.legacyPermission;
         return next;
       });
@@ -765,7 +831,7 @@ export function useConversationController({ model, actions, stream }: {
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraftInput(localDraft.id, { selection });
     else if (id) updateThreadInput(id, input => {
-      const next = { ...editInput(input), selection };
+      const next = { ...editInput(input, true), selection };
       delete next.legacyPermission;
       return next;
     });
@@ -777,26 +843,40 @@ export function useConversationController({ model, actions, stream }: {
     actionFailure?.target === currentTarget ? actionFailure?.failure : resumeState?.status === "failed" ? resumeState.failure : undefined,
     snapshot, staleEdit ? undefined : edit?.inputId,
   );
-  const rejectedModel = recordedFailure?.code === RUNTIME_ERROR_CODES.ModelUnavailable ? recordedFailure.commandId : undefined;
   // Keep the rejection, but do not ask the user to sign in again after recovery.
-  const failure = recoveredRoot && recordedFailure?.code === slotErrorCode && recordedFailure.kind === "sendRejected"
-    ? undefined : rejectedModel && recordedFailure?.params?.reason === "unauthenticated" &&
+  const failure: ActionFailure | undefined = recoveredRoot && recordedFailure?.code === slotErrorCode && recordedFailure.kind === "sendRejected"
+    ? undefined : recordedFailure?.commandId && recordedFailure.code === RUNTIME_ERROR_CODES.ModelUnavailable && recordedFailure.params?.reason === "unauthenticated" &&
     currentProvider?.auth.status === "authenticated" && currentModel && modeAllowed && !staleOptions
-    ? { kind: recordedFailure.kind, commandId: rejectedModel, params: recordedFailure.params }
+    ? { kind: recordedFailure.kind, commandId: recordedFailure.commandId, params: recordedFailure.params }
     : recordedFailure;
+  const rejectedModel = failure?.code === RUNTIME_ERROR_CODES.ModelUnavailable ? failure.commandId
+    : lastRun?.status === "failed" && lastRun.error.params?.reason === "unauthenticated" ? lastRun.id : undefined;
   useEffect(() => {
-    if (rejectedModel) void client.invalidateQueries({ queryKey: apiQuery.providers.list.key() });
-  }, [client, rejectedModel]);
-  const composerHint = stopTimedOut ? t("stopRetryHint")
+    if (rejectedModel) {
+      void client.invalidateQueries({ queryKey: apiQuery.providers.list.key() });
+      void client.invalidateQueries({ queryKey: ["composer-target", { instanceId }] });
+    }
+  }, [client, rejectedModel, instanceId]);
+  const composerHint = stopTimedOut && !stopCheck ? t("stopRetryHint")
     : presetBaseline === null && !selection ? t("presetBaselineUnknown")
-    : staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
+    : staleOptions ? t("pickerFix") : localDraft?.error ?? "";
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
   const promptHistory = useMemo(() => extractSessionPromptHistory(snapshot), [snapshot]);
   const olderPrompts = id && snapshot?.runsOffset ? async () => {
     try {
-      return await client.fetchQuery({ queryKey: ["prompt-recall", id, snapshot.throughSeq], staleTime: Infinity,
-        queryFn: async ({ signal }) => extractSessionPromptHistory(await threads.snapshot(id, signal, false)) });
-    } catch { setNotice({ id, text: t("retryHistory") }); return []; }
+      const history = await client.fetchQuery({ queryKey: ["prompt-recall", id, snapshot.throughSeq], gcTime: 0, retry: false,
+        queryFn: async ({ signal }) => {
+          const source = await checkedHistory(id, signal, threads.snapshot(id, signal, false, null));
+          if (source.thread.id !== id) throw new Error("Conversation changed");
+          return extractSessionPromptHistory(source);
+        } });
+      if (bindingOwner.current !== bindingScope) return [];
+      setNotice(previous => previous?.id === id && previous.recall ? undefined : previous);
+      return history;
+    } catch {
+      if (bindingOwner.current === bindingScope) setNotice({ id, text: t("recallFailed"), recall: true });
+      return [];
+    }
   } : undefined;
   const explicitMode = (localDraft ? localDraft.runtimeMode : draft.runtimeMode);
   const permissionMenu = {
@@ -814,10 +894,21 @@ export function useConversationController({ model, actions, stream }: {
     showSameSelectionHint: true,
   };
   return {
-    layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
+    layout: { missing, t, tErr, error, projectsFailed, navigationKey, entries, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { stop, id, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun, turnResumeControl },
-    composer: { runControl, citationSupported, previousMode: historyPreviousMode, permissionMenu, policyState, retryOptions, recoveryId, bindingBlocked, unverified, clearCommandFailure, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
-    queue: { resumeKey, held, resumeQueue: resume?.kind === "paused_queue" ? () => void continueThread(resume) : undefined, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
+    composer: { runControl, citationSupported, previousMode: historyPreviousMode, permissionMenu, clearCommandFailure, policyState, retryOptions, recoveryId, bindingBlocked, unverified, sendBlocked, chipDoc, mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl: workspaceBranchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    checks: {
+      review: review?.owner === id ? review?.key : undefined, dismiss: () => setReview(undefined),
+      branchReview, bindingCheck, stopCheck, queueChecks, checkSnapshot: stream.checkSnapshot,
+      checkBinding: () => bind(generalBinding, true, undefined, true),
+      confirmQueue: !!confirmQueue && confirmQueue === JSON.stringify([id, resume]),
+      closeQueue: () => setConfirmQueue(undefined),
+      releaseQueue: () => {
+        setConfirmQueue(undefined);
+        if (resume?.kind === "paused_queue" && confirmQueue === JSON.stringify([id, resume])) void continueThread(resume, true);
+      },
+    },
+    queue: { resumeState, resumeKey, held, resumeQueue: resume?.kind === "paused_queue" ? () => void continueThread(resume) : undefined, queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }
 

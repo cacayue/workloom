@@ -208,7 +208,7 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
       const created = await createIsolation(root, { head }, baseDir, settings?.());
       return { ...created, head, projectId, worktreeId: randomUUID() };
     },
-    async isolate(projectId: string, base: string, options?: { outside?: boolean; forLaunch?: true }) {
+    async isolate(projectId: string, base: string, options?: { outside?: boolean; forLaunch?: true; newWorktreeId?: string | undefined }) {
       const project = store.getProject(projectId);
       if (project.status !== "active") throw new RuntimeError("Project:Archived");
       if (!await measureRuntime("isolate_source", () => inspectCheckout(project.workspaceRoot, project, "full-access")))
@@ -216,7 +216,7 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
       const created = await createIsolation(project.workspaceRoot, base, baseDir, settings?.(), options?.outside, options?.forLaunch);
       try {
         const slot = await measureRuntime("isolate_register", async () =>
-          store.registerSlot({ projectId, checkoutPath: created.path, readonly: false }));
+          store.registerSlot({ projectId, checkoutPath: created.path, readonly: false }, options?.newWorktreeId));
         return { slot, unlock: created.unlock, async rollback() { await created.rollback(); store.deleteSlot(slot.id); } };
       } catch (error) { await created.rollback(); throw error; }
     },

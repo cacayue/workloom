@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCopiedValue } from "@/lib/use-copied-value";
+import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   SettingsRow,
@@ -38,15 +39,8 @@ export function SettingsGeneralSection({
   const { t } = useTranslation(["settings", "workbench"]);
 
   const info = import.meta.env.WORKLOOM_BUILD;
-  const [copyLabel, setCopyLabel] = useState<"copyVersion" | "versionCopied" | "versionFailed">("copyVersion");
-  async function copyVersion() {
-    try {
-      await navigator.clipboard.writeText(`Workloom ${info.version} · ${info.milestone} · ${info.stage} · ${info.commit}`);
-      setCopyLabel("versionCopied");
-    } catch {
-      setCopyLabel("versionFailed");
-    }
-  }
+  const { copied, copy } = useCopiedValue();
+  const version = info && `Workloom ${info.version} · ${info.milestone} · ${info.stage} · ${info.commit}`;
 
   const languageChange = useRef(false);
   useLayoutEffect(() => {
@@ -186,7 +180,9 @@ export function SettingsGeneralSection({
         <SettingsSection id="settings-general-about" title={t("aboutProduct")}>
           <SettingsRow
             title={info.version}
-            control={<Button size="xs" variant="ghost" onClick={copyVersion} aria-live="polite">{t(copyLabel)}</Button>}
+            control={<Button size="xs" variant="ghost" onClick={() => void copy(version)} aria-live="polite">
+              {t(copied === version ? "versionCopied" : "copyVersion")}
+            </Button>}
           />
           <SettingsRow title={<a href="https://github.com/cacayue/workloom/releases" target="_blank" rel="noreferrer">{t("checkUpdates")} ↗</a>} />
         </SettingsSection>

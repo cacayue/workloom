@@ -1,3 +1,9 @@
+export { useMemberSubmissions } from "@/features/thread/member-submission";
+import type { useMemberSubmissions } from "@/features/thread/member-submission";
+import { memberMutation } from "@/features/thread/member-mutation";
+import { createPortal } from "react-dom";
+import { MemberOutcome } from "@/features/thread/member-outcome";
+import { MessageDialog } from "@/components/ui/action-dialogs";
 import { runningRunId } from "@/features/thread/run-activity";
 import {
   delegationPermissions,
@@ -7,7 +13,6 @@ import {
   type DelegationSummary,
   type MemberFollowUpPolicy,
   type MemberFollowUpPolicyRequest,
-  type MemberFollowUpReceipt,
   type ModelSelection,
   type Project,
   type QueueAction,
@@ -17,7 +22,6 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { Button } from "@/components/ui/button";
 import { withSendClick } from "@/api/send-measurement";
@@ -42,19 +46,6 @@ import { setQueueEdit, toggleFollowUp, updateMemberDraft, useDraftStore } from "
 import type { ComposerSubmission, TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import type { DelegationRequests } from "@/lib/delegation-format";
 
-// Closing a member tab must not release its in-flight command or retry identity.
-export function useMemberSubmissions() {
-  const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
-  const attempts = useRef(new Map<string, {
-    prompt: string;
-    expectedRunId: string | undefined;
-    selectionKey: string;
-    expectedRuntimeMode: RuntimeMode;
-    commandId: string;
-  }>());
-  return { inFlight, setInFlight, attempts };
-}
-
 function providerCapabilityKey(provider: ServerProvider | undefined): string {
   if (!provider) return "missing";
   return JSON.stringify([
@@ -72,7 +63,7 @@ function providerCapabilityKey(provider: ServerProvider | undefined): string {
 export function MemberFollowUpPane({
   submissions,
   switchedSelection, onSelection,
-  evidence, deliverableArtifacts, headerSlot, onBack, returnFile, onSource, onReturnFile, onCancelMember, onQueueAction,
+  evidence, deliverableArtifacts, headerSlot, onCheckMember, onBack, returnFile, onSource, onReturnFile, onCancelMember, onQueueAction,
   project,
   providers,
   results,
@@ -83,9 +74,9 @@ export function MemberFollowUpPane({
   followUpPolicy,
   parentRevision,
   onPreviewFollowUpPolicy,
-  onReadFollowUpReceipt,
   dock,
   onFollowUp,
+  onCheckFollowUp,
   onResume,
   onInterrupt,
   onRetry,
@@ -98,6 +89,7 @@ export function MemberFollowUpPane({
   results: Readonly<Record<string, DelegationResultView>>;
   conversations: Readonly<Record<string, MemberView>>;
   requests: DelegationRequests;
+  onCheckMember?: (() => Promise<void>) | undefined;
   headerSlot: HTMLDivElement | null;
   returnFile: { runId: string; path: string } | undefined;
   onSource: ((runId: string, path: string, line?: number) => void) | undefined;
@@ -110,8 +102,8 @@ export function MemberFollowUpPane({
   followUpPolicy?: MemberFollowUpPolicy | undefined;
   parentRevision?: number | string | undefined;
   onPreviewFollowUpPolicy?: ((childThreadId: string, body: MemberFollowUpPolicyRequest, signal: AbortSignal) => Promise<MemberFollowUpPolicy>) | undefined;
-  onReadFollowUpReceipt?: ((childThreadId: string, commandId: string, signal?: AbortSignal) => Promise<MemberFollowUpReceipt>) | undefined;
   dock: React.ReactNode;
+  onCheckFollowUp?: MemberActions["onCheckFollowUp"];
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
   onResume?: MemberActions["onResume"] | undefined;
   onQueueAction?: ((thread: string, inputId: string, action: QueueAction) => Promise<boolean>) | undefined;
@@ -227,11 +219,9 @@ export function MemberFollowUpPane({
     providers.some(provider => provider.instanceId === activeTarget?.instanceId && provider.supportsSteer)
     ? activeId : undefined;
 
-  const [receiptError, setReceiptError] = useState<{ thread: string; message: string }>();
-  const activeReceiptError = receiptError?.thread === thread ? receiptError.message : undefined;
   const [modelOwner, setModelOwner] = useState<string>();
-  const { inFlight, setInFlight, attempts } = submissions;
-  const sending = inFlight.has(thread);
+  const operation = submissions.inFlight.get(thread);
+  const sending = operation !== undefined;
   const awaitingResponse = visible.length > 0 || (view?.status === "ready" &&
     !!(view.live?.pendingRequests ?? view.snapshot.pendingRequests).length);
   const locked = sending || view?.status !== "ready" || view.snapshot.thread.id !== thread || awaitingResponse || Boolean(policyState);
@@ -243,10 +233,10 @@ export function MemberFollowUpPane({
     if (effectiveMode === "read-only" && provider.canEnforceReadOnly !== true) return false;
     return true;
   });
-
-  const draftKey = child && child.id === thread && canShowComposer && onFollowUp && !historical
+  const receiptKey = child && child.id === thread && child.parentThreadId === selected.parentThreadId && !historical
     ? JSON.stringify([child.projectId, child.worktreeId, selected.parentThreadId, thread])
     : undefined;
+  const draftKey = canShowComposer && onFollowUp ? receiptKey : undefined;
   const fileScope = child?.projectId ? draftKey : undefined;
   const [search, setSearch] = useState<{ scope: string; query: string } | null>(null);
   if (search && search.scope !== fileScope) setSearch(null);
@@ -273,6 +263,8 @@ export function MemberFollowUpPane({
     setQueueEdit(thread);
   }, [draftKey, editing, edit, saved, thread, view?.status]);
   const draft = edit ?? saved;
+  const pendingId = useDraftStore(state => state.pendingMemberCommands?.[thread]);
+  const checking = !!pendingId && !edit;
   const draftText = draft?.prompt ?? "";
   const hasValidReplacement = !!switchedSelection && effectiveProviders.some(provider => {
     if (provider.instanceId !== switchedSelection.instanceId || provider.availability === "unavailable") return false;
@@ -313,13 +305,25 @@ export function MemberFollowUpPane({
     else if (draftKey) updateMemberDraft(draftKey, text, doc);
   }
 
+  const [steerInput, setSteerInput] = useState<string>();
+  const [attempted, setAttempted] = useState<string>();
+  const [queueAttempt, setQueueAttempt] = useState<string>();
+  const [refused, setRefused] = useState<"memberQueueDenied" | "memberMutationBlocked">();
   const [changing, setChanging] = useState(false);
   async function changeQueue(id: string, action: QueueAction) {
     if (locked || changing || !onQueueAction || !draftKey || !queued.some(item => item.id === id)) return;
     setChanging(true);
     try {
-      if (await onQueueAction(thread, id, action) && action.kind !== "reorder" && useDraftStore.getState().edits[thread]?.inputId === id)
+      const applied = await onQueueAction(thread, id, action);
+      if (!applied) {
+        const guard = memberMutation(selected.parentThreadId, thread, id);
+        if (guard) setQueueAttempt(guard.id);
+        else setRefused("memberMutationBlocked");
+      }
+      if (applied && action.kind !== "reorder" && edit?.inputId === id && useDraftStore.getState().edits[thread] === edit)
         setQueueEdit(thread);
+    } catch {
+      setRefused("memberQueueDenied");
     } finally {
       setChanging(false);
     }
@@ -346,7 +350,14 @@ export function MemberFollowUpPane({
     },
   } : {};
 
+  const canCheck = !!receiptKey && !!onCheckFollowUp && !sending && !changing;
+  function checkReceipt() {
+    if (!canCheck || !pendingId) return;
+    return submissions.run(thread, "check", () => onCheckFollowUp(thread, pendingId, receiptKey));
+  }
+
   async function submit({ prompt, chipDoc, promptFragments }: ComposerSubmission, invert: boolean) {
+    if (checking) return checkReceipt();
     if (!draftKey || !prompt.trim() || locked || changing || needsTargetReselection || invalidSwitchedSelection || sendBlockedByPolicy || !effectiveMode || !onFollowUp) return;
     if (edit) return changeQueue(edit.inputId, { kind: "edit", prompt, promptFragments: promptFragments ?? [] });
     const references = chipReferences(chipDoc);
@@ -357,89 +368,25 @@ export function MemberFollowUpPane({
       pausedQueue: child?.queueState === "paused", interrupted: false, settled: false,
     }, invert);
     const expectedRunId = action.mode === "steer" ? steerRunId ?? undefined : undefined;
-    const selectionKey = JSON.stringify([followParentActive ? "follow" : manualMode, switchedSelection && executionTargetKey(switchedSelection), references]);
-    const submittedTaskId = selected.id;
-    const submittedThread = thread;
-    const submittedDraftKey = draftKey;
-    const submittedDraft = draft;
-    setReceiptError(prev => (prev?.thread === submittedThread ? undefined : prev));
-    setInFlight(previous => new Set(previous).add(submittedThread));
-    try {
-      const last = attempts.current.get(submittedThread);
-      const isSameBaseAttempt = Boolean(
-        last &&
-        last.prompt === prompt &&
-        last.expectedRunId === expectedRunId &&
-        last.selectionKey === selectionKey,
-      );
-      const isSameExactAttempt = isSameBaseAttempt && last!.expectedRuntimeMode === effectiveMode;
-      // Check the prior command receipt before ANY resend, even if previewed expectedRuntimeMode drifted.
-      // Never mutate the payload of an existing commandId or duplicate an already-accepted send.
-      let reuseCommandId = isSameExactAttempt;
-      if (isSameBaseAttempt && onReadFollowUpReceipt && last) {
-        try {
-          await onReadFollowUpReceipt(submittedThread, last.commandId);
-          setChoice(prev => (prev?.id === submittedTaskId ? undefined : prev));
-          if (attempts.current.get(submittedThread)?.commandId === last.commandId) {
-            attempts.current.delete(submittedThread);
-          }
-          if (useDraftStore.getState().memberDrafts[submittedDraftKey] === submittedDraft) {
-            updateMemberDraft(submittedDraftKey, "");
-          }
-          setReceiptError(prev => (prev?.thread === submittedThread ? undefined : prev));
-          if (hasLivePreview) void previewQuery.refetch();
-          return;
-        } catch (error) {
-          if (!(error instanceof ApiClientError && error.status === 404)) {
-            setReceiptError({
-              thread: submittedThread,
-              message: error instanceof Error ? `${t("inputReviewUnknown")} · ${error.message}` : t("inputReviewUnknown"),
-            });
-            return;
-          }
-          // Verified 404 (not accepted): reuse commandId ONLY if expectedRuntimeMode is unchanged;
-          // otherwise allocate a fresh commandId so we never send a modified payload under the old ID.
-          reuseCommandId = isSameExactAttempt;
-        }
-      }
-      const commandId = reuseCommandId && last ? last.commandId : crypto.randomUUID();
-      attempts.current.set(submittedThread, {
-        prompt,
-        expectedRunId,
-        selectionKey,
-        expectedRuntimeMode: effectiveMode,
+    if (useDraftStore.getState().pendingMemberCommands?.[thread]) return;
+    const commandId = crypto.randomUUID();
+    setAttempted(commandId);
+    const accepted = await submissions.run(thread, "send", () =>
+      withSendClick(thread, commandId, false, click => onFollowUp({
         commandId,
-      });
-      const accepted = await withSendClick(submittedThread, commandId, reuseCommandId, async click => onFollowUp({
-        commandId,
-        childThreadId: submittedThread,
+        childThreadId: thread,
         expectedRuntimeMode: effectiveMode,
         ...(manualMode !== undefined && { runtimeMode: manualMode }),
         prompt,
         ...(references.length && { references }),
         ...(switchedSelection && { selection: switchedSelection }),
         ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
-      }, click));
-      if (accepted === false) {
-        if (hasLivePreview) void previewQuery.refetch();
-        return;
-      }
-      setChoice(prev => (prev?.id === submittedTaskId ? undefined : prev));
-      if (attempts.current.get(submittedThread)?.commandId === commandId) {
-        attempts.current.delete(submittedThread);
-      }
-      setReceiptError(prev => (prev?.thread === submittedThread ? undefined : prev));
-    } finally {
-      setInFlight(previous => {
-        const next = new Set(previous);
-        next.delete(submittedThread);
-        return next;
-      });
-    }
-    if (useDraftStore.getState().memberDrafts[submittedDraftKey] === submittedDraft) {
-      updateMemberDraft(submittedDraftKey, "");
-    }
+      }, click, draftKey)));
     if (hasLivePreview) void previewQuery.refetch();
+    if (accepted === false) return;
+    if (expectedRunId) setSteerInput(accepted.inputId);
+    setChoice(prev => prev?.id === selected.id ? undefined : prev);
+    if (useDraftStore.getState().memberDrafts[draftKey] === draft) updateMemberDraft(draftKey, "");
   }
 
   const leadNotice = !historical && (unavailableReason || (hasLegacySource ? t("policyLegacyConverted") : undefined));
@@ -459,6 +406,9 @@ export function MemberFollowUpPane({
     providers.some(item => item.instanceId === activeTarget?.instanceId && item.supportsSteer) &&
     activeContext.policy.interactionMode === "default",
   );
+  const feedback = operation === "send" ? t("inputSending")
+    : operation === "check" ? t("inspectReading")
+    : awaitingResponse ? t("memberRequestPending") : null;
 
   return (
     <ConversationPane active={false}
@@ -474,28 +424,37 @@ export function MemberFollowUpPane({
               evidence={<>{evidence}{child && child.id === thread && <CopyThreadReference thread={child} projectName={project?.name} />}</>}
               deliverableArtifacts={deliverableArtifacts}
               historical={historical} key={selected.id} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
-              result={results[selected.id]} onResume={draftKey ? onResume : undefined} onInterrupt={onInterrupt} onRetry={onRetry ?? (() => {})} />
+              result={results[selected.id]} onResume={draftKey ? onResume : undefined} onInterrupt={onInterrupt} onCheckMember={onCheckMember} onRetry={onRetry ?? (() => {})} />
           </div>
         </div>
       }
       composerLead={<>
-        {dock}
+        {headerSlot && !historical && view?.status === "ready" && createPortal(<>
+          {receiptKey && pendingId && onCheckFollowUp && operation !== "send" && <MemberOutcome key={pendingId}
+            label={t("deliveryClock")} initialOpen={attempted === pendingId} disabled={!canCheck}
+            description={t("memberCheckSend", { name: selected.title ?? selected.handle })} check={checkReceipt} />}
+          {onCheckMember && operation !== "send" && view.snapshot.inputs?.map(input => input.status !== "cancelled" &&
+            input.lastPreflightError?.code === "Runtime:OutcomeUnknown" &&
+            <MemberOutcome key={input.id} label={t("memberSteerPending")} initialOpen={steerInput === input.id}
+              description={t("delegationSteerUnknown", { text: input.prompt.slice(0, 120) })} check={onCheckMember} />)}
+          {onQueueAction && refused && <MessageDialog open title={t("memberQueueRejected")}
+            description={t(refused)} closeLabel={t("outcomeClose")} onClose={() => setRefused(undefined)} />}
+          {onQueueAction && onCheckMember && !changing && queued.map(item => {
+            const guard = memberMutation(selected.parentThreadId, thread, item.id);
+            if (!guard || guard.delegationId) return null;
+            return <MemberOutcome key={guard.id} label={t("memberQueuePending")} initialOpen={queueAttempt === guard.id}
+              description={t("memberCheckQueue", { name: item.prompt.slice(0, 80) || item.id })} check={onCheckMember} />;
+          })}
+        </>, headerSlot)}
+        {view?.status === "ready" && dock}
         {readOnly && queueTray}
-        {!historical && activeReceiptError && (
-          <output role="alert" className="mx-auto flex max-w-[792px] flex-wrap items-center justify-center gap-2 px-4 pb-1 text-center text-xs text-amber">
-            <span>{activeReceiptError}</span>
-            <Button size="xs" variant="ghost" disabled={locked || !!edit} onClick={() => void submit({ prompt: draftText, chipDoc: draft?.chipDoc }, false)}>
-              {t("decisionRetry")}
-            </Button>
-          </output>
-        )}
         {leadNotice && (
           <output className="mx-auto block max-w-[792px] px-4 pb-1 text-center text-xs text-amber">
             {leadNotice}
           </output>
         )}
       </>}
-      composer={readOnly ?
+      composer={view?.status !== "ready" ? null : readOnly ?
         <p className="text-center text-sm text-muted">
           {!historical && selectedMember && !canShowComposer ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
           <Button size="sm" onClick={onBack}>{t("delegationBack")}</Button>
@@ -514,7 +473,7 @@ export function MemberFollowUpPane({
               onRetryFiles: () => void files.refetch(),
             }),
             fileState: !fileScope ? { status: "unbound" } : query === null || files.isPending ? { status: "loading" } :
-              files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
+              files.isError ? { status: "error", message: t("inlineRefSearchError") } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
           }}
           picker={{
             providers: effectiveProviders, emptyLabel: t("delegationActualUnknown"),
@@ -525,11 +484,14 @@ export function MemberFollowUpPane({
             capabilities: { preference, changePreference: toggleFollowUp, restore: value => value },
           }}
           inputFeedback={
-            awaitingResponse ? <span className="text-xs text-secondary">{t("memberRequestPending")}</span>
+            feedback ? <span className="text-xs text-secondary">{feedback}</span>
               : policyState === "failed" && hasLivePreview ? <Button size="xs" variant="ghost" onClick={() => void previewQuery.refetch()}>{t("decisionRetry")}</Button>
                 : undefined
           }
-          primary={{ mode: locked || changing || needsTargetReselection || invalidSwitchedSelection || sendBlockedByPolicy || !draftText.trim() ? "blocked" : edit ? "edit_save" : "send",
+          primary={checking ? {
+            mode: "check", submitting: !canCheck, controlTarget: pendingId,
+            onAction: () => void checkReceipt(),
+          } : { mode: locked || changing || needsTargetReselection || invalidSwitchedSelection || sendBlockedByPolicy || !draftText.trim() ? "blocked" : edit ? "edit_save" : "send",
             ...(unavailableReason && { blockedReason: unavailableReason }),
           }}
           context={{

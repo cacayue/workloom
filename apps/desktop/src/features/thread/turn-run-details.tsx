@@ -1,3 +1,5 @@
+import { attemptLabel, missingAttemptLabel } from "./attempt-label";
+import { formatKnownErrorCode } from "@/features/thread/thread-failure";
 import { actionLabel } from "./review-actions";
 import { RevealFold } from "./assistant-turn-footer";
 import { Collapsible } from "@base-ui/react/collapsible";
@@ -13,21 +15,9 @@ import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import type { RunExecutionOutcome } from "./execution-outcomes";
 import { ExecutionOutcomesSummary } from "./execution-outcome-view";
 
-const nativeLabelKeys = { completed: "completed", interrupted: "interrupted", cancelled: "cancelled", failed: "runFailed" } as const;
-const lossLabelKeys = { ackLost: "lossAckLost", streamLost: "lossStreamLost", hostRestart: "lossHostRestart" } as const;
 const phaseKeys = { preparing: "phasePreparing", thinking: "phaseThinking", tool: "phaseTool", responding: "phaseResponding" } as const;
 
 type DisplayAttempt = Pick<Attempt, "id" | "native" | "dispatch" | "cancellation">;
-
-function attemptLabel(attempt: DisplayAttempt, t: TFunction<"workbench">) {
-  if (attempt.native.kind === "terminal") return t(nativeLabelKeys[attempt.native.outcome]);
-  if (attempt.dispatch.kind === "notSent") return t("attemptNotSent");
-  if (attempt.dispatch.kind === "rejected") return t("attemptRejected");
-  if (attempt.dispatch.loss) return t(lossLabelKeys[attempt.dispatch.loss.reason]);
-  if (attempt.cancellation?.delivery === "rejected") return t("attemptStopRejected");
-  if (attempt.cancellation?.delivery === "unconfirmed") return t("attemptStopUnconfirmed");
-  return attempt.native.kind === "identified" ? t("attemptIdentified") : t("attemptWaitingAck");
-}
 
 function formatDuration(seconds: number, t: TFunction<"workbench">) {
   if (seconds < 60) return t("durationSeconds", { count: seconds });
@@ -90,6 +80,7 @@ export function RunTechnicalDetails({ run, attempts, executionOutcome, onLocateC
             {adoption.actualRuntimeMode ? ` [${adoption.actualRuntimeMode}]` : ""}
           </p>
         )}
+        {!attempts.length && "finishedAt" in run && <p>{missingAttemptLabel(run, t)}</p>}
         {attempts.map(attempt => <p key={attempt.id}>
           {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
         </p>)}
@@ -110,6 +101,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
   onLocateCall?: ((ref: ExecutionToolRef) => boolean) | undefined;
 }) {
   const { t } = useTranslation("workbench");
+  const { t: errorText } = useTranslation("errors");
   const hostRestarted = run.status === "cancelled" && attempts.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
   const elapsed = runElapsed(run, t);
   const phase = live && !elapsed && live.runId === run.id
@@ -132,7 +124,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer, detailsAction
           <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>}
       </div>
-      {run.status === "failed" && <p data-i18n-preserve className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-[22px] text-danger">{formatKnownErrorCode(run.error, errorText) ?? errorText("codeExecutionFailed")}</p>}
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
         <RunTechnicalDetails run={run} attempts={attempts} executionOutcome={executionOutcome} onLocateCall={onLocateCall} />
         {detailsAction}

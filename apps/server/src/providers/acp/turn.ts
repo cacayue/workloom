@@ -320,7 +320,7 @@ export function begin(
         response.error ||
         !["cancelled", "end_turn"].includes(response.stopReason)
       )
-        return fail("ACP 未正常完成：" + response.stopReason);
+        return fail("ACP 回合未正常完成。");
       if (response.stopReason === "cancelled") stop();
       for (let i = 0; i < 7200 && !ended; i++) {
         if (stopping && !running.size) return finish({ status: "cancelled" });
@@ -329,7 +329,7 @@ export function begin(
           Effect.orElseSucceed(() => "unknown"),
         );
         if (ended) return;
-        if (typeof state === "object") return fail(state.failure);
+        if (typeof state === "object") return fail("ACP 回合执行失败。");
         if (stopping) {
           if (!running.size) return finish({ status: "cancelled" });
           continue;

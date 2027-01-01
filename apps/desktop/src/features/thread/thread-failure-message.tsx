@@ -1,13 +1,10 @@
+import { DiagnosticAction } from "@/components/ui/action-dialogs";
+import { diagnosticText } from "@/api/error-message";
 import { useTranslation } from "react-i18next";
 import { formatThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export function ThreadFailureMessage({ failure }: { failure: ThreadFailure }) {
   const { t } = useTranslation("errors");
-  return <>
-    <span>{formatThreadFailure(failure, t)}</span>
-    {failure.detail && <details>
-      <summary>{t("details")}</summary>
-      <pre className="whitespace-pre-wrap break-words">{[failure.code, failure.detail].filter(Boolean).join("\n")}</pre>
-    </details>}
-  </>;
+  const details = diagnosticText(failure.code);
+  return <span>{formatThreadFailure(failure, t)}{details && <DiagnosticAction text={details} />}</span>;
 }

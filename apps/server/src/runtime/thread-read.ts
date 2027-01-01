@@ -86,7 +86,7 @@ export function createThreadRead(
         }
         const history: ThreadHistoryEntry[] = historyBindings.map(binding =>
           (store.records && recordedHistory(store.records, snapshot, binding)) ??
-          { binding, status: "unavailable", message: "Local history unavailable" });
+          { binding, status: "unavailable", reason: "store_unavailable", message: "Local history unavailable" });
         // External messages precede Run zero. Batch controls remain available on every page.
         const imports = store.imports?.history(threadId, !snapshot.runsOffset || !snapshot.totalRuns);
         if (imports) history.push(...imports.entries);

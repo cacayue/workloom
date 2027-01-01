@@ -56,8 +56,10 @@ export function createSendMessageUseCase(deps: {
     followUp?: NonNullable<Parameters<SendCommandStore["accept"]>[0]["followUp"]>;
   }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
+  inFlightSteers?: Map<string, Promise<AcceptSendResult>>;
   now: () => IsoDateTime;
 }) {
+  const inFlightSteers = deps.inFlightSteers ?? new Map<string, Promise<AcceptSendResult>>();
   return (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => admit("send", command, async committed => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const payloadFingerprint = computeSendPayloadFingerprint(command);
@@ -66,7 +68,12 @@ export function createSendMessageUseCase(deps: {
       if (!stored) return null;
       try {
         const result = matchReceipt(stored, command.threadId, payloadFingerprint);
-        if (result.kind === "accepted") replayReceipt("send", result.receipt);
+        if (result.kind === "accepted") {
+          committed();
+          replayReceipt("send", result.receipt);
+          // Receipt proves admission; both callers must observe the same steer delivery outcome.
+          return inFlightSteers.get(result.receipt.inputId) ?? result;
+        }
         return result;
       } catch (error) {
         // A matching steer receipt can already carry a failed or uncertain delivery.
@@ -104,20 +111,28 @@ export function createSendMessageUseCase(deps: {
     if (result.kind !== "accepted") return result;
     committed();
     if (result.retryHead) deps.retryAccepted?.(command.threadId, result.receipt.inputId);
-    if (result.steerRunId) {
-      const { threadId, commandId, inputId } = result.receipt;
-      const links = { threadId, commandId, inputId, runId: result.steerRunId };
-      const end = begin({ source: "runtime", stage: "steer" }, links);
-      try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments, command.promptFragments); }
+    const { receipt, steerRunId } = result;
+    if (!steerRunId) return inFlightSteers.get(receipt.inputId) ?? { kind: "accepted", receipt };
+
+    const { threadId, commandId, inputId } = receipt;
+    const links = { threadId, commandId, inputId, runId: steerRunId };
+    const end = begin({ source: "runtime", stage: "steer" }, links);
+    const delivery = (async (): Promise<AcceptSendResult> => {
+      try { await deps.deliverSteer?.(inputId, steerRunId, command.prompt, signal, command.attachments, command.promptFragments); }
       catch (error) {
         observe({ source: "runtime", stage: "steer_failed" }, { ...links, reason: rejectionCode(error) });
         if (normalizeDeliveryMode(command.deliveryMode) !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
         observe({ source: "runtime", stage: "queued" }, { threadId, commandId, inputId });
-        return { kind: "accepted", receipt: { ...result.receipt, runId: null } };
-      } finally {
-        end();
+        return { kind: "accepted", receipt: { ...receipt, runId: null } };
       }
+      return { kind: "accepted", receipt };
+    })();
+    inFlightSteers.set(inputId, delivery);
+    try {
+      return await delivery;
+    } finally {
+      inFlightSteers.delete(inputId);
+      end();
     }
-    return { kind: "accepted", receipt: result.receipt };
   });
 }

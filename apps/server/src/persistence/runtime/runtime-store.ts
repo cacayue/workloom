@@ -70,9 +70,9 @@ function queueRun(
 
 export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   const { blocked } = createConversationStore(db);
-  const lookup: SendCommandStore["lookup"] = ({ scope, commandId }) => {
+  const lookup: SendCommandStore["lookup"] = ({ scope, commandId }, readableThreadId) => {
     const row = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
-    if (!row) return null;
+    if (!row || (readableThreadId !== undefined && row.threadId !== readableThreadId)) return null;
     if (blocked(row.threadId)) throw new RuntimeError("Thread:NotFound");
     const input = row.runId !== null ? db.select().from(threadInputs).where(eq(threadInputs.id, row.inputId)).get() : undefined;
     const steerFailed = input?.deliveryMode === "steer" && input.status === "cancelled";
@@ -99,8 +99,8 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
     },
     lookup,
     readFollowUpReceipt: (threadId, commandId) => withReadTx(db.$client, () => {
-      const stored = lookup({ scope: LOCAL_COMMAND_SCOPE, commandId });
-      if (!stored || stored.receipt.threadId !== threadId) return null;
+      const stored = lookup({ scope: LOCAL_COMMAND_SCOPE, commandId }, threadId);
+      if (!stored) return null;
       const row = db.select({ input: threadInputs, runId: delegations.boundRunId }).from(threadInputs)
         .innerJoin(delegations, and(eq(delegations.followUpInputId, threadInputs.id), eq(delegations.childThreadId, threadId)))
         .where(and(eq(threadInputs.id, stored.receipt.inputId), eq(threadInputs.threadId, threadId))).get();
@@ -187,9 +187,14 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (followUp?.authority) {
         if (!firstContext || steerRunId || followUp.agentFollowUp || !isDeepStrictEqual(followUp.authority, readMemberFollowUpAuthority(db, threadId)))
           throw new RuntimeError("Runtime:PolicyNotAllowed", undefined, { reason: "preview_changed" });
-      } else if (followUp && (!child || !firstContext || !expectedPolicy || expectedPolicy.runtimeMode !== firstContext.policy.runtimeMode ||
-          expectedPolicy.interactionMode !== firstContext.policy.interactionMode || expectedPolicy.cwd !== firstContext.policy.cwd)) {
-        throw new RuntimeError("Runtime:PolicyNotAllowed");
+      } else if (followUp) {
+        const actual = firstContext?.policy;
+        const reason = !child || !expectedPolicy || !actual ? "policy_changed"
+          : expectedPolicy.cwd !== actual.cwd ? "cwd_changed"
+          : expectedPolicy.runtimeMode !== actual.runtimeMode ? "runtime_mode_changed"
+          : expectedPolicy.interactionMode !== actual.interactionMode ? "interaction_mode_changed"
+          : undefined;
+        if (reason) throw new RuntimeError("Runtime:PolicyNotAllowed", undefined, { reason });
       }
       const bind = (inputId: string, runId: string | null) => {
         if (followUp && child && firstContext) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,

@@ -6,13 +6,13 @@ import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { projectRunContext, publishThreadState } from "./thread-read-store.ts";
 import { admitCheckout, createQueueStore, matchesResumeTarget, pauseForPreflight, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
-import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, livePlanSchema, timelineItemKey, type ErrorInfo, type Run, type Attempt, type ResumeTarget, type ResumeResult } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { isMaintenanceCommand } from "@workloom/contracts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import type { HostExecutionStore, RestartCandidate } from "../../shared/ports/runtime-stores.ts";
+import type { HostExecutionStore, RestartCandidate, ResumeRejection } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
@@ -21,6 +21,19 @@ import { createRequestAnswerStore, hasOutstandingAnswer, recoverRequestAudits } 
 import { continuationContext, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { delegations, commandReceipts, attempts, continuityFacts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 import { recordAttemptUsage } from "./usage-observation.ts";
+import { claimRecovery, releaseRecovery, settleRecovery } from "./recovery-receipts.ts";
+
+function resumePayload(target: ResumeTarget | undefined) {
+  if (!target) return "null";
+  const binding = [target.binding.projectId, target.binding.worktreeId];
+  switch (target.kind) {
+    case "manual_resume": return JSON.stringify([target.kind, binding, target.sourceRunId]);
+    case "paused_queue": return JSON.stringify([target.kind, binding, target.heldRunId,
+      target.pauseReason, target.throughSeq, target.pendingInputIds]);
+    case "original_run": return JSON.stringify([target.kind, binding, target.sourceRunId,
+      target.queueState, target.pauseReason, target.throughSeq, target.pendingInputIds]);
+  }
+}
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const originalResume = sql`json_extract(${threadInputs.continuationJson}, '$.originalResume') = 1`;
@@ -56,7 +69,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     db.update(runs).set({ status, startedAt: run.startedAt ?? null, finishedAt: status === "running" ? null : at,
       ...(status !== "running" && { awaitingRequest: false }),
       resultJson: status === "succeeded" ? JSON.stringify(result) : null, errorCode: run.status === "failed" ? (error?.code ?? null) : null,
-      errorMessage: run.status === "failed" ? run.error.message : null }).where(eq(runs.id, row.id)).run();
+      errorMessage: run.status === "failed" ? run.error.message : null,
+      errorParamsJson: run.status === "failed" ? run.error.params ?? null : null }).where(eq(runs.id, row.id)).run();
     if (status !== "running") {
       const reads = db.select().from(delegations).where(and(eq(delegations.parentThreadId, row.threadId),
         eq(delegations.readByRunId, row.id), isNull(delegations.consumedAt))).all();
@@ -172,113 +186,138 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     return id;
   }
   const scope = "resume";
-  const readResumeReceipt: HostExecutionStore["readResumeReceipt"] = (threadId, commandId, original) => {
+  function readLegacyResumeReceipt(threadId: string, commandId: string, target?: ResumeTarget): ResumeResult | undefined {
     const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
     if (!receipt) return;
     const kind = receipt.payloadHash;
-    if (receipt.threadId === threadId &&
-      ((original && kind === "original_run") || (!original && (kind === "resumed_queue" || kind === "manual_resume")))) {
-      return { kind, inputId: receipt.inputId };
-    }
+    if (receipt.threadId !== threadId) return { kind: "commandConflict" };
+    if (target) return { kind: "blocked", reason: "replay_unavailable" };
+    if (kind === "resumed_queue" || kind === "manual_resume") return { kind, inputId: receipt.inputId };
     return { kind: "commandConflict" };
-  };
-  return {
-    readResumeReceipt,
-    resumeThread: (threadId, commandId, prompt, at, pending, options) => withWriteTx(db, db => {
-      const original = options?.expectedTarget?.kind === "original_run";
-      const receipt = readResumeReceipt(threadId, commandId, original);
-      if (receipt) return receipt;
-      const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
-      if (!thread) throw new RuntimeError("Thread:NotFound");
-      const latest = latestRun(threadId);
-      const held = latest && thread.queueState === "paused" && thread.queuePauseReason === "user_stop" && undelivered(db, latest);
-      const reason = blocked(thread, pending, !!held && !original, original);
-      if (reason) return { kind: "blocked", reason };
-      const head = held ? null : db.select({ id: threadInputs.id }).from(threadInputs)
-        .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
-        .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).get();
-      if (options?.expectedTarget && !matchesResumeTarget(db, options.expectedTarget, { thread, latest, held: !!held, hasHead: !!head })) {
-        return { kind: "blocked", reason: "target_changed" };
+  }
+  const claimResume = (tx: WriteTxDb, threadId: string, commandId: string, target: ResumeTarget | undefined, allowNew: boolean) =>
+    claimRecovery<ResumeResult | ResumeRejection>(tx, scope, commandId, threadId, resumePayload(target), allowNew, () => {
+      const prior = readLegacyResumeReceipt(threadId, commandId, target);
+      return prior && { kind: "settled", result: prior };
+    });
+
+  function applyResume(db: WriteTxDb, threadId: string, commandId: string, prompt: string, at: string,
+    pending: boolean, options: Parameters<HostExecutionStore["resumeThread"]>[5]): ResumeResult {
+    const originalTarget = options?.expectedTarget?.kind === "original_run" ? options.expectedTarget : undefined;
+    const original = originalTarget !== undefined;
+    const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
+    if (!thread) throw new RuntimeError("Thread:NotFound");
+    const latest = latestRun(threadId);
+    const held = latest && thread.queueState === "paused" && thread.queuePauseReason === "user_stop" && undelivered(db, latest);
+    const reason = blocked(thread, pending, !!held && !original, original);
+    if (reason) return { kind: "blocked", reason };
+    const head = held ? null : db.select({ id: threadInputs.id }).from(threadInputs)
+      .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
+      .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).get();
+    if (options?.expectedTarget && !matchesResumeTarget(db, options.expectedTarget, { thread, latest, held: !!held, hasHead: !!head })) {
+      return { kind: "blocked", reason: "target_changed" };
+    }
+    if (options?.writerBlocked) return { kind: "blocked", reason: "busy" };
+    const kind = original ? "original_run" : held || head ? "resumed_queue" : "manual_resume";
+    let inputId;
+    if (!original && held) {
+      inputId = latest.inputId;
+    } else if (!original && head) {
+      if (thread.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
+      inputId = head.id;
+      // The resume receipt names only the head. Record each released send in the same transaction.
+      const released = db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
+        .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"),
+          sql`json_extract(${threadInputs.lastPreflightErrorJson}, '$.code') = 'Runtime:OutcomeUnknown'`))
+        .returning({ id: threadInputs.id }).all();
+      if (released.length) {
+        const sends = db.select({ inputId: commandReceipts.inputId, commandId: commandReceipts.commandId })
+          .from(commandReceipts).where(and(eq(commandReceipts.threadId, threadId), eq(commandReceipts.scope, LOCAL_COMMAND_SCOPE),
+            inArray(commandReceipts.inputId, released.map(item => item.id)))).all();
+        for (const send of sends) appendThreadEvent(db, threadId, {
+          kind: "systemMarkerRecorded", marker: { markerKind: "steer_released", ...send },
+        }, at);
       }
-      if (options?.writerBlocked) return { kind: "blocked", reason: "busy" };
-      const kind = original ? "original_run" : held || head ? "resumed_queue" : "manual_resume";
-      let inputId;
-      if (!original && held) {
-        inputId = latest.inputId;
-      } else if (!original && head) {
-        if (thread.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
-        inputId = head.id;
-        // The resume receipt names only the head. Record each released send in the same transaction.
-        const released = db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
-          .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"),
-            sql`json_extract(${threadInputs.lastPreflightErrorJson}, '$.code') = 'Runtime:OutcomeUnknown'`))
-          .returning({ id: threadInputs.id }).all();
-        if (released.length) {
-          const sends = db.select({ inputId: commandReceipts.inputId, commandId: commandReceipts.commandId })
-            .from(commandReceipts).where(and(eq(commandReceipts.threadId, threadId), eq(commandReceipts.scope, LOCAL_COMMAND_SCOPE),
-              inArray(commandReceipts.inputId, released.map(item => item.id)))).all();
-          for (const send of sends) appendThreadEvent(db, threadId, {
-            kind: "systemMarkerRecorded", marker: { markerKind: "steer_released", ...send },
-          }, at);
+      db.update(threadInputs).set({ lastPreflightErrorJson: null, updatedAt: at })
+        .where(eq(threadInputs.id, inputId)).run();
+    } else {
+      if (!latest || (latest.status !== "cancelled" && (original || latest.status !== "failed"))) {
+        return { kind: "blocked", reason: "no_interrupted_run" };
+      }
+      const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
+        .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
+      if (latestAttempt && latestAttempt.nativeOutcome === null) {
+        if (latestAttempt.cancelDelivery === "pending") {
+          return { kind: "blocked", reason: "busy" };
         }
-        db.update(threadInputs).set({ lastPreflightErrorJson: null, updatedAt: at })
-          .where(eq(threadInputs.id, inputId)).run();
-      } else {
-        if (!latest || (latest.status !== "cancelled" && (original || latest.status !== "failed"))) {
+        if (
+          latestAttempt.cancelDelivery === "unconfirmed" &&
+          latest.firstContextJson.policy.runtimeMode !== "read-only" &&
+          options?.writerExitUnconfirmed !== false
+        ) {
+          return { kind: "blocked", reason: "busy" };
+        }
+      }
+      if (original) {
+        const binding = normalizeThreadBinding(thread);
+        const sourceInput = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get();
+        if (!latestAttempt && !latest.startedAt && !sourceInput?.continuationJson?.originalResume)
           return { kind: "blocked", reason: "no_interrupted_run" };
+        const prepared = options?.originalPreparation;
+        if (!isDeepStrictEqual(binding, normalizeThreadBinding(latest.firstContextJson)) || !prepared) {
+          return { kind: "blocked", reason: "target_changed" };
         }
-        const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
-          .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
-        if (latestAttempt && latestAttempt.nativeOutcome === null) {
-          if (latestAttempt.cancelDelivery === "pending") {
-            return { kind: "blocked", reason: "busy" };
-          }
-          if (
-            latestAttempt.cancelDelivery === "unconfirmed" &&
-            latest.firstContextJson.policy.runtimeMode !== "read-only" &&
-            options?.writerExitUnconfirmed !== false
-          ) {
-            return { kind: "blocked", reason: "busy" };
-          }
+        if ("error" in prepared) throw prepared.error;
+        if (prepared.firstContext.policy.runtimeMode !== continuationContext(latest.firstContextJson, latest.continuationRuntimeMode).policy.runtimeMode)
+          return { kind: "blocked", reason: "target_changed" };
+        if (!isDeepStrictEqual(prepared.checkedBinding, readWorkspaceBinding(db, binding)))
+          return { kind: "blocked", reason: "target_changed" };
+        const child = thread.readOnly ? db.select().from(delegations).where(and(
+          eq(delegations.childThreadId, threadId), eq(delegations.boundRunId, latest.id),
+        )).get() : null;
+        if (thread.readOnly && (!child || child.cancelRequestedAt || child.cleanupState === "pending" ||
+          child.parentThreadId !== thread.parentThreadId || (latest.continuationRuntimeMode ?? child.runtimeMode) !== prepared.firstContext.policy.runtimeMode)) {
+          return { kind: "blocked", reason: "busy" };
         }
-        if (original) {
-          const binding = normalizeThreadBinding(thread);
-          const sourceInput = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get();
-          if (!latestAttempt && !latest.startedAt && !sourceInput?.continuationJson?.originalResume)
-            return { kind: "blocked", reason: "no_interrupted_run" };
-          const prepared = options?.originalPreparation;
-          if (!isDeepStrictEqual(binding, normalizeThreadBinding(latest.firstContextJson)) || !prepared) {
-            return { kind: "blocked", reason: "target_changed" };
-          }
-          if ("error" in prepared) throw prepared.error;
-          if (prepared.firstContext.policy.runtimeMode !== continuationContext(latest.firstContextJson, latest.continuationRuntimeMode).policy.runtimeMode)
-            return { kind: "blocked", reason: "target_changed" };
-          if (!isDeepStrictEqual(prepared.checkedBinding, readWorkspaceBinding(db, binding)))
-            return { kind: "blocked", reason: "target_changed" };
-          const child = thread.readOnly ? db.select().from(delegations).where(and(
-            eq(delegations.childThreadId, threadId), eq(delegations.boundRunId, latest.id),
-          )).get() : null;
-          if (thread.readOnly && (!child || child.cancelRequestedAt || child.cleanupState === "pending" ||
-            child.parentThreadId !== thread.parentThreadId || (latest.continuationRuntimeMode ?? child.runtimeMode) !== prepared.firstContext.policy.runtimeMode)) {
-            return { kind: "blocked", reason: "busy" };
-          }
-          inputId = continuation(db, latest, "manual_resume", prompt, at, true);
-          const run = { id: randomUUID(), inputId, threadId, status: "queued", createdAt: at, firstContext: prepared.firstContext } satisfies Run;
-          db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
-          if (child) {
-            recordFollowUp(db, { parentThreadId: child.parentThreadId, parentRunId: child.parentRunId, childThreadId: threadId,
-              inputId, runId: run.id, payloadHash: kind, runtimeMode: run.firstContext.policy.runtimeMode, selection: run.firstContext.selection, at });
-          }
-          appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
-        } else {
-          inputId = continuation(db, latest, "manual_resume", prompt, at);
+        inputId = continuation(db, latest, "manual_resume", prompt, at, true);
+        const run = { id: randomUUID(), inputId, threadId, status: "queued", createdAt: at, firstContext: prepared.firstContext } satisfies Run;
+        db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
+        if (child) {
+          recordFollowUp(db, { parentThreadId: child.parentThreadId, parentRunId: child.parentRunId, childThreadId: threadId,
+            inputId, runId: run.id, payloadHash: kind, runtimeMode: run.firstContext.policy.runtimeMode, selection: run.firstContext.selection, at });
         }
+        appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      } else {
+        inputId = continuation(db, latest, "manual_resume", prompt, at);
       }
-      db.update(threads).set({ updatedAt: at, ...(!original && { queueState: "active" as const, queuePauseReason: null }) })
-        .where(eq(threads.id, threadId)).run();
-      publishThreadState(db, threadId, at);
-      db.insert(commandReceipts).values({ scope, commandId, threadId, inputId, payloadHash: kind, createdAt: at }).run();
-      return { kind, inputId };
+    }
+    db.update(threads).set({ updatedAt: at, ...(!original && { queueState: "active" as const, queuePauseReason: null }) })
+      .where(eq(threads.id, threadId)).run();
+    publishThreadState(db, threadId, at);
+    db.insert(commandReceipts).values({ scope, commandId, threadId, inputId, payloadHash: kind, createdAt: at }).run();
+    return originalTarget ? { kind: "original_run", inputId, sourceRunId: originalTarget.sourceRunId } : { kind, inputId };
+  }
+  return {
+    claimResume: (threadId, commandId, target, allowNew) =>
+      withWriteTx(db, tx => claimResume(tx, threadId, commandId, target, allowNew)),
+    rejectResume: (commandId, rejection) => withWriteTx(db, tx => settleRecovery(tx, scope, commandId, rejection)),
+    resumeThread: (threadId, commandId, prompt, at, pending, options) => withWriteTx(db, tx => {
+      if (!options?.admitted) {
+        const admission = claimResume(tx, threadId, commandId, options?.expectedTarget, true);
+        if (admission.kind === "settled") {
+          const receipt = admission.result;
+          if (receipt.kind === "runtime_error") throw new RuntimeError(receipt.code, receipt.referenceId, receipt.params);
+          if (receipt.kind === "preset_error") return { kind: "blocked", reason: "replay_unavailable" };
+          return receipt;
+        }
+        if (admission.kind === "conflict") return { kind: "commandConflict" };
+        if (admission.kind !== "execute") return { kind: "blocked", reason: "outcome_unknown" };
+      }
+      const result = applyResume(tx, threadId, commandId, prompt, at, pending, options);
+      // Unpinned legacy calls can reuse the ID after a refusal that made no changes.
+      if (!options?.expectedTarget && result.kind === "blocked") releaseRecovery(tx, scope, commandId);
+      else settleRecovery(tx, scope, commandId, result);
+      return result;
     }),
     ...createQueueStore(db),
     answers: createRequestAnswerStore(db),
@@ -504,15 +543,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     sharedCheckout: runId => getRun(runId)?.sharedCheckout !== false,
     failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
       const run = getRun(runId);
-      if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
-        pendingDelivery)).get()) return;
+      if (run?.status !== "queued" || db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, runId)).get()) return;
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
       const built = buildRunAdoptionAndReceipt(db, run, "failed", undefined, { boundAttemptId: null });
       if (child) {
         if (!settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: null },
           { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }), actualTargetJson: null, ...(built.adoption && { adoption: built.adoption }) }, at)) return;
       }
-      updateRun(db, run, "failed", at, error, undefined, undefined, built);
+      updateRun(db, run, "failed", at, { ...error, params: { ...error.params, dispatch: "notSent" } }, undefined, undefined, built);
       if (!child && admittedUserInput(db, run.inputId)) pauseForPreflight(db, run.threadId, at);
       touch(run.threadId, at);
     }),

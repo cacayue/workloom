@@ -2,7 +2,7 @@ import { configurationEventSchema } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { presetsApi } from "@/features/thread/api";
-import { ConfigurationAssistant, useAssistantDraft, type AssistantRenderer, type Turn } from "./configuration-assistant";
+import { ConfigurationAssistant, ConfigurationIssue, useAssistantDraft, type AssistantRenderer, type Turn } from "./configuration-assistant";
 import type { ExecutionTeamDialogProps } from "./execution-team-dialog";
 import { ConfigurationSource, ConversationSource } from "./configuration-source";
 import { presetSkillRef, sameSkill } from "./preset-selection";
@@ -51,12 +51,11 @@ export function useConfigurationAssistant({
       presets={presets} crews={teams} skills={skillsForTarget}
       ask={async (message, snapshot, signal, references, preview, selectedModel) => {
         const selection = selectedModel;
-        if (!selection) throw new Error(t("assistModel"));
-        const stale = t("assistStale");
+        if (!selection) throw new ConfigurationIssue("assistModel");
         for (const ref of references) {
-          if (ref.kind === "skill" && ref.skillPath && !skillsForTarget.some(s => s.name === ref.id && s.path === ref.skillPath)) throw new Error(stale);
+          if (ref.kind === "skill" && ref.skillPath && !skillsForTarget.some(s => s.name === ref.id && s.path === ref.skillPath)) throw new ConfigurationIssue("assistStale");
           const options = ref.kind === "preset" ? presets : ref.kind === "crew" ? teams : skillsForTarget;
-          if (!options.some(item => ("id" in item ? item.id : item.name) === ref.id && item.name === ref.token.slice(1))) throw new Error(stale);
+          if (!options.some(item => ("id" in item ? item.id : item.name) === ref.id && item.name === ref.token.slice(1))) throw new ConfigurationIssue("assistStale");
         }
         const stream = await configure({ body: {
           cwd, projectId: activeProjectId, selection: { ...selection, options: [...selection.options ?? []] },
@@ -69,7 +68,7 @@ export function useConfigurationAssistant({
         for await (const event of stream) {
           signal.throwIfAborted();
           const value = configurationEventSchema.parse(event);
-          if (value.kind === "failed") throw new Error(value.message);
+          if (value.kind === "failed") throw new ConfigurationIssue("assistFailed");
           if (value.kind === "preview") preview(value.text);
           else {
             result = value;
@@ -81,7 +80,7 @@ export function useConfigurationAssistant({
         if (result.kind === "question") return { note: result.note, choices: result.choices };
         const patch = { ...(result.name && { name: result.name }), ...(result.description && { description: result.description }) };
         if (result.kind === "crew") {
-          if (result.addIds?.some(id => !latest.current.presetSummaries.some(p => p.id === id && p.available))) throw new Error(stale);
+          if (result.addIds?.some(id => !latest.current.presetSummaries.some(p => p.id === id && p.available))) throw new ConfigurationIssue("assistStale");
           suggest(result.missingRole ?? "");
           const selectedIds = [...new Set([...(snapshot.selectedIds ?? []), ...result.addIds ?? []])];
           return { patch: { ...patch, ...(result.addIds?.length && { selectedIds }) }, removeIds: result.removeIds,
@@ -91,7 +90,7 @@ export function useConfigurationAssistant({
         const ambiguous: string[] = [];
         for (const name of new Set(result.addSkills)) {
           const matches = skillsForTarget.filter(s => s.name === name);
-          if (!matches.length) throw new Error(stale);
+          if (!matches.length) throw new ConfigurationIssue("assistStale");
           // The assistant returns names only. Never guess between different skill sources.
           if (matches.length > 1) {
             ambiguous.push(name);

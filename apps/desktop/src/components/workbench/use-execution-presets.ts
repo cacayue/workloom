@@ -133,7 +133,7 @@ export function useExecutionPresetsCatalog({
         ? "loading"
         : "ready";
 
-  const catalogError = catalogQuery.error instanceof Error ? catalogQuery.error.message : undefined;
+  const catalogError = catalogQuery.isError ? t("crewCatalogError") : undefined;
 
   function retryCatalog() {
     void catalogQuery.refetch();

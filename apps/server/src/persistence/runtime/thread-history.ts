@@ -12,13 +12,13 @@ import { attempts, conversationMessages, runs, continuityAnchors, continuityFact
 
 type HistoryEntry = HistoryRound["first"];
 
-function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): HistoryEntry["delivery"] {
+function outcome(input: ThreadInput, first: boolean, attempt?: Attempt, notSent?: boolean): HistoryEntry["delivery"] {
   // Cancelling the parked input stops retries, not a possibly delivered steer.
   if (input.lastPreflightError?.code === "Runtime:OutcomeUnknown") return "unknown";
   if (input.status === "cancelled") return input.deliveryMode === "steer" ? "rejected" : "withdrawn";
   if (input.status === "queued") return input.targetRunId ? "unknown" : "queued";
   if (!first) return input.deliveryMode === "steer" ? "delivered" : "unknown";
-  if (!attempt) return "notSent";
+  if (!attempt) return notSent ? "notSent" : "unknown";
   if (attempt.dispatch.kind !== "possiblyDelivered") return attempt.dispatch.kind;
   return attempt.native.kind === "unobserved" ? "unknown" : "delivered";
 }
@@ -58,6 +58,7 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     id: runs.id,
     inputId: runs.inputId,
     status: runs.status,
+    errorParams: runs.errorParamsJson,
     resultJson: runs.resultJson,
     firstContextJson: runs.firstContextJson,
   }).from(runs)
@@ -120,7 +121,7 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     }
     function entry(input: ThreadInput): HistoryEntry {
       const first = input.id === id;
-      const delivery = outcome(input, first, active);
+      const delivery = outcome(input, first, active, run?.errorParams?.dispatch === "notSent");
       const seq = anchor.get(input.id);
       const mentions = input.executionMentions?.length
         ? input.executionMentions.map(toExecutionMentionRef)

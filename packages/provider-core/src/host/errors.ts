@@ -1,4 +1,4 @@
-import type { ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
+import type { RpcFailure, ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
 
 export class ProviderDriverError extends Error {
   readonly driver: ProviderDriverKind;
@@ -58,6 +58,7 @@ export type ProviderSessionErrorCode = KnownProviderSessionErrorCode | (string &
 export class ProviderSessionError extends Error {
   readonly code: ProviderSessionErrorCode;
 
+  readonly rpcFailure?: RpcFailure;
   readonly requestGone?: true;
   readonly interruptRejected?: true;
   readonly dispatchDecision?: "notSent" | "rejected";
@@ -66,6 +67,7 @@ export class ProviderSessionError extends Error {
     readonly code: ProviderSessionErrorCode;
     readonly message: string;
     readonly cause?: unknown;
+    readonly rpcFailure?: RpcFailure;
     readonly requestGone?: true;
     readonly interruptRejected?: true;
     readonly dispatchDecision?: "notSent" | "rejected";
@@ -73,6 +75,7 @@ export class ProviderSessionError extends Error {
     super(input.message, { cause: input.cause });
     this.name = "ProviderSessionError";
     this.code = input.code;
+    if (input.rpcFailure) this.rpcFailure = input.rpcFailure;
     if (input.requestGone) this.requestGone = true;
     if (input.interruptRejected) this.interruptRejected = true;
     if (input.dispatchDecision) this.dispatchDecision = input.dispatchDecision;

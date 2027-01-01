@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DiffFileStat } from "@/lib/diff-tree";
@@ -14,6 +15,7 @@ function CheckpointImageCard({
   readonly path: string;
   readonly missingText: string;
 }) {
+  const { t } = useTranslation("workbench");
   const [failed, setFailed] = useState(false);
   return (
     <figure className="overflow-hidden rounded-lg border border-hairline bg-canvas">
@@ -24,7 +26,7 @@ function CheckpointImageCard({
         </span>
       </figcaption>
       {failed ? (
-        <p className="px-3 py-6 text-center text-xs text-muted">{missingText}</p>
+        <p className="px-3 py-6 text-center text-xs text-muted">{missingText} <Button size="xs" onClick={() => setFailed(false)}>{t("inspectorRetry")}</Button></p>
       ) : (
         <div className="flex min-h-28 items-center justify-center bg-surface p-2">
           <img

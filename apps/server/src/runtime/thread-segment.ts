@@ -3,6 +3,7 @@ import { answerCitationSource } from "../shared/citation-source.ts";
 import type { ThreadHistory, ThreadHistoryReadOptions } from "../shared/ports/thread-history.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { ConversationStore } from "../shared/ports/conversation.ts";
+import { hasMissingTurnMessage, missingRecordedMessages } from "./record-history.ts";
 import type { createThreadRead } from "./thread-read.ts";
 
 export interface SegmentReadOptions extends ThreadHistoryReadOptions {
@@ -60,10 +61,18 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
       const includeCitations = !stripPeerPrivateMetadata && query.citationVersion === CITATION_VERSION;
       const round = projectRound(rawRound, stripPeerPrivateMetadata, includeCitations);
       const delivered = new Set([round.first, ...round.supplements].filter(i => i.delivery === "delivered").map(i => i.inputId));
-      const bodies = records.read(threadId, round.attempts.map(a => a.id), options?.maxEventRowId);
+      let bodies: ReturnType<ConversationStore["read"]> | null;
+      try {
+        bodies = records.read(threadId, round.attempts.map(a => a.id), options?.maxEventRowId);
+      } catch {
+        bodies = null;
+      }
+      const missing = bodies !== null && options?.maxEventRowId === undefined
+        ? missingRecordedMessages(assistantMessageIds, bodies) : [];
       const turns = round.attempts.map(({ id: attemptId, native }) => {
         if (native.kind === "unobserved") return { attemptId, messages: [], gap: "turn_unidentified" as const };
-        const replies = bodies.filter(m => m.attemptId === attemptId && m.integrity !== "conflict" && m.turn === native.turnId);
+        const turnBodies = bodies?.filter(m => m.attemptId === attemptId && m.turn === native.turnId) ?? [];
+        const replies = turnBodies.filter(m => m.integrity !== "conflict");
         const messages = [
           ...inputs.filter(i => delivered.has(i.id)).map(i => ({ at: i.updatedAt, message: {
             role: "user" as const, messageId: i.id, providerTurnId: native.turnId, attemptId, text: i.prompt,
@@ -80,13 +89,14 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
             } };
           }),
         ].sort((a, b) => a.at.localeCompare(b.at)).map(entry => entry.message);
-        const partial = replies.some(m => m.integrity !== "confirmed") ||
-          (options?.maxEventRowId === undefined && assistantMessageIds.some(id => !bodies.some(m => m.id === id))) ||
-          (native.kind === "terminal" && native.outcome === "completed" && !replies.some(m => m.kind === "answer"));
-        return { attemptId, messages, gap: !replies.length ? "history_unavailable" as const : partial ? "partial_history" as const : null };
+        const turnMissing = hasMissingTurnMessage(missing, attemptId, native.turnId);
+        const gap = bodies === null ? "history_unavailable" as const
+          : turnMissing && !turnBodies.length ? "turn_missing" as const
+          : turnMissing || turnBodies.some(m => m.integrity !== "confirmed") ? "partial_history" as const : null;
+        return { attemptId, messages, gap };
       });
-      const resultAccess = turns.some(turn => turn.gap === "partial_history") ? "partial_history"
-        : round.resultAccess;
+      const resultAccess = bodies === null ? "unavailable"
+        : missing.length || turns.some(turn => turn.gap === "partial_history") ? "partial_history" : round.resultAccess;
       return { ...round, resultAccess, view: query.view, inputs: inputs.map(({ id, prompt, citationSource }) => ({ inputId: id, prompt,
         ...(includeCitations && citationSource && { citationSource }),
       })), turns };
@@ -131,6 +141,7 @@ export function createSegmentReader(history: ThreadHistory, threadRead: ReturnTy
           if (a.native.kind === "unobserved") return [];
           const hist = page.history?.find(h => h.binding.instanceId === a.instanceId &&
             h.binding.providerThreadId === a.providerThreadId);
+          if (hist?.status === "unavailable") throw new Error("Local history unavailable");
           return hist?.status === "available" ? hist.value.messages
             .filter(m => m.attemptId === a.id && m.role === "assistant" && m.complete === true)
             .map(m => ({ role: m.role, text: m.text })) : [];

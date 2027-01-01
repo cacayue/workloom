@@ -1,3 +1,6 @@
+import { useMemberCancellation } from "./member-mutation";
+import { MessageDialog } from "@/components/ui/action-dialogs";
+import { MemberOutcome, CancellationFeedback } from "./member-outcome";
 import { MaterialPortal } from "@/components/ui/material-portal";
 import type {
   DelegationMemberSummary, DelegationResultView, DelegationSummary, FollowUpBody,
@@ -14,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { cn } from "@/lib/cn";
 import { formatDelegationTarget, isDelegationActive } from "@/lib/delegation-format";
+import { isSendRejected } from "./thread-failure";
 import { heldRunId } from "@/lib/thread-status";
 import { ServerConversation } from "./conversation-stream";
 import { LiveRunInspection } from "./live-run-inspection";
@@ -25,6 +29,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toQueueTrayItems } from "./composer-options";
 import { QueueTray, type QueueTrayProps } from "./queue-tray";
 import { originalRunTarget, queuedInputs, resumeTarget } from "./queue-actions";
+import { hasInterruptGuard, InterruptPreparationError, InterruptSaveError, useMemberInterrupt } from "./interrupt-command";
 import { useResumeCommand } from "./resume-command";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { groupRuns } from "./stream-merge";
@@ -36,13 +41,14 @@ export type MemberView =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; snapshot: ThreadSnapshotWithHistory; live: ThreadLiveSnapshot | null;
-      sendFailure?: { commandId: string; message: string } | undefined };
+      sendFailure?: { commandId: string; message: string; dismiss: () => void } | undefined };
 
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
-  onFollowUp: (command: FollowUpBody, click?: SendClick) => Promise<false | { inputId: string }>;
+  onCheckFollowUp?: (childThreadId: string, commandId: string, draftKey: string) => Promise<false | { inputId: string }>;
+  onFollowUp: (command: FollowUpBody, click?: SendClick, draftKey?: string) => Promise<false | { inputId: string }>;
   onResume?: (target: ResumeTarget) => Promise<void>;
-  onInterrupt?: (delegationId: string, expectedRunId: string) => Promise<InterruptDelegationResult | undefined>;
+  onInterrupt?: (delegationId: string, expectedRunId: string, continueOriginal?: boolean) => Promise<InterruptDelegationResult | undefined>;
   onRetry: (id: string) => void;
 }
 
@@ -107,7 +113,7 @@ function MemberDiff({ snapshot, runId, path, onSource, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, deliverableArtifacts, onCancelMember, historical, task, member, view, result, onResume, onInterrupt, onRetry }: {
+export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot, queueControls, headerSlot, evidence, deliverableArtifacts, onCancelMember, historical, task, member, view, result, onResume, onInterrupt, onCheckMember, onRetry }: {
   returnFile?: { runId: string; path: string } | undefined;
   onSource?: OpenMemberSource | undefined;
   onReturnFile?: () => void;
@@ -123,6 +129,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   view: MemberView;
   result: DelegationResultView | undefined;
   onResume?: MemberActions["onResume"] | undefined;
+  onCheckMember?: (() => Promise<void>) | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRetry: MemberActions["onRetry"];
 }) {
@@ -156,9 +163,17 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
     return () => body.removeEventListener("keydown", dismiss);
   }, [inspecting, view.status]);
   const [submitting, setBusy] = useState(false);
-  const resume = useResumeCommand(!historical && view.status === "ready" ? view.snapshot.thread.id : undefined);
-  const busy = submitting || resume?.status === "pending";
-  const [interruptNote, setInterruptNote] = useState<string>();
+  const resume = useResumeCommand(!historical && view.status === "ready" ? view.snapshot : undefined);
+  const storedInterrupt = useMemberInterrupt(task.parentThreadId, task.childThreadId);
+  const [interrupt, setInterrupt] = useState<{ childId: string; delegationId: string; runId: string; note?: string }>();
+  const [stopFailure, setStopFailure] = useState<{ runId: string; message: string }>();
+  const activeId = view.status === "ready" ? view.snapshot.thread.activeRun?.runId : undefined;
+  const runningTask = activeId && (member?.tasks.find(item => item.boundRunId === activeId && isDelegationActive(item.status))
+    ?? (task.boundRunId === activeId ? task : undefined));
+  const runningId = runningTask && ("id" in runningTask ? runningTask.id : runningTask.delegationId);
+  const cancelId = runningId || (isDelegationActive(task.status) ? task.id : undefined);
+  const cancellation = useMemberCancellation(task.parentThreadId, task.childThreadId, cancelId,
+    runningTask ? runningTask.followUpInputId : task.followUpInputId, onCancelMember);
   if (view.status === "loading") return (
     <DelayedFeedback>
       <output className="m-auto text-sm text-secondary">{t("loading")}</output>
@@ -175,17 +190,19 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
   const checkout = run?.firstContext?.checkout;
   const adoption = result?.adoption ?? task.adoption;
   const disposition = result?.resultDisposition ?? task.resultDisposition;
-  const activeId = snapshot.thread.activeRun?.runId;
   const boundToActiveRun = Boolean(
     activeId &&
     snapshot.thread.id === task.childThreadId &&
     task.boundRunId === activeId &&
     isDelegationActive(task.status),
   );
-  const runningTask = activeId && (member?.tasks.find(item => item.boundRunId === activeId && isDelegationActive(item.status))
-    ?? (task.boundRunId === activeId ? task : undefined));
-  const runningId = runningTask && ("id" in runningTask ? runningTask.id : runningTask.delegationId);
-  const cancelId = runningId || (isDelegationActive(task.status) ? task.id : undefined);
+  const interruptRun = activeId ?? boundRunId;
+  const interruptTarget = runningId ?? task.id;
+  const stored = !historical && storedInterrupt?.request.delegationId === interruptTarget &&
+    storedInterrupt.request.expectedRunId === interruptRun ? storedInterrupt : undefined;
+  const currentInterrupt = !historical && interrupt?.childId === snapshot.thread.id &&
+    interrupt.delegationId === interruptTarget && interrupt.runId === interruptRun ? interrupt : undefined;
+  const busy = submitting || resume?.status === "pending" || stored?.status === "pending" || (!!currentInterrupt && !currentInterrupt.note);
   const confirm = !!cancelId && confirmedTarget === cancelId;
   const canInterruptActiveRun = Boolean(!historical && onInterrupt && runningTask && isDelegationActive(runningTask.status));
   const queue = queuedInputs(snapshot);
@@ -206,30 +223,44 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       setBusy(false);
     }
   }
-  async function handleInterrupt() {
-    if (!onInterrupt || !runningId || !activeId || busy) return;
-    setBusy(true);
-    setInterruptNote(undefined);
-    try {
-      const outcome = await onInterrupt(runningId, activeId);
-      if (!outcome) return;
-      if (outcome.outcome === "accepted") {
-        setInterruptNote(t(outcome.writerExitConfirmed ? "delegationInterruptExitConfirmed" : "delegationInterruptAccepted"));
-      } else if (outcome.outcome === "unknown") {
-        setInterruptNote(t("delegationInterruptUnknown"));
-      } else if (outcome.outcome === "already_ended") {
-        setInterruptNote(t(outcome.writerExitConfirmed ? "delegationInterruptEnded" : "delegationInterruptUnknown"));
-      } else if (outcome.outcome === "run_mismatch") {
-        setInterruptNote(t("delegationInterruptMismatch"));
-      } else {
-        setInterruptNote(outcome.message ?? t("delegationInterruptUnknown"));
-      }
-    } finally {
-      setBusy(false);
+  function interruptMessage(outcome: InterruptDelegationResult | undefined) {
+    switch (outcome?.outcome) {
+      case "rejected": return t("attemptStopRejected");
+      case "accepted": return t(outcome.writerExitConfirmed ? "delegationInterruptExitConfirmed" : "delegationInterruptAccepted");
+      case "already_ended": return outcome.writerExitConfirmed ? t("delegationInterruptEnded")
+        : [t("delegationInterruptEnded"), t("delegationInterruptUnknown")].join(" ");
+      case "run_mismatch": return t("delegationInterruptMismatch");
+      default: return t("delegationInterruptUnknown");
     }
   }
-  const receipts = snapshot.inputs?.filter(input => input.lastPreflightError?.code === "Runtime:OutcomeUnknown" ||
-    (input.deliveryMode === "steer" && input.status === "queued")) ?? [];
+  const unresolved = !!activeId && (stored?.status === "unresolved" || (!stored &&
+    hasInterruptGuard(task.parentThreadId, task.childThreadId, activeId)));
+  const interruptNote = stored?.status === "settled" && stored.result.outcome !== "run_mismatch"
+    ? interruptMessage(stored.result) : undefined;
+  const replayable = stored?.status === "unresolved" && stored.replayable;
+  async function handleInterrupt(continueOriginal = false) {
+    if (!onInterrupt || !runningId || !activeId || busy) return;
+    const pending = { childId: snapshot.thread.id, delegationId: runningId, runId: activeId };
+    setInterrupt(pending);
+    function setInterruptNote(note: string) {
+      setInterrupt(current => current === pending ? { ...pending, note } : current);
+    }
+    try {
+      const outcome = await onInterrupt(runningId, activeId, continueOriginal);
+      if (outcome?.outcome === "rejected" || outcome?.outcome === "run_mismatch")
+        setStopFailure({ runId: activeId, message: interruptMessage(outcome) });
+      setInterruptNote(interruptMessage(outcome));
+    } catch (error) {
+      const message = error instanceof InterruptSaveError ? t("inputNotSent")
+        : error instanceof InterruptPreparationError ? t("memberInterruptUnavailable")
+        : isSendRejected(error) ? t("attemptStopRejected") : t("delegationInterruptUnknown");
+      setInterruptNote(message);
+      if (error instanceof InterruptSaveError || error instanceof InterruptPreparationError || isSendRejected(error))
+        setStopFailure({ runId: activeId, message });
+    }
+  }
+  const receipts = snapshot.inputs?.filter(input => input.lastPreflightError?.code === "Runtime:OutcomeUnknown"
+    ? input.status === "cancelled" : input.deliveryMode === "steer" && input.status === "queued") ?? [];
   const projectedForDedup = result?.deliverables?.length
     ? buildDeliverableArtifacts({
         task,
@@ -268,26 +299,31 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
     {resume?.status === "blocked" && <Banner role="alert" tone="amber">{t(resume.reason)}</Banner>}
     {resume?.status === "failed" && <Banner role="alert" tone="amber"><ThreadFailureMessage failure={resume.failure} /></Banner>}
     {headerSlot && createPortal(<>
+      {!historical && onCancelMember && <CancellationFeedback action={cancellation} name={task.title ?? task.handle} />}
+      {!historical && onInterrupt && unresolved && <MemberOutcome key={interruptRun} label={t("memberStopPending")}
+        initialOpen={!!currentInterrupt} description={t("delegationInterruptUnknown")}
+        check={onCheckMember ?? (() => onRetry(task.id))}
+        continueOriginal={replayable && canInterruptActiveRun ? () => handleInterrupt(true) : undefined} />}
       <Button ref={inspectButton} size="sm" aria-expanded={inspecting}
         onKeyDown={event => {
           if (inspecting && event.key === "Escape") { event.preventDefault(); closeInspection(); }
         }}
         onClick={() => inspecting ? closeInspection() : setInspecting(true)}>{t("memberInspect")}</Button>
-      {!historical && cancelId && (canInterruptActiveRun || onCancelMember) && (
+      {!historical && cancelId && ((canInterruptActiveRun && !unresolved) || (onCancelMember && !cancellation.pending)) && (
         <Popover.Root open={menuTarget === cancelId} onOpenChange={open => { setMenuTarget(open ? cancelId : undefined); setConfirmedTarget(undefined); }}>
           <Popover.Trigger render={<Button size="iconSm" aria-label={t("memberMore")} />}><Ellipsis /></Popover.Trigger>
           <MaterialPortal as={Popover.Portal}>
             <Popover.Positioner align="end" sideOffset={6} collisionPadding={12} className="z-40">
               <Popover.Popup className={popoverSurfaceClass("flex max-w-[min(280px,90vw)] flex-col gap-1 p-2")}>
-                {canInterruptActiveRun && !confirm && <Button size="sm" disabled={busy} onClick={() => {
+                {canInterruptActiveRun && !unresolved && !confirm && <Button size="sm" disabled={busy || stored?.status === "settled"} onClick={() => {
                   setMenuTarget(undefined);
                   void handleInterrupt();
                 }}><CircleStop aria-hidden />{t("delegationInterruptRun")}</Button>}
                 {confirm && <p className="break-words p-2 text-sm">{t("memberConfirmCancel", { name: task.title ?? task.handle })}</p>}
-                {onCancelMember && <Button size="sm" className="text-danger" disabled={busy} onClick={() => {
+                {onCancelMember && !cancellation.pending && <Button size="sm" className="text-danger" disabled={busy} onClick={() => {
                   if (!confirm) return setConfirmedTarget(cancelId);
                   setMenuTarget(undefined);
-                  void onCancelMember(cancelId);
+                  void cancellation.run();
                 }}>{t("delegationCancel")}</Button>}
               </Popover.Popup>
             </Popover.Positioner>
@@ -295,7 +331,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
         </Popover.Root>
       )}
     </>, headerSlot)}
-    {!headerSlot && canInterruptActiveRun && <Button size="xs" disabled={busy} onClick={() => void handleInterrupt()}>
+    {!headerSlot && canInterruptActiveRun && <Button size="xs" disabled={busy || unresolved || stored?.status === "settled"} onClick={() => void handleInterrupt()}>
       {t("delegationInterruptRun")}
     </Button>}
     {interruptNote && <output className="block text-xs text-secondary">{interruptNote}</output>}
@@ -395,7 +431,7 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
       {!historical && receipts.map(input => {
         const unknown = input.lastPreflightError?.code === "Runtime:OutcomeUnknown";
 
-        const key = unknown ? (input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown")
+        const key = unknown ? "delegationSteerDiscarded"
           : "delegationSteerPending";
         // Keep this follow-up's receipt in reach without scrolling past the member's live output.
         const current = task.followUpInputId === input.id;
@@ -408,10 +444,12 @@ export function DelegationMember({ returnFile, onSource, onReturnFile, queueSlot
           <InspectionAction target={{ by: "input", id: input.id }} />
         </div>;
       })}
-      {!historical && view.sendFailure && <Banner tone="danger" role="alert"><div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 [overflow-wrap:anywhere]">{view.sendFailure.message}</div>
-        <InspectionAction target={{ by: "command", id: view.sendFailure.commandId }} />
-      </div></Banner>}
+      {!historical && stopFailure && stopFailure.runId === interruptRun && <MessageDialog open
+        title={t("memberStopRejected")} description={stopFailure.message} closeLabel={t("outcomeClose")}
+        onClose={() => setStopFailure(undefined)} />}
+      {!historical && view.sendFailure && <MessageDialog open
+        title={t("memberSendRejected")} description={view.sendFailure.message} closeLabel={t("outcomeClose")}
+        onClose={view.sendFailure.dismiss} />}
     </div>
   </LiveRunInspection>;
 }

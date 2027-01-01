@@ -71,6 +71,7 @@ export function toRun(row: typeof runs.$inferSelect): Run {
       error: {
         message: requireRunField(row.errorMessage, id, status, "error_message"),
         ...(row.errorCode === null ? {} : { code: row.errorCode }),
+        ...(row.errorParamsJson !== null && { params: row.errorParamsJson }),
       },
     };
   }
@@ -397,7 +398,13 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const plansByAttempt = planProjection(db, threadId, visibleIds);
       const pendingForks = db.select({ runId: forkIntents.runId, targetId: forkIntents.targetId,
         failed: sql<boolean>`${forkIntents.failure} is not null`.mapWith(Boolean) })
-        .from(forkIntents).where(and(eq(forkIntents.sourceId, threadId), isNull(forkIntents.recordedAt)))
+        // Keep every unresolved target, but only offer retry for the latest rejection of a run.
+        .from(forkIntents).where(and(eq(forkIntents.sourceId, threadId), isNull(forkIntents.recordedAt),
+          sql`(${forkIntents.failure} is null or not exists (
+            select 1 from ${forkIntents} newer
+            where newer.source_id = ${forkIntents}.source_id and newer.run_id = ${forkIntents}.run_id
+              and newer.rowid > ${forkIntents}.rowid
+          ))`))
         .orderBy(sql`rowid`).all();
       const requestDecisions = requestDecisionProjection(db, threadId, visibleIds);
       const requestReviews = requestReviewProjection(db, threadId, visibleIds);

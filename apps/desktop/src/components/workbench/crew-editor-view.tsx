@@ -1,5 +1,6 @@
-import { saveUnconfirmed, useExitPart } from "./configuration-exit";
-import { UnconfirmedSave } from "./unconfirmed-save";
+import { ChangeNotSent, OutstandingChange } from "@/api/guarded-change";
+import { useExitPart } from "./configuration-exit";
+import { ConfigurationDeleteCheck, UnconfirmedSave, deleteConfiguration, saveConfiguration } from "./unconfirmed-save";
 import type { AssistantRenderer } from "./configuration-assistant";
 import {
   saveCrewBodySchema,
@@ -164,7 +165,8 @@ export function CrewEditorView({
     [validPresets],
   );
   const effectiveProjectId = forcedProjectId ?? projectId;
-  const [unknown, setUnknown] = useState<SaveCrewBody>();
+  const [deleteOutcome, setDeleteOutcome] = useState<OutstandingChange>();
+  const [unknown, setUnknown] = useState<{ body: SaveCrewBody; outcome: OutstandingChange }>();
   const initialProject = mode === "edit" ? editingCrew?.projectId :
     presets.find(p => initialPresetIds.includes(p.id) && p.projectId != null)?.projectId;
   useExitPart("form", {
@@ -239,20 +241,20 @@ export function CrewEditorView({
     };
     const parsed = saveCrewBodySchema.safeParse(body);
     if (!parsed.success) {
-      setSaveError(parsed.error.issues[0]?.message ?? t("crewEditorName"));
+      setSaveError(tErr("codeHttpInvalidInput"));
       return;
     }
     setSaving(true);
     try {
-      const saved = await onSaveCrew(parsed.data);
+      const saved = await saveConfiguration(parsed.data, crewDetail?.updatedAt, () => onSaveCrew(parsed.data));
       onSaved(saved);
     } catch (error) {
-      if (saveUnconfirmed(error)) {
-        setUnknown(parsed.data);
+      if (error instanceof OutstandingChange) {
+        setUnknown({ body: parsed.data, outcome: error });
         bodyRef.current?.scrollTo(0, 0);
         return;
       }
-      setSaveError(error instanceof Error ? formatApiFailure(error, tErr) : tErr("reconnect"));
+      setSaveError(error instanceof ChangeNotSent ? t("changeNotSent") : error instanceof Error ? formatApiFailure(error, tErr) : tErr("reconnect"));
     } finally {
       setSaving(false);
     }
@@ -263,11 +265,13 @@ export function CrewEditorView({
     setSaveError(undefined);
     setSaving(true);
     try {
-      await onDeleteCrew(editingCrewId);
+      setDeleteOutcome(undefined);
+      await deleteConfiguration("crew", editingCrewId, name, activeProjectId, () => onDeleteCrew(editingCrewId));
       setDeleteConfirmation(false);
       onDeleted?.(editingCrewId);
     } catch (error) {
-      setSaveError(error instanceof Error ? formatApiFailure(error, tErr) : tErr("reconnect"));
+      if (error instanceof OutstandingChange) { setDeleteOutcome(error); return; }
+      setSaveError(error instanceof ChangeNotSent ? t("changeNotSent") : error instanceof Error ? formatApiFailure(error, tErr) : tErr("reconnect"));
     } finally {
       setSaving(false);
     }
@@ -293,6 +297,7 @@ export function CrewEditorView({
             </p>
           </div>
 
+          {deleteOutcome && <ConfigurationDeleteCheck outcome={deleteOutcome} dismiss={() => setDeleteOutcome(undefined)} />}
           {saveError && (
             <Banner tone="danger" role="alert">
               <span className="text-xs break-words">{saveError}</span>
@@ -336,7 +341,7 @@ export function CrewEditorView({
   const editor = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-xs">
-        {unknown && <UnconfirmedSave body={unknown} scope={activeProjectId} projects={projects} />}
+        {unknown && <UnconfirmedSave body={unknown.body} outcome={unknown.outcome} projects={projects} onVerified={() => setUnknown(undefined)} />}
         {needsDetail && (
           <output className="flex items-center gap-2 rounded-md border border-hairline bg-canvas px-3 py-3 text-secondary">
             <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />

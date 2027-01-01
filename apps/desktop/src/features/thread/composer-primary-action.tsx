@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Activity,
   ArrowUp,
   Check,
   CornerUpRight,
@@ -14,6 +15,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 
 export type ComposerPrimaryActionMode =
+  | "check"
   | "send"
   | "stop"
   | "stop_cooldown"
@@ -97,6 +99,14 @@ export function ComposerPrimaryAction({
 
   const meta = (() => {
     switch (mode) {
+      case "check":
+        return {
+          label: t("inputCheck"),
+          tooltip: t("inputCheck"),
+          variant: "ink" as const,
+          icon: submitting ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+            : <Activity className="size-4" aria-hidden="true" />,
+        };
       case "send":
         return {
           label: t("send"),

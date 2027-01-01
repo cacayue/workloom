@@ -23,7 +23,9 @@ type Entry = {
   spec: Spec; cwd: string; view: BackgroundJob; unit: string;
   closed: Promise<void>; stopping: boolean;
 };
+type Restart = { id: string; result: Promise<BackgroundJob> };
 const busy = () => new RuntimeError("Workspace:Busy");
+const restartKey = (sourceId: string, id: string) => `job-restart:${sourceId}:${id}`;
 const live = (job: Entry) => ["running", "ready", "starting", "unknown"].includes(job.view.status);
 const redact = (text: string) => text.replace(/(authorization:|bearer|password|token|secret|api[_-]?key)[ :=]+[^\r\n]+/gi, "$1 [redacted]");
 
@@ -61,6 +63,7 @@ async function watch(job: Entry, url: string) {
 
 export class BackgroundJobs {
   private readonly entries = new Map<string, Entry>();
+  private readonly restarting = new Map<string, Restart>();
   private closing = false;
 
   private readonly folder: string;
@@ -127,6 +130,10 @@ export class BackgroundJobs {
   }
 
   start(threadId: string, runId: string, cwd: string, spec: Spec) {
+    return this.startWithIdentity(threadId, runId, cwd, spec, randomUUID());
+  }
+
+  private startWithIdentity(threadId: string, runId: string, cwd: string, spec: Spec, id: string) {
     if (this.closing) throw busy();
     if (redact([spec.command, ...spec.args].join(" ")) !== [spec.command, ...spec.args].join(" ")) {
       throw new RuntimeError("Runtime:PolicyNotAllowed");
@@ -136,10 +143,11 @@ export class BackgroundJobs {
       if (JSON.stringify(job.spec) !== JSON.stringify(spec) || job.cwd !== cwd) throw busy();
       return job.view;
     }
-    const id = randomUUID();
+    if (this.entries.has(id)) throw busy();
     const unit = "workloom-job-" + id + ".service";
     const view: BackgroundJob = { id, threadId, runId, name: spec.name, tree: basename(cwd), preview: spec.preview ?? null,
       status: "starting", log: "" };
+    // The same task record is also the restart receipt, written before spawn.
     this.save(view, spec, cwd);
     const child = spawn("/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--pipe", "--wait",
       "--unit=" + unit, "--working-directory=" + cwd, "--property=Type=exec", "--property=TimeoutStopSec=3s",
@@ -170,8 +178,8 @@ export class BackgroundJobs {
     return view;
   }
 
-  private async stop(job: Entry) {
-    if (!live(job)) return;
+  private async stop(job: Entry, unconfirmed = busy) {
+    if (!live(job)) return false;
     if (job.stopping || job.view.status === "unknown") throw busy();
     job.stopping = true;
     try {
@@ -184,7 +192,8 @@ export class BackgroundJobs {
           await delay(100);
         }
       }
-      if (live(job)) throw busy();
+      if (live(job)) throw unconfirmed();
+      return true;
     } finally {
       job.stopping = false;
     }
@@ -193,11 +202,49 @@ export class BackgroundJobs {
   async control(threadId: string, input: JobControl, recheck: (cwd: string) => Promise<void>) {
     const job = this.entries.get(input.id);
     if (!job || job.view.threadId !== threadId) throw new RuntimeError("Run:NotFound");
-    if (input.action === "restart") await recheck(job.cwd);
-    await this.stop(job);
-    if (input.action === "stop") return job.view;
+
+    if (input.action === "stop") {
+      await this.stop(job);
+      return job.view;
+    }
+
     await recheck(job.cwd);
-    return this.start(threadId, job.view.runId, job.cwd, { ...job.spec, requestKey: randomUUID() });
+    const restartId = input.restartId?.toLowerCase();
+    if (restartId) {
+      const replacement = this.entries.get(restartId);
+      if (replacement) {
+        if (replacement.view.threadId !== threadId || replacement.spec.requestKey !== restartKey(input.id, restartId)) throw busy();
+        return replacement.view;
+      }
+    }
+    const pending = this.restarting.get(input.id);
+    if (pending && restartId && pending.id === restartId) return pending.result;
+    if (pending || (restartId && [...this.restarting.values()].some(restart => restart.id === restartId))) throw busy();
+    if (this.closing || this.entries.get(input.id) !== job) throw busy();
+
+    const id = restartId ?? randomUUID();
+    const result = this.restart(job, id, restartId !== undefined, recheck);
+    this.restarting.set(input.id, { id, result });
+    try {
+      return await result;
+    } finally {
+      this.restarting.delete(input.id);
+    }
+  }
+
+  private async restart(job: Entry, id: string, keyed: boolean, recheck: (cwd: string) => Promise<void>) {
+    const { id: sourceId, threadId, runId } = job.view;
+    const stopIssued = await this.stop(job, keyed ? () => new RuntimeError("Runtime:OutcomeUnknown") : undefined);
+    try {
+      await recheck(job.cwd);
+      if (this.entries.get(sourceId) !== job) throw new RuntimeError("Run:NotFound");
+      const requestKey = keyed ? restartKey(sourceId, id) : randomUUID();
+      return this.startWithIdentity(threadId, runId, job.cwd, { ...job.spec, requestKey }, id);
+    } catch (error) {
+      // A failed replacement can still have stopped the original task.
+      if (keyed && stopIssued) throw new RuntimeError("Runtime:OutcomeUnknown");
+      throw error;
+    }
   }
 
   async close() {

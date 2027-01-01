@@ -1,3 +1,4 @@
+import { PersistentFeedback } from "./pending-outcome";
 import "./conversation-v3-prose.css";
 import { RunJobs } from "./run-jobs";
 import { isActiveRunStatus } from "./run-activity";
@@ -12,7 +13,9 @@ import { ProposalCard } from "./proposal-card";
 import { PromptActions } from "./prompt-actions";
 import { ThreadRewind } from "./thread-rewind";
 import { useDraftStore } from "./draft-store";
-import { LeaveRecovery } from "./recovery-exit";
+import { formatKnownErrorCode } from "./thread-failure";
+import { ThreadFailureMessage } from "./thread-failure-message";
+import type { ThreadFailure } from "./thread-failure";
 import type { RetryInput } from "./use-turn-retry";
 import { executionTargetKey, type ContinuationMeta, type ExecutionMentionMarkerEntry, executionMentionKey, extractExecutionRefsFromFragments } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
@@ -148,10 +151,11 @@ function PendingConversationMessage({ threadId, runId, inputId, entryRunId = run
 export type TurnResumeControl = { sourceRunId: string; instructionOnly?: true; invoke: () => void };
 
 type ConversationProps = {
+  onHistoryReload?: (() => void) | undefined;
 
   onOpenReview?: ((runId: string) => void) | undefined;
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
-  onRetry?: ((input: RetryInput) => void) | undefined;
+  onRetry?: ((input: RetryInput, report: (failure: ThreadFailure | null) => void) => void) | undefined;
   resumeControl?: TurnResumeControl | undefined;
   providers: readonly ServerProvider[];
   notices: readonly SessionNotice[];
@@ -233,10 +237,10 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
     return input?.deliveryMode !== "steer" || !input.targetRunId ||
       input.targetRunId === run.id || !visibleRuns.has(input.targetRunId);
   });
-  return { turns, withoutRun: groups.withoutRun };
+  return { turns, withoutRun: groups.withoutRun, historyIssues: groups.historyIssues };
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, resumeControl, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ onHistoryReload, providers, notices, live, snapshot, isStopping, pendingMessage, onOpenReview, onOpenDiff, onRetry, onFork, resumeControl, hit, offline, locateCallRequest, onReturnToReview }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t, i18n } = useTranslation("workbench");
   // A formatter captures the system time zone. Recreate it when reopening a thread.
   const times = useMemo(() => ({
@@ -246,7 +250,8 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     divider: new Intl.DateTimeFormat(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }),
     clock: new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false }),
   }), [i18n.language, snapshot.thread.id]);
-  const { history, runs } = snapshot;
+  const updates = notices.filter(n => n.source !== "provider" || n.level !== "info");
+  const { runs } = snapshot;
   const delegations = useTurnDelegations();
   let groups = groupedSnapshots.get(snapshot);
   if (!groups) {
@@ -268,19 +273,31 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
         </a>
       </p>
     ) : branched && <p className="text-xs text-secondary">{t("branchSourceUnavailable")}</p>}
-    {notices.filter(n => n.source !== "provider" || n.level !== "info").map(n => <Banner key={n.noticeId} tone={n.level === "warning" ? "amber" : n.level === "error" ? "danger" : "neutral"} role={n.level === "info" ? "note" : "alert"}>
-      <strong data-i18n-preserve>{n.title}</strong><p data-i18n-preserve className="whitespace-pre-wrap break-words">{n.message}</p>
-    </Banner>)}
-    {history?.map(entry => entry.status === "available" && entry.value.conflicts?.length ? (
-      <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
-        {t("recordConflict", { instance: entry.binding.instanceId, count: entry.value.conflicts.length })}
-      </Banner>
-    ) : null)}
+    {updates.length > 0 && <details className="text-sm text-secondary">
+      <summary className="cursor-pointer text-primary">{t("sessionUpdates")} · {updates.length}</summary>
+      {updates.map(n => <div key={n.noticeId} className="mt-2">
+        <strong data-i18n-preserve>{n.title}</strong>
+        <p data-i18n-preserve className="whitespace-pre-wrap break-words">{n.message}</p>
+      </div>)}
+    </details>}
+    {groups.historyIssues.map(entry => entry.status === "available" && (
+      <Fragment key={JSON.stringify(entry.binding)}>
+        {entry.gaps.length > 0 && onHistoryReload && <PersistentFeedback title={t("historyGap")} retryLabel={t("historyReload")} retry={onHistoryReload}>
+          <p>{t("gapHelp")}</p>
+        </PersistentFeedback>}
+        {entry.conflicts.length > 0 && <details className="text-sm">
+          <summary className="cursor-pointer">{t(snapshot.importBatches?.length ? "conflictDetails" : "historyVersions")}</summary>
+          <p>{t("recordConflict", { instance: entry.binding.instanceId, count: entry.conflicts.length })}</p>
+        </details>}
+      </Fragment>
+    ))}
     {!snapshot.thread.projectId && !!snapshot.importBatches?.length && !snapshot.thread.readOnly && !snapshot.thread.activeRun && <HistoryImport key={snapshot.thread.id}
       threadId={snapshot.thread.id} batches={snapshot.importBatches} />}
-    {history?.map(entry => entry.status === "unavailable" && entry.message !== "Local history unavailable" && (
+    {groups.historyIssues.map(entry => (!branched || runs.length > 0) && entry.status === "unavailable" && (
       <Banner key={JSON.stringify(entry.binding)} tone="amber" role="alert">
-        {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message })}
+        <p>{entry.reason === "read_failed" ? t("historyReadFailed") : entry.reason === "store_unavailable"
+          ? t("historyStore") : t("historyUnavailable", { instance: entry.binding.instanceId })}</p>
+        {onHistoryReload && <Button variant="outline" onClick={onHistoryReload}>{t("historyReload")}</Button>}
       </Banner>
     ))}
     <ConversationMessages messages={groups.withoutRun} />
@@ -339,8 +356,17 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
 }) {
   const times = useContext(MessageTimes)!;
   const { t } = useTranslation("workbench");
+  const { t: tErr } = useTranslation("errors");
   const hasRunReview = onOpenReview !== undefined;
   const { run, threadId, index, previousSelection, continuation, multiple, attemptGroup } = turn;
+  const attempt = attemptGroup.at(-1);
+  const notSent = attempt ? attempt.dispatch.kind === "notSent" : run.status === "failed" && run.error.params?.dispatch === "notSent";
+  const failedInstance = attempt?.instanceId ?? run.firstContext?.selection.instanceId;
+  const dispatchFailure = attempt?.dispatch.kind === "notSent" ? attempt.dispatch.error : run.status === "failed" ? run.error : undefined;
+  const loginLost = notSent && dispatchFailure?.params?.reason === "unauthenticated";
+
+  const failedProvider = providers.find(p => p.instanceId === failedInstance);
+  const failedName = failedProvider?.displayName ?? failedInstance ?? "";
   const sourceRunId = continuation?.sourceRunId;
   const [focusStepRequest, setFocusStepRequest] = useState<FocusStepRequest | null>(null);
   const [resumeConfirmation, setResumeConfirmation] = useState<TurnResumeControl>();
@@ -390,10 +416,9 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       command.commandId === draft?.pendingMessage?.runId && input?.prompt === command.prompt
       ? command.commandId : run.id;
   });
-  const pendingRetryCommandId = useDraftStore(state =>
-    input ? state.threadInputs[threadId]?.pendingRetries?.[input.id]?.commandId : undefined,
-  );
-  const retryPending = Boolean(pendingRetryCommandId);
+  const [retryFailure, setRetryFailure] = useState<ThreadFailure | null>(null);
+  const retryId = useDraftStore(state => input && state.threadInputs[threadId]?.pendingRetries?.[input.id]?.commandId);
+  const retryPending = !!retryId;
   const suffix = turn.target && "\n\n@Agent " + JSON.stringify({ target: turn.target });
   const visiblePrompt = (text: string) => suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
   const turnInputsById = new Map<string, ThreadInput>();
@@ -517,7 +542,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const approvalPending = run.status === "running" && ((current?.pendingRequests.length ?? 0) > 0 || current?.phase === "waiting_request");
   const match = process.find(step => step.id === hit?.item);
   const calls = [...tools.values()];
-  const retry = input && onRetry && "finishedAt" in run ? () => {
+  const retry = retryPending ? undefined : input && onRetry && !(loginLost && failedProvider?.auth.status === "unauthenticated") && "finishedAt" in run ? () => {
     const retryMentions: ExecutionMentionMarkerEntry[] = [...(turn.executionMentions ?? [])];
     let legacyTargetAdded = false;
     if (turn.target) {
@@ -534,7 +559,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       prompt: visiblePrompt(input.prompt),
       ...(retryMentions.length > 0 && { executionMentions: retryMentions }),
       ...(keepFragments && turn.fragments && { promptFragments: turn.fragments }),
-    });
+    }, setRetryFailure);
   } : undefined;
   const processEntries: ProcessTraceEntry[] = [];
   let stepCounter = 0;
@@ -586,7 +611,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
   const actionRow = (text?: string, collapse?: ReactNode) => {
     if (!finished) return null;
     const actions = (diffShortcut?: (button: HTMLButtonElement) => void) => <AssistantTurnFooter
-      retryPending={retryPending} retryInputId={input?.id} markdown={text} model={hasRunReview || multiple ? undefined : model}
+      markdown={text} model={hasRunReview || multiple ? undefined : model}
       timestamp={singleLine ? undefined : times.full.format(new Date(run.finishedAt))}
       branchCount={turn.branchCount}
       onFork={onFork && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
@@ -662,7 +687,7 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       runOutcome={runOutcome}
       entries={processEntries}
       liveAttempt={current?.attemptId}
-      runStatus={taskRunStatus}
+      runStatus={finished && !notSent && (!attempt || (attempt.dispatch.kind === "possiblyDelivered" && attempt.native.kind !== "terminal")) ? "unknown" : taskRunStatus}
       approvalPending={approvalPending}
       stopping={stopping}
       offline={offline}
@@ -798,7 +823,14 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
       {delegation && <TaskRows {...delegation} tasks={[...unmatched]
         .filter(task => !delegation.managesDecisions || !task.resultReady)
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))} />}
-      {run.status === "failed" && <p role="alert" data-i18n-preserve className="whitespace-pre-wrap break-words border-l-2 border-danger pl-3 text-[13.5px] leading-6 text-danger">{run.error.message}</p>}
+      {run.status === "failed" && (loginLost
+        ? <details className="text-sm text-secondary">
+          <summary className="cursor-pointer text-primary">{t("loginLost", { name: failedName })}</summary>
+          <p className="mt-2">{t("loginDispatch", { name: failedName })}</p>
+        </details>
+        : <p role="alert" className="whitespace-pre-wrap break-words border-l-2 border-danger pl-3 text-[13.5px] leading-6 text-danger">
+          {formatKnownErrorCode(run.error, tErr) ?? tErr("codeExecutionFailed")}
+        </p>)}
       {runJobs?.(threadId, run.id)}
     </div>
     {resumeDialog && run.status === "cancelled" && !offline && (
@@ -836,18 +868,11 @@ function TurnBody({ turn, team, current, stopping, offline, providers, pendingMe
         </div>
       </Dialog>
     )}
-    {retryPending && (
-      <div className="space-y-1 text-xs text-secondary">
-        <output className="block">{t("turnRetryPending")} · {t("turnReplayHint")}</output>
-        {input?.id && pendingRetryCommandId && (
-          <LeaveRecovery threadId={threadId} draftId={undefined} retryInputId={input.id} commandId={pendingRetryCommandId} disabled={false} />
-        )}
-      </div>
-    )}
+    {retryFailure && <output className="block text-xs text-danger"><ThreadFailureMessage failure={retryFailure} /></output>}
     {onOpenReview && !answer && run.status === "failed" && retry &&
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="xs" variant="outline" data-retry-input={input?.id} onClick={retry} aria-description={retryPending ? t("turnReplayHint") : undefined}>
-          {t(retryPending ? "replayTurnRetry" : "retryTurn")}
+        <Button size="xs" variant="outline" data-retry-input={input?.id} onClick={retry}>
+          {t("retryTurn")}
         </Button>
         <Button size="xs" variant="ghost" onClick={() => onOpenReview(run.id)}>
           {t("runDetails")}<ArrowUpRight aria-hidden="true" className="size-3.5 text-secondary" />

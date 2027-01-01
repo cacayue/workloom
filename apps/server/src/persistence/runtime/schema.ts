@@ -1,4 +1,4 @@
-import type { ExecutionGoal, ExecutionObservation, RuntimeRequestDecisionRecord, ThreadToolCall } from "@workloom/contracts";
+import type { ErrorInfo, ExecutionGoal, ExecutionObservation, RuntimeRequestDecisionRecord, ThreadToolCall } from "@workloom/contracts";
 import type { UsageObservation } from "../../shared/ports/runtime-stores.ts";
 import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
@@ -248,6 +248,7 @@ export const runs = sqliteTable("runs", {
   resultJson: text("result_json"),
   errorCode: text("error_code"),
   errorMessage: text("error_message"),
+  errorParamsJson: text("error_params_json", { mode: "json" }).$type<NonNullable<ErrorInfo["params"]>>(),
   awaitingRequest: integer("awaiting_request", { mode: "boolean" }).notNull().default(false),
 }, (t) => [
   check("runs_key_present", sql`id IS NOT NULL`),
@@ -273,6 +274,18 @@ export const commandReceipts = sqliteTable("command_receipts", {
   primaryKey({ columns: [t.scope, t.commandId] }),
 ]);
 
+// These two commands need receipts before an input or a Run may exist.
+export const recoveryCommandReceipts = sqliteTable("recovery_command_receipts", {
+  scope: text("scope").notNull(),
+  commandId: text("command_id").notNull(),
+  threadId: text("thread_id"),
+  payload: text("payload"),
+  result: text("result", { mode: "json" }),
+}, t => [
+  primaryKey({ columns: [t.scope, t.commandId] }),
+  index("recovery_command_owner").on(t.threadId),
+]);
+
 export const attempts = sqliteTable("attempts", {
   id: text("id").notNull().primaryKey(),
   runId: text("run_id").notNull().references(() => runs.id),
@@ -282,6 +295,7 @@ export const attempts = sqliteTable("attempts", {
   dispatchDecidedAt: text("dispatch_decided_at"),
   dispatchErrorCode: text("dispatch_error_code"),
   dispatchErrorMessage: text("dispatch_error_message"),
+  dispatchErrorParamsJson: text("dispatch_error_params_json", { mode: "json" }).$type<NonNullable<ErrorInfo["params"]>>(),
   lossReason: text("loss_reason", { enum: DISPATCH_LOSS_REASONS }),
   lostAt: text("lost_at"),
   providerThreadId: text("provider_thread_id").notNull(),

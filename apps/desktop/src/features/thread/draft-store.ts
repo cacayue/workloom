@@ -20,7 +20,7 @@ import { ApiClientError } from "@/api/orpc-client";
 import { withSendClick, type SendClick } from "@/api/send-measurement";
 import { presetsApi, threads, type FollowUpCommand } from "./api";
 import { facts } from "./run-evidence";
-import { toThreadFailure, type ThreadFailure } from "./thread-failure";
+import { isSendRejected, toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export interface CrewMixSelection {
   readonly baseCrewId: string | null;
@@ -91,7 +91,8 @@ interface DraftState {
   lastRuntimeMode: RuntimeMode;
   legacyFrozenCommands?: readonly LegacyFrozenCommandMarker[] | undefined;
   drafts: Record<string, DraftSession>;
-  memberDrafts: Record<string, Pick<ThreadInput, "prompt" | "chipDoc">>;
+  memberDrafts: Record<string, Pick<ThreadInput, "prompt" | "chipDoc" | "commandId">>;
+  pendingMemberCommands?: Record<string, string>;
   threadInputs: Record<string, ThreadInput>;
   lastUsedProjectId: string | null;
 }
@@ -161,6 +162,20 @@ export function applyLegacyPermissionMigration(providers: readonly ProviderDrive
     });
   }
   return changed;
+}
+
+// Chromium batches DOM storage writes. Flush command changes, not every keystroke.
+// Subscribers run before persist writes the new value, so notify Electron after it.
+if (typeof window !== "undefined" && window.workloomDesktop) {
+  const desktop = window.workloomDesktop;
+  useDraftStore.subscribe((state, previous) => {
+    if (state.threadInputs === previous.threadInputs && state.drafts === previous.drafts) return;
+    const changed = Object.keys({ ...previous.threadInputs, ...state.threadInputs }).some(id =>
+      previous.threadInputs[id]?.pendingCommand?.commandId !== state.threadInputs[id]?.pendingCommand?.commandId)
+      || Object.keys({ ...previous.drafts, ...state.drafts }).some(id =>
+        previous.drafts[id]?.pending?.commandId !== state.drafts[id]?.pending?.commandId);
+    if (changed) queueMicrotask(() => desktop.flushDrafts());
+  });
 }
 
 // Zustand publishes in memory before writing localStorage. Never start a new
@@ -267,8 +282,10 @@ export function editDraftInput(id: string, patch: Partial<Pick<DraftSession, "pr
   const { drafts } = getState();
   const current = drafts[id];
   if (!current?.pending) return editDraft(id, patch);
-  const next = { ...current, ...patch, editedSinceSend: true };
-  if ("runtimeMode" in patch || "selection" in patch) delete next.legacyPermission;
+  const settings = "selection" in patch || "runtimeMode" in patch;
+  const editedSinceSend = settings && current.editedSinceSend !== true ? "settings" : true;
+  const next: DraftSession = { ...current, ...patch, editedSinceSend };
+  if (settings) delete next.legacyPermission;
   setState({ drafts: { ...drafts, [id]: next } });
 }
 
@@ -388,10 +405,10 @@ export function withoutCommand(input: ThreadInput) {
 }
 
 function clearAcceptedDraft(input: ThreadInput): ThreadInput {
-  if (input.editedSinceSend) return withoutCommand(input);
+  if (input.editedSinceSend === true) return withoutCommand(input);
   return {
     ...withoutCommand(input),
-    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined, legacyPermission: undefined }),
+    ...(!input.editedSinceSend && input.presetBaseline && { selection: undefined, runtimeMode: undefined, legacyPermission: undefined }),
     prompt: "",
     crewMix: undefined,
     chipDoc: undefined,
@@ -544,7 +561,7 @@ function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure
 type ReadSnapshot = (threadId: string) => ThreadSnapshotWithHistory | undefined;
 type OnPromoted = (draftId: string, thread: ThreadSummary) => void;
 
-async function recoverPresetBaseline(presetId: string, projectId: string | null, receipt: CommandReceipt): Promise<PresetBaseline | null> {
+async function recoverPresetBaseline(presetId: string, projectId: string | null, receipt: Pick<CommandReceipt, "threadId" | "inputId">): Promise<PresetBaseline | null> {
   // Only the accepted input identifies the preset version. The Run includes temporary overrides.
   const signal = AbortSignal.timeout(10_000);
   try {
@@ -571,10 +588,17 @@ async function finalizePromotion(id: string, pending: LaunchThreadBody, result: 
   const promotedDraft = getState().drafts[id];
   if (promotedDraft?.pending?.commandId !== pending.commandId) return;
   const { receipt, thread } = result;
-  if (!matchesLaunchReceipt(pending, result)) {
+  if (!matchesLaunchReceipt(pending, result) || !receipt.inputId.trim() || receipt.runId?.trim() === "") {
     rollbackPromotion(id, pending.commandId, { kind: "promoteReceiptMismatch" }, "retryOriginal");
     return;
   }
+  await completePromotion(id, pending, receipt, thread, onPromoted, readSnapshot);
+}
+
+async function completePromotion(id: string, pending: LaunchThreadBody, receipt: Pick<CommandReceipt, "threadId" | "inputId" | "runId">,
+  thread: ThreadSummary, onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
+  const promotedDraft = getState().drafts[id];
+  if (promotedDraft?.pending?.commandId !== pending.commandId) return;
   const baseline = promotedDraft.presetBaseline ?? (pending.mainPresetId
     ? await recoverPresetBaseline(pending.mainPresetId, pending.binding.projectId, receipt) : undefined);
   if (getState().drafts[id]?.pending?.commandId !== pending.commandId) return;
@@ -687,7 +711,7 @@ async function verifyLegacyPromotedDraft(
   return "unresolved";
 }
 
-export async function promoteDraft(id: string, onPromoted: OnPromoted, submission: ComposerSubmission | undefined, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot, source: "user" | "reconcile" = "user") {
+export async function promoteDraft(id: string, onPromoted: OnPromoted, submission: ComposerSubmission | undefined, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot) {
   const draft = getState().drafts[id];
   if (!draft) return;
   if (draft.pending && hasLegacyFrozenCommand(getState().legacyFrozenCommands, "draft_pending", id, draft.pending.commandId)) {
@@ -704,8 +728,8 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, submissio
       result = await threads.launch(payload, click);
     } catch (error) {
       const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
-      const resolution = error instanceof ApiClientError && error.errorInfo.params?.referenceId ? "edit" : launchRecovery({ kind: "error", code });
-      const recovery = replay && resolution === "edit" ? "retryOriginal" : resolution;
+      const recovery = replay || !isSendRejected(error) ? "retryOriginal"
+        : code === "Thread:AlreadyExists" ? "replaceReservation" : "edit";
       rollbackPromotion(id, payload.commandId, toThreadFailure(recovery === "retryOriginal" ? "promoteUnconfirmed" : "promoteRejected", error), recovery);
       return;
     }
@@ -715,22 +739,7 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, submissio
     }
     await finalizePromotion(id, payload, result, onPromoted, readSnapshot);
   }
-  return source === "reconcile" ? launch() : withSendClick(draft.reservedThreadId, commandId, replay, launch);
-}
-
-export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
-  const ids = new Set(rows.map(row => row.id));
-  const markers = getState().legacyFrozenCommands;
-  for (const draft of Object.values(getState().drafts)) {
-    const pending = draft.pending;
-    if (!pending || draft.phase !== "editing" || !ids.has(draft.reservedThreadId)) continue;
-    // Legacy frozen full-access commands must be verified read-only via receipt/snapshot (never auto-launched).
-    if (hasLegacyFrozenCommand(markers, "draft_pending", draft.id, pending.commandId)) {
-      void verifyLegacyPromotedDraft(draft.id, onPromoted, readSnapshot);
-      continue;
-    }
-    void promoteDraft(draft.id, onPromoted, undefined, undefined, undefined, readSnapshot, "reconcile");
-  }
+  return withSendClick(draft.reservedThreadId, commandId, replay, launch);
 }
 
 export function setQueueEdit(id: string, edit?: DraftState["edits"][string]) {
@@ -739,4 +748,22 @@ export function setQueueEdit(id: string, edit?: DraftState["edits"][string]) {
 
 export function toggleFollowUp() {
   setState(state => ({ followUpBehavior: state.followUpBehavior === "steer" ? "queue" : "steer" }));
+}
+
+// Join the local command to its authorized input. A reserved thread ID alone is not a receipt.
+export async function checkSubmission(threadId: string, commandId: string, draftId: string | undefined, onPromoted: OnPromoted) {
+  const signal = AbortSignal.timeout(10000);
+  const page = await threads.runDetails({ by: "command", id: commandId, limit: 500 }, signal);
+  if (page === "unavailable" || page.entries.some(row => row.key.startsWith("rejection:"))) return false;
+  const receipt = page.entries.find(row => "fact" in row && row.key.startsWith("command:") && row.fact.command_id === commandId);
+  if (!receipt || !("fact" in receipt)) return false;
+  const snapshot = await threads.snapshot(threadId, signal, false, null);
+  const input = snapshot.inputs?.find(item => item.id === receipt.fact.input_id && item.threadId === threadId);
+  if (!input || snapshot.thread.id !== threadId) return false;
+  if (draftId) {
+    const pending = getState().drafts[draftId]?.pending;
+    if (pending?.commandId !== commandId || pending.threadId !== threadId) return false;
+    await completePromotion(draftId, pending, { threadId, inputId: input.id, runId: null }, snapshot.thread, onPromoted, () => snapshot);
+  } else settleReviewedCommand(threadId, commandId);
+  return true;
 }

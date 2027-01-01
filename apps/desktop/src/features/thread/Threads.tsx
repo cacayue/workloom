@@ -2,7 +2,15 @@ import { MemberNotices, useMemberNotices } from "./member-notice";
 import { useProjectLabels } from "./project-read-label";
 import { MessageEntries } from "./message-entry";
 import { ThreadStreamDisconnected } from "./use-thread-stream";
-import { isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
+import { History } from "lucide-react";
+import { Dialog } from "@/components/ui/dialog";
+import { TurnActionMenu } from "./turn-reading-layout";
+import { formatPreflightError, isThreadNotFound, isWorkspaceUnavailable } from "./thread-failure";
+import { PendingOutcome, PersistentFeedback } from "./pending-outcome";
+import { DirectoryReview, useRootReviews } from "./directory-review";
+import { OperationCheck } from "./operation-check";
+import { ConfirmDialog, DiagnosticAction, MessageDialog } from "@/components/ui/action-dialogs";
+import { dismissResume, requestResume } from "./resume-command";
 import { ThreadAccessRecheckError } from "./api";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { CopyThreadReference } from "./thread-reference";
@@ -11,7 +19,6 @@ import { ConversationMotionSuppressed } from "./composer-primary-action";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { memo, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { History } from "lucide-react";
 import { apiQuery } from "@/api/orpc-client";
 import type { JSONContent } from "@tiptap/core";
 import type { CitationFragment, ModelSelection, Project, RuntimeMode, RuntimeRequestDecisionRecord, ServerProvider } from "@workloom/contracts";
@@ -23,8 +30,6 @@ import { DelegationContext } from "./delegation-context";
 import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { TurnActionMenu } from "./turn-reading-layout";
 import { TranscriptReader } from "./transcript-reader";
 import { ConversationPane } from "@/features/thread/conversation/ConversationPane";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
@@ -44,7 +49,8 @@ import { InspectionAction } from "./run-inspection";
 import { LiveRunInspection } from "./live-run-inspection";
 import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
 import { facts } from "./run-evidence";
-import { settleReviewedCommand, type CrewMixSelection } from "./draft-store";
+import { checkTurnRetry, settleTurnRetry } from "./use-turn-retry";
+import { checkSubmission, editDraft, useDraftStore, settleReviewedCommand, type CrewMixSelection } from "./draft-store";
 import { WorkspaceRecovery } from "./workspace-recovery";
 import { toQueueTrayItems, usableSlot } from "./composer-options";
 import { isAccessDenied } from "@/api/member-access";
@@ -103,8 +109,8 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
   tasks: NonNullable<React.ContextType<typeof DelegationContext>>["items"] | undefined;
   managesDecisions: boolean | undefined;
 }) {
-  const { layout, transcript, composer, queue } = useConversationController(props);
-  const { missing, t, tErr, error, projectsFailed, renderReconnectError, navigationKey, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
+  const { layout, transcript, composer, queue, checks } = useConversationController(props);
+  const { missing, t, tErr, error, projectsFailed, navigationKey, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
   const { mainPresetId, hasPresetBaseline, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, selectSlot, slotInvalid, workspaceProbeFailed, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
@@ -198,55 +204,23 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
   const otherDrafts = (localDraft ?? draft).savedDrafts;
   const original = localDraft?.pending ?? draft.pendingCommand;
   const recoveryId = original?.commandId ?? composer.recoveryId;
+  const state = queue.resumeState;
+  const unresolved = state && "unresolved" in state ? state.unresolved : undefined;
+  const guard = state && "guard" in state ? state.guard : undefined;
+  const targetChanged = state?.status === "blocked" && state.reason === "resumeTargetChanged";
+  const resumePending = !!unresolved || !!guard;
+  const [lastWrite, markWrite] = useState<string>();
+  const writing = sending ? (recoveryId ?? (state?.status === "pending" ? id + ":" + state.request.throughSeq : undefined)) : undefined;
+  if (!props.model.active && lastWrite) markWrite(undefined);
+  else if (props.model.active && writing && writing !== lastWrite) markWrite(writing);
+  const folderFailure = failure?.kind === "promoteRejected" &&
+    (failure.code === "Runtime:WorktreeUnavailable" || failure.code === "Workspace:InvalidPath");
+  const composerMessage = failure?.kind === "stopUnconfirmed" || checks.bindingCheck ? null : recoveryId ? sending ? <output>{t("inputSending")}</output> : null
+    : resumePending || folderFailure || failure?.params?.reason === "unauthenticated" ? null
+    : commandId && failure?.kind !== "sendRejected" && failure?.kind !== "promoteRejected" ? <Banner tone="danger">
+      {message || t("inspectReceipt")} <InspectionAction target={{ by: "command", id: commandId }} />
+    </Banner> : message;
   const saving = localDraft ? sending : pending === "send";
-  const composerMessage = recoveryId && saving ? <output>{t("laStateSaving")}</output> : recoveryId ? <>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
-      <output>{t("inputUnknown")}</output>
-      <InspectionAction target={{ by: "command", id: recoveryId }} caption={t("inputCheck")} />
-      <details className="min-w-0">
-        <summary className="cursor-pointer text-primary">{t("inputRecovery")}</summary>
-        {original && <>
-          <p className="max-h-24 overflow-auto whitespace-pre-wrap break-all" data-i18n-preserve>{original.prompt}</p>
-          <FrozenTarget selection={original.selection} mode={original.policy?.runtimeMode} attachments={original.attachments} />
-        </>}
-        {composer.recoveryId && <p data-i18n-preserve>{t("inputOriginalTarget")} · {draft.pendingBinding
-          ? draft.pendingBinding.projectId === null ? t("noProject")
-            : [labels.get(draft.pendingBinding.projectId) ?? draft.pendingBinding.projectId,
-              slots.find(item => item.id === draft.pendingBinding?.worktreeId)?.checkoutPath ?? draft.pendingBinding.worktreeId ?? t("mainDirectory")].join(" / ")
-          : t("inputMissingBinding")}</p>}
-        {composer.bindingBlocked || composer.unverified === recoveryId
-          ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
-        {original && !composer.bindingBlocked && <Button size="sm" disabled={composer.sendBlocked || !!edit || stopping} onClick={() => void send(false)}>{t("inputReplay")}</Button>}
-        <LeaveRecovery key={recoveryId} threadId={id} draftId={localDraft?.id} commandId={recoveryId} disabled={!!pending || !!edit}
-          onDiscarded={() => composer.clearCommandFailure(recoveryId)} />
-      </details>
-    </div>
-  </> : retryRecovery ? <>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondary">
-      <output>{t("inputUnknown")}</output>
-      <InspectionAction target={{ by: "command", id: retryRecovery.command.commandId }} caption={t("inputCheck")} />
-      <details className="min-w-0">
-        <summary className="cursor-pointer text-primary">{t("inputRecovery")}</summary>
-        <p className="max-h-24 overflow-auto whitespace-pre-wrap break-all" data-i18n-preserve>{retryRecovery.command.prompt}</p>
-        <FrozenTarget selection={retryRecovery.command.selection} mode={retryRecovery.command.policy?.runtimeMode} attachments={retryRecovery.command.attachments} />
-        <p>{t("inputFrozen")}</p>
-        <LeaveRecovery key={retryRecovery.command.commandId} threadId={id} draftId={undefined}
-          retryInputId={retryRecovery.inputId} commandId={retryRecovery.command.commandId}
-          disabled={!!pending || !!edit} onDiscarded={() => composer.clearCommandFailure(retryRecovery.command.commandId)} />
-      </details>
-    </div>
-  </> : commandId && (failure?.kind === "sendRejected" || failure?.kind === "promoteRejected") ? <>
-    <div className="flex flex-wrap items-center gap-x-3">
-      <output className="text-amber">{tErr(failure.kind)}</output>
-      <InspectionAction target={{ by: "command", id: commandId }} caption={t("inputCheck")} />
-      <details><summary className="cursor-pointer">{t("inspectInspect")}</summary>{message}</details>
-    </div>
-  </> : commandId ? <>
-    <Banner tone="danger"><div className="flex items-center justify-between gap-2">
-      <div className="min-w-0">{message || t("inspectReceipt")}</div>
-      <InspectionAction target={{ by: "command", id: commandId }} />
-    </div></Banner>
-  </> : message;
   const [localDecisions, setLocalDecisions] = useState<{ threadId: string; items: Map<string, RuntimeRequestDecisionRecord> } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyTrigger = useRef<HTMLButtonElement>(null);
@@ -285,33 +259,39 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
   const hostOffline = !!props.model.hostOffline;
   const denied = isAccessDenied(error?.cause) || isThreadNotFound(error?.cause);
   const offline = hostOffline || (!!error && !denied);
-  const banners = (error || projectsFailed || hostOffline) ? (
+  const banners = (error || projectsFailed || offline) ? (
     <>
       {denied ? <ConversationReadFeedback state={{ kind: "revoked" }} />
-        : hostOffline ? <Banner role="alert" tone="amber">{tErr("reconnect")}</Banner>
+        : hostOffline ? <PersistentFeedback title={tErr("reconnect")} retryLabel={t("inspectRetry")} retry={() => refresh(true)} />
         : error && !(error.cause instanceof ThreadStreamDisconnected) && (!snapshot || error.cause instanceof ThreadAccessRecheckError)
-          ? <ConversationReadFeedback state={isAccessDenied(error.cause) ? { kind: "revoked" } : {
+          ? <ConversationReadFeedback state={{
             kind: "failed", stage: error.cause instanceof ThreadAccessRecheckError ? "access" : "snapshot", retry: () => refresh(true),
           }} />
-          : error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
-      {!hostOffline && projectsFailed && <Banner role="alert" tone="amber">{t("projectsReadFailed")}</Banner>}
+          : error && <PersistentFeedback title={tErr("reconnect")} retryLabel={t("inspectRetry")} retry={() => refresh(true)}>
+            <DiagnosticAction text="SSE · reconnect" />
+          </PersistentFeedback>}
+      {!hostOffline && !error && projectsFailed && <Banner role="alert" tone="amber">
+        {t("projectsReadFailed")} <Button size="xs" onClick={() => void props.model.projectList.refetch()}>{t("attRetry")}</Button>
+      </Banner>}
     </>
   ) : null;
 
+  const rootReview = useRootReviews(state => project && state[project.id]);
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
+  const checkTarget = props.model.active && !denied && id && snapshot?.thread.id === id ? lifecycleTarget : null;
   const waiting = draft.acceptedInput && !snapshot?.inputs?.some(item => item.id === draft.acceptedInput?.id) &&
     !snapshot?.runs.some(run => run.inputId === draft.acceptedInput?.id) ? draft.acceptedInput : undefined;
   const head = queued[0];
   const failedHead = !edit && !thread?.archivedAt && (!thread?.readOnly || thread.canFollowUp) && thread?.queueState === "paused" && thread.queuePauseReason === "preflight_failed" &&
-    head?.sourceKind === "user" && !head.targetRunId && head.lastPreflightError ? head : undefined;
-  const queueBusy = !!pending || stopping || cooldown || !!activeRequests.length;
+    head?.sourceKind === "user" && !head.targetRunId && head.lastPreflightError && head.lastPreflightError.code !== "Runtime:OutcomeUnknown" ? head : undefined;
+  const queueBusy = !!(failedHead && draft.pendingRetries?.[failedHead.id]) || !!checks.queueChecks.length || !!pending || stopping || cooldown || !!activeRequests.length;
   const tray = thread && <>
     {failedHead && (
       <div className="mb-2 space-y-1.5" data-admission-state="not_executed">
         <AdmissionBubble prompt={failedHead.prompt} attachmentNames={failedHead.attachments.map(file => file.name)} />
         <div className="ml-auto max-w-[96%] space-y-2 rounded-lg border border-danger/30 bg-surface px-3 py-2.5 text-meta sm:max-w-[82%]">
           <div role="alert" className="text-danger [overflow-wrap:anywhere]">
-            {t("laStateNotExecuted")} · {failedHead.lastPreflightError?.message}
+            {t("laStateNotExecuted")} · {formatPreflightError(failedHead.lastPreflightError!, tErr) ?? tErr("codeClientHttp")}
           </div>
           <p>{t("laDescNotExecuted")}</p>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -326,11 +306,11 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
         </div>
       </div>
     )}
-    <QueueTray wrapPromptOnMobile resumeKey={queue.resumeKey} items={toQueueTrayItems(failedHead ? queued.slice(1) : queued, ctx, t, tasks ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
+    <QueueTray checkingInputs={checks.queueChecks.map(item => item.id)} wrapPromptOnMobile resumeKey={queue.resumeKey} items={toQueueTrayItems(failedHead ? queued.slice(1) : queued, ctx, t, tasks ?? snapshot?.delegations?.items)} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               renderDetails={inputId => <InspectionAction target={{ by: "input", id: inputId }} />}
               busy={queueBusy} editingInputId={edit?.inputId}
               heldRun={!!queue.held}
-              onResumeQueue={queue.resumeQueue}
+              onResumeQueue={resumePending ? undefined : queue.resumeQueue}
               onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
               onEdit={editQueued}
               onCancelEdit={cancelEdit}
@@ -339,26 +319,123 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
   </>;
   return (
     <LiveRunInspection review={(target, page) => {
-      if (!id || target.by !== "command" || draft.pendingCommand?.commandId !== target.id || sending) return;
-      const unresolved = { message: t("inputReviewUnknown") };
+      if (target.by !== "command") return;
+      const unresolved = { message: t("inputReviewUnknown"), hideDetails: true };
+      if (!id) {
+        if (localDraft?.pending?.commandId === target.id && !sending && !page?.entries.length) return unresolved;
+        return;
+      }
+      const retry = Object.entries(draft.pendingRetries ?? {}).find(([, command]) => command.commandId === target.id);
+      if (!retry && (draft.pendingCommand?.commandId !== target.id || sending)) return;
       if (!page || error || snapshot?.thread.id !== id) return unresolved;
       const command = facts(page, "command").find(row => row.command_id === target.id);
-      if (!command?.input_id || facts(page, "rejection").length) return unresolved;
+      if (facts(page, "rejection").length) return retry || command?.input_id ? unresolved : undefined;
+      if (!command?.input_id) return unresolved;
       // Command facts omit the owner. Join the input to this thread's authorized snapshot.
       const input = snapshot.inputs?.find(item => item.threadId === id && item.id === command.input_id);
       const fact = facts(page, "input").find(row => row.id === command.input_id);
       if (!input || !fact || fact.status !== input.status || fact.delivery_mode !== input.deliveryMode) return unresolved;
+      if (retry && (input.sourceKind !== "user" || input.retryOfInputId !== retry[0])) return unresolved;
       const queued = input.status === "queued" && fact.delivery === "queued" && !input.targetRunId;
       const delivered = input.status === "dispatched" && fact.delivery === "delivered";
-      if (!queued && !delivered) return unresolved;
+      if (!queued && !delivered) return retry ? unresolved : undefined;
       return {
         message: t(queued ? "inputReviewQueued" : "inputReviewReceived"),
-        onReturn: () => settleReviewedCommand(id, target.id),
+        onReturn: () => retry ? settleTurnRetry(id, retry[0], target.id) : settleReviewedCommand(id, target.id),
       };
     }} requests={activeRequests} threadId={id ?? localDraft?.reservedThreadId}
       revision={JSON.stringify([snapshot?.throughSeq, live?.phase, activeRequests.length, !!error])}>
     <MemberNotices value={noticesView.scope}>
     <ConversationMotion navigationKey={navigationKey} promoted={!!props.promoted}>
+      <DirectoryReview.Provider value={{
+        pending: !!rootReview,
+        review: (source, next) => useRootReviews.setState({
+          [source.id]: { owner: navigationKey, from: source.workspaceRoot, next, open: true },
+        }),
+      }}>
+      {props.model.active && !denied && lifecycleTarget && project && rootReview &&
+        <OperationCheck key={project.id} target={lifecycleTarget} label={t("directoryUnknown")} subject={project.name}
+          requested={rootReview.open && rootReview.owner === navigationKey}
+          dismiss={() => useRootReviews.setState({ [project.id]: { ...rootReview, open: false } })}
+          check={async () => {
+            const result = await props.model.projectList.refetch({ throwOnError: true });
+            const current = result.data?.find(item => item.id === project.id);
+            if (!current || current.workspaceRoot === rootReview.from) return;
+            if (useRootReviews.getState()[project.id] !== rootReview) return;
+            useRootReviews.setState({ [project.id]: undefined });
+            if (current.workspaceRoot === rootReview.next && folderFailure && localDraft &&
+                useDraftStore.getState().drafts[localDraft.id]?.failure === failure) editDraft(localDraft.id, {});
+          }} />}
+      {props.model.active && !denied && lifecycleTarget && checks.branchReview && (
+        checks.branchReview.status === "rejected"
+          ? <MessageDialog open title={t("branchRejected")} description={checks.branchReview.reason ?? t("branchRejected")}
+              closeLabel={t("outcomeClose")} onClose={checks.branchReview.dismiss} />
+          : <OperationCheck key={project?.id} target={lifecycleTarget} label={t("branchPending")} subject={checks.branchReview.branch}
+              requested={checks.branchReview.open} dismiss={checks.branchReview.dismiss} check={checks.branchReview.check} />
+      )}
+      {checkTarget && id && <>
+        {checks.bindingCheck && <OperationCheck key={id + ":binding"} target={checkTarget} label={t("pendingBind")}
+          requested={checks.review === "binding"} dismiss={checks.dismiss} check={checks.checkBinding} />}
+        {checks.stopCheck && <OperationCheck key={checks.stopCheck} target={checkTarget} label={t("pendingStop")}
+          requested={checks.review === checks.stopCheck} dismiss={checks.dismiss} check={checks.checkSnapshot} />}
+        {checks.queueChecks.map(input => <OperationCheck key={input.id} target={checkTarget} label={t("pendingQueueChange")}
+          subject={input.prompt.slice(0, 72)} requested={checks.review === input.id} dismiss={checks.dismiss}
+          check={checks.checkSnapshot} />)}
+        {!sending && Object.entries(draft.pendingRetries ?? {}).map(([inputId, command]) =>
+          <OperationCheck key={command.commandId} target={checkTarget} label={t("turnRetryPending")}
+            subject={command.prompt.slice(0, 72)} requested={checks.review === command.commandId} dismiss={checks.dismiss}
+            check={async () => { await checkTurnRetry(id, inputId, command.commandId); refresh(true); }} />)}
+        <ConfirmDialog open={checks.confirmQueue} title={t("confirmQueueTitle")} description={t("confirmQueueBody")}
+          cancelLabel={t("outcomeBack")} confirmLabel={t("queueResumeAll")} onCancel={checks.closeQueue}
+          onConfirm={checks.releaseQueue} confirmDisabled={offline || !!pending || !!error || !!activeRequests.length} />
+      </>}
+      {props.model.active && !denied && lifecycleTarget && recoveryId && !sending &&
+        <PendingOutcome key={recoveryId} target={lifecycleTarget} focus={lifecycleTarget.closest("header")?.querySelector("section") ?? null}
+          first initialOpen={lastWrite === recoveryId} legacy={!original} folderLost={composer.bindingBlocked || !!slotInvalid || failure?.code === "Runtime:WorktreeUnavailable"}
+          check={async () => {
+            const owner = localDraft?.reservedThreadId ?? id;
+            if (!owner) return false;
+            const accepted = await checkSubmission(owner, recoveryId, localDraft?.id, props.actions.onPromoted);
+            if (accepted && id) refresh(true);
+            return accepted;
+          }}
+          continueOriginal={original && !composer.bindingBlocked && !composer.sendBlocked && !edit && !stopping && !offline
+            ? async () => { await send(false); return false; } : undefined}>
+      <div className="min-w-0 text-sm text-secondary">
+        {original && <>
+          <p className="max-h-24 overflow-auto whitespace-pre-wrap break-all" data-i18n-preserve>{original.prompt}</p>
+          <FrozenTarget selection={original.selection} mode={original.policy?.runtimeMode} attachments={original.attachments} />
+        </>}
+        {composer.recoveryId && <p data-i18n-preserve>{t("inputOriginalTarget")} · {draft.pendingBinding
+          ? draft.pendingBinding.projectId === null ? t("noProject")
+            : [labels.get(draft.pendingBinding.projectId) ?? draft.pendingBinding.projectId,
+              slots.find(item => item.id === draft.pendingBinding?.worktreeId)?.checkoutPath ?? draft.pendingBinding.worktreeId ?? t("mainDirectory")].join(" / ")
+          : t("inputMissingBinding")}</p>}
+        {composer.bindingBlocked || composer.unverified === recoveryId
+          ? <output className="block text-amber">{t("inputBindingBlocked")}</output> : <p>{t("inputFrozen")}</p>}
+        <LeaveRecovery key={recoveryId} threadId={id} draftId={localDraft?.id} commandId={recoveryId} disabled={!!pending || !!edit} />
+      </div>
+        </PendingOutcome>}
+      {props.model.active && !denied && id && (targetChanged || state?.status === "accepted") &&
+        <MessageDialog open onClose={() => dismissResume(id)} closeLabel={t("outcomeClose")}
+          title={t(targetChanged ? "cannotResumeOriginal" : "resumeAccepted")}
+          description={t(targetChanged ? "resumeTargetChanged" : "resumeReceiptOnly")} />}
+      {props.model.active && !denied && lifecycleTarget && id && snapshot && resumePending && !recoveryId &&
+        <PendingOutcome key={id + ":" + (unresolved?.throughSeq ?? guard?.throughSeq)} target={lifecycleTarget}
+          focus={lifecycleTarget.closest("header")?.querySelector("section") ?? null} first={false} legacy={!unresolved?.replayable}
+          resumeQueue={(unresolved?.target.kind ?? guard?.kind) === "paused_queue"}
+          queuePaused={unresolved?.target.kind === "original_run" && unresolved.target.queueState === "paused"}
+          initialOpen={!!unresolved && lastWrite === id + ":" + unresolved.throughSeq}
+          check={async () => {
+            refresh(true);
+            return false;
+          }}
+          continueOriginal={unresolved?.replayable && !offline
+            ? async () => {
+              await requestResume(snapshot, unresolved.target, queued, { continueOriginal: true });
+              refresh(true);
+              return false;
+            } : undefined} />}
       {!localDraft && !props.model.titleInBar && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && (!isRootThread || thread.archivedAt) && (
         <CopyThreadReference thread={thread} projectName={project?.name} />
@@ -398,7 +475,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
             <TranscriptReader
               outputScope={props.model.active && !denied && !offline && targetCwdReady && !thread?.archivedAt && !thread?.readOnly
                 ? JSON.stringify([id, binding?.projectId, binding?.worktreeId, targetCwd, snapshot?.bindings]) : undefined}
-              stopRun={activeRun?.status === "running" && !stopping && !activeRequests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
+              stopRun={activeRun?.status === "running" && !checks.stopCheck && !stopping && !activeRequests.length ? { id: activeRun.runId, stop: transcript.stop } : undefined} key={id} threadId={id} projectId={thread ? thread.projectId : snapshot?.thread.projectId} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
               citationViewportRef={citations.viewportRef}
               citationSupported={composer.citationSupported}
               citationReadOnly={Boolean(thread?.archivedAt || thread?.readOnly || localDraft)}
@@ -411,8 +488,8 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
               onCitationReturn={citations.returnToOrigin}
               citationNotice={citations.notice}
               onCitationNotice={citations.setNotice}
-            onRetry={thread?.archivedAt ? undefined : retryTurn}
-            resumeControl={!offline && !denied ? transcript.turnResumeControl : undefined}
+            onHistoryReload={() => refresh(true)} onRetry={thread?.archivedAt ? undefined : retryTurn}
+            resumeControl={!offline && !denied && !resumePending ? transcript.turnResumeControl : undefined}
             providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} offline={offline} accessDenied={denied} />
           </MessageEntries.Provider>
         }
@@ -485,7 +562,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
         ) :
           <ConnectedComposer editorRef={composerEditorRef} draftSession={localDraft ?? (id && !edit ? draft : undefined)} previousMode={composer.previousMode} permissionMenu={composer.permissionMenu} frozenAttachments={original?.attachments} unconfirmed={!!recoveryId && !edit} allowTargetMentions={isRootThread}
             execution={execution}
-            branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} projectsFailed={projectsFailed} projectsWaiting={props.model.projectsWaiting} retryProjects={() => void props.model.projectList.refetch()} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+            branchControl={{ ...branchControl, locked: !!checks.branchReview || (!!thread && !localDraft && !slotInvalid) }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} projectsFailed={projectsFailed} projectsWaiting={props.model.projectsWaiting} retryProjects={() => void props.model.projectList.refetch()} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => void selectSlot(worktreeId)}
             providers={providers} providersLoading={providersLoading} retryProviders={props.model.retryProviders} retryOptions={composer.retryOptions} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
@@ -493,19 +570,21 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} tray={noticesView.slot ? createPortal(tray, noticesView.slot) : tray} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={send} runControl={composer.runControl}
-            message={<>
+            folderFailure={folderFailure && localDraft ? () => {
+              if (useDraftStore.getState().drafts[localDraft.id]?.failure === failure) editDraft(localDraft.id, {});
+            } : undefined} message={<>
               <DraftSaveWarning />
               {id && !edit && <RewindNoticeBar threadId={id} hasSavedDrafts={!!otherDrafts?.length} />}
               {composerMessage}
-              {recoveryId && failure && (failure.kind === "resumeUnconfirmed" || failure.kind === "queueActionFailed" || failure.kind === "stopUnconfirmed") &&
+              {recoveryId && failure && failure.kind === "queueActionFailed" &&
                 <ThreadFailureMessage failure={failure} />}
               {staleEdit && (draft.prompt || draft.attachments?.length) ? <output className="block">{t("editOccupied")}</output> : null}
-              {notice && notice.id === id && <output className="block text-amber">{notice.text}</output>}
+              {!targetChanged && !resumePending && notice && notice.id === id && <output className="block text-amber">{notice.text}</output>}
               {!!otherDrafts?.length && !edit && <OtherDrafts drafts={otherDrafts} draftId={localDraft?.id}
                 threadId={id} disabled={!!recoveryId || !!pending || sending} />}
             </>} worktreeIssue={worktreeIssue} workspaceInvalid={!!slotInvalid}
             keepWorkspaceRecovery={workspaceProbeFailed || chooserOpen}
-            recovery={recoverable && !recoveryId ? <WorkspaceRecovery targets={targets} probeFailed={workspaceProbeFailed}
+            recovery={recoverable && !checks.bindingCheck && !recoveryId ? <WorkspaceRecovery targets={targets} probeFailed={workspaceProbeFailed}
               pending={pending === "bind"} onChooserChange={open => setChooserThread(open ? id : undefined)}
               targetsLoading={roots.some(root => root.isFetching) || (!!project && slotsRead.isFetching)}
               retryTargets={failedRoots.length || slotsFailed ? () => {
@@ -524,6 +603,7 @@ const ConversationBody = memo(function ConversationBody({ tasks, managesDecision
       />
       </CitationRuntimeContext.Provider>
       </div>
+      </DirectoryReview.Provider>
       {standaloneHistory && (
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen} title={t("sessionHistoryTitle")}
           description={t("sessionHistoryHint")} size="md"

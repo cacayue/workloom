@@ -1,3 +1,4 @@
+import { dispatchRpc, formatKnownErrorCode } from "@/features/thread/thread-failure";
 import type { TFunction } from "i18next";
 import type { ReactNode, Ref } from "react";
 import { useRef } from "react";
@@ -185,6 +186,7 @@ export function RunReviewSummary({ turn, onOpen, buttonRef }: {
   turn: ReviewHeader; onOpen: (button: HTMLButtonElement) => void; buttonRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useTranslation("workbench");
+  const { t: errorText } = useTranslation("errors");
   const { model, usage, tools, approval, run, pending } = turn;
   if (!("finishedAt" in run)) return null;
   const summary = [...new Set(turn.calls?.map(call => actionLabel(call, t)))].slice(0, 2).join(" · ");
@@ -199,7 +201,7 @@ export function RunReviewSummary({ turn, onOpen, buttonRef }: {
       {dot}{status}<span className="ml-auto font-medium tabular-nums">{duration}</span>
     </span>
     <span className="flex items-center justify-between gap-2 px-3 pb-3 pt-1 text-meta text-secondary">
-      <span className="truncate">{approval ?? pending?.find(request => request.kind === "approval")?.prompt ?? (run.status === "failed" ? run.error.message : summary || model)}</span>
+      <span className="truncate">{approval ?? pending?.find(request => request.kind === "approval")?.prompt ?? (run.status === "failed" ? formatKnownErrorCode(run.error, errorText) ?? errorText("codeExecutionFailed") : summary || model)}</span>
     </span>
     {(usage || !!tools) && <span className="flex justify-between gap-2 border-t border-hairline px-3 py-2 text-meta text-secondary">
       <span className="truncate">{usage?.totalTokens != null ? usage.totalTokens.toLocaleString() + " Token" : summary && model}</span>{tools ? <span className="shrink-0">{t("reviewToolCount", { count: tools })}</span> : null}
@@ -215,6 +217,7 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
   usageDetails?: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
+  const { t: errorText } = useTranslation("errors");
   const { run, question, model, target, read, approval, usage, activity, pending } = turn;
   const waiting = approval ?? pending?.find(request => request.kind === "approval")?.prompt;
   const { dot, status, duration } = presentation(turn, t);
@@ -224,6 +227,7 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
     heading.current?.focus({ preventScroll: true });
     reload();
   };
+  const rpc = run.status === "failed" ? dispatchRpc(run.error.code, run.error.params) : undefined;
   const context = turn.composition ? <ContextChange data={turn.composition} previous={previous} /> : null;
   const interrupted = evidence?.gaps.some(gap => gap === "sync_gap" || gap === "cursor_reset");
   return <div>
@@ -237,7 +241,8 @@ export function RunReviewDetail({ turn, previous, onLocate, onMember, toolReadFa
       <p className="mt-2 line-clamp-2 break-words">{question}</p>
       {turn.reply && <p className="mt-2 line-clamp-3 break-words text-secondary" data-i18n-preserve>{turn.reply}</p>}
       <BusyMembers turns={[turn]} />
-      {run.status === "failed" && <p className="mt-2 break-words text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p className="mt-2 break-words text-danger">{formatKnownErrorCode(run.error, errorText) ?? errorText("codeExecutionFailed")}</p>}
+      {rpc && <code className="mt-1 block break-words text-secondary" data-i18n-preserve>{rpc.rpcMethod} · {rpc.rpcCode} · {rpc.rpcReason}</code>}
       {waiting && <p className="mt-2 text-amber">{waiting}</p>}
     </section>
     {activity && readStatus !== "unavailable" && <div className="border-t border-hairline">

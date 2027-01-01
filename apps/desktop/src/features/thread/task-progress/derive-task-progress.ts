@@ -12,7 +12,7 @@ import type {
 export type HistoryAttemptRecord = {
   id: string;
   labelIndex: number;
-  runStatus: Run["status"] | "interrupted";
+  runStatus: Run["status"] | "interrupted" | "unknown";
   finishedAt?: string | undefined;
   duration?: string | undefined;
   snapshot?: AttemptPlanSnapshot | undefined;
@@ -21,7 +21,7 @@ export type HistoryAttemptRecord = {
 export type FloatingTaskProgress = {
   runId?: string | undefined;
   attemptId?: string | undefined;
-  runStatus: Run["status"] | "interrupted";
+  runStatus: Run["status"] | "interrupted" | "unknown";
   snapshot?: AttemptPlanSnapshot | undefined;
   pendingRequests?: readonly PendingRequest[] | undefined;
   waitingConfirmation?: boolean | undefined;
@@ -36,6 +36,7 @@ export type TaskProgressExecutionState =
   | "failed"
   | "cancelled"
   | "interrupted"
+  | "unknown"
   | "offline"
   | "stopping"
   | "held"
@@ -49,7 +50,7 @@ export type TaskProgressExecutionState =
 type TaskProgressPlacement = "current" | "history" | "none";
 
 export type TaskProgressInput = {
-  runStatus: Run["status"] | "interrupted";
+  runStatus: Run["status"] | "interrupted" | "unknown";
   attemptId?: string | undefined;
   snapshot?: AttemptPlanSnapshot | undefined;
   pendingRequests?: readonly PendingRequest[] | undefined;
@@ -88,10 +89,12 @@ const TERMINAL_STATUSES = new Set<TaskProgressInput["runStatus"]>([
   "failed",
   "cancelled",
   "interrupted",
+  "unknown",
 ]);
 
 function resolveExecutionState(input: TaskProgressInput, plan: LivePlan): TaskProgressExecutionState {
   // 1. Host-confirmed terminal state always wins.
+  if (input.runStatus === "unknown") return "unknown";
   if (input.runStatus === "succeeded") return "succeeded";
   if (input.runStatus === "failed") return "failed";
   if (input.runStatus === "cancelled") return "cancelled";
@@ -243,9 +246,8 @@ export function selectCurrentTaskPlanSnapshot({
  * Resolves the honest display status for a historical Attempt inside a Run.
  */
 export function deriveAttemptRunStatus(
-  run: Run,
   attempt: Attempt | undefined,
-): Run["status"] | "interrupted" {
+): Run["status"] | "interrupted" | "unknown" {
   if (attempt) {
     if (attempt.dispatch.kind === "possiblyDelivered" && attempt.dispatch.loss?.reason === "hostRestart") {
       return "interrupted";
@@ -258,9 +260,6 @@ export function deriveAttemptRunStatus(
     if (attempt.dispatch.kind === "notSent" || attempt.dispatch.kind === "rejected") {
       return "failed";
     }
-    if (attempt.dispatch.kind === "possiblyDelivered" && attempt.dispatch.loss) {
-      return "failed";
-    }
   }
-  return run.status;
+  return "unknown";
 }

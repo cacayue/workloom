@@ -9,7 +9,7 @@ import type { DiffFileStat, DiffPatchPayload } from "@/lib/diff-tree";
 import type { InspectorDiffTab } from "./types";
 import { DiffTabView } from "./diff-tab-view";
 
-function useDiffPatches(threadId: string, tab: Pick<InspectorDiffTab, "scope" | "runId">, files: readonly DiffFileStat[] | undefined, seq: number) {
+function useDiffPatches(threadId: string, tab: Pick<InspectorDiffTab, "scope" | "runId">, files: readonly DiffFileStat[] | undefined, seq: number, unavailableMessage: string) {
   const [record, setRecord] = useState<{ files: typeof files; patches: Record<string, DiffPatchPayload> }>({ files, patches: {} });
   if (record.files !== files) {
     const paths = new Set(files?.map(file => file.path));
@@ -35,7 +35,7 @@ function useDiffPatches(threadId: string, tab: Pick<InspectorDiffTab, "scope" | 
           if (!controller.signal.aborted) setRecord(old => ({ ...old, patches: { ...old.patches, [path]: value } }));
         };
         void api.threads.gitDiffPatch({ params: { threadId }, query: { scope: tab.scope, ...(tab.runId && { runId: tab.runId }), path } }, { signal: controller.signal })
-          .then(result => put({ ...result, status: "ready" }), (error: Error) => { put({ status: "error", errorMessage: error.message }); })
+          .then(result => put(result.path === path ? { ...result, status: "ready" } : { status: "error", errorMessage: unavailableMessage }), () => { put({ status: "error", errorMessage: unavailableMessage }); })
           .finally(() => { loading.delete(path); active--; pump(); });
       }
     };
@@ -45,7 +45,7 @@ function useDiffPatches(threadId: string, tab: Pick<InspectorDiffTab, "scope" | 
     };
     pump();
     return () => controller.abort();
-  }, [threadId, tab.scope, tab.runId, files, seq]);
+  }, [threadId, tab.scope, tab.runId, files, seq, unavailableMessage]);
   return { patches: record.patches, request: useCallback((path: string, retry?: boolean) => request.current(path, retry), []) };
 }
 
@@ -79,16 +79,19 @@ function ScopedDiffReview({ threadId, binding, tab, narrow, switchTurn }: Props)
     }
   }, [actions, tab.id, tab.runId, tab.scope, threadId]);
   const offline = result.error instanceof ApiClientError && result.error.errorInfo.code === "Client:NetworkError";
-  const summary = (!result.isError || offline) && result.data?.kind === "ready" ? result.data.summary : undefined;
+  const candidate = (!result.isError || offline) && result.data?.kind === "ready" ? result.data.summary : undefined;
+  const mismatch = !!candidate && (tab.scope === "turn"
+    ? !tab.runId || candidate.runId !== tab.runId : candidate.source === "checkpoint");
+  const summary = mismatch ? undefined : candidate;
   // A successful refresh can change patch text without changing any file counts.
-  const { patches, request } = useDiffPatches(threadId, tab, summary?.files, result.dataUpdatedAt);
-  return <>{result.isError && summary && <p role="alert" className="px-3 py-2 text-xs text-danger">{result.error.message}</p>}
+  const { patches, request } = useDiffPatches(threadId, tab, summary?.files, result.dataUpdatedAt, t("diffReadFailed"));
+  return <>{result.isError && summary && <p role="alert" className="px-3 py-2 text-xs text-danger">{t("diffReadFailed")}</p>}
     <DiffTabView scope={tab.scope} threadId={threadId} runId={tab.scope === "turn" ? tab.runId : undefined} switchTurn={switchTurn}
     allowTurn={!!tab.runId} viewMode={tab.viewMode} narrow={narrow}
     focusPath={tab.focusPath} revealRequestId={tab.revealRequestId} summary={summary} patches={patches}
-    summaryStatus={result.isError && !summary || result.data?.kind === "unavailable" ? "error" : result.isPending ? "loading" : result.data?.kind === "not_git" ? "not_git" : "ready"}
-    errorMessage={result.error?.message ?? (result.data?.kind === "unavailable" ? t("diffUnavailable") : undefined)}
+    summaryStatus={mismatch || result.isError && !summary || result.data?.kind === "unavailable" ? "error" : result.isPending ? "loading" : result.data?.kind === "not_git" ? "not_git" : "ready"}
+    errorMessage={result.isError || mismatch ? t("diffReadFailed") : result.data?.kind === "unavailable" ? t("diffUnavailable") : undefined}
     onRequestPatch={request} onRefresh={() => void result.refetch()} onOpenSourceFile={openSourceFile}
-    onCopyPath={p => void navigator.clipboard.writeText(p)} onChangeScope={s => actions.setDiffScope(threadId, tab.id, s)}
+    onCopyPath={p => navigator.clipboard.writeText(p)} onChangeScope={s => actions.setDiffScope(threadId, tab.id, s)}
     onChangeViewMode={m => actions.setDiffViewMode(threadId, tab.id, m)} /></>;
 }

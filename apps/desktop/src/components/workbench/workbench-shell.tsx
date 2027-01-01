@@ -22,8 +22,7 @@ import { panelLinks } from "./inspector-links";
 import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { useApprovalClearance } from "./use-approval-clearance";
-import { ArchiveFailureDialog } from "./archive-failure-dialog";
-import { DiagnosticError } from "./diagnostic-error";
+import { ThreadLifecycleFeedback } from "./thread-lifecycle-feedback";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
@@ -38,7 +37,6 @@ import { providersQueryOptions } from "@/features/providers/api/queries";
 import { providerCheckPending } from "@/lib/provider-check";
 import { providerSignal } from "@/features/providers/provider-format";
 import { StatusDot } from "../ui/badge";
-import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { PendingSettings, useSettingsReadingSelection } from "./pending-settings";
@@ -184,6 +182,7 @@ export function WorkbenchShell() {
   useEffect(prepareReadingFonts, []);
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<SidebarUndo | null>(null);
+  const finishOrder = useRef({ issued: 0, displayed: 0 });
   const tabs = useThreadTabs();
   const { activeId, open: openTab, replace: replaceTab, promoteTab } = tabs;
   const onPromoted = useCallback((draftId: string, thread: ThreadSummary) => {
@@ -383,11 +382,15 @@ export function WorkbenchShell() {
   }
 
   async function finishThread(id: string, action: "settle" | "archive") {
+    const order = ++finishOrder.current.issued;
     const updated = await index[action](id);
     if (updated) {
       useUiStore.getState().unpinThread(id);
       leaveConversation(`thread:${id}`, updated);
-      setNotice({ threadId: id, title: updated.title, action });
+      if (order > finishOrder.current.displayed) {
+        finishOrder.current.displayed = order;
+        setNotice({ threadId: id, title: updated.title, action });
+      }
     }
     return updated;
   }
@@ -399,8 +402,7 @@ export function WorkbenchShell() {
 
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running" || (row.activeDelegationCount ?? 0) > 0);
-  const archiveFailure = Object.values(index.lifecycleErrors).find(item => item.action === "archive" && index.byId.has(item.threadId));
-  const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
+  const [sidebarTarget, setSidebarTarget] = useState<HTMLDivElement | null>(null);
   return (
     <WorkspaceMaterial value><RevealJobs value={jobsRequest}>
     <div data-workspace-material="" onClickCapture={event => {
@@ -413,17 +415,8 @@ export function WorkbenchShell() {
       const link = targetEl?.closest<HTMLElement>("article [data-file-link], article [data-review], [data-insights], article [data-member-row], [data-reading-viewport] [data-file-link], [data-reading-viewport] [data-member-row]");
       if (link) source.current = link;
     }} className="workspace-ambient paper-scale group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      {archiveFailure && <ArchiveFailureDialog key={archiveFailure.threadId}
-        title={index.byId.get(archiveFailure.threadId)!.title} error={archiveFailure.error}
-        onJobs={() => {
-          index.clearLifecycleError(archiveFailure.threadId);
-          selectFromSidebar(`thread:${archiveFailure.threadId}`, true);
-        }}
-        onRefresh={() => {
-          index.clearLifecycleError(archiveFailure.threadId);
-          index.refreshList();
-        }}
-        onClose={() => index.clearLifecycleError(archiveFailure.threadId)} />}
+      <ThreadLifecycleFeedback index={index} active={activeThreadId} header={lifecycleTarget} sidebar={sidebarTarget}
+        jobs={id => selectFromSidebar(`thread:${id}`, true)} />
       <ComposerSkipLink blocked={drawerOpen || surfaceModal} />
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={openUsage} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
@@ -433,7 +426,8 @@ export function WorkbenchShell() {
           className="workspace-scrim motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
         />
       )}
-      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} cancelHistoryFocus={cancelHistoryFocus} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
+      <ThreadSidebar outcomeSlot={setSidebarTarget} showProjectError={!hostOffline && (drawerOpen || !activeId || !admission.ready)}
+        modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={travel} cancelHistoryFocus={cancelHistoryFocus} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         onProjectAdded={addedId => {
           const parsed = latestTabs.current.activeId ? parseTabId(latestTabs.current.activeId) : null;
           if (bindUnboundDraft(parsed?.kind === "draft" ? parsed.value : undefined, addedId, defaultCrew(settings, addedId))) {
@@ -457,7 +451,6 @@ export function WorkbenchShell() {
             <div inert={surfaceModal}><WorkbenchTopBar threadTitle={!!activeThreadId} threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={index.projectLabel(projectId)}
               title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftLabel(drafts[activeParsed.value]) : t("untitled")) : activeBinding?.title ?? null}
               sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} toggleSurface={toggleSurface} onFocusTarget={onFocusTarget} /></div>
-            {!drawerOpen && activeLifecycleError && activeLifecycleError.action !== "archive" && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></Banner></div>}
             <div className="relative flex min-h-0 flex-1">
               <main ref={mainRef} inert={surfaceModal && inspectorHeight === undefined} aria-label={t("workspace")} className="relative min-w-0 flex-1 inert:isolate">
                 {(admission.pending || admission.error) && <div className="mx-auto max-w-[760px] p-4">
@@ -491,8 +484,7 @@ export function WorkbenchShell() {
                       }
                       return deleted;
                     },
-                    onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
-                    renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
+                    onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); } }} /></RememberModel.Provider></ThreadSettings.Provider></RunReviewOutlet.Provider>}
               </main>
               <ThreadInspectorSurface runReviewTarget={setRunReviewTarget} binding={binding} resolveThread={id => index.byId.get(id)} threadsLoaded={!index.loading} Handle={ResizeHandle} renderMarkdown={(text, basePath, source) => <MessageMarkdown text={text} basePath={basePath} threadId={source} files={[]} />} renderStaticHtml={source => <Suspense fallback={<DelayedFeedback><output className="block p-4 text-xs text-secondary">{t("loading")}</output></DelayedFeedback>}><StaticHtmlPreview source={source} className="block h-full w-full border-0 bg-white" /></Suspense>} modal={surfaceModal && !memberOpen} overlayHeight={inspectorHeight} memberModal={surfaceModal && memberOpen} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
             </div>

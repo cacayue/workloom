@@ -6,7 +6,7 @@ import { isDetailUnavailable } from "./thread-failure";
 import { Button } from "@/components/ui/button";
 import { ConversationReadFeedback } from "./conversation-read-feedback";
 import { useRightPanelStore } from "@/stores/right-panel-store";
-import { HISTORY_PAGE, readTurnProcess, threads } from "./api";
+import { ThreadAccessRecheckError, HISTORY_PAGE, readTurnProcess, threads } from "./api";
 import { ConversationInsightPanel, type InsightView } from "./conversation-insight-panel";
 import { LocateOriginal } from "./run-inspection-context";
 import { projectRunReview, reviewToolsByRef, type ReviewExecution } from "./run-review-model";
@@ -36,6 +36,10 @@ function useReviewHistory(threadId: string, offset: number | undefined) {
     queryFn: offset !== undefined ? ({ signal }) => threads.snapshot(threadId, signal, true, { offset, limit: HISTORY_PAGE }) : skipToken,
     retry: false,
   });
+}
+
+function readableWindow(read: ReturnType<typeof useReviewHistory>) {
+  return isDetailUnavailable(read.error) || read.error instanceof ThreadAccessRecheckError ? undefined : read.data;
 }
 
 function HistoryFeedback({ read, onLatest }: { read: ReturnType<typeof useReviewHistory>; onLatest?: (() => void) | undefined }) {
@@ -76,8 +80,8 @@ function ConnectedInsightPanel({ threadId, projectId, tail, snapshot, live, disc
   const runOffset = index >= 0 ? index - index % HISTORY_PAGE : undefined;
   const overviewRead = useReviewHistory(threadId, overviewOffset);
   const runRead = useReviewHistory(threadId, runOffset);
-  const overviewSnapshot = overviewOffset === undefined ? tail : overviewRead.isError ? undefined : overviewRead.data;
-  const runSnapshot = inTail ? tail : inTranscript ? snapshot : runRead.isError ? undefined : runRead.data;
+  const overviewSnapshot = overviewOffset === undefined ? tail : readableWindow(overviewRead);
+  const runSnapshot = inTail ? tail : inTranscript ? snapshot : readableWindow(runRead);
   const progress = useMemo(() => tail && projectRunReview(tail, currentLive), [tail, currentLive]);
   const overview = useMemo(() => overviewSnapshot === tail ? progress
     : overviewSnapshot && projectRunReview(overviewSnapshot, currentLive), [overviewSnapshot, tail, progress, currentLive]);
@@ -91,11 +95,12 @@ function ConnectedInsightPanel({ threadId, projectId, tail, snapshot, live, disc
     queryFn: deferred ? ({ signal }) => readTurnProcess(threadId, deferred.run.id, deferred.offset, signal) : skipToken,
     staleTime: Infinity, retry: false,
   });
-  const execution = raw && (deferred && process.data ? fillDeferredTools(raw, process.data) : raw);
+  const execution = raw && (deferred && process.data && !isDetailUnavailable(process.error) && !(process.error instanceof ThreadAccessRecheckError) ? fillDeferredTools(raw, process.data) : raw);
   const tailStart = tail?.runsOffset ?? 0;
   const pageStart = overview?.offset ?? overviewOffset ?? tailStart;
   const overviewPaging = overview && (pageStart > 0 || overviewOffset !== undefined) ? <div className="flex flex-wrap gap-2">
     {pageStart > 0 && <Button size="xs" variant="outline" onClick={() => setOverviewOffset(Math.max(0, pageStart - HISTORY_PAGE))}>{t("earlierTurns")}</Button>}
+    {overviewRead.isError && <HistoryFeedback read={overviewRead} />}
     {overviewOffset !== undefined && <Button size="xs" variant="outline" onClick={() => {
       const next = pageStart + HISTORY_PAGE;
       setOverviewOffset(next >= tailStart ? undefined : next);
@@ -112,7 +117,7 @@ function ConnectedInsightPanel({ threadId, projectId, tail, snapshot, live, disc
     revision={JSON.stringify([execution?.run.status, execution?.attempts.length, execution?.pending.map(item => item.id), disconnected])}
     overviewFallback={<HistoryFeedback read={overviewRead} onLatest={overviewOffset !== undefined ? () => setOverviewOffset(undefined) : undefined} />}
     overviewPaging={overviewPaging}
-    runFallback={(!tail || (runOffset !== undefined && (runRead.isError || runRead.isPending))) && <HistoryFeedback read={runRead} />}
+    runFallback={(!tail || (!inTail && !inTranscript && runOffset !== undefined && (runRead.isError || runRead.isPending))) && <HistoryFeedback read={runRead} />}
     toolRead={deferred && { loading: process.isFetching, failed: process.isError, retry: () => void process.refetch() }}
     onReturn={() => onReturn(originRun)} onRequest={onRequest} onLocateCall={onLocateCall}
     onMember={locateOriginal ? (member, button, runId) => {

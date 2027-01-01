@@ -26,10 +26,13 @@ interface MinimalBranchControl {
   readonly locked?: boolean | undefined;
   readonly loading?: boolean | undefined;
   readonly rootUnavailable?: boolean | undefined;
+  readonly retryOverview?: (() => void) | undefined;
+  readonly retrySlots?: (() => void) | undefined;
   readonly error?: string | undefined;
   readonly onSetIsolate: (isolated: boolean, baseBranch?: string) => void;
   readonly onSelectBranch: (branchName: string) => void;
   readonly onCreateBranch?: ((branchName: string) => void) | undefined;
+  readonly onCheckWorktree?: () => Promise<boolean>;
   readonly onRetry?: (() => void) | undefined;
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
@@ -155,6 +158,8 @@ export function ContextRow(props: ComposerContextStripProps & { baseline?: Runti
             branches={branchControl.branches}
             loading={branchControl.loading}
             rootUnavailable={branchControl.rootUnavailable}
+            retryOverview={branchControl.retryOverview}
+            retrySlots={branchControl.retrySlots}
             error={branchControl.error}
             onSelectSlot={onSlot}
             onSetIsolate={branchControl.onSetIsolate}

@@ -10,6 +10,8 @@ import { and, asc, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } f
 import { alias } from "drizzle-orm/sqlite-core";
 import { isRuntimeModeAbove, deriveThreadTitle, type DelegationDeliverable, type DelegationResultDispositionRecord, type DelegationResultMeta, type ExecutionAdoptionRecord, type InterruptDelegationResult, type MemberDirectoryQuery, type RecordDelegationDispositionBody, type RequestedPolicy, type Run, type RuntimeMode } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
+import { claimRecovery, settleRecovery } from "./recovery-receipts.ts";
+import { recoveryKeyId } from "../../shared/recovery-command.ts";
 import {
   buildRunAdoptionAndReceipt,
   isAttemptRowConfirmed,
@@ -1136,30 +1138,27 @@ export function createDelegationStore(db: SqliteDb) {
       });
     },
 
-    findInterruptReceipt(delegationId: string, requestKey: string): InterruptDelegationResult | null {
-      return withReadTx(db.$client, () => {
-        const row = db.select({ payloadJson: delegationAuditEvents.payloadJson })
-          .from(delegationAuditEvents)
-          .where(and(
-            eq(delegationAuditEvents.delegationId, delegationId),
+    claimInterrupt(scope: string, requestKey: string, childThreadId: string, payload: string, allowNew: boolean) {
+      return withWriteTx(db, tx => claimRecovery<InterruptDelegationResult>(
+        tx, scope, requestKey, childThreadId, payload, allowNew, () => {
+          // Legacy audit did not bind the caller and full request before invoking the executor.
+          const prior = tx.select({ id: delegationAuditEvents.id }).from(delegationAuditEvents).where(and(
             eq(delegationAuditEvents.eventKind, "run_interrupt"),
             sql`json_extract(${delegationAuditEvents.payloadJson}, '$.requestKey') = ${requestKey}`,
-          ))
-          .orderBy(desc(delegationAuditEvents.createdAt), desc(delegationAuditEvents.id))
-          .get();
-        if (!row) return null;
-        try {
-          const parsed = JSON.parse(row.payloadJson) as { receipt?: InterruptDelegationResult };
-          return parsed.receipt ?? null;
-        } catch {
-          return null;
-        }
-      });
+            sql`json_extract(${delegationAuditEvents.payloadJson}, '$.receiptScope') IS NULL`,
+          )).get();
+          if (prior) return { kind: "unavailable" };
+        }));
     },
 
-    recordInterruptReceipt(result: InterruptDelegationResult, at: string, reason?: string) {
+    recordInterruptReceipt(result: InterruptDelegationResult, at: string, reason?: string, scope?: string) {
       withWriteTx(db, tx => {
         if (!tx.select({ id: delegations.id }).from(delegations).where(eq(delegations.id, result.delegationId)).get()) return;
+        if (scope && result.requestKey) {
+          const commandId = recoveryKeyId(result.requestKey);
+          if (commandId === null) throw new Error("Invalid interrupt receipt key");
+          settleRecovery(tx, scope, commandId, result);
+        }
         tx.insert(delegationAuditEvents).values({
           id: randomUUID(),
           delegationId: result.delegationId,
@@ -1168,6 +1167,7 @@ export function createDelegationStore(db: SqliteDb) {
           attemptId: null,
           payloadJson: JSON.stringify({
             ...(result.requestKey && { requestKey: result.requestKey }),
+            ...(scope && { receiptScope: scope }),
             ...(reason && { reason }),
             receipt: result,
           }),

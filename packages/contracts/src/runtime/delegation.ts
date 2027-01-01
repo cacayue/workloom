@@ -4,8 +4,10 @@ import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./targ
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
+import { recoveryCommandKeySchema } from "./recovery-command.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
+const interruptRequestKeySchema = z.union([z.string().min(1), recoveryCommandKeySchema]);
 
 export const DELEGATION_ACTIVE_STATUSES = [
   "queued",
@@ -196,12 +198,14 @@ export const DELEGATION_INTERRUPT_OUTCOMES = [
   "run_mismatch",
   "rejected",
   "unknown",
+  "replay_unavailable",
 ] as const;
 export type DelegationInterruptOutcome = (typeof DELEGATION_INTERRUPT_OUTCOMES)[number];
 
 export const interruptDelegationBodySchema = z.object({
   expectedRunId: z.string().min(1),
-  requestKey: z.string().min(1).exactOptional(),
+  expectedChildThreadId: z.string().min(1).exactOptional(),
+  requestKey: interruptRequestKeySchema.exactOptional(),
   reason: z.string().exactOptional(),
 });
 export type InterruptDelegationBody = DeepReadonly<z.infer<typeof interruptDelegationBodySchema>>;
@@ -217,8 +221,9 @@ export const interruptDelegationResultSchema = z.object({
   actualRunId: z.string().min(1).nullable(),
   outcome: z.enum(DELEGATION_INTERRUPT_OUTCOMES),
   canFollowUp: z.boolean(),
+  runEnded: z.boolean().exactOptional(),
   writerExitConfirmed: z.boolean(),
-  requestKey: z.string().min(1).exactOptional(),
+  requestKey: interruptRequestKeySchema.exactOptional(),
   message: z.string().exactOptional(),
 });
 export type InterruptDelegationResult = DeepReadonly<z.infer<typeof interruptDelegationResultSchema>>;

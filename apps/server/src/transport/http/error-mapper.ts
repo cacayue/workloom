@@ -1,16 +1,20 @@
 import { ORPCError } from "@orpc/server";
 import { ExecutionPresetError } from "../../runtime/execution-presets.ts";
 import { isRunExecutorBaseCode, RunExecutorError, RuntimeError } from "../../shared/runtime-errors.ts";
-import { RUNTIME_ERROR_CODES, errorEnvelopeSchema, type ErrorEnvelope } from "@workloom/contracts";
+import { RUNTIME_ERROR_CODES, providerExecutionReasonSchema, rpcFailureSchema, errorEnvelopeSchema, type ErrorEnvelope } from "@workloom/contracts";
 
 export function errorEnvelope(error: ORPCError<string, unknown>): ErrorEnvelope {
   const parsed = errorEnvelopeSchema.safeParse(error.data);
   if (error.status === 503 && error.code === "SERVICE_UNAVAILABLE" && parsed.data?.error.code === "Provider:Unavailable")
     return { error: { code: "Provider:Unavailable", message: "Provider 检测超时，请重试。" } };
   if (error.status === 500 && error.code === "INTERNAL_SERVER_ERROR" && parsed.data?.error.code === "Runtime:ExecutionFailed") {
-    const reason = parsed.data.error.params?.reasonCode;
+    const { reasonCode, reason } = parsed.data.error.params ?? {};
+    const rpc = reasonCode === "Runtime:DispatchFailed" ? rpcFailureSchema.safeParse(parsed.data.error.params).data : undefined;
+    const safeReason = providerExecutionReasonSchema.safeParse(reason).data;
     return { error: { code: "Runtime:ExecutionFailed", message: "运行失败",
-      ...(typeof reason === "string" && isRunExecutorBaseCode(reason) && { params: { reasonCode: reason } }) } };
+      ...(typeof reasonCode === "string" && isRunExecutorBaseCode(reasonCode) && {
+        params: { reasonCode, ...rpc, ...(safeReason && { reason: safeReason }) },
+      }) } };
   }
   if (error.status >= 500) return { error: { code: "Server:InternalError", message: "请求失败" } };
   if (parsed.success) return parsed.data;
@@ -20,10 +24,10 @@ export function errorEnvelope(error: ORPCError<string, unknown>): ErrorEnvelope 
 export function mapHttpError(error: unknown) {
   if (error instanceof ORPCError) return error;
   if (error instanceof RunExecutorError) {
-    const { baseCode, code, detailCode, message, cause } = error;
-    console.error("[http:run-executor-error]", { baseCode, code, detailCode, message, cause });
+    const { baseCode } = error;
+    const rpc = baseCode === "Runtime:DispatchFailed" ? rpcFailureSchema.safeParse(error.params).data : undefined;
     return new ORPCError("INTERNAL_SERVER_ERROR", {
-      cause: error, data: { error: { code: "Runtime:ExecutionFailed", message: "运行失败", params: { reasonCode: baseCode } } },
+      cause: error, data: { error: { code: "Runtime:ExecutionFailed", message: "运行失败", params: { reasonCode: baseCode, ...rpc, ...(error.params?.reason !== undefined && { reason: error.params.reason }) } } },
     });
   }
   if (error instanceof ExecutionPresetError) {

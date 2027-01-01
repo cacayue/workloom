@@ -8,6 +8,7 @@ import {
   seedExecutionOutcomeWatermarks,
   type ExecutionOutcomeWatermarks,
 } from "./execution-outcomes";
+import { forgetInterrupt } from "./interrupt-command";
 import { forgetResume } from "./resume-command";
 
 export interface View {
@@ -205,15 +206,23 @@ export function onViewCleared(id: string, stop: () => void) {
     if (!listeners.size) readers.delete(id);
   };
 }
-export function clearView(id: string | undefined, client: QueryClient) {
+// Reset read caches for retry without dropping in-flight or unresolved recovery/interrupt commands.
+export function clearViewCache(id: string | undefined, client: QueryClient) {
   if (!id) return;
   outcomeEpochs.set(id, (outcomeEpochs.get(id) ?? 0) + 1);
-  forgetResume(id);
   for (const stop of readers.get(id) ?? []) stop();
   const filters = { queryKey: key(id), exact: true };
   void threadViews.resetQueries(filters);
   threadViews.removeQueries(filters);
   client.removeQueries({ predicate: q => q.queryKey.includes(id) });
+}
+
+// Revocation or deletion: clear restricted/replayable command state while preserving minimal dedupe guards.
+export function clearView(id: string | undefined, client: QueryClient) {
+  if (!id) return;
+  forgetResume(id);
+  forgetInterrupt(id);
+  clearViewCache(id, client);
 }
 
 export function seedThreadView(thread: ThreadSummary) {

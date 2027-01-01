@@ -39,9 +39,12 @@ function OriginalConversation({ source }: { source: MessageSource }) {
   const { t } = useTranslation("workbench");
   const query = useMessageSources([source], "");
   if (query.isPending) return <output>{t("loading")}</output>;
-  if (!query.data?.results.length) return <p role="alert">{t("consultEmpty")}</p>;
+  const partial = <p role="alert">{t("lookupPartial")} <Button size="xs" disabled={query.isFetching}
+    onClick={() => void query.refetch()}>{t("inspectRetry")}</Button></p>;
+  if (!query.data || ((query.isError || query.data.incomplete) && !query.data.results.length)) return partial;
+  if (!query.data.results.length) return <p role="alert">{t("consultEmpty")}</p>;
   return <>
-    {query.data.incomplete && <p role="alert">{t("lookupPartial")}</p>}
+    {(query.isError || query.data.incomplete) && partial}
     {query.data.results.map(round => <SourceText key={round.key} source={round} term="" />)}
   </>;
 }

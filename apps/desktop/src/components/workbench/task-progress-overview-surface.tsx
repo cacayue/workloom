@@ -122,8 +122,9 @@ export function TaskProgressOverviewSurface({
   const hasOverviewContent = hasCurrentPlan || memberRows.length > 0 || jobs.length > 0;
   const persistent = wide && overviewOpen && hasOverviewContent;
   const popupOpen = !wide && overviewOpen && hasOverviewContent;
+  const unknown = projection.state === "unknown";
   const isTerminal =
-    runStatus === "succeeded" || runStatus === "failed" || runStatus === "cancelled" || runStatus === "interrupted";
+    unknown || runStatus === "succeeded" || runStatus === "failed" || runStatus === "cancelled" || runStatus === "interrupted";
 
   function locateRequest() {
     if (!wide) onOverviewOpenChange(false, "programmatic");
@@ -282,7 +283,7 @@ export function TaskProgressOverviewSurface({
                     <div className="flex items-center gap-2 text-[12px] text-muted">
                       <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
                       <span>{t("processStepsCount", { count: processToolsCount })}</span>
-                      {!isTerminal && !projection.hasPlan && (
+                      {!isTerminal && projection.state !== "unknown" && !projection.hasPlan && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="inline-flex items-center gap-1.5 text-secondary">
@@ -302,8 +303,8 @@ export function TaskProgressOverviewSurface({
                           review={
                             <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
                               <span className="inline-flex items-center gap-1.5">
-                                <StatusDot tone={runStatus === "succeeded" ? "sage" : runStatus === "failed" ? "danger" : runStatus === "interrupted" ? "amber" : "muted"} />
-                                {runStatus === "succeeded" ? t("completed") : runStatus === "failed" ? t("runFailed") : runStatus === "interrupted" ? t("interrupted") : t("cancelled")}
+                                <StatusDot tone={unknown ? "amber" : runStatus === "succeeded" ? "sage" : runStatus === "failed" ? "danger" : runStatus === "interrupted" ? "amber" : "muted"} />
+                                {unknown ? t("taskPlanEndedShortUnknown") : runStatus === "succeeded" ? t("completed") : runStatus === "failed" ? t("runFailed") : runStatus === "interrupted" ? t("interrupted") : t("cancelled")}
                               </span>
                               {runDuration && <span className="tabular-nums">· {runDuration}</span>}
                               {historyAttempts.length > 0 && (

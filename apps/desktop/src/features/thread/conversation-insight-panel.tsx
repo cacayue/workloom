@@ -93,6 +93,7 @@ export function ConversationInsightPanel({ owner, providers, reader, read, readR
     </div>
     {view.scope === "run" && <div className="min-h-0 flex-1 overflow-auto px-4 pb-4" data-run-scroll="">
       {execution && round && authorized ? <>
+        {runFallback}
         {round.executions.length > 1 && <fieldset aria-label={t("reviewExecutions")} className="mb-3 flex flex-wrap gap-1.5">
           {round.executions.map((item, index) => <Button key={item.run.id} size="xs" variant="outline" aria-pressed={item === execution}
             className="aria-pressed:bg-active" onClick={() => select(item.run.id)}>{t("reviewExecution", { order: index + 1 })}</Button>)}
