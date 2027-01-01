@@ -1,3 +1,4 @@
+import { MessageDialog } from "@/components/ui/action-dialogs";
 import { useExitPart } from "./configuration-exit";
 import { useTranslation } from "react-i18next";
 import type { ModelSelection, PresetSkillRef, ServerProvider } from "@workloom/contracts";
@@ -12,6 +13,14 @@ import { composerChips } from "@/features/thread/composer-ergonomics";
 import { ConversationMessages } from "@/features/thread/conversation-stream";
 import type { DisplayMessage } from "@/features/thread/message-markdown";
 import type { ComposerCrewMentionCandidate, ComposerPresetMentionCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
+
+export class ConfigurationIssue extends Error {
+  readonly key: "assistModel" | "assistStale" | "assistFailed";
+  constructor(key: ConfigurationIssue["key"]) {
+    super(key);
+    this.key = key;
+  }
+}
 
 type Fields = { name: string; description: string; prompt?: string; skills?: readonly PresetSkillRef[]; selectedIds?: readonly string[] };
 type Reference = { kind: "preset" | "crew" | "skill"; id: string; token: string; skillPath?: string };
@@ -100,6 +109,8 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
   for (const turn of history) append(turn.request, turn.answer);
   if (pending) append(pending.message, pending.text, true);
   useExitPart("assistant", { dirty: Boolean(input || pending || history.length || queue.length || retry), pending: Boolean(pending) });
+  const [proposal, propose] = useState<{ scope: typeof requestScope; before: Fields; patch: Patch; removeIds: Reply["removeIds"] }>();
+  const [interrupted, inspect] = useState(false);
   const [failure, fail] = useState("");
   const box = useRef<ComposerFocusHandle>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -144,7 +155,7 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
       for (const chip of composerChips(messageDoc)) {
         const { kind, value, label } = chip;
         if ((kind !== "preset" && kind !== "crew" && kind !== "skill") ||
-            typeof value !== "string" || typeof label !== "string") throw new Error(t("assistStale"));
+            typeof value !== "string" || typeof label !== "string") throw new ConfigurationIssue("assistStale");
         references.push({ kind, id: value, ...(chip.skillPath && { skillPath: chip.skillPath }), token: (kind === "skill" ? "$" : "@") + label });
       }
       const result = await ask(message, draft, controller.signal, references, text => {
@@ -154,19 +165,17 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
       retain(undefined);
       const { patch, changed, kept } = reconcile(labels, latest.current, draft, result.patch ?? {});
       if (changed.length) {
-        const before = Object.fromEntries(Object.keys(patch).map(key => [key, draft[key as keyof Fields]]));
-        remember({ before, after: { ...draft, ...patch } });
-        write(patch);
-      } else remember(undefined);
-      if (result.removeIds?.length && draft.selectedIds && !kept.includes(labels.selectedIds)) {
-        confirmRemoval({ ids: result.removeIds, expected: patch.selectedIds ?? draft.selectedIds });
+        propose({ scope: requestScope, before: draft, patch, removeIds: result.removeIds });
+      } else if (result.removeIds?.length && draft.selectedIds && !kept.includes(labels.selectedIds)) {
+        confirmRemoval({ ids: result.removeIds, expected: draft.selectedIds });
       }
       choose(result.choices ?? []);
-      const answer = feedback(changed, kept) + (result.note ?? "");
+      const answer = (changed.length ? t("assistProposal", { fields: changed.join(", ") }) : "") + feedback([], kept) + (result.note ?? "");
       record({ request: message, answer: answer || t("assistSame") });
     } catch (error) {
       if (!controller.signal.aborted) {
-        fail(error instanceof Error ? error.message : t("assistFailed"));
+        if (error instanceof ConfigurationIssue) fail(t(error.key));
+        else inspect(true);
         pause(true);
       }
     } finally {
@@ -182,8 +191,8 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
     void send(head.prompt, head.chipDoc);
   });
   useEffect(() => {
-    if (!pending && !paused && !editing && !suspended && !choices.length && !removal && queue[0]) dispatch(queue[0]);
-  }, [pending, paused, editing, suspended, choices, removal, queue]);
+    if (!proposal && !pending && !paused && !editing && !suspended && !choices.length && !removal && queue[0]) dispatch(queue[0]);
+  }, [proposal, pending, paused, editing, suspended, choices, removal, queue]);
 
   function submit({ prompt, chipDoc }: Message) {
     if (!prompt.trim()) return;
@@ -194,7 +203,7 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
     }
     edit("");
     setDoc(undefined);
-    if (pending || (queue.length && !choices.length && !removal)) {
+    if (pending || proposal || (queue.length && !choices.length && !removal)) {
       const item: Queued = { id: crypto.randomUUID(), sourceKind: "user", prompt, chipDoc };
       setQueue(items => [...items, item]);
     } else void send(prompt, chipDoc);
@@ -213,7 +222,7 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
       setQueue(next);
     }} /> : null;
   useEffect(() => {
-    if (suspended || modelOpen) return;
+    if (suspended || modelOpen || interrupted) return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.isComposing || event.keyCode === 229 || (embedded && !open)) return;
@@ -228,8 +237,10 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
     }
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
-  }, [open, exit, embedded, suspended, modelOpen]);
+  }, [open, exit, embedded, suspended, modelOpen, interrupted]);
   return <div data-configuration={embedded || undefined} className={embedded ? "flex min-h-0 flex-1 flex-col text-sm" : "grid h-dvh place-items-center bg-subtle p-2 text-sm text-primary"}>
+    <MessageDialog open={interrupted} title={t("assistTitle")} description={[t("assistInterrupted"), retry?.prompt].join("\n")}
+      closeLabel={t("outcomeClose")} onClose={() => inspect(false)} />
     <section className={embedded ? "flex min-h-0 flex-1 flex-col" : "flex h-full max-h-[760px] w-full min-w-0 max-w-[1100px] flex-col overflow-hidden rounded-xl border border-hairline bg-surface"}>
       <header className="flex flex-wrap items-center justify-between gap-1 border-b border-hairline px-3 py-3 sm:px-5">
         {embedded ? <Button size="sm" variant="ghost" onClick={exit}>← {title}</Button> : <h1 className="font-semibold">{title}</h1>}
@@ -249,13 +260,35 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
             <ConversationMessages messages={messages} startedAt={pending?.start} />
             {pending ? <><Button size="sm" variant="outline" onClick={() => {
               active.current?.abort();
+              fail(t("assistStopped"));
               active.current = null;
               pause(true);
               wait(undefined);
             }}>{t("assistStop")}</Button></> : <>
               {failure && <p role="alert">{failure} {t("assistKept")}</p>}
-              {retry && <Button size="sm" variant="outline" onClick={() => void send(retry.prompt, retry.chipDoc)}>{t("assistRetry")} · {retry.prompt.slice(0, 42)}</Button>}
-              {choices.map(choice => <Button key={choice} size="sm" variant="outline" onClick={() => void send(choice)}>{choice}</Button>)}
+              {retry && <Button size="sm" variant="outline" onClick={() => {
+                if (failure) void send(retry.prompt, retry.chipDoc);
+                else inspect(true);
+              }}>{t(failure ? "assistRetry" : "assistReview")} · {retry.prompt.slice(0, 42)}</Button>}
+              {proposal && <>
+                <p className="whitespace-pre-wrap">{Object.entries(proposal.patch).map(([key, value]) =>
+                  labels[key as keyof Fields] + ": " + (Array.isArray(value) ? value.map(item => typeof item === "string" ? presets.find(p => p.id === item)?.name ?? item : item.name).join(", ") : value)).join("\n")}</p>
+                <Button size="sm" variant="ink" disabled={proposal.scope !== requestScope} onClick={() => {
+                  const { patch, changed, kept } = reconcile(labels, draft, proposal.before, proposal.patch);
+                  propose(undefined);
+                  if (changed.length) {
+                    const before = Object.fromEntries(Object.keys(patch).map(key => [key, draft[key as keyof Fields]]));
+                    remember({ before, after: { ...draft, ...patch } });
+                    write(patch);
+                  }
+                  if (proposal.removeIds?.length && draft.selectedIds && !kept.includes(labels.selectedIds)) {
+                    confirmRemoval({ ids: proposal.removeIds, expected: patch.selectedIds ?? draft.selectedIds });
+                  }
+                  record({ request: "", answer: feedback(changed, kept) || t("assistSame") });
+                }}>{t("assistApply")}</Button>
+                <Button size="sm" onClick={() => propose(undefined)}>{t("assistSkip")}</Button>
+              </>}
+              {!proposal && choices.map(choice => <Button key={choice} size="sm" variant="outline" onClick={() => void send(choice)}>{choice}</Button>)}
               {removal && <Button size="sm" variant="danger" onClick={() => {
                 confirmRemoval(undefined);
                 if (JSON.stringify(removal.expected) !== JSON.stringify(draft.selectedIds)) {
@@ -267,7 +300,7 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
                 write({ selectedIds });
                 record({ request: "", answer: t("assistRemoved") });
               }}>{t("assistRemove")} {removal.ids.map(id => presets.find(p => p.id === id)?.name ?? id).join("、")}</Button>}
-              {undo && <Button size="sm" variant="outline" onClick={() => {
+              {!proposal && undo && <Button size="sm" variant="outline" onClick={() => {
                 const { patch, changed, kept } = reconcile(labels, draft, undo.after, undo.before);
                 confirmRemoval(undefined);
                 write(patch);
@@ -290,9 +323,9 @@ export function ConfigurationAssistant({ source, providers = [], selection, susp
               onSubmit: ({ prompt, chipDoc }) => submit({ prompt, chipDoc }),
             }} picker={{
               providers, selection: model ?? selection, open: modelOpen, setOpen: showModel,
-              onChange: selectModel, disabled: Boolean(pending || queue.length), loading: false,
+              onChange: selectModel, disabled: Boolean(proposal || pending || queue.length), loading: false,
               capabilities: { preference: "queue", restore: option => option },
-            }} primary={{ mode: !value.trim() ? "blocked" : editing ? "edit_save" : pending || (queue.length && !choices.length && !removal) ? "queue" : "send" }}
+            }} primary={{ mode: !value.trim() ? "blocked" : editing ? "edit_save" : pending || proposal || (queue.length && !choices.length && !removal) ? "queue" : "send" }}
               inputFeedback={<>
                 <Button size="sm" variant="ghost" aria-label={t("assistReference")} onClick={() => box.current?.insertTrigger?.("@")}>@</Button>
                 <Button size="sm" variant="ghost" onClick={() => box.current?.insertTrigger?.("$")}>$ Skill</Button>

@@ -1,4 +1,7 @@
-import { useId, useRef, useState } from "react";
+import { MemberOutcome } from "./member-outcome";
+import { MessageDialog } from "@/components/ui/action-dialogs";
+import { isAccessDenied } from "@/api/member-access";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, FileEdit, History, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
@@ -8,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { ApiClientError } from "@/api/orpc-client";
+import { isSendRejected } from "./thread-failure";
 import { useThreadView } from "./thread-store";
 
 function ExecutionStatus({ threadId, inputId }: { threadId: string; inputId: string }) {
@@ -65,17 +69,7 @@ function proposalMarkdown(markdown: string, muted: boolean) {
  * Structured proposal card backed strictly by WorkingBoardStore `kind === "proposal"` records.
  * Plain Markdown is never upgraded into this card, and confirming never triggers execution.
  */
-export function ProposalCard({
-  threadId,
-  block,
-  history,
-  responses = [],
-  offline = false,
-  readOnly = false,
-  onRespond,
-  onConflictRefresh,
-  footer,
-}: {
+interface ProposalCardProps {
   readonly threadId: string;
   readonly block: BoardBlock;
   readonly history?: readonly BoardBlock[] | undefined;
@@ -85,34 +79,92 @@ export function ProposalCard({
   readonly onRespond?: RespondProposalFn | undefined;
   readonly onConflictRefresh?: (() => void) | undefined;
   readonly footer?: React.ReactNode;
-}) {
+}
+
+export function ProposalCard(props: ProposalCardProps) {
+  const latest = props.history?.at(-1) ?? props.block;
+  const identity = JSON.stringify([props.threadId, props.block.blockId, latest.revision]);
+  return <ProposalVersion key={identity} {...props} />;
+}
+
+const changes = new EventTarget();
+
+function subscribe(listener: () => void) {
+  changes.addEventListener("change", listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    changes.removeEventListener("change", listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+function readGuard(key: string) {
+  try { return localStorage.getItem(key); }
+  catch { return undefined; }
+}
+
+function releaseGuard(key: string, value: string) {
+  if (readGuard(key) !== value) return;
+  try { localStorage.removeItem(key); }
+  catch { return; }
+  changes.dispatchEvent(new Event("change"));
+}
+
+function receiptIdentity(record: ProposalResponseBody) {
+  return JSON.stringify([record.action, record.requestKey]);
+}
+
+function pendingLabel(identity: string) {
+  try {
+    const [action] = JSON.parse(identity);
+    if (action === "execution_requested") return "proposalExecutionPending";
+    if (action === "revision_requested") return "proposalRevisionPending";
+    if (action === "confirmed") return "proposalConfirmationPending";
+  } catch {
+    // Keep an unreadable guard read-only.
+  }
+  return "proposalPendingLabel";
+}
+
+function ProposalVersion({
+  threadId,
+  block,
+  history,
+  responses = [],
+  offline = false,
+  readOnly = false,
+  onRespond,
+  onConflictRefresh,
+  footer,
+}: ProposalCardProps) {
   const { t, i18n } = useTranslation("workbench");
   const feedbackId = useId();
   const versions = history && history.length > 0 ? history : [block];
   const latest = versions.at(-1)!;
   const [selectedRevision, setSelectedRevision] = useState<number>(latest.revision);
-  const [prevLatestRevision, setPrevLatestRevision] = useState<number>(latest.revision);
   const [editingRevision, setEditingRevision] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState<"confirm" | "execute" | "revise" | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
+  const [attempted, setAttempted] = useState<string>();
+  const [failure, setFailure] = useState<{ message: string; refresh: boolean } | null>(null);
   const [localConfirmed, setLocalConfirmed] = useState<ProposalResponseRecord | null>(null);
   const [localRevisions, setLocalRevisions] = useState<readonly ProposalResponseRecord[]>([]);
-  const pendingKeyRef = useRef<{ signature: string; key: string } | null>(null);
-
-  if (latest.revision !== prevLatestRevision) {
-    setPrevLatestRevision(latest.revision);
-    setSelectedRevision(latest.revision);
-    setEditingRevision(false);
-    setErrorMsg(null);
-  }
-
   const validSelected = versions.some(v => v.revision === selectedRevision)
     ? selectedRevision
     : latest.revision;
   const viewed = versions.find(v => v.revision === validSelected) ?? latest;
   const isLatest = viewed.revision === latest.revision && !latest.superseded;
   const hasNewerVersion = versions.some(v => v.revision > viewed.revision);
+
+  const guardKey = "workloom:proposal:v1:" + JSON.stringify([threadId, block.blockId, viewed.revision]);
+  const guard = useSyncExternalStore(subscribe, () => readGuard(guardKey), () => null);
+  const matched = guard != null && responses.some(item => item.blockId === block.blockId &&
+    item.revision === viewed.revision && receiptIdentity(item) === guard);
+  useEffect(() => {
+    if (guard && matched) releaseGuard(guardKey, guard);
+  }, [guardKey, guard, matched]);
+  const checking = guard != null && !matched;
 
   const byRequestKey = new Map<string, ProposalResponseRecord>();
   for (const item of responses) {
@@ -137,10 +189,10 @@ export function ProposalCard({
     item => item.revision === viewed.revision && item.action === "revision_requested",
   );
 
-  const isReadOnly = !isLatest || viewed.superseded || Boolean(confirmedForViewed) || readOnly || !onRespond;
+  const isReadOnly = checking || !isLatest || viewed.superseded || Boolean(confirmedForViewed) || readOnly || !onRespond;
   const action = viewed.nextAction;
   const revising = revisionsForViewed.some(item => item.delivery?.status === "queued");
-  const pending = isLatest && !revising && !readOnly && !offline && Boolean(onRespond);
+  const pending = !checking && isLatest && !revising && !readOnly && !offline && Boolean(onRespond);
   const canRespond = pending && !execution && submitting === null;
   const canAct = canRespond && !confirmedForViewed;
   const canExecute = canRespond && Boolean(action) && !editingRevision;
@@ -149,86 +201,74 @@ export function ProposalCard({
     if (error instanceof ApiClientError) {
       switch (error.errorInfo.code) {
         case "Board:already_confirmed":
-          return { message: t("proposalConflictConfirmed"), refresh: true, clearKey: true };
+          return { message: t("proposalConflictConfirmed"), refresh: true };
         case "Board:revision_conflict":
-          return { message: t("proposalConflictSuperseded"), refresh: true, clearKey: true };
+          return { message: t("proposalConflictSuperseded"), refresh: true };
         case "Board:request_key_conflict":
-          return { message: t("proposalActionConflict"), refresh: true, clearKey: true };
+          return { message: t("proposalActionConflict"), refresh: true };
         case "Runtime:PendingRequestBlocksAction":
-          return { message: t(executing ? "proposalExecutionBlocked" : "proposalRevisionPendingRequest"), refresh: false, clearKey: false };
+          return { message: t(executing ? "proposalExecutionBlocked" : "proposalRevisionPendingRequest"), refresh: false };
         case "Runtime:PolicyNotAllowed":
-          return { message: t(executing ? "proposalExecutionPolicy" : "proposalRevisionPolicyBlocked"), refresh: false, clearKey: false };
+          return { message: t(executing ? "proposalExecutionPolicy" : "proposalRevisionPolicyBlocked"), refresh: false };
         default:
           if (error.status === 409) {
-            return { message: t("proposalActionConflict"), refresh: true, clearKey: true };
+            return { message: t("proposalActionConflict"), refresh: true };
           }
-          return { message: error.errorInfo.message || t("proposalResponseFailed"), refresh: false, clearKey: false };
+          return { message: t("proposalResponseFailed"), refresh: false };
       }
     }
-    return { message: t("proposalResponseFailed"), refresh: false, clearKey: false };
+    return { message: t("proposalResponseFailed"), refresh: false };
   }
 
-  function requestKeyFor(signature: string) {
-    if (pendingKeyRef.current?.signature === signature) return pendingKeyRef.current.key;
-    const key = crypto.randomUUID();
-    pendingKeyRef.current = { signature, key };
-    return key;
-  }
-
-  async function handleConfirm(execute = false) {
-    if (!onRespond || !(execute ? canExecute : canAct)) return;
-    const signature = `${execute ? "execute" : "confirm"}:${block.blockId}:${latest.revision}`;
-    const requestKey = requestKeyFor(signature);
-    setSubmitting(execute ? "execute" : "confirm");
-    setErrorMsg(null);
+  async function submit(kind: "confirm" | "execute" | "revise") {
+    if (!onRespond || !(kind === "execute" ? canExecute : canAct)) return;
+    if (kind === "revise" && !feedback.trim()) return;
+    const body: ProposalResponseBody = {
+      requestKey: crypto.randomUUID(),
+      revision: latest.revision,
+      action: kind === "execute" ? "execution_requested" : kind === "confirm" ? "confirmed" : "revision_requested",
+      ...(kind === "execute" && action && { nextAction: action }),
+      ...(kind === "revise" && { note: feedback.trim() }),
+    };
+    const identity = receiptIdentity(body);
+    const existing = readGuard(guardKey);
+    if (existing === undefined) return setFailure({ message: t("inputNotSent"), refresh: false });
+    if (existing !== null) return;
+    try { localStorage.setItem(guardKey, identity); }
+    catch { return setFailure({ message: t("inputNotSent"), refresh: false }); }
+    setAttempted(identity);
+    setSubmitting(kind);
+    setFailure(null);
+    changes.dispatchEvent(new Event("change"));
     try {
-      const record = await onRespond(block.blockId, {
-        requestKey,
-        revision: latest.revision,
-        ...(execute && action && { nextAction: action }),
-        action: execute ? "execution_requested" : "confirmed",
-      });
-      pendingKeyRef.current = null;
-      setLocalConfirmed(record);
+      const record = await onRespond(block.blockId, body);
+      if (record.blockId !== block.blockId || record.revision !== latest.revision ||
+          receiptIdentity(record) !== identity) return;
+      if (kind === "revise") {
+        setLocalRevisions(prev => [...prev, record]);
+        setFeedback("");
+      } else {
+        setLocalConfirmed(record);
+      }
       setEditingRevision(false);
+      releaseGuard(guardKey, identity);
     } catch (error) {
-      const info = describeError(error, execute);
-      if (info.clearKey) pendingKeyRef.current = null;
-      setErrorMsg(info.message);
-      if (info.refresh) onConflictRefresh?.();
+      if (error instanceof ApiClientError && (error.errorInfo.code === "Board:caller_not_authorized" ||
+          (isAccessDenied(error) && error.errorInfo.code !== "Runtime:PolicyNotAllowed"))) {
+        if (isSendRejected(error)) releaseGuard(guardKey, identity);
+        setDenied(true);
+        onConflictRefresh?.();
+        return;
+      }
+      if (!isSendRejected(error) || readGuard(guardKey) !== identity) return;
+      releaseGuard(guardKey, identity);
+      setFailure(describeError(error, kind === "execute"));
     } finally {
       setSubmitting(null);
     }
   }
 
-  async function handleSubmitRevision() {
-    const note = feedback.trim();
-    if (!onRespond || !canAct || !note) return;
-    const signature = `revise:${block.blockId}:${latest.revision}:${note}`;
-    const requestKey = requestKeyFor(signature);
-    setSubmitting("revise");
-    setErrorMsg(null);
-    try {
-      const record = await onRespond(block.blockId, {
-        requestKey,
-        revision: latest.revision,
-        action: "revision_requested",
-        note,
-      });
-      pendingKeyRef.current = null;
-      setLocalRevisions(prev => [...prev, record]);
-      setFeedback("");
-      setEditingRevision(false);
-    } catch (error) {
-      const info = describeError(error);
-      if (info.clearKey) pendingKeyRef.current = null;
-      setErrorMsg(info.message);
-      if (info.refresh) onConflictRefresh?.();
-    } finally {
-      setSubmitting(null);
-    }
-  }
-
+  if (denied) return <p role="alert">{t("proposalUnavailable")}</p>;
   return (
     <section
       aria-label={block.title}
@@ -240,10 +280,14 @@ export function ProposalCard({
         pending && !confirmedForViewed ? "border-blue/40" : "border-hairline",
       )}
     >
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-subtle/70 px-3.5 py-2">
+      <header className="@container/thread-header flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-subtle/70 px-3.5 py-2">
         <span data-i18n-preserve className="min-w-0 truncate text-sm font-medium text-primary">
           {viewed.title}
         </span>
+        {checking && !submitting && !readOnly && onRespond && <MemberOutcome key={guard}
+          label={t(pendingLabel(guard))} initialOpen={attempted === guard}
+          description={t("proposalCheckReceipt", { title: viewed.title, version: viewed.revision })}
+          disabled={offline || !onConflictRefresh} check={() => onConflictRefresh?.()} />}
         {versions.length === 1 && <Badge tone="neutral">v{viewed.revision}</Badge>}
         {confirmedForViewed ? (
           <output
@@ -281,7 +325,8 @@ export function ProposalCard({
                   data-proposal-tab={`v${entry.revision}`}
                   onClick={() => {
                     setEditingRevision(false);
-                    setErrorMsg(null);
+                    setFailure(null);
+                    setAttempted(undefined);
                     setSelectedRevision(entry.revision);
                   }}
                   className={cn(
@@ -350,7 +395,7 @@ export function ProposalCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">{action.scope}</p>
             {isLatest && !readOnly && onRespond && (
-              <Button type="button" size="xs" variant="primary" className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!canExecute} onClick={() => void handleConfirm(true)}>
+              <Button type="button" size="xs" variant="primary" className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!canExecute} onClick={() => void submit("execute")}>
                 {submitting === "execute" ? t("proposalConfirming") : action.label}
               </Button>
             )}
@@ -374,7 +419,7 @@ export function ProposalCard({
                       variant="outline"
                       disabled={!canAct}
                       onClick={() => {
-                        setErrorMsg(null);
+                        setFailure(null);
                         setEditingRevision(prev => !prev);
                       }}
                     >
@@ -386,12 +431,12 @@ export function ProposalCard({
                       size="xs"
                       variant={action ? "outline" : "primary"}
                       disabled={!canAct || editingRevision}
-                      onClick={() => void handleConfirm()}
+                      onClick={() => void submit("confirm")}
                     >
                       {t(submitting === "confirm" ? "proposalConfirming" : action ? "proposalConfirmButton" : "proposalApprove")}
                     </Button>
                     {action && (
-                      <Button type="button" size="xs" variant="primary" className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!canExecute} onClick={() => void handleConfirm(true)}>
+                      <Button type="button" size="xs" variant="primary" className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={!canExecute} onClick={() => void submit("execute")}>
                         {submitting === "execute" ? t("proposalConfirming") : t("proposalApproveAndAct", { action: action.label })}
                       </Button>
                     )}
@@ -427,7 +472,7 @@ export function ProposalCard({
                         size="xs"
                         variant="primary"
                         disabled={!canAct || !feedback.trim()}
-                        onClick={() => void handleSubmitRevision()}
+                        onClick={() => void submit("revise")}
                       >
                         {t(submitting === "revise" ? "proposalSubmittingRevision" : "proposalSubmitRevision")}
                       </Button>
@@ -438,7 +483,11 @@ export function ProposalCard({
             )}
           </div>
         )}
-        {isLatest && errorMsg && <p role="alert" className="text-xs text-danger">{errorMsg}</p>}
+        {isLatest && !checking && !readOnly && failure && <MessageDialog open title={t("proposalRejectedTitle")}
+          description={failure.message} onClose={() => {
+            setFailure(null);
+            if (failure.refresh) onConflictRefresh?.();
+          }} closeLabel={t("outcomeClose")} />}
         {footer}
       </div>
     </section>

@@ -10,6 +10,7 @@ function subscribe<T>(channel: string, listener: (value: T) => void) {
 if (process.isMainFrame && location.origin === "workloom://app" && location.pathname === "/") {
   const bridge: DesktopBridge = {
     measurements: process.argv.includes("--a2-measurements"),
+    flushDrafts: () => ipcRenderer.send("desktop:flush-drafts"),
     chooseDirectory: () => ipcRenderer.invoke("desktop:choose-directory"),
     revealFile: (id, path) => ipcRenderer.invoke("desktop:reveal", id, path),
     openExternal: url => ipcRenderer.invoke("desktop:open-external", url),

@@ -29,6 +29,7 @@ export type DesktopCommand = MenuCommand | { threadId: string };
 
 export type DesktopBridge = {
   measurements: boolean;
+  flushDrafts: () => void;
   chooseDirectory: () => Promise<string | null>;
   revealFile: (threadId: string, path: string) => Promise<void>;
   openExternal: (url: string) => Promise<void>;

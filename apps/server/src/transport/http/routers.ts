@@ -81,19 +81,26 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       reload: settings.reload.handler(() => service.reload(resolver)),
       overwriteDefaults: settings.overwriteDefaults.handler(() => service.overwriteDefaults(resolver)),
     },
-    health: implement(healthContract).handler(() => ({ status: "ok" })),
+    health: implement(healthContract).handler(() => ({ status: "ok", recoveryCommandEpoch: host.recoveryCommandEpoch })),
     filesystem: {
       browseDirectories: filesystem.browseDirectories.handler(({ input: { query }, context }) =>
         runtimeResponse(() => browseDirectories(query.path, context.signal))),
     },
     providers: {
       workspace: providers.workspace.handler(({ input: { body } }) => runtimeResponse(async () => {
-        const { instanceId, cwd } = body;
+        const { instanceId, cwd, execution, includeSkills } = body;
+        if (execution && execution.selection.instanceId !== instanceId)
+          throw new ORPCError("BAD_REQUEST", { message: "Execution selection does not match the requested instance." });
         const invalid = await host.checkComposerTarget(body);
         const { instance, snapshot } = await registry.composer(instanceId);
-        const skills = instance.workspaceSkills ? await instance.workspaceSkills(cwd) : snapshot.skills;
-        return { instanceId, cwd, ...invalid, checkedAt: new Date().toISOString(), skills,
+        const base = { instanceId, cwd, ...invalid, checkedAt: new Date().toISOString(),
           slashCommands: instance.executeCommand ? snapshot.slashCommands : [] };
+        const readSkills = async () => instance.workspaceSkills ? await instance.workspaceSkills(cwd) : snapshot.skills;
+        if (!execution) return { ...base, skills: await readSkills() };
+        if (includeSkills === false) return { ...base, executionChecked: true as const, skills: [], skillCatalogStatus: "not_requested" as const };
+        const skills = await readSkills().catch(() => null);
+        return { ...base, executionChecked: true as const, skills: skills ?? [],
+          skillCatalogStatus: skills === null ? "unavailable" as const : "available" as const };
       })),
       command: providers.command.handler(({ input: { body }, context }) => runtimeResponse(async () => {
         const { instance, snapshot } = await registry.composer(body.instanceId);
@@ -195,15 +202,20 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       reference: threads.reference.handler(({ input: { params, query }, context }) =>
         runtimeResponse(() => host.readReference(params.threadId, query.sourceId, query.inputId, context.signal, query.preview === "true"))),
       snapshot: threads.snapshot.handler(({ input: { params, query }, context }) => runtimeResponse(async () => {
-        const snapshot = await host.threadRead.snapshot(params.threadId, booleanQuery(query.includeHistory), context.signal, query.runsLimit ? { limit: integerQuery(query.runsLimit, 100), details: booleanQuery(query.details), ...(query.runsOffset !== undefined && { offset: integerQuery(query.runsOffset, 0) }) } : undefined);
+        const page = query.runsLimit ? {
+          limit: integerQuery(query.runsLimit, 100), details: booleanQuery(query.details),
+          ...(query.runsOffset !== undefined && { offset: integerQuery(query.runsOffset, 0) }),
+        } : undefined;
+        const snapshot = await host.threadRead.snapshot(params.threadId, booleanQuery(query.includeHistory), context.signal, page, query.followUpCommandId);
         if (!snapshot) throw new RuntimeError("Thread:NotFound");
         const view: ThreadSnapshotWithHistory = query.citationVersion === String(CITATION_VERSION)
           ? { ...snapshot, citationVersion: CITATION_VERSION } : legacyCitationSnapshot(snapshot);
+        const fenced = { ...view, lifecycleFence: true as const, renameFence: true as const };
         if (!booleanQuery(query.includeInputs, true)) {
-          const { inputs: _inputs, ...metadata } = view;
+          const { inputs: _inputs, ...metadata } = fenced;
           return metadata;
         }
-        return view;
+        return fenced;
       })),
       previewGitRefVerification: threads.previewGitRefVerification.handler(({ input: { params } }) =>
         runtimeResponse(() => host.previewGitRefVerification(params))),
@@ -226,19 +238,19 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         })),
       setBinding: threads.setBinding.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.setBinding(params.threadId, body))),
-      rename: threads.rename.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.rename(params.threadId, body.title))),
+      rename: threads.rename.handler(({ input: { params, body, query } }) =>
+        runtimeResponse(() => host.rename(params.threadId, body.title, query?.expectedThroughSeq === undefined ? undefined : Number(query.expectedThroughSeq)))),
       send: threads.send.handler(({ input: { params, query, body }, context }) => {
         context.validated?.();
         return runtimeResponse(() => host.sendMessage({ ...params, ...body, ...query, scope: LOCAL_COMMAND_SCOPE }, context.signal));
       }),
-      deleteThread: threads.deleteThread.handler(({ input: { params } }) => runtimeResponse(() => host.deleteThread(params.threadId))),
-      archive: threads.archive.handler(({ input: { params } }) => runtimeResponse(() => host.archive(params.threadId))),
-      restore: threads.restore.handler(({ input: { params } }) => runtimeResponse(() => host.restore(params.threadId))),
-      settle: threads.settle.handler(({ input: { params } }) =>
-        runtimeResponse(() => host.settle(params.threadId))),
-      unsettle: threads.unsettle.handler(({ input: { params } }) =>
-        runtimeResponse(() => host.unsettle(params.threadId))),
+      deleteThread: threads.deleteThread.handler(({ input: { params, query } }) => runtimeResponse(() => host.deleteThread(params.threadId, query?.expectedThroughSeq === undefined ? undefined : Number(query.expectedThroughSeq)))),
+      archive: threads.archive.handler(({ input: { params, query } }) => runtimeResponse(() => host.archive(params.threadId, query?.expectedThroughSeq === undefined ? undefined : Number(query.expectedThroughSeq)))),
+      restore: threads.restore.handler(({ input: { params, query } }) => runtimeResponse(() => host.restore(params.threadId, query?.expectedThroughSeq === undefined ? undefined : Number(query.expectedThroughSeq)))),
+      settle: threads.settle.handler(({ input: { params, query } }) =>
+        runtimeResponse(() => host.settle(params.threadId, query?.expectedThroughSeq === undefined ? undefined : Number(query.expectedThroughSeq)))),
+      unsettle: threads.unsettle.handler(({ input: { params, query } }) =>
+        runtimeResponse(() => host.unsettle(params.threadId, query?.expectedThroughSeq === undefined ? undefined : Number(query.expectedThroughSeq)))),
       resumeThread: threads.resumeThread.handler(({ input: { params, body } }) => runtimeResponse(() => host.resumeThread(params.threadId, body.commandId, body.expectedTarget))),
       queueAction: threads.queueAction.handler(({ input: { params, body }, context }) =>
         runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body, context.signal))),

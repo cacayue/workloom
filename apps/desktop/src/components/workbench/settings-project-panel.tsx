@@ -298,6 +298,9 @@ export function SelectedProjectPanel({
               {asset.slotsReadFailure ? "" : asset.slots.filter((slot) => usableSlot(slot, asset.project)).length}
             </span>
           </summary>
+          {asset.checkCleanup && <Button size="sm" variant="outline" onClick={asset.checkCleanup}>
+            {t("workbench:operationPending")} · {t("workbench:outcomeCheck")}
+          </Button>}
           <ProjectWorktreesSection
             project={asset.project}
             slots={asset.slots}

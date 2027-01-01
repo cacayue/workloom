@@ -1,3 +1,4 @@
+import { useUiStore } from "@/stores/ui-store";
 import { instanceLabel } from "@/lib/provider-label";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import {ModelPreferences, type SavedPreferences} from "./settings-model-picker";
@@ -155,7 +156,7 @@ export function SettingsFocus({
   const activeTabRef = useRef<HTMLButtonElement | null>(null);
   const normalizedQuery = filterQuery.trim().toLowerCase();
 
-  const [selectedProvider, selectProvider] = useState("");
+  const [selectedProvider, selectProvider] = useState(() => useUiStore.getState().settingsTarget?.providerId ?? "");
   const [selection, setSelection] = useState({ target: "" });
   const [projectScope, setProjectScope] = useState(initialProjectScope ?? (!!projectRead || projects.length > 0));
   const content = useRef<HTMLDivElement>(null);
@@ -334,7 +335,6 @@ export function SettingsFocus({
                 title={t("diagnosticCorruptTitle")}
                 description={t("diagnosticCorruptDesc")}
                 filePath={diagnostic.filePath}
-                errorDetail={diagnostic.errorDetail}
                 reloadLabel={t("diagnosticReload")}
                 resetLabel={t("diagnosticResetOverwrite")}
                 confirmResetLabel={t("diagnosticConfirmReset")}

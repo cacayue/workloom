@@ -178,6 +178,22 @@ function buildPreviewDocumentCsp(token: string, desktop: boolean): string {
   ].join("; ");
 }
 
+// Only frame navigations need a human-readable document. API and asset reads keep their JSON errors.
+export function sendPreviewFrameError(req: IncomingMessage, res: ServerResponse, status: number) {
+  if (req.headers["sec-fetch-dest"] !== "iframe" || !req.url?.startsWith("/api/workspace-preview/")) return false;
+  const zh = req.headers["accept-language"]?.toLowerCase().startsWith("zh");
+  const title = zh ? "无法加载预览" : "Preview unavailable";
+  const detail = zh ? "请关闭后重新打开，或检查文件是否仍可访问。"
+    : "Close and reopen the preview, or check that the file is still accessible.";
+  res.writeHead(status, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, no-store",
+  }).end(`<!doctype html><html lang="${zh ? "zh-Hans" : "en"}"><title>${title}</title><body><h2>${title}</h2><p>${detail}</p></body></html>`);
+  return true;
+}
+
 export async function serveWorkspacePreview(
   req: IncomingMessage,
   res: ServerResponse,
@@ -189,6 +205,7 @@ export async function serveWorkspacePreview(
   const match = req.method === "GET" && /^\/api\/workspace-preview\/([A-Za-z0-9_-]{32,})\/(.+)$/.exec(pathname);
   if (!match) return false;
   const send = (status: number, body: WorkspaceFileErrorResponse) => {
+    if (sendPreviewFrameError(req, res, status)) return true;
     res.writeHead(status, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" }).end(JSON.stringify(body));
     return true;
   };

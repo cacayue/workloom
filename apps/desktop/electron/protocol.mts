@@ -1,4 +1,4 @@
-import { net, protocol } from "electron";
+import { app, net, protocol } from "electron";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +27,11 @@ async function forward(request: Request, url: URL, current: () => Connection | u
   for (const name of ["accept", "content-type", "x-workloom-local", "x-attachment-name", "x-attachment-kind", "x-attachment-source"]) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
+  }
+  // Chromium omits Fetch Metadata on custom schemes; frame navigations request HTML.
+  if (previewAsset && request.headers.get("accept")?.startsWith("text/html")) {
+    headers.set("sec-fetch-dest", "iframe");
+    headers.set("accept-language", app.getLocale());
   }
   if (previewAsset && from === "null") headers.set("origin", "null");
   const init: RequestInit & { duplex: "half" } = {

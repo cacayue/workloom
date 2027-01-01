@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 
-export type SessionChoice = { id: string; title: string; source: string; time: string; imported: boolean };
+export type SessionChoice = { id: string; title: string; source: string; time: string; imported: boolean; status?: string | undefined };
 
 export function ProjectSessionImport({ project, sessions, controls, feedback, busy, onClose, onImport }: {
   controls?: React.ReactNode; feedback?: React.ReactNode; busy?: boolean;
@@ -34,6 +34,7 @@ export function ProjectSessionImport({ project, sessions, controls, feedback, bu
           onChange={event => setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} />
         <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{row.title}
           <span className="block text-xs text-secondary">{row.source} · {row.time}</span></span>
+        {!row.imported && row.status && <span className="text-xs text-amber">{row.status}</span>}
         {row.imported && <span className="text-xs">{t("importDone")}</span>}
       </label>)}
       {!feedback && !visible.length && <p className="py-8 text-center text-sm text-secondary">{t(sessions.length ? "importNoMatch" : "importEmpty")}</p>}

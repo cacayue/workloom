@@ -50,7 +50,7 @@ export function useWorkspaceFile(threadId: string, binding: ThreadBinding | unde
       const body: unknown = await response.json().catch(() => null);
       if (response.ok) {
         const file = workspaceFileReadResponseSchema.safeParse(body);
-        return file.success ? { status: "ready", ...file.data } : loadFailed;
+        return file.success && file.data.snapshotRunId === runId ? { status: "ready", ...file.data } : loadFailed;
       }
       const error = workspaceFileErrorResponseSchema.safeParse(body);
       return error.success ? { status: "error", errorCode: error.data.code, errorMessage: error.data.message } : loadFailed;

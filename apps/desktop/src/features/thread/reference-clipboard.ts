@@ -1,3 +1,4 @@
+import { notifyFailure } from "@/lib/feedback-toast";
 import { getTextBetween, getTextSerializersFromSchema, type JSONContent } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Slice, type Schema } from "@tiptap/pm/model";
@@ -148,6 +149,7 @@ export function handleInternalComposerCopy(view: EditorView, event: ClipboardEve
   } else {
     clearInternalComposerCopy();
   }
+  if (!plainWritten) notifyFailure("copyUnavailable");
   // Keep the selection intact on cut unless both plain text and token were safely written.
   if (isCut && plainWritten && customWritten) {
     view.dispatch(closeHistory(view.state.tr.deleteSelection()).scrollIntoView().setMeta("uiEvent", "cut"));
@@ -197,9 +199,13 @@ export async function copyThreadReference({ id: threadId, title, projectId }: Pi
     if (!event.clipboardData) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    event.clipboardData.setData("text/plain", text);
-    event.clipboardData.setData(THREAD_CONTEXT_MIME, JSON.stringify({ version: 1, records: [record] }));
-    written = event.clipboardData.types.includes(THREAD_CONTEXT_MIME);
+    try {
+      event.clipboardData.setData("text/plain", text);
+      written = event.clipboardData.types.includes("text/plain");
+      event.clipboardData.setData(THREAD_CONTEXT_MIME, JSON.stringify({ version: 1, records: [record] }));
+    } catch {
+      // Plain Markdown is sufficient when the embedded browser rejects custom types.
+    }
   }
   document.addEventListener("copy", copy, { capture: true, once: true });
   try {

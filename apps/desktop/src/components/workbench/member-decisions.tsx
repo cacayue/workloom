@@ -1,4 +1,6 @@
 import type { FloatingTaskProgress } from "@/features/thread/task-progress/derive-task-progress";
+import { createPortal } from "react-dom";
+import { MemberOutcome } from "@/features/thread/member-outcome";
 import { ThreadBackgroundJobs } from "./thread-background-jobs";
 import { taskSourceLabel } from "@/features/thread/member-projection";
 import { sameDelegationBinding } from "@/lib/delegation-binding";
@@ -21,7 +23,6 @@ import {
   type ThreadSnapshotWithHistory,
 } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
-import { WifiOff } from "lucide-react";
 import { ApiClientError } from "@/api/orpc-client";
 import { Button } from "@/components/ui/button";
 import { DecisionReceiptHistory } from "@/features/thread/decision-receipt-history";
@@ -99,6 +100,7 @@ export function MemberDecisions(props: WorkspaceProps) {
 function Workspace(props: WorkspaceProps) {
   const { t } = useTranslation("workbench");
   const reviewOutlet = useContext(ReviewOutlet);
+  const [opening, setOpening] = useState<string>();
   const [receipts, update] = useState(() => new Map<string, Receipt>());
   const [answers, save] = useState(() => new Map<string, AnswerDrafts>());
   const retryFrom = useRef<HTMLElement | null>(null);
@@ -198,7 +200,9 @@ function Workspace(props: WorkspaceProps) {
     let decision: RuntimeRequestDecisionRecord | undefined;
     try {
       const result = await respond(entry.thread, entry.request.id, body);
-      decision = result.decision;
+      decision = result.decision?.attemptId === entry.request.attemptId &&
+        result.decision?.requestId === entry.request.id && result.decision.kind === entry.request.kind
+        ? result.decision : undefined;
       if (result.status !== "resolved") outcome = "unknown";
       else if (decision) outcome = decision.outcome;
       else outcome = "unknown";
@@ -210,6 +214,7 @@ function Workspace(props: WorkspaceProps) {
     } finally {
       locks.current.delete(key);
     }
+    if (outcome === "unknown") setOpening(key);
     update(previous => {
       if (!previous.has(key)) return previous;
       const next = new Map(previous);
@@ -229,7 +234,7 @@ function Workspace(props: WorkspaceProps) {
       if (snapshot.thread.id === entry.thread) {
         // Authoritative durable Host decision ALWAYS takes precedence over pending disappearance.
         const savedDecision = entry.request.attemptId
-          ? snapshot.requestDecisions?.find(item => item.attemptId === entry.request.attemptId && item.requestId === entry.request.id)
+          ? snapshot.requestDecisions?.find(item => item.attemptId === entry.request.attemptId && item.requestId === entry.request.id && item.kind === entry.request.kind)
           : undefined;
         if (savedDecision) {
           outcome = savedDecision.outcome;
@@ -285,7 +290,7 @@ function Workspace(props: WorkspaceProps) {
       });
     }
     const totalPending = activeRows.size;
-    const showDock = totalPending > 0 || reviewItems.length > 0 || isOffline;
+    const showDock = totalPending > 0 || reviewItems.length > 0;
     if (!showDock) return null;
 
     const sortedActive = [...activeRows].sort(([, a], [, b]) => Number(pending.includes(b)) - Number(pending.includes(a)) || Number(!a.task) - Number(!b.task));
@@ -297,19 +302,15 @@ function Workspace(props: WorkspaceProps) {
         data-pending-approval-dock={sortedActive.some(([key, entry]) => versions.has(key) && entry.request.kind === "approval") ? "" : undefined}
         className={requestDockHeight + " relative z-10 mx-auto mb-2 w-full max-w-[792px] space-y-2 overflow-y-auto border-t border-hairline bg-surface px-2 pt-2 text-sm"}
       >
-        {isOffline && (
-          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber/35 bg-amber-soft/35 px-3 py-1.5 text-xs text-amber">
-            <WifiOff className="size-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1">{t("decisionOffline")}</span>
-            <Button type="button" size="xs" variant="secondary" onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>
-              {t("decisionRetry")}
-            </Button>
-          </div>
-        )}
-        {totalPending > 1 && (
-          <p data-decision-header="" className="px-1 text-xs font-medium text-secondary">
+        {(totalPending > 1 || (isOffline && totalPending > 0)) && (
+          <div data-decision-header="" className="flex items-center justify-between gap-2 px-1 text-xs font-medium text-secondary">
             {t("decisionPendingTotal", { count: totalPending })}
-          </p>
+            {isOffline && (
+              <Button type="button" size="xs" variant="secondary" onClick={event => { retryFrom.current = event.currentTarget.closest("section"); retry(); }}>
+                {t("decisionRetry")}
+              </Button>
+            )}
+          </div>
         )}
         {sortedActive.map(([key, entry]) => {
           const { request, task } = entry;
@@ -318,7 +319,8 @@ function Workspace(props: WorkspaceProps) {
           const outcome = receipts.get(key)?.outcome;
           const gone = !versions.has(key);
           const replacement = gone && live.some(item => item.thread === entry.thread && item.request.id === request.id);
-          const canRecheck = outcome === "unknown" || outcome === "unverified" || outcome === "pending";
+          const reviewing = outcome === "unknown" || outcome === "unverified" || outcome === "checking";
+          const canRecheck = outcome === "pending" || (!shell.headerActionSlot && reviewing && outcome !== "checking");
           const message = outcome ? t(outcomeKey[outcome])
             : gone ? t(replacement ? "decisionReplaced" : "decisionGone")
               : !writable(entry) && !isOffline ? t("decisionReadOnly") : undefined;
@@ -334,7 +336,7 @@ function Workspace(props: WorkspaceProps) {
                 onDraft={value => save(previous => new Map(previous).set(key, value))}
                 onRespond={body => submit(entry, body)}
               />
-              {(message || canRecheck) && (
+              {(!reviewing || !shell.headerActionSlot) && (message || canRecheck) && (
                 <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-secondary">
                   {message && <output className={outcome === "unknown" || outcome === "unverified" ? "text-amber" : undefined}>{message}</output>}
                   {canRecheck && (
@@ -530,6 +532,19 @@ function Workspace(props: WorkspaceProps) {
     },
     renderParent: (lead, inspect, identities) => renderParent(lead, inspect, requests, identities),
   };
-  if (background) return <ThreadBackgroundJobs {...workbench} {...background} threadId={parentId} board={workingBoard} taskProgress={taskProgress} />;
-  return workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />;
+  const slot = shell.headerActionSlot;
+  const checks = [...receipts].filter(([, { entry, outcome }]) =>
+    permitted(entry) && !reviews.has(identity(entry)) && !durableFor(entry) &&
+    (outcome === "unknown" || outcome === "checking" || outcome === "unverified"));
+  return <>
+    {slot && checks.map(([key, { entry, outcome }]) => {
+      const source = entry.task ? name(entry.task) : t("decisionSourceMain");
+      return createPortal(<MemberOutcome initialOpen={opening === key}
+        label={t("pendingDecision", { source, id: entry.request.id })}
+        description={t(outcome === "unverified" ? "decisionInconclusive" : "decisionUnknown")}
+        disabled={isOffline || outcome === "checking"} check={() => check(entry)} />, slot, key);
+    })}
+    {background ? <ThreadBackgroundJobs {...workbench} {...background} threadId={parentId} board={workingBoard} taskProgress={taskProgress} />
+      : workingBoard ? <WorkingBoardWorkbench {...workbench} board={workingBoard} /> : <DelegationWorkbench {...workbench} />}
+  </>;
 }

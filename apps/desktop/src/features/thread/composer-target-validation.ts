@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { useQuery } from "@tanstack/react-query";
-import { RUNTIME_ERROR_CODES, type ModelSelection } from "@workloom/contracts";
+import { RUNTIME_ERROR_CODES, type ModelSelection, type RuntimeMode } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ApiClientError } from "@/api/orpc-client";
 import { formatApiFailure } from "./thread-failure";
@@ -10,6 +10,7 @@ import { composerChips } from "./composer-ergonomics";
 import { skillChipKey, type ReferenceValidationStatus } from "./reference-scope";
 
 interface Target {
+  runtimeMode: RuntimeMode;
   selection: ModelSelection | undefined;
   cwd: string | undefined;
   workspaceInvalid?: boolean;
@@ -20,17 +21,18 @@ interface Target {
 }
 
 export function useWorkspaceTarget(
-  { selection, cwd, checkout, isolated }: Pick<Target, "selection" | "cwd" | "checkout" | "isolated">,
+  { selection, cwd, checkout, isolated, runtimeMode }: Pick<Target, "selection" | "cwd" | "checkout" | "isolated"> & { runtimeMode?: RuntimeMode },
   files: string[] = [], references: string[] = [],
 ) {
   const target = { instanceId: selection?.instanceId ?? "", cwd: cwd ?? "" };
-  const key = [target, selection?.model, checkout, isolated];
+  const execution = selection && runtimeMode ? { selection, policy: { runtimeMode } } : undefined;
+  const key = [target, selection?.model, checkout, isolated, execution];
   const uniqueFiles = Array.from(new Set(files));
   const uniqueReferences = Array.from(new Set(references));
   const query = useQuery({
     queryKey: ["composer-target", ...key, uniqueFiles, uniqueReferences],
     enabled: !!selection && cwd !== undefined,
-    queryFn: ({ signal }) => composerApi.workspace({ ...target, files: uniqueFiles, references: uniqueReferences }, signal),
+    queryFn: ({ signal }) => composerApi.workspace({ ...target, ...(execution && { execution }), files: uniqueFiles, references: uniqueReferences }, signal),
     staleTime: 0, retry: false, refetchOnWindowFocus: true,
   });
   // Keep the validated snapshot for the current key during background refetches (e.g. window focus) so sending never flickers.
@@ -42,7 +44,7 @@ export function useWorkspaceTarget(
   return { target, key, query, snapshot, skills };
 }
 
-export function useComposerTarget({ selection, cwd, workspaceInvalid = false, checkout, isolated, threadId, doc }: Target) {
+export function useComposerTarget({ runtimeMode, selection, cwd, workspaceInvalid = false, checkout, isolated, threadId, doc }: Target) {
   const { t } = useTranslation("workbench");
   const { t: errors } = useTranslation("errors");
   const chips = composerChips(doc);
@@ -51,22 +53,25 @@ export function useComposerTarget({ selection, cwd, workspaceInvalid = false, ch
   const renderedFilePaths = new Set(files);
   const references = chips.filter(chip => chip.kind === "thread").map(chip => String(chip.value));
   const selected = chips.filter(chip => chip.kind === "skill");
-  const { target, key, query, snapshot, skills } = useWorkspaceTarget({ selection, cwd, checkout, isolated }, isolated ? [] : files, references);
+  const { target, key, query, snapshot, skills } = useWorkspaceTarget({ runtimeMode, selection, cwd, checkout, isolated }, isolated ? [] : files, references);
   const commands: ComposerSlashCommand[] = [...defaultSlashCommands(t)];
   for (const command of snapshot?.slashCommands ?? []) {
     if (!commands.some(item => item.name === command.name)) commands.push({
       id: command.name, name: command.name, description: command.description ?? "", routing: "provider",
     });
   }
-  const needsCheck = files.length > 0 || references.length > 0 || selected.length > 0;
-  const checking = needsCheck && !snapshot && query.isFetching;
-  const paused = needsCheck && !snapshot && query.fetchStatus === "paused";
+  // The combined response also verifies the workspace and instance, even for plain text.
+  const checking = !snapshot && query.isFetching;
+  const paused = !snapshot && query.fetchStatus === "paused";
   const failed = query.isError && !checking && !paused;
   const code = query.error instanceof ApiClientError ? query.error.errorInfo.code : undefined;
+  const loginRequired = code === RUNTIME_ERROR_CODES.ModelUnavailable && query.error instanceof ApiClientError && query.error.errorInfo.params?.reason === "unauthenticated";
+  // A failed login probe cannot invalidate a previously proven file issue for this exact query key.
+  const independent = loginRequired ? query.data : undefined;
   const workspaceFailed = workspaceInvalid || code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath;
   const serverWorkspaceFailed = code === RUNTIME_ERROR_CODES.WorktreeUnavailable || code === RUNTIME_ERROR_CODES.InvalidWorkspacePath;
 
-  const validationStatus: ReferenceValidationStatus = workspaceFailed
+  const validationStatus: ReferenceValidationStatus = loginRequired ? "unchecked" : workspaceFailed
     ? "workspace_failed"
     : !selection || cwd === undefined
       ? "unchecked"
@@ -80,7 +85,7 @@ export function useComposerTarget({ selection, cwd, workspaceInvalid = false, ch
               ? "ready"
               : "unchecked";
 
-  const fileStatus: ReferenceValidationStatus = workspaceFailed
+  const fileStatus: ReferenceValidationStatus = loginRequired ? "unchecked" : workspaceFailed
     ? "workspace_failed"
     : !selection || cwd === undefined
       ? "unchecked"
@@ -109,8 +114,8 @@ export function useComposerTarget({ selection, cwd, workspaceInvalid = false, ch
 
   if (failed && serverWorkspaceFailed) {
     workspaceReasons.push(formatApiFailure(query.error, errors));
-  } else if (needsCheck && !snapshot && !checking) {
-    readFailureReasons.push(t(paused ? "targetWaitingOnline" : "targetUnavailable"));
+  } else if (!snapshot && !checking) {
+    readFailureReasons.push(failed ? formatApiFailure(query.error, errors) : t(paused ? "targetWaitingOnline" : "targetUnavailable"));
   } else if (snapshot) {
     if (!isolated) {
       for (const file of snapshot.invalidFiles) {
@@ -122,7 +127,10 @@ export function useComposerTarget({ selection, cwd, workspaceInvalid = false, ch
         }
       }
     }
-    for (const chip of selected) {
+    if (selected.length && snapshot.skillCatalogStatus !== "available") {
+      readFailureReasons.push(t("targetUnavailable"));
+    }
+    for (const chip of snapshot.skillCatalogStatus === "available" ? selected : []) {
       const name = String(chip.value);
       const skillPath = typeof chip.skillPath === "string" ? chip.skillPath : undefined;
       if (!skills.some(skill => skill.name === name && (!skillPath || skill.path === skillPath))) {
@@ -131,8 +139,9 @@ export function useComposerTarget({ selection, cwd, workspaceInvalid = false, ch
       }
     }
   }
+  for (const file of independent?.invalidFiles ?? []) allFileReasons.push(t("invalidFile", { file }));
   for (const chip of chips.filter(item => item.kind === "thread")) {
-    if (chip.value === threadId || snapshot?.invalidReferences.includes(chip.value))
+    if (chip.value === threadId || (snapshot ?? independent)?.invalidReferences.includes(chip.value))
       referenceReasons.push(t("invalidReference", { name: chip.label }));
   }
 
@@ -145,6 +154,8 @@ export function useComposerTarget({ selection, cwd, workspaceInvalid = false, ch
       (chip.kind !== "target" || chip.target === checked.target)));
   }
   return {
+    loginRequired,
+    skillCatalogStatus: snapshot?.skillCatalogStatus,
     invalidFiles: fileStatus === "ready" ? snapshot?.invalidFiles : undefined,
     coveredInvalidFiles: fileStatus === "ready" ? Array.from(new Set(coveredInvalidFiles)) : [],
     invalidSkillKeys: validationStatus === "ready" ? Array.from(new Set(invalidSkillKeys)) : [],

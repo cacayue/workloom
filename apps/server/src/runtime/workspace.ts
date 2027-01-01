@@ -117,7 +117,7 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
       const { projectId, worktreeId, isolateWorktree } = request;
       store.assertIsolationIdle(id, projectId);
       const existing = store.readBinding(id).binding.worktreeId;
-      if (existing && worktreeId && existing !== worktreeId)
+      if (existing && (worktreeId || isolateWorktree.newWorktreeId) && existing !== (worktreeId ?? isolateWorktree.newWorktreeId))
         throw new RuntimeError("Runtime:ThreadBindingChanged");
       const selected = existing ?? worktreeId;
       if (selected) {
@@ -130,7 +130,7 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
         overview.defaultBranch ?? overview.branch;
       if (!base) throw new RuntimeError(overview.isGit ? "Git:BranchNotFound" : "Workspace:NotGitRepository");
       await authorize();
-      const created = await worktrees.isolate(projectId, base, { outside: true });
+      const created = await worktrees.isolate(projectId, base, { outside: true, newWorktreeId: isolateWorktree.newWorktreeId });
       let thread;
       try {
         await requireSlot(projectId, created.slot.id);
@@ -244,8 +244,11 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
       if (project.status !== "active" || !context.checkout || context.checkout.root !== context.policy.cwd) throw unavailable();
       await inspectCheckout(context.checkout.root, project, context.policy.runtimeMode);
     },
-    async setBinding(id: string, next: Parameters<WorkspaceStore["setBinding"]>[1], at: string) {
+    async setBinding(id: string, request: Exclude<SetThreadBindingBody, { isolateWorktree: unknown }>, at: string) {
+      const { expectedBinding, ...next } = request;
       const current = store.readBinding(id);
+      if (expectedBinding && (expectedBinding.projectId !== current.binding.projectId ||
+        expectedBinding.worktreeId !== current.binding.worktreeId)) throw new RuntimeError("Runtime:ThreadBindingChanged");
       if (current.binding.projectId !== null && (current.binding.projectId !== next.projectId || current.binding.worktreeId !== next.worktreeId)) {
         const { project, slot, binding } = current;
         if (project?.status === "active" && (!binding.worktreeId || slot)) {

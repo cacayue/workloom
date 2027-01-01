@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { notifyFailure } from "@/lib/feedback-toast";
+import { useCopiedValue } from "@/lib/use-copied-value";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
@@ -105,7 +107,6 @@ export function InspectorPanel({
   activePreviewVisible = false,
 }: InspectorPanelProps) {
   const { t } = useTranslation("workbench");
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const activeTabRef = useRef<HTMLDivElement | null>(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
   const focusAfterTabChange = useRef(false);
@@ -133,11 +134,10 @@ export function InspectorPanel({
     return () => observer.disconnect();
   }, [activeTab?.id, open, tabs.length]);
 
-  const handleCopy = (path: string) => {
-    onCopyPath?.(path);
-    setCopiedPath(path);
-    window.setTimeout(() => setCopiedPath(prev => (prev === path ? null : prev)), 1500);
-  };
+  const { copied, copy } = useCopiedValue(open && activeFile?.path);
+  const handleCopy = activeFile && onCopyPath
+    ? () => void copy(activeFile.path, () => onCopyPath(activeFile.path))
+    : undefined;
 
   return (
     <div
@@ -308,17 +308,21 @@ export function InspectorPanel({
               )}
 
               {onRevealFile && !activeFile.originRunId && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
-                <Button size="iconSm" aria-label={t("inspectorReveal")} onClick={() => onRevealFile(activeFile.path)}>
+                <Button size="iconSm" aria-label={t("inspectorReveal")} onClick={async () => {
+                  try { await onRevealFile(activeFile.path); } catch { notifyFailure("revealFailed"); }
+                }}>
                   <FolderSearch aria-hidden="true" className="size-3.5" />
                 </Button>
               </Tooltip>}
-              <Tooltip content={copiedPath === activeFile.path ? t("inspectorCopiedPath") : t("inspectorCopyPath")} side="bottom">
+              <Tooltip content={copied === activeFile.path ? t("inspectorCopiedPath") : t("inspectorCopyPath")} side="bottom">
                 <Button
                   size="iconSm"
                   aria-label={t("inspectorCopyFilePath")}
-                  onClick={() => handleCopy(activeFile.path)}
+                  className="[&_svg]:pointer-events-none"
+                  disabled={!onCopyPath}
+                  onClick={handleCopy}
                 >
-                  {copiedPath === activeFile.path ? (
+                  {copied === activeFile.path ? (
                     <Check aria-hidden="true" className="size-3.5 text-sage" />
                   ) : (
                     <Copy aria-hidden="true" className="size-3.5" />
@@ -355,7 +359,7 @@ export function InspectorPanel({
                 tab={activeTab}
                 payload={activeFilePayload}
                 onRetry={() => onRetryFile?.(activeTab.path)}
-                onCopy={() => handleCopy(activeTab.path)}
+                onCopy={handleCopy}
                 renderMarkdown={renderMarkdown}
                 renderStaticHtml={renderStaticHtml}
               />

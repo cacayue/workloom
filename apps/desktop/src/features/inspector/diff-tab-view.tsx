@@ -98,7 +98,6 @@ export function DiffTabView({
   const [showTree, setShowTree] = useState(true);
   const [picked, setPicked] = useState<{ path: string; revealId: number } | null>(null);
   const selectedPath = picked?.revealId === revealRequestId ? picked.path : focusPath;
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [collapsedAt, setCollapsedAt] = useState<ReadonlyMap<string, number>>(() => new Map());
   const handledRevealRef = useRef<number>(0);
   const patchViewport = useRef<HTMLDivElement>(null);
@@ -182,12 +181,6 @@ export function DiffTabView({
   const toggleAll = () => {
     if (allCollapsed) setCollapsedAt(new Map(files.map(f => [f.path, -1])));
     else setCollapsedAt(new Map(files.map(f => [f.path, revealRequestId])));
-  };
-
-  const handleCopy = (path: string) => {
-    onCopyPath?.(path);
-    setCopiedPath(path);
-    window.setTimeout(() => setCopiedPath(prev => (prev === path ? null : prev)), 1500);
   };
 
   const revealFile = (path: string) => {
@@ -400,10 +393,10 @@ export function DiffTabView({
                       file={file}
                       directory={directories.get(file.path)}
                       isCollapsed={isCollapsed}
-                      copiedPath={copiedPath}
                       toggleSection={toggleSection}
                       onOpenSourceFile={onOpenSourceFile}
-                      handleCopy={handleCopy}
+                      handleCopy={path => onCopyPath?.(path)}
+                      copyDisabled={!onCopyPath}
                     />
 
                     {!isCollapsed && (

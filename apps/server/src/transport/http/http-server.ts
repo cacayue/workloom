@@ -23,7 +23,7 @@ import { hostResources } from "../../shared/runtime-paths.ts";
 import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
 import { guardLoopbackHost, guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
-import { WorkspacePreviewRegistry, serveWorkspaceFile, serveWorkspacePreview } from "./workspace-files.ts";
+import { WorkspacePreviewRegistry, sendPreviewFrameError, serveWorkspaceFile, serveWorkspacePreview } from "./workspace-files.ts";
 import { serveAttachment } from "./attachments.ts";
 
 import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
@@ -272,6 +272,7 @@ export const createHttpTransportServer = ({ queryRunDetails, mcp, measurement, d
           } catch (cause) {
             if (res.headersSent || res.destroyed) { onStreamFailure?.(); res.destroy(); return; }
             const error = mapHttpError(cause);
+            if (sendPreviewFrameError(req, res, error.status)) return;
             res.writeHead(error.status, { "content-type": "application/json" });
             res.end(JSON.stringify(errorEnvelope(error)));
           }

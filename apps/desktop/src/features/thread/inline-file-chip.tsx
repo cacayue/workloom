@@ -46,7 +46,10 @@ function ResolvedFile({ raw, resolved, line, onOpen }: {
   </> : <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{raw}</span>;
   const content = <><ReferenceIcon icon={fileReferenceIcon(resolved)} /><span className="flex min-w-0 items-baseline text-left">{label}</span></>;
   return <span data-file-reference="" className={cn(referenceClass, fileReferenceClass, "mx-0.5 [&_output]:whitespace-nowrap")} title={raw}>
-    {onOpen ? <Button data-file-link="" size="xs" aria-label={raw} className={cn(referenceClass, "h-auto min-h-0 min-w-0 shrink border-0 p-0 text-primary hover:underline")} onClick={() => onOpen(resolved, line)}>{content}</Button>
+    {onOpen ? <Button data-file-link="" size="xs" aria-label={raw} className={cn(referenceClass, "h-auto min-h-0 min-w-0 shrink border-0 p-0 text-primary hover:underline")}
+      onClick={async () => {
+        try { await onOpen(resolved, line); } catch { /* B4: download feedback. */ }
+      }}>{content}</Button>
       : <span className="inline-flex min-w-0 items-center gap-1">{content}</span>}
     <CopyText text={raw} label={t("streamCopyPath")} />
   </span>;

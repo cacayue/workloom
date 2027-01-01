@@ -1,3 +1,4 @@
+import { providerExecutionReasonSchema } from "@workloom/contracts";
 import { attemptLinks, measureRun, measureAttempt } from "./run-measurement.ts";
 import { isMcpReachable } from "../shared/mcp-reachability.ts";
 import { resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
@@ -66,6 +67,7 @@ function prepareAttempt(
     const resolveModel = state.options.resolveModel;
     const authorityChanged = () => new RunExecutorError({
       code: "Runtime:DispatchFailed", message: "实例能力或授权已变化，本次请求未发送。",
+      params: { reasonCode: "Runtime:ModelUnavailable", reason: "instance_changed" },
     });
     const resolveAuthority = (refresh: boolean) => resolveModel ? Effect.tryPromise({
       try: async () => {
@@ -79,17 +81,17 @@ function prepareAttempt(
         });
         return resolved.authority;
       },
-      catch: cause => new RunExecutorError({
-        code: "Runtime:DispatchFailed", message: cause instanceof RuntimeError && cause.params?.reason === "unauthenticated"
-          ? "服务商未登录，请在设置中登录并重新检测。"
-          : "原模型或固定权限已不可用，请刷新实例后重试。", cause,
-      }),
+      catch: cause => {
+        const reason = cause instanceof RuntimeError ? providerExecutionReasonSchema.safeParse(cause.params?.reason).data : undefined;
+        return new RunExecutorError({
+          code: "Runtime:DispatchFailed", message: "发送前校验失败，本轮未发出。", cause,
+          ...(cause instanceof RuntimeError && { params: { reasonCode: cause.code, ...(reason && { reason }) } }),
+        });
+      },
     }).pipe(Effect.tap(authority => {
       if (authority) return authority.isCurrent() ? Effect.void : Effect.fail(authorityChanged());
       return state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.flatMap(current => current === adapter
-        ? Effect.void : Effect.fail(new RunExecutorError({
-          code: "Runtime:DispatchFailed", message: "实例配置已变化，已停止本次派发。",
-        }))));
+        ? Effect.void : Effect.fail(authorityChanged())));
     })) : Effect.succeed(undefined);
     const authority = yield* measureRun(measurement, "model_refresh", links, resolveAuthority(true)).pipe(Effect.tapError(failPreparation));
     const revalidate = authority ? Effect.suspend(() => authority.isCurrent() ? Effect.succeed(authority)
@@ -107,13 +109,15 @@ function prepareAttempt(
         requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
         capabilities, selectedOptions: input.selection.options,
       }),
-      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
+      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: "无法落实成员的执行权限。",
+        params: { reasonCode: "Runtime:PolicyNotAllowed", reason: "scope_not_enforceable" }, cause }),
     }).pipe(Effect.tapError(failPreparation)) : yield* Effect.try({
       try: () => resolveExecutionPolicy({ requestedMode: input.policy.runtimeMode, requestedInteraction: input.policy.interactionMode,
         supportedModes: capabilities.supportedRuntimeModes, capabilities, selectedOptions: input.selection.options,
         slotReadonly: false, cwd: input.policy.cwd,
         ...(input.policy.maxRuntimeMode && { hostCeiling: input.policy.maxRuntimeMode }) }),
-      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
+      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: "无法落实本轮的执行权限。",
+        params: { reasonCode: "Runtime:PolicyNotAllowed", reason: cause instanceof RuntimeError ? cause.params?.reason ?? "scope_not_enforceable" : "scope_not_enforceable" }, cause }),
     }).pipe(Effect.tapError(failPreparation));
     const isManagedChild = Boolean(delegated || state.options.delegations?.managedChild(input.threadId));
     const enabled = !isManagedChild && state.options.delegations?.rootCollaborationEnabled(input.threadId) === true;
@@ -194,7 +198,7 @@ function dispatchError(cause: Cause.Cause<RunExecutorError>) {
   if (Cause.hasInterruptsOnly(cause)) return new RunExecutorError({ code: "Runtime:DispatchFailed", message: "派发回合在启动前被中断" });
   const error = Cause.squash(cause);
   return error instanceof RunExecutorError ? error : new RunExecutorError({
-    code: "Runtime:DispatchFailed", message: error instanceof Error ? error.message : String(error), cause: error,
+    code: "Runtime:DispatchFailed", message: "派发回合时发生异常。", cause: error,
   });
 }
 

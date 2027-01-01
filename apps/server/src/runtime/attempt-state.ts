@@ -25,7 +25,7 @@ import type * as Semaphore from "effect/Semaphore";
 import * as Deferred from "effect/Deferred";
 import type { RunExecutorOptions } from "./run-executor.ts";
 import { SESSION_ERROR_CODES, type ProviderSessionError } from "@workloom/provider-core";
-import { isRunExecutorErrorCode, RUN_EXECUTOR_ERROR_CODES, type RunExecutorErrorBaseCode, RunExecutorError } from "../shared/runtime-errors.ts";
+import { isRunExecutorErrorCode, RUN_EXECUTOR_ERROR_CODES, type RunExecutorErrorBaseCode, RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import * as Effect from "effect/Effect";
 import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
@@ -67,10 +67,10 @@ export interface ExecutorState {
   sessionManager: ProviderSessionManagerShape;
 }
 
-export function toErrorInfo(error: { readonly code?: string; readonly message: string }): ErrorInfo {
-  return error.code !== undefined
-    ? { code: error.code, message: error.message }
-    : { message: error.message };
+export function toErrorInfo(error: unknown): ErrorInfo {
+  if (!(error instanceof RunExecutorError) && !(error instanceof RuntimeError))
+    return { code: "Runtime:DispatchFailed", message: "派发回合时发生异常。" };
+  return { code: error.code, message: error.message, ...(error.params && { params: error.params }) };
 }
 
 export function mapSessionError(
@@ -80,13 +80,14 @@ export function mapSessionError(
   if (error.code === SESSION_ERROR_CODES.SessionBusy) {
     return new RunExecutorError({
       code: RUN_EXECUTOR_ERROR_CODES.SessionBusy,
-      message: error.message,
+      message: "当前会话正忙。",
       cause: error,
     });
   }
   return new RunExecutorError({
     code: isRunExecutorErrorCode(error.code) ? error.code : `${fallbackCode}:${error.code}`,
-    message: error.message,
+    message: "无法启动服务商回合。",
+    ...(error.rpcFailure && { params: error.rpcFailure }),
     cause: error,
   });
 }

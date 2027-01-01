@@ -1,9 +1,12 @@
+import { ApiClientError } from "@/api/orpc-client";
+import { notifyFailure } from "@/lib/feedback-toast";
 import { ConversationLoading } from "@/features/thread/conversation-loading";
 import { useDraftLabel } from "@/features/thread/project-input";
 import { copyThreadReference } from "@/features/thread/reference-clipboard";
 import { useHostInstance } from "@/features/host/api";
 import { useSettings } from "@/features/settings/use-settings";
-import { DiagnosticError } from "./diagnostic-error";
+import { MessageDialog } from "@/components/ui/action-dialogs";
+import { PersistentFeedback } from "@/features/thread/pending-outcome";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
@@ -12,6 +15,7 @@ import { ArrowLeft, ArrowRight, Check, PanelLeft, FolderPlus, ChevronRight, Pin,
 import { MessageLookup } from "./message-lookup";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { pendingFork, requestFork } from "@/features/thread/fork-command";
 import { threads } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
 import { RenameThreadDialog } from "./rename-thread-dialog";
@@ -36,7 +40,9 @@ import { ThreadContextMenu, type ProjectAction, type ThreadAction } from "./side
 import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
-export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, cancelHistoryFocus, onFinish, notice, onExpire, onUndo }: {
+export function ThreadSidebar({ outcomeSlot, showProjectError, modal, blocked, index, activeId, open, drafts, openNew, openForProject, onProjectAdded, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, cancelHistoryFocus, onFinish, notice, onExpire, onUndo }: {
+  outcomeSlot?: (node: HTMLDivElement | null) => void;
+  showProjectError: boolean;
   modal: boolean;
   blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
@@ -100,52 +106,36 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const setCollapsed = useUiStore(state => state.setProjectCollapsed);
   const setPinned = useUiStore(state => state.setProjectPinned);
   const [importProject, setImportProject] = useState<Project>();
-  const [forkError, setForkError] = useState("");
-  const forkTargets = useRef(new Map<string, string>());
+  const [forkIssue, setForkIssue] = useState<"forkIncomplete" | "forkReadFailed">();
   const forking = useRef(false);
   async function forkLatest(id: string) {
     if (forking.current) return;
     forking.current = true;
-    setForkError("");
-    let dispatched = false;
     try {
+      const prior = pendingFork(id);
       const source = await threads.snapshot(id, new AbortController().signal, true, { limit: 1 });
+      if (source.thread.id !== id) return;
       const run = source.runs.at(-1);
-      if (!run || source.thread.activeRun || !("finishedAt" in run)) {
-        setForkError(t("forkIncomplete"));
-        return;
+      const pending = prior ?? source.pendingForks?.find(item => !item.failed);
+      if (!pending && (!run || source.thread.activeRun || !("finishedAt" in run))) return setForkIssue("forkIncomplete");
+      const child = await requestFork(id, pending?.runId ?? run!.id, pending?.targetId, source);
+      if (child) {
+        index.seedThreadIfAbsent(child);
+        open(`thread:${child.id}`);
       }
-      const key = JSON.stringify([id, run.id]);
-      const target = forkTargets.current.get(key) ??
-        source.pendingForks?.findLast(item => item.runId === run.id)?.targetId ?? crypto.randomUUID();
-      forkTargets.current.set(key, target);
-      dispatched = true;
-      const result = await threads.fork(id, run.id, target);
-      if (result.kind === "created") {
-        forkTargets.current.delete(key);
-        index.seedThreadIfAbsent(result.thread);
-        open(`thread:${result.thread.id}`);
-      } else if (result.reason === "unknown") {
-        setForkError(t("forkUnknown", { id: target.slice(0, 8) }));
-      } else if (result.reason === "notSent" || result.reason === "rejected") {
-        setForkError(t("forkRejected", { id: target.slice(0, 8) }));
-      } else {
-        setForkError(t(result.reason === "unsupported" ? "forkUnavailable" : "forkIncomplete"));
-      }
-    } catch { setForkError(dispatched ? t("forkFailed") : errors("threads")); }
-    finally { forking.current = false; }
+    } catch {
+      setForkIssue("forkReadFailed");
+    } finally { forking.current = false; }
   }
-  const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
   const activeThreadId = activeId?.startsWith("thread:") ? activeId.slice("thread:".length) : undefined;
-  const activeLifecycleError = activeThreadId ? index.lifecycleErrors[activeThreadId] : undefined;
 
   const [filter, setFilter] = useState<string | null>();
   const [rename, setRename] = useState<ThreadSummary | null>(null);
   const { t: errors } = useTranslation("errors");
   const mutation = useMutation({
-    mutationFn: ({ id, title }: { id: string; title: string }) => threads.rename(id, title),
-    onSuccess: updated => { index.mergeCommandThread(updated, "lifecycle"); closeRename(); },
+    mutationFn: ({ thread, title }: { thread: ThreadSummary; title: string }) => index.renameThread(thread, title),
+    onSuccess: () => closeRename(),
   });
   const visits = useUiStore(state => state.threadLastVisitedAt);
   const hostInstance = useHostInstance();
@@ -206,9 +196,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pinnedRows = pinnedThreadIds.flatMap(id => visiblePins.get(id) ?? []);
   const activeCount = working.length + pinnedRows.length + unpinnedRows.length;
 
-  async function copyPath(path: string) {
-    try { await navigator.clipboard.writeText(path); setCopyError(false); }
-    catch { setCopyError(true); }
+  async function copy(value: string | (() => Promise<void>)) {
+    const origin = document.activeElement;
+    try {
+      if (typeof value === "string") await navigator.clipboard.writeText(value);
+      else await value();
+    } catch { notifyFailure("copyUnavailable", origin); }
   }
 
   function perform(action: ThreadAction, row: SidebarThread) {
@@ -225,14 +218,19 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         break;
       case "settle": if (thread.settledAt) void index.unsettle(thread.id); else onFinish(thread.id, "settle"); break;
       case "archive": onFinish(thread.id, "archive"); break;
-      case "rename": mutation.reset(); setRename(thread); break;
+      case "rename": {
+        const target = index.renameTarget(thread);
+        if (target) void index.checkTitle(thread, target).catch(() => index.refreshList());
+        else { mutation.reset(); setRename(thread); }
+        break;
+      }
       case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
       case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;
-      case "copyReference": void copyThreadReference(thread, thread.projectId ? context?.projectName : t("freeReference")).then(() => setCopyError(false), () => setCopyError(true)); break;
-      case "copyTitle": void copyPath(thread.title); break;
-      case "copyId": void copyPath(thread.id); break;
-      case "copyBranch": if (row.branch) void copyPath(row.branch); break;
-      case "copyPath": if (row.path) void copyPath(row.path); break;
+      case "copyReference": void copy(() => copyThreadReference(thread, thread.projectId ? context?.projectName : t("freeReference"))); break;
+      case "copyTitle": void copy(thread.title); break;
+      case "copyId": void copy(thread.id); break;
+      case "copyBranch": if (row.branch) void copy(row.branch); break;
+      case "copyPath": if (row.path) void copy(row.path); break;
     }
   }
 
@@ -338,13 +336,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     : null;
 
   function projectAction(project: Project, action: ProjectAction) {
-    setCopyError(false);
     switch (action) {
       case "import": setImportProject(project); break;
       case "newThread": openForProject(project.id); break;
       case "settings": useUiStore.getState().openSettings({ section: "workspace", projectId: project.id }); break;
       case "pin": setPinned(project.id, !pinnedProjects.includes(project.id)); break;
-      case "copyPath": void copyPath(project.workspaceRoot); break;
+      case "copyPath": void copy(project.workspaceRoot); break;
     }
   }
   return (
@@ -362,15 +359,15 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       )}
     >
       {controls}
+      <div ref={outcomeSlot} className="flex flex-wrap items-center px-2" />
+      {forkIssue && <MessageDialog open title={t("forkTurn")} description={t(forkIssue)}
+        closeLabel={t("outcomeClose")} onClose={() => setForkIssue(undefined)} />}
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2 [scrollbar-width:none]">
         {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectLabel(filter)}</Button>}
-        {modal && activeLifecycleError && activeLifecycleError.action !== "archive" && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError key={`${activeLifecycleError.threadId}:${activeLifecycleError.action}`} {...activeLifecycleError} /></div>}
-        {forkError && <p role="alert" className="px-2 py-1 text-xs text-danger">{forkError}</p>}
-        {index.error && <div role="alert" className="px-2 py-1 text-[12px] text-danger"><DiagnosticError error={index.error} action="threads" /></div>}
+        {index.error && <PersistentFeedback title={errors("threads")} retryLabel={t("attRetry")} retry={index.refreshList} />}
 
-        {needsProjects && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
-        {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
+        {showProjectError && needsProjects && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
         {(onlyArchived || archived.length > 0) && (
           <section className="space-y-0.5" aria-label={t("archivedThreads")}>
             <h3 className="px-2 pb-0.5 text-meta font-medium text-muted">{t("archivedThreads")}</h3>
@@ -463,8 +460,10 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         </CollapsiblePanel>}
       </Collapsible.Root>}
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
-        error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={closeRename}
-        onRename={title => mutation.mutate({ id: rename.id, title })} />}
+        error={!mutation.error ? "" : !(mutation.error instanceof ApiClientError) ? t("threadNotSent", { title: rename.title })
+          : mutation.error.errorInfo.code === "Thread:LifecycleConflict" ? t("renameConflict")
+          : formatApiFailure(mutation.error, errors)} onClose={closeRename}
+        onRename={title => mutation.mutate({ thread: rename, title })} />}
       {importProject && <ProjectImportDialog key={importProject.id} project={importProject}
         onImported={index.seedThreadIfAbsent} onClose={() => setImportProject(undefined)} />}
       {dialog && <ProjectDialogs

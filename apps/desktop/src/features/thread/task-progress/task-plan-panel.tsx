@@ -22,6 +22,8 @@ function useStatusLabel(projection: TaskProgressProjection): {
       return { text: t("taskPlanEndedFailed", counts), toneClass: "text-danger", showBar: false };
     case "cancelled":
       return { text: t("taskPlanEndedCancelled", counts), toneClass: "text-muted", showBar: false };
+    case "unknown":
+      return { text: t("taskOutcomeUnknown", counts), toneClass: "text-amber", showBar: false };
     case "interrupted":
       return { text: t("taskPlanEndedInterrupted", counts), toneClass: "text-amber", showBar: false };
     case "offline":

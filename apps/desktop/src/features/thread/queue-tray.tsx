@@ -43,6 +43,7 @@ export interface QueueTrayItem {
 }
 
 export interface QueueTrayProps {
+  checkingInputs?: readonly string[] | undefined;
   items: readonly QueueTrayItem[];
   heldRun?: boolean;
   queueState: QueueState;
@@ -123,6 +124,7 @@ export function QueueTray({
   onExpandedChange,
   onPromoteToSteer,
   onEdit,
+  checkingInputs,
   onCancelEdit,
   onReorder,
   onCancel,
@@ -350,7 +352,7 @@ export function QueueTray({
 
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
                   {renderDetails?.(item.id)}
-                  {(onEdit || onReorder || onCancel || onPromoteToSteer) && <>
+                  {!checkingInputs?.includes(item.id) && (onEdit || onReorder || onCancel || onPromoteToSteer) && <>
                   {canRevise && (onEdit || onPromoteToSteer) && <>
                     <ActionIconButton
                       label={t("queueSendNow")}

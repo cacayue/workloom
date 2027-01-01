@@ -10,9 +10,10 @@ import type { MemberFollowUpAuthority } from "../../shared/ports/delegations.ts"
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { forkIntents, attempts, conversationDeletions, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
-  threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
+  recoveryCommandReceipts, threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { projectRunContext, readActiveRun, threadSummary } from "./thread-read-store.ts";
+import { executionCursor } from "./execution-outcome-store.ts";
 import { executionStatement } from "./execution-statements.ts";
 
 export function normalizeThreadBinding(
@@ -104,6 +105,11 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     if (!row) throw new RuntimeError("Project:NotFound");
     return row;
   };
+  // Compare inside BEGIN IMMEDIATE, before invalidation, deletion fencing or any Host cleanup.
+  // changeThread appends an event in this transaction; the clock cannot regress with wall time.
+  function checkLifecycleVersion(tx: WriteTxDb, id: string, expected: number | undefined) {
+    if (expected !== undefined && executionCursor(tx, id) !== expected) throw new RuntimeError("Thread:LifecycleConflict");
+  }
   function changeThread(db: WriteTxDb, id: string, fields: Partial<Pick<typeof threads.$inferInsert, "projectId" | "worktreeId" | "title" | "settledAt" | "archivedAt">>, at: string) {
     if (blocked(id)) throw new RuntimeError("Thread:NotFound");
     const row = db.update(threads).set({ ...fields, updatedAt: at }).where(eq(threads.id, id)).returning().get();
@@ -289,8 +295,9 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       }
       return changeThread(db, id, binding, at);
     }),
-    rename: (id, title, at) => withWriteTx(db, db => {
+    rename: (id, title, at, expected) => withWriteTx(db, db => {
       requireWritableThread(id);
+      checkLifecycleVersion(db, id, expected);
       return changeThread(db, id, { title: title.trim() }, at);
     }),
     pendingDeletions: () => {
@@ -299,7 +306,8 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       const ids = new Set(pending.map(row => row.id));
       return pending.filter(row => !row.parent || !ids.has(row.parent)).map(row => row.id);
     },
-    prepareDelete: (id, at) => withWriteTx(db, tx => {
+    prepareDelete: (id, at, expected) => withWriteTx(db, tx => {
+      checkLifecycleVersion(tx, id, expected);
       const row = tx.select().from(threads).where(eq(threads.id, id)).get();
       if (!row) {
         if (blocked(id)) return [];
@@ -331,6 +339,9 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
         tx.select({ id: delegations.id }).from(delegations).where(owned))).run();
       tx.delete(delegations).where(owned).run();
       tx.delete(commandReceipts).where(inArray(commandReceipts.threadId, ids)).run();
+      // Retire the keys without keeping deleted conversation details or permitting retargeted replay.
+      tx.update(recoveryCommandReceipts).set({ threadId: null, payload: null, result: null })
+        .where(inArray(recoveryCommandReceipts.threadId, ids)).run();
       // Break the input ↔ Run cycle before removing events (input updates emit events).
       tx.update(threadInputs).set({ targetRunId: null }).where(inArray(threadInputs.threadId, ids)).run();
       tx.delete(threadEvents).where(inArray(threadEvents.threadId, ids)).run();
@@ -342,22 +353,26 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       tx.delete(threads).where(inArray(threads.id, ids)).run();
       tx.update(conversationDeletions).set({ state: "deleted" }).where(inArray(conversationDeletions.threadId, ids)).run();
     }),
-    archive: (id, at) => withWriteTx(db, db => {
+    archive: (id, at, expected) => withWriteTx(db, db => {
       const row = requireWritableThread(id);
+      checkLifecycleVersion(db, id, expected);
       if (readActiveRun(db, id)) throw new RuntimeError("Thread:BusyCannotArchive");
       return row.archivedAt !== null ? threadSummary(db, row) : changeThread(db, id, { archivedAt: at }, at);
     }),
-    restore: (id, at) => withWriteTx(db, db => {
+    restore: (id, at, expected) => withWriteTx(db, db => {
       const row = requireWritableThread(id);
+      checkLifecycleVersion(db, id, expected);
       return row.archivedAt === null ? threadSummary(db, row) : changeThread(db, id, { archivedAt: null }, at);
     }),
-    settle: (id, at) => withWriteTx(db, db => {
+    settle: (id, at, expected) => withWriteTx(db, db => {
       const row = requireWritableThread(id);
+      checkLifecycleVersion(db, id, expected);
       if (readActiveRun(db, id)) throw new RuntimeError("Thread:BusyCannotSettle");
       return row.settledAt !== null ? threadSummary(db, row) : changeThread(db, id, { settledAt: at }, at);
     }),
-    unsettle: (id, at) => withWriteTx(db, db => {
+    unsettle: (id, at, expected) => withWriteTx(db, db => {
       const row = requireWritableThread(id);
+      checkLifecycleVersion(db, id, expected);
       return row.settledAt === null ? threadSummary(db, row) : changeThread(db, id, { settledAt: null }, at);
     }),
   };

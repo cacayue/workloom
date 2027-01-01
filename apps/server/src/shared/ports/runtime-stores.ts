@@ -1,4 +1,5 @@
 import type { GitRefVerificationStore } from "./git-ref-verification.ts";
+import type { RecoveryAdmission } from "../recovery-command.ts";
 import type { HistoryImports } from "./history-import.ts";
 import type { HandoffStore } from "./handoff.ts";
 import type { ConversationStore } from "./conversation.ts";
@@ -9,6 +10,7 @@ import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore, MemberFollowUpAuthority } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
 import type { ProviderUsageObservation } from "@workloom/provider-core";
+import type { RuntimeErrorCode } from "@workloom/contracts";
 
 import { Context } from "effect";
 import type {
@@ -99,7 +101,7 @@ export interface SendCommandStore {
   readonly isLaunchInput: (inputId: string) => boolean;
   readonly applyGeneratedTitle: (inputId: string, prompt: string, title: string, at: IsoDateTime) => void;
   readonly readFollowUpReceipt: (threadId: string, commandId: string) => MemberFollowUpReceipt | null;
-  readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
+  readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">, readableThreadId?: string) => {
     readonly steerFailed?: boolean;
     readonly steerUnconfirmed?: boolean;
     readonly receipt: CommandReceipt;
@@ -297,6 +299,10 @@ export interface RestartCandidate {
   awaitingRequest?: boolean;
 }
 
+export type ResumeRejection =
+  | { kind: "runtime_error"; code: RuntimeErrorCode; referenceId?: string; params?: Readonly<Record<string, string | number>> }
+  | { kind: "preset_error"; status: "not_found" | "forbidden" | "bad_request" | "conflict"; code: string; message: string };
+
 export interface HostExecutionStore extends RuntimeExecutionStore {
   /** Return the head queued inbox input for an `active` thread with no active Run, or `null`. */
   readonly nextInput: (skipThreads?: ReadonlySet<ThreadId>, retryThreadId?: ThreadId) => ThreadInput | null;
@@ -316,8 +322,10 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   /** ACK dispatches, explicit rejection releases/cancels, and unknown delivery reserves the input until the user reconciles it. */
   readonly finishSteer: (id: string, ok: boolean | "unknown" | "unavailable", at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime, continueQueue?: boolean) => RestartCandidate[];
-  /** Read the original command receipt before doing asynchronous original-run preparation. */
-  readonly readResumeReceipt: (threadId: string, commandId: string, original: boolean) => ResumeResult | undefined;
+  /** Reserve a command before asynchronous original-run preparation. */
+  readonly claimResume: (threadId: string, commandId: string, target: ResumeTarget | undefined,
+    allowNew: boolean) => RecoveryAdmission<ResumeResult | ResumeRejection>;
+  readonly rejectResume: (commandId: string, rejection: ResumeRejection) => void;
   /** Check the target on first admission only. An original-run continuation leaves the queue state unchanged. */
   readonly resumeThread: (
     threadId: string,
@@ -329,6 +337,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
       readonly writerExitUnconfirmed?: boolean;
       readonly writerBlocked?: boolean;
       readonly expectedTarget?: ResumeTarget | undefined;
+      readonly admitted?: boolean;
       readonly originalPreparation?: { firstContext: FirstExecutionContext; checkedBinding: WorkspaceBinding } | { error: unknown };
     },
   ) => ResumeResult;
@@ -397,14 +406,14 @@ export interface WorkspaceStore {
   readonly assertIsolationIdle: (threadId: ThreadId, projectId: ProjectId) => void;
   readonly bindIsolation: (threadId: ThreadId, projectId: ProjectId, slotId: string, at: IsoDateTime) => ThreadSummary;
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
-  readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
-  readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime, expectedThroughSeq?: number) => ThreadSummary;
+  readonly settle: (threadId: ThreadId, at: IsoDateTime, expectedThroughSeq?: number) => ThreadSummary;
   readonly pendingDeletions: () => readonly string[];
-  readonly prepareDelete: (threadId: ThreadId, at: IsoDateTime) => string[];
+  readonly prepareDelete: (threadId: ThreadId, at: IsoDateTime, expectedThroughSeq?: number) => string[];
   readonly deleteThread: (threadId: ThreadId) => void;
-  readonly archive: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
-  readonly restore: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
-  readonly unsettle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly archive: (threadId: ThreadId, at: IsoDateTime, expectedThroughSeq?: number) => ThreadSummary;
+  readonly restore: (threadId: ThreadId, at: IsoDateTime, expectedThroughSeq?: number) => ThreadSummary;
+  readonly unsettle: (threadId: ThreadId, at: IsoDateTime, expectedThroughSeq?: number) => ThreadSummary;
 }
 
 export interface CancelTarget {

@@ -147,10 +147,10 @@ export function RuntimeRequestCard({
           } catch (cause) {
             const failure = toThreadFailure("respondUnconfirmed", cause);
             if (failure.code === RUNTIME_ERROR_CODES.OutcomeUnknown) refresh(true);
-            if (failure.code !== RUNTIME_ERROR_CODES.RequestExpired && failure.code !== RUNTIME_ERROR_CODES.RequestNotFound) {
-              setUnconfirmed(true);
+            if (failure.code === RUNTIME_ERROR_CODES.RequestExpired || failure.code === RUNTIME_ERROR_CODES.RequestNotFound) {
+              throw cause;
             }
-            throw cause;
+            setUnconfirmed(true);
           }
         }}
       />

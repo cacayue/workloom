@@ -22,7 +22,7 @@ import { RunTechnicalDetails } from "./turn-run-details";
 import { useRunReviewPage } from "./use-run-review-page";
 
 type Review = (target: RunDetailsQuery, page: RunDetailsPage | undefined) =>
-  { message: string; onReturn?: () => void } | undefined;
+  { message: string; hideDetails?: boolean; onReturn?: () => void } | undefined;
 
 type Located = { source: InspectionSource; button: HTMLButtonElement };
 type Session = { id: number; origin: InspectionOrigin; returnToReview: boolean; memberPane: HTMLElement | null; originals: readonly PendingRequest[] } &
@@ -48,7 +48,7 @@ function InspectionReading({ target, revision, locate, reviewed, review, diagnos
   const { page, status, reload } = useRunReviewPage(target, threads.runDetails, revision);
   const [reading, setReading] = useState<MemberReading>({ expanded: new Set() });
   const complete = status === "ready" && !page?.hasMore ? page : undefined;
-  const result = status !== "loading" && review?.(target, complete);
+  const result = review?.(target, complete);
   useLayoutEffect(() => {
     reviewed?.(complete);
   }, [complete, reviewed]);
@@ -66,8 +66,8 @@ function InspectionReading({ target, revision, locate, reviewed, review, diagnos
     };
   }, []);
   return <>
-    {result && <output className="block shrink-0 px-4 pt-3 text-ui sm:px-6">{result.message}</output>}
-    {page && (page.entries.length > 0 || page.gaps.length > 0)
+    {status !== "loading" && result && <output className="block shrink-0 px-4 pt-3 text-ui sm:px-6">{result.message}</output>}
+    {result?.hideDetails && page && status !== "loading" ? null : page && !result?.hideDetails && (page.entries.length > 0 || page.gaps.length > 0)
       ? <InspectionBody stable page={page} target={target} locate={locate} reading={reading} setReading={setReading} diagnostics={diagnostics} />
       : <output className="block px-4 py-4 sm:px-6">{t(status === "loading" ? "inspectReading" :
         status === "unavailable" ? "inspectUnavailable" : status === "error" ? "inspectError" :

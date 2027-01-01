@@ -5,7 +5,7 @@ import { AttachmentTray, type TrayItem } from "./attachment-tray";
 
 export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void, locked: boolean, frozen?: readonly AttachmentRef[]) {
   function releaseRemoved(id: string) {
-    if (!frozen?.some(file => file.id === id)) void releaseAttachment(id).catch(e => setError(String(e)));
+    if (!frozen?.some(file => file.id === id)) void releaseAttachment(id).catch(() => undefined);
   }
   const picker = useRef<HTMLInputElement>(null);
   // Launch can become a real thread while a file for the next draft is uploading.
@@ -17,7 +17,6 @@ export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: At
   const completed = useRef(new WeakMap<AttachmentRef, number>());
   const [items, setItems] = useState<TrayItem[]>([]);
   const [dragging, setDragging] = useState(false);
-  const [error, setError] = useState("");
   useLayoutEffect(() => {
     const active = transfers.current;
     return () => { for (const transfer of active.values()) transfer.controller.abort(); active.clear(); };
@@ -56,11 +55,10 @@ export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: At
       for (const transfer of transfers.current.values()) transfer.controller.abort();
       transfers.current.clear();
       setItems([]);
-      setError("");
       change(() => []);
       for (const ref of refs) releaseRemoved(ref.id);
     },
-    busy: items.some(i => i.status === "uploading"),
+    blocksSubmission: items.some(item => item.status !== "ready"),
     picker: <input hidden type="file" multiple ref={picker} onChange={e => { files(Array.from(e.target.files ?? [])); e.target.value = ""; }} />,
     drag: {
       onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(!locked); } },
@@ -74,12 +72,12 @@ export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: At
         if (file.size < 32 * 1024 || locked) return false;
         start(file, true); return true;
       },
-      attachmentTray: (refs.length || slots.length || dragging || error) ? <><AttachmentTray dragging={dragging} items={[...restored.map(ref => ({ id: ref.id, status: "ready" as const, item: previewAttachment(ref) })), ...slots]} onRemove={id => {
+      attachmentTray: (refs.length || slots.length || dragging) ? <AttachmentTray dragging={dragging} items={[...restored.map(ref => ({ id: ref.id, status: "ready" as const, item: previewAttachment(ref) })), ...slots]} onRemove={id => {
         if (locked) return;
         const transfer = transfers.current.get(id);
         if (transfer) { transfer.controller.abort(); transfers.current.delete(id); setItems(list => list.filter(i => i.id !== id)); }
         else { setItems(list => list.filter(i => i.id !== id)); change(list => list.filter(i => i.id !== id)); releaseRemoved(id); }
-      }} onRetry={id => { const transfer = transfers.current.get(id); if (transfer) start(transfer.file, transfer.pasted, id); }} />{error && <output>{error}</output>}</> : null,
+      }} onRetry={id => { const transfer = transfers.current.get(id); if (transfer) start(transfer.file, transfer.pasted, id); }} /> : null,
     },
   };
 }

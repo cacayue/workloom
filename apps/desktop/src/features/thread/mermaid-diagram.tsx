@@ -20,7 +20,7 @@ function diagramImage(svg: string) {
 export function MermaidDiagram({ source }: { source: string }) {
   const theme = useUiStore(state => state.theme);
   const { t } = useTranslation("workbench");
-  const [result, setResult] = useState<{ theme: string; image?: string; error?: string }>();
+  const [result, setResult] = useState<{ source: string; theme: string; image?: string; error?: boolean }>();
   useEffect(() => {
     let active = true;
     async function draw() {
@@ -30,15 +30,15 @@ export function MermaidDiagram({ source }: { source: string }) {
         mermaid.initialize({ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
           theme: theme === "dark" ? "dark" : "default", htmlLabels: false });
         const { svg } = await mermaid.render("diagram-" + crypto.randomUUID(), source);
-        if (active) setResult({ theme, image: diagramImage(svg) });
-      } catch (cause) {
-        if (active) setResult({ theme, error: String(cause) });
+        if (active) setResult({ source, theme, image: diagramImage(svg) });
+      } catch {
+        if (active) setResult({ source, theme, error: true });
       }
     }
     void draw();
     return () => { active = false; };
   }, [source, theme]);
-  const current = result?.theme === theme ? result : undefined;
-  return <MermaidCodeBlock source={source} {...(current?.error && { error: current.error })}
+  const current = result?.theme === theme && result.source === source ? result : undefined;
+  return <MermaidCodeBlock source={source} {...(current?.error && { error: true })}
     diagramSvg={current?.image && <img src={current.image} alt={t("streamShowDiagram")} className="max-w-full" />} />;
 }

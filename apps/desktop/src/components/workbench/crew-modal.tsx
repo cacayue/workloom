@@ -72,7 +72,7 @@ export function CrewModalView({
   presets,
   projects = [],
   catalogStatus = "ready",
-  catalogError,
+  catalogError: _catalogError,
   onRetryCatalog,
   value,
   hasCommittedSelection = false,
@@ -131,9 +131,9 @@ export function CrewModalView({
     if (!adjusting || !activeCrewId || detail || crewLoadError || !onLoadCrew) return;
     const controller = new AbortController();
     void onLoadCrew(activeCrewId)
-      .catch(error => {
+      .catch(() => {
         if (controller.signal.aborted) return;
-        setCrewLoadError(error instanceof Error ? error.message : t("crewCatalogError", { message: "" }));
+        setCrewLoadError(t("crewCatalogError"));
       });
     return () => controller.abort();
   }, [activeCrewId, adjusting, crewLoadError, detail, onLoadCrew, t]);
@@ -220,9 +220,9 @@ export function CrewModalView({
       const loaded = await onLoadCrew(crew.id);
       if (selectSeqRef.current !== seq) return;
       if (loaded) selectWholeCrew(crew, loaded);
-    } catch (error) {
+    } catch {
       if (selectSeqRef.current !== seq) return;
-      setCrewLoadError(error instanceof Error ? error.message : t("crewCatalogError", { message: "" }));
+      setCrewLoadError(t("crewCatalogError"));
     } finally {
       if (selectSeqRef.current === seq) {
         setPendingCrewId(current => (current === crew.id ? null : current));
@@ -259,7 +259,7 @@ export function CrewModalView({
         {catalogStatus === "error" && (
           <Banner tone="danger" role="alert">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 flex-1 break-words">{t("crewCatalogError", { message: catalogError ?? "" })}</span>
+              <span className="min-w-0 flex-1 break-words">{t("crewCatalogError")}</span>
               {onRetryCatalog && (
                 <Button size="xs" variant="outline" className="shrink-0" onClick={onRetryCatalog}>
                   <RefreshCw className="size-3" aria-hidden="true" />
@@ -273,7 +273,7 @@ export function CrewModalView({
         {crewLoadError && (
           <Banner tone="danger" role="alert">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 flex-1 break-words">{t("crewCatalogError", { message: crewLoadError })}</span>
+              <span className="min-w-0 flex-1 break-words">{crewLoadError}</span>
               {adjusting && activeCrew && onLoadCrew && (
                 <Button size="xs" variant="outline" className="shrink-0" onClick={() => setCrewLoadError(undefined)}>
                   <RefreshCw className="size-3" aria-hidden="true" />

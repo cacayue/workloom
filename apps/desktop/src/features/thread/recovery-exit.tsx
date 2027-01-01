@@ -29,8 +29,8 @@ export function DraftSaveWarning() {
 export function RewindNoticeBar({ threadId, hasSavedDrafts }: { threadId: string; hasSavedDrafts: boolean }) {
   const { t } = useTranslation("workbench");
   const notice = useRewindNotice(threadId);
-  if (!notice) return null;
-  if (notice.kind === "files_failed") {
+  if (!notice || notice.kind === "unknown") return null;
+  if (notice.kind !== "saved") {
     return (
       <div role="alert" className="mb-1 flex flex-wrap items-center gap-2 rounded-md border border-hairline bg-surface px-2.5 py-1.5 text-xs text-amber">
         <span>{t("rewindPartial")}</span>

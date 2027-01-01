@@ -16,6 +16,7 @@ import { resolveRuntimePaths } from "./settings.ts";
 import type { ProviderDriverCreateInput, ProviderHost, ManagedServerProvider } from "@workloom/provider-core";
 import { CODEX_DRIVER_KIND, type CodexStatusProbeInput, type CodexStatusProbeResult } from "./status-probe.ts";
 import { CODEX_CAPABILITIES } from "../codex-adapter.ts";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import { makeManagedProviderSnapshot, mergeProviderModels } from "@workloom/provider-core";
@@ -64,6 +65,8 @@ function buildServerProviderSnapshot(options: {
     readonly skills?: ServerProvider["skills"];
     readonly usageLimits?: ServerProviderUsageLimits | undefined;
 }): ServerProvider {
+    const diagnostic = options.diagnostic;
+    const timedOut = diagnostic && (diagnostic.cause === "deadline exceeded" || Cause.isTimeoutError(diagnostic.cause));
     return {
         instanceId: options.input.instanceId,
         driver: CODEX_DRIVER_KIND,
@@ -86,15 +89,19 @@ function buildServerProviderSnapshot(options: {
         installed: options.installed,
         version: options.version,
         status: options.status,
-        ...(options.diagnostic && { probeDiagnostic: {
-            stage: options.diagnostic.stage, exitCode: options.diagnostic.exitCode ?? null,
-            stderrExcerpt: options.diagnostic.stderrExcerpt ?? null,
-            cause: options.diagnostic.cause instanceof Error ? options.diagnostic.cause.message : String(options.diagnostic.cause),
-        } }),
+        ...(diagnostic && {
+            ...(timedOut ? { unavailableReason: "probe_timeout" }
+                : options.status === "error" && options.installed ? { unavailableReason: "probe_failed" } : {}),
+            probeDiagnostic: {
+                stage: diagnostic.stage, exitCode: diagnostic.exitCode ?? null, stderrExcerpt: null,
+                cause: timedOut ? "probe_timeout" : "probe_failed",
+            },
+        }),
         setup: { canAuthenticate: true, canInstall: false },
         auth: options.auth,
         checkedAt: options.checkedAt,
-        ...(options.message === undefined ? {} : { message: options.message }),
+        ...(diagnostic ? { message: timedOut ? "Codex 能力检测超时，请重新检测。" : "Codex 能力检测失败，请重新检测。" }
+            : options.message === undefined ? {} : { message: options.message }),
         models: options.models,
         slashCommands: options.status === "ready" ? [{ name: "/status", description: "Codex · account/read" }] : [],
         skills: options.skills ?? [],

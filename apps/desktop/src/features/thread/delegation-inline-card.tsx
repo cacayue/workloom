@@ -1,3 +1,5 @@
+import { useMemberCancellation } from "./member-mutation";
+import { CancellationFeedback } from "./member-outcome";
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { MemberNotice } from "./member-notice";
 import { Popover } from "@base-ui/react/popover";
@@ -66,7 +68,7 @@ function TaskElapsed({ task }: { task: DelegationSummary }) {
     return () => window.clearInterval(id);
   }, [ticking]);
   const elapsed = ticking ? Math.max(task.elapsedMs, now - Date.parse(task.createdAt)) : task.elapsedMs;
-  return <span className="hidden shrink-0 text-xs text-muted tabular-nums @[400px]:inline">{formatDelegationElapsed(elapsed, t)}</span>;
+  return <span className="hidden shrink-0 text-xs text-muted tabular-nums @[400px]/thread-header:inline">{formatDelegationElapsed(elapsed, t)}</span>;
 }
 
 function TaskRow({
@@ -84,6 +86,8 @@ function TaskRow({
   const title = identity?.displayName ?? task.title ?? task.role ?? task.handle;
   const disambiguator = identity?.disambiguator;
   const stopTitle = identity?.duplicated ? `${task.handle} · ${title}` : title;
+  const cancellation = useMemberCancellation(task.parentThreadId, task.childThreadId,
+    isDelegationActive(task.status) ? task.id : undefined, task.followUpInputId, onCancel);
   const unread = unreadByChild?.[task.childThreadId] ?? 0;
   const isOpen = activeMemberChildId === task.childThreadId;
   const busy = cancellingIds.has(task.id);
@@ -91,7 +95,7 @@ function TaskRow({
   return (
     <div
       className={cn(
-        "@container rounded-lg px-2 py-1.5 transition-colors hover:bg-hover",
+        "@container/thread-header rounded-lg px-2 py-1.5 transition-colors hover:bg-hover",
         isOpen
           ? "bg-active/70"
           : isDelegationActive(task.status)
@@ -126,7 +130,8 @@ function TaskRow({
           <TaskElapsed task={task} />
           <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
         </button>
-        {onCancel && isDelegationActive(task.status) && (
+        {onCancel && !busy && <CancellationFeedback action={cancellation} name={stopTitle} />}
+        {onCancel && !cancellation.pending && isDelegationActive(task.status) && (
           <Popover.Root>
             <Popover.Trigger render={<Button size="iconSm" disabled={busy} aria-label={t("delegationStop", { title: stopTitle })} />}>
               <CircleStop aria-hidden="true" />
@@ -135,7 +140,7 @@ function TaskRow({
               <Popover.Positioner sideOffset={6} collisionPadding={12} className="z-40">
                 <Popover.Popup className={popoverSurfaceClass("max-w-[min(280px,90vw)] space-y-2 p-3 text-sm")}>
                   <p className="break-words">{t("memberConfirmCancel", { name: stopTitle })}</p>
-                  <Popover.Close render={<Button size="sm" disabled={busy} className="text-danger" />} onClick={() => onCancel(task.id)}>
+                  <Popover.Close render={<Button size="sm" disabled={busy} className="text-danger" />} onClick={() => void cancellation.run()}>
                     {t("delegationCancel")}
                   </Popover.Close>
                 </Popover.Popup>
@@ -190,9 +195,6 @@ export function DelegationConversation({ events, tasks, ...controls }: TaskContr
         <span data-i18n-preserve className="min-w-0 truncate">{formatDelegationTarget(record.requestedTarget)}</span>
       </p>
       <p>{t(record.reasonCode === "scope_not_enforceable" ? "delegationScopeHint" : "delegationRetryHint")}</p>
-      <details className="text-secondary"><summary className="cursor-pointer">{t("delegationDetail")}</summary>
-        <p data-i18n-preserve className="break-words">{record.reasonCode} {record.reasonMessage}</p>
-      </details>
     </section>;
   });
 }

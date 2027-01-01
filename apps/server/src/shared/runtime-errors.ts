@@ -1,5 +1,5 @@
 import type { ProviderSessionErrorCode } from "@workloom/provider-core";
-import { RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
+import { RUNTIME_ERROR_CODES, type RuntimeErrorCode, type ErrorInfo } from "@workloom/contracts";
 
 const statuses = {
   [RUNTIME_ERROR_CODES.CitationInvalid]: 409,
@@ -27,6 +27,7 @@ const statuses = {
   [RUNTIME_ERROR_CODES.ProjectNotFound]: 404,
   [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: 409,
   [RUNTIME_ERROR_CODES.ThreadNotFound]: 404,
+  [RUNTIME_ERROR_CODES.ThreadLifecycleConflict]: 409,
   [RUNTIME_ERROR_CODES.ThreadBusyCannotSettle]: 409,
   [RUNTIME_ERROR_CODES.RunNotFound]: 404,
   [RUNTIME_ERROR_CODES.ProjectAlreadyRegistered]: 409,
@@ -82,14 +83,17 @@ export class RunExecutorError extends Error {
 
   readonly baseCode: RunExecutorErrorBaseCode;
   readonly detailCode?: ProviderSessionErrorCode;
+  readonly params: ErrorInfo["params"];
 
   constructor(input: {
     readonly code: RunExecutorErrorCode;
     readonly message: string;
     readonly cause?: unknown;
+    readonly params?: ErrorInfo["params"];
   }) {
     super(input.message, input.cause !== undefined ? { cause: input.cause } : undefined);
     this.name = "RunExecutorError";
+    this.params = input.params;
     this.code = input.code;
     const base = Object.values(RUN_EXECUTOR_ERROR_CODES).find(base => input.code === base || input.code.startsWith(base + ":"))!;
     this.baseCode = base;

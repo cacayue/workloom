@@ -90,7 +90,7 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
   const [delegationFailure, setDelegationFailure] = useState<{ session: number; cause: unknown }>();
   const retryDelegations = useRef<() => void>(() => {});
   const retryBoard = useRef<() => void>(() => {});
-  const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
+  const refreshRef = useRef<(threadId: string | undefined, force: boolean) => Promise<boolean | undefined> | void>(() => {});
   useEffect(() => {
     if (!active || !id) return;
     const setError = (value: { cause: unknown } | null) => {
@@ -244,8 +244,11 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
         });
         setDelegationFailure(undefined);
         accept(value);
-        setError(null);
+        // A snapshot repairs a read failure, but only sync.ready restores the live stream.
+        setErrorState(previous => previous && previous.scope === id && previous.session === activeSession &&
+          previous.cause instanceof ThreadStreamDisconnected ? previous : null);
         connect();
+        return true;
       } catch (cause) {
         if (!signal.aborted && request === session.generation) {
           if (isThreadRevoked(cause)) {
@@ -499,7 +502,7 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
     refreshRef.current = (threadId, force) => {
       if (id === threadId && (force || current()?.settling || !current())) {
         if (force) session.retryTrigger = "manual";
-        void read();
+        return read();
       }
     };
     const cached = current();
@@ -570,6 +573,9 @@ export function useThreadStream(id: string | undefined, active: boolean, memberG
     snapshot: view?.snapshot, seeded: !!view?.seeded, delegationSeq: view?.delegationSeq ?? 0, live: view?.live, notices: view?.notices ?? [], error,
     syncReady,
     requestsReady: syncReady && !!view?.live && !!streamReady?.live,
-    refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
+    refresh: useCallback((force = false) => { void refreshRef.current(id, force); }, [id]),
+    checkSnapshot: useCallback(async () => {
+      if (!await refreshRef.current(id, true)) throw new Error("Snapshot not confirmed");
+    }, [id]),
   };
 }

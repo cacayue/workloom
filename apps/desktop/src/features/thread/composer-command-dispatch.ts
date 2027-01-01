@@ -7,7 +7,12 @@ export function useComposerCommands(target: { instanceId: string; cwd: string },
   clear: () => void, openModel: () => void) {
   const { t } = useTranslation("workbench");
   const request = useMutation({
-    mutationFn: ({ name }: { name: string; key: string }) => composerApi.command({ ...target, name }),
+    mutationFn: async ({ name }: { name: string; key: string }) => {
+      const receipt = await composerApi.command({ ...target, name });
+      if (receipt.name !== name || receipt.cwd !== target.cwd || receipt.instanceId !== target.instanceId)
+        throw new Error("Command target mismatch");
+      return receipt;
+    },
     retry: false,
   });
   function dispatch(command: ComposerSlashCommand) {
@@ -23,5 +28,7 @@ export function useComposerCommands(target: { instanceId: string; cwd: string },
   const feedback = request.variables?.key !== key ? "" : request.isError ? t("commandFailed")
     : request.isPending ? t("commandRunning")
     : receipt ? receipt.name + " · " + receipt.result : "";
-  return { dispatch, feedback, pending: request.isPending };
+  const retry = request.isError && request.variables.key === key && request.variables.name === "/status"
+    ? () => request.mutate(request.variables) : undefined;
+  return { dispatch, feedback, retry, pending: request.isPending };
 }

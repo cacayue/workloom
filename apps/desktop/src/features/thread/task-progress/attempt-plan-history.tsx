@@ -55,7 +55,7 @@ export function AttemptPlanHistory({
                   ? "taskPlanEndedShortFailed"
                   : attempt.runStatus === "interrupted"
                     ? "taskPlanEndedShortInterrupted"
-                    : "taskPlanEndedShortCancelled";
+                    : attempt.runStatus === "unknown" ? "taskPlanEndedShortUnknown" : "taskPlanEndedShortCancelled";
             return (
               <button
                 key={attempt.id}
@@ -88,7 +88,7 @@ export function AttemptPlanHistory({
                   ? "sage"
                   : activeAttempt.runStatus === "failed"
                     ? "danger"
-                    : activeAttempt.runStatus === "interrupted"
+                    : activeAttempt.runStatus === "interrupted" || activeAttempt.runStatus === "unknown"
                       ? "amber"
                       : "muted"
               }

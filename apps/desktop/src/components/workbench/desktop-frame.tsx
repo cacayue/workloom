@@ -1,3 +1,6 @@
+import { SettingsFeedback } from "@/features/settings/settings-feedback";
+import { Toast } from "@/components/ui/toast";
+import { notifyFailure } from "@/lib/feedback-toast";
 import { Menu } from "@base-ui/react/menu";
 import { Copy, Menu as MenuIcon, Minus, PanelBottomClose, Power, Square, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -20,12 +23,12 @@ export function DesktopWindow({ children }: { children: ReactNode }) {
       const link = event.target instanceof Element && event.target.closest("a");
       if (!link || !["http:", "https:"].includes(link.protocol)) return;
       event.preventDefault();
-      if (event.isTrusted) void bridge?.openExternal(link.href);
+      if (event.isTrusted) void bridge?.openExternal(link.href).catch(() => notifyFailure("externalFailed", link));
     }
     document.addEventListener("click", external, true);
     return () => { unsubscribe(); document.removeEventListener("click", external, true); };
   }, [bridge]);
-  return bridge ? <DesktopFrame state={state} act={bridge.act}>{children}</DesktopFrame> : children;
+  return <>{bridge ? <DesktopFrame state={state} act={bridge.act}>{children}</DesktopFrame> : children}<Toast /><SettingsFeedback /></>;
 }
 
 const item = "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-ui outline-none data-highlighted:bg-hover";

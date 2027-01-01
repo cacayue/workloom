@@ -4,7 +4,7 @@ import { useRightPanelStore } from "@/stores/right-panel-store";
 import { ReviewOutlet } from "@/lib/review-slots";
 import { createPortal } from "react-dom";
 import { useContext, useImperativeHandle } from "react";
-import type { DelegationMemberSummary, DelegationResultView, DelegationSummary, MemberFollowUpPolicy, MemberFollowUpPolicyRequest, MemberFollowUpReceipt, ModelSelection, Project, QueueAction, ServerProvider } from "@workloom/contracts";
+import type { DelegationMemberSummary, DelegationResultView, DelegationSummary, MemberFollowUpPolicy, MemberFollowUpPolicyRequest, ModelSelection, Project, QueueAction, ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -20,7 +20,8 @@ import { computeMemberIdentityMeta, taskSourceLabel, representativeTaskForMember
 import { memberTaskIdentity } from "./member-task-reading";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { SelectedCrewCard, type SelectedCrewCardProps } from "./selected-crew-card";
-import { MemberFollowUpPane, useMemberSubmissions } from "./member-follow-up-pane";
+import { useMemberSubmissions } from "@/features/thread/member-submission";
+import { MemberFollowUpPane } from "./member-follow-up-pane";
 
 const EMPTY_TASKS: readonly DelegationSummary[] = [];
 const EMPTY_MEMBERS: readonly DelegationMemberSummary[] = [];
@@ -57,11 +58,12 @@ export interface DelegationWorkbenchProps {
   onMemberChange?: (id: string | undefined) => void;
   parentRevision?: number | string | undefined;
   onPreviewFollowUpPolicy?: ((childThreadId: string, body: MemberFollowUpPolicyRequest, signal: AbortSignal) => Promise<MemberFollowUpPolicy>) | undefined;
-  onReadFollowUpReceipt?: ((childThreadId: string, commandId: string, signal?: AbortSignal) => Promise<MemberFollowUpReceipt>) | undefined;
+  onCheckFollowUp?: MemberActions["onCheckFollowUp"];
   onFollowUp?: MemberActions["onFollowUp"] | undefined;
   onResume?: MemberActions["onResume"] | undefined;
   onQueueAction?: ((thread: string, inputId: string, action: QueueAction) => Promise<boolean>) | undefined;
   onCancelMember?: ((id: string) => Promise<void>) | undefined;
+  onCheckMember?: (() => Promise<void>) | undefined;
   onInterrupt?: MemberActions["onInterrupt"] | undefined;
   onRespond?: MemberActions["onRespond"] | undefined;
   onRetry?: MemberActions["onRetry"] | undefined;
@@ -294,16 +296,17 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
   const memberPane = (
     <section hidden={!showingMember} data-member-conversation="" aria-label={selectedIdentity?.title ?? t("delegationListHeading")}
       className={outlet ? "flex min-h-0 min-w-0 flex-1 flex-col" : !showingMember ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
-      {showingMember && !outlet && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {showingMember && !outlet && <header className="@container/thread-header flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>}
         <h2 data-member-return="" data-overlay-initial-focus={panel?.open ? undefined : ""} ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
           {selectedIdentity?.title}
         </h2>
+        <div ref={setHeaderSlot} className="flex items-center gap-1" />
         {narrow && pendingButton}
         {picker}
         {!narrow && <Button size="icon" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
-      {outlet && selectedIdentity && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
+      {outlet && selectedIdentity && <header className="@container/thread-header flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
         <Button size="iconSm" data-member-back="" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>
         <h2 data-member-return="" data-overlay-initial-focus="" ref={heading} tabIndex={-1} data-i18n-preserve
           className="min-w-0 flex-1 truncate text-sm font-medium" title={selectedIdentity.title}>{selectedIdentity.title}</h2>
@@ -311,7 +314,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
       </header>}
       {selected && props.actionError}
       {selected && selectedIdentity && (
-        <MemberFollowUpPane
+        <MemberFollowUpPane key={selected.childThreadId} onCheckMember={props.onCheckMember}
           submissions={submissions}
           evidence={props.decisionSurface?.detail(selected, switchTo, selectedIdentity.title)}
           deliverableArtifacts={props.decisionSurface?.artifacts?.(selected, selectedIdentity.title)}
@@ -338,7 +341,7 @@ export function DelegationWorkbench(props: DelegationWorkbenchProps) {
           headerSlot={headerSlot}
           parentRevision={props.parentRevision}
           onPreviewFollowUpPolicy={props.onPreviewFollowUpPolicy}
-          onReadFollowUpReceipt={props.onReadFollowUpReceipt}
+          onCheckFollowUp={props.onCheckFollowUp}
           onFollowUp={props.onFollowUp}
           onResume={props.onResume}
           onInterrupt={props.onInterrupt}

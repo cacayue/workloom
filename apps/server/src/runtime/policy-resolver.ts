@@ -5,6 +5,7 @@ import {
   type FirstExecutionContext,
   type ModelSelection,
   type ProviderCapabilities,
+  type ProviderExecutionReason,
   type RuntimeMode,
   type RequestedPolicy,
 } from "@workloom/contracts";
@@ -18,17 +19,20 @@ export class DelegationScopeError extends Error {
   readonly code = "scope_not_enforceable" as const;
   readonly ceiling: RuntimeMode | undefined;
   readonly exceedsCeiling: boolean;
+  readonly reason: ProviderExecutionReason;
 
-  constructor(message: string, ceiling?: RuntimeMode, exceedsCeiling = false) {
+  constructor(message: string, ceiling?: RuntimeMode, exceedsCeiling = false,
+    reason: ProviderExecutionReason = "scope_not_enforceable") {
     super(message);
     this.ceiling = ceiling;
     this.exceedsCeiling = exceedsCeiling;
+    this.reason = reason;
   }
 }
 
 function assertRuntimeModeWithin(mode: RuntimeMode, ceiling: RuntimeMode | undefined) {
   if (isRuntimeModeAbove(mode, ceiling))
-    throw new DelegationScopeError(`Requested runtimeMode '${mode}' exceeds ceiling '${ceiling}'`, ceiling, true);
+    throw new DelegationScopeError(`Requested runtimeMode '${mode}' exceeds ceiling '${ceiling}'`, ceiling, true, "runtime_mode_exceeds_ceiling");
 }
 
 const DEFAULT_MODE_OPTION_IDS = new Set(["session_mode", "mode", "acp_session_mode"]);
@@ -57,16 +61,16 @@ export function resolveRuntimePolicy(input: {
   const specified = requestedMode ?? presetMode;
   if (specified) assertRuntimeModeWithin(specified, ceiling);
   if (!supportsInteraction(capabilities, interactionMode))
-    throw new DelegationScopeError(`Interaction mode '${interactionMode}' is not supported by driver`, ceiling);
+    throw new DelegationScopeError(`Interaction mode '${interactionMode}' is not supported by driver`, ceiling, false, "unsupported_interaction_mode");
 
   const modes = delegationModes(capabilities, ceiling);
   const desired = specified ?? (mode === "delegation" ? ceiling! : runtimeCeiling(inheritedMode, ceiling)!);
   const runtimeMode = !specified && mode === "delegation" && ceiling !== "full-access" ? modes.at(-1) : desired;
   if (!runtimeMode || !modes.includes(runtimeMode))
-    throw new DelegationScopeError(`Runtime mode '${desired}' is not enforceable within '${ceiling ?? "workspace policy"}'`, ceiling);
+    throw new DelegationScopeError(`Runtime mode '${desired}' is not enforceable within '${ceiling ?? "workspace policy"}'`, ceiling, false, "unsupported_runtime_mode");
 
   const modeOverride = runtimeModeOverride(selectedOptions, modeOptionIds);
-  if (modeOverride) throw new DelegationScopeError(`Model option '${modeOverride.id}' cannot override runtime permissions`, ceiling);
+  if (modeOverride) throw new DelegationScopeError(`Model option '${modeOverride.id}' cannot override runtime permissions`, ceiling, false, "invalid_model_options");
 
   const max = mode === "delegation" ? runtimeMode : ceiling;
   return { cwd, runtimeMode, interactionMode, ...(max !== undefined && { maxRuntimeMode: max }) };
@@ -97,7 +101,7 @@ export function resolveExecutionPolicy({ requestedMode, requestedInteraction, su
     return cwd === undefined ? policy : { ...policy, cwd: resolvedCwd };
   } catch (error) {
     if (!(error instanceof DelegationScopeError)) throw error;
-    throw new RuntimeError("Runtime:PolicyNotAllowed", undefined, { reason: error.message });
+    throw new RuntimeError("Runtime:PolicyNotAllowed", undefined, { reason: error.reason });
   }
 }
 

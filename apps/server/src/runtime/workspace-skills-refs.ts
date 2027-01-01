@@ -316,7 +316,7 @@ export async function verifyDriverSkills(input: {
   if (!requested.length) return { verifications: [], issues: [] };
 
   let discovered: ServerProvider["skills"] = [];
-  let scanError: string | undefined;
+  let scanFailed = false;
   try {
     if (scanSkills) {
       discovered = await scanSkills(instanceId, canonicalCwd);
@@ -325,15 +325,14 @@ export async function verifyDriverSkills(input: {
     } else if (snapshot) {
       discovered = snapshot.skills;
     }
-  } catch (error) {
-    const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-    scanError = code ? `Skill scan failed (${code})` : (error instanceof Error ? error.message : String(error));
+  } catch {
+    scanFailed = true;
   }
 
   const verifications: SkillVerification[] = [];
   const issues: TargetResolutionIssue[] = [];
 
-  if (scanError !== undefined) {
+  if (scanFailed) {
     for (const req of requested) {
       verifications.push({
         name: req.name,
@@ -342,14 +341,14 @@ export async function verifyDriverSkills(input: {
         ...(req.scope !== undefined && { scope: req.scope }),
         ...(req.path !== undefined && { path: req.path }),
         cwd: canonicalCwd,
-        reason: scanError,
+        reason: "skill_catalog_unavailable",
       });
       issues.push({
         code: "skill_unreadable",
         item: req.name,
         cwd: canonicalCwd,
-        message: `Driver '${instanceId}' failed to scan skill '${req.name}' in '${canonicalCwd}': ${scanError}`,
-        repairAction: `Ensure skills directory in '${canonicalCwd}' is readable and within driver scan limits`,
+        message: "无法核实已选技能：候选目录暂不可读。",
+        repairAction: "重新读取技能目录，或移除该技能后再发送。",
         ...(req.source === "preset" && repairPath && { repairPath }),
       });
     }

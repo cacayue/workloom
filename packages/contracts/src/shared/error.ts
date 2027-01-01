@@ -27,6 +27,7 @@ export const RUNTIME_ERROR_CODES = {
   ProjectNotFound: "Project:NotFound",
   ThreadAlreadyExists: "Thread:AlreadyExists",
   ThreadNotFound: "Thread:NotFound",
+  ThreadLifecycleConflict: "Thread:LifecycleConflict",
   ThreadBusyCannotSettle: "Thread:BusyCannotSettle",
   RunNotFound: "Run:NotFound",
   ProjectAlreadyRegistered: "Project:AlreadyRegistered",
@@ -39,6 +40,23 @@ export const RUNTIME_ERROR_CODES = {
   CancelUnconfirmed: "Runtime:CancelUnconfirmed",
 } as const;
 export type RuntimeErrorCode = typeof RUNTIME_ERROR_CODES[keyof typeof RUNTIME_ERROR_CODES];
+
+// Values used in ErrorInfo.params.reason for instance, model and policy checks.
+export const providerExecutionReasonSchema = z.enum([
+  "disabled", "not_installed", "instance_not_found", "instance_changed",
+  "unauthenticated", "probe_timeout", "probe_interrupted", "probe_failed", "capabilities_unavailable", "unavailable",
+  "no_models", "model_not_found", "invalid_model_options",
+  "unsupported_interaction_mode", "unsupported_runtime_mode", "runtime_mode_exceeds_ceiling", "scope_not_enforceable",
+]);
+export type ProviderExecutionReason = z.infer<typeof providerExecutionReasonSchema>;
+
+// Only protocol facts are safe for run diagnostics. Never forward RPC text or data.
+export const rpcFailureSchema = z.object({
+  rpcMethod: z.enum(["initialize", "thread/start", "thread/resume", "thread/fork", "turn/start", "turn/steer", "turn/interrupt", "other"]),
+  rpcCode: z.number().int(),
+  rpcReason: z.enum(["overloaded", "server_shutting_down", "workspace_changing", "thread_closing", "request_rejected"]),
+});
+export type RpcFailure = z.infer<typeof rpcFailureSchema>;
 
 export const errorInfoSchema = z.object({
   // A stable, namespaced code when the failure has a known classification.

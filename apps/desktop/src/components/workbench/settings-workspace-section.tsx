@@ -1,3 +1,4 @@
+import { useCopiedValue } from "@/lib/use-copied-value";
 import { SettingsTeam } from "./settings-team";
 import { Input } from "@base-ui/react/input";
 import type { CleanWorktreeRequest, ThreadEnvMode } from "@workloom/contracts";
@@ -80,8 +81,6 @@ export function SettingsWorkspaceSection({
   const [syncedDir, setSyncedDir] = useState(policy.worktreesDirectory);
   const worktreeSettingsRef = useRef<HTMLDetailsElement>(null);
   const directoryError = policy.worktreesDirectoryError?.value === worktreesDirDraft.trim() ? policy.worktreesDirectoryError.message : undefined;
-  const [copyFailed, setCopyFailed] = useState(false);
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
 
   useEffect(() => {
     // Clearing the error must not collapse the input and commit a partial path on blur.
@@ -99,6 +98,7 @@ export function SettingsWorkspaceSection({
     projects[0] ??
     null;
 
+  const { copied, copy } = useCopiedValue(projectScope && selectedAsset?.project.id);
   return (
     <div className="workspace-settings space-y-5">
       <div className="flex gap-6 border-b border-hairline">
@@ -223,7 +223,6 @@ export function SettingsWorkspaceSection({
           </p>
         ) : null}
 
-        {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
         {selectedAsset ? (
           <SelectedProjectPanel
             key={`${selectedAsset.project.id}:${selectedAsset.project.status}`}
@@ -232,19 +231,8 @@ export function SettingsWorkspaceSection({
             asset={selectedAsset}
             globalEnv={policy.defaultThreadEnvMode}
             globalMode={globalMode}
-            copiedPath={copiedPath}
-            onCopy={async (path) => {
-              try {
-                await onCopyPath(path);
-                setCopyFailed(false);
-              } catch {
-                setCopiedPath(null);
-                setCopyFailed(true);
-                return;
-              }
-              setCopiedPath(path);
-              window.setTimeout(() => setCopiedPath(current => current === path ? null : current), 1500);
-            }}
+            copiedPath={copied}
+            onCopy={path => void copy(path, () => onCopyPath(path))}
             onRename={(name) => onRenameProject(selectedAsset.project.id, name)}
             onPin={(pinned) => onPinProject(selectedAsset.project.id, pinned)}
             onArchive={() => onArchiveProject(selectedAsset.project.id)}

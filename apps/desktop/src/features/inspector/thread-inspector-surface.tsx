@@ -432,8 +432,9 @@ export function ThreadInspectorSurface({
         else void retry();
       }}
       onReloadFile={sourceBinding && !isStaticHtmlTab ? handleReloadFile : undefined}
-      onCopyPath={value => void navigator.clipboard.writeText(value)}
-      onRevealFile={window.workloomDesktop && threadKey !== "__draft__" && !originRunId ? value => void window.workloomDesktop?.revealFile(sourceThread, value) : undefined}
+      onCopyPath={value => navigator.clipboard.writeText(value)}
+      onRevealFile={window.workloomDesktop && threadKey !== "__draft__" && !originRunId
+        ? value => window.workloomDesktop!.revealFile(sourceThread, value) : undefined}
       onClosePanel={() => {
         if (!inspection && closeVisibleRunReview(threadKey)) return;
         actions.setPanelOpen(threadKey, false);

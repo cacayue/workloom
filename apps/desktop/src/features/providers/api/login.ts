@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProviderLogin, ProviderLoginState } from "@workloom/contracts";
+import { changeRejected } from "@/api/guarded-change";
 import { api } from "@/api/orpc-client";
 type Identity = Pick<ProviderLogin, "instanceId" | "owner" | "flow">;
 export function useProviderLogin(
@@ -7,6 +8,7 @@ export function useProviderLogin(
   refresh: (id: string) => void,
 ) {
   const current = useRef<Identity | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [state, setState] = useState<ProviderLoginState>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const serial = useRef(0);
@@ -44,19 +46,22 @@ export function useProviderLogin(
         },
       });
       if (identity !== current.current || serial.current !== request) return;
+      setUnavailable(false);
       setState(result);
       if (["authenticated", "failed", "cancelled"].includes(result.status)) {
         current.current = null;
         if (result.status === "authenticated") refresh(instanceId);
       } else timer.current = setTimeout(() => void send("status"), 1200);
-    } catch {
+    } catch (error) {
       if (current.current !== identity || serial.current !== request) return;
-      void api.providers
-        .auth({ body: { ...identity, action: "cancel" } })
-        .catch(() => undefined);
-      current.current = null;
-      setState({ status: "failed" });
+      if ((action === "url" || action === "code") && changeRejected(error)) {
+        current.current = null;
+        setUnavailable(false);
+        setState({ status: "failed" });
+        return;
+      }
+      setUnavailable(true);
     }
   }
-  return { state, send };
+  return { state, send, unavailable };
 }

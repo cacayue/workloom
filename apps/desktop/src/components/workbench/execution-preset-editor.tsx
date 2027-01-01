@@ -1,6 +1,8 @@
 import { MaterialPortal } from "@/components/ui/material-portal";
-import { saveUnconfirmed, useExitPart } from "./configuration-exit";
-import { UnconfirmedSave } from "./unconfirmed-save";
+import { ChangeNotSent, OutstandingChange } from "@/api/guarded-change";
+import { useExitPart } from "./configuration-exit";
+import { ConfigurationDeleteCheck, UnconfirmedSave, deleteConfiguration, saveConfiguration } from "./unconfirmed-save";
+import { formatApiFailure } from "@/features/thread/thread-failure";
 import { useWorkspaceTarget } from "@/features/thread/composer-target-validation";
 import type { AssistantRenderer } from "./configuration-assistant";
 import { instanceHint, instanceLabel } from "@/lib/provider-label";
@@ -86,7 +88,7 @@ export function PresetListView({
   projects,
   activeMainPresetId,
   catalogStatus = "ready",
-  catalogError,
+  catalogError: _catalogError,
   onRetryCatalog,
   onCreateNew,
   onEditPreset,
@@ -149,7 +151,7 @@ export function PresetListView({
         {catalogStatus === "error" && (
           <Banner tone="danger" role="alert">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 flex-1 break-words">{t("crewCatalogError", { message: catalogError ?? "" })}</span>
+              <span className="min-w-0 flex-1 break-words">{t("crewCatalogError")}</span>
               {onRetryCatalog && (
                 <Button size="xs" variant="outline" className="shrink-0" onClick={onRetryCatalog}>
                   <RefreshCw className="size-3" aria-hidden="true" />
@@ -633,6 +635,7 @@ function PresetForm({
   state,
 }: FormProps) {
   const { t } = useTranslation("workbench");
+  const { t: tError } = useTranslation("errors");
   const { draft, setDraft, duplicateFromId, setDuplicateFromId, advancedOpen, setAdvancedOpen } = state;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -640,8 +643,9 @@ function PresetForm({
   const formStartRef = useRef<HTMLDivElement>(null);
   const busy = pending || saving;
   const [original] = useState(draft);
-  const [unknown, setUnknown] = useState<SaveAgentPresetBody>();
-  const unconfirmedSave = unknown ? <UnconfirmedSave body={unknown} scope={activeProjectId} projects={projects} /> : preview;
+  const [deleteOutcome, setDeleteOutcome] = useState<OutstandingChange>();
+  const [unknown, setUnknown] = useState<{ body: SaveAgentPresetBody; outcome: OutstandingChange }>();
+  const unconfirmedSave = unknown ? <UnconfirmedSave body={unknown.body} outcome={unknown.outcome} projects={projects} onVerified={() => setUnknown(undefined)} /> : preview;
   useExitPart("form", {
     name: draft.name, saving: busy, unknown: !!unknown,
     dirty: duplicateFromId !== "__none__" || JSON.stringify(original) !== JSON.stringify(draft),
@@ -801,20 +805,20 @@ function PresetForm({
     };
     const parsed = saveAgentPresetBodySchema.safeParse(candidate);
     if (!parsed.success) {
-      setLocalError(parsed.error.issues[0]?.message ?? t("presetFieldName"));
+      setLocalError(tError("codeHttpInvalidInput"));
       return;
     }
     setSaving(true);
     try {
-      const saved = await onSavePreset(parsed.data);
+      const saved = await saveConfiguration(parsed.data, editingPreset?.updatedAt, async () => onSavePreset(parsed.data));
       if (saved) {
         onSaved?.(saved);
       }
     } catch (error) {
-      if (saveUnconfirmed(error)) {
-        setUnknown(parsed.data);
+      if (error instanceof OutstandingChange) {
+        setUnknown({ body: parsed.data, outcome: error });
         formStartRef.current?.scrollTo(0, 0);
-      } else setLocalError(error instanceof Error ? error.message : t("presetFieldName"));
+      } else setLocalError(error instanceof ChangeNotSent ? t("changeNotSent") : error instanceof Error ? formatApiFailure(error, tError) : tError("codeClientHttp"));
     } finally {
       setSaving(false);
     }
@@ -987,6 +991,7 @@ function PresetForm({
             </div>
           </Banner>
         )}
+        {deleteOutcome && <ConfigurationDeleteCheck outcome={deleteOutcome} dismiss={() => setDeleteOutcome(undefined)} />}
         {unconfirmedSave ?? ((localError || errorMessage) && (
           <Banner tone="danger" role="alert">
             <span className="text-xs">{localError ?? errorMessage}</span>
@@ -1085,11 +1090,13 @@ function PresetForm({
                     setLocalError(undefined);
                     setSaving(true);
                     try {
-                      await onDeletePreset(editingPreset.id);
+                      setDeleteOutcome(undefined);
+                      await deleteConfiguration("preset", editingPreset.id, editingPreset.name, activeProjectId, () => onDeletePreset(editingPreset.id));
                       setConfirmDelete(false);
                       (onDeleted ?? onBack)();
                     } catch (error) {
-                      setLocalError(error instanceof Error ? error.message : t("presetDeleteButton"));
+                      if (error instanceof OutstandingChange) { setDeleteOutcome(error); return; }
+                      setLocalError(error instanceof ChangeNotSent ? t("changeNotSent") : error instanceof Error ? formatApiFailure(error, tError) : tError("codeClientHttp"));
                     } finally {
                       setSaving(false);
                     }

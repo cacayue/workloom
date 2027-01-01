@@ -1,3 +1,5 @@
+import { MessageDialog } from "@/components/ui/action-dialogs";
+import { downloadWorkspaceFile } from "@/lib/workspace-links";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -96,6 +98,18 @@ function FileLoadingSkeleton() {
   );
 }
 
+function FileDownload({ url, path }: { url: string; path?: string }) {
+  const { t } = useTranslation("workbench");
+  const [failed, fail] = useState<string>();
+  return <><button type="button" className="inline-flex min-h-6 shrink-0 items-center underline"
+    aria-label={path ? `${t("inspectorDownload")} · ${path}` : undefined}
+    onClick={() => void downloadWorkspaceFile(url).catch(() => fail(url))}>
+    {t("inspectorDownload")}
+  </button>
+  <MessageDialog open={failed === url} title={t("inspectorDownload")} description={t("inspectorDownloadFailed")}
+    closeLabel={t("outcomeClose")} onClose={() => fail(undefined)} /></>;
+}
+
 function FileErrorState({
   path,
   code, downloadUrl,
@@ -106,7 +120,7 @@ function FileErrorState({
   readonly downloadUrl?: string | undefined;
   readonly code: InspectorErrorCode;
   readonly onRetry?: (() => void) | undefined;
-  readonly onCopy?: (() => void) | undefined;
+  readonly onCopy?: React.MouseEventHandler<HTMLButtonElement> | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const meta = ERROR_KEYS[code];
@@ -129,7 +143,7 @@ function FileErrorState({
               {t("inspectorRetry")}
             </Button>
           )}
-          {(code === "BINARY" || code === "TOO_LARGE") && downloadUrl && <a className="inline-flex min-h-6 items-center underline" download href={downloadUrl}>{t("inspectorDownload")}</a>}
+          {(code === "BINARY" || code === "TOO_LARGE") && downloadUrl && <FileDownload url={downloadUrl} />}
           {onCopy && (
             <Button size="sm" variant="outline" onClick={onCopy}>
               <Copy aria-hidden="true" className="size-3.5" />
@@ -216,7 +230,7 @@ export function FileTabBody({
   readonly tab: InspectorFileTab;
   readonly payload: InspectorFileContent | undefined;
   readonly onRetry?: (() => void) | undefined;
-  readonly onCopy?: (() => void) | undefined;
+  readonly onCopy?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
   readonly renderStaticHtml?: ((source: string) => ReactNode) | undefined;
 }) {
@@ -294,7 +308,6 @@ export function FileTabBody({
 }
 
 function ImagePreview({ src, path, downloadUrl }: { src: string; path: string; downloadUrl: string | undefined }) {
-  const { t } = useTranslation("workbench");
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   if (status === "failed") return <FileErrorState path={path} code="LOAD_FAILED" onRetry={() => setStatus("loading")} />;
   return (
@@ -302,9 +315,7 @@ function ImagePreview({ src, path, downloadUrl }: { src: string; path: string; d
       <figcaption className="flex items-baseline justify-between gap-3 text-xs text-secondary">
         <span className="break-all">{path}</span>
         {status === "ready" && downloadUrl && (
-          <a className="inline-flex min-h-6 shrink-0 items-center text-primary underline" download href={downloadUrl} aria-label={`${t("inspectorDownload")} · ${path}`}>
-            {t("inspectorDownload")}
-          </a>
+          <FileDownload url={downloadUrl} path={path} />
         )}
       </figcaption>
       <img className="max-h-full max-w-full rounded-sm border border-hairline object-contain" src={src} alt={path}

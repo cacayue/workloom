@@ -1,5 +1,14 @@
-import { getProviderSnapshotUnavailableReason } from "@workloom/contracts";
+import { getProviderSnapshotUnavailableReason, providerExecutionReasonSchema } from "@workloom/contracts";
 import type { ProviderCapabilities, ProviderOptionSelections, ServerProvider } from "@workloom/contracts";
+
+export function snapshotExecutionReason(snapshot: ServerProvider) {
+  const reason = getProviderSnapshotUnavailableReason(snapshot);
+  const known = providerExecutionReasonSchema.safeParse(reason).data;
+  if (known === "probe_timeout" || known === "probe_interrupted" || known === "probe_failed") return known;
+  if (snapshot.auth.status === "unauthenticated") return "unauthenticated";
+  if (reason === undefined) return undefined;
+  return known ?? (snapshot.status === "error" && snapshot.installed ? "probe_failed" : "unavailable");
+}
 
 export function executableModes(snapshot: ServerProvider, capabilities: ProviderCapabilities): ProviderCapabilities["supportedRuntimeModes"] {
   if (getProviderSnapshotUnavailableReason(snapshot, { requireModels: true })) return [];

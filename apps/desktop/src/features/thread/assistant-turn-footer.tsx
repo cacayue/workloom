@@ -174,7 +174,7 @@ export function AssistantTurnFooter({
   markdown, timestamp, model, duration, details, retryPending, retryInputId, onRetry, onFork, forkReason, branchCount = 0, bodyAction, compact, diffShortcut, onOpenReview,
 }: {
   markdown?: string | undefined; timestamp?: ReactNode; model?: string | undefined; duration?: string | null;
-  details: ReactNode; retryPending?: boolean; retryInputId?: string | undefined; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
+  details: ReactNode; retryPending?: boolean; retryInputId?: string | undefined; onRetry?: ((button: HTMLButtonElement) => void) | undefined; onFork?: (() => void) | undefined;
   forkReason?: string | undefined; branchCount?: number;
   bodyAction?: ReactNode; compact?: boolean;
   diffShortcut?: ((button: HTMLButtonElement) => void) | undefined;
@@ -192,9 +192,9 @@ export function AssistantTurnFooter({
           type="button"
           disabled={!onRetry}
           aria-describedby={retryHint ? retryHintId : undefined}
-          onClick={() => {
+          onClick={event => {
             close();
-            onRetry?.();
+            onRetry?.(event.currentTarget);
           }}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
         >
@@ -261,7 +261,7 @@ export function AssistantTurnFooter({
             aria-description={retryHint}
             title={onRetry ? retryLabel : t("retryTurnUnavailable")}
             disabled={!onRetry}
-            onClick={onRetry}
+            onClick={event => onRetry?.(event.currentTarget)}
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
           </Button>

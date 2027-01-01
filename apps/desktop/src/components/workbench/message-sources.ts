@@ -27,6 +27,7 @@ async function readRounds(source: MessageSource, signal: AbortSignal) {
   let incomplete = false;
   for (const entry of snapshot.history ?? []) {
     if (entry.status !== "available") { incomplete = true; continue; }
+    if (entry.value.gaps?.length || entry.value.conflicts?.length) incomplete = true;
     for (const message of entry.value.messages) {
       const run = resolve(entry.binding, message)?.runId;
       if (!run && branched) continue;

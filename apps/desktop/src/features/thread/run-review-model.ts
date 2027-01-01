@@ -5,6 +5,7 @@ import {
 } from "@workloom/contracts";
 import { groupRuns, type AttributedToolCall } from "./stream-merge";
 import { selectCurrentTaskPlanSnapshot } from "./task-progress/derive-task-progress";
+import { failureFacts } from "./thread-failure";
 import { elapsed } from "./run-evidence";
 
 export type ReviewActivity =
@@ -58,22 +59,32 @@ function activities(timeline: readonly RunTimelineEntry[], tools: ReadonlyMap<st
   });
 }
 
+// dispatchedAt records Host intent. Only a native turn confirms provider delivery.
+function attemptFacts({ id, runId, instanceId, dispatch, native, cancellation }: Attempt) {
+  const loss = dispatch.kind === "possiblyDelivered" ? dispatch.loss?.reason : undefined;
+  const delivery = native.kind !== "unobserved" ? "delivered"
+    : dispatch.kind === "possiblyDelivered" ? "unknown" : dispatch.kind;
+  const error = native.kind === "terminal" && native.outcome === "failed" ? native.error
+    : dispatch.kind !== "possiblyDelivered" ? dispatch.error : undefined;
+  return {
+    attemptId: id, runId, instanceId, delivery, loss,
+    outcome: native.kind === "terminal" ? native.outcome : undefined,
+    cancellation: cancellation?.delivery,
+    ...(error && { failure: failureFacts(error) }),
+  } as const;
+}
+
 export type ReviewExecution = {
-  members: NonNullable<ThreadSnapshotWithHistory["delegations"]>["items"];
-  busy: string[];
-  reply: string;
-  run: Run;
-  attempts: readonly Attempt[];
+  delivery: "notSent" | "unknown" | "delivered" | "rejected";
+  attemptFacts: readonly ReturnType<typeof attemptFacts>[];
+  failure?: ReturnType<typeof failureFacts>;
   plansByAttempt?: Readonly<Record<string, AttemptPlanSnapshot>> | undefined;
-  activity: ReviewActivity[];
-  pending: PendingRequest[];
-  offset: number;
-};
+  members: NonNullable<ThreadSnapshotWithHistory["delegations"]>["items"]; busy: string[]; reply: string; run: Run; attempts: readonly Attempt[]; activity: ReviewActivity[]; pending: PendingRequest[]; offset: number };
 type ReviewRound = { question: string; source: "reviewNotice" | "reviewResume" | "reviewSteer" | "reviewRetryInput" | null; executions: ReviewExecution[] };
 
 // Use only the authorized thread view. Missing earlier inputs are not reconstructed.
 export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: ThreadLiveSnapshot | null = null) {
-  const { attemptsByRun, toolEntriesByRun, messagesByRun } = groupRuns(snapshot);
+  const { historyIssues, attemptsByRun, toolEntriesByRun, messagesByRun } = groupRuns(snapshot);
   const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
   const byRun = new Map(snapshot.runs.map(run => [run.id, run]));
   const byInput = new Map(snapshot.runs.map(run => [run.inputId, run]));
@@ -121,7 +132,14 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
     const messages = messagesByRun.get(run.id) ?? [];
     const reply = reviewExcerpt(messages.findLast(message => message.role === "assistant")?.text ?? "");
     const busy = members.filter(member => member.parentRunId === run.id && member.status === "running").map(member => reviewExcerpt(member.title ?? member.role ?? ""));
-    const execution = { members, busy, reply, run, activity, attempts, ...(Object.keys(plansByAttempt).length > 0 && { plansByAttempt }), pending: activeRequests, offset: offset + index };
+    const observations = attempts.map(attemptFacts);
+    const delivery = observations.at(-1)?.delivery ??
+      (run.status === "failed" && run.error.params?.dispatch === "notSent" ? "notSent" : "unknown");
+    const execution: ReviewExecution = { members, busy, reply, run, activity, attempts, pending: activeRequests, offset: offset + index,
+      attemptFacts: observations, delivery,
+      ...(Object.keys(plansByAttempt).length > 0 && { plansByAttempt }),
+      ...(run.status === "failed" && { failure: failureFacts(run.error) }),
+    };
     const round = rounds.get(owner);
     if (round) round.executions.push(execution);
     else rounds.set(owner, {
@@ -133,7 +151,7 @@ export function projectRunReview(snapshot: ThreadSnapshotWithHistory, live: Thre
       executions: [execution],
     });
   }
-  return { rounds: [...rounds.values()], throughSeq: snapshot.throughSeq, offset,
+  return { historyIssues, rounds: [...rounds.values()], throughSeq: snapshot.throughSeq, offset,
     partial: offset > 0 || offset + snapshot.runs.length < (snapshot.totalRuns ?? snapshot.runs.length) };
 }
 
@@ -162,7 +180,6 @@ export function reviewExcerpt(text: string) {
 
 export function reviewHeading(round: ReviewRound, t: TFunction<"workbench">) {
   const title = round.question.replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, "").trim();
-  if (/^\[(?:full-access|read-only|auto|approval-required)\].*:\s*(?:completed|failed|cancelled)$/s.test(title)) return t("reviewNotice");
   let topic = reviewExcerpt(title);
   // Only recover a complete prose sentence before an agent instruction, never a member or reply excerpt.
   if (!topic && round.source !== "reviewNotice" && /\bagent_[a-z_]+\b/.test(title.split("\n")[0]!)) {

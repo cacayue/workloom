@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import type { InputSourceKind, QueueAction, ResumeTarget, ThreadBinding, ThreadInput, ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
-import { toThreadFailure, type ThreadFailure } from "./thread-failure";
+import type { DelegationSummary, InputSourceKind, QueueAction, ResumeTarget, ThreadBinding, ThreadInput, ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
+import { threads } from "./api";
+import { isSendRejected, toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 // A retained Run already owns its input in the transcript.
 export function queuedHead(snapshot: ThreadSnapshotWithHistory | undefined) {
@@ -89,12 +90,96 @@ export type ActionFailure = ThreadFailure & {
   resume?: { afterSeq: number; inputIds: readonly string[] };
 };
 
-export function queueFailure(error: unknown, snapshot: ThreadSnapshotWithHistory, queued: readonly ThreadInput[],
-  inputId?: string, change?: QueueAction): ActionFailure {
-  if (inputId) return {
-    ...toThreadFailure("queueActionFailed", error),
-    ...(change?.kind === "edit" && { editInputId: inputId }),
-  };
+// Queue and delegation endpoints have no replay key. A matching snapshot alone
+// cannot prove that an earlier HTTP request is no longer in transit.
+async function guardedMutation(
+  target: readonly string[],
+  operation: { action: QueueAction["kind"]; delegationId?: string; runId?: string; position?: number; updatedAt?: string },
+  write: () => Promise<boolean>,
+) {
+  const key = "workloom:pending-mutation:v1:" + JSON.stringify(target);
+  const token = JSON.stringify({ ...operation, id: crypto.randomUUID() });
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) {
+      // Once bound, the input is no longer editable. Removing a parked steer
+      // also remains possible; neither transition permits a second cancellation.
+      const prior = JSON.parse(saved);
+      if (operation.action !== "cancel" || !operation.runId) return false;
+      const bound = operation.delegationId && (prior.action === "edit" || prior.action === "reorder");
+      const reserved = prior.action === "promote_to_steer" && prior.runId === operation.runId;
+      if (!bound && !reserved) return false;
+    }
+    localStorage.setItem(key, token);
+  } catch {
+    return false;
+  }
+
+  let resolved = false;
+  try {
+    resolved = await write();
+    return resolved;
+  } catch (error) {
+    if (!isSendRejected(error)) return false;
+    resolved = true;
+    throw error;
+  } finally {
+    if (resolved) {
+      try {
+        if (localStorage.getItem(key) === token) localStorage.removeItem(key);
+      } catch {
+        // A retained guard is safer than allowing a duplicate after reload.
+      }
+    }
+  }
+}
+
+function inputTarget(parentId: string | null | undefined, threadId: string, inputId: string) {
+  return ["input", parentId ?? "", threadId, inputId];
+}
+
+export function pendingQueueAction(snapshot: ThreadSnapshotWithHistory, input: ThreadInput) {
+  try {
+    const target = inputTarget(snapshot.thread.parentThreadId, snapshot.thread.id, input.id);
+    const value = localStorage.getItem("workloom:pending-mutation:v1:" + JSON.stringify(target));
+    if (!value) return;
+    const prior = JSON.parse(value);
+    if (prior.action === "promote_to_steer" && input.targetRunId === prior.runId) return;
+    if (prior.action === "reorder" && queuedInputs(snapshot)[prior.position]?.id === input.id) return;
+    if (prior.action === "edit" && prior.updatedAt && input.updatedAt !== prior.updatedAt) return;
+    return prior.action as QueueAction["kind"];
+  } catch { return undefined; }
+}
+
+export function requestQueueAction(snapshot: ThreadSnapshotWithHistory, inputId: string, action: QueueAction) {
+  const input = queuedInputs(snapshot).find(item => item.id === inputId);
+  if (!input || (input.targetRunId && (action.kind !== "cancel" ||
+      input.lastPreflightError?.code !== "Runtime:OutcomeUnknown"))) return false;
+  const { id, parentThreadId, activeRun } = snapshot.thread;
+  const target = inputTarget(parentThreadId, id, inputId);
+  if (action.kind === "promote_to_steer") {
+    if (!activeRun) return false;
+    action = { ...action, expected: { runId: activeRun.runId, updatedAt: input.updatedAt } };
+  }
+  const runId = action.kind === "promote_to_steer" ? activeRun?.runId : input.targetRunId;
+  return guardedMutation(target, {
+    action: action.kind, updatedAt: input.updatedAt,
+    ...(runId && { runId }),
+    ...(action.kind === "reorder" && { position: action.position }),
+  }, async () => (await threads.queueAction(id, inputId, action)).inputId === inputId);
+}
+
+export function requestMemberCancel(parentId: string, task: DelegationSummary) {
+  if (task.parentThreadId !== parentId) return false;
+  // A queued follow-up can be cancelled from either the tray or the task card.
+  const target = task.followUpInputId
+    ? inputTarget(parentId, task.childThreadId, task.followUpInputId)
+    : ["delegation", parentId, task.childThreadId, task.id];
+  return guardedMutation(target, { action: "cancel", delegationId: task.id, ...(task.boundRunId && { runId: task.boundRunId }) }, async () =>
+    (await threads.cancelDelegation(parentId, task.id)).delegationId === task.id);
+}
+
+export function queueFailure(error: unknown, snapshot: ThreadSnapshotWithHistory, queued: readonly ThreadInput[]): ActionFailure {
   const failure = toThreadFailure("resumeUnconfirmed", error);
   if (failure.code !== "Client:NetworkError" && failure.code !== "Client:InvalidResponse") return failure;
   const inputIds = queued.filter(item => item.lastPreflightError?.code === "Runtime:OutcomeUnknown").map(item => item.id);

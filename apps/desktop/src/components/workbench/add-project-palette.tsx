@@ -1,3 +1,4 @@
+import { notifyFailure } from "@/lib/feedback-toast";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { DirectoryBrowseResult, Project } from "@workloom/contracts";
@@ -228,7 +229,9 @@ export function AddProjectPalette({
     }
     if (id === "new" || id === "browse") {
       if (id === "browse" && chooseDirectory) {
-        const selected = await chooseDirectory();
+        let selected: string | null | undefined;
+        try { selected = await chooseDirectory(); }
+        catch { notifyFailure("directoryFailed"); return; }
         if (!selected) return;
         setPath(ensureTrailingSeparator(selected, selected.includes("\\") ? "\\" : "/"));
       }

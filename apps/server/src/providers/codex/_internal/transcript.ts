@@ -11,17 +11,18 @@ import {
 import type { ClientRequestResponsesByMethod } from "../protocol.ts";
 import { nowIso } from "./session-events.ts";
 
+const codexTurnErrorCodes = new Set([
+  "contextWindowExceeded", "usageLimitExceeded", "serverOverloaded", "cyberPolicy",
+  "internalServerError", "unauthorized", "badRequest", "threadRollbackFailed",
+  "sandboxError", "other",
+]);
+
 export function mapTurnErrorToErrorInfo(
   error: { readonly message: string; readonly codexErrorInfo?: unknown } | null | undefined,
 ): ErrorInfo {
-  if (error === null || error === undefined) {
-    return { message: "Codex turn failed." };
-  }
-  const code = typeof error.codexErrorInfo === "string" ? error.codexErrorInfo : undefined;
-  return {
-    message: error.message,
-    ...(code === undefined ? {} : { code }),
-  };
+  const detail = error?.codexErrorInfo;
+  const code = typeof detail === "string" && codexTurnErrorCodes.has(detail) ? detail : undefined;
+  return { message: "Codex 回合执行失败。", ...(code && { code }) };
 }
 
 export function mapCodexTurnTerminalOutcome(turn: {

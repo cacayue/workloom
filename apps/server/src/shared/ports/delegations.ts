@@ -1,3 +1,4 @@
+import type { RecoveryAdmission } from "../recovery-command.ts";
 import {
   DELEGATION_ACTIVE_STATUSES,
   DELEGATION_STATUSES,
@@ -165,8 +166,9 @@ export interface DelegationStore {
   } | undefined;
   getAdoptionSnapshot?(runId: string, inputId: string): FrozenDelegationAdoptionSnapshot | null;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string, request?: { requestKey: string; presetId?: string }): void;
-  findInterruptReceipt?(delegationId: string, requestKey: string): InterruptDelegationResult | null;
-  recordInterruptReceipt?(result: InterruptDelegationResult, at: string, reason?: string): void;
+  claimInterrupt?(scope: string, requestKey: string, childThreadId: string, payload: string,
+    allowNew: boolean): RecoveryAdmission<InterruptDelegationResult>;
+  recordInterruptReceipt?(result: InterruptDelegationResult, at: string, reason?: string, scope?: string): void;
   recordResultDisposition?(delegationId: string, input: RecordDelegationDispositionBody, at: string, recordedByRunId?: string): DelegationResultDispositionRecord | null;
   listRegisteredDeliverables?(delegationId: string, boundRunId: string): DelegationDeliverable[];
   registerDeliverables?(

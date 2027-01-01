@@ -2,7 +2,7 @@ import { isAccessDenied } from "@/api/member-access";
 import { isDetailUnavailable, isThreadRevoked } from "./thread-failure";
 import { groupRuns } from "./stream-merge";
 import {
-  CITATION_VERSION,
+  CITATION_VERSION, LOCAL_COMMAND_SCOPE, type CommandReceipt, type RecoveryCommandKey, type WorkspaceExecutionCheck,
   type JobControl, type BoardSourceQuery, type ConfirmGitRefVerification, type FollowUpBody, type AttachmentRef, type DeliveryMode, type MemberFollowUpPolicyRequest, type ProposalResponseBody, type QueueAction, type RequestedPolicy, type ResumeTarget,
   type LaunchThreadBody, type RespondRuntimeRequestBody, type ModelSelection, type SetThreadBindingBody,
   type ExecutionMentionRef, type PromptFragment, type ResolveTargetBody, type SaveAgentPresetBody, type SaveCrewBody,
@@ -10,6 +10,20 @@ import {
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError, recheckThreadAccess } from "@/api/orpc-client.ts";
 import { measureSend, type SendClick } from "@/api/send-measurement";
+
+function checkedSend<T extends { kind: string; receipt?: CommandReceipt }>(
+  threadId: string, commandId: string, click: SendClick | undefined, send: Parameters<typeof measureSend<T>>[3],
+) {
+  return measureSend(threadId, commandId, click, async options => {
+    const result = await send(options);
+    const receipt = result.receipt;
+    if (result.kind === "accepted" && (receipt?.scope !== LOCAL_COMMAND_SCOPE || receipt.threadId !== threadId ||
+        receipt.commandId !== commandId || !receipt.inputId.trim() || receipt.runId?.trim() === "")) {
+      throw new ApiClientError({ code: "Client:InvalidResponse", message: "Unexpected send receipt" });
+    }
+    return result;
+  });
+}
 
 export function wireSelection({ instanceId, model, options }: ModelSelection) {
   return { instanceId, model, ...(options && { options: [...options] }) };
@@ -58,6 +72,10 @@ export async function checkedHistory<T extends { throughSeq: number }>(threadId:
     else if (checkingAccess && !signal.aborted) throw new ThreadAccessRecheckError(error);
     throw error;
   }
+}
+
+function lifecycleInput(threadId: string, expectedThroughSeq?: number) {
+  return { params: { threadId }, ...(expectedThroughSeq !== undefined && { query: { expectedThroughSeq: String(expectedThroughSeq) } }) };
 }
 
 export const threads = {
@@ -114,8 +132,15 @@ export const threads = {
     api.threads.previewMemberFollowUpPolicy({ params: { threadId, childThreadId }, body }, { signal }),
   readMemberFollowUpReceipt: (threadId: string, childThreadId: string, commandId: string, signal?: AbortSignal) =>
     api.threads.readMemberFollowUpReceipt({ params: { threadId, childThreadId, commandId } }, signal ? { signal } : undefined),
+  async followUpReceipt(childThreadId: string, commandId: string, signal: AbortSignal) {
+    const snapshot = await api.threads.snapshot({
+      params: { threadId: childThreadId },
+      query: { includeHistory: "false", includeInputs: "false", followUpCommandId: commandId },
+    }, { signal });
+    return snapshot.thread.id === childThreadId ? snapshot.acceptedFollowUpInputId : undefined;
+  },
   followUp: (threadId: string, body: FollowUpBody, click?: SendClick) =>
-    measureSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
+    checkedSend(body.childThreadId, body.commandId, click, options => api.threads.sendFollowUp({ params: { threadId }, body }, options)),
   referencePreview: (threadId: string, sourceId: string, signal: AbortSignal) =>
     api.threads.reference({ params: { threadId }, query: { sourceId, preview: "true" } }, { signal }),
   reference: (threadId: string, sourceId: string, signal: AbortSignal, inputId?: string) =>
@@ -162,24 +187,25 @@ export const threads = {
   },
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
   send: (threadId: string, { selection, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry", click?: SendClick) =>
-    measureSend(threadId, body.commandId, click, options => api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
+    checkedSend(threadId, body.commandId, click, options => api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: {
       ...body,
       ...(promptFragments?.length && { promptFragments: [...promptFragments] }),
       ...(executionMentions?.length && { executionMentions: [...executionMentions] }),
       selection: wireSelection(selection),
     } }, options)),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
-  resumeThread: (threadId: string, commandId: string, expectedTarget: ResumeTarget) =>
+  resumeThread: (threadId: string, commandId: string | RecoveryCommandKey, expectedTarget: ResumeTarget) =>
     api.threads.resumeThread({ params: { threadId }, body: { commandId, expectedTarget } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
   bind: (id: string, body: SetThreadBindingBody) =>
     api.threads.setBinding({ params: { threadId: id }, body }),
-  rename: (id: string, title: string) => api.threads.rename({ params: { threadId: id }, body: { title } }),
-  settle: (id: string) => api.threads.settle({ params: { threadId: id } }),
-  unsettle: (id: string) => api.threads.unsettle({ params: { threadId: id } }),
-  archive: (id: string) => api.threads.archive({ params: { threadId: id } }),
-  restore: (id: string) => api.threads.restore({ params: { threadId: id } }),
-  deleteThread: (id: string) => api.threads.deleteThread({ params: { threadId: id } }),
+  rename: (id: string, title: string, expectedThroughSeq?: number) =>
+    api.threads.rename({ ...lifecycleInput(id, expectedThroughSeq), body: { title } }),
+  settle: (id: string, expectedThroughSeq?: number) => api.threads.settle(lifecycleInput(id, expectedThroughSeq)),
+  unsettle: (id: string, expectedThroughSeq?: number) => api.threads.unsettle(lifecycleInput(id, expectedThroughSeq)),
+  archive: (id: string, expectedThroughSeq?: number) => api.threads.archive(lifecycleInput(id, expectedThroughSeq)),
+  restore: (id: string, expectedThroughSeq?: number) => api.threads.restore(lifecycleInput(id, expectedThroughSeq)),
+  deleteThread: (id: string, expectedThroughSeq?: number) => api.threads.deleteThread(lifecycleInput(id, expectedThroughSeq)),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
   resolveTarget: (body: ResolveTargetBody, signal?: AbortSignal) =>
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),
@@ -187,11 +213,14 @@ export const threads = {
 
 export async function readTurnProcess(threadId: string, runId: string, offset: number, signal: AbortSignal) {
   const result = await threads.snapshot(threadId, signal, true, { offset, limit: 1, details: true });
-  if (result.runs[0]?.id !== runId || result.history?.some(entry => entry.status === "unavailable")) {
+  if (result.thread.id !== threadId || result.runs[0]?.id !== runId || result.history === null) {
     throw new Error("Turn history unavailable");
   }
   const group = groupRuns(result);
+  const unavailable = group.historyIssues.filter(entry => entry.status === "unavailable");
+  if (unavailable.length) throw new Error("Turn history unavailable", { cause: unavailable });
   return {
+    historyIssues: group.historyIssues,
     tools: [...group.toolsByRun.get(runId)?.values() ?? []],
     toolEntries: [...group.toolEntriesByRun.get(runId)?.values() ?? []],
     reasons: [...group.reasoningsByRun.get(runId)?.values() ?? []],
@@ -253,7 +282,14 @@ export const filesQuery = (projectId: string, worktreeId: string | null, query: 
   apiQuery.projects.searchFiles.queryOptions({ input: { params: { projectId }, query: { query, ...(worktreeId && { worktreeId }) } } });
 
 export const composerApi = {
-  workspace: (body: { instanceId: string; cwd: string; files: string[]; references: string[] }, signal: AbortSignal) =>
-    api.providers.workspace({ body }, { signal }),
+  workspace: ({ execution, ...body }: { execution?: WorkspaceExecutionCheck; includeSkills?: boolean; instanceId: string; cwd: string; files: string[]; references: string[] }, signal: AbortSignal) =>
+    api.providers.workspace({ body: { ...body, ...(execution && { execution: { policy: execution.policy, selection: wireSelection(execution.selection) } }) } }, { signal }).then(result => {
+      if (result.instanceId !== body.instanceId || result.cwd !== body.cwd ||
+          (execution && (!result.executionChecked || !result.skillCatalogStatus ||
+            (result.skillCatalogStatus === "not_requested") !== (body.includeSkills === false)))) {
+        throw new ApiClientError({ code: "Client:InvalidResponse", message: "Unexpected workspace target" });
+      }
+      return result;
+    }),
   command: (body: { instanceId: string; cwd: string; name: string }) => api.providers.command({ body }),
 };

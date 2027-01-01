@@ -67,7 +67,7 @@ export function workspaceCodexSkills(acquire: AcquireClient, cwd: string) {
     const { client } = yield* acquire(cwd);
     const { data } = yield* client.request("skills/list", { cwds: [cwd], forceReload: true });
     const listing = data.find(item => resolve(item.cwd) === resolve(cwd));
-    if (!listing) throw new Error("Codex did not return the requested workspace");
+    if (!listing || listing.errors.length) throw new Error("Codex could not read the complete workspace skill catalog.");
     return listing.skills.map(skill => ({
       ...skill, scope: skill.scope === "repo" ? "project" : "user",
     }));

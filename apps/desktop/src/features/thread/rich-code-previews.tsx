@@ -59,7 +59,7 @@ export function MermaidCodeBlock({
 }: {
   source: string;
   diagramSvg?: ReactNode;
-  error?: string;
+  error?: string | boolean;
   initialShowCode?: boolean;
 }) {
   const { t } = useTranslation("workbench");
@@ -87,7 +87,7 @@ export function MermaidCodeBlock({
         <div className="divide-y divide-hairline">
           <div className="flex items-center gap-2 bg-subtle/50 px-3 py-2 text-xs text-amber">
             <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t("streamMermaidFallback", { reason: error })}</span>
+            <span>{t("streamMermaidFallback")}</span>
           </div>
           <HighlightedCode source={source} />
         </div>

@@ -1,3 +1,4 @@
+import { MessageDialog } from "@/components/ui/action-dialogs";
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import { Pencil, Undo2 } from "lucide-react";
@@ -25,8 +26,11 @@ interface Props {
   hasDraft: boolean;
   pending: boolean;
   error?: string;
+  outcomeUnknown?: boolean;
   blocker?: RewindBlockerInfo | undefined;
   confirmDisabled?: boolean;
+  retryPreview?: boolean;
+  onDismissError?: () => void;
   onPreview?: () => void;
   onConfirm: (restoreFiles: boolean) => void | Promise<boolean | void>;
 }
@@ -135,7 +139,7 @@ function BlockedButton({
   );
 }
 
-export function RewindAction({ editLabel, target, prompt, hasDraft, pending, error, blocker, onPreview, confirmDisabled, onConfirm }: Props) {
+export function RewindAction({ editLabel, target, prompt, hasDraft, pending, error, outcomeUnknown, blocker, onPreview, retryPreview, onDismissError, confirmDisabled, onConfirm }: Props) {
   const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
   const [restore, setRestore] = useState(false);
@@ -178,11 +182,12 @@ export function RewindAction({ editLabel, target, prompt, hasDraft, pending, err
         buttonProps={{ ...triggerProps, className: "opacity-60", children: triggerLabel }}
       />
     ) : (
-      <Button {...triggerProps} disabled={pending} onClick={handleTriggerClick}>
+      <Button {...triggerProps} disabled={pending || (!executed && confirmDisabled)} onClick={handleTriggerClick}>
         {triggerLabel}
       </Button>
     )}
-    {!open && error && <output role="alert" className="text-xs text-danger">{error}</output>}
+    {!executed && !outcomeUnknown && error && <MessageDialog open title={t("rewindAction")} description={error}
+      closeLabel={t("outcomeClose")} onClose={() => onDismissError?.()} />}
     {executed && <Dialog open={open} onOpenChange={setOpen} dismissDisabled={pending}
       initialFocus={cancel}
       finalFocus={() => {
@@ -202,7 +207,7 @@ export function RewindAction({ editLabel, target, prompt, hasDraft, pending, err
           <input type="radio" name="rewind" disabled={!canRestore} checked={restore} onChange={() => setRestore(true)} />
           {t("rewindFiles")}
         </label>
-        {!canRestore && <p className="text-xs text-secondary">{target.conflict || t("rewindMissing")}</p>}
+        {!canRestore && (!confirmDisabled || !error) && <p className="text-xs text-secondary">{target.conflict || t("rewindMissing")}</p>}
         {restore && canRestore && <ul className="max-h-32 overflow-auto rounded-md bg-hover p-2 font-mono text-xs">
           {target.files.map(file => <li key={file} className="[overflow-wrap:anywhere]">{file}</li>)}
         </ul>}
@@ -218,7 +223,7 @@ export function RewindAction({ editLabel, target, prompt, hasDraft, pending, err
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       <footer className="flex justify-end gap-2">
         <Button ref={cancel} disabled={pending} onClick={() => setOpen(false)}>{t("rewindCancel")}</Button>
-        {blocker && !pending ? (
+        {retryPreview ? <Button variant="ink" onClick={onPreview}>{t("attRetry")}</Button> : blocker && !pending ? (
           <BlockedButton
             blocker={blocker}
             openOnClick

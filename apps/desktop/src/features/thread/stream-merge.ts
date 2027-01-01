@@ -42,6 +42,14 @@ export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
 
   const messagesByRun = new Map<string, DisplayMessage[]>();
   const withoutRun: DisplayMessage[] = [];
+  const historyIssues = (history ?? []).map(entry => {
+    const { binding } = entry;
+    if (entry.status === "unavailable") return { binding, status: entry.status, reason: entry.reason ?? "unknown" };
+    return { binding, status: entry.status,
+      gaps: (entry.value.gaps ?? []).filter(gap => resolve(binding, gap)),
+      conflicts: entry.value.conflicts ?? [],
+    };
+  });
   for (const entry of history ?? []) {
     if (entry.status !== "available") continue;
     const instance = entry.binding.instanceId;
@@ -75,7 +83,7 @@ export function groupRuns(snapshot: ThreadSnapshotWithHistory) {
     }
   }
 
-  return { attemptsByRun, toolsByRun, toolEntriesByRun, reasoningsByRun, messagesByRun, withoutRun };
+  return { historyIssues, attemptsByRun, toolsByRun, toolEntriesByRun, reasoningsByRun, messagesByRun, withoutRun };
 }
 
 export function mergeTurn(threadId: string, run: Run, history: {

@@ -1,3 +1,5 @@
+import { MessageDialog } from "../ui/action-dialogs";
+import { useCopiedValue } from "@/lib/use-copied-value";
 import { Check, ChevronDown, Copy, RotateCcw } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,9 +23,11 @@ function LocalDrafts({ targets, desktop }: { targets: TransferTargets; desktop: 
     catch { setStatus(t("transferInvalid")); }
     finally { setChecking(false); }
   }
+  const [exportFailed, setExportFailed] = useState(false);
   function save() {
-    try { setStatus(t("transferExported", { total: downloadDrafts(targets) })); }
-    catch { setStatus(t("transferExportError")); }
+    setStatus("");
+    try { downloadDrafts(targets); }
+    catch { setExportFailed(true); }
   }
   function merge() {
     if (!preview) return;
@@ -35,7 +39,11 @@ function LocalDrafts({ targets, desktop }: { targets: TransferTargets; desktop: 
     status={<output>{checking
       ? <DelayedFeedback>{t("transferChecking")}</DelayedFeedback>
       : preview ? t("transferPreview", preview.summary) : status}</output>}
-    control={!desktop ? <Button variant="outline" onClick={save}>{t("transferExport")}</Button>
+    control={!desktop ? <>
+      <Button variant="outline" onClick={save}>{t("transferExport")}</Button>
+      <MessageDialog open={exportFailed} title={t("transferExport")} description={t("transferExportError")}
+        closeLabel={t("outcomeClose")} onClose={() => setExportFailed(false)} />
+    </>
       : preview ? <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => setPreview(undefined)}>{t("quitCancel")}</Button>
         <Button disabled={!preview.summary.added && !preview.summary.preferences} onClick={merge}>{t("transferImport")}</Button>
@@ -62,8 +70,6 @@ export function SettingsSystemSection({
   onCopyPath,
 }: SettingsSystemSectionProps) {
   const { t } = useTranslation(["settings", "workbench"]);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
   const directory = diagnostic?.filePath.replace(/[/\\][^/\\]+$/u, "");
   const { total, ready } = state.providerCounts;
   const hostDotTone =
@@ -76,17 +82,9 @@ export function SettingsSystemSection({
         : t("hostUnavailable");
 
   const [expandedPath, setExpandedPath] = useState<string>();
-  const [copyFailed,setCopyFailed] = useState(false);
-  async function copy(id: string, path: string) {
-    try { await onCopyPath(path); setCopyFailed(false); } catch { setCopyFailed(true); return; }
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500);
-  }
-
+  const { copied, copy } = useCopiedValue(diagnostic?.filePath);
   return (
     <div className="space-y-6">
-      {diagnostic?.errorDetail && !diagnostic.corrupt && <p role="alert">{diagnostic.errorDetail}</p>}
-      {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
       <SettingsSection title={t("dataGroup")} headerAction={diagnostic && !diagnostic.corrupt && (
         <Button size="sm" variant="ghost" onClick={onReload}>
           <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -101,8 +99,8 @@ export function SettingsSystemSection({
         ))}
       {state.transfer && <LocalDrafts targets={state.transfer} desktop={state.transferMode ? state.transferMode === "import" : Boolean(window.workloomDesktop)} />}
       {directory && <SettingsRow title={t("settingsDirectory")} control={
-        <Button variant="outline" onClick={() => copy("directory", directory)}>
-          {t(copiedId === "directory" ? "systemCopiedPath" : "systemCopyPath")}
+        <Button variant="outline" onClick={() => void copy(directory, () => onCopyPath(directory))}>
+          {t(copied === directory ? "systemCopiedPath" : "systemCopyPath")}
         </Button>
       } />}
       </SettingsSection>
@@ -110,7 +108,6 @@ export function SettingsSystemSection({
       <div id="settings-system-storage" className="divide-y divide-hairline">
         {state.storageEntries.map((entry) => {
           const expanded = expandedPath === entry.id;
-          const copied = copiedId === entry.id;
           return (
             <SettingsRow
               key={entry.id}
@@ -133,14 +130,10 @@ export function SettingsSystemSection({
                   <Button
                     size="iconSm"
                     variant="ghost"
-                    aria-label={copied ? t("systemCopiedPath") : `${t("systemCopyPath")} ${entry.path}`}
-                    onClick={() => copy(entry.id, entry.path)}
+                    aria-label={`${t("systemCopyPath")} ${entry.path}`}
+                    onClick={() => void copy(entry.path, () => onCopyPath(entry.path))}
                   >
-                    {copied ? (
-                      <Check className="size-3.5 text-sage" aria-hidden="true" />
-                    ) : (
-                      <Copy className="size-3.5" aria-hidden="true" />
-                    )}
+                    {copied === entry.path ? <Check className="size-3.5 text-sage" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
                   </Button>
                 </div>
               }
@@ -188,7 +181,7 @@ export function SettingsSystemSection({
       <SettingsSection id="settings-system-config" title={t("systemConfigGroup")} className="[&_h2]:sr-only">
         <SettingsRow
           title={t("systemConfigGroup")}
-          description={diagnostic?.corrupt ? diagnostic.errorDetail ?? t("diagnosticCorruptDesc") : undefined}
+          description={diagnostic?.corrupt ? t("diagnosticCorruptDesc") : undefined}
           status={
             diagnostic ? (
               <code className="block break-all font-mono-code text-xs text-secondary">{diagnostic.filePath}</code>

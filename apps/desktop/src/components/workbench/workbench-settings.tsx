@@ -1,7 +1,10 @@
+import { slotsQuery } from "@/features/thread/api";
+import { ChangeNotSent, guardedChange, OutstandingChange, pendingChange } from "@/api/guarded-change";
+import { ChangeDialog } from "@/features/settings/operation-outcome";
 import { MessageDialog } from "@/components/ui/action-dialogs";
-import { readDiagnosticError } from "@/api/error-message";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
 import { useState } from "react";
+import { formatApiFailure } from "@/features/thread/thread-failure";
 import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,9 +68,8 @@ export function WorkbenchSettings({
   const { t: errors } = useTranslation("errors");
   if (!open) return null;
   if (!snapshot.data && snapshot.error) {
-    const { raw } = readDiagnosticError(snapshot.error);
     return <MessageDialog open title={errors("settingsUnavailable")} description={errors("settingsReadFailed")}
-      details={raw} closeLabel={t("close")} onClose={() => useUiStore.getState().setSettingsOpen(false)}
+      closeLabel={t("close")} onClose={() => useUiStore.getState().setSettingsOpen(false)}
       pending={snapshot.isFetching} primaryAction={{ label: t("diagnosticReload"), onClick: () => void snapshot.refetch() }} />;
   }
   if (!snapshot.data)
@@ -103,6 +105,7 @@ function OpenSettings({
   change: ReturnType<typeof useSettings>["change"];
 }) {
   const { t } = useTranslation(["workbench", "settings"]);
+  const { t: errorText } = useTranslation("errors");
   const { mutate: update, error } = change;
   // Blurring the directory can also activate a switch. Serialize both writes,
   // but keep the directory result attached to its own draft.
@@ -124,6 +127,8 @@ function OpenSettings({
   const id = selectedId ?? defaultProjectId;
   const branches = useWorkspaceBranches(projects.find((p) => p.id === id));
   function select(next: string) {
+    action.reset();
+    cleanup.reset();
     branches.remove.reset();
     setSelectedId(next);
   }
@@ -149,9 +154,46 @@ function OpenSettings({
   const action = useMutation({
     mutationFn: (f: () => Promise<unknown>) => f(),
   });
-  const projectAction = (f: () => Promise<Project>) =>
+  type Cleanup = { ids: readonly string[]; paths: string[]; forget: boolean };
+  const describeCleanup = (original: Cleanup) => original.paths.join(", ");
+  function checkCleanup(projectId: string) {
+    return async (original: Cleanup) => {
+      const slots = await client.fetchQuery({ ...slotsQuery(projectId), staleTime: 0, retry: false });
+      if (slots.some(slot => original.ids.includes(slot.id))) return false;
+      if (original.forget) return true;
+      if (!original.paths.length) return false;
+      for (const path of original.paths) {
+        const listing = await projectCommands.browseDirectories(path);
+        if (listing.status !== "missing") return false;
+      }
+      return true;
+    };
+  }
+  const cleanup = useMutation({
+    mutationFn: (request: Parameters<typeof branches.remove.mutate>[0] | "check") => {
+      if (request === "check") {
+        const original = pendingChange("cleanup:" + id, describeCleanup, checkCleanup(id));
+        if (original) throw original;
+        return Promise.resolve();
+      }
+      const projectId = request.projectId;
+      const ids = "staleIds" in request ? request.staleIds : [request.slotId];
+      const paths = branches.slots.data?.filter(slot => ids.includes(slot.id)).map(slot => slot.checkoutPath) ?? [];
+      return guardedChange("cleanup:" + projectId, { ids, paths, forget: "staleIds" in request },
+        async () => { await branches.remove.mutateAsync(request); }, describeCleanup, checkCleanup(projectId));
+    },
+  });
+  function hasPendingCleanup() {
+    try { return !!pendingChange("cleanup:" + id, describeCleanup, checkCleanup(id)); }
+    catch { return false; }
+  }
+  const projectAction = (projectId: string, expected: Pick<Project, "name"> | Pick<Project, "status">, f: () => Promise<Project>) =>
     action.mutate(async () => {
-      const updated = await f();
+      const updated = await guardedChange("project:" + projectId, expected, f,
+        () => projects.find(item => item.id === projectId)?.name ?? projectId, async original => {
+          const rows = await client.fetchQuery({ ...projectsQuery(), staleTime: 0, retry: false });
+          return rows.some(row => row.id === projectId && ("name" in original ? row.name === original.name : row.status === original.status));
+        });
       const previous = projects.find((p) => p.id === updated.id);
       if (previous && previous.status !== updated.status) {
         const next = projects.find(
@@ -234,16 +276,18 @@ function OpenSettings({
         value: directory.variables.worktreesDirectory,
         message: rejected.errorInfo.code === "Http:InvalidInput" && rejected.errorInfo.params?.reason === "worktreesDirectoryNotAbsolute"
           ? t("settings:workspaceWorktreesDirAbsolute")
-          : rejected.message,
+          : formatApiFailure(rejected, errorText),
       }
     : undefined;
-  const message = (reloadFailed ? null : error) ?? (directoryError ? null : rejected) ?? action.error ?? (section === "providers" ? catalog.error
-    : section === "system" ? storage.error : null);
+  const writeFailure = (reloadFailed ? null : error) ?? (directoryError ? null : rejected) ?? action.error;
+  const message = section === "providers" ? catalog.error : null;
+  const outcome = [error, rejected, action.error, cleanup.error].find(item => item instanceof OutstandingChange);
   const offlineDuplicate = (cause: unknown) => offline && cause instanceof ApiClientError && cause.errorInfo.code === "Client:NetworkError";
   return (
+    <>
     <SettingsModal
       pending={busy || action.isPending || !!removal?.isPending}
-      feedback={offlineDuplicate(message) ? undefined : message?.message}
+      feedback={message && !offlineDuplicate(message) ? formatApiFailure(message, errorText) : undefined}
       refreshIssue={offline || snapshot.isError || reloadFailed ? {
         kind: offline ? "offline" : "stale",
         retry: () => {
@@ -264,9 +308,6 @@ function OpenSettings({
         ),
         filePath: data.meta.settingsPath,
         schemaVersion: data.meta.schemaVersion,
-        errorDetail: data.diagnostics
-          .map((d) => d.field + ": " + d.message)
-          .join("; "),
         pending: busy,
       }}
       providers={{
@@ -309,6 +350,7 @@ function OpenSettings({
           ), }),
           projectGit: branches.overview.data,
           ...(project.id === id && {
+            checkCleanup: !cleanup.isPending && hasPendingCleanup() ? () => cleanup.mutate("check") : undefined,
             slotsStatus: removal?.isSuccess
               ? "removed" in removal.data
                 ? t("missingRemoved", { total: removal.data.removed })
@@ -317,7 +359,7 @@ function OpenSettings({
             slotsPending: branches.slots.isError || !!removal?.isPending || (!!removal?.isSuccess && branches.slots.isFetching),
             slotsReadFailure: branches.slots.isError && !offline
               ? { hasPrevious: !!branches.slots.data, retry: () => void branches.slots.refetch() } : undefined,
-            actionError: offlineDuplicate(removal?.error) ? undefined : removal?.error?.message,
+            actionError: cleanup.error instanceof ChangeNotSent ? t("changeNotSent") : cleanup.error && !(cleanup.error instanceof OutstandingChange) ? formatApiFailure(cleanup.error, errorText) : undefined,
           }),
         };
       })}
@@ -374,16 +416,30 @@ function OpenSettings({
         onSelectProject: select,
         onPinProject: ui.setProjectPinned,
         onRenameProject: (id, name) =>
-          projectAction(() => projectCommands.rename(id, name)),
+          projectAction(id, { name }, () => projectCommands.rename(id, name)),
         onRestoreProject: (id) =>
-          projectAction(() => projectCommands.restore(id)),
+          projectAction(id, { status: "active" }, () => projectCommands.restore(id)),
         onArchiveProject: (id) =>
-          projectAction(() => projectCommands.archive(id)),
+          projectAction(id, { status: "archived" }, () => projectCommands.archive(id)),
         onCleanWorktree: (projectId, request) => {
-          if (projectId === id) branches.remove.mutate({ ...request, projectId });
+          if (projectId === id) cleanup.mutate({ ...request, projectId });
         },
         onCopyPath: (path) => navigator.clipboard.writeText(path),
       }}
     />
+    {outcome ? <ChangeDialog outcome={outcome} onDismiss={() => {
+      if (outcome === cleanup.error) cleanup.reset();
+      else if (outcome === action.error) action.reset();
+      else if (outcome === rejected) directory.reset();
+      else change.reset();
+    }} /> : writeFailure && <MessageDialog open
+      title={section === "workspace" && action.error ? projects.find(item => item.id === id)?.name ?? t("settings:title") : t("settings:title")}
+      description={writeFailure instanceof ChangeNotSent ? t("changeNotSent") : formatApiFailure(writeFailure, errorText)} closeLabel={t("outcomeClose")}
+      onClose={() => {
+        if (writeFailure === action.error) action.reset();
+        else if (writeFailure === rejected) directory.reset();
+        else change.reset();
+      }} />}
+    </>
   );
 }

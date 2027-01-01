@@ -33,6 +33,8 @@ export interface ComposerBranchControlProps {
   readonly branches: readonly BranchItem[];
   readonly loading?: boolean | undefined;
   readonly rootUnavailable?: boolean | undefined;
+  readonly retryOverview?: (() => void) | undefined;
+  readonly retrySlots?: (() => void) | undefined;
   readonly error?: string | undefined;
   readonly onSelectSlot: (worktreeId: string | null) => void;
   readonly onSetIsolate: (isolated: boolean, baseBranch?: string) => void;
@@ -61,7 +63,7 @@ export function ComposerBranchControl({
   branches,
   rootUnavailable,
   loading = false,
-  error,
+  error, retryOverview, retrySlots,
   onSelectSlot,
   onSetIsolate,
   onSelectBranch,
@@ -145,7 +147,7 @@ export function ComposerBranchControl({
           const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
           const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
           const exactExists = branches.some(item => item.name.toLowerCase() === needle);
-          const canCreate = (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
+          const canCreate = !loading && !error && !retryOverview && !retrySlots && (!!branches.length || !!projectGit.head) && !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
           const dirtyInMain = !canIsolate && !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
           return <Popover.Positioner side="top" align="start" sideOffset={6} className="z-20">
           <Popover.Popup initialFocus={searchRef} className={popupStyle}>
@@ -200,6 +202,12 @@ export function ComposerBranchControl({
               />
             </div>
 
+            {retryOverview && <div role="alert" className="flex items-center justify-between gap-2 p-2 text-xs text-amber">
+              {t("gitOverviewFailed")} <Button size="xs" onClick={retryOverview}>{t("workspaceRetry")}</Button>
+            </div>}
+            {retrySlots && <div role="alert" className="flex items-center justify-between gap-2 p-2 text-xs text-amber">
+              {t("gitSlotsFailed")} <Button size="xs" onClick={retrySlots}>{t("workspaceRetry")}</Button>
+            </div>}
             {error && !adoption && (
               <div role="alert" className="flex items-center justify-between gap-2 border-b border-hairline bg-danger-soft px-2.5 py-2 text-xs text-danger">
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -331,7 +339,7 @@ export function ComposerBranchControl({
                             <Button
                               key={item.name}
                               size="sm"
-                              disabled={item.name !== projectGit.branch && (bindOnly || !!projectGit.dirty)}
+                              disabled={item.name !== projectGit.branch && (loading || !!error || !!retryOverview || !!retrySlots || bindOnly || !!projectGit.dirty)}
                               aria-pressed={active}
                               className="h-auto w-full justify-between gap-2 px-2 py-1.5 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
                               onClick={() => {

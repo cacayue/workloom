@@ -10,9 +10,9 @@ export class ApiClientError extends Error {
   readonly status: number | undefined;
 
   constructor(info: ErrorInfo, status?: number) {
-    super(info.message);
+    super("API request failed");
     this.name = "ApiClientError";
-    this.errorInfo = info;
+    this.errorInfo = { ...info, message: "API request failed" };
     this.status = status;
   }
 }
@@ -74,7 +74,7 @@ async function requestBody(request: Request, init: RequestInit, context: Request
   } catch (error) {
     finish?.("network_failure");
     if (isAbort(error)) throw error;
-    throw new ApiClientError({ code: "Client:NetworkError", message: error instanceof Error ? error.message : "网络请求失败" });
+    throw new ApiClientError({ code: "Client:NetworkError", message: "Network request failed" });
   } finally {
     finishProjectList?.();
   }
