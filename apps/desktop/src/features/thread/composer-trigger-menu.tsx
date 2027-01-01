@@ -1,3 +1,4 @@
+import { Kbd } from "@/components/ui/kbd";
 import { MaterialPortal } from "@/components/ui/material-portal";
 import { Popover } from "@base-ui/react/popover";
 import type { RefObject } from "react";
@@ -6,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { AlertCircle, FileCode2, FolderOpen, Loader2, RefreshCw, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DelayedFeedback } from "@/components/ui/delayed-feedback";
-import { MotionMenuHighlight } from "@/components/ui/motion";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { ComposerExecutionMenuSections } from "./composer-execution-menu";
@@ -47,7 +47,6 @@ export function ComposerTriggerMenu({
   commands,
   skills,
   projectName,
-  onHoverIndex,
   onSelectPresetMention,
   onSelectCrewMention,
   onSelectMemberMention,
@@ -70,7 +69,6 @@ export function ComposerTriggerMenu({
   commands: readonly ComposerSlashCommand[];
   skills: readonly ComposerSkillCandidate[];
   projectName?: string | undefined;
-  onHoverIndex: (index: number) => void;
   onSelectPresetMention?: ((item: ComposerPresetMentionCandidate) => void) | undefined;
   onSelectCrewMention?: ((item: ComposerCrewMentionCandidate) => void) | undefined;
   onSelectMemberMention?: ((item: ComposerMemberMentionCandidate) => void) | undefined;
@@ -106,10 +104,10 @@ export function ComposerTriggerMenu({
             initialFocus={false}
             finalFocus={false}
             aria-label={isCommand ? t("slashAndSkills") : isSkillOnly ? t("availableSkills") : t(referenceOnly ? "assistReference" : "workspaceFiles")}
-            className={popoverSurfaceClass("workspace-suggestions w-[var(--anchor-width)] max-w-[var(--available-width)] p-1 max-[320px]:w-[var(--available-width)]")}
+            className={popoverSurfaceClass("workspace-suggestions w-[var(--anchor-width)] max-w-[min(580px,var(--available-width))] p-0 max-[320px]:w-[var(--available-width)]")}
           >
             {isCommand || isSkillOnly ? (
-              <section aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} data-option-scroll="" className="max-h-[min(16rem,calc(var(--available-height)-var(--suggestion-inset,10px)))] space-y-1 overflow-y-auto overscroll-contain">
+              <section aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} data-option-scroll="" className="max-h-[min(16rem,calc(var(--available-height)-var(--suggestion-inset,10px)-40px))] space-y-1 overflow-y-auto overscroll-contain p-2">
                 {isCommand && commands.length > 0 && (
                   <section aria-label={t("slashCommands")}>
                     <p className="px-2.5 py-1 text-[11px] text-muted">{t("commandsHeading")}</p>
@@ -125,11 +123,10 @@ export function ComposerTriggerMenu({
                               aria-pressed={selected}
                               title={`${command.name} · ${command.description}`}
                               onMouseDown={event => event.preventDefault()}
-                              onMouseMove={() => onHoverIndex(index)}
                               onClick={() => onSelectCommand(command)}
-                              className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
+                              className="relative flex min-h-9 w-full aria-pressed:bg-active enabled:aria-[pressed=false]:hover:bg-hover items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm"
                             >
-                              {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                              {selected && <span aria-hidden="true" className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                                 <Terminal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                                 <span className="min-w-0 truncate font-mono-code font-medium text-primary">{command.name}</span>
@@ -162,11 +159,10 @@ export function ComposerTriggerMenu({
                               aria-pressed={selected}
                               title={`${skill.name}${skill.description ? ` · ${skill.description}` : ""}${skill.path ? ` (${skill.path})` : ""}`}
                               onMouseDown={event => event.preventDefault()}
-                              onMouseMove={() => onHoverIndex(index)}
                               onClick={() => onSelectSkill(skill)}
-                              className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
+                              className="relative flex min-h-9 w-full aria-pressed:bg-active enabled:aria-[pressed=false]:hover:bg-hover items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm"
                             >
-                              {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                              {selected && <span aria-hidden="true" className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                                 <Sparkles className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                                 <span className="min-w-0 truncate font-mono-code font-medium text-primary">{skill.name}</span>
@@ -190,7 +186,7 @@ export function ComposerTriggerMenu({
                 )}
               </section>
             ) : (
-              <section aria-label={t(referenceOnly ? "assistReference" : "workspaceFiles")} data-option-scroll="" className="max-h-[min(20rem,calc(var(--available-height)-var(--suggestion-inset,10px)))] space-y-1 overflow-y-auto overscroll-contain">
+              <section aria-label={t(referenceOnly ? "assistReference" : "workspaceFiles")} data-option-scroll="" className="max-h-[min(20rem,calc(var(--available-height)-var(--suggestion-inset,10px)-40px))] space-y-1 overflow-y-auto overscroll-contain p-2">
                 {hasExecutionMentions && (
                   <ComposerExecutionMenuSections
                     {...(referenceOnly && { presetActionLabel: t("assistReference") })}
@@ -198,7 +194,6 @@ export function ComposerTriggerMenu({
                     crewMentions={crewMentions}
                     memberMentions={memberMentions}
                     activeIndex={activeIndex}
-                    onHoverIndex={onHoverIndex}
                     onSelectPreset={onSelectPresetMention}
                     onSelectCrew={onSelectCrewMention}
                     onSelectMember={onSelectMemberMention}
@@ -231,11 +226,10 @@ export function ComposerTriggerMenu({
                               aria-pressed={selected}
                               title={`${label} / ${agent.modelLabel} · ${ready ? t("delegationAgentReady") : reasonText}`}
                               onMouseDown={event => event.preventDefault()}
-                              onMouseMove={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
                               onClick={() => { if (ready) onSelectAgent?.(agent); }}
-                              className="relative flex min-h-7 w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
+                              className="relative flex min-h-9 w-full aria-pressed:bg-active enabled:aria-[pressed=false]:hover:bg-hover flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1 text-left text-sm disabled:cursor-not-allowed disabled:bg-subtle"
                             >
-                              {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                              {selected && <span aria-hidden="true" className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden max-[320px]:flex-wrap max-[320px]:basis-full max-[320px]:gap-y-0.5">
                                 <ProviderGlyph driver={agent.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                                 <span data-i18n-preserve className="min-w-0 font-medium text-primary [overflow-wrap:anywhere]">{label}</span>
@@ -320,15 +314,14 @@ export function ComposerTriggerMenu({
                               aria-pressed={selected}
                               title={file.path}
                               onMouseDown={event => event.preventDefault()}
-                              onMouseMove={() => onHoverIndex(index)}
                               onClick={() => onSelectFile(file)}
-                              className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
+                              className="relative flex min-h-9 w-full aria-pressed:bg-active enabled:aria-[pressed=false]:hover:bg-hover items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm"
                             >
-                              {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                              {selected && <span aria-hidden="true" className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                                 <FileCode2 className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                                <span className="min-w-0 truncate font-mono-code text-primary">{fileName}</span>
-                                {dir && <span className="hidden min-w-0 flex-1 truncate font-mono-code text-[11px] text-muted sm:block">{dir}</span>}
+                                <span className="min-w-0"><span className="block truncate text-primary">{fileName}</span>
+                                {dir && <span className="block truncate text-xs text-secondary">{dir}</span>}</span>
                               </span>
                             </button>
                           </li>
@@ -339,6 +332,18 @@ export function ComposerTriggerMenu({
                 </section>}
               </section>
             )}
+          <div className="flex items-center gap-1 border-t border-hairline px-3 py-2 text-xs text-secondary">
+            {activeIndex >= 0 && (
+              <>
+                <Kbd>Enter</Kbd>
+                <Kbd>Tab</Kbd>
+                {t("paletteHintSelect")}
+              </>
+            )}
+            <span className="ml-auto">
+              <Kbd>Esc</Kbd> {t("paletteHintClose")}
+            </span>
+          </div>
           </Popover.Popup>
         </Popover.Positioner>
       </MaterialPortal>

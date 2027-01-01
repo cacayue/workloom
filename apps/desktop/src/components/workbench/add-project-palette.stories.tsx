@@ -129,7 +129,7 @@ function Harness({
   error,
   browse = browseFixture,
 }: {
-  readonly initialView?: "sources" | "browse" | "new-project";
+  readonly initialView?: "sources" | "browse" | "new";
   readonly initialPath?: string;
   readonly pending?: boolean;
   readonly error?: string;
@@ -140,16 +140,15 @@ function Harness({
     <main className="min-h-dvh bg-canvas p-6 text-xs text-secondary">
       {lastAction ? <output className="font-mono-code text-primary">{lastAction}</output> : null}
       <AddProjectPalette
-        open
         projects={sampleProjects}
         initialView={initialView}
         initialPath={initialPath}
         pending={pending}
-        error={error}
-        onBrowse={browse}
-        onClose={() => setLastAction("closed")}
-        onSettings={id => setLastAction(`settings:${id}`)}
-        onSubmit={(req: AddProjectRequest) => setLastAction(JSON.stringify(req))}
+        failure={error}
+        browse={browse}
+        close={() => setLastAction("closed")}
+        settings={id => setLastAction(`settings:${id}`)}
+        submit={async (req: AddProjectRequest) => setLastAction(JSON.stringify(req))}
       />
     </main>
   );
@@ -172,7 +171,7 @@ export const BrowseLocalFolder: Story = {
 };
 
 export const NewProject: Story = {
-  args: { initialView: "new-project" },
+  args: { initialView: "new" },
 };
 
 export const CreateAndAddInBrowse: Story = {

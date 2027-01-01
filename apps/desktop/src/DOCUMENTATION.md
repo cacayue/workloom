@@ -46,7 +46,7 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 
 ### 目录与检查器
 
-[添加项目](components/workbench/add-project-palette.tsx)按请求代次过滤慢响应：从 A 切到 B 后，A 的迟到错误也不能覆盖 B；目录列表项（[CommandPaletteItem](components/ui/command-palette.tsx)）点击时不夺走路径输入框焦点，钻入/返回目录后保持输入框聚焦以直接响应 `Enter` 提交。[项目对话框](components/workbench/project-dialogs.tsx)与[项目设置](components/workbench/settings-project-panel.tsx)按目标核对项目及槽位；通过侧栏新增项目成功后会先写入项目列表缓存，并在当前激活标签为未绑定的可编辑草稿时经 `bindUnboundDraft` 原地绑定新项目（保留已输入内容，不覆盖既有绑定或已发送线程）。
+[添加项目](components/workbench/add-project-palette.tsx)按请求代次过滤慢响应：从 A 切到 B 后，A 的迟到错误也不能覆盖 B；目录列表项悬停仅改变底色，点击时不夺走路径输入框焦点，钻入/返回目录后保持输入框聚焦以直接响应 `Enter` 提交。[项目对话框](components/workbench/project-dialogs.tsx)与[项目设置](components/workbench/settings-project-panel.tsx)按目标核对项目及槽位；通过侧栏新增项目成功后会先写入项目列表缓存，并在当前激活标签为未绑定的可编辑草稿时经 `bindUnboundDraft` 原地绑定新项目（保留已输入内容，不覆盖既有绑定或已发送线程）。
 
 工作台顶栏、按住 Shift 新建对话、输入区和右栏共用[当前线程解析](features/thread/thread-store.ts)：较新的索引优先，同时间已归档索引优先，否则采用当前快照。侧栏按索引可见范围解析绑定，监听目标和更新时间变化，不订阅正文增量，文件与差异按绑定隔离缓存。
 

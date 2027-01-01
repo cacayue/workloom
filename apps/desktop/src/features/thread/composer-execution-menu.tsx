@@ -1,7 +1,6 @@
 import { revealActiveRow } from "@/components/ui/reveal-active-row";
 import { useTranslation } from "react-i18next";
 import { CornerDownRight, SlidersHorizontal, Users } from "lucide-react";
-import { MotionMenuHighlight } from "@/components/ui/motion";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import type {
   ComposerCrewMentionCandidate,
@@ -27,7 +26,6 @@ export function ComposerExecutionMenuSections({
   crewMentions,
   memberMentions,
   activeIndex,
-  onHoverIndex,
   onSelectPreset,
   onSelectCrew,
   onSelectMember,
@@ -37,7 +35,6 @@ export function ComposerExecutionMenuSections({
   crewMentions: readonly ComposerCrewMentionCandidate[];
   memberMentions: readonly ComposerMemberMentionCandidate[];
   activeIndex: number;
-  onHoverIndex: (index: number) => void;
   onSelectPreset?: ((item: ComposerPresetMentionCandidate) => void) | undefined;
   onSelectCrew?: ((item: ComposerCrewMentionCandidate) => void) | undefined;
   onSelectMember?: ((item: ComposerMemberMentionCandidate) => void) | undefined;
@@ -71,11 +68,10 @@ export function ComposerExecutionMenuSections({
                     aria-pressed={selected}
                     title={`${item.name}${item.modelLabel ? ` · ${item.modelLabel}${item.optionLabel ? ` · ${item.optionLabel}` : ""}` : ""}${item.description ? ` · ${item.description}` : ""} · ${reasonText}`}
                     onMouseDown={event => event.preventDefault()}
-                    onMouseMove={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
                     onClick={() => { if (ready) onSelectPreset?.(item); }}
-                    className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
+                    className="relative flex min-h-9 w-full aria-pressed:bg-active enabled:aria-[pressed=false]:hover:bg-hover items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-sm disabled:cursor-not-allowed disabled:bg-subtle"
                   >
-                    {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                    {selected && <span aria-hidden="true" className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
                     <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                       {item.driver ? (
                         <ProviderGlyph driver={item.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
@@ -127,11 +123,10 @@ export function ComposerExecutionMenuSections({
                     aria-pressed={selected}
                     title={`${item.name}${item.description ? ` · ${item.description}` : ""} · ${suffix}`}
                     onMouseDown={event => event.preventDefault()}
-                    onMouseMove={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
                     onClick={() => { if (ready) onSelectCrew?.(item); }}
-                    className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
+                    className="relative flex min-h-9 w-full aria-pressed:bg-active enabled:aria-[pressed=false]:hover:bg-hover items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-sm disabled:cursor-not-allowed disabled:bg-subtle"
                   >
-                    {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                    {selected && <span aria-hidden="true" className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
                     <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                       <Users className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                       <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{item.name}</span>
@@ -175,11 +170,10 @@ export function ComposerExecutionMenuSections({
                     aria-pressed={selected}
                     title={`${item.name}${item.modelLabel ? ` · ${item.modelLabel}` : ""} · ${note}`}
                     onMouseDown={event => event.preventDefault()}
-                    onMouseMove={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
                     onClick={() => { if (ready) onSelectMember?.(item); }}
-                    className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
+                    className="relative flex min-h-9 w-full aria-pressed:bg-active enabled:aria-[pressed=false]:hover:bg-hover items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-sm disabled:cursor-not-allowed disabled:bg-subtle"
                   >
-                    {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                    {selected && <span aria-hidden="true" className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
                     <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                       <CornerDownRight className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                       <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{item.name}</span>

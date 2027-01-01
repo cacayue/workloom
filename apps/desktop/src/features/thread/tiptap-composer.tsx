@@ -304,7 +304,7 @@ export function TiptapComposer({
   }, []);
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
   const suppressedFrom = useRef<number | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+
   const { handleArrowHistory, notifyUserEdit, resetHistoryCursor } = useComposerPromptHistory(historyKey, promptHistory, olderPrompts);
 
   const filteredCommands = useMemo(
@@ -342,21 +342,10 @@ export function TiptapComposer({
     [filteredAgents],
   );
 
-  const optionCount =
-    trigger?.kind === "command"
-      ? filteredCommands.length + filteredSkills.length
-      : trigger?.kind === "skill"
-        ? filteredSkills.length
-        : trigger?.kind === "file"
-          ? selectablePresets.length + selectableCrews.length + selectableMembers.length + selectableAgents.length + (fileState.status === "ready" ? fileState.items.length : 0)
-          : 0;
-
-  const clampedIndex = optionCount > 0 ? Math.min(activeIndex, optionCount - 1) : 0;
-
+  const [activeKey, setActiveKey] = useState<string>();
   const bridgeRef = useRef<ComposerKeydownBridge>({
-    trigger: null, optionCount: 0, clampedIndex: 0, selectablePresets: [], selectableCrews: [], selectableMembers: [], selectableAgents: [], filteredCommands: [], filteredSkills: [], fileState,
-    dismissTrigger: () => false, setActiveIndex: () => {},
-    selectPresetMention: () => {}, selectCrewMention: () => {}, selectMemberMention: () => {}, selectAgent: () => {}, selectFile: () => {}, selectCommand: () => {}, selectSkill: () => {}, handleHistoryKey: () => false, submit: () => {},
+    trigger: null, captureSelection: false, move: () => {}, choose: undefined,
+    dismissTrigger: () => false, handleHistoryKey: () => false, submit: () => {},
   });
 
   const dismissTrigger = useCallback(() => {
@@ -391,7 +380,7 @@ export function TiptapComposer({
         return;
       }
       setTrigger(detected);
-      setActiveIndex(0);
+      setActiveKey(undefined);
       if (detected.kind === "file") {
         onQueryFiles?.(detected.query);
       }
@@ -851,15 +840,32 @@ export function TiptapComposer({
   const shellRef = useRef<HTMLDivElement>(null);
   useComposerShellFocus(shellRef, editor, disabled);
 
+  // Bind confirmation to the same object as the visible selection, never its previous position.
+  const options = useMemo(() => trigger?.kind === "file" ? [
+    ...selectablePresets.map(x => ({ key: "preset:" + x.id, label: x.name, choose: () => handleSelectExecutionMention(x) })),
+    ...selectableCrews.map(x => ({ key: "crew:" + x.id, label: x.name, choose: () => handleSelectExecutionMention(x) })),
+    ...selectableMembers.map(x => ({ key: "member:" + x.id, label: x.name, choose: () => handleSelectExecutionMention(x) })),
+    ...selectableAgents.map(x => ({ key: "agent:" + x.id, label: x.instanceLabel, choose: () => handleSelectAgent(x) })),
+    ...(fileState.status === "ready" ? fileState.items.map(x => ({ key: "file:" + x.path, label: x.path, choose: () => handleSelectFile(x) })) : []),
+  ] : [
+    ...filteredCommands.map(x => ({ key: "command:" + x.id, label: x.name, choose: () => handleSelectCommand(x) })),
+    ...filteredSkills.map(x => ({ key: "skill:" + (x.path ?? x.name), label: x.name, choose: () => handleSelectSkill(x) })),
+  ], [trigger?.kind, selectablePresets, selectableCrews, selectableMembers, selectableAgents, fileState,
+    filteredCommands, filteredSkills, handleSelectExecutionMention, handleSelectAgent, handleSelectFile, handleSelectCommand, handleSelectSkill]);
+  if (activeKey === undefined && options.length) setActiveKey(options[0]!.key);
+  const activeIndex = options.findIndex(row => row.key === activeKey);
   useLayoutEffect(() => {
     bridgeRef.current = {
-      trigger, optionCount, clampedIndex, selectablePresets, selectableCrews, selectableMembers, selectableAgents, filteredCommands, filteredSkills, fileState,
-      dismissTrigger, setActiveIndex,
-      selectPresetMention: handleSelectExecutionMention, selectCrewMention: handleSelectExecutionMention, selectMemberMention: handleSelectExecutionMention,
-      selectAgent: handleSelectAgent, selectFile: handleSelectFile, selectCommand: handleSelectCommand, selectSkill: handleSelectSkill,
-      handleHistoryKey, onEscape, submit: handleSubmit,
+      trigger, dismissTrigger, handleHistoryKey, onEscape, submit: handleSubmit,
+      captureSelection: trigger?.kind === "file" || activeKey !== undefined,
+      choose: options[activeIndex]?.choose,
+      move(step) {
+        if (!options.length) return;
+        const next = activeIndex < 0 ? (step > 0 ? 0 : options.length - 1) : (activeIndex + step + options.length) % options.length;
+        setActiveKey(options[next]!.key);
+      },
     };
-  }, [clampedIndex, dismissTrigger, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectAgent, handleSelectCommand, handleSelectExecutionMention, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, selectableAgents, selectableCrews, selectableMembers, selectablePresets, trigger]);
+  }, [activeKey, activeIndex, options, dismissTrigger, handleHistoryKey, handleSubmit, onEscape, trigger]);
 
   const inlineReferenceValue = useMemo(() => ({
     enabled: inlineReferences,
@@ -884,12 +890,13 @@ export function TiptapComposer({
     <div className="mx-auto w-full max-w-[760px]">
       <AnimatedHeight open={Boolean(queueTray)}>{queueTray}</AnimatedHeight>
 
+      <output className="sr-only">{options[activeIndex]?.label}</output>
       {trigger && <ComposerTriggerMenu
         referenceOnly={referenceOnly}
         anchor={shellRef}
         trigger={trigger}
         onEscape={() => { if (dismissTrigger()) editor?.view.focus(); }}
-        activeIndex={clampedIndex}
+        activeIndex={activeIndex}
         fileState={fileState}
         presetMentions={filteredPresets}
         crewMentions={filteredCrews}
@@ -898,7 +905,6 @@ export function TiptapComposer({
         commands={filteredCommands}
         skills={filteredSkills}
         projectName={projectName}
-        onHoverIndex={setActiveIndex}
         onSelectPresetMention={handleSelectExecutionMention}
         onSelectCrewMention={handleSelectExecutionMention}
         onSelectMemberMention={handleSelectExecutionMention}

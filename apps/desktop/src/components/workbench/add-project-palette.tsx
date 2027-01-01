@@ -1,348 +1,539 @@
-import type { Project } from "@workloom/contracts";
-import { ArrowDown, ArrowLeft, ArrowUp, Search } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import type { DirectoryBrowseResult, Project } from "@workloom/contracts";
 import {
-  CommandPaletteBody,
-  CommandPaletteDialog,
-  CommandPaletteFooter,
-  CommandPaletteHeader,
-} from "@/components/ui/command-palette";
-import { Kbd } from "@/components/ui/kbd";
+  Archive,
+  ArrowLeft,
+  CornerLeftUp,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  FolderGit2,
+  Search,
+  X,
+  Check,
+} from "lucide-react";
+import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
+import { Kbd } from "../ui/kbd";
+import { CommandPaletteBody } from "../ui/command-palette";
+import { revealActiveRow } from "../ui/reveal-active-row";
+import { cn } from "@/lib/cn";
 import {
-  abbreviateHomePath,
-  ensureTrailingSeparator,
+  isPathLikeInput,
+  splitBrowsePath,
   filterBrowseEntries,
   getBrowseTabCompletion,
-  isPathLikeInput,
+  resolveBrowseAction,
+  pathBasename,
   isValidFolderName,
   joinChildPath,
-  pathBasename,
-  resolveBrowseAction,
-  splitBrowsePath,
+  ensureTrailingSeparator,
   type AddProjectRequest,
-  type DirectoryBrowseResult,
 } from "./add-project-palette-logic";
-import { BrowsePanel, NewProjectPanel, SourcesPanel } from "./add-project-palette-views";
 
-export type PaletteView = "sources" | "browse" | "new-project";
-
-interface AddProjectPaletteProps {
-  readonly open?: boolean;
-  readonly projects: readonly Project[];
-  readonly onBrowse: (path?: string) => Promise<DirectoryBrowseResult>;
-  readonly onSubmit: (request: AddProjectRequest) => void;
-  readonly onSettings?: ((projectId: string) => void) | undefined;
-  readonly onClose: () => void;
-  readonly pending?: boolean;
-  readonly error?: string | undefined;
-  readonly initialView?: PaletteView;
-  readonly initialPath?: string;
+import { useTranslation } from "react-i18next";
+import { move, type Choice } from "./palette-selection";
+function Option({ row, active, choose }: { row: Choice; active: boolean; choose: () => void }) {
+  const detail = row.detail;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      id={row.id}
+      aria-current={active || undefined}
+      ref={active ? revealActiveRow : undefined}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={choose}
+      title={[row.label, detail].filter(Boolean).join(" · ")}
+      className={cn(
+        "relative flex w-full items-center gap-3 rounded-md px-3 text-left text-sm text-primary disabled:text-muted [&_svg]:size-4",
+        detail ? "h-12" : "h-9",
+        active ? "bg-active" : "enabled:hover:bg-hover",
+      )}
+    >
+      {active && <span className="absolute left-0 h-5 w-0.5 rounded-full bg-ink" />}
+      <span className="shrink-0 text-secondary">{row.icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{row.label}</span>
+        {detail && <span className="block truncate text-xs text-secondary">{detail}</span>}
+      </span>
+    </button>
+  );
 }
-
-interface PaletteRow {
-  readonly id: string;
-  readonly run: () => void;
-}
-
+type View = "sources" | "browse" | "new";
 export function AddProjectPalette({
-  open = true,
+  initialView,
+  initialPath,
   projects,
-  onBrowse,
-  onSubmit,
-  onSettings,
-  onClose,
+  chooseDirectory,
   pending = false,
-  error,
-  initialView = "sources",
-  initialPath = "~/",
-}: AddProjectPaletteProps) {
+  failure,
+  browse,
+  submit,
+  settings,
+  close,
+}: {
+  initialView: View;
+  initialPath: string;
+  projects: readonly Project[];
+  chooseDirectory?: (() => Promise<string | null | undefined>) | undefined;
+  pending?: boolean;
+  failure?: string | undefined;
+  browse: (path?: string) => Promise<DirectoryBrowseResult>;
+  submit: (request: AddProjectRequest) => Promise<void>;
+  settings: (id: string) => void;
+  close: () => void;
+}) {
   const { t } = useTranslation("workbench");
-  const listId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const requestGenRef = useRef(0);
-  const [composing, setComposing] = useState(false);
-
-  const [view, setView] = useState<PaletteView>(initialView);
-  const [sourceQuery, setSourceQuery] = useState("");
-  const [browseQuery, setBrowseQuery] = useState(initialPath);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
-
-  const [newName, setNewName] = useState("");
-  const [projectsRoot, setProjectsRoot] = useState("");
-  const [initGit, setInitGit] = useState(true);
-  const [hostSeparator, setHostSeparator] = useState<"/" | "\\">("/");
-  const [homeDir, setHomeDir] = useState("");
-
-  const [retryToken, setRetryToken] = useState(0);
-  const [browseState, setBrowseState] = useState<{
-    readonly targetDir: string;
-    readonly token: number;
-    readonly result: DirectoryBrowseResult | null;
-    readonly failed: boolean;
-  }>({ targetDir: "", token: -1, result: null, failed: false });
-
-  const isMac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform);
-  const modLabel = isMac ? "⌘" : "Ctrl";
-  const split = useMemo(() => splitBrowsePath(browseQuery, hostSeparator), [browseQuery, hostSeparator]);
-
-  const activeProjectsByPath = useMemo(() => {
-    const map = new Map<string, Project>();
-    for (const p of projects) if (p.status === "active") map.set(p.workspaceRoot, p);
-    return map;
-  }, [projects]);
-
-  const archivedProjects = useMemo(() => projects.filter(p => p.status === "archived"), [projects]);
-  const archivedByPath = useMemo(() => {
-    const map = new Map<string, Project>();
-    for (const p of archivedProjects) map.set(p.workspaceRoot, p);
-    return map;
-  }, [archivedProjects]);
-
+  const [view, setView] = useState(initialView);
+  const [path, setPath] = useState(initialPath);
+  const [name, setName] = useState("");
+  const [search, setSearch] = useState("");
+  const [git, setGit] = useState(true);
+  const [folderGit, setFolderGit] = useState(true);
+  const initializeGit = view === "new" ? git : folderGit;
+  const [picked, pick] = useState<string | null>(null);
+  const [saving, setBusy] = useState(false);
+  const busy = saving || pending;
+  const [error, setError] = useState(Boolean(failure));
+  const [retry, setRetry] = useState(0);
+  const [response, setResponse] = useState<{ key: string; result: DirectoryBrowseResult | null }>();
+  const field = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
+  const local = view === "browse",
+    fresh = view === "new";
+  const value = local ? path : fresh ? name : search;
+  const split = splitBrowsePath(path);
+  const dir = split.directoryPath;
+  const key = view === "sources" ? "" : JSON.stringify([view, dir, retry]);
   useEffect(() => {
-    if (!open || view !== "new-project" || projectsRoot) return;
-    const gen = ++requestGenRef.current;
-    void onBrowse(undefined).then(res => {
-      if (requestGenRef.current !== gen) return;
-      setHostSeparator(res.separator);
-      setHomeDir(res.defaultRoot);
-      setProjectsRoot(prev => prev || res.projectsRoot || res.defaultRoot);
-    }, () => {});
-  }, [open, view, projectsRoot, onBrowse]);
-
-  useEffect(() => {
-    if (!open || view !== "browse") return;
-    const gen = ++requestGenRef.current;
-    const requested = split.directoryPath;
-    void onBrowse(requested).then(
-      res => {
-        if (requestGenRef.current !== gen) return;
-        setHostSeparator(res.separator);
-        if (res.defaultRoot) setHomeDir(res.defaultRoot);
-        if (res.projectsRoot) setProjectsRoot(prev => prev || res.projectsRoot);
-        setBrowseState({ targetDir: requested, token: retryToken, result: res, failed: false });
-      },
-      () => {
-        if (requestGenRef.current !== gen) return;
-        setBrowseState({ targetDir: requested, token: retryToken, result: null, failed: true });
-      },
-    );
-  }, [open, view, split.directoryPath, retryToken, onBrowse]);
-
-  useEffect(() => {
-    if (open) queueMicrotask(() => inputRef.current?.focus());
-  }, [open, view, browseQuery]);
-
-  const isBrowseStale = browseState.targetDir !== split.directoryPath || browseState.token !== retryToken;
-  const browseResult = isBrowseStale ? null : browseState.result;
-  const { visibleEntries, exactEntry } = useMemo(
-    () => filterBrowseEntries(browseResult?.entries ?? [], split.filterQuery),
-    [browseResult, split.filterQuery],
-  );
-
-  const browseAction = useMemo(
-    () => resolveBrowseAction({ result: browseResult, isStale: isBrowseStale, split, visibleEntries, exactEntry }),
-    [browseResult, isBrowseStale, split, visibleEntries, exactEntry],
-  );
-  const targetPath = browseAction?.kind === "register" ? browseAction.path : browseAction?.fullPath;
-  const submitTargetActive = targetPath ? activeProjectsByPath.get(targetPath) : undefined;
-  const submitTargetArchived = targetPath ? archivedByPath.get(targetPath) : undefined;
-  const canSubmitBrowse = Boolean(browseAction) && !pending && !submitTargetActive && !submitTargetArchived;
-
-  const trimmedName = newName.trim();
-  const canCreateProject = Boolean(!pending && projectsRoot.trim() && isValidFolderName(trimmedName));
-  const previewPath = projectsRoot && trimmedName ? joinChildPath(projectsRoot, trimmedName, hostSeparator) : "";
-
-  const openBrowse = useCallback(async (startPath?: string) => {
-    if (!startPath && window.workloomDesktop) {
-      const selected = await window.workloomDesktop.chooseDirectory();
-      if (!selected) return;
-      startPath = ensureTrailingSeparator(selected, hostSeparator);
+    if (!key) return;
+    const request = new AbortController();
+    function finish(result: DirectoryBrowseResult | null) {
+      if (!request.signal.aborted) setResponse({ key, result });
     }
-    setHighlightedId(null);
-    setBrowseQuery(startPath ?? ensureTrailingSeparator("~", hostSeparator));
-    setView("browse");
-  }, [hostSeparator]);
-
-  const goBack = useCallback(() => {
-    if (pending) return;
-    requestGenRef.current += 1;
-    setHighlightedId(null);
-    if (view !== "sources") setView("sources");
-  }, [pending, view]);
-
-  const drillInto = useCallback((fullPath: string) => {
-    setHighlightedId(null);
-    setBrowseQuery(ensureTrailingSeparator(abbreviateHomePath(fullPath, homeDir, hostSeparator), hostSeparator));
-  }, [homeDir, hostSeparator]);
-
-  const confirmBrowseTarget = useCallback(() => {
-    if (!canSubmitBrowse || !browseAction) return;
-    if (browseAction.kind === "create") {
-      onSubmit({ mode: "create", parentDir: browseAction.parentDir, name: browseAction.name, initGit: true });
+    void browse(local ? dir : undefined).then(finish, () => finish(null));
+    return () => {
+      request.abort();
+    };
+  }, [key, dir, browse, local]);
+  const result = response?.key === key ? response.result : undefined;
+  const root = result?.projectsRoot || result?.defaultRoot;
+  const separator = result?.separator ?? "/";
+  const ready = local && result?.status === "ready" ? result : null;
+  const { visibleEntries, exactEntry } = filterBrowseEntries(ready?.entries ?? [], split.filterQuery);
+  const action = path.trim()
+    ? resolveBrowseAction({ result: ready, split, visibleEntries, exactEntry })
+    : null;
+  const create = fresh || action?.kind === "create";
+  const target = fresh
+    ? root && name.trim()
+      ? joinChildPath(root, name.trim(), separator)
+      : undefined
+    : action?.kind === "register"
+      ? action.path
+      : action?.fullPath;
+  const byPath = new Map(projects.map((p) => [p.workspaceRoot, p]));
+  const existing = target ? byPath.get(target) : undefined;
+  const archived = existing?.status === "archived";
+  const valid =
+    !!target && !existing && (fresh ? isValidFolderName(name.trim()) : !(create && ready?.incomplete));
+  const completion =
+    ready && path && split.filterQuery ? getBrowseTabCompletion(visibleEntries, split.filterQuery) : null;
+  const parent = ready?.parentPath;
+  const sources: Choice[] = [
+    {
+      id: "new",
+      label: t("createNewProject"),
+      detail: t("paletteNewProjectDesc"),
+      icon: <FolderGit2 />,
+    },
+    {
+      id: "browse",
+      label: t("paletteLocalFolder"),
+      detail: t("paletteLocalFolderDesc"),
+      icon: <FolderOpen />,
+    },
+    ...projects
+      .filter((p) => p.status === "archived")
+      .map((p) => ({ id: "archive-" + p.id, label: p.name, detail: p.workspaceRoot, icon: <Archive /> })),
+  ];
+  const rows: Choice[] = local
+    ? [
+        ...(parent && !split.filterQuery
+          ? [
+              {
+                id: "up",
+                label: t("paletteParent") + " · " + (pathBasename(parent) || parent),
+                icon: <CornerLeftUp />,
+              },
+            ]
+          : []),
+        ...visibleEntries.map((e) => ({
+          id: "folder-" + encodeURIComponent(e.fullPath),
+          label: e.name,
+          icon: <Folder />,
+          detail:
+            byPath.get(e.fullPath)?.status === "active"
+              ? t("paletteAlreadyAdded")
+              : byPath.get(e.fullPath)?.status === "archived"
+                ? t("paletteArchived")
+                : undefined,
+        })),
+      ]
+    : fresh
+      ? []
+      : sources.filter((r) => (r.label + " " + r.detail).toLowerCase().includes(search.trim().toLowerCase()));
+  const active = picked ?? (view === "sources" ? rows[0]?.id : null);
+  const title = local ? t("paletteLocalFolder") : fresh ? sources[0].label : t("addProject");
+  const add = fresh
+    ? t("paletteCreateAction")
+    : create
+      ? t("paletteCreateAndAddAction")
+      : t("paletteAddAction");
+  function reset() {
+    pick(null);
+    setError(false);
+    field.current?.focus();
+  }
+  function change(next: string) {
+    reset();
+    if (view === "sources" && !composing.current && isPathLikeInput(next)) {
+      setPath(next);
+      navigate("browse");
       return;
     }
-    onSubmit({ mode: "register", workspaceRoot: browseAction.path, name: pathBasename(browseAction.path) || browseAction.path });
-  }, [canSubmitBrowse, browseAction, onSubmit]);
-
-  const confirmCreateProject = useCallback(() => {
-    if (!canCreateProject) return;
-    onSubmit({ mode: "create", parentDir: projectsRoot.trim(), name: trimmedName, initGit });
-  }, [canCreateProject, onSubmit, projectsRoot, trimmedName, initGit]);
-
-  const rows = useMemo<readonly PaletteRow[]>(() => {
-    if (view === "sources") {
-      const q = sourceQuery.trim().toLowerCase();
-      const base: PaletteRow[] = [
-        { id: "source:new-project", run: () => { setHighlightedId(null); setView("new-project"); } },
-        { id: "source:local-folder", run: () => openBrowse() },
-      ].filter(item => {
-        if (!q) return true;
-        const text = item.id === "source:new-project"
-          ? `${t("createNewProject")} ${t("paletteNewProjectDesc")} new project`.toLowerCase()
-          : `${t("paletteLocalFolder")} ${t("paletteLocalFolderDesc")} local folder`.toLowerCase();
-        return text.includes(q);
-      });
-      const archivedRows: PaletteRow[] = onSettings
-        ? archivedProjects
-            .filter(p => !q || `${p.name} ${p.workspaceRoot}`.toLowerCase().includes(q))
-            .map(p => ({ id: `archived:${p.id}`, run: () => { if (!pending) onSettings(p.id); } }))
-        : [];
-      return [...base, ...archivedRows];
+    if (local && splitBrowsePath(next).directoryPath !== dir) setResponse(undefined);
+    (local ? setPath : fresh ? setName : setSearch)(next);
+  }
+  function navigate(next: View) {
+    reset();
+    setView(next);
+    setRetry((n) => n + 1);
+  }
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.scrollLeft = el.scrollWidth;
     }
-    if (view === "browse") {
-      if (!browseResult || browseResult.status !== "ready") return [];
-      const list: PaletteRow[] = [];
-      if (browseResult.parentPath !== null && !split.filterQuery) {
-        const upPath = browseResult.parentPath;
-        list.push({ id: "browse:up", run: () => drillInto(upPath) });
+  }, [view, dir, busy]);
+  async function choose(id: string) {
+    if (busy) return;
+    if (id === "git") {
+      (fresh ? setGit : setFolderGit)(!initializeGit);
+      return;
+    }
+    if (id === "new" || id === "browse") {
+      if (id === "browse" && chooseDirectory) {
+        const selected = await chooseDirectory();
+        if (!selected) return;
+        setPath(ensureTrailingSeparator(selected, selected.includes("\\") ? "\\" : "/"));
       }
-      for (const entry of visibleEntries) {
-        list.push({ id: `browse:${entry.fullPath}`, run: () => drillInto(entry.fullPath) });
-      }
-      return list;
-    }
-    return [{ id: "new:git", run: () => setInitGit(prev => !prev) }];
-  }, [view, sourceQuery, t, openBrowse, onSettings, archivedProjects, pending, browseResult, split.filterQuery, visibleEntries, drillInto]);
-
-  const visibleRowIds = useMemo(() => new Set(rows.map(r => r.id)), [rows]);
-  const effectiveHighlightId = useMemo(() => {
-    if (highlightedId && visibleRowIds.has(highlightedId)) return highlightedId;
-    if (view === "sources" && rows.length > 0) return rows[0]!.id;
-    return null;
-  }, [highlightedId, visibleRowIds, rows, view]);
-
-  const isPrimaryMod = (e: KeyboardEvent) => (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
-
-  function handleInputKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (composing || e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      if (rows.length === 0) return;
-      e.preventDefault();
-      const idx = rows.findIndex(r => r.id === effectiveHighlightId);
-      const next = e.key === "ArrowDown"
-        ? (idx < 0 ? 0 : (idx + 1) % rows.length)
-        : (idx <= 0 ? rows.length - 1 : idx - 1);
-      setHighlightedId(rows[next]!.id);
+      navigate(id);
       return;
     }
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (e.repeat || pending) return;
-      if (isPrimaryMod(e)) {
-        if (view === "browse") confirmBrowseTarget();
-        else if (view === "new-project") confirmCreateProject();
-        return;
-      }
-      const activeRow = rows.find(r => r.id === effectiveHighlightId);
-      if (activeRow) { activeRow.run(); return; }
-      if (view === "browse") confirmBrowseTarget();
-      else if (view === "new-project") confirmCreateProject();
+    if (id.startsWith("archive-")) {
+      settings(id.slice(8));
       return;
     }
-    if (e.key === "Backspace" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-      const currentVal = view === "sources" ? sourceQuery : view === "new-project" ? newName : browseQuery;
-      if (currentVal === "" && view !== "sources") { e.preventDefault(); goBack(); }
-      return;
-    }
-    if (e.key === "Tab" && !e.shiftKey && view === "browse" && browseResult?.status === "ready" && !isBrowseStale) {
-      const el = e.currentTarget;
-      if (el.selectionStart !== el.value.length || el.selectionEnd !== el.value.length) return;
-      const completion = getBrowseTabCompletion(visibleEntries, split.filterQuery);
-      if (!completion) return;
-      e.preventDefault();
-      const baseDisplay = ensureTrailingSeparator(abbreviateHomePath(browseResult.currentPath, homeDir, hostSeparator), hostSeparator);
-      setHighlightedId(null);
-      setBrowseQuery(completion.isComplete ? ensureTrailingSeparator(`${baseDisplay}${completion.name}`, hostSeparator) : `${baseDisplay}${completion.name}`);
+    const next =
+      id === "up"
+        ? parent
+        : visibleEntries.find((e) => "folder-" + encodeURIComponent(e.fullPath) === id)?.fullPath;
+    if (next) change(ensureTrailingSeparator(next, separator));
+  }
+  async function save() {
+    if (!valid || busy || !target) return;
+    setBusy(true);
+    setError(false);
+    try {
+      await submit(
+        create
+          ? {
+              mode: "create",
+              name: fresh ? name.trim() : pathBasename(target),
+              parentDir: fresh ? root! : ready!.currentPath,
+              initGit: initializeGit,
+            }
+          : { mode: "register", workspaceRoot: target, name: pathBasename(target) || target },
+      );
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
     }
   }
-
-  const headerValue = view === "sources" ? sourceQuery : view === "new-project" ? newName : browseQuery;
-  const headerPlaceholder = view === "sources" ? t("paletteSearchPlaceholder") : view === "new-project" ? t("paletteNewProjectPlaceholder") : `~${hostSeparator}`;
-  const submitShortcut = effectiveHighlightId ? `${modLabel} Enter` : "Enter";
-
-  const endAddon = view === "browse" ? (
-    <Button size="xs" variant="ink" disabled={!canSubmitBrowse} onClick={confirmBrowseTarget}>
-      <span>{browseAction?.kind === "create" ? t("paletteCreateAndAddAction") : t("paletteAddAction")}</span>
-      <Kbd>{submitShortcut}</Kbd>
-    </Button>
-  ) : view === "new-project" ? (
-    <Button size="xs" variant="ink" disabled={!canCreateProject} onClick={confirmCreateProject}>
-      <span>{t("paletteCreateAction")}</span>
-      <Kbd>{submitShortcut}</Kbd>
-    </Button>
-  ) : null;
-
+  const hint =
+    active === "up"
+      ? t("paletteParentUp")
+      : active === "git"
+        ? t("paletteToggleGit")
+        : active
+          ? local
+            ? t("paletteHintEnterDir")
+            : t("paletteHintSelect")
+          : valid
+            ? add
+            : "";
+  const gitRow = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={initializeGit}
+      disabled={busy}
+      onClick={() => {
+        (fresh ? setGit : setFolderGit)(!initializeGit);
+        reset();
+      }}
+      className={cn(
+        "flex h-9 items-center gap-2 rounded-md px-2 text-xs",
+        active === "git" && "bg-active border-l-2 border-ink",
+      )}
+    >
+      <span
+        className={cn(
+          "grid size-4 place-items-center rounded-sm border border-strong",
+          initializeGit && "bg-ink text-ink-fg",
+        )}
+      >
+        {initializeGit && <Check className="size-3" />}
+      </span>
+      {t("paletteGit")}
+    </button>
+  );
   return (
-    <CommandPaletteDialog open={open} onOpenChange={next => { if (!next && !pending) onClose(); }} title={t("addProject")} dismissDisabled={pending || composing}>
-      <CommandPaletteHeader
-        inputRef={inputRef}
-        startAddon={view === "sources" ? <Search className="size-4" /> : (
-          <Button size="iconSm" variant="ghost" aria-label={t("paletteBack")} disabled={pending} onClick={goBack}><ArrowLeft className="size-4" /></Button>
+    <Dialog
+      open
+      title={title}
+      chrome="palette"
+      size="md"
+      initialFocus={field}
+      dismissDisabled={busy}
+      onOpenChange={(open) => {
+        if (!open && !busy && !composing.current) close();
+      }}
+    >
+      <div className="flex shrink-0 items-center gap-2 px-4 pt-3 text-sm font-medium">
+        {view !== "sources" && (
+          <Button
+            disabled={busy}
+            size="icon"
+            aria-label={t("paletteBack")}
+            onClick={() => navigate("sources")}
+          >
+            <ArrowLeft />
+          </Button>
         )}
-        endAddon={endAddon}
-        inputProps={{
-          value: headerValue,
-          placeholder: headerPlaceholder,
-          "aria-controls": listId,
-          "aria-activedescendant": effectiveHighlightId ? `${listId}-${effectiveHighlightId}` : undefined,
-          "aria-label": t("addProject"),
-          className: view === "browse" ? "font-mono-code text-xs" : undefined,
-          onCompositionStart: () => setComposing(true),
-          onCompositionEnd: () => setComposing(false),
-          onKeyDown: handleInputKeyDown,
-          onChange: e => {
-            const val = e.target.value;
-            if (view === "sources") {
-              if (!composing && isPathLikeInput(val)) openBrowse(val);
-              else setSourceQuery(val);
-            } else if (view === "new-project") setNewName(val);
-            else setBrowseQuery(val);
-          },
-        }}
-      />
-      <CommandPaletteBody id={listId}>
-        {view === "sources" && (
-          <SourcesPanel listId={listId} visibleRowIds={visibleRowIds} archivedProjects={archivedProjects} highlightedId={effectiveHighlightId} pending={pending} onHover={setHighlightedId} onNewProject={() => { setHighlightedId(null); setView("new-project"); }} onLocalFolder={() => openBrowse()} onSettings={onSettings} />
+        <span className="flex-1">{title}</span>
+        <Button size="icon" disabled={busy} aria-label={t("paletteCancel")} onClick={close}>
+          <X />
+        </Button>
+      </div>
+      <div className="mx-4 my-3 flex shrink-0 items-center gap-2 rounded-lg border border-hairline bg-surface px-3 focus-within:border-strong">
+        {local ? (
+          <FolderOpen className="size-4 shrink-0 text-muted" />
+        ) : fresh ? (
+          <FolderPlus className="size-4 shrink-0 text-muted" />
+        ) : (
+          <Search className="size-4 shrink-0 text-muted" />
         )}
-        {view === "browse" && (
-          <BrowsePanel listId={listId} isStale={isBrowseStale} failed={browseState.failed} result={browseResult} split={split} visibleEntries={visibleEntries} exactEntry={exactEntry} activeByPath={activeProjectsByPath} archivedByPath={archivedByPath} submitTargetArchived={submitTargetArchived} highlightedId={effectiveHighlightId} pending={pending} onRetry={() => setRetryToken(n => n + 1)} onHover={setHighlightedId} onDrillInto={drillInto} onSettings={onSettings} />
+        <input
+          ref={field}
+          disabled={busy}
+          value={value}
+          title={value}
+          aria-label={fresh ? t("projectName") : title}
+          aria-controls={fresh ? undefined : "project-options"}
+          className="h-10 min-w-0 flex-1 bg-transparent text-sm text-primary outline-none"
+          placeholder={fresh ? t("projectName") : local ? t("palettePath") : t("paletteSearchPlaceholder")}
+          onChange={(e) => change(e.target.value)}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onKeyDown={(e) => {
+            if (composing.current || e.nativeEvent.isComposing || e.keyCode === 229) {
+              e.stopPropagation();
+              return;
+            }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (e.repeat || busy) return;
+              if (e.ctrlKey || e.metaKey) {
+                if (view !== "sources") void save();
+                return;
+              }
+              if (active) void choose(active);
+              else void save();
+            }
+            if (
+              e.key === "Backspace" &&
+              !value &&
+              !e.repeat &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey &&
+              !e.shiftKey &&
+              view !== "sources"
+            ) {
+              e.preventDefault();
+              navigate("sources");
+            }
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              pick(fresh ? (active ? null : "git") : move(rows, active, e.key === "ArrowDown" ? 1 : -1));
+            }
+            if (
+              e.key === "Tab" &&
+              !e.shiftKey &&
+              local &&
+              ready &&
+              e.currentTarget.selectionStart === value.length &&
+              e.currentTarget.selectionEnd === value.length
+            ) {
+              const selected = visibleEntries.find(
+                (e) => "folder-" + encodeURIComponent(e.fullPath) === active,
+              );
+              if (selected || completion) {
+                e.preventDefault();
+                change(
+                  selected
+                    ? ensureTrailingSeparator(selected.fullPath, separator)
+                    : joinChildPath(ready.currentPath, completion!.name, separator) +
+                        (completion!.isComplete ? ready.separator : ""),
+                );
+              }
+            }
+          }}
+        />
+      </div>
+      <output className="sr-only">
+        {active === "git" ? t("paletteGit") : rows.find((row) => row.id === active)?.label}
+      </output>
+      {(!fresh || !root) && (
+        <CommandPaletteBody className="mx-2 pt-0">
+          <fieldset
+            className="min-w-0"
+            id="project-options"
+            aria-label={title}
+            aria-busy={local && result === undefined}
+          >
+            {rows.map((row, i) => (
+              <div key={row.id} role="presentation">
+                {row.id.startsWith("archive-") && !rows[i - 1]?.id.startsWith("archive-") && (
+                  <div className="px-3 pb-1 pt-3 text-xs text-secondary">{t("paletteArchivedGroup")}</div>
+                )}
+                <Option row={row} active={active === row.id} choose={() => choose(row.id)} />
+              </div>
+            ))}
+          </fieldset>
+          {(local && !ready) || (fresh && !root) ? (
+            <output className="grid justify-items-center gap-2 py-5 text-sm">
+              {result === undefined ? (
+                t("paletteLoadingDirs")
+              ) : (
+                <>
+                  {result?.status === "missing"
+                    ? t("paletteDirMissing")
+                    : result?.status === "notDirectory"
+                      ? t("paletteNotDirectory")
+                      : result
+                        ? t("paletteDirUnreadable")
+                        : t("paletteBrowseFailed")}
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      reset();
+                      setRetry((n) => n + 1);
+                    }}
+                  >
+                    {t("paletteRetry")}
+                  </Button>
+                </>
+              )}
+            </output>
+          ) : local && ready && !visibleEntries.length && !split.filterQuery && !ready.incomplete ? (
+            <p className="px-3 py-2 text-xs text-secondary">{t("paletteEmptyDir")}</p>
+          ) : !local && !rows.length ? (
+            <p className="p-4 text-sm">{t("paletteNoMatches")}</p>
+          ) : null}
+          {ready?.incomplete && <output className="block p-2 text-xs">{t("paletteIncompleteHint")}</output>}
+        </CommandPaletteBody>
+      )}
+      {(local || fresh) && (
+        <div className="shrink-0 border-t border-hairline px-4 py-3 text-sm">
+          <div className="flex items-center gap-3 max-[480px]:flex-col max-[480px]:items-stretch">
+            <div className="min-w-0 flex-1" aria-live="polite">
+              {target ? (
+                <>
+                  <div className="truncate font-medium">
+                    {existing
+                      ? archived
+                        ? t("paletteArchivedTarget")
+                        : t("paletteAlreadyAdded")
+                      : create
+                        ? t("paletteNewFolder")
+                        : pathBasename(target)}
+                  </div>
+                  <div className="max-h-16 overflow-auto break-all text-xs text-secondary">{target}</div>
+                </>
+              ) : ready ? (
+                t("paletteFuzzyHint")
+              ) : null}
+              {create && gitRow}
+              {fresh && name && !valid && !existing && (
+                <span className="text-xs text-danger">{t("paletteInvalidName")}</span>
+              )}
+            </div>
+            {archived ? (
+              <Button variant="secondary" onClick={() => settings(existing.id)}>
+                {t("paletteOpenSettingsRestore")}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={!valid || busy} onClick={() => void save()}>
+                {busy ? t("paletteAdding") : add}
+              </Button>
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="mt-2 text-xs text-danger">
+              {failure || t("paletteFailed")}
+            </p>
+          )}
+        </div>
+      )}
+      <div
+        className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-surface px-4 py-2 text-xs text-secondary"
+        aria-live="polite"
+      >
+        {!busy && (
+          <>
+            {hint && (
+              <span>
+                <Kbd>Enter</Kbd> {hint}
+              </span>
+            )}
+            {local && active && valid && (
+              <span>
+                <Kbd>Ctrl/⌘ ↵</Kbd> {add}
+              </span>
+            )}
+            {completion && (
+              <span>
+                <Kbd>Tab</Kbd> {t("paletteComplete")}
+              </span>
+            )}
+            <span className="ml-auto">
+              <Kbd>Esc</Kbd> {t("paletteCancel")}
+            </span>
+          </>
         )}
-        {view === "new-project" && (
-          <NewProjectPanel listId={listId} previewPath={previewPath} projectsRoot={projectsRoot} separator={hostSeparator} initGit={initGit} highlightedId={effectiveHighlightId} onHover={setHighlightedId} onToggleGit={() => setInitGit(prev => !prev)} />
-        )}
-        {error && <p role="alert" className="px-3 pt-2 text-xs text-danger">{error}</p>}
-      </CommandPaletteBody>
-      <CommandPaletteFooter>
-        <span className="inline-flex items-center gap-1"><Kbd><ArrowUp className="size-2.5" /></Kbd><Kbd><ArrowDown className="size-2.5" /></Kbd><span>{t("paletteHintNavigate")}</span></span>
-        <span className="inline-flex items-center gap-1">
-          <Kbd>Enter</Kbd>
-          <span>{view === "browse" && effectiveHighlightId ? t("paletteHintEnterDir") : view === "new-project" && !effectiveHighlightId ? t("paletteCreateAction") : t("paletteHintSelect")}</span>
-        </span>
-        {view !== "sources" && <span className="inline-flex items-center gap-1"><Kbd>Backspace</Kbd><span>{t("paletteHintBack")}</span></span>}
-        <span className="inline-flex items-center gap-1"><Kbd>Esc</Kbd><span>{t("paletteHintClose")}</span></span>
-      </CommandPaletteFooter>
-    </CommandPaletteDialog>
+      </div>
+    </Dialog>
   );
 }
